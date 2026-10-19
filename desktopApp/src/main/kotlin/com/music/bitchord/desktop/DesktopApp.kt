@@ -357,7 +357,7 @@ internal val DesktopGlassStrong = Color(0xCC0D0D0F)
 private val DesktopBarGlass = Color(0xB324242A)
 
 /** The backdrop the floating bars blur. */
-private val LocalDesktopHaze = staticCompositionLocalOf<HazeState?> { null }
+internal val LocalDesktopHaze = staticCompositionLocalOf<HazeState?> { null }
 
 /** How much a page's scrollable should keep clear of the floating bars. */
 private val LocalDesktopBottomInset = staticCompositionLocalOf { 0.dp }
@@ -5104,8 +5104,14 @@ internal fun DesktopSearchField(
             .fillMaxWidth()
             .height(36.dp)
             .clip(searchShape)
-            .background(Color.White.copy(alpha = 0.07f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), searchShape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(
+                0.5.dp,
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)),
+                ),
+                searchShape,
+            )
             .clickable { focusRequester.requestFocus() }
             .padding(horizontal = 9.dp),
         contentAlignment = Alignment.CenterStart,
@@ -7369,7 +7375,23 @@ private fun rememberPlayingRowMatcher(rows: List<Song>): (Song) -> Boolean {
 /** The frosted pane the floating bars are made of. */
 @Composable
 internal fun Modifier.desktopBarGlass(shape: Shape): Modifier =
-    desktopFrosted(DesktopBarGlass, tintAlpha = 0.55f).border(0.5.dp, DesktopBarEdge, shape)
+    shadow(
+        elevation = 12.dp,
+        shape = shape,
+        spotColor = Color(0x70000000),
+        ambientColor = Color(0x30000000),
+    )
+        .desktopFrosted(DesktopBarGlass, tintAlpha = 0.55f)
+        .border(
+            0.5.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color(0x38FFFFFF),
+                    Color(0x14FFFFFF),
+                ),
+            ),
+            shape,
+        )
 
 /** The edge of a chrome pane that meets the page, and so has to dissolve into it. */
 internal enum class DesktopChromeEdge { NONE, BOTTOM, END }

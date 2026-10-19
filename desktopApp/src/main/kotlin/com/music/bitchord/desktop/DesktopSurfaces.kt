@@ -23,35 +23,55 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// The look every modal card in the app shares.
+// The look every modal card in the app shares: subtle, restrained glassmorphism.
 
-/** The card fill. */
-internal val DesktopCardFill = Color(0xFA1A1A1D)
+/** The card fill — deep translucent surface that lets background hues gently filter through. */
+internal val DesktopCardFill = Color(0xD8181820)
 
-/** A block inside a card — a settings group — lifted just off the fill. */
+/** A block inside a card — a settings group — lifted with a frosted glass wash. */
 internal val DesktopCardInsetFill = Color(0x14FFFFFF)
 
 /** The hairline that bounds a card, and separates one row from the next. */
-internal val DesktopCardEdge = Color(0x1FFFFFFF)
+internal val DesktopCardEdge = Color(0x22FFFFFF)
+
+/** Top specular glass highlight for card borders. */
+internal val DesktopCardSpecularBorder = Brush.verticalGradient(
+    listOf(
+        Color(0x38FFFFFF),
+        Color(0x12FFFFFF),
+    ),
+)
 
 /** What a row reads at while the pointer is on it. */
-internal val DesktopRowHover = Color(0x1AFFFFFF)
+internal val DesktopRowHover = Color(0x1EFFFFFF)
 
-/** The scrim a modal card sits on. */
-internal val DesktopScrim = Color(0x8C000000)
+/** The scrim a modal card sits on: translucent backdrop allowing ambient color through. */
+internal val DesktopScrim = Color(0x75000000)
 
-/** Card, hairline and all. */
+/** Card, specular hairline, and soft ambient drop shadow. */
 internal fun Modifier.desktopCard(shape: Shape): Modifier =
-    clip(shape).background(DesktopCardFill).border(0.5.dp, DesktopCardEdge, shape)
+    shadow(
+        elevation = 16.dp,
+        shape = shape,
+        spotColor = Color(0x80000000),
+        ambientColor = Color(0x40000000),
+    )
+        .clip(shape)
+        .background(DesktopCardFill)
+        .border(0.5.dp, DesktopCardSpecularBorder, shape)
 
-/** A block of rows inside a card. */
+/** A block of rows inside a card with glass inset styling. */
 internal fun Modifier.desktopCardInset(shape: Shape): Modifier =
-    clip(shape).background(DesktopCardInsetFill).border(0.5.dp, DesktopCardEdge, shape)
+    clip(shape)
+        .background(DesktopCardInsetFill)
+        .border(0.5.dp, Color(0x18FFFFFF), shape)
 
 /** The rule between two rows of a card. A page of Settings has none: its rows are spaced, not ruled. */
 @Composable

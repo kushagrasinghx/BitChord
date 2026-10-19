@@ -15,7 +15,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BitChord"
+rootProject.name = "Hemu"
 include(":shared")
 include(":sharedUi")
 include(":desktopUi")

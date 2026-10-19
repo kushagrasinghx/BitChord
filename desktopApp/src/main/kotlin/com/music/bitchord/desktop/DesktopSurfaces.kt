@@ -33,10 +33,10 @@ import androidx.compose.ui.unit.dp
 // The look every modal card in the app shares: subtle, restrained glassmorphism.
 
 /** The card fill — deep translucent surface that lets background hues gently filter through. */
-internal val DesktopCardFill = Color(0xD8181820)
+internal val DesktopCardFill = Color(0xAA14141E)
 
 /** A block inside a card — a settings group — lifted with a frosted glass wash. */
-internal val DesktopCardInsetFill = Color(0x14FFFFFF)
+internal val DesktopCardInsetFill = Color(0x18FFFFFF)
 
 /** The hairline that bounds a card, and separates one row from the next. */
 internal val DesktopCardEdge = Color(0x22FFFFFF)
@@ -44,8 +44,8 @@ internal val DesktopCardEdge = Color(0x22FFFFFF)
 /** Top specular glass highlight for card borders. */
 internal val DesktopCardSpecularBorder = Brush.verticalGradient(
     listOf(
-        Color(0x38FFFFFF),
-        Color(0x12FFFFFF),
+        Color(0x40FFFFFF),
+        Color(0x14FFFFFF),
     ),
 )
 
@@ -58,10 +58,10 @@ internal val DesktopScrim = Color(0x75000000)
 /** Card, specular hairline, and soft ambient drop shadow. */
 internal fun Modifier.desktopCard(shape: Shape): Modifier =
     shadow(
-        elevation = 16.dp,
+        elevation = 20.dp,
         shape = shape,
-        spotColor = Color(0x80000000),
-        ambientColor = Color(0x40000000),
+        spotColor = Color(0x99000000),
+        ambientColor = Color(0x55000000),
     )
         .clip(shape)
         .background(DesktopCardFill)
@@ -71,7 +71,16 @@ internal fun Modifier.desktopCard(shape: Shape): Modifier =
 internal fun Modifier.desktopCardInset(shape: Shape): Modifier =
     clip(shape)
         .background(DesktopCardInsetFill)
-        .border(0.5.dp, Color(0x18FFFFFF), shape)
+        .border(
+            0.5.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color(0x28FFFFFF),
+                    Color(0x10FFFFFF),
+                ),
+            ),
+            shape,
+        )
 
 /** The rule between two rows of a card. A page of Settings has none: its rows are spaced, not ruled. */
 @Composable

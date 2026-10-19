@@ -89,7 +89,7 @@ private const val GLASS_RESOLUTION_SCALE = 0.33f
  * its edge from [Highlight], and this is that edge for everything that does not.
  */
 internal val GLASS_EDGE_WIDTH = 0.5.dp
-internal val GLASS_EDGE_COLOR = Color.White.copy(alpha = 0.10f)
+internal val GLASS_EDGE_COLOR = Color.White.copy(alpha = 0.16f)
 
 /**
  * Icon and label colour for content sitting on a glass surface.

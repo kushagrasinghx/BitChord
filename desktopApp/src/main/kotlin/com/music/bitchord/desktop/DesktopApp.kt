@@ -5274,19 +5274,49 @@ private fun DesktopPageBackdrop(artworkUrl: String?, transparentBase: Boolean) {
             .fillMaxSize()
             .then(if (transparentBase) Modifier else Modifier.background(DesktopBackground)),
     ) {
-        if (artworkUrl == null) return@Box
-        DesktopMesh(artworkUrl)
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.Black.copy(alpha = 0.30f),
-                        Color.Black.copy(alpha = 0.72f),
-                        Color.Black.copy(alpha = 0.88f),
+        if (artworkUrl != null) {
+            DesktopMesh(artworkUrl)
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.30f),
+                            Color.Black.copy(alpha = 0.72f),
+                            Color.Black.copy(alpha = 0.88f),
+                        ),
                     ),
                 ),
-            ),
-        )
+            )
+        } else {
+            // Subtle ambient mesh for default idle state so glassmorphism has luminous depth to diffuse
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0x18304058),
+                                Color(0x0A182030),
+                                Color.Transparent,
+                            ),
+                            radius = 1100f,
+                        ),
+                    ),
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.02f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.45f),
+                            ),
+                        ),
+                    ),
+            )
+        }
     }
 }
 
@@ -6652,23 +6682,14 @@ private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
     Text(
         text = buildAnnotatedString {
             append("Hemu $version  ")
-            withLink(LinkAnnotation.Url("https://github.com/HemanthU/BitChord", linkStyles)) {
-                append("GitHub")
-            }
-            append("  ")
-            withLink(LinkAnnotation.Url("https://github.com/HemanthU", linkStyles)) {
-                append("Developer")
-            }
-            append("  ")
             withLink(LinkAnnotation.Clickable("licenses", linkStyles) { onLicenses() }) {
                 append("Licenses")
             }
-            append("\n~YouTube Music Backend")
         },
         style = MaterialTheme.typography.labelSmall,
         color = DesktopSecondary,
         textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
     )
 }
 
@@ -7404,8 +7425,8 @@ internal fun Modifier.desktopChromeGlass(
     edge: DesktopChromeEdge = DesktopChromeEdge.NONE,
     fade: Float = 0.2f,
 ): Modifier = desktopFrosted(
-    opaque = DesktopSurface.copy(alpha = 0.88f),
-    tintAlpha = 0.46f,
+    opaque = DesktopSurface.copy(alpha = 0.82f),
+    tintAlpha = 0.40f,
     edge = edge,
     fade = fade,
 )
@@ -7424,23 +7445,33 @@ internal fun Modifier.desktopWindowGlass(
     fade: Float = 0.2f,
 ): Modifier {
     val backdrop by DesktopWindowBackdrop.active.collectAsState()
-    return if (backdrop == DesktopBackdrop.OFF) {
+    val base = if (backdrop == DesktopBackdrop.OFF) {
         desktopChromeGlass(edge, fade)
     } else {
-        val base = background(Color.Black.copy(alpha = WINDOW_GLASS_TINT))
-        if (DesktopPlatform.isMac && edge == DesktopChromeEdge.BOTTOM) {
-            base.drawBehind {
-                // Subtle liquid glass specular highlight along the top edge
-                drawLine(
-                    color = Color.White.copy(alpha = 0.08f),
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, 0f),
-                    strokeWidth = 1f,
-                )
-            }
-        } else {
-            base
+        background(Color.Black.copy(alpha = WINDOW_GLASS_TINT))
+    }
+    return if (edge == DesktopChromeEdge.BOTTOM) {
+        base.drawBehind {
+            // Subtle liquid glass specular highlight along the top edge of bottom bar
+            drawLine(
+                color = Color.White.copy(alpha = 0.12f),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, 0f),
+                strokeWidth = 1f,
+            )
         }
+    } else if (edge == DesktopChromeEdge.END) {
+        base.drawBehind {
+            // Subtle specular glass hairline along sidebar boundary
+            drawLine(
+                color = Color.White.copy(alpha = 0.08f),
+                start = Offset(size.width, 0f),
+                end = Offset(size.width, size.height),
+                strokeWidth = 1f,
+            )
+        }
+    } else {
+        base
     }
 }
 
@@ -7458,7 +7489,7 @@ internal fun desktopChromeDivider(): Color {
     return when {
         backdrop == DesktopBackdrop.ACRYLIC -> Color.White.copy(alpha = 0.14f)
         DesktopPlatform.isMac && backdrop != DesktopBackdrop.OFF -> Color.White.copy(alpha = 0.10f)
-        else -> DesktopDivider
+        else -> Color.White.copy(alpha = 0.08f)
     }
 }
 
@@ -7905,7 +7936,12 @@ private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
             )
         }
-        Column {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .desktopCardInset(RoundedCornerShape(12.dp))
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+        ) {
             CompositionLocalProvider(
                 LocalSettingsQuery provides if (wholeGroup) "" else query,
                 LocalSettingsMatches provides matched,

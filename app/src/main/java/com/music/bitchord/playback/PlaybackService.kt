@@ -138,6 +138,7 @@ import com.music.bitchord.data.innertube.PlayerClient
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.usesDeviceLikes
 import com.music.bitchord.data.model.isUnresolvedSpotify
 import com.music.bitchord.data.remote.RemoteArtworkStore
 import com.music.bitchord.data.scrobbling.LastFM
@@ -2347,16 +2348,17 @@ class PlaybackService : MediaLibraryService() {
     /**
      * Whether Like is offered for [item] — the player's own rule, so no surface
      * shows a heart the player doesn't: there has to be an account to record it
-     * against, unless it is a local file or a download, which is liked into the
+     * against, unless it uses device likes, which are kept in the
      * device's own Liked playlist instead (see [OfflinePlaylists]).
      */
     private fun canLike(item: MediaItem?): Boolean =
-        item != null && (item.toSong().localUri != null || SignedIn.state(this).value)
+        item != null && (item.toSong().usesDeviceLikes() || SignedIn.state(this).value)
 
     /** Whether [item] is liked, by whichever of the two records owns it. */
     private fun isLiked(item: MediaItem?): Boolean {
         val song = item?.toSong() ?: return false
-        return if (song.localUri != null) {
+        // Downloaded YouTube tracks retain their account identity.
+        return if (song.usesDeviceLikes()) {
             OfflinePlaylists.isLiked(song)
         } else {
             LikeState.overrides.value[song.videoId] == LikeStatus.LIKE
@@ -7103,7 +7105,7 @@ class PlaybackService : MediaLibraryService() {
         // started from the widget or a restart has none until something seeds
         // it. Unknown is not "not liked", so keep what was last published for
         // this same track rather than emptying a heart that was right.
-        val liked = (if (song.localUri != null) OfflinePlaylists.isLiked(song) else null)
+        val liked = (if (song.usesDeviceLikes()) OfflinePlaylists.isLiked(song) else null)
             ?: LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
             ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
             ?: false
@@ -9792,9 +9794,8 @@ class PlaybackService : MediaLibraryService() {
                     ?.takeIf(::canLike)
                     ?.let { item ->
                         val song = item.toSong()
-                        if (song.localUri != null) {
-                            // On the device and nowhere else: nothing to
-                            // reconcile, and the button follows [OfflinePlaylists.liked].
+                        // Device likes do not send a YouTube rating.
+                        if (song.usesDeviceLikes()) {
                             OfflinePlaylists.toggleLike(song)
                         } else {
                             toggleFavoriteFromNotification(item.mediaId)
@@ -11137,4 +11138,3 @@ internal fun isControllerAllowed(
     automotive ||
     autoCompanion ||
     packageName in TRUSTED_CONTROLLER_PACKAGES
-

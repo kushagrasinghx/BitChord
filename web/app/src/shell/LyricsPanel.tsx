@@ -10,7 +10,7 @@ import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
 import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
 import type { LyricsResult, SourceState } from '@/lyrics/repository';
-import { enabledSources } from '@/lyrics/settings';
+import { enabledSources, useLyricsSettings } from '@/lyrics/settings';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { useIsDarkTheme } from '@/lib/usePageTint';
@@ -30,7 +30,21 @@ type AmLyricsElement = HTMLElement & {
   toggleRomanization: () => Promise<void>;
   toggleTranslation: () => Promise<void>;
   updateComplete?: Promise<unknown>;
+  applyTranslation?: () => Promise<void>;
+  applyRomanization?: () => Promise<void>;
 };
+
+function applyAlternates(el: AmLyricsElement) {
+  const { showTranslation, showRomanization } = useLyricsSettings.getState();
+  if (showTranslation && !el.showTranslation) {
+    el.showTranslation = true;
+    void el.applyTranslation?.();
+  }
+  if (showRomanization && !el.showRomanization) {
+    el.showRomanization = true;
+    void el.applyRomanization?.();
+  }
+}
 
 /**
  * am-lyrics' own footer offers to fetch from its own providers; ours decide
@@ -244,6 +258,22 @@ function LyricsView({
         if (!root.adoptedStyleSheets.includes(sheet)) {
           root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
         }
+        const onRootClick = (event: Event) => {
+          const target = (event.composedPath ? event.composedPath()[0] : event.target) as HTMLElement | null;
+          const btn = target?.closest?.('button');
+          const label = btn?.getAttribute('aria-label')?.toLowerCase() ?? '';
+          if (label.includes('translation')) {
+            setTimeout(() => {
+              useLyricsSettings.getState().setShowTranslation(Boolean(el.showTranslation));
+            }, 0);
+          } else if (label.includes('romanization')) {
+            setTimeout(() => {
+              useLyricsSettings.getState().setShowRomanization(Boolean(el.showRomanization));
+            }, 0);
+          }
+        };
+        root.addEventListener('click', onRootClick, { signal: unmounted.signal });
+        applyAlternates(el);
         // The full-screen column fades its top edge, but am-lyrics' toolbar
         // (romanize, translate, download) sits at the top of the same scroller
         // until the lines push it away. The fade grows with the scroll instead,
@@ -301,6 +331,7 @@ function LyricsView({
       await Promise.resolve(el.updateComplete);
       await Promise.resolve(el.updateComplete);
       if (cancelled || element.current !== el) return;
+      applyAlternates(el);
       const ms = Math.trunc((getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) * 1000);
       // Force _onTimeChanged even when restarting at 0ms from a previous track at 0ms.
       if (el.currentTime === ms) el.currentTime = -1;

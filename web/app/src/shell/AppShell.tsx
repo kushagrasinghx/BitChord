@@ -15,6 +15,7 @@ import { useDesktopPlaybackSync } from '@/desktopPlaybackSync';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { Banner, bannerButtonClass } from './Banner';
 import { MobileTopBar } from './MobileTopBar';
+import { PictureInPicturePortal } from './PictureInPicture';
 import { PlayerBar } from './PlayerBar';
 import { SidePanel } from './SidePanel';
 import { Sidebar } from './Sidebar';
@@ -166,6 +167,7 @@ export function AppShell() {
         </div>
         <PlayerBar />
       </div>
+      <PictureInPicturePortal />
       {banner}
 <FullScreenHost />
       <AudioPipelineDialog />

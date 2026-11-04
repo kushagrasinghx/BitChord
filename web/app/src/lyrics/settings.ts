@@ -11,19 +11,25 @@ interface LyricsSettings {
   disabled: LyricsSourceId[];
   /** Keep looking past a line-timed answer for a word-timed one (LyricsRepository.prioritizeSyllableSync). */
   preferSyllables: boolean;
+  showTranslation: boolean;
+  showRomanization: boolean;
   setEnabled: (id: LyricsSourceId, on: boolean) => void;
   move: (id: LyricsSourceId, by: -1 | 1) => void;
   setPreferSyllables: (on: boolean) => void;
+  setShowTranslation: (on: boolean) => void;
+  setShowRomanization: (on: boolean) => void;
   reset: () => void;
 }
 
 const KEY = 'bitchord:lyrics';
-type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables'>;
+type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'showTranslation' | 'showRomanization'>;
 
 const DEFAULTS: Saved = {
   order: LYRICS_SOURCES.map((s) => s.id),
   disabled: [],
   preferSyllables: false,
+  showTranslation: false,
+  showRomanization: false,
 };
 
 function load(): Saved {
@@ -38,8 +44,8 @@ function load(): Saved {
 export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
   const save = (change: Partial<Saved>) => {
     set(change);
-    const { order, disabled, preferSyllables } = get();
-    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables }));
+    const { order, disabled, preferSyllables, showTranslation, showRomanization } = get();
+    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, showTranslation, showRomanization }));
   };
   return {
     ...load(),
@@ -53,6 +59,8 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
       save({ order });
     },
     setPreferSyllables: (preferSyllables) => save({ preferSyllables }),
+    setShowTranslation: (showTranslation) => save({ showTranslation }),
+    setShowRomanization: (showRomanization) => save({ showRomanization }),
     reset: () => save(DEFAULTS),
   };
 });

@@ -44,6 +44,10 @@ import com.music.bitchord.ui.LyricsProviderState
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.ui.player.LyricsSidePanel
 import com.music.bitchord.ui.player.NowPlayingScreen
+import com.music.bitchord.ui.appearance.BackgroundScreen
+import com.music.bitchord.ui.appearance.HemuBackgroundSettingsPanel
+import com.music.bitchord.ui.audio.HemuSplitAudioBentoCard
+import com.music.bitchord.ui.appearance.HemuCustomBackgroundSurface
 import com.music.bitchord.ui.player.QueueSidePanel
 import com.music.bitchord.ui.player.PlayerBack
 import com.music.bitchord.ui.player.RepeatModes
@@ -200,6 +204,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.drawBehind
@@ -527,7 +532,7 @@ fun BitChordDesktopApp() {
             title = { Text(DesktopStrings["d_update_available", "Update available"]) },
             text = {
                 Text(
-                    "BitChord ${update.version} is out — you have ${DesktopUpdateChecker.currentVersion}." +
+                    "Hemu ${update.version} is out — you have ${DesktopUpdateChecker.currentVersion}." +
                         (update.notes?.takeIf { it.isNotBlank() }?.let { "\n\n${it.take(600)}" } ?: ""),
                 )
             },
@@ -3158,9 +3163,23 @@ fun BitChordDesktopApp() {
                     val ambientArtworkUrl = replaySummary.songs.firstOrNull()?.song?.thumbnailUrl
                         .takeIf { overlays.replay }
                         ?: selectedSong?.thumbnailUrl.takeIf { ambientBackdrop }
+                    val currentScreen = when {
+                        overlays.nowPlaying -> BackgroundScreen.NOW_PLAYING
+                        overlays.settingsPage != null || destination == DesktopDestination.SETTINGS -> BackgroundScreen.SETTINGS
+                        openedArtist != null -> BackgroundScreen.ARTISTS
+                        openedCollection != null -> {
+                            if (openedCollection?.type == BrowseType.ALBUM) BackgroundScreen.ALBUMS
+                            else BackgroundScreen.PLAYLISTS
+                        }
+                        destination == DesktopDestination.LISTEN_NOW -> BackgroundScreen.HOME
+                        destination == DesktopDestination.EXPLORE || destination == DesktopDestination.SEARCH -> BackgroundScreen.SEARCH
+                        destination == DesktopDestination.LIBRARY -> BackgroundScreen.LIBRARY
+                        else -> BackgroundScreen.GLOBAL
+                    }
                     DesktopPageBackdrop(
                         artworkUrl = ambientArtworkUrl,
                         transparentBase = transparentBase,
+                        targetScreen = currentScreen,
                     )
                 },
                 modifier = Modifier.onPreviewKeyEvent { event ->
@@ -5192,65 +5211,37 @@ private fun DesktopFrame(
             modifier
                 .fillMaxSize()
                 .then(if (roundCorners) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier)
-                .then(if (glass) Modifier else Modifier.background(containerColor)),
+                .background(containerColor),
         ) {
-            // Both sources of the same state: the chrome blurs the backdrop behind it, and the
-            // floating bottom bar blurs the page scrolling under it.
-            if (!glass) Box(Modifier.fillMaxSize().hazeSource(haze)) { backdrop(false) }
+            Box(Modifier.fillMaxSize().hazeSource(haze)) { backdrop(true) }
             Column(Modifier.fillMaxSize()) {
-                // Above everything, and outside the box the rest of the window is drawn in, because
-                // that is what a title bar is.
                 DesktopTitleBar()
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val compact = maxWidth < 980.dp
-                        // The sidebar runs the full height of the window, its head the window's
-                        // caption; the player's bar and the page share the column beside it.
                         Row(Modifier.fillMaxSize()) {
                             if (!compact) sidebar()
                             Column(Modifier.weight(1f).fillMaxHeight()) {
-                            topBar(compact)
-                            Row(Modifier.fillMaxWidth().weight(1f)) {
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .then(
-                                            if (glass && !materialBehindApp) {
-                                                Modifier.background(containerColor)
-                                            } else {
-                                                Modifier
-                                            },
-                                        ),
-                                ) {
-                                    Box(Modifier.fillMaxSize().hazeSource(haze)) {
-                                        if (glass) backdrop(materialBehindApp)
+                                topBar(compact)
+                                Row(Modifier.fillMaxWidth().weight(1f)) {
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight(),
+                                    ) {
                                         content(
                                             PaddingValues(
                                                 start = 0.dp,
                                                 end = 0.dp,
-                                                // Room for the bar that floats over this, so the
-                                                // last row can still be scrolled clear of it.
                                                 bottom = if (compact) 128.dp else 16.dp,
                                             ),
                                         )
+                                        if (compact) {
+                                            Box(Modifier.align(Alignment.BottomCenter)) { bottomBar(true) }
+                                        }
                                     }
-                                    if (compact) {
-                                        Box(Modifier.align(Alignment.BottomCenter)) { bottomBar(true) }
-                                    }
+                                    Box(Modifier.fillMaxHeight()) { trailing() }
                                 }
-                                Box(
-                                    Modifier
-                                        .fillMaxHeight()
-                                        .then(
-                                            if (glass && !materialBehindApp) {
-                                                Modifier.background(containerColor)
-                                            } else {
-                                                Modifier
-                                            },
-                                        ),
-                                ) { trailing() }
-                            }
                             }
                         }
                     }
@@ -5268,56 +5259,81 @@ private fun DesktopFrame(
  * ink so a page of text stays readable over it.
  */
 @Composable
-private fun DesktopPageBackdrop(artworkUrl: String?, transparentBase: Boolean) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .then(if (transparentBase) Modifier else Modifier.background(DesktopBackground)),
-    ) {
-        if (artworkUrl != null) {
-            DesktopMesh(artworkUrl)
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.30f),
-                            Color.Black.copy(alpha = 0.72f),
-                            Color.Black.copy(alpha = 0.88f),
-                        ),
-                    ),
-                ),
-            )
-        } else {
-            // Subtle ambient mesh for default idle state so glassmorphism has luminous depth to diffuse
+private fun DesktopPageBackdrop(
+    artworkUrl: String?,
+    transparentBase: Boolean,
+    targetScreen: BackgroundScreen = BackgroundScreen.GLOBAL,
+) {
+    HemuCustomBackgroundSurface(
+        screen = targetScreen,
+        fallbackContent = {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0x18304058),
-                                Color(0x0A182030),
-                                Color.Transparent,
-                            ),
-                            radius = 1100f,
-                        ),
-                    ),
-            )
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.02f),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.45f),
+                    .then(if (transparentBase) Modifier else Modifier.background(DesktopBackground)),
+            ) {
+                if (artworkUrl != null) {
+                    DesktopMesh(artworkUrl)
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.30f),
+                                    Color.Black.copy(alpha = 0.72f),
+                                    Color.Black.copy(alpha = 0.88f),
+                                ),
                             ),
                         ),
-                    ),
-            )
-        }
-    }
+                    )
+                } else {
+                    // Rich ambient mesh for idle state so glassmorphism has luminous sapphire & indigo depth to diffuse
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0x3840608A),
+                                        Color(0x1A203550),
+                                        Color.Transparent,
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(250f, 250f),
+                                    radius = 1200f,
+                                ),
+                            ),
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0x28302050),
+                                        Color(0x10151030),
+                                        Color.Transparent,
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(1800f, 1000f),
+                                    radius = 1100f,
+                                ),
+                            ),
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.03f),
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.40f),
+                                    ),
+                                ),
+                            ),
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** What the mesh is averaged from — coarse by design. */
@@ -6017,6 +6033,13 @@ private fun DesktopSettingsScreen(
                 ) {
             DesktopSettingsSection.entries.forEach { section ->
             if (section == DesktopSettingsSection.PLAYBACK) item {
+                SettingsGroup("Split Earbud Audio") {
+                    HemuSplitAudioBentoCard(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                    )
+                }
+            }
+            if (section == DesktopSettingsSection.PLAYBACK) item {
                     SettingsGroup(DesktopStrings["playback", "Playback"]) {
                     if (!automix) {
                         if (settingsRowVisible(DesktopStrings["crossfade", "Crossfade"])) {
@@ -6449,6 +6472,11 @@ private fun DesktopSettingsScreen(
                             onClick = onOpenSpotifyCanvasSetup,
                         )
                     }
+                    HemuBackgroundSettingsPanel(
+                        onPickImage = { screen -> DesktopWallpaperManager.pickAndSaveWallpaper(screen) },
+                        onSelectPreset = { screen, preset -> DesktopWallpaperManager.saveResourceAsWallpaper(screen, preset) },
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
                 }
             }
             if (section == DesktopSettingsSection.MISCELLANEOUS) item {
@@ -6463,7 +6491,7 @@ private fun DesktopSettingsScreen(
                         DesktopStrings["d_tray_icon", "Tray icon"],
                         DesktopStrings[
                             "d_show_bitchord_in_the_system_tray_with_playback_controls",
-                            "Show BitChord in the system tray, with playback controls",
+                            "Show Hemu in the system tray, with playback controls",
                         ],
                         trayIconEnabled,
                         onTrayIconChange,
@@ -6473,7 +6501,7 @@ private fun DesktopSettingsScreen(
                             DesktopStrings["d_keep_playing_when_closed", "Keep playing when closed"],
                             DesktopStrings[
                                 "d_closing_the_window_leaves_bitchord_in_the_tray_instead_o",
-                                "Closing the window leaves BitChord in the tray instead of quitting",
+                                "Closing the window leaves Hemu in the tray instead of quitting",
                             ],
                             closeToTray,
                             onCloseToTrayChange,
@@ -6676,21 +6704,61 @@ private fun DesktopSettingsScreen(
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
     val version = remember { System.getProperty("bitchord.version") ?: "1.8-beta1" }
+    val uriHandler = LocalUriHandler.current
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )
-    Text(
-        text = buildAnnotatedString {
-            append("Hemu $version  ")
-            withLink(LinkAnnotation.Clickable("licenses", linkStyles) { onLicenses() }) {
-                append("Licenses")
-            }
-        },
-        style = MaterialTheme.typography.labelSmall,
-        color = DesktopSecondary,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
-    )
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        DesktopSocialPill(
+            label = "Instagram @thenameizhemu",
+            onClick = { runCatching { uriHandler.openUri("https://www.instagram.com/thenameizhemu/") } }
+        )
+        Text(
+            text = buildAnnotatedString {
+                append("Hemu $version  ")
+                withLink(LinkAnnotation.Clickable("licenses", linkStyles) { onLicenses() }) {
+                    append("Licenses")
+                }
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = DesktopSecondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun DesktopSocialPill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(DesktopCardInsetFill)
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color(0x35FFFFFF), Color(0x10FFFFFF))
+                ),
+                shape = RoundedCornerShape(999.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
 }
 
 /** Everything this build is assembled from, and the terms each part came under. A page of Settings. */
@@ -6704,7 +6772,7 @@ private fun DesktopLicensesPage(onDismiss: () -> Unit) {
             modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
         )
         Text(
-            DesktopStrings["d_bitchord_is_free_software_and_so_is_everything_it_is_bui", "BitChord is free software, and so is everything it is built on."],
+            DesktopStrings["d_bitchord_is_free_software_and_so_is_everything_it_is_bui", "Hemu is free software, and so is everything it is built on."],
             color = DesktopSecondary,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -6914,7 +6982,7 @@ private fun DesktopSourceEditorDialog(
                 Text(
                     DesktopStrings[
                         "d_an_addon_server",
-                        "An addon server — BitChord asks it over plain HTTP and runs no code from it. " +
+                        "An addon server — Hemu asks it over plain HTTP and runs no code from it. " +
                             "A compatible module index also works and is stored as one.",
                     ],
                     color = DesktopSecondary,
@@ -7509,12 +7577,12 @@ private fun Modifier.desktopFrosted(
     return this.hazeEffect(state = haze) {
         // Spelled out rather than taken from a preset.
         blurEnabled = true
-        backgroundColor = DesktopSurface
-        blurRadius = 30.dp
+        backgroundColor = Color.Transparent
+        blurRadius = 28.dp
         // Dark enough that white text on the pane always wins, translucent enough that the
         // colour of what is behind it still comes through.
         tints = listOf(HazeTint(DesktopSurface.copy(alpha = tintAlpha)))
-        noiseFactor = 0.04f
+        noiseFactor = 0.03f
         // Assigned either way: the scope belongs to the node and outlives the draw, so a pane that
         // stops dissolving — the leading stretch of the top bar, when the window grows back out of
         // compact — would otherwise keep the mask it was given in the other layout.

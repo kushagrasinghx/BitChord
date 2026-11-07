@@ -2081,6 +2081,7 @@ fun NowPlayingScreen(
                                 PlayerScrubber(
                                     shown = shown,
                                     durationMs = durationMs,
+                                    trackSeed = (song.videoId + song.title).hashCode(),
                                     loading = versionAligning || audioVersionSwitching,
                                     mixing = mixing && !scrub.scrubbing,
                                     // The phone's landscape deck pulses on the beat; the desktop player
@@ -3744,6 +3745,7 @@ fun NowPlayingScreen(
                         shown = shown,
                         durationMs = durationMs,
                         loading = versionSwitching,
+                        trackSeed = (song.videoId + song.title).hashCode(),
                         mixing = mixing && !scrub.scrubbing,
                         // Hidden while scrubbing: the planner is still describing
                         // where the transition *would* be, and a marker sitting under

@@ -30,3 +30,12 @@ actual fun imageBitmapOf(pixels: IntArray, width: Int, height: Int): ImageBitmap
 
 actual fun paletteSwatches(image: ImageBitmap, maxColors: Int, clearFilters: Boolean): List<Swatch> =
     PaletteQuantizer.swatches(image, maxColors, clearFilters)
+
+actual fun decodeFileToImageBitmap(file: java.io.File): ImageBitmap? = runCatching<ImageBitmap?> {
+    if (!file.exists() || file.length() == 0L) return@runCatching null
+    file.inputStream().buffered().use { stream ->
+        androidx.compose.ui.res.loadImageBitmap(stream)
+    }
+}.getOrNull()
+
+

@@ -132,6 +132,12 @@ object StreamResolver {
                         "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
                 )
             }
+            Innertube.cookie?.let { cookie ->
+                if (builder.build().header("Cookie") == null) {
+                    builder.header("Cookie", cookie)
+                }
+            }
+
 
             // Every byte NewPipe fetches passes through here, and until this
             // line none of it was visible: an extraction that took thirty
@@ -498,8 +504,8 @@ object StreamResolver {
                 throw e
             } catch (e: Exception) {
                 TrackLog.w(TAG, "InnerTubeX failed for $videoId: ${e.javaClass.simpleName}: ${e.message}")
-                return null
-            } ?: return null
+                null
+            } ?: return@repeat
             val verdict = timed("$videoId InnerTubeX ${found.profileId} probe") { probe(found.url) }
             if (verdict == Probe.OK) {
                 TrackLog.d(TAG, "resolved $videoId via InnerTubeX ${found.profileId} @ ${found.kbps}kbps")

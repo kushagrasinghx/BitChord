@@ -6,6 +6,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -30,6 +31,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.PI
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.unit.Dp
@@ -55,8 +61,32 @@ internal fun DesktopThinSlider(
     inactiveColor: Color = Color.White.copy(alpha = 0.26f),
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
     markerColor: Color = Color.White.copy(alpha = 0.5f),
+    enableNamidaWave: Boolean = true,
 ) {
     var dragging by remember { mutableStateOf(false) }
+    val infiniteTransition = rememberInfiniteTransition(label = "namidaWave")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 2f * PI.toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1300, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wavePhase",
+    )
+    val thumbRadiusDp by animateDpAsState(
+        targetValue = if (dragging) 7.5.dp else 5.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "thumbRadius",
+    )
+    val waveAmplitudeDp by animateFloatAsState(
+        targetValue = if (dragging || !enableNamidaWave) 0f else 3.2f,
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "waveAmplitude",
+    )
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
         animationSpec = spring(
@@ -99,31 +129,103 @@ internal fun DesktopThinSlider(
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(height),
+                .height(height + 12.dp),
         ) {
-            val radius = CornerRadius(size.height / 2f)
-            drawRoundRect(color = inactiveColor, cornerRadius = radius)
-            // Between the two track colours, and drawn *under* the played fill.
+            val centerY = size.height / 2f
+            val barHeight = height.toPx()
+            val radius = CornerRadius(barHeight / 2f)
+            val thumbRadius = thumbRadiusDp.toPx()
+            val amp = waveAmplitudeDp.dp.toPx()
+
+            drawRoundRect(
+                color = inactiveColor,
+                topLeft = Offset(0f, centerY - barHeight / 2f),
+                size = Size(size.width, barHeight),
+                cornerRadius = radius,
+            )
+
             transitionWindow?.let { window ->
                 val from = size.width * window.start.coerceIn(0f, 1f)
                 val to = size.width * window.endInclusive.coerceIn(0f, 1f)
                 if (to > from) {
                     drawRoundRect(
                         color = markerColor,
-                        topLeft = Offset(from, 0f),
-                        // Never thinner than the bar is tall, so a short transition still reads as
-                        // a dot rather than a hairline.
-                        size = Size((to - from).coerceAtLeast(size.height), size.height),
+                        topLeft = Offset(from, centerY - barHeight / 2f),
+                        size = Size((to - from).coerceAtLeast(barHeight), barHeight),
                         cornerRadius = radius,
                     )
                 }
             }
+
             val filled = size.width * value.coerceIn(0f, 1f)
             if (filled > 0f && !mixing) {
-                drawRoundRect(
-                    color = activeColor,
-                    size = Size(filled.coerceAtLeast(size.height), size.height),
-                    cornerRadius = radius,
+                val waveGrad = Brush.horizontalGradient(
+                    listOf(
+                        Color(0xFF00E5FF).copy(alpha = activeColor.alpha),
+                        Color(0xFF80D8FF).copy(alpha = activeColor.alpha),
+                        activeColor,
+                    )
+                )
+
+                if (amp > 0.5f && filled > 16.dp.toPx()) {
+                    val wavePath = Path()
+                    wavePath.moveTo(0f, centerY)
+                    val step = 3.dp.toPx()
+                    var x = 0f
+                    val wavelength = 26.dp.toPx()
+                    while (x <= filled) {
+                        val headDamping = ((filled - x) / (18.dp.toPx())).coerceIn(0f, 1f)
+                        val tailDamping = (x / (14.dp.toPx())).coerceIn(0f, 1f)
+                        val damping = headDamping * tailDamping
+                        val y = centerY + kotlin.math.sin((x / wavelength) * 2f * PI.toFloat() - wavePhase) * amp * damping
+                        wavePath.lineTo(x, y)
+                        x += step
+                    }
+                    wavePath.lineTo(filled, centerY)
+
+                    drawPath(
+                        path = wavePath,
+                        brush = waveGrad,
+                        style = Stroke(
+                            width = barHeight,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
+                } else {
+                    drawRoundRect(
+                        brush = waveGrad,
+                        topLeft = Offset(0f, centerY - barHeight / 2f),
+                        size = Size(filled.coerceAtLeast(barHeight), barHeight),
+                        cornerRadius = radius,
+                    )
+                }
+
+                // Namida Glowing Thumb Capsule
+                val thumbX = filled.coerceIn(thumbRadius, size.width - thumbRadius)
+                val thumbCenter = Offset(thumbX, centerY)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0x6600E5FF),
+                            Color(0x2200E5FF),
+                            Color.Transparent,
+                        ),
+                        center = thumbCenter,
+                        radius = thumbRadius * 2.4f,
+                    ),
+                    radius = thumbRadius * 2.4f,
+                    center = thumbCenter,
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = thumbRadius,
+                    center = thumbCenter,
+                )
+                drawCircle(
+                    color = Color(0xFF00E5FF),
+                    radius = thumbRadius * 0.55f,
+                    center = thumbCenter,
                 )
             }
         }

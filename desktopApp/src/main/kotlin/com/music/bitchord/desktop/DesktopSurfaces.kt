@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 // The look every modal card in the app shares: subtle, restrained glassmorphism.
 
 /** The card fill — deep translucent surface that lets background hues gently filter through. */
-internal val DesktopCardFill = Color(0xAA14141E)
+internal val DesktopCardFill = Color(0x55121420)
 
 /** A block inside a card — a settings group — lifted with a frosted glass wash. */
 internal val DesktopCardInsetFill = Color(0x18FFFFFF)

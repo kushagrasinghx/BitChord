@@ -86,7 +86,7 @@ object InnerTubeXResolver {
         playerDir = File(filesDir, "innertubex_players").apply { mkdirs() }
         scope.launch {
             cipherService.setPreprocessedPlayerCache(::readPlayer, ::writePlayer)
-            warm(WARM_DELAY_MS)
+            warm(0L)
         }
     }
 
@@ -168,22 +168,35 @@ object InnerTubeXResolver {
         if (event.level == InnerTubeLogLevel.INFO || event.level == InnerTubeLogLevel.DEBUG) TrackLog.d(TAG, line) else TrackLog.w(TAG, line)
     }
 
+    private val memoryStore = ConcurrentHashMap<String, Any>()
     private val repository = object : PlayerConfigRepository {
-        override val enabled: Boolean get() = prefs != null
+        override val enabled: Boolean get() = true
         override val sourceUrl: String = PLAYER_CONFIG_URL
         override val defaultSourceUrl: String = PLAYER_CONFIG_URL
         override var cachedJson: String
-            get() = prefs?.getString("json").orEmpty()
-            set(value) { prefs?.putString("json", value) }
+            get() = prefs?.getString("json") ?: memoryStore["json"] as? String ?: ""
+            set(value) {
+                prefs?.putString("json", value)
+                memoryStore["json"] = value
+            }
         override var cachedAtMs: Long
-            get() = prefs?.getLong("cached_at_ms") ?: 0L
-            set(value) { prefs?.putLong("cached_at_ms", value) }
+            get() = prefs?.getLong("cached_at_ms") ?: memoryStore["cached_at_ms"] as? Long ?: 0L
+            set(value) {
+                prefs?.putLong("cached_at_ms", value)
+                memoryStore["cached_at_ms"] = value
+            }
         override var cachedSourceUrl: String
-            get() = prefs?.getString("source_url").orEmpty()
-            set(value) { prefs?.putString("source_url", value) }
+            get() = prefs?.getString("source_url") ?: memoryStore["source_url"] as? String ?: ""
+            set(value) {
+                prefs?.putString("source_url", value)
+                memoryStore["source_url"] = value
+            }
         override var cachedEtag: String
-            get() = prefs?.getString("etag").orEmpty()
-            set(value) { prefs?.putString("etag", value) }
+            get() = prefs?.getString("etag") ?: memoryStore["etag"] as? String ?: ""
+            set(value) {
+                prefs?.putString("etag", value)
+                memoryStore["etag"] = value
+            }
     }
 
     private val innerTube = InnerTube(http, logger = logger)
@@ -221,6 +234,11 @@ object InnerTubeXResolver {
         skipClients: Set<String> = emptySet(),
         requireM4a: Boolean = false,
     ): Extracted? {
+        warmup?.let { job ->
+            if (job.isActive) {
+                kotlinx.coroutines.withTimeoutOrNull(4000L) { job.join() }
+            }
+        }
         innerTube.cookie = Innertube.cookie
         innerTube.visitorData = Innertube.ensureVisitorData()
         innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)

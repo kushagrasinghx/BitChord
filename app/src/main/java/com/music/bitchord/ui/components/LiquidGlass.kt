@@ -57,7 +57,9 @@ internal val LocalGlassExport = compositionLocalOf<LayerBackdrop?> { null }
  * The backdrop blur pipeline requires [android.graphics.RenderEffect] on a
  * [android.graphics.RenderNode], available from Android 12 (API 31).
  */
-fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
+fun isLiquidGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
+
+fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.LOLLIPOP
 
 /** Apple-matched defaults (Echo's GlassEffectConfig()), fixed rather than user sliders. */
 private const val VIBRANCY = 1f
@@ -134,13 +136,14 @@ fun Modifier.lightweightLiquidGlass(
     }
     val shapeProvider = ShapeProvider { shape }
 
+    val opacity = if (isLiquidGlassSupported()) SURFACE_OPACITY else 0.72f
     return clip(shape)
         .background(
-            color = if (useGlass) glassTint.copy(alpha = SURFACE_OPACITY) else fallbackColor,
+            color = if (useGlass) glassTint.copy(alpha = opacity) else fallbackColor,
             shape = shape,
         )
         .then(
-            if (useGlass) {
+            if (useGlass && isLiquidGlassSupported()) {
                 HighlightElement(
                     shapeProvider = shapeProvider,
                     highlight = { Highlight.Default },
@@ -164,6 +167,9 @@ fun Modifier.lightweightLiquidGlass(
 @Composable
 fun Modifier.liquidGlassRim(shape: CornerBasedShape): Modifier {
     if (!LocalLiquidGlassEnabled.current || !isGlassSupported()) return this
+    if (!isLiquidGlassSupported()) {
+        return border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+    }
     val shapeProvider = remember(shape) { ShapeProvider { shape } }
     return then(
         HighlightElement(
@@ -197,17 +203,22 @@ fun Modifier.liquidGlass(shape: CornerBasedShape): Modifier {
         return background(MaterialTheme.colorScheme.surface, shape)
             .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
     }
+    val surfaceTintColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        Color(0xFFFAFAFA)
+    } else {
+        Color(0xFF121212)
+    }
+    if (!isLiquidGlassSupported()) {
+        return clip(shape)
+            .background(surfaceTintColor.copy(alpha = 0.72f), shape)
+            .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+    }
     val backdrop = LocalAppBackdrop.current
     val exportedBackdrop = LocalGlassExport.current
     val density = LocalDensity.current
     val blurPx = with(density) { BLUR_RADIUS_DP.dp.toPx() } * GLASS_RESOLUTION_SCALE
     val lensHeightPx = with(density) { (LENS_HEIGHT * LENS_MAX_DP).dp.toPx() } * GLASS_RESOLUTION_SCALE
     val lensAmountPx = with(density) { (LENS_AMOUNT * LENS_MAX_DP).dp.toPx() } * GLASS_RESOLUTION_SCALE
-    val surfaceTintColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color(0xFFFAFAFA)
-    } else {
-        Color(0xFF121212)
-    }
 
     return drawBackdrop(
         backdrop = backdrop,

@@ -173,6 +173,9 @@ import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.PartyServerEditor
 import com.music.bitchord.ui.screens.SignatureApiEditor
 import com.music.bitchord.ui.screens.SettingsScreen
+import com.music.bitchord.data.wallpaper.AndroidWallpaperManager
+import com.music.bitchord.ui.appearance.BackgroundScreen
+import com.music.bitchord.ui.appearance.HemuCustomBackgroundSurface
 import com.music.bitchord.ui.screens.SourceEditorAlert
 import com.music.bitchord.ui.screens.SourcesScreen
 import com.music.bitchord.data.sources.TrackMatcher
@@ -248,6 +251,7 @@ import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.isGlassSupported
+import com.music.bitchord.ui.components.isLiquidGlassSupported
 import com.music.bitchord.data.sources.SourceConfig
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
@@ -357,6 +361,7 @@ internal fun shouldSkipAfterDislike(
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AndroidWallpaperManager.initialize(this)
         enableEdgeToEdge()
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
@@ -493,7 +498,7 @@ private fun BitChordApp(
     // solid (see [Modifier.liquidGlass]) and the whole-page layer recording
     // below goes with them, which is the part that costs a draw pass.
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val glassSamplesBackdrop = glassActive && !reduceDynamicBlur
+    val glassSamplesBackdrop = glassActive && !reduceDynamicBlur && isLiquidGlassSupported()
     // What folds [GlassNavBar] between its expanded and inline shapes. Held here
     // rather than inside the bar because the page's scroll is what drives it,
     // and the page is a sibling of the bar rather than a child.
@@ -1983,6 +1988,42 @@ private fun BitChordApp(
             Toast.makeText(context, context.getString(R.string.storage_required_read), Toast.LENGTH_SHORT).show()
         }
     }
+    var pendingWallpaperScreen by remember { mutableStateOf<BackgroundScreen?>(null) }
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        uri?.let {
+            val screen = pendingWallpaperScreen ?: BackgroundScreen.GLOBAL
+            val success = AndroidWallpaperManager.saveUriAsWallpaper(context, screen, it)
+            if (!success) {
+                Toast.makeText(context, "Could not load selected image", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    var pendingDualAudioDeck by remember { mutableStateOf<Boolean?>(null) }
+    val dualAudioPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        uri?.let { pickedUri ->
+            val isLeft = pendingDualAudioDeck ?: true
+            var title = if (isLeft) "Left Earbud Track" else "Right Earbud Track"
+            var artist = "Local Device Audio"
+            try {
+                context.contentResolver.query(pickedUri, null, null, null, null)?.use { cursor ->
+                    val nameIdx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && nameIdx >= 0) {
+                        val name = cursor.getString(nameIdx)
+                        if (!name.isNullOrBlank()) title = name.substringBeforeLast(".")
+                    }
+                }
+            } catch (_: Exception) {}
+            if (isLeft) {
+                com.music.bitchord.playback.audio.HemuDualAudioPlayer.loadAndPlayLeft(context, pickedUri, title, artist)
+            } else {
+                com.music.bitchord.playback.audio.HemuDualAudioPlayer.loadAndPlayRight(context, pickedUri, title, artist)
+            }
+        }
+    }
     val mediaPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
     } else {
@@ -2515,11 +2556,32 @@ private fun BitChordApp(
         )
     }
 
+    val currentBackgroundScreen = when {
+        showNowPlaying -> BackgroundScreen.NOW_PLAYING
+        showSettings || settingsSubScreen != null -> BackgroundScreen.SETTINGS
+        detail != null -> {
+            when (detail.type) {
+                BrowseType.ALBUM -> BackgroundScreen.ALBUMS
+                BrowseType.ARTIST -> BackgroundScreen.ARTISTS
+                BrowseType.PLAYLIST -> BackgroundScreen.PLAYLISTS
+                else -> BackgroundScreen.GLOBAL
+            }
+        }
+        selectedTab == 0 -> BackgroundScreen.HOME
+        selectedTab == 1 -> BackgroundScreen.SEARCH
+        selectedTab == 2 -> BackgroundScreen.LIBRARY
+        else -> BackgroundScreen.GLOBAL
+    }
+
     Box(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        HemuCustomBackgroundSurface(
+            screen = currentBackgroundScreen,
+            modifier = Modifier.fillMaxSize(),
+        )
         // A pushed album/artist/playlist page replaces the tab content but
         // leaves the tab bar and mini player in place.
         // Replay's three layers unwind in the order they were opened. Ahead of
@@ -2607,7 +2669,27 @@ private fun BitChordApp(
         // a row, and the player is the right. Off a tablet the row has the
         // one child it always had and changes nothing.
         Row(Modifier.fillMaxSize()) {
+            val currentBackgroundScreen = when {
+                showNowPlaying -> BackgroundScreen.NOW_PLAYING
+                showSettings || settingsSubScreen != null -> BackgroundScreen.SETTINGS
+                detail != null -> {
+                    when (detail.type) {
+                        BrowseType.ALBUM -> BackgroundScreen.ALBUMS
+                        BrowseType.ARTIST -> BackgroundScreen.ARTISTS
+                        BrowseType.PLAYLIST -> BackgroundScreen.PLAYLISTS
+                        else -> BackgroundScreen.GLOBAL
+                    }
+                }
+                selectedTab == 0 -> BackgroundScreen.HOME
+                selectedTab == 1 -> BackgroundScreen.SEARCH
+                selectedTab == 2 -> BackgroundScreen.LIBRARY
+                else -> BackgroundScreen.GLOBAL
+            }
             Box(Modifier.weight(1f).fillMaxHeight()) {
+                HemuCustomBackgroundSurface(
+                    screen = currentBackgroundScreen,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 AnimatedContent(
                     targetState = when {
                         showSpotify && detail == null -> "spotify"
@@ -2669,14 +2751,11 @@ private fun BitChordApp(
                         }
                     },
                     modifier = Modifier
+                        .fillMaxSize()
                         .hazeSource(hazeState)
                         .then(
                             if (glassActive) {
                                 Modifier
-                                    // Not under "reduce dynamic blur": nothing
-                                    // samples the layer then, and recording a
-                                    // whole page into one for no reader is the
-                                    // cost that setting exists to remove.
                                     .then(
                                         if (glassSamplesBackdrop) {
                                             Modifier.layerBackdrop(appBackdrop)
@@ -2684,9 +2763,6 @@ private fun BitChordApp(
                                             Modifier
                                         },
                                     )
-                                    // Every page's scroll passes through here, so
-                                    // the glass bar collapses on all of them
-                                    // without each one having to know about it.
                                     .nestedScroll(navBarScroll)
                             } else {
                                 Modifier
@@ -2893,6 +2969,17 @@ private fun BitChordApp(
                             onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                             onAppLanguage = { showAppLanguage = true },
                             onEditSignatureApi = { editingSignatureApi = true },
+                            onPickWallpaper = { screen ->
+                                pendingWallpaperScreen = screen
+                                wallpaperPickerLauncher.launch("image/*")
+                            },
+                            onSelectWallpaperPreset = { screen, presetName ->
+                                AndroidWallpaperManager.saveAssetAsWallpaper(context, screen, presetName)
+                            },
+                            onPickDualAudioSong = { isLeft ->
+                                pendingDualAudioDeck = isLeft
+                                dualAudioPickerLauncher.launch("audio/*")
+                            },
                             contentPadding = listPadding,
                         )
                     } else if (page != null) {
@@ -3085,7 +3172,9 @@ private fun BitChordApp(
                             listState = homeListState,
                             currentSong = player.song,
                             isPlaying = player.isPlaying,
-                            title = stringResource(R.string.listen_now),
+                            title = (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY).let { h ->
+                                if (h in 5..11) "Good morning" else if (h in 12..16) "Good afternoon" else "Good evening"
+                            }) + ", " + ListenTogether.nickname().trim().ifBlank { "Hemu" },
                             signedIn = signedIn,
                             onSignIn = { webSession = WebSessionMode.SIGN_IN },
                             onItemClick = { item, shelfTitle ->

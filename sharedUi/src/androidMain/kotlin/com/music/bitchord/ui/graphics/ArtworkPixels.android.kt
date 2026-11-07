@@ -22,3 +22,10 @@ actual fun paletteSwatches(image: ImageBitmap, maxColors: Int, clearFilters: Boo
     if (clearFilters) builder.clearFilters()
     return builder.generate().swatches.map { Swatch(it.rgb, it.population) }
 }
+
+actual fun decodeFileToImageBitmap(file: java.io.File): ImageBitmap? = runCatching<ImageBitmap?> {
+    if (!file.exists() || file.length() == 0L) return@runCatching null
+    android.graphics.BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+}.getOrNull()
+
+

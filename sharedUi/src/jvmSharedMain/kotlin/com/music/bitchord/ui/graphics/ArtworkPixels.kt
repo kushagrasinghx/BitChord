@@ -33,3 +33,7 @@ class Swatch(val rgb: Int, val population: Int)
  * unless [clearFilters].
  */
 expect fun paletteSwatches(image: ImageBitmap, maxColors: Int, clearFilters: Boolean): List<Swatch>
+
+/** Decode an on-disk image file directly into an ImageBitmap using native platform graphics. */
+expect fun decodeFileToImageBitmap(file: java.io.File): ImageBitmap?
+

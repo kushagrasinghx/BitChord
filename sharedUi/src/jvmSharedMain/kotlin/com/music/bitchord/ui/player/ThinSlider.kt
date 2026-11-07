@@ -40,6 +40,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.abs
+import kotlin.math.max
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -100,10 +106,14 @@ fun ThinSlider(
     inactiveColor: Color = Color.White.copy(alpha = 0.26f),
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
     markerColor: Color = Color.White.copy(alpha = 0.5f),
+    waveformBars: Boolean = false,
+    trackSeed: Int = 0,
 ) {
+    val effectiveIdleHeight = if (waveformBars && idleHeight == 7.dp) 48.dp else idleHeight
+    val effectiveActiveHeight = if (waveformBars && activeHeight == 12.dp) 54.dp else activeHeight
     var dragging by remember { mutableStateOf(false) }
     val height by animateDpAsState(
-        targetValue = if (dragging) activeHeight else idleHeight,
+        targetValue = if (dragging) effectiveActiveHeight else effectiveIdleHeight,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow,
@@ -142,7 +152,7 @@ fun ThinSlider(
         modifier = modifier
             .fillMaxWidth()
             // Generous invisible touch target — the visible bar is only ~7dp.
-            .height(activeHeight + 22.dp)
+            .height(if (waveformBars) effectiveActiveHeight + 8.dp else activeHeight + 22.dp)
             // One gesture loop for both taps and drags. Two separate detectors
             // — a drag one plus a tap one — meant taps never landed: the drag
             // detector took the pointer and a tap has no drag to report.
@@ -176,48 +186,122 @@ fun ThinSlider(
                 .fillMaxWidth()
                 .height(height),
         ) {
+            val centerY = size.height / 2f
+            val barHeight = height.toPx()
             val radius = CornerRadius(size.height / 2f)
-            drawRoundRect(color = inactiveColor, cornerRadius = radius)
-            // Between the two track colours, and drawn *under* the played fill:
-            // once the playhead reaches the window the transition is no longer
-            // upcoming, and the ordinary progress colour taking it over is what
-            // says so.
-            transitionWindow?.let { window ->
-                val from = size.width * window.start.coerceIn(0f, 1f)
-                val to = size.width * window.endInclusive.coerceIn(0f, 1f)
-                if (to > from) {
-                    drawRoundRect(
-                        color = markerColor,
-                        topLeft = Offset(from, 0f),
-                        size = Size(to - from, size.height),
-                        cornerRadius = radius,
-                    )
-                }
-            }
-            // While a blend runs the whole bar is the fill, outgoing song and
-            // incoming alike, and it is the fill's opacity that carries the mix:
-            // brightest on each beat, easing down between them over the unplayed
-            // track colour. A drag in progress always shows the finger.
+
             val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
             val base = value.coerceIn(0f, 1f)
             val fraction = base + (1f - base) * cover
-            // Scaled by [fillFactor]: retracted to nothing while the sheen
-            // runs (two white signals on one bar would read as progress
-            // fighting the wait) and slid back in when the switch lands. The
-            // capsule's minimum width rides the same factor, so the nub at
-            // zero progress retires with the fill instead of sitting as a
-            // dot under the sheen.
             val filled = size.width * fraction * fillFactor
-            if (filled > 0f) {
-                val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
-                drawRoundRect(
-                    color = activeColor.copy(alpha = alpha),
-                    size = Size(
-                        filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width),
-                        size.height,
-                    ),
-                    cornerRadius = radius,
-                )
+
+            if (waveformBars) {
+                // Namida / SoundCloud vertical audio waveform spectrum bars - Bigger & Beat-Seeded
+                val totalWidth = size.width
+                val barWidth = 2.8.dp.toPx()
+                val barGap = 1.8.dp.toPx()
+                val stride = barWidth + barGap
+                val count = (totalWidth / stride).toInt().coerceAtLeast(1)
+                val startX = (totalWidth - (count * stride - barGap)) / 2f
+                val maxWaveHeight = barHeight.coerceAtLeast(38.dp.toPx())
+                val minWaveHeight = 6.dp.toPx()
+
+                // Namida discrete vertical audio waveform spectrum bars (no continuous hump)
+                val s = if (trackSeed != 0) trackSeed else 1042
+
+                for (i in 0 until count) {
+                    val bx = startX + i * stride + barWidth / 2f
+                    // Fast deterministic LCG hash for discrete bar amplitude
+                    val h = (i * 2654435761L xor (s.toLong() * 3432918353L)).toInt()
+                    val pseudoRand = ((h and 0xFFFF).toFloat() / 65535f)
+                    var amp = 0.28f + 0.30f * pseudoRand
+
+                    // Authentic discrete rhythm spikes and breakdowns
+                    if (i % 6 == 0 || i % 8 == 2) {
+                        amp = (amp + 0.36f + 0.12f * (((h shr 16) and 0xFF).toFloat() / 255f)).coerceAtMost(1.0f)
+                    } else if (i % 7 == 3) {
+                        amp = (amp - 0.18f).coerceAtLeast(0.18f)
+                    }
+
+                    // Chorus energy sections (discrete intensity increase without smooth humps)
+                    val c1 = (count * 0.35f).toInt()
+                    val c2 = (count * 0.70f).toInt()
+                    if (i in (c1 - 8)..(c1 + 10)) {
+                        amp = (amp * 1.30f).coerceAtMost(1.0f)
+                    } else if (i in (c2 - 8)..(c2 + 12)) {
+                        amp = (amp * 1.35f).coerceAtMost(1.0f)
+                    }
+
+                    val rawAmp = amp.coerceIn(0.18f, 1.0f)
+                    val dragBoost = if (dragging) 1.08f else 1.0f
+                    val bHeight = (minWaveHeight + (maxWaveHeight - minWaveHeight) * rawAmp * dragBoost).coerceAtMost(size.height)
+
+                    val isPlayed = bx <= filled
+                    val barColor = if (isPlayed) {
+                        val alpha = if (dragging) 1.0f else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
+                        activeColor.copy(alpha = alpha)
+                    } else {
+                        inactiveColor.copy(alpha = 0.28f)
+                    }
+
+                    drawLine(
+                        color = barColor,
+                        start = Offset(bx, centerY - bHeight / 2f),
+                        end = Offset(bx, centerY + bHeight / 2f),
+                        strokeWidth = barWidth,
+                        cap = StrokeCap.Round,
+                    )
+                }
+
+                transitionWindow?.let { window ->
+                    val from = totalWidth * window.start.coerceIn(0f, 1f)
+                    val to = totalWidth * window.endInclusive.coerceIn(0f, 1f)
+                    if (to > from) {
+                        for (i in 0 until count) {
+                            val bx = startX + i * stride + barWidth / 2f
+                            if (bx >= from && bx <= to && bx > filled) {
+                                val norm = i.toFloat() / (count - 1).coerceAtLeast(1).toFloat()
+                                val env1 = sin(norm * PI.toFloat()).coerceAtLeast(0.08f)
+                                val bHeight = (minWaveHeight + (maxWaveHeight - minWaveHeight) * env1 * 0.7f).coerceAtMost(size.height)
+                                drawLine(
+                                    color = markerColor,
+                                    start = Offset(bx, centerY - bHeight / 2f),
+                                    end = Offset(bx, centerY + bHeight / 2f),
+                                    strokeWidth = barWidth,
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Classic smooth bar design (Used for volume slider & standard sliders)
+                drawRoundRect(color = inactiveColor, cornerRadius = radius)
+
+                transitionWindow?.let { window ->
+                    val from = size.width * window.start.coerceIn(0f, 1f)
+                    val to = size.width * window.endInclusive.coerceIn(0f, 1f)
+                    if (to > from) {
+                        drawRoundRect(
+                            color = markerColor,
+                            topLeft = Offset(from, 0f),
+                            size = Size(to - from, size.height),
+                            cornerRadius = radius,
+                        )
+                    }
+                }
+
+                if (filled > 0f) {
+                    val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
+                    drawRoundRect(
+                        color = activeColor.copy(alpha = alpha),
+                        size = Size(
+                            filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width),
+                            size.height,
+                        ),
+                        cornerRadius = radius,
+                    )
+                }
             }
         }
         // Composed only while switching or mixing. The infinite animation therefore costs no

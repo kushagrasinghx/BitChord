@@ -734,7 +734,7 @@ fun BitChordDesktopApp() {
     var libraryState by remember { mutableStateOf<UiState<LibraryPage>>(UiState.Loading) }
     // Whether YouTube is actually accepting the session, which is not the same as having an account
     // saved.
-    var youtubeSignedIn by remember { mutableStateOf(false) }
+    var youtubeSignedIn by remember { mutableStateOf(DesktopYouTubeAuth.isSignedIn || DesktopAccounts.active() != null) }
     // Set by an edit that the library feed has not caught up with yet.
     var libraryStale by remember { mutableStateOf(false) }
     // Bumped when the session changes underneath, so the loader below re-runs without anything it
@@ -2851,8 +2851,8 @@ fun BitChordDesktopApp() {
      * channel, signing out.
      */
     LaunchedEffect(activeAccountId, activeProfileId, sessionRevision) {
-        youtubeSignedIn = DesktopYouTubeAuth.isSignedIn
-        if (!DesktopYouTubeAuth.isSignedIn) {
+        youtubeSignedIn = DesktopYouTubeAuth.isSignedIn || DesktopAccounts.active() != null
+        if (!youtubeSignedIn) {
             libraryState = UiState.Success(LibraryPage(emptyList(), emptyList(), emptyList()))
             return@LaunchedEffect
         }
@@ -2895,7 +2895,7 @@ fun BitChordDesktopApp() {
         )
         // A session refused mid-flight is dropped by the request itself, so the answer to "are we
         // signed in" is only settled once the call is over.
-        youtubeSignedIn = DesktopYouTubeAuth.isSignedIn
+        youtubeSignedIn = DesktopYouTubeAuth.isSignedIn || DesktopAccounts.active() != null
     }
 
     fun here() = DesktopNavEntry(

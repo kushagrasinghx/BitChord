@@ -432,11 +432,14 @@ object StreamResolver {
     private suspend fun resolveUncached(videoId: String): Stream {
         val resolveStart = MonotonicClock.nowMs()
         val stream = try {
-            timed("$videoId InnerTubeX") { innerTubeXStream(videoId) }
-                ?: run {
-                    TrackLog.w(TAG, "InnerTubeX found no usable stream for $videoId; falling back to extraction")
-                    timed("$videoId newPipeStream") { newPipeStream(videoId, ::pickForQuality) }
-                }
+            try {
+                timed("$videoId newPipeStream") { newPipeStream(videoId, ::pickForQuality) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                TrackLog.w(TAG, "newPipeStream failed for $videoId: ${e.message}; falling back to InnerTubeX")
+                timed("$videoId InnerTubeX") { innerTubeXStream(videoId) } ?: throw e
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: LinkageError) {

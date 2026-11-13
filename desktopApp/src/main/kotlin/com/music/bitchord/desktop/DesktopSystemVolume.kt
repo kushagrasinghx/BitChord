@@ -31,6 +31,23 @@ internal object DesktopSystemVolume {
 
     init {
         refresh()
+        if (DesktopPlatform.isWindows) {
+            Thread({
+                while (true) {
+                    try {
+                        Thread.sleep(200)
+                        refresh()
+                    } catch (_: InterruptedException) {
+                        break
+                    } catch (_: Throwable) {
+                    }
+                }
+            }, "DesktopSystemVolume-Watcher").apply {
+                isDaemon = true
+                priority = Thread.MIN_PRIORITY
+                start()
+            }
+        }
     }
 
     private fun getEndpointVolume(): Pointer? {

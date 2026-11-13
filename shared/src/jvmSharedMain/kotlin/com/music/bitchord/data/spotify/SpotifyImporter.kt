@@ -51,11 +51,21 @@ object SpotifyImporter {
 
     /** A Spotify playlist id is 22 base-62 characters. */
     private val PLAYLIST_ID = Regex("""[A-Za-z0-9]{22}""")
+    private val TIDAL_UUID = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
 
     private fun isSpotifyHost(host: String) =
         host == "spotify.com" || host.endsWith(".spotify.com")
 
-    /** Parses a raw user string or link into a Spotify playlist ID if valid. */
+    private fun isAppleHost(host: String) =
+        host == "music.apple.com" || host.endsWith(".music.apple.com")
+
+    private fun isTidalHost(host: String) =
+        host == "tidal.com" || host.endsWith(".tidal.com")
+
+    /**
+     * Parses a raw user string or link into a playlist identifier if valid.
+     * Supports public Spotify, Apple Music, and Tidal playlists.
+     */
     fun extractPlaylistId(input: String): String? {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return null
@@ -66,19 +76,130 @@ object SpotifyImporter {
         }
 
         val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return null
-        if (uri.scheme?.lowercase() !in setOf("http", "https")) return null
-        if (!isSpotifyHost(uri.host?.lowercase().orEmpty())) return null
-        val segments = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
-        val playlistIdx = segments.indexOf("playlist")
-        if (playlistIdx == -1 || playlistIdx + 1 >= segments.size) return null
-        return segments[playlistIdx + 1].takeIf { PLAYLIST_ID.matches(it) }
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (scheme !in setOf("http", "https")) return null
+        val host = uri.host?.lowercase().orEmpty()
+
+        if (isSpotifyHost(host)) {
+            val segments = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
+            val playlistIdx = segments.indexOf("playlist")
+            if (playlistIdx == -1 || playlistIdx + 1 >= segments.size) return null
+            return segments[playlistIdx + 1].takeIf { PLAYLIST_ID.matches(it) }
+        }
+
+        if (isAppleHost(host)) {
+            val path = uri.path.orEmpty()
+            if ("/playlist/" in path) {
+                return "apple:$trimmed"
+            }
+        }
+
+        if (isTidalHost(host)) {
+            val segments = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
+            val playlistIdx = segments.indexOfFirst { it == "playlist" || it == "playlists" }
+            if (playlistIdx != -1 && playlistIdx + 1 < segments.size) {
+                val candidate = segments[playlistIdx + 1].substringBefore("?")
+                if (TIDAL_UUID.matches(candidate)) {
+                    return "tidal:$candidate"
+                }
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * Fetches public playlist details (Spotify, Apple Music, or Tidal).
+     */
+    suspend fun fetchPlaylistTracks(playlistId: String): Pair<String, List<SpotifyImportTrack>> =
+        withContext(Dispatchers.IO) {
+            when {
+                playlistId.startsWith("apple:") -> fetchAppleMusicPlaylist(playlistId.removePrefix("apple:"))
+                playlistId.startsWith("tidal:") -> fetchTidalPlaylist(playlistId.removePrefix("tidal:"))
+                else -> fetchSpotifyPlaylist(playlistId)
+            }
+        }
+
+    private fun fetchAppleMusicPlaylist(url: String): Pair<String, List<SpotifyImportTrack>> {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .build()
+        val html = Http.client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful || body.isBlank()) {
+                error("Failed to load Apple Music playlist (HTTP ${response.code})")
+            }
+            body
+        }
+        val titleMatch = Regex("""<meta property="og:title" content="([^"]+)"""").find(html)
+        val playlistTitle = titleMatch?.groupValues?.get(1)?.removeSuffix(" on Apple Music")?.trim()
+            ?: "Apple Music Playlist"
+
+        val trackRegex = Regex(""""id":"track-lockup[^"]+","title":"([^"]+)".*?"subtitleLinks":\[\{"title":"([^"]+)"""")
+        val tracks = trackRegex.findAll(html).map { match ->
+            SpotifyImportTrack(
+                title = match.groupValues[1].trim(),
+                artist = match.groupValues[2].trim(),
+            )
+        }.distinct().toList()
+
+        if (tracks.isEmpty()) {
+            error("No tracks found in public Apple Music playlist.")
+        }
+        return Pair(playlistTitle, tracks)
+    }
+
+    private fun fetchTidalPlaylist(uuid: String): Pair<String, List<SpotifyImportTrack>> {
+        val embedUrl = "https://embed.tidal.com/playlists/$uuid"
+        val request = Request.Builder()
+            .url(embedUrl)
+            .header("User-Agent", USER_AGENT)
+            .build()
+        val html = Http.client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful || body.isBlank()) {
+                error("Failed to load Tidal playlist (HTTP ${response.code})")
+            }
+            body
+        }
+
+        val jsonRegex = Regex("""window\.tidalMediaSessionMetadata\s*=\s*(\{.*?\});""", RegexOption.DOT_MATCHES_ALL)
+        val match = jsonRegex.find(html) ?: error("Could not parse Tidal playlist metadata. Make sure the playlist is public.")
+        val root = json.parseToJsonElement(match.groupValues[1]).jsonObject
+
+        val tracks = mutableListOf<SpotifyImportTrack>()
+        for ((_, value) in root) {
+            val item = value.jsonObject
+            val title = item["title"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val artist = item["artist"]?.jsonPrimitive?.content?.trim().orEmpty()
+            if (title.isNotEmpty()) {
+                tracks.add(SpotifyImportTrack(title = title, artist = artist))
+            }
+        }
+
+        if (tracks.isEmpty()) {
+            error("No tracks found in public Tidal playlist.")
+        }
+
+        val title = runCatching {
+            val browseReq = Request.Builder()
+                .url("https://tidal.com/browse/playlist/$uuid")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            Http.client.newCall(browseReq).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                Regex("""<meta property="og:title" content="([^"]+)"""").find(body)?.groupValues?.get(1)
+            }
+        }.getOrNull() ?: "Tidal Playlist"
+
+        return Pair(title, tracks)
     }
 
     /**
      * Fetches public Spotify playlist details from Spotify's embed endpoint.
      */
-    suspend fun fetchPlaylistTracks(playlistId: String): Pair<String, List<SpotifyImportTrack>> =
-        withContext(Dispatchers.IO) {
+    private fun fetchSpotifyPlaylist(playlistId: String): Pair<String, List<SpotifyImportTrack>> {
             val url = "https://open.spotify.com/embed/playlist/$playlistId"
             val request = Request.Builder()
                 .url(url)
@@ -152,7 +273,7 @@ object SpotifyImporter {
                 }
             }
 
-            Pair(playlistTitle, tracks)
+            return Pair(playlistTitle, tracks)
         }
 
     /**

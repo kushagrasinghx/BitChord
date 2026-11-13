@@ -326,19 +326,19 @@ internal fun DesktopSpotifyImportDialog(
     var unmatched by remember { mutableStateOf<List<SpotifyImportTrack>?>(null) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val title = "Import Playlist (Spotify & YouTube)"
+    val title = "Import Playlist (Spotify, Apple Music, Tidal, & YouTube)"
 
     fun start() {
         if (working) return
-        val spotifyId = SpotifyImporter.extractPlaylistId(link)
-        val youtubeListId = if (spotifyId == null) {
+        val universalId = SpotifyImporter.extractPlaylistId(link)
+        val youtubeListId = if (universalId == null) {
             val trimmed = link.trim()
             val listParam = Regex("""[?&]list=([a-zA-Z0-9_-]+)""").find(trimmed)?.groupValues?.get(1)
             listParam ?: if (trimmed.startsWith("PL") || trimmed.startsWith("VLPL") || trimmed.startsWith("OLAK")) trimmed else null
         } else null
 
-        if (spotifyId == null && youtubeListId == null) {
-            status = "Please paste a valid Spotify or YouTube playlist link."
+        if (universalId == null && youtubeListId == null) {
+            status = "Please paste a valid Spotify, Apple Music, Tidal, or YouTube playlist link."
             failed = true
             return
         }
@@ -346,9 +346,14 @@ internal fun DesktopSpotifyImportDialog(
         failed = false
         scope.launch {
             try {
-                if (spotifyId != null) {
-                    status = "Reading Spotify playlist…"
-                    val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(spotifyId)
+                if (universalId != null) {
+                    val serviceName = when {
+                        universalId.startsWith("apple:") -> "Apple Music"
+                        universalId.startsWith("tidal:") -> "Tidal"
+                        else -> "Spotify"
+                    }
+                    status = "Reading $serviceName playlist…"
+                    val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(universalId)
                     val (songs, missed) = SpotifyImporter.resolveToSongs(tracks) { done, total ->
                         status = "Matching songs $done of $total"
                     }

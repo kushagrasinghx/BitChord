@@ -223,18 +223,24 @@ internal class DesktopKaraokeProcessor(private val channels: Int, sampleRate: In
     @Volatile
     var vocalLevel: Float = 0.15f
 
-    val applies: Boolean = channels == 2
+    val applies: Boolean = channels >= 2
 
     // 1-pole lowpass crossover around 140 Hz to preserve bass & kick drum
-    private val rc = 1.0f / (2.0f * Math.PI.toFloat() * 140.0f)
+    private val rcLow = 1.0f / (2.0f * Math.PI.toFloat() * 140.0f)
     private val dt = 1.0f / sampleRate.coerceAtLeast(8000).toFloat()
-    private val alpha = dt / (rc + dt)
+    private val alphaLow = dt / (rcLow + dt)
+
+    // High shelf crossover around 7500 Hz to preserve high-hats and acoustic air
+    private val rcHigh = 1.0f / (2.0f * Math.PI.toFloat() * 7500.0f)
+    private val alphaHigh = dt / (rcHigh + dt)
 
     private var lowMid = 0f
+    private var highShelf = 0f
 
     fun process(samples: FloatArray, count: Int) {
         if (!enabled || !applies) return
         val vLevel = vocalLevel.coerceIn(0f, 1f)
+        val ch = channels
         var i = 0
         while (i + 1 < count) {
             val left = samples[i]
@@ -243,22 +249,29 @@ internal class DesktopKaraokeProcessor(private val channels: Int, sampleRate: In
             val mid = (left + right) * 0.5f
             val side = (left - right) * 0.5f
 
-            // Bass preservation filter
-            lowMid += alpha * (mid - lowMid)
-            val highMid = mid - lowMid
+            // Bass preservation filter (< 140 Hz)
+            lowMid += alphaLow * (mid - lowMid)
 
-            // Attenuate the mid channel above 140 Hz by vocalLevel
-            val filteredMid = lowMid + highMid * vLevel
+            // High air preservation filter (> 7500 Hz)
+            highShelf += alphaHigh * (mid - highShelf)
+            val trebleAir = mid - highShelf
 
-            // Reconstruct stereo channels
-            samples[i] = filteredMid + side
-            samples[i + 1] = filteredMid - side
-            i += 2
+            // Vocal band is between 140 Hz and 7500 Hz
+            val vocalBand = highShelf - lowMid
+
+            // Attenuate mid channel in vocal band by vLevel
+            val filteredMid = lowMid + trebleAir + (vocalBand * vLevel)
+
+            // Reconstruct stereo channels with side instrument presence preserved
+            samples[i] = filteredMid + side * 1.2f
+            samples[i + 1] = filteredMid - side * 1.2f
+            i += ch
         }
     }
 
     fun reset() {
         lowMid = 0f
+        highShelf = 0f
     }
 }
 

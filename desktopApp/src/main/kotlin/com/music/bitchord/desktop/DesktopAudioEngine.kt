@@ -733,7 +733,9 @@ class DesktopPlaybackEngine(
     private var equalizer = DesktopEqualizer()
     private var equalizerIncoming = DesktopEqualizer()
     private var silence: DesktopSilenceSkipper? = null
+    @Volatile
     private var karaokeProcessor: DesktopKaraokeProcessor? = null
+    @Volatile
     private var karaokeIncoming: DesktopKaraokeProcessor? = null
     @Volatile
     private var karaokeEnabled: Boolean = DesktopKaraokeSetting.enabled.value

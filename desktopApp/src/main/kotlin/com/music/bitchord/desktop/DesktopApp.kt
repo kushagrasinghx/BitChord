@@ -3775,11 +3775,6 @@ fun BitChordDesktopApp() {
                                 DesktopPlayerHost.messages.value = null
                             }
                         }
-                        DesktopKaraokeFloatingPill(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 20.dp, end = 28.dp),
-                        )
                         message?.let { text ->
                             Text(
                                 text = text,
@@ -4699,7 +4694,7 @@ private fun DesktopTopBar(
                 Image(
                     painter = painterResource(Res.drawable.logo_mark),
                     contentDescription = "Hemu",
-                    modifier = Modifier.size(width = 82.dp, height = 30.dp),
+                    modifier = Modifier.size(width = 86.dp, height = 30.dp),
                 )
                 Spacer(Modifier.width(10.dp))
                 DesktopToolbarButton(onClick = onBack, enabled = canGoBack, size = 32.dp) {
@@ -4711,15 +4706,15 @@ private fun DesktopTopBar(
                     )
                 }
 
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(14.dp))
 
-                // Centered playback controls between back arrow and now playing capsule
+                // Playback controls cleanly grouped between back arrow and expanded player capsule
                 Box(
-                    modifier = Modifier.padding(horizontal = 6.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         DesktopToolbarButton(onClick = { onShuffleChange(!shuffle) }, size = 32.dp) {
@@ -4738,7 +4733,7 @@ private fun DesktopTopBar(
                                 modifier = Modifier.size(21.dp),
                             )
                         }
-                        DesktopToolbarButton(onClick = onPlayPause, size = 34.dp) {
+                        DesktopToolbarButton(onClick = onPlayPause, size = 36.dp) {
                             if (isLoading) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
@@ -4787,23 +4782,41 @@ private fun DesktopTopBar(
                     }
                 }
 
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(14.dp))
 
                 Box(
-                    Modifier.padding(horizontal = if (compact) 8.dp else 14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = if (compact) 6.dp else 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val topCapsuleShape = RoundedCornerShape(12.dp)
-                    Surface(
+                    val topCapsuleShape = RoundedCornerShape(14.dp)
+                    Box(
                         modifier = Modifier
-                            .widthIn(min = if (compact) 180.dp else 300.dp, max = 640.dp)
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(52.dp)
                             .clip(topCapsuleShape)
-                            .desktopBarGlass(topCapsuleShape)
-                            .clickable(onClick = onOpenNowPlaying),
-                        color = Color.Transparent,
-                        tonalElevation = 0.dp,
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.16f),
+                                        Color.Black.copy(alpha = 0.45f),
+                                    )
+                                )
+                            )
+                            .border(
+                                1.dp,
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.30f),
+                                        Color(0xFF00E5FF).copy(alpha = 0.35f),
+                                        Color.White.copy(alpha = 0.10f),
+                                    )
+                                ),
+                                topCapsuleShape,
+                            )
+                            .clickable(onClick = onOpenNowPlaying)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         Box(Modifier.fillMaxSize()) {
                             if (song == null) {
@@ -4812,47 +4825,47 @@ private fun DesktopTopBar(
                                         BitChordIcons.MusicNote,
                                         DesktopStrings["playback_channel_name", "Now playing"],
                                         tint = DesktopSecondary.copy(alpha = 0.65f),
-                                        modifier = Modifier.size(21.dp),
+                                        modifier = Modifier.size(22.dp),
                                     )
                                 }
                             } else {
                                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                                     DesktopArtwork(
                                         song.thumbnailUrl,
-                                        Modifier.size(46.dp).clip(RoundedCornerShape(4.dp)),
+                                        Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)),
                                         px = ROW_ART_PX,
                                     )
                                     Column(
-                                        Modifier.weight(1f).padding(start = 12.dp, end = if (compact) 10.dp else 30.dp),
+                                        Modifier.weight(1f).padding(start = 12.dp, end = if (compact) 10.dp else 24.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
                                         Text(
                                             song.title,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Bold,
                                         )
                                         Text(
                                             song.artist,
                                             color = DesktopSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.bodySmall,
                                         )
                                     }
                                 }
                                 Box(
                                     Modifier
                                         .align(Alignment.BottomStart)
-                                        .padding(start = 44.dp)
+                                        .padding(start = 48.dp)
                                         .fillMaxWidth()
-                                        .height(2.dp)
+                                        .height(2.5.dp)
                                         .drawBehind {
                                             val base = currentProgress.coerceIn(0f, 1f)
                                             val fraction = base + (1f - base) * mixPulse.cover
                                             drawRect(
-                                                color = Color.White.copy(alpha = mixPulse.alpha(0.48f)),
+                                                color = Color(0xFF00E5FF).copy(alpha = mixPulse.alpha(0.70f)),
                                                 size = Size(size.width * fraction, size.height),
                                             )
                                         },
@@ -5025,7 +5038,7 @@ private fun DesktopSidebar(
     val hiddenSidebar by DesktopSidebarVisibility.hidden.collectAsState()
     Box(
         Modifier
-            .width(220.dp)
+            .width(if (isScrolledDown) 76.dp else 220.dp)
             .fillMaxHeight()
             .desktopWindowGlass(DesktopChromeEdge.END, fade = 0.07f),
     ) {
@@ -5045,29 +5058,47 @@ private fun DesktopSidebar(
                 }
             }
         Column(
-            Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = 16.dp),
+            Modifier.fillMaxSize().padding(start = if (isScrolledDown) 6.dp else 12.dp, end = if (isScrolledDown) 6.dp else 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = 16.dp),
         ) {
-            DesktopSearchField(
-                query = query,
-                onQueryChange = onQueryChange,
-                onSearch = onSearch,
-                focusRequester = searchFocusRequester,
-                onFocusChanged = { searchFocused = it },
-            )
-            Spacer(Modifier.height(16.dp))
+            if (isScrolledDown) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DesktopToolbarButton(
+                        onClick = {
+                            onDestinationSelected(DesktopDestination.SEARCH)
+                            runCatching { searchFocusRequester.requestFocus() }
+                        },
+                        size = 38.dp,
+                    ) {
+                        Icon(
+                            BitChordIcons.Search,
+                            DesktopStrings["search", "Search"],
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            } else {
+                DesktopSearchField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    onSearch = onSearch,
+                    focusRequester = searchFocusRequester,
+                    onFocusChanged = { searchFocused = it },
+                )
+            }
+            Spacer(Modifier.height(14.dp))
             // Frosted container for primary navigation items; collapses to icon-only when scrolled down
             val navContainerShape = RoundedCornerShape(12.dp)
-            val containerWidth by animateDpAsState(
-                targetValue = if (isScrolledDown) 56.dp else 196.dp,
-                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-            )
             Box(
                 modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.CenterStart,
+                contentAlignment = Alignment.Center,
             ) {
                 Column(
                     modifier = Modifier
-                        .width(containerWidth)
+                        .fillMaxWidth()
                         .clip(navContainerShape)
                         .background(
                             Brush.verticalGradient(
@@ -5133,6 +5164,7 @@ private fun DesktopSidebar(
                     BitChordIcons.Clock,
                     "History",
                     destination == DesktopDestination.HISTORY,
+                    iconOnly = isScrolledDown,
                     onClick = { onDestinationSelected(DesktopDestination.HISTORY) },
                     onHide = { DesktopSidebarVisibility.hide(HISTORY_KEY, "History") },
                 )
@@ -5143,6 +5175,7 @@ private fun DesktopSidebar(
                     BitChordIcons.Download,
                     if (queued.isEmpty()) "Downloads" else "Downloads · ${queued.size}",
                     destination == DesktopDestination.DOWNLOADS,
+                    iconOnly = isScrolledDown,
                     onClick = { onDestinationSelected(DesktopDestination.DOWNLOADS) },
                     onHide = { DesktopSidebarVisibility.hide(DOWNLOADS_KEY, "Downloads") },
                 )
@@ -5152,6 +5185,7 @@ private fun DesktopSidebar(
                     BitChordIcons.Library,
                     "Local Music",
                     destination == DesktopDestination.LOCAL_MUSIC,
+                    iconOnly = isScrolledDown,
                     onClick = { onDestinationSelected(DesktopDestination.LOCAL_MUSIC) },
                     onHide = { DesktopSidebarVisibility.hide(LOCAL_MUSIC_KEY, "Local Music") },
                 )
@@ -5170,6 +5204,7 @@ private fun DesktopSidebar(
                         Icons.AutoMirrored.Rounded.PlaylistPlay,
                         playlist.title,
                         openedCollectionId == playlist.browseId,
+                        iconOnly = isScrolledDown,
                         onClick = { onOpenAccountPlaylist(playlist) },
                         onHide = {
                             DesktopSidebarVisibility.hide("account:${playlist.browseId}", playlist.title)
@@ -5181,33 +5216,37 @@ private fun DesktopSidebar(
                         Icons.AutoMirrored.Rounded.PlaylistPlay,
                         playlist.title,
                         openedCollectionId == playlist.id,
+                        iconOnly = isScrolledDown,
                         onClick = { onOpenLocalPlaylist(playlist) },
                         onHide = { DesktopSidebarVisibility.hide("local:${playlist.id}", playlist.title) },
                     )
                 }
                 if (visibleAccount.isEmpty() && visibleLocal.isEmpty()) {
                     item {
-                        Text(
-                            "Your playlists will appear here",
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
-                            color = DesktopSecondary.copy(alpha = 0.68f),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                        if (!isScrolledDown) {
+                            Text(
+                                "Your playlists will appear here",
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                                color = DesktopSecondary.copy(alpha = 0.68f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
             }
             HorizontalDivider(color = desktopChromeDivider())
             Spacer(Modifier.height(8.dp))
-            if (hiddenSidebar.isNotEmpty()) {
+            if (hiddenSidebar.isNotEmpty() && !isScrolledDown) {
                 DesktopSidebarRestoreRow(hiddenSidebar)
             }
             DesktopSidebarItem(
                 Icons.AutoMirrored.Rounded.PlaylistAdd,
                 "Import Playlist",
                 false,
+                iconOnly = isScrolledDown,
                 onClick = onImportPlaylist,
             )
-            DesktopSidebarItem(Icons.Rounded.Settings, "Settings", settingsOpen) {
+            DesktopSidebarItem(Icons.Rounded.Settings, "Settings", settingsOpen, iconOnly = isScrolledDown) {
                 onOpenSettings()
             }
         }

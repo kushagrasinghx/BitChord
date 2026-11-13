@@ -61,19 +61,9 @@ internal fun DesktopThinSlider(
     inactiveColor: Color = Color.White.copy(alpha = 0.26f),
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
     markerColor: Color = Color.White.copy(alpha = 0.5f),
-    enableNamidaWave: Boolean = true,
+    enableNamidaWave: Boolean = false,
 ) {
     var dragging by remember { mutableStateOf(false) }
-    val infiniteTransition = rememberInfiniteTransition(label = "namidaWave")
-    val wavePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 2f * PI.toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1300, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "wavePhase",
-    )
     val thumbRadiusDp by animateDpAsState(
         targetValue = if (dragging) 7.5.dp else 5.dp,
         animationSpec = spring(
@@ -81,11 +71,6 @@ internal fun DesktopThinSlider(
             stiffness = Spring.StiffnessMediumLow,
         ),
         label = "thumbRadius",
-    )
-    val waveAmplitudeDp by animateFloatAsState(
-        targetValue = if (dragging || !enableNamidaWave) 0f else 3.2f,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "waveAmplitude",
     )
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
@@ -135,7 +120,6 @@ internal fun DesktopThinSlider(
             val barHeight = height.toPx()
             val radius = CornerRadius(barHeight / 2f)
             val thumbRadius = thumbRadiusDp.toPx()
-            val amp = waveAmplitudeDp.dp.toPx()
 
             drawRoundRect(
                 color = inactiveColor,
@@ -167,39 +151,12 @@ internal fun DesktopThinSlider(
                     )
                 )
 
-                if (amp > 0.5f && filled > 16.dp.toPx()) {
-                    val wavePath = Path()
-                    wavePath.moveTo(0f, centerY)
-                    val step = 3.dp.toPx()
-                    var x = 0f
-                    val wavelength = 26.dp.toPx()
-                    while (x <= filled) {
-                        val headDamping = ((filled - x) / (18.dp.toPx())).coerceIn(0f, 1f)
-                        val tailDamping = (x / (14.dp.toPx())).coerceIn(0f, 1f)
-                        val damping = headDamping * tailDamping
-                        val y = centerY + kotlin.math.sin((x / wavelength) * 2f * PI.toFloat() - wavePhase) * amp * damping
-                        wavePath.lineTo(x, y)
-                        x += step
-                    }
-                    wavePath.lineTo(filled, centerY)
-
-                    drawPath(
-                        path = wavePath,
-                        brush = waveGrad,
-                        style = Stroke(
-                            width = barHeight,
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round,
-                        ),
-                    )
-                } else {
-                    drawRoundRect(
-                        brush = waveGrad,
-                        topLeft = Offset(0f, centerY - barHeight / 2f),
-                        size = Size(filled.coerceAtLeast(barHeight), barHeight),
-                        cornerRadius = radius,
-                    )
-                }
+                drawRoundRect(
+                    brush = waveGrad,
+                    topLeft = Offset(0f, centerY - barHeight / 2f),
+                    size = Size(filled.coerceAtLeast(barHeight), barHeight),
+                    cornerRadius = radius,
+                )
 
                 // Namida Glowing Thumb Capsule
                 val thumbX = filled.coerceIn(thumbRadius, size.width - thumbRadius)

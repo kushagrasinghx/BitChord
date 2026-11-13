@@ -127,6 +127,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeMute
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -687,6 +691,7 @@ fun BitChordDesktopApp() {
     }
     var playbackSpeed by remember { mutableStateOf(persistence.string("playback_speed", "1.0").toFloatOrNull() ?: 1.0f) }
     var volume by remember { mutableStateOf(persistence.string("volume", "1.0").toFloatOrNull()?.coerceIn(0.0f, 1.0f) ?: 1.0f) }
+    var lastNonZeroVolume by remember { mutableStateOf(if (volume > 0.001f) volume else 0.8f) }
     var crossfadeSeconds by remember { mutableStateOf(persistence.string("crossfade_seconds", "0").toIntOrNull()?.coerceIn(0, 12) ?: 0) }
     var downloadQuality by remember { mutableStateOf(persistence.string("download_quality", "LOSSLESS")) }
     var trayIconEnabled by remember { mutableStateOf(persistence.boolean("tray_icon", true)) }
@@ -4266,8 +4271,8 @@ fun BitChordDesktopApp() {
                             onHistoryClear = DesktopSearchHistory::clear,
                             onTypeaheadLongPress = ::openMenu,
                             contentPadding = sharedPagePadding,
-                            topPadding = 0.dp,
-                            showField = false,
+                            topPadding = 12.dp,
+                            showField = true,
                         )
                         destination == DesktopDestination.LIBRARY && libraryShowAll != null -> Column(Modifier.fillMaxSize()) {
                             // The phone keeps the grid's sort beside it, in the bar above; here it sits
@@ -4425,6 +4430,7 @@ private fun DesktopTopBar(
     val reduceAnimation by DesktopPlayerSettings.reduceAnimation.collectAsState()
     val mixPulse = rememberMixPulse({ mixBlend.value }, enabled = !reduceAnimation, slow = true)
     val currentProgress by rememberUpdatedState(progress)
+    var lastNonZeroVolume by remember { mutableStateOf(if (volume > 0.001f) volume else 0.8f) }
 
     // Apple Music uses one calm strip for both player controls and window furniture. The left
     // sidebar owns the traffic lights; the rest is a balanced transport / now-playing / utility
@@ -4621,19 +4627,39 @@ private fun DesktopTopBar(
                     horizontalArrangement = Arrangement.spacedBy(1.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Rounded.VolumeUp,
-                        DesktopStrings["d_volume", "Volume"],
-                        tint = DesktopSecondary,
-                        modifier = Modifier.size(17.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
+                    DesktopToolbarButton(
+                        onClick = {
+                            if (volume > 0.001f) {
+                                lastNonZeroVolume = volume
+                                onVolumeChange(0f)
+                            } else {
+                                onVolumeChange(if (lastNonZeroVolume > 0.05f) lastNonZeroVolume else 0.8f)
+                            }
+                        },
+                        size = 32.dp,
+                    ) {
+                        val volumeIcon = when {
+                            volume <= 0.001f -> Icons.AutoMirrored.Rounded.VolumeOff
+                            volume < 0.5f -> Icons.AutoMirrored.Rounded.VolumeDown
+                            else -> Icons.AutoMirrored.Rounded.VolumeUp
+                        }
+                        Icon(
+                            volumeIcon,
+                            if (volume <= 0.001f) "Unmute" else "Mute",
+                            tint = if (volume <= 0.001f) DesktopAccent else DesktopSecondary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
                     DesktopThinSlider(
                         value = volume,
-                        onValueChange = onVolumeChange,
+                        onValueChange = {
+                            if (it > 0.001f) lastNonZeroVolume = it
+                            onVolumeChange(it)
+                        },
                         idleHeight = 4.dp,
                         activeHeight = 8.dp,
-                        modifier = Modifier.width(78.dp),
+                        modifier = Modifier.width(84.dp),
                     )
                     Spacer(Modifier.width(5.dp))
                     DesktopToolbarButton(onClick = onOpenAudioOutput, size = 32.dp) {

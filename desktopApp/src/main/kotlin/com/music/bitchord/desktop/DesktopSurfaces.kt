@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 
 // The look every modal card in the app shares: subtle, restrained glassmorphism.
 
@@ -55,28 +57,43 @@ internal val DesktopRowHover = Color(0x1EFFFFFF)
 /** The scrim a modal card sits on: translucent backdrop allowing ambient color through. */
 internal val DesktopScrim = Color(0x75000000)
 
-/** Card, specular hairline, and soft ambient drop shadow. */
-internal fun Modifier.desktopCard(shape: Shape): Modifier =
-    shadow(
-        elevation = 20.dp,
-        shape = shape,
-        spotColor = Color(0x99000000),
-        ambientColor = Color(0x55000000),
-    )
+/** Frosted liquid glass card with specular hairline and ambient drop shadow. */
+@Composable
+internal fun Modifier.desktopCard(shape: Shape): Modifier {
+    val haze = LocalDesktopHaze.current
+    val base = if (haze != null) {
+        this.hazeEffect(state = haze) {
+            blurEnabled = true
+            backgroundColor = Color.Transparent
+            blurRadius = 24.dp
+            tints = listOf(HazeTint(Color(0x181824).copy(alpha = 0.55f)))
+            noiseFactor = 0.02f
+        }
+    } else {
+        this.background(Color(0x80121420))
+    }
+    return base
+        .shadow(
+            elevation = 16.dp,
+            shape = shape,
+            spotColor = Color(0x60000000),
+            ambientColor = Color(0x30000000),
+        )
         .clip(shape)
-        .background(DesktopCardFill)
         .border(0.5.dp, DesktopCardSpecularBorder, shape)
+}
 
 /** A block of rows inside a card with glass inset styling. */
+@Composable
 internal fun Modifier.desktopCardInset(shape: Shape): Modifier =
     clip(shape)
-        .background(DesktopCardInsetFill)
+        .background(Color.White.copy(alpha = 0.08f))
         .border(
             0.5.dp,
             Brush.verticalGradient(
                 listOf(
-                    Color(0x28FFFFFF),
-                    Color(0x10FFFFFF),
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.06f),
                 ),
             ),
             shape,

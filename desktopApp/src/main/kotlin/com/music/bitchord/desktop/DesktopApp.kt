@@ -67,6 +67,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -3348,6 +3351,7 @@ fun BitChordDesktopApp() {
                         onOpenSettings = ::openSettings,
                         focusSearch = searchFocusRequested,
                         onSearchFocused = { searchFocusRequested = false },
+                        onImportPlaylist = { spotifyImportOpen = true },
                     )
                 },
                 bottomBar = { compact ->
@@ -3361,6 +3365,11 @@ fun BitChordDesktopApp() {
                         onPlayPause = { if (selectedSong != null) togglePlayPauseFromUser() },
                         onNext = ::playNext,
                         onPrevious = ::playPrevious,
+                        volume = volume,
+                        onVolumeChange = {
+                            volume = it
+                            persistence.saveString("volume", it.toString())
+                        },
                     )
                 },
                 trailing = {
@@ -4581,15 +4590,16 @@ private fun DesktopTopBar(
                         Modifier.weight(1f).padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
+                        val topCapsuleShape = RoundedCornerShape(10.dp)
                         Surface(
                             modifier = Modifier
                                 .widthIn(min = 300.dp, max = 520.dp)
                                 .fillMaxWidth()
                                 .height(46.dp)
-                                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(4.dp))
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(topCapsuleShape)
+                                .desktopBarGlass(topCapsuleShape)
                                 .clickable(onClick = onOpenNowPlaying),
-                            color = Color(0xFF323236),
+                            color = Color.Transparent,
                             tonalElevation = 0.dp,
                         ) {
                             Box(Modifier.fillMaxSize()) {
@@ -4787,6 +4797,7 @@ private fun DesktopSidebar(
     /** Search was picked: the sidebar's box is the page's field, so it takes the focus. */
     focusSearch: Boolean,
     onSearchFocused: () -> Unit,
+    onImportPlaylist: () -> Unit = {},
 ) {
     val searchFocusRequester = remember { FocusRequester() }
     LaunchedEffect(focusSearch) {
@@ -4935,6 +4946,12 @@ private fun DesktopSidebar(
             if (hiddenSidebar.isNotEmpty()) {
                 DesktopSidebarRestoreRow(hiddenSidebar)
             }
+            DesktopSidebarItem(
+                Icons.AutoMirrored.Rounded.PlaylistAdd,
+                "Import Playlist",
+                false,
+                onClick = onImportPlaylist,
+            )
             DesktopSidebarItem(Icons.Rounded.Settings, "Settings", settingsOpen) {
                 onOpenSettings()
             }
@@ -5081,6 +5098,8 @@ private fun DesktopBottomChrome(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit = {},
+    volume: Float = 1.0f,
+    onVolumeChange: (Float) -> Unit = {},
 ) {
     Column(
         Modifier
@@ -5097,6 +5116,8 @@ private fun DesktopBottomChrome(
                 onPlayPause = onPlayPause,
                 onNext = onNext,
                 onPrevious = onPrevious,
+                volume = volume,
+                onVolumeChange = onVolumeChange,
             )
         }
         DesktopFloatingNavigation(destination, onDestinationSelected)
@@ -5159,32 +5180,140 @@ private fun DesktopMiniPlayer(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit = {},
+    volume: Float = 1.0f,
+    onVolumeChange: (Float) -> Unit = {},
 ) {
     val shape = RoundedCornerShape(percent = 50)
-    Row(
-        Modifier
+    val offsetX = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val interaction = remember { MutableInteractionSource() }
+    val isHovered by interaction.collectIsHoveredAsState()
+    val alwaysOnTop by DesktopAlwaysOnTop.enabled.collectAsState()
+
+    Column(
+        modifier = Modifier
             .widthIn(max = 480.dp)
             .fillMaxWidth()
-            .clip(shape)
-            .desktopBarGlass(shape)
-            .clickable(onClick = onExpand)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .hoverable(interaction),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        DesktopArtwork(song.thumbnailUrl, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)), px = ROW_ART_PX)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text(song.artist, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .clip(shape)
+                .desktopBarGlass(shape)
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        scope.launch {
+                            offsetX.snapTo((offsetX.value + delta).coerceIn(-150f, 150f))
+                        }
+                    },
+                    onDragStopped = { velocity ->
+                        val currentOffset = offsetX.value
+                        if (currentOffset < -50f || velocity < -300f) {
+                            onNext()
+                        } else if (currentOffset > 50f || velocity > 300f) {
+                            onPrevious()
+                        }
+                        scope.launch {
+                            offsetX.animateTo(0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+                        }
+                    },
+                )
+                .clickable(onClick = onExpand)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DesktopArtwork(song.thumbnailUrl, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)), px = ROW_ART_PX)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                Text(song.artist, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(
+                onClick = { DesktopAlwaysOnTop.toggle() },
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.PushPin,
+                    contentDescription = if (alwaysOnTop) "Pinned on top" else "Pin on top",
+                    tint = if (alwaysOnTop) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.45f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            IconButton(onClick = onPrevious) {
+                Icon(Icons.Rounded.FastRewind, DesktopStrings["widget_previous", "Previous"], tint = Color.White)
+            }
+            IconButton(onClick = onPlayPause) {
+                Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (isPlaying) "Pause" else "Play", tint = Color.White)
+            }
+            IconButton(onClick = onNext) {
+                Icon(Icons.Rounded.FastForward, DesktopStrings["widget_next", "Next"], tint = Color.White)
+            }
         }
-        IconButton(onClick = onPrevious) {
-            Icon(Icons.Rounded.FastRewind, DesktopStrings["widget_previous", "Previous"], tint = Color.White)
-        }
-        IconButton(onClick = onPlayPause) {
-            Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (isPlaying) "Pause" else "Play", tint = Color.White)
-        }
-        IconButton(onClick = onNext) {
-            Icon(Icons.Rounded.FastForward, DesktopStrings["widget_next", "Next"], tint = Color.White)
+
+        AnimatedVisibility(
+            visible = isHovered,
+            enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(140)),
+        ) {
+            val volShape = RoundedCornerShape(percent = 50)
+            Row(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .widthIn(max = 380.dp)
+                    .fillMaxWidth()
+                    .clip(volShape)
+                    .desktopBarGlass(volShape)
+                    .pointerInput(volume) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.type == PointerEventType.Scroll) {
+                                    val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                                    if (delta != 0f) {
+                                        val step = if (delta < 0) 0.05f else -0.05f
+                                        onVolumeChange((volume + step).coerceIn(0f, 1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconButton(
+                    onClick = {
+                        if (volume > 0.01f) onVolumeChange(0f) else onVolumeChange(0.8f)
+                    },
+                    modifier = Modifier.size(24.dp),
+                ) {
+                    Icon(
+                        imageVector = when {
+                            volume <= 0.001f -> Icons.AutoMirrored.Rounded.VolumeOff
+                            volume < 0.5f -> Icons.AutoMirrored.Rounded.VolumeDown
+                            else -> Icons.AutoMirrored.Rounded.VolumeUp
+                        },
+                        contentDescription = "Volume",
+                        tint = DesktopAccent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                DesktopThinSlider(
+                    value = volume,
+                    onValueChange = onVolumeChange,
+                    modifier = Modifier.weight(1f).height(18.dp),
+                )
+                Text(
+                    text = "${(volume * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.width(36.dp),
+                )
+            }
         }
     }
 }
@@ -5319,7 +5448,8 @@ private fun DesktopFrame(
                                     Box(
                                         Modifier
                                             .weight(1f)
-                                            .fillMaxHeight(),
+                                            .fillMaxHeight()
+                                            .then(if (haze != null) Modifier.hazeSource(haze) else Modifier),
                                     ) {
                                         content(
                                             PaddingValues(

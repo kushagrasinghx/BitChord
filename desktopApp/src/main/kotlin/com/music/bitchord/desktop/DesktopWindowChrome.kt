@@ -34,6 +34,9 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowScope
@@ -167,6 +170,26 @@ internal fun DesktopWindowButtons(modifier: Modifier = Modifier) {
             drawLine(glyph, Offset(center.x + reach, center.y - reach), Offset(center.x + reach, center.y - 1.dp.toPx()), line, StrokeCap.Round)
             drawLine(glyph, Offset(center.x - reach, center.y + reach), Offset(center.x - 1.dp.toPx(), center.y + reach), line, StrokeCap.Round)
             drawLine(glyph, Offset(center.x - reach, center.y + reach), Offset(center.x - reach, center.y + 1.dp.toPx()), line, StrokeCap.Round)
+        }
+
+        val alwaysOnTop by DesktopAlwaysOnTop.enabled.collectAsState()
+        Box(
+            Modifier
+                .size(CAPTION_TOUCH_SIZE)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { DesktopAlwaysOnTop.toggle() },
+                )
+                .semantics { contentDescription = if (alwaysOnTop) "Unpin from top" else "Pin on top" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.PushPin,
+                contentDescription = null,
+                tint = if (alwaysOnTop) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.45f),
+                modifier = Modifier.size(13.dp),
+            )
         }
     }
 }

@@ -326,43 +326,61 @@ internal fun DesktopSpotifyImportDialog(
     var unmatched by remember { mutableStateOf<List<SpotifyImportTrack>?>(null) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val title = DesktopStrings["spotify_import_title", "Import Spotify playlist"]
+    val title = "Import Playlist (Spotify & YouTube)"
 
     fun start() {
         if (working) return
-        val id = SpotifyImporter.extractPlaylistId(link) ?: run {
-            status = DesktopStrings["spotify_import_invalid", "That isn't a Spotify playlist link."]
+        val spotifyId = SpotifyImporter.extractPlaylistId(link)
+        val youtubeListId = if (spotifyId == null) {
+            val trimmed = link.trim()
+            val listParam = Regex("""[?&]list=([a-zA-Z0-9_-]+)""").find(trimmed)?.groupValues?.get(1)
+            listParam ?: if (trimmed.startsWith("PL") || trimmed.startsWith("VLPL") || trimmed.startsWith("OLAK")) trimmed else null
+        } else null
+
+        if (spotifyId == null && youtubeListId == null) {
+            status = "Please paste a valid Spotify or YouTube playlist link."
             failed = true
             return
         }
         working = true
         failed = false
-        status = DesktopStrings["spotify_import_fetching", "Reading the Spotify playlist…"]
         scope.launch {
             try {
-                val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(id)
-                val (songs, missed) = SpotifyImporter.resolveToSongs(tracks) { done, total ->
-                    status = DesktopStrings.format("spotify_import_matching", done, total, fallback = "Matching songs %1\$d of %2\$d")
-                }
-                if (songs.isEmpty()) {
-                    error(DesktopStrings["spotify_import_none", "None of those songs were found on YouTube Music."])
-                }
-                val note = onImported(name, songs)
-                if (missed.isEmpty() && note == null) {
-                    onDismiss()
-                } else {
-                    status = note
-                    unmatched = missed
+                if (spotifyId != null) {
+                    status = "Reading Spotify playlist…"
+                    val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(spotifyId)
+                    val (songs, missed) = SpotifyImporter.resolveToSongs(tracks) { done, total ->
+                        status = "Matching songs $done of $total"
+                    }
+                    if (songs.isEmpty()) {
+                        error("None of those songs were found on YouTube Music.")
+                    }
+                    val note = onImported(name, songs)
+                    if (missed.isEmpty() && note == null) {
+                        onDismiss()
+                    } else {
+                        status = note
+                        unmatched = missed
+                    }
+                } else if (youtubeListId != null) {
+                    status = "Reading YouTube playlist…"
+                    val browseId = if (youtubeListId.startsWith("VL")) youtubeListId else "VL$youtubeListId"
+                    val page = DesktopSearchClient.browse(browseId).getOrThrow()
+                    if (page.songs.isEmpty()) {
+                        error("The YouTube playlist is empty or private.")
+                    }
+                    val note = onImported(page.title, page.songs)
+                    if (note == null) {
+                        onDismiss()
+                    } else {
+                        status = note
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                DesktopTrackLog.log("spotify import failed: ${failure.message}")
-                status = DesktopStrings.format(
-                    "spotify_import_failed",
-                    failure.message.orEmpty(),
-                    fallback = "Couldn't import the playlist: %1\$s",
-                )
+                DesktopTrackLog.log("playlist import failed: ${failure.message}")
+                status = "Couldn't import the playlist: ${failure.message.orEmpty()}"
                 failed = true
             }
             working = false
@@ -391,7 +409,7 @@ internal fun DesktopSpotifyImportDialog(
                     if (failed) status = null
                     failed = false
                 },
-                placeholder = DesktopStrings["spotify_import_hint", "open.spotify.com/playlist/…"],
+                placeholder = "open.spotify.com/playlist/… or youtube.com/playlist?list=…",
                 enabled = !working,
                 onSubmit = ::start,
                 modifier = Modifier.focusRequester(focus),

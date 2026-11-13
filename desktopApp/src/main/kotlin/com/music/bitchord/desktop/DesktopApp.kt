@@ -690,7 +690,7 @@ fun BitChordDesktopApp() {
     var crossfadeSeconds by remember { mutableStateOf(persistence.string("crossfade_seconds", "0").toIntOrNull()?.coerceIn(0, 12) ?: 0) }
     var downloadQuality by remember { mutableStateOf(persistence.string("download_quality", "LOSSLESS")) }
     var trayIconEnabled by remember { mutableStateOf(persistence.boolean("tray_icon", true)) }
-    var closeToTray by remember { mutableStateOf(persistence.boolean("close_to_tray", true)) }
+    var closeToTray by remember { mutableStateOf(persistence.boolean("close_to_tray", false)) }
     // The three the FFmpeg engine unlocked: none of them could exist while JavaFX owned the decode,
     // because none of them can be done without the samples themselves.
     var spatialAudio by remember { mutableStateOf(persistence.boolean("spatial_audio", false)) }
@@ -2567,6 +2567,10 @@ fun BitChordDesktopApp() {
         runCatching { Res.readBytes("drawable/logo.svg") }.onSuccess(tray::setIcon)
     }
     LaunchedEffect(tray) {
+        DesktopAppLifecycle.onShutdown = {
+            playbackEngine.shutdown()
+            DesktopWindowsMedia.stop()
+        }
         DesktopTrayMenu.bind(
             onPlayPause = { if (selectedSong != null) togglePlayPauseFromUser() },
             onNext = ::playNext,
@@ -2580,11 +2584,7 @@ fun BitChordDesktopApp() {
                 openSettings()
             },
             onQuit = {
-                // Native work first: the audio thread and the media controls are inside FFmpeg,
-                // WASAPI and WinRT, and exitProcess would unload those libraries under them.
-                playbackEngine.shutdown()
-                DesktopWindowsMedia.stop()
-                exitProcess(0)
+                DesktopAppLifecycle.shutdown()
             },
         )
     }

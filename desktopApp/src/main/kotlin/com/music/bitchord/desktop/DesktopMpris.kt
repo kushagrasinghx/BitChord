@@ -128,7 +128,7 @@ internal class DesktopMprisController(
 ) {
     private val lock = Any()
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "BitChord-MPRIS").apply { isDaemon = true }
+        Thread(runnable, "Hemu-MPRIS").apply { isDaemon = true }
     }
     private var connection: DBusConnection? = null
     private var started = false
@@ -161,7 +161,7 @@ internal class DesktopMprisController(
                     connection = null
                     started = false
                 }
-                System.err.println("BitChord MPRIS unavailable: ${failure.message}")
+                System.err.println("Hemu MPRIS unavailable: ${failure.message}")
             }
         }
     }

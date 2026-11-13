@@ -56,7 +56,7 @@ internal class DesktopStatusNotifierController(
 
     private fun worker(): ExecutorService = synchronized(lock) {
         worker?.takeIf { !it.isShutdown } ?: Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "BitChord-Tray").apply { isDaemon = true }
+            Thread(runnable, "Hemu-Tray").apply { isDaemon = true }
         }.also { worker = it }
     }
 

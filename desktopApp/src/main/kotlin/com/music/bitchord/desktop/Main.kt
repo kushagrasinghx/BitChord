@@ -94,7 +94,12 @@ private fun desktopMain() = application {
         }
     }
     Window(
-        onCloseRequest = { if (DesktopWindowVisibility.onCloseRequest()) exitApplication() },
+        onCloseRequest = {
+            if (DesktopWindowVisibility.onCloseRequest()) {
+                DesktopAppLifecycle.shutdown()
+                exitApplication()
+            }
+        },
         visible = visible,
         title = "Hemu",
         icon = painterResource(Res.drawable.logo),
@@ -174,7 +179,12 @@ private fun desktopMain() = application {
                 },
                 // The same door the system's close button went through, so the tray keeps the
                 // process alive exactly as it did before.
-                close = { if (DesktopWindowVisibility.onCloseRequest()) exitApplication() },
+                close = {
+                    if (DesktopWindowVisibility.onCloseRequest()) {
+                        DesktopAppLifecycle.shutdown()
+                        exitApplication()
+                    }
+                },
             )
         }
         CompositionLocalProvider(

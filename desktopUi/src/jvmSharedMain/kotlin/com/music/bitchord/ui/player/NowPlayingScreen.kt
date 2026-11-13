@@ -2115,7 +2115,7 @@ fun NowPlayingScreen(
                                     compact = compact,
                                 )
                             },
-                            volume = if (hideVolumeBar || !compact) {
+                            volume = if (hideVolumeBar) {
                                 null
                             } else {
                                 {

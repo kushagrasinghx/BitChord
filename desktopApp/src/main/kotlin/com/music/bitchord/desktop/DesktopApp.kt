@@ -3189,9 +3189,42 @@ fun BitChordDesktopApp() {
                 },
                 modifier = Modifier.onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
+                    if (DesktopInputFocus.isInputFocused) return@onPreviewKeyEvent false
                     when {
-                        event.key == Key.MediaPlayPause -> {
+                        event.key == Key.Spacebar || event.key == Key.MediaPlayPause -> {
                             if (selectedSong != null) togglePlayPauseFromUser()
+                            true
+                        }
+                        event.key == Key.DirectionUp || event.key == Key.VolumeUp || event.key == Key.Equals -> {
+                            val nextVol = (volume + 0.05f).coerceIn(0f, 1f)
+                            if (nextVol > 0.001f) lastNonZeroVolume = nextVol
+                            volume = nextVol
+                            persistence.saveString("volume", nextVol.toString())
+                            true
+                        }
+                        event.key == Key.DirectionDown || event.key == Key.VolumeDown || event.key == Key.Minus -> {
+                            val nextVol = (volume - 0.05f).coerceIn(0f, 1f)
+                            if (nextVol > 0.001f) lastNonZeroVolume = nextVol
+                            volume = nextVol
+                            persistence.saveString("volume", nextVol.toString())
+                            true
+                        }
+                        event.key == Key.M && (!DesktopPlatform.isMac || !event.isMetaPressed) -> {
+                            val nextVol = if (volume > 0.001f) {
+                                lastNonZeroVolume = volume
+                                0f
+                            } else {
+                                if (lastNonZeroVolume > 0.05f) lastNonZeroVolume else 0.8f
+                            }
+                            volume = nextVol
+                            persistence.saveString("volume", nextVol.toString())
+                            true
+                        }
+                        event.key == Key.DirectionRight && !event.isAltPressed -> {
+                            val dur = playback.durationMs
+                            val currentPos = playback.positionMs
+                            val target = if (dur > 0) (currentPos + 5_000L).coerceAtMost(dur) else currentPos + 5_000L
+                            seekPlayer(target)
                             true
                         }
                         event.key == Key.MediaNext -> {
@@ -4624,6 +4657,22 @@ private fun DesktopTopBar(
                 }
 
                 Row(
+                    modifier = Modifier.pointerInput(volume) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.type == PointerEventType.Scroll) {
+                                    val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                                    if (delta != 0f) {
+                                        val step = if (delta < 0) 0.05f else -0.05f
+                                        val nextVol = (volume + step).coerceIn(0f, 1f)
+                                        if (nextVol > 0.001f) lastNonZeroVolume = nextVol
+                                        onVolumeChange(nextVol)
+                                    }
+                                }
+                            }
+                        }
+                    },
                     horizontalArrangement = Arrangement.spacedBy(1.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -5140,6 +5189,11 @@ private fun DesktopMiniPlayer(
     }
 }
 
+internal object DesktopInputFocus {
+    @Volatile
+    var isInputFocused: Boolean = false
+}
+
 @Composable
 internal fun DesktopSearchField(
     query: String,
@@ -5174,7 +5228,10 @@ internal fun DesktopSearchField(
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
-                .onFocusChanged { onFocusChanged(it.isFocused) }
+                .onFocusChanged {
+                    DesktopInputFocus.isInputFocused = it.isFocused
+                    onFocusChanged(it.isFocused)
+                }
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
                         onSearch()

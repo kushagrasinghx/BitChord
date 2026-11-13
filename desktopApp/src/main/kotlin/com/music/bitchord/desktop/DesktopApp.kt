@@ -3322,6 +3322,7 @@ fun BitChordDesktopApp() {
                         onExpand = { overlays.nowPlaying = true },
                         onPlayPause = { if (selectedSong != null) togglePlayPauseFromUser() },
                         onNext = ::playNext,
+                        onPrevious = ::playPrevious,
                     )
                 },
                 trailing = {
@@ -5004,6 +5005,7 @@ private fun DesktopBottomChrome(
     onExpand: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: () -> Unit = {},
 ) {
     Column(
         Modifier
@@ -5012,13 +5014,14 @@ private fun DesktopBottomChrome(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (compact && song != null) {
+        if (song != null) {
             DesktopMiniPlayer(
                 song = song,
                 isPlaying = isPlaying,
                 onExpand = onExpand,
                 onPlayPause = onPlayPause,
                 onNext = onNext,
+                onPrevious = onPrevious,
             )
         }
         DesktopFloatingNavigation(destination, onDestinationSelected)
@@ -5031,16 +5034,16 @@ private fun DesktopFloatingNavigation(
     onDestinationSelected: (DesktopDestination) -> Unit,
 ) {
     val tabs = listOf(
-        DesktopDestination.LISTEN_NOW to (BitChordIcons.Play to "Play"),
+        DesktopDestination.LISTEN_NOW to (BitChordIcons.Play to "Listen Now"),
         DesktopDestination.EXPLORE to (BitChordIcons.Explore to "Explore"),
         DesktopDestination.LIBRARY to (BitChordIcons.Library to "Library"),
         DesktopDestination.SEARCH to (BitChordIcons.Search to "Search"),
     )
-    val selected = tabs.firstOrNull { it.first == destination }?.first ?: DesktopDestination.LIBRARY
+    val selected = tabs.firstOrNull { it.first == destination }?.first ?: DesktopDestination.LISTEN_NOW
     val shape = RoundedCornerShape(percent = 50)
     Surface(
         modifier = Modifier
-            .widthIn(max = 440.dp)
+            .widthIn(max = 480.dp)
             .fillMaxWidth()
             .clip(shape)
             .desktopBarGlass(shape),
@@ -5080,16 +5083,17 @@ private fun DesktopMiniPlayer(
     onExpand: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(percent = 50)
     Row(
         Modifier
-            .widthIn(max = 440.dp)
+            .widthIn(max = 480.dp)
             .fillMaxWidth()
             .clip(shape)
             .desktopBarGlass(shape)
             .clickable(onClick = onExpand)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DesktopArtwork(song.thumbnailUrl, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)), px = ROW_ART_PX)
@@ -5097,6 +5101,9 @@ private fun DesktopMiniPlayer(
         Column(Modifier.weight(1f)) {
             Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
             Text(song.artist, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onPrevious) {
+            Icon(Icons.Rounded.FastRewind, DesktopStrings["widget_previous", "Previous"], tint = Color.White)
         }
         IconButton(onClick = onPlayPause) {
             Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (isPlaying) "Pause" else "Play", tint = Color.White)
@@ -5219,10 +5226,12 @@ private fun DesktopFrame(
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val compact = maxWidth < 980.dp
+                        val mobileNavBar by DesktopAppearanceSettings.useBottomNavBar.collectAsState()
+                        val showBottomBar = compact || mobileNavBar
                         Row(Modifier.fillMaxSize()) {
-                            if (!compact) sidebar()
+                            if (!showBottomBar) sidebar()
                             Column(Modifier.weight(1f).fillMaxHeight()) {
-                                topBar(compact)
+                                topBar(showBottomBar)
                                 Row(Modifier.fillMaxWidth().weight(1f)) {
                                     Box(
                                         Modifier
@@ -5233,10 +5242,10 @@ private fun DesktopFrame(
                                             PaddingValues(
                                                 start = 0.dp,
                                                 end = 0.dp,
-                                                bottom = if (compact) 128.dp else 16.dp,
+                                                bottom = if (showBottomBar) 128.dp else 16.dp,
                                             ),
                                         )
-                                        if (compact) {
+                                        if (showBottomBar) {
                                             Box(Modifier.align(Alignment.BottomCenter)) { bottomBar(true) }
                                         }
                                     }
@@ -6359,6 +6368,13 @@ private fun DesktopSettingsScreen(
             }
             if (section == DesktopSettingsSection.APPEARANCE) item {
                 SettingsGroup(DesktopStrings["appearance", "Appearance"]) {
+                    val useBottomNavBar by DesktopAppearanceSettings.useBottomNavBar.collectAsState()
+                    SettingsToggle(
+                        "Mobile-style navigation bar",
+                        "Show the floating bottom glass bar and mini player like on mobile",
+                        useBottomNavBar,
+                        DesktopAppearanceSettings::setUseBottomNavBar,
+                    )
                     val reduceDynamicBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
                     SettingsToggle(
                         DesktopStrings["reduce_dynamic_blur", "Reduce dynamic blur"],

@@ -4517,11 +4517,11 @@ private fun DesktopTopBar(
                     )
                 }
                 Spacer(Modifier.width(6.dp))
-                if (!compact) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(0.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!compact) {
                         DesktopToolbarButton(onClick = { onShuffleChange(!shuffle) }, size = 32.dp) {
                             Icon(
                                 BitChordIcons.Shuffle,
@@ -4530,38 +4530,40 @@ private fun DesktopTopBar(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        DesktopToolbarButton(onClick = onPrevious, enabled = previousEnabled, size = 32.dp) {
-                            Icon(
-                                Icons.Rounded.FastRewind,
-                                DesktopStrings["widget_previous", "Previous"],
-                                tint = if (previousEnabled) Color.White else DesktopSecondary.copy(alpha = 0.40f),
-                                modifier = Modifier.size(21.dp),
+                    }
+                    DesktopToolbarButton(onClick = onPrevious, enabled = previousEnabled, size = 32.dp) {
+                        Icon(
+                            Icons.Rounded.FastRewind,
+                            DesktopStrings["widget_previous", "Previous"],
+                            tint = if (previousEnabled) Color.White else DesktopSecondary.copy(alpha = 0.40f),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    DesktopToolbarButton(onClick = onPlayPause, size = 32.dp) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp,
                             )
-                        }
-                        DesktopToolbarButton(onClick = onPlayPause, size = 32.dp) {
-                            if (isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Icon(
-                                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    if (isPlaying) "Pause" else "Play",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(23.dp),
-                                )
-                            }
-                        }
-                        DesktopToolbarButton(onClick = onNext, size = 32.dp) {
+                        } else {
                             Icon(
-                                Icons.Rounded.FastForward,
-                                DesktopStrings["widget_next", "Next"],
+                                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                if (isPlaying) "Pause" else "Play",
                                 tint = Color.White,
-                                modifier = Modifier.size(21.dp),
+                                modifier = Modifier.size(23.dp),
                             )
                         }
+                    }
+                    DesktopToolbarButton(onClick = onNext, size = 32.dp) {
+                        Icon(
+                            Icons.Rounded.FastForward,
+                            DesktopStrings["widget_next", "Next"],
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    if (!compact) {
                         DesktopToolbarButton(
                             onClick = { onRepeatModeChange(repeatMode.next()) },
                             size = 32.dp,
@@ -4585,85 +4587,79 @@ private fun DesktopTopBar(
                             }
                         }
                     }
+                }
 
-                    Box(
-                        Modifier.weight(1f).padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
+                Box(
+                    Modifier.weight(1f).padding(horizontal = if (compact) 8.dp else 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val topCapsuleShape = RoundedCornerShape(10.dp)
+                    Surface(
+                        modifier = Modifier
+                            .widthIn(min = if (compact) 160.dp else 260.dp, max = 520.dp)
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .clip(topCapsuleShape)
+                            .desktopBarGlass(topCapsuleShape)
+                            .clickable(onClick = onOpenNowPlaying),
+                        color = Color.Transparent,
+                        tonalElevation = 0.dp,
                     ) {
-                        val topCapsuleShape = RoundedCornerShape(10.dp)
-                        Surface(
-                            modifier = Modifier
-                                .widthIn(min = 300.dp, max = 520.dp)
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .clip(topCapsuleShape)
-                                .desktopBarGlass(topCapsuleShape)
-                                .clickable(onClick = onOpenNowPlaying),
-                            color = Color.Transparent,
-                            tonalElevation = 0.dp,
-                        ) {
-                            Box(Modifier.fillMaxSize()) {
-                                if (song == null) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            BitChordIcons.MusicNote,
-                                            DesktopStrings["playback_channel_name", "Now playing"],
-                                            tint = DesktopSecondary.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(21.dp),
-                                        )
-                                    }
-                                } else {
-                                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                                        DesktopArtwork(
-                                            song.thumbnailUrl,
-                                            Modifier.size(44.dp).clip(RoundedCornerShape(3.dp)),
-                                            px = ROW_ART_PX,
-                                        )
-                                        Column(
-                                            Modifier.weight(1f).padding(start = 12.dp, end = 56.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            Text(
-                                                song.title,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                            Text(
-                                                song.artist,
-                                                color = DesktopSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                style = MaterialTheme.typography.labelSmall,
-                                            )
-                                        }
-                                    }
-                                    // Drawn rather than sized: through a blend the line covers
-                                    // the full width and pulses on the beat, as the player's
-                                    // scrubber does, and reading either in draw keeps the frame
-                                    // clock from recomposing the whole bar.
-                                    Box(
-                                        Modifier
-                                            .align(Alignment.BottomStart)
-                                            .padding(start = 44.dp)
-                                            .fillMaxWidth()
-                                            .height(2.dp)
-                                            .drawBehind {
-                                                val base = currentProgress.coerceIn(0f, 1f)
-                                                val fraction = base + (1f - base) * mixPulse.cover
-                                                drawRect(
-                                                    color = Color.White.copy(alpha = mixPulse.alpha(0.48f)),
-                                                    size = Size(size.width * fraction, size.height),
-                                                )
-                                            },
+                        Box(Modifier.fillMaxSize()) {
+                            if (song == null) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        BitChordIcons.MusicNote,
+                                        DesktopStrings["playback_channel_name", "Now playing"],
+                                        tint = DesktopSecondary.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(21.dp),
                                     )
                                 }
+                            } else {
+                                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                                    DesktopArtwork(
+                                        song.thumbnailUrl,
+                                        Modifier.size(44.dp).clip(RoundedCornerShape(3.dp)),
+                                        px = ROW_ART_PX,
+                                    )
+                                    Column(
+                                        Modifier.weight(1f).padding(start = 10.dp, end = if (compact) 10.dp else 40.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            song.title,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            song.artist,
+                                            color = DesktopSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(start = 44.dp)
+                                        .fillMaxWidth()
+                                        .height(2.dp)
+                                        .drawBehind {
+                                            val base = currentProgress.coerceIn(0f, 1f)
+                                            val fraction = base + (1f - base) * mixPulse.cover
+                                            drawRect(
+                                                color = Color.White.copy(alpha = mixPulse.alpha(0.48f)),
+                                                size = Size(size.width * fraction, size.height),
+                                            )
+                                        },
+                                )
                             }
                         }
                     }
-                } else {
-                    Spacer(Modifier.weight(1f))
                 }
 
                 Row(
@@ -5101,25 +5097,12 @@ private fun DesktopBottomChrome(
     volume: Float = 1.0f,
     onVolumeChange: (Float) -> Unit = {},
 ) {
-    Column(
+    Box(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        if (song != null) {
-            DesktopMiniPlayer(
-                song = song,
-                isPlaying = isPlaying,
-                onExpand = onExpand,
-                onPlayPause = onPlayPause,
-                onNext = onNext,
-                onPrevious = onPrevious,
-                volume = volume,
-                onVolumeChange = onVolumeChange,
-            )
-        }
         DesktopFloatingNavigation(destination, onDestinationSelected)
     }
 }
@@ -5455,7 +5438,7 @@ private fun DesktopFrame(
                                             PaddingValues(
                                                 start = 0.dp,
                                                 end = 0.dp,
-                                                bottom = if (showBottomBar) 128.dp else 16.dp,
+                                                bottom = if (showBottomBar) 76.dp else 16.dp,
                                             ),
                                         )
                                         if (showBottomBar) {

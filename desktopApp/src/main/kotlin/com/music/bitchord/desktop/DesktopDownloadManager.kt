@@ -27,8 +27,10 @@ object DesktopDownloadManager {
         return try {
             require(song.localPath == null) { "This track is already local" }
             val stream = DesktopMusicSources.resolve(song, quality, forDownload = true).getOrThrow()
-            val directory = Path.of(System.getProperty("user.home"), "Music", "BitChord")
-            Files.createDirectories(directory)
+            val primaryDir = Path.of(System.getProperty("user.home"), "Music", "Hemu")
+            val legacyDir = Path.of(System.getProperty("user.home"), "Music", "BitChord")
+            Files.createDirectories(primaryDir)
+            val directory = primaryDir
             val safeName = buildString {
                 append(song.artist)
                 append(" - ")
@@ -39,9 +41,13 @@ object DesktopDownloadManager {
             val manifest = DesktopManifestDownload.isManifest(stream)
             val extension = stream.format.fileExtension().let { if (manifest && it != "flac") "m4a" else it }
             val target = directory.resolve("$safeName.$extension")
+            val legacyTarget = legacyDir.resolve("$safeName.$extension")
             val temporary = directory.resolve(".$safeName.$extension.part")
             if (Files.isRegularFile(target) && Files.size(target) > 0L) {
                 return Result.success(song.copy(localUri = target.toUri().toString(), localPath = target.toString()))
+            }
+            if (Files.isRegularFile(legacyTarget) && Files.size(legacyTarget) > 0L) {
+                return Result.success(song.copy(localUri = legacyTarget.toUri().toString(), localPath = legacyTarget.toString()))
             }
 
             if (manifest) {

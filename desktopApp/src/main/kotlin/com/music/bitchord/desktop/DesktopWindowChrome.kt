@@ -172,22 +172,29 @@ internal fun DesktopWindowButtons(modifier: Modifier = Modifier) {
             drawLine(glyph, Offset(center.x - reach, center.y + reach), Offset(center.x - reach, center.y + 1.dp.toPx()), line, StrokeCap.Round)
         }
 
-        val alwaysOnTop by DesktopAlwaysOnTop.enabled.collectAsState()
+        val pipVisible by DesktopPipMiniPlayerState.visible.collectAsState()
         Box(
             Modifier
                 .size(CAPTION_TOUCH_SIZE)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = { DesktopAlwaysOnTop.toggle() },
+                    onClick = {
+                        DesktopPipMiniPlayerState.toggle()
+                        val on = DesktopPipMiniPlayerState.visible.value
+                        DesktopPlayerHost.showMessage(
+                            if (on) "📌 Mini Floating Player Opened (Snaps to Screen Edges)"
+                            else "📌 Mini Floating Player Closed"
+                        )
+                    },
                 )
-                .semantics { contentDescription = if (alwaysOnTop) "Unpin from top" else "Pin on top" },
+                .semantics { contentDescription = if (pipVisible) "Close Mini Player" else "Open Floating Mini Player" },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.Rounded.PushPin,
                 contentDescription = null,
-                tint = if (alwaysOnTop) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.45f),
+                tint = if (pipVisible) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.45f),
                 modifier = Modifier.size(13.dp),
             )
         }

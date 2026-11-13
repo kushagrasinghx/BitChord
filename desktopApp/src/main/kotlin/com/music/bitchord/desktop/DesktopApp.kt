@@ -1,5 +1,13 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyListState
 import com.music.bitchord.ui.components.LocalShelfRowChrome
 import com.music.bitchord.ui.components.ShelfRowChrome
@@ -3191,6 +3199,123 @@ fun BitChordDesktopApp() {
         colorScheme = desktopColorScheme(),
         typography = desktopTypography(),
     ) {
+        LaunchedEffect(playback.song, playback.isPlaying, playback.positionMs, playback.durationMs) {
+            DesktopPlayerHost.activeSong.value = playback.song
+            DesktopPlayerHost.isPlaying.value = playback.isPlaying
+            DesktopPlayerHost.playbackDurationMs.value = playback.durationMs
+            if (playback.durationMs > 0) {
+                DesktopPlayerHost.playbackProgress.value = (playback.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
+            } else {
+                DesktopPlayerHost.playbackProgress.value = 0f
+            }
+        }
+
+        LaunchedEffect(liveQueue.upcoming) {
+            DesktopPreFetchManager.prefetchUpcoming(liveQueue.upcoming.take(3))
+        }
+
+        DisposableEffect(Unit) {
+            DesktopPlayerHost.onTogglePlayPause = { togglePlayPauseFromUser() }
+            DesktopPlayerHost.onNextTrack = { playNext() }
+            DesktopPlayerHost.onPreviousTrack = { playPrevious() }
+            DesktopPlayerHost.onSeekDelta = { deltaMs ->
+                val cur = playback.positionMs
+                val dur = playback.durationMs
+                if (dur > 0) seekPlayer((cur + deltaMs).coerceIn(0L, dur))
+            }
+            DesktopPlayerHost.onSeekFraction = { fraction ->
+                val dur = playback.durationMs
+                if (dur > 0) seekPlayer((fraction * dur).toLong())
+            }
+
+            val dispatcher = java.awt.KeyEventDispatcher { e ->
+                if (e.id != java.awt.event.KeyEvent.KEY_PRESSED) return@KeyEventDispatcher false
+                val focusOwner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
+                if (DesktopInputFocus.isInputFocused || (focusOwner != null && focusOwner is javax.swing.text.JTextComponent)) {
+                    return@KeyEventDispatcher false
+                }
+                val isCtrlAlt = e.isControlDown && e.isAltDown
+                when (e.keyCode) {
+                    java.awt.event.KeyEvent.VK_SPACE -> {
+                        togglePlayPauseFromUser()
+                        true
+                    }
+                    java.awt.event.KeyEvent.VK_UP -> {
+                        val nextVol = (volume + 0.05f).coerceIn(0f, 1f)
+                        if (nextVol > 0.001f) lastNonZeroVolume = nextVol
+                        volume = nextVol
+                        persistence.saveString("volume", nextVol.toString())
+                        DesktopSystemVolume.setVolume(nextVol)
+                        playbackEngine.setVolume(nextVol)
+                        DesktopPlayerHost.showMessage("🔊 Volume: ${(nextVol * 100).toInt()}%")
+                        true
+                    }
+                    java.awt.event.KeyEvent.VK_DOWN -> {
+                        val nextVol = (volume - 0.05f).coerceIn(0f, 1f)
+                        if (nextVol > 0.001f) lastNonZeroVolume = nextVol
+                        volume = nextVol
+                        persistence.saveString("volume", nextVol.toString())
+                        DesktopSystemVolume.setVolume(nextVol)
+                        playbackEngine.setVolume(nextVol)
+                        DesktopPlayerHost.showMessage("🔊 Volume: ${(nextVol * 100).toInt()}%")
+                        true
+                    }
+                    java.awt.event.KeyEvent.VK_LEFT -> {
+                        if (isCtrlAlt) {
+                            playPrevious()
+                            DesktopPlayerHost.showMessage("⏮ Previous Track")
+                        } else {
+                            val cur = playback.positionMs
+                            val dur = playback.durationMs
+                            val target = (cur - 5000L).coerceAtLeast(0L)
+                            seekPlayer(target)
+                            DesktopPlayerHost.showMessage("⏪ -5s")
+                        }
+                        true
+                    }
+                    java.awt.event.KeyEvent.VK_RIGHT -> {
+                        if (isCtrlAlt) {
+                            playNext()
+                            DesktopPlayerHost.showMessage("⏭ Next Track")
+                        } else {
+                            val cur = playback.positionMs
+                            val dur = playback.durationMs
+                            val target = if (dur > 0) (cur + 5000L).coerceAtMost(dur) else cur + 5000L
+                            seekPlayer(target)
+                            DesktopPlayerHost.showMessage("⏩ +5s")
+                        }
+                        true
+                    }
+                    java.awt.event.KeyEvent.VK_M -> {
+                        if (!e.isMetaDown && !e.isControlDown) {
+                            val nextVol = if (volume > 0.001f) {
+                                lastNonZeroVolume = volume
+                                0f
+                            } else {
+                                if (lastNonZeroVolume > 0.05f) lastNonZeroVolume else 0.8f
+                            }
+                            volume = nextVol
+                            persistence.saveString("volume", nextVol.toString())
+                            DesktopSystemVolume.setVolume(nextVol)
+                            playbackEngine.setVolume(nextVol)
+                            DesktopPlayerHost.showMessage(if (nextVol <= 0.001f) "🔇 Muted" else "🔊 Unmuted (${(nextVol * 100).toInt()}%)")
+                            true
+                        } else false
+                    }
+                    else -> false
+                }
+            }
+            java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(dispatcher)
+            onDispose {
+                java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(dispatcher)
+                DesktopPlayerHost.onTogglePlayPause = null
+                DesktopPlayerHost.onNextTrack = null
+                DesktopPlayerHost.onPreviousTrack = null
+                DesktopPlayerHost.onSeekDelta = null
+                DesktopPlayerHost.onSeekFraction = null
+            }
+        }
+
         val ambientBackdrop by DesktopAppearanceSettings.ambientBackdrop.collectAsState()
         val windowActions = LocalDesktopWindowActions.current
         CompositionLocalProvider(
@@ -3386,7 +3511,13 @@ fun BitChordDesktopApp() {
                         focusSearch = searchFocusRequested,
                         onSearchFocused = { searchFocusRequested = false },
                         onImportPlaylist = { spotifyImportOpen = true },
-                        isScrolledDown = homeListState.firstVisibleItemIndex > 0 || homeListState.firstVisibleItemScrollOffset > 40,
+                        isScrolledDown = when (destination) {
+                            DesktopDestination.LISTEN_NOW -> homeListState.firstVisibleItemIndex > 0 || homeListState.firstVisibleItemScrollOffset > 30
+                            DesktopDestination.EXPLORE -> exploreListState.firstVisibleItemIndex > 0 || exploreListState.firstVisibleItemScrollOffset > 30
+                            DesktopDestination.LIBRARY -> libraryListState.firstVisibleItemIndex > 0 || libraryListState.firstVisibleItemScrollOffset > 30
+                            DesktopDestination.SEARCH -> searchListState.firstVisibleItemIndex > 0 || searchListState.firstVisibleItemScrollOffset > 30
+                            else -> false
+                        },
                     )
                 },
                 bottomBar = { compact ->
@@ -3441,7 +3572,6 @@ fun BitChordDesktopApp() {
                     }
                 },
                 overlay = {
-                    var playerSkin by remember { mutableStateOf(persistence.string("player_skin", "modern")) }
                     DesktopPlayerSheet(
                         visible = overlays.nowPlaying && selectedSong != null,
                         onDismiss = {
@@ -3461,37 +3591,6 @@ fun BitChordDesktopApp() {
                             }
                             ?: current
 
-                        if (playerSkin == "ipod") {
-                            HemuIpodPlayerSkin(
-                                song = playerSong,
-                                isPlaying = playback.isPlaying,
-                                positionMs = playback.positionMs,
-                                durationMs = playback.durationMs,
-                                volume = volume,
-                                onPlayPause = ::togglePlayPauseFromUser,
-                                onNext = ::playNext,
-                                onPrevious = ::playPrevious,
-                                onSeekFraction = { fraction ->
-                                    val duration = playbackEngine.state.value.durationMs
-                                    if (duration > 0) seekPlayer((fraction * duration).toLong())
-                                },
-                                onVolumeChange = {
-                                    if (it > 0.001f) lastNonZeroVolume = it
-                                    volume = it
-                                    persistence.saveString("volume", it.toString())
-                                    DesktopSystemVolume.setVolume(it)
-                                    playbackEngine.setVolume(it)
-                                },
-                                onDismiss = {
-                                    DesktopWindowMode.exit()
-                                    overlays.nowPlaying = false
-                                },
-                                onSwitchSkin = {
-                                    playerSkin = "modern"
-                                    persistence.saveString("player_skin", "modern")
-                                },
-                            )
-                        } else {
                         NowPlayingScreen(
                             song = playerSong,
                             isPlaying = playback.isPlaying,
@@ -3681,26 +3780,6 @@ fun BitChordDesktopApp() {
                                 .align(Alignment.TopEnd)
                                 .padding(top = 20.dp, end = 28.dp),
                         )
-                        Box(
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 20.dp, end = 210.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color.Black.copy(alpha = 0.65f))
-                                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
-                                .clickable {
-                                    playerSkin = "ipod"
-                                    persistence.saveString("player_skin", "ipod")
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        ) {
-                            Text(
-                                "iPod Skin ↺",
-                                color = Color.White.copy(alpha = 0.90f),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                            )
-                        }
                         message?.let { text ->
                             Text(
                                 text = text,
@@ -3713,7 +3792,6 @@ fun BitChordDesktopApp() {
                                     .background(Color.Black.copy(alpha = 0.72f))
                                     .padding(horizontal = 18.dp, vertical = 10.dp),
                             )
-                        }
                         }
                     }
                     if (overlays.accounts) {
@@ -4633,6 +4711,8 @@ private fun DesktopTopBar(
                     )
                 }
 
+                Spacer(Modifier.weight(1f))
+
                 // Centered playback controls between back arrow and now playing capsule
                 Box(
                     modifier = Modifier.padding(horizontal = 6.dp),
@@ -4707,16 +4787,18 @@ private fun DesktopTopBar(
                     }
                 }
 
+                Spacer(Modifier.weight(1f))
+
                 Box(
-                    Modifier.weight(1f).padding(horizontal = if (compact) 8.dp else 14.dp),
+                    Modifier.padding(horizontal = if (compact) 8.dp else 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val topCapsuleShape = RoundedCornerShape(10.dp)
+                    val topCapsuleShape = RoundedCornerShape(12.dp)
                     Surface(
                         modifier = Modifier
-                            .widthIn(min = if (compact) 160.dp else 260.dp, max = 520.dp)
+                            .widthIn(min = if (compact) 180.dp else 300.dp, max = 640.dp)
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .height(48.dp)
                             .clip(topCapsuleShape)
                             .desktopBarGlass(topCapsuleShape)
                             .clickable(onClick = onOpenNowPlaying),
@@ -4737,11 +4819,11 @@ private fun DesktopTopBar(
                                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                                     DesktopArtwork(
                                         song.thumbnailUrl,
-                                        Modifier.size(44.dp).clip(RoundedCornerShape(3.dp)),
+                                        Modifier.size(46.dp).clip(RoundedCornerShape(4.dp)),
                                         px = ROW_ART_PX,
                                     )
                                     Column(
-                                        Modifier.weight(1f).padding(start = 10.dp, end = if (compact) 10.dp else 40.dp),
+                                        Modifier.weight(1f).padding(start = 12.dp, end = if (compact) 10.dp else 30.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
                                         Text(
@@ -4840,25 +4922,6 @@ private fun DesktopTopBar(
                             Icons.Rounded.Headphones,
                             DesktopStrings["audio_output", "Audio output"],
                             tint = DesktopSecondary,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    val topBarKaraokeOn by DesktopKaraokeSetting.enabled.collectAsState()
-                    DesktopToolbarButton(
-                        onClick = {
-                            DesktopKaraokeSetting.toggle()
-                            val on = DesktopKaraokeSetting.enabled.value
-                            DesktopPlayerHost.showMessage(
-                                if (on) "🎤 Karaoke Sing-Along: ON (Vocals Reduced)"
-                                else "🎤 Karaoke Sing-Along: OFF (Original Vocals)"
-                            )
-                        },
-                        size = 32.dp,
-                    ) {
-                        Icon(
-                            BitChordIcons.MusicNote,
-                            "Karaoke Sing-Along",
-                            tint = if (topBarKaraokeOn) Color(0xFFFF2A55) else DesktopSecondary,
                             modifier = Modifier.size(19.dp),
                         )
                     }
@@ -4994,46 +5057,72 @@ private fun DesktopSidebar(
             Spacer(Modifier.height(16.dp))
             // Frosted container for primary navigation items; collapses to icon-only when scrolled down
             val navContainerShape = RoundedCornerShape(12.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(navContainerShape)
-                    .background(Color.Black.copy(alpha = 0.28f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), navContainerShape)
-                    .padding(vertical = 4.dp, horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+            val containerWidth by animateDpAsState(
+                targetValue = if (isScrolledDown) 56.dp else 196.dp,
+                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                DesktopSidebarItem(
-                    icon = BitChordIcons.Home,
-                    label = DesktopStrings["home", "Home"],
-                    selected = destination == DesktopDestination.LISTEN_NOW,
-                    iconOnly = isScrolledDown,
+                Column(
+                    modifier = Modifier
+                        .width(containerWidth)
+                        .clip(navContainerShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.12f),
+                                    Color.White.copy(alpha = 0.04f),
+                                )
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.06f),
+                                )
+                            ),
+                            navContainerShape,
+                        )
+                        .padding(vertical = 4.dp, horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalAlignment = if (isScrolledDown) Alignment.CenterHorizontally else Alignment.Start,
                 ) {
-                    onDestinationSelected(DesktopDestination.LISTEN_NOW)
-                }
-                DesktopSidebarItem(
-                    icon = BitChordIcons.Explore,
-                    label = "Explore",
-                    selected = destination == DesktopDestination.EXPLORE,
-                    iconOnly = isScrolledDown,
-                ) {
-                    onDestinationSelected(DesktopDestination.EXPLORE)
-                }
-                DesktopSidebarItem(
-                    icon = BitChordIcons.Library,
-                    label = "Library",
-                    selected = destination == DesktopDestination.LIBRARY,
-                    iconOnly = isScrolledDown,
-                ) {
-                    onDestinationSelected(DesktopDestination.LIBRARY)
-                }
-                DesktopSidebarItem(
-                    icon = BitChordIcons.Search,
-                    label = "Search",
-                    selected = destination == DesktopDestination.SEARCH,
-                    iconOnly = isScrolledDown,
-                ) {
-                    onDestinationSelected(DesktopDestination.SEARCH)
+                    DesktopSidebarItem(
+                        icon = BitChordIcons.Home,
+                        label = DesktopStrings["home", "Home"],
+                        selected = destination == DesktopDestination.LISTEN_NOW,
+                        iconOnly = isScrolledDown,
+                    ) {
+                        onDestinationSelected(DesktopDestination.LISTEN_NOW)
+                    }
+                    DesktopSidebarItem(
+                        icon = BitChordIcons.Explore,
+                        label = "Explore",
+                        selected = destination == DesktopDestination.EXPLORE,
+                        iconOnly = isScrolledDown,
+                    ) {
+                        onDestinationSelected(DesktopDestination.EXPLORE)
+                    }
+                    DesktopSidebarItem(
+                        icon = BitChordIcons.Library,
+                        label = "Library",
+                        selected = destination == DesktopDestination.LIBRARY,
+                        iconOnly = isScrolledDown,
+                    ) {
+                        onDestinationSelected(DesktopDestination.LIBRARY)
+                    }
+                    DesktopSidebarItem(
+                        icon = BitChordIcons.Search,
+                        label = "Search",
+                        selected = destination == DesktopDestination.SEARCH,
+                        iconOnly = isScrolledDown,
+                    ) {
+                        onDestinationSelected(DesktopDestination.SEARCH)
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -5171,15 +5260,21 @@ private fun DesktopSidebarItem(
             horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.Start,
         ) {
             Icon(icon, label, tint = if (selected) DesktopAccent else DesktopSecondary, modifier = Modifier.size(18.dp))
-            if (!iconOnly) {
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    label,
-                    color = if (selected) Color.White else DesktopSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            AnimatedVisibility(
+                visible = !iconOnly,
+                enter = fadeIn(tween(200)) + expandHorizontally(tween(200)),
+                exit = fadeOut(tween(160)) + shrinkHorizontally(tween(160)),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        label,
+                        color = if (selected) Color.White else DesktopSecondary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         if (onHide != null) {

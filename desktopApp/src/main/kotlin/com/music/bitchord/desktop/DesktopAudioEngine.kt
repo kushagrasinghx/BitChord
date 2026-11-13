@@ -268,7 +268,9 @@ class DesktopPlaybackEngine(
             // literally named "Justin%20Bieber%20-%20…" and it answered ENOENT for a file that was
             // sitting right there.
             val localUrl = DesktopDownloadManager.savedFile(song)?.toAbsolutePath()?.toString()
+            val prefetched = DesktopPreFetchManager.get(song.videoId)
             val resolved = localUrl?.let { Result.success(DesktopLiveResolution(DesktopStream(it))) }
+                ?: prefetched?.let { Result.success(DesktopLiveResolution(it)) }
                 ?: DesktopMusicSources.resolveLive(song, audioQuality, excludedSourceId)
             resolved.fold(
                 onSuccess = { live ->
@@ -576,8 +578,10 @@ class DesktopPlaybackEngine(
     private fun resolveUpcoming(song: Song, local: DesktopStream? = null, race: Boolean = false) {
         nextResolveJob = scope.launch {
             val askedAt = System.nanoTime()
+            val prefetched = DesktopPreFetchManager.get(song.videoId)
             val resolved: Result<DesktopLiveResolution> = when {
                 local != null -> Result.success(DesktopLiveResolution(local))
+                prefetched != null -> Result.success(DesktopLiveResolution(prefetched))
                 race -> DesktopMusicSources.resolveLive(song, audioQuality)
                 else -> DesktopMusicSources.resolve(song, audioQuality).map { DesktopLiveResolution(it) }
             }

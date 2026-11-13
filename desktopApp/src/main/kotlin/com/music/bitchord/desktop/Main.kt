@@ -201,6 +201,28 @@ private fun desktopMain() = application {
             BitChordDesktopApp()
         }
     }
+
+    val pipVisible by DesktopPipMiniPlayerState.visible.collectAsState()
+    if (pipVisible) {
+        val currentSong by DesktopPlayerHost.activeSong.collectAsState()
+        val isPlaybackActive by DesktopPlayerHost.isPlaying.collectAsState()
+        val currentProgress by DesktopPlayerHost.playbackProgress.collectAsState()
+        val currentDuration by DesktopPlayerHost.playbackDurationMs.collectAsState()
+
+        DesktopPipMiniPlayerWindow(
+            song = currentSong,
+            isPlaying = isPlaybackActive,
+            progress = currentProgress,
+            durationMs = currentDuration,
+            onPlayPause = { DesktopPlayerHost.onTogglePlayPause?.invoke() },
+            onPrevious = { DesktopPlayerHost.onPreviousTrack?.invoke() },
+            onNext = { DesktopPlayerHost.onNextTrack?.invoke() },
+            onSeekFraction = { fraction -> DesktopPlayerHost.onSeekFraction?.invoke(fraction) },
+            onRestoreMainWindow = {
+                DesktopWindowVisibility.show()
+            },
+        )
+    }
 }
 
 private const val MIN_WINDOW_WIDTH_DP = 900.0

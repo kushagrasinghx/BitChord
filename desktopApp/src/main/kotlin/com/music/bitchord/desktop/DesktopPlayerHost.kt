@@ -68,6 +68,23 @@ internal object DesktopPlayerHost : PlayerHost {
     /** The player's volume, 0..1, as the window holds it. */
     val volumeLevel = MutableStateFlow(1f)
 
+    /** Active song and playback progress shared with PiP mini player and global HUD. */
+    val activeSong = MutableStateFlow<Song?>(null)
+    val isPlaying = MutableStateFlow(false)
+    val playbackProgress = MutableStateFlow(0f)
+    val playbackDurationMs = MutableStateFlow(0L)
+
+    @Volatile
+    var onTogglePlayPause: (() -> Unit)? = null
+    @Volatile
+    var onNextTrack: (() -> Unit)? = null
+    @Volatile
+    var onPreviousTrack: (() -> Unit)? = null
+    @Volatile
+    var onSeekDelta: ((Long) -> Unit)? = null
+    @Volatile
+    var onSeekFraction: ((Float) -> Unit)? = null
+
     /** Where a drag on the player's volume bar goes — set by the window. */
     @Volatile
     var onVolumeChange: (Float) -> Unit = { volumeLevel.value = it }

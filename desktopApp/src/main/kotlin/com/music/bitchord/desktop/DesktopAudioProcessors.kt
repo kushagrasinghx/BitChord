@@ -2,6 +2,8 @@ package com.music.bitchord.desktop
 
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** The stereo widener, ported from Android's `SpatialAudioProcessor`. */
 internal class DesktopSpatialAudio(private val channels: Int, sampleRate: Int) {
@@ -200,5 +202,86 @@ internal class DesktopSilenceSkipper(private val channels: Int, sampleRate: Int)
 
         /** `DEFAULT_MIN_VOLUME_TO_KEEP_PERCENTAGE` of 10. */
         const val KEPT_VOLUME = 0.1f
+    }
+}
+
+/**
+ * Real-time Karaoke Sing-Along processor using Mid/Side center-channel vocal reduction
+ * with crossover low-pass bass preservation.
+ *
+ * Most stereo studio recordings place lead vocals in the phantom center (Left + Right).
+ * Bass frequencies (< 140 Hz) are also in the center. By preserving frequencies below 140 Hz
+ * via a 1st-order crossover filter and attenuating the center channel above 140 Hz,
+ * vocals are attenuated up to 85-90% without losing punch, kick drum, or bassline,
+ * providing a zero-billing, offline karaoke experience with synchronized lyrics.
+ */
+internal class DesktopKaraokeProcessor(private val channels: Int, sampleRate: Int) {
+    @Volatile
+    var enabled: Boolean = false
+
+    /** 0.0f = vocals completely removed; 1.0f = full vocals (normal track). Default 0.15f */
+    @Volatile
+    var vocalLevel: Float = 0.15f
+
+    val applies: Boolean = channels == 2
+
+    // 1-pole lowpass crossover around 140 Hz to preserve bass & kick drum
+    private val rc = 1.0f / (2.0f * Math.PI.toFloat() * 140.0f)
+    private val dt = 1.0f / sampleRate.coerceAtLeast(8000).toFloat()
+    private val alpha = dt / (rc + dt)
+
+    private var lowMid = 0f
+
+    fun process(samples: FloatArray, count: Int) {
+        if (!enabled || !applies) return
+        val vLevel = vocalLevel.coerceIn(0f, 1f)
+        var i = 0
+        while (i + 1 < count) {
+            val left = samples[i]
+            val right = samples[i + 1]
+
+            val mid = (left + right) * 0.5f
+            val side = (left - right) * 0.5f
+
+            // Bass preservation filter
+            lowMid += alpha * (mid - lowMid)
+            val highMid = mid - lowMid
+
+            // Attenuate the mid channel above 140 Hz by vocalLevel
+            val filteredMid = lowMid + highMid * vLevel
+
+            // Reconstruct stereo channels
+            samples[i] = filteredMid + side
+            samples[i + 1] = filteredMid - side
+            i += 2
+        }
+    }
+
+    fun reset() {
+        lowMid = 0f
+    }
+}
+
+internal object DesktopKaraokeSetting {
+    private val persistence = DesktopPersistence()
+    private val _enabled = MutableStateFlow(persistence.boolean("karaoke_enabled", false))
+    val enabled: StateFlow<Boolean> = _enabled
+
+    private val _vocalLevel = MutableStateFlow(persistence.float("karaoke_vocal_level", 0.15f))
+    val vocalLevel: StateFlow<Float> = _vocalLevel
+
+    fun setEnabled(value: Boolean) {
+        _enabled.value = value
+        persistence.saveBoolean("karaoke_enabled", value)
+    }
+
+    fun setVocalLevel(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        _vocalLevel.value = clamped
+        persistence.saveFloat("karaoke_vocal_level", clamped)
+    }
+
+    fun toggle() {
+        setEnabled(!_enabled.value)
     }
 }

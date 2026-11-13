@@ -3612,6 +3612,11 @@ fun BitChordDesktopApp() {
                                 DesktopPlayerHost.messages.value = null
                             }
                         }
+                        DesktopKaraokeFloatingPill(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 20.dp, end = 28.dp),
+                        )
                         message?.let { text ->
                             Text(
                                 text = text,
@@ -4505,7 +4510,7 @@ private fun DesktopTopBar(
                 Image(
                     painter = painterResource(Res.drawable.logo_mark),
                     contentDescription = "Hemu",
-                    modifier = Modifier.size(width = 68.dp, height = 18.dp),
+                    modifier = Modifier.size(width = 62.dp, height = 26.dp),
                 )
                 Spacer(Modifier.width(14.dp))
                 DesktopToolbarButton(onClick = onBack, enabled = canGoBack, size = 32.dp) {

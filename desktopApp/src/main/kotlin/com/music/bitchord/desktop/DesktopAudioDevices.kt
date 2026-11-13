@@ -166,17 +166,18 @@ internal object DesktopAudioDevices {
      */
     fun mixerFor(id: String): Mixer? {
         if (id == SYSTEM_DEFAULT) return null
+        val targetName = available().firstOrNull { it.id == id }?.name ?: id
         return runCatching {
             val mixers = AudioSystem.getMixerInfo().mapNotNull { info ->
                 runCatching { AudioSystem.getMixer(info) }.getOrNull()?.let { info to it }
             }.filter { (_, mixer) ->
                 runCatching { mixer.isLineSupported(DataLine.Info(SourceDataLine::class.java, null)) }.getOrDefault(false)
             }
-            // 1. Exact match on name
-            mixers.firstOrNull { it.first.name == id }?.second
+            // 1. Exact match on targetName or id
+            mixers.firstOrNull { it.first.name.equals(targetName, ignoreCase = true) || it.first.name.equals(id, ignoreCase = true) }?.second
                 // 2. Case-insensitive or substring match
                 ?: mixers.firstOrNull {
-                    it.first.name.contains(id, ignoreCase = true) || id.contains(it.first.name, ignoreCase = true)
+                    it.first.name.contains(targetName, ignoreCase = true) || targetName.contains(it.first.name, ignoreCase = true)
                 }?.second
         }.getOrNull()
     }

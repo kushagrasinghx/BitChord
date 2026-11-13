@@ -56,6 +56,9 @@ import kotlin.math.roundToInt
 @Composable
 internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit) {
     val selectedPrimary by DesktopAudioDevices.selected.collectAsState()
+    val secondarySelected by DesktopAudioDevices.secondarySelected.collectAsState()
+    val deviceVolumes by DesktopAudioDevices.deviceVolumes.collectAsState()
+    val deviceStatuses by DesktopAudioDevices.deviceStatuses.collectAsState()
     val changes by DesktopAudioDevices.changes.collectAsState()
     val devices = remember(changes) { DesktopAudioDevices.available() }
 
@@ -66,7 +69,7 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit) {
         DesktopSystemVolume.refresh()
     }
 
-    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 520) {
+    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 540) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -98,13 +101,13 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit) {
                     }
                     Column {
                         Text(
-                            "Media Output & System Volume",
+                            "Media Output & Dual Audio",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                         )
                         Text(
-                            "Control Windows system audio and playback devices",
+                            "Control master system volume and multi-device playback",
                             style = MaterialTheme.typography.bodySmall,
                             color = DesktopSecondary,
                         )
@@ -199,14 +202,27 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit) {
                 }
             }
 
-            // Section 2: Audio Output Devices
-            Text(
-                "Connected Output Devices",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                modifier = Modifier.padding(start = 2.dp, top = 6.dp),
-            )
+            // Section 2: Audio Output Devices & Multi-Device Dual Audio
+            Row(
+                Modifier.fillMaxWidth().padding(start = 2.dp, top = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Connected Output Devices",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+                if (devices.size > 1) {
+                    Text(
+                        "Dual audio ready",
+                        color = Color(0xFFFF4081),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
 
             Column(
                 Modifier.fillMaxWidth(),
@@ -214,28 +230,33 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit) {
             ) {
                 // Default System Route Card
                 val isDefaultSelected = selectedPrimary.isNullOrEmpty() || selectedPrimary == DesktopAudioDevices.SYSTEM_DEFAULT
-                DeviceOutputRow(
-                    name = "Windows Default Audio Device",
-                    subtitle = "System Output",
-                    icon = Icons.Rounded.Computer,
-                    isSelected = isDefaultSelected,
-                    onClick = { DesktopAudioDevices.select(DesktopAudioDevices.SYSTEM_DEFAULT) },
+                DeviceOutputCard(
+                    device = null,
+                    isPrimary = isDefaultSelected,
+                    isSecondary = false,
+                    secondaryVolume = 1.0f,
+                    status = null,
+                    onSelectPrimary = { DesktopAudioDevices.select(DesktopAudioDevices.SYSTEM_DEFAULT) },
+                    onToggleSecondary = {},
+                    onVolumeChange = {},
                 )
 
                 // Available Physical Audio Devices
                 for (device in devices) {
-                    val isSelected = selectedPrimary == device.id
-                    val icon = if (device.name.contains("Headphone", ignoreCase = true) || device.name.contains("Earphone", ignoreCase = true)) {
-                        Icons.Rounded.Headphones
-                    } else {
-                        Icons.Rounded.Speaker
-                    }
-                    DeviceOutputRow(
-                        name = device.name,
-                        subtitle = "Playback Device",
-                        icon = icon,
-                        isSelected = isSelected,
-                        onClick = { DesktopAudioDevices.select(device.id) },
+                    val isSelectedPrimary = selectedPrimary == device.id
+                    val isSecondary = device.id in secondarySelected
+                    val volume = deviceVolumes[device.id] ?: 1.0f
+                    val status = deviceStatuses[device.id]
+
+                    DeviceOutputCard(
+                        device = device,
+                        isPrimary = isSelectedPrimary,
+                        isSecondary = isSecondary,
+                        secondaryVolume = volume,
+                        status = status,
+                        onSelectPrimary = { DesktopAudioDevices.select(device.id) },
+                        onToggleSecondary = { DesktopAudioDevices.toggleSecondary(device.id) },
+                        onVolumeChange = { DesktopAudioDevices.setDeviceVolume(device.id, it) },
                     )
                 }
             }
@@ -244,73 +265,170 @@ internal fun DesktopAudioOutputDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun DeviceOutputRow(
-    name: String,
-    subtitle: String,
-    icon: ImageVector,
-    isSelected: Boolean,
-    onClick: () -> Unit,
+private fun DeviceOutputCard(
+    device: DesktopAudioDevice?,
+    isPrimary: Boolean,
+    isSecondary: Boolean,
+    secondaryVolume: Float,
+    status: DeviceOutputStatus?,
+    onSelectPrimary: () -> Unit,
+    onToggleSecondary: () -> Unit,
+    onVolumeChange: (Float) -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Row(
+    val name = device?.name ?: "Windows Default Audio Device"
+    val subtitle = when {
+        isPrimary -> "Primary Output"
+        isSecondary -> "Dual Audio (${status ?: DeviceOutputStatus.ACTIVE})"
+        else -> "Playback Device"
+    }
+    val icon = when {
+        device == null -> Icons.Rounded.Computer
+        name.contains("Headphone", ignoreCase = true) || name.contains("Earphone", ignoreCase = true) -> Icons.Rounded.Headphones
+        else -> Icons.Rounded.Speaker
+    }
+
+    val shape = RoundedCornerShape(14.dp)
+    val cardBackground = when {
+        isPrimary -> Color(0xFF00E5FF).copy(alpha = 0.12f)
+        isSecondary -> Color(0xFFFF4081).copy(alpha = 0.12f)
+        else -> Color.White.copy(alpha = 0.05f)
+    }
+    val cardBorder = when {
+        isPrimary -> Color(0xFF00E5FF).copy(alpha = 0.50f)
+        isSecondary -> Color(0xFFFF4081).copy(alpha = 0.50f)
+        else -> Color.White.copy(alpha = 0.10f)
+    }
+
+    Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f))
-            .border(
-                0.5.dp,
-                if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.50f) else Color.White.copy(alpha = 0.10f),
-                shape,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .background(cardBackground)
+            .border(0.5.dp, cardBorder, shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center,
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = if (isSelected) Color(0xFF00E5FF) else DesktopSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-
-        Column(Modifier.weight(1f)) {
-            Text(
-                name,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                color = Color.White,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                subtitle,
-                color = if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.8f) else DesktopSecondary,
-                fontSize = 12.sp,
-            )
-        }
-
-        if (isSelected) {
             Box(
                 Modifier
-                    .size(24.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF00E5FF)),
+                    .background(
+                        when {
+                            isPrimary -> Color(0xFF00E5FF).copy(alpha = 0.25f)
+                            isSecondary -> Color(0xFFFF4081).copy(alpha = 0.25f)
+                            else -> Color.White.copy(alpha = 0.08f)
+                        }
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Rounded.Check,
-                    contentDescription = "Selected",
-                    tint = Color.Black,
-                    modifier = Modifier.size(16.dp),
+                    icon,
+                    contentDescription = null,
+                    tint = when {
+                        isPrimary -> Color(0xFF00E5FF)
+                        isSecondary -> Color(0xFFFF4081)
+                        else -> DesktopSecondary
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable(onClick = onSelectPrimary),
+            ) {
+                Text(
+                    name,
+                    fontWeight = if (isPrimary || isSecondary) FontWeight.SemiBold else FontWeight.Normal,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subtitle,
+                    color = when {
+                        isPrimary -> Color(0xFF00E5FF)
+                        isSecondary -> Color(0xFFFF4081)
+                        else -> DesktopSecondary
+                    },
+                    fontSize = 12.sp,
+                )
+            }
+
+            if (isPrimary) {
+                Box(
+                    Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF00E5FF)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = "Primary",
+                        tint = Color.Black,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            } else if (device != null) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (isSecondary) Color(0xFFFF4081).copy(alpha = 0.20f)
+                            else Color.White.copy(alpha = 0.08f)
+                        )
+                        .border(
+                            1.dp,
+                            if (isSecondary) Color(0xFFFF4081) else Color.White.copy(alpha = 0.20f),
+                            RoundedCornerShape(8.dp),
+                        )
+                        .clickable(onClick = onToggleSecondary)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (isSecondary) "Dual Audio ON" else "+ Dual Audio",
+                        color = if (isSecondary) Color(0xFFFF4081) else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
+        // Secondary volume slider if actively routed as dual output
+        if (isSecondary && device != null) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 48.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "Vol: ${(secondaryVolume * 100).roundToInt()}%",
+                    color = Color(0xFFFF4081),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Slider(
+                    value = secondaryVolume,
+                    onValueChange = onVolumeChange,
+                    valueRange = 0f..1f,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color(0xFFFF4081),
+                        activeTrackColor = Color(0xFFFF4081),
+                        inactiveTrackColor = Color.White.copy(alpha = 0.20f),
+                    ),
                 )
             }
         }

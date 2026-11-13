@@ -255,7 +255,7 @@ object StreamResolver {
      * four-second start into twenty-six; at five, the same stall costs about
      * six seconds all in.
      */
-    private const val EXTRACTOR_TIMEOUT_SECONDS = 5L
+    private const val EXTRACTOR_TIMEOUT_SECONDS = 12L
 
     /**
      * @return a directly streamable URL that has been proven to serve bytes,
@@ -432,13 +432,11 @@ object StreamResolver {
     private suspend fun resolveUncached(videoId: String): Stream {
         val resolveStart = MonotonicClock.nowMs()
         val stream = try {
-            val itx = withTimeoutOrNull(4000L) {
-                timed("$videoId InnerTubeX") { innerTubeXStream(videoId) }
-            }
-            itx ?: run {
-                TrackLog.w(TAG, "InnerTubeX found no usable stream for $videoId within deadline; falling back to extraction")
-                timed("$videoId newPipeStream") { newPipeStream(videoId, ::pickForQuality) }
-            }
+            timed("$videoId InnerTubeX") { innerTubeXStream(videoId) }
+                ?: run {
+                    TrackLog.w(TAG, "InnerTubeX found no usable stream for $videoId; falling back to extraction")
+                    timed("$videoId newPipeStream") { newPipeStream(videoId, ::pickForQuality) }
+                }
         } catch (e: CancellationException) {
             throw e
         } catch (e: LinkageError) {
@@ -823,7 +821,7 @@ object StreamResolver {
             .build()
     }
 
-    private const val PROBE_TIMEOUT_SECONDS = 6L
+    private const val PROBE_TIMEOUT_SECONDS = 3L
 
     /** Where googlevideo stops authorising some clients' URLs (InnerTubeX: "CDN 403 after 1 MiB"). */
     private const val AUTH_BOUNDARY_BYTES = 1024L * 1024

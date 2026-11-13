@@ -98,14 +98,15 @@ internal object DesktopAccounts {
             return session
         }
 
-        DesktopTrackLog.log("the stored session has expired; looking for a fresh one in the browser it came from")
+        DesktopTrackLog.log("could not verify live session scope; attempting renewal from browser")
         val renewed = renewFromBrowser(account)
-        if (renewed == null) {
-            // Anonymous rather than broken.
-            DesktopTrackLog.log("could not renew the session; browsing as a guest until it is signed in again")
-            DesktopYouTubeAuth.adopt(null)
+        if (renewed != null) {
+            return renewed
         }
-        return renewed
+        // Fall back to stored session instead of wiping to guest mode on network hiccups
+        DesktopTrackLog.log("keeping stored session for '${account.email.ifBlank { account.name }}'")
+        DesktopYouTubeAuth.adopt(stored)
+        return stored
     }
 
     /**

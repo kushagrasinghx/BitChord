@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -431,11 +432,13 @@ object StreamResolver {
     private suspend fun resolveUncached(videoId: String): Stream {
         val resolveStart = MonotonicClock.nowMs()
         val stream = try {
-            timed("$videoId InnerTubeX") { innerTubeXStream(videoId) }
-                ?: run {
-                    TrackLog.w(TAG, "InnerTubeX found no usable stream for $videoId; falling back to extraction")
-                    timed("$videoId newPipeStream") { newPipeStream(videoId, ::pickForQuality) }
-                }
+            val itx = withTimeoutOrNull(4000L) {
+                timed("$videoId InnerTubeX") { innerTubeXStream(videoId) }
+            }
+            itx ?: run {
+                TrackLog.w(TAG, "InnerTubeX found no usable stream for $videoId within deadline; falling back to extraction")
+                timed("$videoId newPipeStream") { newPipeStream(videoId, ::pickForQuality) }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: LinkageError) {

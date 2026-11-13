@@ -3889,6 +3889,32 @@ fun BitChordDesktopApp() {
                             onDismiss = { overlays.pipeline = false },
                         )
                     }
+
+                    // Global Toast HUD for instant visual feedback on any action
+                    val globalMessage by DesktopPlayerHost.messages.collectAsState()
+                    LaunchedEffect(globalMessage) {
+                        if (globalMessage != null) {
+                            delay(2_500)
+                            DesktopPlayerHost.messages.value = null
+                        }
+                    }
+                    globalMessage?.let { text ->
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                            Text(
+                                text = text,
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .padding(bottom = 76.dp)
+                                    .shadow(12.dp, RoundedCornerShape(24.dp))
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(Color.Black.copy(alpha = 0.88f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(24.dp))
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
                 },
             ) { contentPadding ->
                 // Desktop pages start at the same top edge as Library. Only preserve space for the
@@ -4819,7 +4845,14 @@ private fun DesktopTopBar(
                     }
                     val topBarKaraokeOn by DesktopKaraokeSetting.enabled.collectAsState()
                     DesktopToolbarButton(
-                        onClick = { DesktopKaraokeSetting.toggle() },
+                        onClick = {
+                            DesktopKaraokeSetting.toggle()
+                            val on = DesktopKaraokeSetting.enabled.value
+                            DesktopPlayerHost.showMessage(
+                                if (on) "🎤 Karaoke Sing-Along: ON (Vocals Reduced)"
+                                else "🎤 Karaoke Sing-Along: OFF (Original Vocals)"
+                            )
+                        },
                         size = 32.dp,
                     ) {
                         Icon(
@@ -5357,7 +5390,14 @@ private fun DesktopMiniPlayer(
                 Text(song.artist, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(
-                onClick = { DesktopAlwaysOnTop.toggle() },
+                onClick = {
+                    DesktopAlwaysOnTop.toggle()
+                    val pinned = DesktopAlwaysOnTop.enabled.value
+                    DesktopPlayerHost.showMessage(
+                        if (pinned) "📌 Always On Top: ON (Window Pinned)"
+                        else "📌 Always On Top: OFF (Window Unpinned)"
+                    )
+                },
                 modifier = Modifier.size(32.dp),
             ) {
                 Icon(

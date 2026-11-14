@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
@@ -119,9 +120,14 @@ internal fun DesktopPipMiniPlayerWindow(
         undecorated = true,
         transparent = true,
         resizable = false,
-        title = "Hemu Player",
+        title = "Hemu",
     ) {
         val composeWindow = window
+        androidx.compose.runtime.LaunchedEffect(composeWindow) {
+            runCatching {
+                composeWindow.type = java.awt.Window.Type.UTILITY
+            }
+        }
         var dragOffset by remember { mutableStateOf(Point(0, 0)) }
 
         val pipShape = RoundedCornerShape(16.dp)
@@ -186,7 +192,7 @@ internal fun DesktopPipMiniPlayerWindow(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Column(Modifier.fillMaxSize()) {
-                // Header: Logo mark, Pin toggle, Close
+                // Header: Logo mark, Restore Main Window, Pin toggle, Close
                 Row(
                     modifier = Modifier.fillMaxWidth().height(26.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -199,6 +205,22 @@ internal fun DesktopPipMiniPlayerWindow(
                             .clickable { onRestoreMainWindow() },
                     )
                     Spacer(Modifier.weight(1f))
+                    // Restore main app button
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .clickable { onRestoreMainWindow() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = "Expand Main App",
+                            tint = Color.White.copy(alpha = 0.70f),
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
                     // Pin toggle
                     Box(
                         modifier = Modifier

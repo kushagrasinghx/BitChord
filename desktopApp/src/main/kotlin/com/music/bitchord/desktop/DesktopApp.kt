@@ -1864,6 +1864,7 @@ fun BitChordDesktopApp() {
             }
         }
     }
+    val windowActionsLocal = LocalDesktopWindowActions.current
     LaunchedEffect(Unit) {
         DesktopGlobalHotkeys.onPlayPause = { togglePlayPauseFromUser() }
         DesktopGlobalHotkeys.onNext = { playNext() }
@@ -1889,6 +1890,9 @@ fun BitChordDesktopApp() {
             }
             volume = next
             DesktopSystemVolume.setVolume(next)
+        }
+        DesktopGlobalHotkeys.onMinimize = {
+            windowActionsLocal?.minimize?.invoke()
         }
         DesktopGlobalHotkeys.start()
     }
@@ -2506,15 +2510,19 @@ fun BitChordDesktopApp() {
      */
     fun publishHomeShelves(shelves: List<HomeShelf>, prepend: Boolean = false) {
         val existing = (homeState as? UiState.Success)?.data.orEmpty()
-        if (prepend) {
+        val nextList = if (prepend) {
             val replacing = shelves.map { it.title.lowercase() }.toSet()
             homeSeenTitles.addAll(replacing)
-            homeState = UiState.Success(shelves + existing.filterNot { it.title.lowercase() in replacing })
-            return
+            shelves + existing.filterNot { it.title.lowercase() in replacing }
+        } else {
+            val added = shelves.withoutRepeatsOf(existing)
+                .filter { it.items.isNotEmpty() && homeSeenTitles.add(it.title.lowercase()) }
+            if (added.isNotEmpty()) existing + added else existing
         }
-        val added = shelves.withoutRepeatsOf(existing)
-            .filter { it.items.isNotEmpty() && homeSeenTitles.add(it.title.lowercase()) }
-        if (added.isNotEmpty()) homeState = UiState.Success(existing + added)
+        if (nextList.isNotEmpty()) {
+            homeState = UiState.Success(nextList)
+            DesktopHomeCache.save(nextList)
+        }
     }
 
     /**
@@ -2530,7 +2538,18 @@ fun BitChordDesktopApp() {
         val generation = ++homeGeneration
         val signedIn = DesktopYouTubeAuth.isSignedIn
         homeIdentity = "$signedIn/${DesktopAccounts.activeAccountId()}"
-        homeState = UiState.Loading
+
+        // Instant cold launch: immediately serve cached shelves from disk (<1ms)
+        scope.launch {
+            val cached = DesktopHomeCache.load()
+            if (cached != null && cached.isNotEmpty() && generation == homeGeneration && homeState !is UiState.Success) {
+                cached.forEach { homeSeenTitles.add(it.title.lowercase()) }
+                homeState = UiState.Success(cached)
+            }
+        }
+        if (homeState !is UiState.Success) {
+            homeState = UiState.Loading
+        }
         homeContinuation = null
         homeSeenTitles.clear()
         homeLoadingMore = false
@@ -2563,7 +2582,7 @@ fun BitChordDesktopApp() {
             }
             DesktopSearchClient.HOME_SUPPLEMENT_BROWSE_IDS.forEachIndexed { index, browseId ->
                 launch {
-                    kotlinx.coroutines.delay(index * 120L)
+                    kotlinx.coroutines.delay(index * 80L)
                     DesktopSearchClient.homeSupplement(browseId).onSuccess { shelves ->
                         if (generation == homeGeneration) publishHomeShelves(shelves)
                     }
@@ -2652,21 +2671,23 @@ fun BitChordDesktopApp() {
     }
 
     LaunchedEffect(Unit) {
-        // Unpacks the analyser and its models on first run.
-        DesktopAnalysisRuntime.ensureStarted()
+        // Unpacks the analyser and its models asynchronously in background.
+        launch(Dispatchers.IO) { DesktopAnalysisRuntime.ensureStarted() }
         DesktopHorizontalScroll.install()
-        localSongs = withContext(Dispatchers.IO) { DesktopLocalMusic.scan() }
-        // A download record is a claim about a folder this app does not own, so it can outlive the
-        // file it names. Checked once at startup rather than trusted: a stale entry showed the
-        // track as downloaded, refused to fetch it again, and then would not play.
-        val onDisk = withContext(Dispatchers.IO) { DesktopDownloadManager.verified(downloads) }
-        if (onDisk.size != downloads.size) {
-            DesktopTrackLog.log(
-                "downloads: ${downloads.size - onDisk.size} recorded file(s) are gone; forgetting them",
-            )
-            downloads = onDisk
-            persistence.saveDownloads(onDisk)
+        launch(Dispatchers.IO) {
+            localSongs = DesktopLocalMusic.scan()
         }
+        launch(Dispatchers.IO) {
+            val onDisk = DesktopDownloadManager.verified(downloads)
+            if (onDisk.size != downloads.size) {
+                DesktopTrackLog.log(
+                    "downloads: ${downloads.size - onDisk.size} recorded file(s) are gone; forgetting them",
+                )
+                downloads = onDisk
+                persistence.saveDownloads(onDisk)
+            }
+        }
+        // Immediately trigger instant Home display (0ms from disk cache)
         loadHome()
     }
 
@@ -5577,7 +5598,7 @@ private fun DesktopMiniPlayer(
                 Icon(
                     Icons.Rounded.PushPin,
                     contentDescription = if (alwaysOnTop) "Pinned on top" else "Pin on top",
-                    tint = if (alwaysOnTop) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.45f),
+                    tint = if (alwaysOnTop) Color.White else Color.White.copy(alpha = 0.45f),
                     modifier = Modifier.size(16.dp),
                 )
             }

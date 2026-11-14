@@ -27,6 +27,7 @@ internal object DesktopGlobalHotkeys {
     private const val HOTKEY_VOL_UP = 104
     private const val HOTKEY_VOL_DOWN = 105
     private const val HOTKEY_MUTE = 106
+    private const val HOTKEY_MINIMIZE = 107
 
     @Volatile private var started = false
 
@@ -36,6 +37,7 @@ internal object DesktopGlobalHotkeys {
     @Volatile var onVolumeUp: (() -> Unit)? = null
     @Volatile var onVolumeDown: (() -> Unit)? = null
     @Volatile var onMute: (() -> Unit)? = null
+    @Volatile var onMinimize: (() -> Unit)? = null
 
     fun start() {
         if (!DesktopPlatform.isWindows || started) return
@@ -58,6 +60,8 @@ internal object DesktopGlobalHotkeys {
                 user32.RegisterHotKey(null, HOTKEY_VOL_DOWN, mods, 0x28)
                 // Ctrl+Alt+M: Mute (VK_M = 0x4D)
                 user32.RegisterHotKey(null, HOTKEY_MUTE, mods, 0x4D)
+                // Ctrl+Alt+H: Minimize / Hide to tray (VK_H = 0x48)
+                user32.RegisterHotKey(null, HOTKEY_MINIMIZE, mods, 0x48)
 
                 val msg = MSG()
                 while (user32.GetMessage(msg, null, 0, 0) > 0) {
@@ -69,6 +73,7 @@ internal object DesktopGlobalHotkeys {
                             HOTKEY_VOL_UP -> onVolumeUp?.invoke()
                             HOTKEY_VOL_DOWN -> onVolumeDown?.invoke()
                             HOTKEY_MUTE -> onMute?.invoke()
+                            HOTKEY_MINIMIZE -> onMinimize?.invoke()
                         }
                     }
                     user32.TranslateMessage(msg)

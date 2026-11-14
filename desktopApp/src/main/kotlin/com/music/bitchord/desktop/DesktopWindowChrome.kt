@@ -1,6 +1,10 @@
 package com.music.bitchord.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.hoverable
@@ -173,9 +177,27 @@ internal fun DesktopWindowButtons(modifier: Modifier = Modifier) {
         }
 
         val pipVisible by DesktopPipMiniPlayerState.visible.collectAsState()
+        val pinShape = RoundedCornerShape(6.dp)
         Box(
             Modifier
-                .size(CAPTION_TOUCH_SIZE)
+                .size(width = 30.dp, height = 24.dp)
+                .clip(pinShape)
+                .background(
+                    if (pipVisible) Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.12f))
+                    ) else Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.06f), Color.Transparent)
+                    )
+                )
+                .border(
+                    1.dp,
+                    if (pipVisible) Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.20f))
+                    ) else Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.18f), Color.Transparent)
+                    ),
+                    pinShape,
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -194,7 +216,7 @@ internal fun DesktopWindowButtons(modifier: Modifier = Modifier) {
             Icon(
                 Icons.Rounded.PushPin,
                 contentDescription = null,
-                tint = if (pipVisible) Color.White else Color.White.copy(alpha = 0.45f),
+                tint = if (pipVisible) Color.White else Color.White.copy(alpha = 0.60f),
                 modifier = Modifier.size(13.dp),
             )
         }

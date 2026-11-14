@@ -1124,6 +1124,11 @@ fun BitChordDesktopApp() {
             showCollection(current)
             return
         }
+        val cached = DesktopCollectionCache.get(browseId)
+        if (cached != null) {
+            showCollection(cached.copy(loading = false))
+            return
+        }
         showCollection(
             DesktopCollection(
                 browseId = browseId,
@@ -1156,6 +1161,7 @@ fun BitChordDesktopApp() {
             ),
         ).fold(
             onSuccess = { loaded ->
+                DesktopCollectionCache.put(pending.browseId, loaded)
                 if (openedCollection?.browseId == pending.browseId) openedCollection = loaded
             },
             onFailure = { collectionError = it.message ?: "Could not open ${pending.title.ifBlank { "this page" }}" },
@@ -2555,8 +2561,9 @@ fun BitChordDesktopApp() {
                         .onFailure { if (generation == homeGeneration) homeRecentsLoading = false }
                 }
             }
-            DesktopSearchClient.HOME_SUPPLEMENT_BROWSE_IDS.forEach { browseId ->
+            DesktopSearchClient.HOME_SUPPLEMENT_BROWSE_IDS.forEachIndexed { index, browseId ->
                 launch {
+                    kotlinx.coroutines.delay(index * 120L)
                     DesktopSearchClient.homeSupplement(browseId).onSuccess { shelves ->
                         if (generation == homeGeneration) publishHomeShelves(shelves)
                     }
@@ -4879,24 +4886,47 @@ private fun DesktopTopBar(
                     }
                 }
 
+                // Whitish Glassmorphic Volume Capsule
+                val volumeCapsuleShape = RoundedCornerShape(12.dp)
                 Row(
-                    modifier = Modifier.pointerInput(volume) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (event.type == PointerEventType.Scroll) {
-                                    val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
-                                    if (delta != 0f) {
-                                        val step = if (delta < 0) 0.05f else -0.05f
-                                        val nextVol = (volume + step).coerceIn(0f, 1f)
-                                        if (nextVol > 0.001f) lastNonZeroVolume = nextVol
-                                        onVolumeChange(nextVol)
+                    modifier = Modifier
+                        .clip(volumeCapsuleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.12f),
+                                    Color.White.copy(alpha = 0.04f),
+                                )
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.28f),
+                                    Color.White.copy(alpha = 0.08f),
+                                )
+                            ),
+                            volumeCapsuleShape,
+                        )
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .pointerInput(volume) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.type == PointerEventType.Scroll) {
+                                        val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                                        if (delta != 0f) {
+                                            val step = if (delta < 0) 0.05f else -0.05f
+                                            val nextVol = (volume + step).coerceIn(0f, 1f)
+                                            if (nextVol > 0.001f) lastNonZeroVolume = nextVol
+                                            onVolumeChange(nextVol)
+                                        }
                                     }
                                 }
                             }
-                        }
-                    },
-                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DesktopToolbarButton(
@@ -4918,11 +4948,10 @@ private fun DesktopTopBar(
                         Icon(
                             volumeIcon,
                             if (volume <= 0.001f) "Unmute" else "Mute",
-                            tint = if (volume <= 0.001f) DesktopAccent else DesktopSecondary,
+                            tint = if (volume <= 0.001f) DesktopAccent else Color.White.copy(alpha = 0.85f),
                             modifier = Modifier.size(19.dp),
                         )
                     }
-                    Spacer(Modifier.width(4.dp))
                     DesktopThinSlider(
                         value = volume,
                         onValueChange = {
@@ -4933,7 +4962,14 @@ private fun DesktopTopBar(
                         activeHeight = 8.dp,
                         modifier = Modifier.width(84.dp),
                     )
-                    Spacer(Modifier.width(5.dp))
+                }
+
+                Spacer(Modifier.width(6.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     DesktopToolbarButton(onClick = onOpenAudioOutput, size = 32.dp) {
                         Icon(
                             Icons.Rounded.Headphones,
@@ -5618,6 +5654,24 @@ private fun DesktopMiniPlayer(
             }
         }
     }
+}
+
+internal object DesktopCollectionCache {
+    private val cache = java.util.Collections.synchronizedMap(
+        object : java.util.LinkedHashMap<String, DesktopCollection>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DesktopCollection>?): Boolean = size > 64
+        }
+    )
+
+    fun get(browseId: String): DesktopCollection? = cache[browseId]
+
+    fun put(browseId: String, collection: DesktopCollection) {
+        if (collection.songs.isNotEmpty()) {
+            cache[browseId] = collection
+        }
+    }
+
+    fun clear() = cache.clear()
 }
 
 internal object DesktopInputFocus {

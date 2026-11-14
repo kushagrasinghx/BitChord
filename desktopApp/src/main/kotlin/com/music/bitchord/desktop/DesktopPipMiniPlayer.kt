@@ -131,10 +131,22 @@ internal fun DesktopPipMiniPlayerWindow(
                 .fillMaxSize()
                 .padding(2.dp)
                 .clip(pipShape)
-                .background(Color.Black)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.16f),
+                            Color(0xFF101014).copy(alpha = 0.88f),
+                        )
+                    )
+                )
                 .border(
                     width = 1.dp,
-                    color = Color.White.copy(alpha = 0.20f),
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.45f),
+                            Color.White.copy(alpha = 0.12f),
+                        )
+                    ),
                     shape = pipShape,
                 )
                 .pointerInput(Unit) {

@@ -145,8 +145,8 @@ internal fun DesktopThinSlider(
             if (filled > 0f && !mixing) {
                 val waveGrad = Brush.horizontalGradient(
                     listOf(
-                        Color(0xFF00E5FF).copy(alpha = activeColor.alpha),
-                        Color(0xFF80D8FF).copy(alpha = activeColor.alpha),
+                        Color.White.copy(alpha = 0.75f),
+                        Color.White.copy(alpha = 0.95f),
                         activeColor,
                     )
                 )
@@ -158,14 +158,14 @@ internal fun DesktopThinSlider(
                     cornerRadius = radius,
                 )
 
-                // Namida Glowing Thumb Capsule
+                // Glowing Thumb Capsule (Clean White tone)
                 val thumbX = filled.coerceIn(thumbRadius, size.width - thumbRadius)
                 val thumbCenter = Offset(thumbX, centerY)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0x6600E5FF),
-                            Color(0x2200E5FF),
+                            Color.White.copy(alpha = 0.45f),
+                            Color.White.copy(alpha = 0.18f),
                             Color.Transparent,
                         ),
                         center = thumbCenter,
@@ -180,8 +180,8 @@ internal fun DesktopThinSlider(
                     center = thumbCenter,
                 )
                 drawCircle(
-                    color = Color(0xFF00E5FF),
-                    radius = thumbRadius * 0.55f,
+                    color = Color.Black.copy(alpha = 0.35f),
+                    radius = thumbRadius * 0.45f,
                     center = thumbCenter,
                 )
             }

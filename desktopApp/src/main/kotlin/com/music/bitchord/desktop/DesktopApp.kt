@@ -4667,7 +4667,11 @@ private fun DesktopTopBar(
     // sidebar owns the traffic lights; the rest is a balanced transport / now-playing / utility
     // layout with deliberately smaller glyphs than the phone player.
     DesktopTitleBarDragArea(Modifier.fillMaxWidth().height(64.dp)) {
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             // The window's own buttons live at the head of the sidebar; a compact window has no
             // sidebar, so there they lead this bar instead.
@@ -4675,7 +4679,7 @@ private fun DesktopTopBar(
                 Box(
                     Modifier
                         .fillMaxHeight()
-                        .desktopWindowGlass(DesktopChromeEdge.BOTTOM)
+                        .background(Color.Black)
                         .padding(start = if (DesktopPlatform.isMac) 16.dp else 10.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -4686,7 +4690,7 @@ private fun DesktopTopBar(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .desktopWindowGlass(DesktopChromeEdge.BOTTOM)
+                    .background(Color.Black)
                     .padding(start = 14.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -4809,8 +4813,8 @@ private fun DesktopTopBar(
                                 Brush.linearGradient(
                                     listOf(
                                         Color.White.copy(alpha = 0.30f),
-                                        Color(0xFF00E5FF).copy(alpha = 0.35f),
-                                        Color.White.copy(alpha = 0.10f),
+                                        Color.White.copy(alpha = 0.50f),
+                                        Color.White.copy(alpha = 0.12f),
                                     )
                                 ),
                                 topCapsuleShape,
@@ -4865,7 +4869,7 @@ private fun DesktopTopBar(
                                             val base = currentProgress.coerceIn(0f, 1f)
                                             val fraction = base + (1f - base) * mixPulse.cover
                                             drawRect(
-                                                color = Color(0xFF00E5FF).copy(alpha = mixPulse.alpha(0.70f)),
+                                                color = Color.White.copy(alpha = mixPulse.alpha(0.85f)),
                                                 size = Size(size.width * fraction, size.height),
                                             )
                                         },
@@ -4961,7 +4965,7 @@ private fun DesktopTopBar(
             HorizontalDivider(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                 thickness = 1.dp,
-                color = desktopChromeDivider(),
+                color = Color.White.copy(alpha = 0.08f),
             )
         }
     }

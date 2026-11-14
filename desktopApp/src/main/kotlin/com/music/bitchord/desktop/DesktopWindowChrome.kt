@@ -183,18 +183,18 @@ internal fun DesktopWindowButtons(modifier: Modifier = Modifier) {
                         DesktopPipMiniPlayerState.toggle()
                         val on = DesktopPipMiniPlayerState.visible.value
                         DesktopPlayerHost.showMessage(
-                            if (on) "📌 Mini Floating Player Opened (Snaps to Screen Edges)"
-                            else "📌 Mini Floating Player Closed"
+                            if (on) "📌 Pinned Player Opened"
+                            else "📌 Pinned Player Closed"
                         )
                     },
                 )
-                .semantics { contentDescription = if (pipVisible) "Close Mini Player" else "Open Floating Mini Player" },
+                .semantics { contentDescription = if (pipVisible) "Close Pinned Player" else "Open Pinned Player" },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.Rounded.PushPin,
                 contentDescription = null,
-                tint = if (pipVisible) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.45f),
+                tint = if (pipVisible) Color.White else Color.White.copy(alpha = 0.45f),
                 modifier = Modifier.size(13.dp),
             )
         }

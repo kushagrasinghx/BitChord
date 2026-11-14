@@ -11,6 +11,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -104,8 +106,8 @@ internal fun DesktopPipMiniPlayerWindow(
     onRestoreMainWindow: () -> Unit,
 ) {
     val windowState = rememberWindowState(
-        width = 340.dp,
-        height = 125.dp,
+        width = 360.dp,
+        height = 140.dp,
         position = WindowPosition(Alignment.BottomEnd),
     )
     val isPinned by DesktopPipMiniPlayerState.alwaysOnTop.collectAsState()
@@ -117,7 +119,7 @@ internal fun DesktopPipMiniPlayerWindow(
         undecorated = true,
         transparent = true,
         resizable = false,
-        title = "Hemu Mini Player",
+        title = "Hemu Player",
     ) {
         val composeWindow = window
         var dragOffset by remember { mutableStateOf(Point(0, 0)) }
@@ -129,23 +131,10 @@ internal fun DesktopPipMiniPlayerWindow(
                 .fillMaxSize()
                 .padding(2.dp)
                 .clip(pipShape)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xF018181C),
-                            Color(0xF50D0D10),
-                        )
-                    )
-                )
+                .background(Color.Black)
                 .border(
                     width = 1.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            Color(0xFF00E5FF).copy(alpha = 0.35f),
-                            Color.White.copy(alpha = 0.08f),
-                        )
-                    ),
+                    color = Color.White.copy(alpha = 0.20f),
                     shape = pipShape,
                 )
                 .pointerInput(Unit) {
@@ -182,37 +171,26 @@ internal fun DesktopPipMiniPlayerWindow(
                         }
                     )
                 }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Column(Modifier.fillMaxSize()) {
-                // Header: Logo mark, Snap indicator, Pin toggle, Close
+                // Header: Logo mark, Pin toggle, Close
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(22.dp),
+                    modifier = Modifier.fillMaxWidth().height(26.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Image(
                         painter = painterResource(Res.drawable.logo_mark),
                         contentDescription = "Hemu",
                         modifier = Modifier
-                            .height(18.dp)
+                            .height(20.dp)
                             .clickable { onRestoreMainWindow() },
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "MINI",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF00E5FF),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF00E5FF).copy(alpha = 0.15f))
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                     Spacer(Modifier.weight(1f))
                     // Pin toggle
                     Box(
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(24.dp)
                             .clip(CircleShape)
                             .clickable { DesktopPipMiniPlayerState.alwaysOnTop.value = !isPinned },
                         contentAlignment = Alignment.Center,
@@ -220,31 +198,31 @@ internal fun DesktopPipMiniPlayerWindow(
                         Icon(
                             Icons.Rounded.PushPin,
                             contentDescription = if (isPinned) "Unpin" else "Pin on top",
-                            tint = if (isPinned) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.5f),
-                            modifier = Modifier.size(13.dp),
+                            tint = if (isPinned) Color.White else Color.White.copy(alpha = 0.45f),
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                     Spacer(Modifier.width(6.dp))
                     // Close button
                     Box(
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(24.dp)
                             .clip(CircleShape)
                             .clickable { DesktopPipMiniPlayerState.hide() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             Icons.Rounded.Close,
-                            contentDescription = "Close Mini Player",
-                            tint = Color.White.copy(alpha = 0.65f),
-                            modifier = Modifier.size(14.dp),
+                            contentDescription = "Close Player",
+                            tint = Color.White.copy(alpha = 0.70f),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
 
                 Spacer(Modifier.height(4.dp))
 
-                // Middle: Artwork + Song info + Transport buttons
+                // Middle: Artwork + Song info + Transport buttons (Enlarged Controls)
                 Row(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
@@ -253,9 +231,9 @@ internal fun DesktopPipMiniPlayerWindow(
                     DesktopArtwork(
                         url = song?.thumbnailUrl,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
                             .clickable { onRestoreMainWindow() },
                         px = 96,
                     )
@@ -268,26 +246,26 @@ internal fun DesktopPipMiniPlayerWindow(
                             text = song?.title ?: "No Song Playing",
                             color = Color.White,
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = song?.artist ?: "Hemu Music",
-                            color = Color.White.copy(alpha = 0.60f),
+                            color = Color.White.copy(alpha = 0.65f),
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    // Transport controls
+                    // Transport controls: enlarged sizes
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .clickable(onClick = onPrevious),
                             contentAlignment = Alignment.Center,
@@ -295,15 +273,15 @@ internal fun DesktopPipMiniPlayerWindow(
                             Icon(
                                 Icons.Rounded.FastRewind,
                                 contentDescription = "Previous",
-                                tint = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp),
+                                tint = Color.White.copy(alpha = 0.90f),
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.15f))
+                                .background(Color.White.copy(alpha = 0.18f))
                                 .clickable(onClick = onPlayPause),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -311,12 +289,12 @@ internal fun DesktopPipMiniPlayerWindow(
                                 if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
                                 tint = Color.White,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(26.dp),
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .clickable(onClick = onNext),
                             contentAlignment = Alignment.Center,
@@ -324,16 +302,16 @@ internal fun DesktopPipMiniPlayerWindow(
                             Icon(
                                 Icons.Rounded.FastForward,
                                 contentDescription = "Next",
-                                tint = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp),
+                                tint = Color.White.copy(alpha = 0.90f),
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                     }
                 }
 
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
 
-                // Bottom: Animated Waveform Seekbar
+                // Bottom: Fully Working Interactive Animated Waveform Seekbar
                 PipAnimatedWaveformSeekbar(
                     progress = progress,
                     isPlaying = isPlaying,
@@ -346,7 +324,7 @@ internal fun DesktopPipMiniPlayerWindow(
 
 /**
  * Animated Waveform Seekbar: draws rhythmic interactive waveform bars
- * that breathe dynamically when playing and support drag/click seeking.
+ * that breathe dynamically when playing and support direct tap & drag seeking.
  */
 @Composable
 private fun PipAnimatedWaveformSeekbar(
@@ -367,21 +345,25 @@ private fun PipAnimatedWaveformSeekbar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(18.dp)
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDrag = { change, _ ->
+            .height(20.dp)
+            .pointerInput(onSeekFraction) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val initialFraction = (down.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                    onSeekFraction(initialFraction)
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        onSeekFraction(frac)
                         change.consume()
-                        val fraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                        onSeekFraction(fraction)
                     }
-                )
-            }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                // Clicking is handled through pointer or click position
+                }
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -391,7 +373,7 @@ private fun PipAnimatedWaveformSeekbar(
             val totalSpacing = barSpacing * (barCount - 1)
             val barWidth = ((size.width - totalSpacing) / barCount).coerceAtLeast(1.5f)
             val centerY = size.height / 2f
-            val maxBarHeight = size.height * 0.85f
+            val maxBarHeight = size.height * 0.88f
 
             val playedBars = (progress.coerceIn(0f, 1f) * barCount).toInt()
 
@@ -405,9 +387,9 @@ private fun PipAnimatedWaveformSeekbar(
                 val h = ((base + modulation).coerceIn(0.2f, 1.0f) * maxBarHeight)
 
                 val barColor = if (isPlayed) {
-                    Color(0xFF00E5FF)
+                    Color.White
                 } else {
-                    Color.White.copy(alpha = 0.20f)
+                    Color.White.copy(alpha = 0.22f)
                 }
 
                 drawRoundRect(

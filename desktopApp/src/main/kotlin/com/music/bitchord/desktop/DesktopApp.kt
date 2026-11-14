@@ -78,6 +78,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -3238,10 +3239,6 @@ fun BitChordDesktopApp() {
             }
         }
 
-        LaunchedEffect(liveQueue.upcoming) {
-            DesktopPreFetchManager.prefetchUpcoming(liveQueue.upcoming.take(3))
-        }
-
         DisposableEffect(Unit) {
             DesktopPlayerHost.onTogglePlayPause = { togglePlayPauseFromUser() }
             DesktopPlayerHost.onNextTrack = { playNext() }
@@ -3515,6 +3512,7 @@ fun BitChordDesktopApp() {
                         onOpenAccounts = { DesktopTrackLog.log("accounts: opening the switcher"); overlays.accounts = true },
                         canGoBack = navHistory.isNotEmpty(),
                         onBack = ::goBack,
+                        onRefresh = ::loadHome,
                     )
                 },
                 sidebar = {
@@ -4680,6 +4678,7 @@ private fun DesktopTopBar(
     /** The app's one way back — every page's own arrow was folded into this. */
     canGoBack: Boolean,
     onBack: () -> Unit,
+    onRefresh: () -> Unit = {},
 ) {
     val titleBarEnabled by DesktopTitleBarSetting.enabled.collectAsState()
     val inlineCaption = DesktopPlatform.drawsOwnWindowFrame && !titleBarEnabled
@@ -4737,16 +4736,31 @@ private fun DesktopTopBar(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+                Spacer(Modifier.width(4.dp))
+                DesktopToolbarButton(
+                    onClick = {
+                        onRefresh()
+                        DesktopPlayerHost.showMessage("🔄 Home Refreshed")
+                    },
+                    size = 32.dp,
+                ) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        DesktopStrings["refresh", "Refresh"],
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
 
-                Spacer(Modifier.width(14.dp))
-
-                // Playback controls cleanly grouped between back arrow and expanded player capsule
+                // Playback controls cleanly centered between back/refresh arrow and expanded player capsule
                 Box(
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         DesktopToolbarButton(onClick = { onShuffleChange(!shuffle) }, size = 32.dp) {
@@ -4814,11 +4828,9 @@ private fun DesktopTopBar(
                     }
                 }
 
-                Spacer(Modifier.width(14.dp))
-
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1.35f)
                         .padding(horizontal = if (compact) 6.dp else 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -4826,7 +4838,7 @@ private fun DesktopTopBar(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .height(54.dp)
                             .clip(topCapsuleShape)
                             .background(
                                 Brush.verticalGradient(
@@ -4864,7 +4876,7 @@ private fun DesktopTopBar(
                                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                                     DesktopArtwork(
                                         song.thumbnailUrl,
-                                        Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)),
+                                        Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
                                         px = ROW_ART_PX,
                                     )
                                     Column(
@@ -4890,7 +4902,7 @@ private fun DesktopTopBar(
                                 Box(
                                     Modifier
                                         .align(Alignment.BottomStart)
-                                        .padding(start = 48.dp)
+                                        .padding(start = 50.dp)
                                         .fillMaxWidth()
                                         .height(2.5.dp)
                                         .drawBehind {

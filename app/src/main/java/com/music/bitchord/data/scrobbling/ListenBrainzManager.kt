@@ -2,6 +2,7 @@ package com.music.bitchord.data.scrobbling
 
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.durationMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -36,7 +37,7 @@ object ListenBrainzManager {
         primaryArtistOnly: Boolean = false,
     ): Boolean {
         if (token.isBlank() || song == null) return false
-        val durationMs = durationMsOverride ?: parseDurationMs(song.durationText)
+        val durationMs = durationMsOverride ?: song.durationText.durationMillis()
         val artist = if (primaryArtistOnly) song.artist.primaryArtist() else song.artist
         val metadata = trackMetadata(artist, song.title, song.albumName, durationMs, "\"position_ms\":$positionMs,")
         val bodyJson = "{\"listen_type\":\"playing_now\",\"payload\":[{$metadata}]}"
@@ -52,7 +53,7 @@ object ListenBrainzManager {
         primaryArtistOnly: Boolean = false,
     ): Boolean {
         if (token.isBlank() || song == null) return false
-        val durationMs = durationMsOverride ?: parseDurationMs(song.durationText)
+        val durationMs = durationMsOverride ?: song.durationText.durationMillis()
         val artist = if (primaryArtistOnly) song.artist.primaryArtist() else song.artist
         return submitListen(
             token = token,
@@ -152,15 +153,6 @@ object ListenBrainzManager {
                 HTTP_TRANSPORT_FAILURE
             }
         }
-
-    private fun parseDurationMs(text: String?): Long {
-        if (text == null) return 0L
-        val parts = text.split(":")
-        if (parts.size != 2) return 0L
-        val minutes = parts[0].toLongOrNull() ?: return 0L
-        val seconds = parts[1].toLongOrNull() ?: return 0L
-        return (minutes * 60 + seconds) * 1000
-    }
 
     internal fun escapeJson(s: String): String =
         buildString {

@@ -1046,6 +1046,7 @@ fun NowPlayingScreen(
     // CanvasRepository, which is also where the "is this actually the right
     // track" check lives.
     val spotifyCanvasAutoHide by PlayerSettings.spotifyCanvasAutoHide.collectAsStateWithLifecycle()
+    val clearAnimatedArtwork by PlayerSettings.clearAnimatedArtwork.collectAsStateWithLifecycle()
     val mixing by PlayerSettings.smartMixInProgress.collectAsStateWithLifecycle()
     // A music video plays its own picture where the sleeve is — see
     // [MusicVideoSurface] — and takes the place of any animated cover.
@@ -1645,6 +1646,9 @@ fun NowPlayingScreen(
     val spotifyCanvasFullscreen = spotifyCanvasOnPhone &&
         heroClip?.source == CanvasSource.SPOTIFY
     val spotifyCanvasPresentation = spotifyCanvasFullscreen && canvasRendered
+    // Wait for the current clip's first frame, including when changing tracks.
+    val clearControlsBackdrop = clearAnimatedArtwork && canvas != null && canvasRendered &&
+        !videoMode && !lyricsOpen && !queueOpen && !collapseStarted
     // The clip's player, which outlives [heroClip] by the second half of a
     // collapse: mounted from the moment the player is asked back, and let go
     // of once the sleeve has settled into the header. Faded out by the half
@@ -2387,12 +2391,15 @@ fun NowPlayingScreen(
                     background = { backgroundModifier ->
                         // The whole screen is the sheets' frost source: there is
                         // no full-bleed banner here to be it instead.
-                        fullArtworkBlurContent(
-                            backgroundModifier
-                                .recordBackdrop(backdropLayer)
-                                .hazeSource(playerHaze)
-                                .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier),
-                        )
+                        val backdrop = backgroundModifier
+                            .recordBackdrop(backdropLayer)
+                            .hazeSource(playerHaze)
+                            .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
+                        if (clearControlsBackdrop) {
+                            Box(backdrop.background(Color.Black))
+                        } else {
+                            fullArtworkBlurContent(backdrop)
+                        }
                     },
                     artwork = { artworkModifier ->
                         LandscapeArtwork(
@@ -2753,7 +2760,7 @@ fun NowPlayingScreen(
                         .recordBackdrop(backdropLayer)
                         .hazeSource(playerHaze, zIndex = -1f),
                 ) {
-                    if (legacyMeshBackdrop) {
+                    if (legacyMeshBackdrop && !clearControlsBackdrop) {
                         // v1.5's backdrop, restored verbatim: no seam, because the blobs
                         // are not anchored to anything on screen — they fill the player and
                         // the artwork simply sits on top of them. Keyed on the track, so
@@ -2770,7 +2777,7 @@ fun NowPlayingScreen(
                                 .graphicsLayer { alpha = 1f - fullArtworkBackdropAlpha },
                         )
                     }
-                    if (artworkMeshBackdrop) {
+                    if (artworkMeshBackdrop && !clearControlsBackdrop) {
                         // Hung from where the picture stops, so the screen carries on in
                         // the colours the artwork ended in: the banner's bottom edge, or
                         // a portrait clip's or its still's. Left there as the player
@@ -2805,11 +2812,13 @@ fun NowPlayingScreen(
                             },
                         )
                     }
-                    fullArtworkBlurContent(
-                        Modifier
-                            .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
-                            .graphicsLayer { alpha = fullArtworkBackdropAlpha },
-                    )
+                    if (!clearControlsBackdrop) {
+                        fullArtworkBlurContent(
+                            Modifier
+                                .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
+                                .graphicsLayer { alpha = fullArtworkBackdropAlpha },
+                        )
+                    }
                 }
 
                 // Mount once, behind the controls. A known portrait aspect changes the
@@ -2970,7 +2979,7 @@ fun NowPlayingScreen(
                             },
                             onCoverChanged = { if (!standby) canvasCover.floatValue = it },
                             bottomFade = when {
-                                fullscreen -> 0f
+                                fullscreen || clearControlsBackdrop -> 0f
                                 portrait -> clipFadeFraction(bottom)
                                 else -> HERO_FADE_FRACTION
                             },
@@ -3032,7 +3041,7 @@ fun NowPlayingScreen(
                 // above the video. When the deck slides away this layer leaves with
                 // it as well.
                 AnimatedVisibility(
-                    visible = spotifyCanvasPresentation && spotifyCanvasControlsOpen,
+                    visible = spotifyCanvasPresentation && spotifyCanvasControlsOpen && !clearControlsBackdrop,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()

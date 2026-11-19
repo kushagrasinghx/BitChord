@@ -2208,7 +2208,7 @@ private fun BitChordApp(
     // See [topBarContentPadding].
     val listPadding = PaddingValues(
         top = topBarContentPadding(),
-        bottom = if (player.song != null) 210.dp else 140.dp,
+        bottom = if (player.song != null) 144.dp else 84.dp,
     )
 
     // What colour the page currently under the bars is. The fades either end

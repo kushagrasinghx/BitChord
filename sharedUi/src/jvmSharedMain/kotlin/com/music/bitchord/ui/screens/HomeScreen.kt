@@ -219,9 +219,9 @@ fun HomeScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 36.dp, bottom = 24.dp),
+                                .padding(top = 16.dp, bottom = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Image(
                                 painter = painterResource(Res.drawable.logo_mark),

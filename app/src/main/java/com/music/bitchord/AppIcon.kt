@@ -10,7 +10,8 @@ import android.content.pm.PackageManager
  * Default is Liquid Glass Dark (shipped as LauncherDefault).
  */
 enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val previewRes: Int? = null) {
-    LiquidGlassDark("LauncherDefault", R.mipmap.ic_liquid_glass_dark, R.string.app_icon_liquid_glass_dark, R.mipmap.ic_liquid_glass_dark_foreground),
+    LiquidGlassDark("LauncherDefault", R.mipmap.ic_liquid_glass_dark, R.string.app_icon_default, R.mipmap.ic_liquid_glass_dark_foreground),
+    Classic("LauncherClassic", R.mipmap.ic_classic_launcher, R.string.app_icon_classic, R.mipmap.ic_classic_launcher),
     LiquidGlass("LauncherGlassLight", R.mipmap.ic_liquid_glass, R.string.app_icon_liquid_glass, R.mipmap.ic_liquid_glass_foreground),
     LiquidGlassClear("LauncherGlassClear", R.mipmap.ic_liquid_glass_clear, R.string.app_icon_liquid_glass_clear, R.mipmap.ic_liquid_glass_clear_foreground),
     LiquidGlassClean("LauncherGlassClearDark", R.mipmap.ic_liquid_glass_clear_dark, R.string.app_icon_liquid_glass_clean, R.mipmap.ic_liquid_glass_clear_dark_foreground);
@@ -47,6 +48,7 @@ enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val p
 
             val allAliases = listOf(
                 "LauncherDefault",
+                "LauncherClassic",
                 "LauncherGlassLight",
                 "LauncherGlassDark",
                 "LauncherGlassClear",

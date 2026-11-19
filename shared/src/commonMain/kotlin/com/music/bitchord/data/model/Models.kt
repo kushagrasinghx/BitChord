@@ -296,6 +296,24 @@ fun String?.durationMillis(): Long {
 /** As [Song.artworkAt], for artwork that isn't a track's. */
 fun String?.artworkAt(px: Int): String? {
     if (this == null) return null
+    // YouTube video thumbnail upgrade to max resolution
+    if (contains("ytimg.com/vi")) {
+        return if (px >= 400) {
+            YT_THUMB_HINT.replace(this, "/maxresdefault.$2").replace("/hq720.", "/maxresdefault.")
+        } else if (px >= 200) {
+            YT_THUMB_HINT.replace(this, "/hqdefault.$2")
+        } else {
+            this
+        }
+    }
+    // Apple Music artwork upgrade
+    if (contains("mzstatic.com")) {
+        return APPLE_MUSIC_HINT.replace(this, "/${px}x${px}bb.$2")
+    }
+    // Spotify CDN thumbnail upgrade
+    if (contains("i.scdn.co/image/ab67616d0000") && px >= 400) {
+        return replace("ab67616d00004851", "ab67616d0000b273").replace("ab67616d00001e02", "ab67616d0000b273")
+    }
     val sized = this.replace(SIZE_HINT, "w$px-h$px")
     return if (isGoogleImageHost(this)) {
         sized.replace(PARAM_SIZE_HINT, "=s$px")
@@ -317,6 +335,8 @@ private fun isGoogleImageHost(url: String): Boolean {
 
 private val SIZE_HINT = Regex("""w\d+-h\d+""")
 private val PARAM_SIZE_HINT = Regex("""=s\d+""")
+private val YT_THUMB_HINT = Regex("""/(default|mqdefault|hqdefault|sddefault)\.(jpg|webp)""")
+private val APPLE_MUSIC_HINT = Regex("""/(\d+x\d+|\{w\}x\{h\})bb\.(jpg|png|webp)""")
 
 /**
  * Artwork for a list row — 52dp at most, so about 140px on a 3x screen.

@@ -347,25 +347,38 @@ internal fun DesktopSpotifyImportDialog(
         scope.launch {
             try {
                 if (universalId != null) {
-                    val serviceName = when {
-                        universalId.startsWith("apple:") -> "Apple Music"
-                        universalId.startsWith("tidal:") -> "Tidal"
-                        else -> "Spotify"
-                    }
-                    status = "Reading $serviceName playlist…"
-                    val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(universalId)
-                    val (songs, missed) = SpotifyImporter.resolveToSongs(tracks) { done, total ->
-                        status = "Matching songs $done of $total"
-                    }
-                    if (songs.isEmpty()) {
-                        error("None of those songs were found on YouTube Music.")
-                    }
-                    val note = onImported(name, songs)
-                    if (missed.isEmpty() && note == null) {
-                        onDismiss()
+                    if (universalId.startsWith("youtube:")) {
+                        status = "Reading YouTube playlist directly…"
+                        val (name, songs) = SpotifyImporter.fetchYouTubePlaylistDirect(universalId.removePrefix("youtube:"))
+                        if (songs.isEmpty()) error("The YouTube playlist is empty or private.")
+                        val note = onImported(name, songs)
+                        if (note == null) {
+                            onDismiss()
+                        } else {
+                            status = note
+                        }
                     } else {
-                        status = note
-                        unmatched = missed
+                        val serviceName = when {
+                            universalId.startsWith("apple:") -> "Apple Music"
+                            universalId.startsWith("tidal:") -> "Tidal"
+                            universalId.startsWith("text:") -> "Tracklist"
+                            else -> "Spotify"
+                        }
+                        status = "Reading $serviceName playlist…"
+                        val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(universalId)
+                        val (songs, missed) = SpotifyImporter.resolveToSongs(tracks) { done, total ->
+                            status = "Matching songs $done of $total"
+                        }
+                        if (songs.isEmpty()) {
+                            error("None of those songs were found on YouTube Music.")
+                        }
+                        val note = onImported(name, songs)
+                        if (missed.isEmpty() && note == null) {
+                            onDismiss()
+                        } else {
+                            status = note
+                            unmatched = missed
+                        }
                     }
                 } else if (youtubeListId != null) {
                     status = "Reading YouTube playlist…"

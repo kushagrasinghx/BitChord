@@ -215,6 +215,27 @@ fun HomeScreen(
                         },
                     )
                     if (loadingMore) feedMoreSkeleton()
+                    item(key = "home_footer_brand") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 36.dp, bottom = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(Res.drawable.logo_mark),
+                                contentDescription = "Hemu",
+                                modifier = Modifier.size(width = 86.dp, height = 30.dp),
+                                alpha = 0.65f,
+                            )
+                            Text(
+                                text = "Listen without limits",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -508,12 +529,10 @@ private fun HomeTitle(title: String, modifier: Modifier = Modifier) {
     val subtitle = if (title.isNotBlank() && title != "Listen Now") title else "$greeting, Hemu"
 
     Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 2.dp).offset(y = (-6).dp)) {
-        Text(
-            text = "Hemu",
-            style = MaterialTheme.typography.displayMedium,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(bottom = 2.dp),
+        Image(
+            painter = painterResource(Res.drawable.logo_mark),
+            contentDescription = "Hemu",
+            modifier = Modifier.padding(bottom = 6.dp).size(width = 110.dp, height = 38.dp),
         )
         Text(
             text = subtitle,

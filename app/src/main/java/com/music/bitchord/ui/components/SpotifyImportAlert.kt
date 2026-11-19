@@ -73,26 +73,42 @@ fun SpotifyImportAlert(
     fun start() {
         val id = SpotifyImporter.extractPlaylistId(link)
         if (id == null) {
-            status = context.getString(R.string.spotify_import_invalid)
+            status = "Please paste a valid Spotify, YouTube, Apple Music, or Tidal playlist link."
             failed = true
             return
         }
         working = true
         failed = false
-        status = context.getString(R.string.spotify_import_fetching)
+        val serviceName = when {
+            id.startsWith("youtube:") -> "YouTube"
+            id.startsWith("apple:") -> "Apple Music"
+            id.startsWith("tidal:") -> "Tidal"
+            id.startsWith("text:") -> "Tracklist"
+            else -> "Spotify"
+        }
+        status = "Reading $serviceName playlist…"
         scope.launch {
             try {
-                val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(id)
-                val (songs, missed) = SpotifyImporter.resolveToSongs(tracks) { done, total ->
-                    status = context.getString(R.string.spotify_import_matching, done, total)
+                if (id.startsWith("youtube:")) {
+                    val listId = id.removePrefix("youtube:")
+                    status = "Loading YouTube playlist directly…"
+                    val (name, songs) = SpotifyImporter.fetchYouTubePlaylistDirect(listId)
+                    if (songs.isEmpty()) error("The YouTube playlist is empty or private.")
+                    onImported(name, privacy, songs)
+                    onDismiss()
+                } else {
+                    val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(id)
+                    val (songs, missed) = SpotifyImporter.resolveToSongs(tracks) { done, total ->
+                        status = "Matching songs $done of $total…"
+                    }
+                    if (songs.isEmpty()) error("None of those songs were found on YouTube Music.")
+                    onImported(name, privacy, songs)
+                    if (missed.isEmpty()) onDismiss() else unmatched = missed
                 }
-                if (songs.isEmpty()) error(context.getString(R.string.spotify_import_none))
-                onImported(name, privacy, songs)
-                if (missed.isEmpty()) onDismiss() else unmatched = missed
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                status = context.getString(R.string.spotify_import_failed, e.message.orEmpty())
+                status = "Couldn't import the playlist: ${e.message.orEmpty()}"
                 failed = true
             }
             working = false
@@ -107,7 +123,7 @@ fun SpotifyImportAlert(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = stringResource(R.string.spotify_import_title),
+                text = "Import Playlist",
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -115,7 +131,7 @@ fun SpotifyImportAlert(
             val missed = unmatched
             if (missed != null) {
                 Text(
-                    text = stringResource(R.string.spotify_import_unmatched, missed.size),
+                    text = "${missed.size} songs weren't found on YouTube Music",
                     modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -141,10 +157,8 @@ fun SpotifyImportAlert(
                 }
             } else {
                 Text(
-                    text = status ?: stringResource(
-                        if (signedIn) R.string.spotify_import_description
-                        else R.string.spotify_import_description_local,
-                    ),
+                    text = status ?: if (signedIn) "Paste a Spotify, YouTube, Apple Music, or Tidal playlist link."
+                    else "Paste a Spotify, YouTube, Apple Music, or Tidal playlist link to save on this device.",
                     modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                     color = when {
@@ -163,7 +177,7 @@ fun SpotifyImportAlert(
                             failed = false
                         }
                     },
-                    placeholder = stringResource(R.string.spotify_import_hint),
+                    placeholder = "Spotify, YouTube, Apple Music, Tidal link…",
                     enabled = !working,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (link.isNotBlank() && !working) start() }),

@@ -1669,6 +1669,12 @@ fun SettingsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Image(
+                    painter = painterResource(R.drawable.logo_mark),
+                    contentDescription = "Hemu",
+                    modifier = Modifier.size(width = 88.dp, height = 30.dp),
+                    alpha = 0.85f,
+                )
                 HemuSettingsSocialPill(
                     label = "Instagram @thenameizhemu",
                     url = "https://www.instagram.com/thenameizhemu/"

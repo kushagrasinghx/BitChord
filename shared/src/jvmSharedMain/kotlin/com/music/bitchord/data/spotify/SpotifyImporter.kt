@@ -62,63 +62,197 @@ object SpotifyImporter {
     private fun isTidalHost(host: String) =
         host == "tidal.com" || host.endsWith(".tidal.com")
 
+    private fun isYouTubeHost(host: String) =
+        host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be"
+
     /**
      * Parses a raw user string or link into a playlist identifier if valid.
-     * Supports public Spotify, Apple Music, and Tidal playlists.
+     * Supports public Spotify, YouTube, Apple Music, and Tidal playlists, or raw text lists.
      */
     fun extractPlaylistId(input: String): String? {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return null
 
+        // 1. YouTube list query parameter or raw list ID
+        val ytListMatch = Regex("""[?&]list=([a-zA-Z0-9_-]+)""").find(trimmed)
+        if (ytListMatch != null) {
+            val listId = ytListMatch.groupValues[1]
+            return "youtube:$listId"
+        }
+        if ((trimmed.startsWith("PL") || trimmed.startsWith("VLPL") || trimmed.startsWith("OLAK") || trimmed.startsWith("RDAMPL"))
+            && trimmed.length >= 10 && !trimmed.contains(" ") && !trimmed.contains("/")) {
+            return "youtube:${trimmed.removePrefix("VL")}"
+        }
+
+        // 2. Spotify URIs
         if (trimmed.startsWith("spotify:playlist:")) {
             val id = trimmed.removePrefix("spotify:playlist:").substringBefore("?").substringBefore("/")
             return id.takeIf { PLAYLIST_ID.matches(it) }
         }
+        if (trimmed.startsWith("spotify:album:")) {
+            val id = trimmed.removePrefix("spotify:album:").substringBefore("?").substringBefore("/")
+            return id.takeIf { PLAYLIST_ID.matches(it) }?.let { "spotify_album:$it" }
+        }
 
-        val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return null
-        val scheme = uri.scheme?.lowercase().orEmpty()
-        if (scheme !in setOf("http", "https")) return null
-        val host = uri.host?.lowercase().orEmpty()
+        val uri = runCatching { java.net.URI(trimmed) }.getOrNull()
+        val scheme = uri?.scheme?.lowercase().orEmpty()
+        val host = uri?.host?.lowercase().orEmpty()
+        val path = uri?.path.orEmpty()
+
+        if (isYouTubeHost(host)) {
+            val listId = Regex("""(?:^|&)list=([a-zA-Z0-9_-]+)""").find(uri?.query.orEmpty())?.groupValues?.get(1)
+            if (listId != null) return "youtube:$listId"
+        }
 
         if (isSpotifyHost(host)) {
-            val segments = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
+            val segments = path.split('/').filter { it.isNotEmpty() }
             val playlistIdx = segments.indexOf("playlist")
-            if (playlistIdx == -1 || playlistIdx + 1 >= segments.size) return null
-            return segments[playlistIdx + 1].takeIf { PLAYLIST_ID.matches(it) }
+            if (playlistIdx != -1 && playlistIdx + 1 < segments.size) {
+                val candidate = segments[playlistIdx + 1].substringBefore("?")
+                if (PLAYLIST_ID.matches(candidate)) return candidate
+            }
+            val albumIdx = segments.indexOf("album")
+            if (albumIdx != -1 && albumIdx + 1 < segments.size) {
+                val candidate = segments[albumIdx + 1].substringBefore("?")
+                if (PLAYLIST_ID.matches(candidate)) return "spotify_album:$candidate"
+            }
         }
 
         if (isAppleHost(host)) {
-            val path = uri.path.orEmpty()
-            if ("/playlist/" in path) {
+            if ("/playlist/" in path || "/album/" in path) {
                 return "apple:$trimmed"
             }
         }
 
         if (isTidalHost(host)) {
-            val segments = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
-            val playlistIdx = segments.indexOfFirst { it == "playlist" || it == "playlists" }
+            val segments = path.split('/').filter { it.isNotEmpty() }
+            val playlistIdx = segments.indexOfFirst { it == "playlist" || it == "playlists" || it == "album" }
             if (playlistIdx != -1 && playlistIdx + 1 < segments.size) {
                 val candidate = segments[playlistIdx + 1].substringBefore("?")
-                if (TIDAL_UUID.matches(candidate)) {
+                if (TIDAL_UUID.matches(candidate) || candidate.all { it.isDigit() }) {
                     return "tidal:$candidate"
                 }
             }
+        }
+
+        // 3. Raw text tracklist support (multi-line input with " - ")
+        val lines = trimmed.lines().map { it.trim() }.filter { it.isNotBlank() }
+        if (lines.size >= 2 && lines.any { " - " in it || " – " in it || " — " in it }) {
+            return "text:$trimmed"
         }
 
         return null
     }
 
     /**
-     * Fetches public playlist details (Spotify, Apple Music, or Tidal).
+     * Direct resolution for YouTube playlists (preserves exact track IDs and metadata).
+     */
+    suspend fun fetchYouTubePlaylistDirect(listId: String): Pair<String, List<Song>> =
+        withContext(Dispatchers.IO) {
+            val cleanId = if (listId.startsWith("VL")) listId else "VL$listId"
+            val result = YtMusicRepository.browseSongs(cleanId).getOrThrow()
+            val allSongs = mutableListOf<Song>()
+            allSongs.addAll(result.songs)
+            var continuation = result.continuation
+            var iterations = 0
+            while (continuation != null && allSongs.size < 600 && iterations < 8) {
+                val next = YtMusicRepository.moreSongs(continuation).getOrNull() ?: break
+                allSongs.addAll(next.songs)
+                continuation = next.continuation
+                iterations++
+            }
+            val title = result.header?.title?.takeIf { it.isNotBlank() } ?: "YouTube Playlist"
+            Pair(title, allSongs)
+        }
+
+    /**
+     * Fetches public playlist details (Spotify, YouTube, Apple Music, Tidal, or raw text).
      */
     suspend fun fetchPlaylistTracks(playlistId: String): Pair<String, List<SpotifyImportTrack>> =
         withContext(Dispatchers.IO) {
             when {
+                playlistId.startsWith("youtube:") -> {
+                    val (title, songs) = fetchYouTubePlaylistDirect(playlistId.removePrefix("youtube:"))
+                    Pair(title, songs.map { SpotifyImportTrack(title = it.title, artist = it.artist) })
+                }
                 playlistId.startsWith("apple:") -> fetchAppleMusicPlaylist(playlistId.removePrefix("apple:"))
                 playlistId.startsWith("tidal:") -> fetchTidalPlaylist(playlistId.removePrefix("tidal:"))
+                playlistId.startsWith("spotify_album:") -> fetchSpotifyAlbum(playlistId.removePrefix("spotify_album:"))
+                playlistId.startsWith("text:") -> fetchTextPlaylist(playlistId.removePrefix("text:"))
                 else -> fetchSpotifyPlaylist(playlistId)
             }
         }
+
+    private fun fetchTextPlaylist(rawText: String): Pair<String, List<SpotifyImportTrack>> {
+        val tracks = mutableListOf<SpotifyImportTrack>()
+        val lines = rawText.lines().map { it.trim() }.filter { it.isNotBlank() }
+        for (line in lines) {
+            val cleaned = line.replaceFirst(Regex("""^\d+[\.\)\-]\s*"""), "") // Remove track numbers like "1. " or "1) "
+            val delimiter = when {
+                " - " in cleaned -> " - "
+                " – " in cleaned -> " – "
+                " — " in cleaned -> " — "
+                "\t" in cleaned -> "\t"
+                "," in cleaned -> ","
+                else -> null
+            }
+            if (delimiter != null) {
+                val parts = cleaned.split(delimiter, limit = 2)
+                val part0 = parts[0].trim()
+                val part1 = parts.getOrNull(1)?.trim().orEmpty()
+                if (part0.isNotEmpty()) {
+                    tracks.add(SpotifyImportTrack(title = part0, artist = part1))
+                }
+            } else if (cleaned.isNotEmpty()) {
+                tracks.add(SpotifyImportTrack(title = cleaned, artist = ""))
+            }
+        }
+        if (tracks.isEmpty()) error("No valid song lines found in pasted text.")
+        return Pair("Imported Tracklist", tracks)
+    }
+
+    private fun fetchSpotifyAlbum(albumId: String): Pair<String, List<SpotifyImportTrack>> {
+        val url = "https://open.spotify.com/embed/album/$albumId"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .build()
+
+        val html = Http.client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful || body.isBlank()) {
+                error("Failed to load Spotify album (HTTP ${response.code})")
+            }
+            body
+        }
+
+        val scriptRegex = Regex("""<script id="__NEXT_DATA__" type="application/json">(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+        val match = scriptRegex.find(html) ?: error("Could not parse Spotify album metadata.")
+        val root = json.parseToJsonElement(match.groupValues[1]).jsonObject
+        val props = root["props"]?.jsonObject?.get("pageProps")?.jsonObject
+        val stateData = props?.get("state")?.jsonObject?.get("data")?.jsonObject?.get("entity")?.jsonObject
+            ?: props?.get("entity")?.jsonObject
+            ?: error("Spotify album entity missing")
+
+        val albumTitle = stateData["name"]?.jsonPrimitive?.content ?: "Spotify Album"
+        val trackListJson = stateData["trackList"]?.jsonArray
+            ?: stateData["tracks"]?.jsonArray
+            ?: JsonArray(emptyList())
+
+        val tracks = mutableListOf<SpotifyImportTrack>()
+        for (element in trackListJson) {
+            val obj = element.jsonObject
+            val title = obj["title"]?.jsonPrimitive?.content ?: obj["name"]?.jsonPrimitive?.content ?: continue
+            val subtitle = obj["subtitle"]?.jsonPrimitive?.content
+                ?: obj["artists"]?.jsonArray?.joinToString(", ") { it.jsonObject["name"]?.jsonPrimitive?.content.orEmpty() }
+                ?: ""
+            if (title.isNotBlank()) {
+                tracks.add(SpotifyImportTrack(title = title.trim(), artist = subtitle.trim()))
+            }
+        }
+        if (tracks.isEmpty()) error("No tracks found in public Spotify album.")
+        return Pair(albumTitle, tracks)
+    }
 
     private fun fetchAppleMusicPlaylist(url: String): Pair<String, List<SpotifyImportTrack>> {
         val request = Request.Builder()
@@ -132,12 +266,37 @@ object SpotifyImporter {
             }
             body
         }
+
+        // 1. Try parsing JSON-LD structured data first
+        val jsonLdRegex = Regex("""<script type="application/ld\+json"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+        val jsonLdMatch = jsonLdRegex.find(html)
+        if (jsonLdMatch != null) {
+            val jsonText = jsonLdMatch.groupValues[1].trim()
+            val parsed = runCatching { json.parseToJsonElement(jsonText).jsonObject }.getOrNull()
+            if (parsed != null) {
+                val title = parsed["name"]?.jsonPrimitive?.content?.removeSuffix(" on Apple Music")?.trim()
+                    ?: "Apple Music Playlist"
+                val trackElements = parsed["tracks"]?.jsonArray ?: parsed["track"]?.jsonArray
+                if (trackElements != null && trackElements.isNotEmpty()) {
+                    val tracks = trackElements.mapNotNull { elem ->
+                        val obj = elem.jsonObject
+                        val name = obj["name"]?.jsonPrimitive?.content?.trim().orEmpty()
+                        val artist = obj["byArtist"]?.jsonArray?.firstOrNull()?.jsonObject?.get("name")?.jsonPrimitive?.content?.trim()
+                            ?: obj["byArtist"]?.jsonObject?.get("name")?.jsonPrimitive?.content?.trim().orEmpty()
+                        if (name.isNotEmpty()) SpotifyImportTrack(title = name, artist = artist) else null
+                    }
+                    if (tracks.isNotEmpty()) return Pair(title, tracks)
+                }
+            }
+        }
+
+        // 2. Fallback to OpenGraph title and regex lockup
         val titleMatch = Regex("""<meta property="og:title" content="([^"]+)"""").find(html)
         val playlistTitle = titleMatch?.groupValues?.get(1)?.removeSuffix(" on Apple Music")?.trim()
             ?: "Apple Music Playlist"
 
         val trackRegex = Regex(""""id":"track-lockup[^"]+","title":"([^"]+)".*?"subtitleLinks":\[\{"title":"([^"]+)"""")
-        val tracks = trackRegex.findAll(html).map { match ->
+        var tracks = trackRegex.findAll(html).map { match ->
             SpotifyImportTrack(
                 title = match.groupValues[1].trim(),
                 artist = match.groupValues[2].trim(),
@@ -145,7 +304,14 @@ object SpotifyImporter {
         }.distinct().toList()
 
         if (tracks.isEmpty()) {
-            error("No tracks found in public Apple Music playlist.")
+            val fallbackRegex = Regex(""""title":"([^"]+)","duration":\d+,"contentRatings":\[\],"artistName":"([^"]+)"""")
+            tracks = fallbackRegex.findAll(html).map { match ->
+                SpotifyImportTrack(title = match.groupValues[1].trim(), artist = match.groupValues[2].trim())
+            }.distinct().toList()
+        }
+
+        if (tracks.isEmpty()) {
+            error("No tracks found in public Apple Music playlist or album.")
         }
         return Pair(playlistTitle, tracks)
     }

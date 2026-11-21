@@ -1,6 +1,5 @@
 package com.music.bitchord.desktop.connect
 
-import com.music.bitchord.connect.ConnectPacket
 import com.music.bitchord.connect.DeviceType
 import com.music.bitchord.connect.PairRequest
 import com.music.bitchord.connect.PairResponse
@@ -9,16 +8,14 @@ import com.music.bitchord.connect.RemotePlaybackState
 import com.music.bitchord.connect.RemoteSong
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.desktop.DesktopPersistence
-import com.music.bitchord.desktop.DesktopPlaybackEngine
 import com.music.bitchord.desktop.DesktopQueue
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpHandler
-import com.sun.net.httpserver.HttpServer
+import java.io.InputStream
 import java.io.OutputStream
-import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +34,9 @@ import kotlinx.serialization.json.Json
  * Desktop service for Remote Device Playback & Sync.
  * Enables Mobile devices to control Laptop playback (Spotify Connect style)
  * over both local Wi-Fi and cross-network relays.
+ *
+ * Uses standard java.net.ServerSocket from java.base to ensure 100% portability
+ * and zero external or JDK-specific module dependencies.
  */
 object DesktopConnectService {
 
@@ -96,7 +96,8 @@ object DesktopConnectService {
     private val _isClientConnected = MutableStateFlow(false)
     val isClientConnected: StateFlow<Boolean> = _isClientConnected.asStateFlow()
 
-    private var localHttpServer: HttpServer? = null
+    private var serverSocket: ServerSocket? = null
+    private var serverJob: Job? = null
     private var actionHandler: ActionHandler? = null
 
     private val sseClients = CopyOnWriteArrayList<OutputStream>()
@@ -124,30 +125,188 @@ object DesktopConnectService {
     }
 
     private fun startLocalServer() {
-        if (localHttpServer != null) return
+        if (serverSocket != null && serverSocket?.isClosed == false) return
         try {
-            val server = HttpServer.create(InetSocketAddress(DEFAULT_PORT), 0)
-            server.createContext("/connect/pair", PairHandler())
-            server.createContext("/connect/state", StateHandler())
-            server.createContext("/connect/command", CommandHandler())
-            server.createContext("/connect/stream", SseStreamHandler())
-            server.executor = Executors.newCachedThreadPool()
-            server.start()
-            localHttpServer = server
+            val ss = runCatching {
+                ServerSocket(DEFAULT_PORT, 50, InetAddress.getByName("0.0.0.0"))
+            }.getOrElse {
+                runCatching {
+                    ServerSocket(DEFAULT_PORT + 1, 50, InetAddress.getByName("0.0.0.0"))
+                }.getOrNull()
+            } ?: return
+
+            serverSocket = ss
+            serverJob = scope.launch(Dispatchers.IO) {
+                while (isActive && !ss.isClosed) {
+                    try {
+                        val client = ss.accept()
+                        scope.launch(Dispatchers.IO) {
+                            handleClient(client)
+                        }
+                    } catch (e: Exception) {
+                        break
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            // Defensive: ensure server initialization never fails the app startup
+        }
+    }
+
+    private fun handleClient(socket: Socket) {
+        var keepOpen = false
+        try {
+            val input: InputStream = socket.getInputStream()
+            val output: OutputStream = socket.getOutputStream()
+            val reader = input.bufferedReader(Charsets.UTF_8)
+
+            val requestLine = reader.readLine() ?: return
+            val parts = requestLine.split(" ")
+            if (parts.size < 2) return
+
+            val method = parts[0].uppercase()
+            val uri = parts[1]
+            val path = uri.substringBefore("?")
+            val query = if (uri.contains("?")) uri.substringAfter("?") else ""
+
+            var contentLength = 0
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isEmpty()) break
+                if (line.startsWith("Content-Length:", ignoreCase = true)) {
+                    contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
+                }
+            }
+
+            val body = if (contentLength > 0) {
+                val chars = CharArray(contentLength)
+                var readTotal = 0
+                while (readTotal < contentLength) {
+                    val count = reader.read(chars, readTotal, contentLength - readTotal)
+                    if (count == -1) break
+                    readTotal += count
+                }
+                String(chars, 0, readTotal)
+            } else {
+                ""
+            }
+
+            when (path) {
+                "/connect/pair" -> {
+                    if (method != "POST") {
+                        sendResponse(output, 405, "Method Not Allowed")
+                    } else {
+                        try {
+                            val req = json.decodeFromString<PairRequest>(body)
+                            if (req.pin == _currentPin.value) {
+                                val token = "token_" + UUID.randomUUID().toString()
+                                persistence.saveString(KEY_AUTH_TOKEN, token)
+                                persistence.saveString(KEY_PAIRED_CLIENT_NAME, req.clientDeviceName)
+                                _authToken.value = token
+                                _pairedClientName.value = req.clientDeviceName
+                                _isClientConnected.value = true
+
+                                val resp = PairResponse(
+                                    success = true,
+                                    authToken = token,
+                                    hostDeviceName = deviceName
+                                )
+                                sendResponse(output, 200, json.encodeToString(resp))
+                            } else {
+                                val resp = PairResponse(
+                                    success = false,
+                                    error = "Invalid 6-digit PIN"
+                                )
+                                sendResponse(output, 401, json.encodeToString(resp))
+                            }
+                        } catch (e: Exception) {
+                            sendResponse(output, 400, "Bad Request: ${e.message}")
+                        }
+                    }
+                }
+                "/connect/state" -> {
+                    val token = query.substringAfter("token=").substringBefore("&")
+                    if (token.isBlank() || token != _authToken.value) {
+                        sendResponse(output, 401, "Unauthorized")
+                    } else {
+                        sendResponse(output, 200, json.encodeToString(lastBroadcastState))
+                    }
+                }
+                "/connect/command" -> {
+                    if (method != "POST") {
+                        sendResponse(output, 405, "Method Not Allowed")
+                    } else {
+                        val token = query.substringAfter("token=").substringBefore("&")
+                        if (token.isBlank() || token != _authToken.value) {
+                            sendResponse(output, 401, "Unauthorized")
+                        } else {
+                            try {
+                                val cmd = json.decodeFromString<RemoteCommand>(body)
+                                handleIncomingCommand(cmd)
+                                _isClientConnected.value = true
+                                sendResponse(output, 200, """{"success":true}""")
+                            } catch (e: Exception) {
+                                sendResponse(output, 400, "Bad Request: ${e.message}")
+                            }
+                        }
+                    }
+                }
+                "/connect/stream" -> {
+                    val token = query.substringAfter("token=").substringBefore("&")
+                    if (token.isBlank() || token != _authToken.value) {
+                        sendResponse(output, 401, "Unauthorized")
+                    } else {
+                        val header = "HTTP/1.1 200 OK\r\n" +
+                            "Content-Type: text/event-stream\r\n" +
+                            "Cache-Control: no-cache\r\n" +
+                            "Connection: keep-alive\r\n" +
+                            "Access-Control-Allow-Origin: *\r\n\r\n"
+                        output.write(header.toByteArray(Charsets.UTF_8))
+                        output.flush()
+
+                        // Send initial state event immediately
+                        val initial = "data: ${json.encodeToString(lastBroadcastState)}\n\n"
+                        output.write(initial.toByteArray(Charsets.UTF_8))
+                        output.flush()
+
+                        sseClients.add(output)
+                        _isClientConnected.value = true
+                        keepOpen = true
+                    }
+                }
+                else -> {
+                    sendResponse(output, 404, "Not Found")
+                }
+            }
         } catch (e: Exception) {
-            try {
-                val server = HttpServer.create(InetSocketAddress(DEFAULT_PORT + 1), 0)
-                server.createContext("/connect/pair", PairHandler())
-                server.createContext("/connect/state", StateHandler())
-                server.createContext("/connect/command", CommandHandler())
-                server.createContext("/connect/stream", SseStreamHandler())
-                server.executor = Executors.newCachedThreadPool()
-                server.start()
-                localHttpServer = server
-            } catch (t: Throwable) {
-                // Ignore port conflicts
+            // Socket error or connection aborted
+        } finally {
+            if (!keepOpen) {
+                try {
+                    socket.close()
+                } catch (e: Exception) {}
             }
         }
+    }
+
+    private fun sendResponse(output: OutputStream, statusCode: Int, body: String) {
+        val statusText = when (statusCode) {
+            200 -> "OK"
+            400 -> "Bad Request"
+            401 -> "Unauthorized"
+            404 -> "Not Found"
+            405 -> "Method Not Allowed"
+            else -> "Error"
+        }
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val header = "HTTP/1.1 $statusCode $statusText\r\n" +
+            "Content-Type: application/json; charset=utf-8\r\n" +
+            "Content-Length: ${bytes.size}\r\n" +
+            "Access-Control-Allow-Origin: *\r\n" +
+            "Connection: close\r\n\r\n"
+        output.write(header.toByteArray(Charsets.UTF_8))
+        output.write(bytes)
+        output.flush()
     }
 
     private fun startHeartbeat() {
@@ -242,107 +401,5 @@ object DesktopConnectService {
             is RemoteCommand.ReorderQueue -> handler.reorderQueue(cmd.fromIndex, cmd.toIndex)
             is RemoteCommand.RequestSync -> broadcastState(lastBroadcastState)
         }
-    }
-
-    private class PairHandler : HttpHandler {
-        override fun handle(exchange: HttpExchange) {
-            if (exchange.requestMethod != "POST") {
-                sendResponse(exchange, 405, "Method Not Allowed")
-                return
-            }
-            try {
-                val body = exchange.requestBody.bufferedReader(Charsets.UTF_8).readText()
-                val req = json.decodeFromString<PairRequest>(body)
-
-                if (req.pin == _currentPin.value) {
-                    val token = "token_" + UUID.randomUUID().toString()
-                    persistence.saveString(KEY_AUTH_TOKEN, token)
-                    persistence.saveString(KEY_PAIRED_CLIENT_NAME, req.clientDeviceName)
-                    _authToken.value = token
-                    _pairedClientName.value = req.clientDeviceName
-                    _isClientConnected.value = true
-
-                    val resp = PairResponse(
-                        success = true,
-                        authToken = token,
-                        hostDeviceName = deviceName
-                    )
-                    sendResponse(exchange, 200, json.encodeToString(resp))
-                } else {
-                    val resp = PairResponse(
-                        success = false,
-                        error = "Invalid 6-digit PIN"
-                    )
-                    sendResponse(exchange, 401, json.encodeToString(resp))
-                }
-            } catch (e: Exception) {
-                sendResponse(exchange, 400, "Bad Request: ${e.message}")
-            }
-        }
-    }
-
-    private class StateHandler : HttpHandler {
-        override fun handle(exchange: HttpExchange) {
-            val token = exchange.requestURI.query?.substringAfter("token=")?.substringBefore("&")
-            if (token.isNullOrBlank() || token != _authToken.value) {
-                sendResponse(exchange, 401, "Unauthorized")
-                return
-            }
-            sendResponse(exchange, 200, json.encodeToString(lastBroadcastState))
-        }
-    }
-
-    private class CommandHandler : HttpHandler {
-        override fun handle(exchange: HttpExchange) {
-            if (exchange.requestMethod != "POST") {
-                sendResponse(exchange, 405, "Method Not Allowed")
-                return
-            }
-            val token = exchange.requestURI.query?.substringAfter("token=")?.substringBefore("&")
-            if (token.isNullOrBlank() || token != _authToken.value) {
-                sendResponse(exchange, 401, "Unauthorized")
-                return
-            }
-            try {
-                val body = exchange.requestBody.bufferedReader(Charsets.UTF_8).readText()
-                val cmd = json.decodeFromString<RemoteCommand>(body)
-                handleIncomingCommand(cmd)
-                _isClientConnected.value = true
-                sendResponse(exchange, 200, """{"success":true}""")
-            } catch (e: Exception) {
-                sendResponse(exchange, 400, "Bad Request: ${e.message}")
-            }
-        }
-    }
-
-    private class SseStreamHandler : HttpHandler {
-        override fun handle(exchange: HttpExchange) {
-            val token = exchange.requestURI.query?.substringAfter("token=")?.substringBefore("&")
-            if (token.isNullOrBlank() || token != _authToken.value) {
-                sendResponse(exchange, 401, "Unauthorized")
-                return
-            }
-
-            exchange.responseHeaders.set("Content-Type", "text/event-stream")
-            exchange.responseHeaders.set("Cache-Control", "no-cache")
-            exchange.responseHeaders.set("Connection", "keep-alive")
-            exchange.sendResponseHeaders(200, 0)
-
-            val os = exchange.responseBody
-            sseClients.add(os)
-            _isClientConnected.value = true
-
-            // Send initial state immediately
-            val initial = "data: ${json.encodeToString(lastBroadcastState)}\n\n"
-            os.write(initial.toByteArray(Charsets.UTF_8))
-            os.flush()
-        }
-    }
-
-    private fun sendResponse(exchange: HttpExchange, statusCode: Int, body: String) {
-        val bytes = body.toByteArray(Charsets.UTF_8)
-        exchange.responseHeaders.set("Content-Type", "application/json")
-        exchange.sendResponseHeaders(statusCode, bytes.size.toLong())
-        exchange.responseBody.use { it.write(bytes) }
     }
 }

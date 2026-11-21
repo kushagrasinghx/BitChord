@@ -239,7 +239,8 @@ internal fun Modifier.miniPlayerGestures(
             val pointer = down.id
             // Up to the slop: which way this is heading, or nothing at all.
             var start: PointerInputChange? = null
-            var vertical = false
+            var verticalUp = false
+            var verticalDown = false
             while (start == null) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == pointer }
                     ?: return@awaitEachGesture
@@ -247,18 +248,29 @@ internal fun Modifier.miniPlayerGestures(
                 if (!change.pressed || change.isConsumed) return@awaitEachGesture
                 val moved = change.position - down.position
                 if (moved.getDistance() < viewConfiguration.touchSlop) continue
-                vertical = moved.y < 0f && abs(moved.x) < -moved.y * PULL_BIAS
-                // Downwards has nothing to do on the bar, and nor has a pull
-                // with no player to pull: left as they always were, a drag that
-                // ends inside the bar still counts as its tap.
-                if (!vertical && abs(moved.x) < abs(moved.y)) return@awaitEachGesture
-                if (vertical && currentPull == null) return@awaitEachGesture
+                verticalUp = moved.y < 0f && abs(moved.x) < -moved.y * PULL_BIAS
+                verticalDown = moved.y > 0f && abs(moved.x) < moved.y * PULL_BIAS
+                // Diagonal drifts that are neither clear horizontal nor vertical are ignored
+                if (!verticalUp && !verticalDown && abs(moved.x) < abs(moved.y)) return@awaitEachGesture
+                if (verticalUp && currentPull == null) return@awaitEachGesture
                 change.consume()
                 start = change
             }
             val slopped = start ?: return@awaitEachGesture
 
-            if (!vertical) {
+            if (verticalDown) {
+                var draggedDown = slopped.position.y - down.position.y
+                val finished = drag(pointer) { change ->
+                    draggedDown += change.positionChange().y
+                    change.consume()
+                }
+                if (finished && draggedDown >= trackThreshold) {
+                    currentOnSwitchDeck?.invoke()
+                }
+                return@awaitEachGesture
+            }
+
+            if (!verticalUp) {
                 var dragged = slopped.position.x - down.position.x
                 // Read before consuming: a consumed change reports no movement.
                 val finished = drag(pointer) { change ->
@@ -269,7 +281,6 @@ internal fun Modifier.miniPlayerGestures(
                 val crossed = dragged <= -trackThreshold || dragged >= trackThreshold
                 when {
                     currentLocked -> if (crossed) currentOnBlocked()
-                    currentOnSwitchDeck != null && crossed -> currentOnSwitchDeck?.invoke()
                     dragged <= -trackThreshold -> currentOnNext()
                     dragged >= trackThreshold -> currentOnPrevious()
                 }
@@ -439,14 +450,30 @@ fun MiniPlayer(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isLaptopDeck) {
+                    if (onSwitchDeck != null) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
                                 .clip(RoundedCornerShape(percent = 50))
-                                .background(Color(0xFF00E5FF))
-                        )
-                        Spacer(Modifier.width(6.dp))
+                                .clickable(onClick = onSwitchDeck)
+                                .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 12.dp, height = 5.dp)
+                                    .clip(RoundedCornerShape(percent = 50))
+                                    .background(
+                                        if (isLaptopDeck) Color(0xFF00E5FF)
+                                        else Color.White.copy(alpha = 0.22f)
+                                    )
+                                    .then(
+                                        if (isLaptopDeck) Modifier.border(
+                                            0.5.dp,
+                                            Color(0xFF00E5FF).copy(alpha = 0.9f),
+                                            RoundedCornerShape(percent = 50)
+                                        ) else Modifier
+                                    )
+                            )
+                        }
                     }
                     ExplicitSongTitle(
                         song = song,

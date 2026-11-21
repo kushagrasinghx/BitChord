@@ -3,16 +3,9 @@ package com.music.bitchord.connect
 import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.data.model.Song
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
-import io.ktor.http.isSuccess
-import io.ktor.serialization.kotlinx.json.json
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,10 +20,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.UUID
-import java.util.concurrent.TimeUnit
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 /**
  * Mobile client service for Remote Device Playback & Sync.
@@ -44,6 +39,8 @@ object MobileConnectService {
     private const val KEY_LAPTOP_HOST = "connect_laptop_host"
     private const val KEY_LAPTOP_NAME = "connect_laptop_name"
     private const val DEFAULT_PORT = 8765
+
+    private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -85,10 +82,6 @@ object MobileConnectService {
         .connectTimeout(5, TimeUnit.SECONDS)
         .build()
 
-    private val ktorClient = HttpClient(OkHttp) {
-        install(ContentNegotiation) { json(json) }
-    }
-
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _authToken.value = prefs?.getString(KEY_AUTH_TOKEN, "").orEmpty()
@@ -129,13 +122,16 @@ object MobileConnectService {
                     clientDeviceName = deviceName
                 )
 
-                val response = ktorClient.post(url) {
-                    contentType(ContentType.Application.Json)
-                    setBody(req)
-                }
+                val reqBody = json.encodeToString(req).toRequestBody(JSON_MEDIA_TYPE)
+                val httpRequest = Request.Builder()
+                    .url(url)
+                    .post(reqBody)
+                    .build()
 
-                if (response.status.isSuccess()) {
-                    val respText = response.bodyAsText()
+                val response = okHttpClient.newCall(httpRequest).execute()
+                val respText = response.body?.string().orEmpty()
+
+                if (response.isSuccessful && respText.isNotBlank()) {
                     val pairResp = json.decodeFromString<PairResponse>(respText)
                     if (pairResp.success && pairResp.authToken != null) {
                         val hostName = pairResp.hostDeviceName ?: "Hemu Laptop"
@@ -159,7 +155,7 @@ object MobileConnectService {
                     }
                 } else {
                     withContext(Dispatchers.Main) {
-                        onError("Failed to connect to laptop at $cleanHost")
+                        onError("Failed to connect to laptop at $cleanHost (${response.code})")
                     }
                 }
             } catch (e: Exception) {
@@ -246,10 +242,9 @@ object MobileConnectService {
         scope.launch {
             try {
                 val url = "http://$host:$DEFAULT_PORT/connect/command?token=$token"
-                ktorClient.post(url) {
-                    contentType(ContentType.Application.Json)
-                    setBody(command)
-                }
+                val body = json.encodeToString(command).toRequestBody(JSON_MEDIA_TYPE)
+                val request = Request.Builder().url(url).post(body).build()
+                okHttpClient.newCall(request).execute().close()
             } catch (e: Exception) {
                 // Non-fatal, state stream will update
             }

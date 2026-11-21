@@ -1874,13 +1874,15 @@ fun BitChordDesktopApp() {
             val next = (volume + 0.05f).coerceIn(0f, 1f)
             if (next > 0.001f) lastNonZeroVolume = next
             volume = next
-            DesktopSystemVolume.setVolume(next)
+            persistence.saveString("volume", next.toString())
+            playbackEngine.setVolume(next)
         }
         DesktopGlobalHotkeys.onVolumeDown = {
             val next = (volume - 0.05f).coerceIn(0f, 1f)
             if (next > 0.001f) lastNonZeroVolume = next
             volume = next
-            DesktopSystemVolume.setVolume(next)
+            persistence.saveString("volume", next.toString())
+            playbackEngine.setVolume(next)
         }
         DesktopGlobalHotkeys.onMute = {
             val next = if (volume > 0.01f) {
@@ -1890,18 +1892,13 @@ fun BitChordDesktopApp() {
                 if (lastNonZeroVolume > 0.05f) lastNonZeroVolume else 0.8f
             }
             volume = next
-            DesktopSystemVolume.setVolume(next)
+            persistence.saveString("volume", next.toString())
+            playbackEngine.setVolume(next)
         }
         DesktopGlobalHotkeys.onMinimize = {
             windowActionsLocal?.minimize?.invoke()
         }
         DesktopGlobalHotkeys.start()
-    }
-    val systemMasterVolume by DesktopSystemVolume.masterVolume.collectAsState()
-    LaunchedEffect(systemMasterVolume) {
-        if (Math.abs(volume - systemMasterVolume) > 0.015f) {
-            volume = systemMasterVolume
-        }
     }
     val playback by playbackEngine.state.collectAsState()
 
@@ -3270,7 +3267,6 @@ fun BitChordDesktopApp() {
                         if (nextVol > 0.001f) lastNonZeroVolume = nextVol
                         volume = nextVol
                         persistence.saveString("volume", nextVol.toString())
-                        DesktopSystemVolume.setVolume(nextVol)
                         playbackEngine.setVolume(nextVol)
                         DesktopPlayerHost.showMessage("🔊 Volume: ${(nextVol * 100).toInt()}%")
                         true
@@ -3280,7 +3276,6 @@ fun BitChordDesktopApp() {
                         if (nextVol > 0.001f) lastNonZeroVolume = nextVol
                         volume = nextVol
                         persistence.saveString("volume", nextVol.toString())
-                        DesktopSystemVolume.setVolume(nextVol)
                         playbackEngine.setVolume(nextVol)
                         DesktopPlayerHost.showMessage("🔊 Volume: ${(nextVol * 100).toInt()}%")
                         true
@@ -3321,7 +3316,6 @@ fun BitChordDesktopApp() {
                             }
                             volume = nextVol
                             persistence.saveString("volume", nextVol.toString())
-                            DesktopSystemVolume.setVolume(nextVol)
                             playbackEngine.setVolume(nextVol)
                             DesktopPlayerHost.showMessage(if (nextVol <= 0.001f) "🔇 Muted" else "🔊 Unmuted (${(nextVol * 100).toInt()}%)")
                             true
@@ -6804,13 +6798,15 @@ private fun DesktopSettingsScreen(
                     SettingsRow(
                         Icons.Rounded.Tune,
                         DesktopStrings["d_playback_speed", "Playback speed"],
-                        "${"%.2f".format(playbackSpeed)}×",
+                        "${if (playbackSpeed % 1.0f == 0f) "%.1f".format(playbackSpeed) else "%.2f".format(playbackSpeed)}×",
                     ) {
                         val next = when {
-                            playbackSpeed < 0.76f -> 1.0f
-                            playbackSpeed < 1.01f -> 1.25f
-                            playbackSpeed < 1.26f -> 1.5f
-                            playbackSpeed < 1.51f -> 2.0f
+                            playbackSpeed < 0.65f -> 0.75f
+                            playbackSpeed < 0.9f -> 1.0f
+                            playbackSpeed < 1.15f -> 1.25f
+                            playbackSpeed < 1.4f -> 1.5f
+                            playbackSpeed < 1.65f -> 1.75f
+                            playbackSpeed < 1.9f -> 2.0f
                             else -> 0.5f
                         }
                         onPlaybackSpeedChange(next)

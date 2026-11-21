@@ -157,6 +157,11 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         av_dict_set(options, "reconnect_on_network_error", "1", 0)
         av_dict_set(options, "reconnect_delay_max", "5", 0)
         av_dict_set(options, "rw_timeout", "15000000", 0)
+        // Rapid startup: bound probe size and analyze duration so FFmpeg opens instantly (100ms)
+        // instead of downloading megabytes of audio over HTTPS before starting playback.
+        av_dict_set(options, "probesize", "65536", 0)
+        av_dict_set(options, "analyzeduration", "500000", 0)
+        av_dict_set(options, "max_delay", "500000", 0)
 
         val opened = if (windowed) windowedContext(url, headers) else AVFormatContext(null)
         // The code matters.

@@ -103,20 +103,6 @@ class DesktopPlaybackEngine(
                 }
             }
         }
-        scope.launch {
-            DesktopKaraokeSetting.enabled.collect { isEnabled ->
-                karaokeEnabled = isEnabled
-                karaokeProcessor?.enabled = isEnabled
-                karaokeIncoming?.enabled = isEnabled
-            }
-        }
-        scope.launch {
-            DesktopKaraokeSetting.vocalLevel.collect { level ->
-                karaokeVocalLevel = level
-                karaokeProcessor?.vocalLevel = level
-                karaokeIncoming?.vocalLevel = level
-            }
-        }
     }
 
     private var resolveJob: Job? = null
@@ -737,14 +723,6 @@ class DesktopPlaybackEngine(
     private var equalizer = DesktopEqualizer()
     private var equalizerIncoming = DesktopEqualizer()
     private var silence: DesktopSilenceSkipper? = null
-    @Volatile
-    private var karaokeProcessor: DesktopKaraokeProcessor? = null
-    @Volatile
-    private var karaokeIncoming: DesktopKaraokeProcessor? = null
-    @Volatile
-    private var karaokeEnabled: Boolean = DesktopKaraokeSetting.enabled.value
-    @Volatile
-    private var karaokeVocalLevel: Float = DesktopKaraokeSetting.vocalLevel.value
 
     /** The playing track's heard position, on the sink's played-frame count; see [play]. */
     private val playhead = DesktopPlayhead()
@@ -908,7 +886,6 @@ class DesktopPlaybackEngine(
         // Widened first, whether or not a mix is running, then equalised.
         widen(spatial, track, block, count)
         equalise(equalizer, block, count)
-        karaoke(karaokeProcessor, block, count)
         if (fadeRemaining <= 0 || incoming == null) return block to count
 
         if (mixed.size < count) mixed = FloatArray(count)
@@ -919,7 +896,6 @@ class DesktopPlaybackEngine(
         if (other != null) {
             widen(spatialIncoming, incoming, other, otherCount)
             equalise(equalizerIncoming, other, otherCount)
-            karaoke(karaokeIncoming, other, otherCount)
         }
         val channels = sink.format.channels.coerceAtLeast(1)
         val plan = activePlan
@@ -1124,13 +1100,6 @@ class DesktopPlaybackEngine(
     private fun equalise(processor: DesktopEqualizer, samples: FloatArray, count: Int) {
         processor.setTuning(equalizerEnabled, equalizerCurve, equalizerBalance)
         processor.process(samples, count)
-    }
-
-    private fun karaoke(processor: DesktopKaraokeProcessor?, samples: FloatArray, count: Int) {
-        val p = processor ?: return
-        p.enabled = karaokeEnabled
-        p.vocalLevel = karaokeVocalLevel
-        p.process(samples, count)
     }
 
     private fun stretch(samples: FloatArray, count: Int): Pair<FloatArray, Int> {
@@ -1484,14 +1453,6 @@ class DesktopPlaybackEngine(
         spatialIncoming = DesktopSpatialAudio(sink.format.channels, sink.format.sampleRate)
         equalizer.configure(sink.format.channels, sink.format.sampleRate)
         equalizerIncoming.configure(sink.format.channels, sink.format.sampleRate)
-        karaokeProcessor = DesktopKaraokeProcessor(sink.format.channels, sink.format.sampleRate).apply {
-            enabled = karaokeEnabled
-            vocalLevel = karaokeVocalLevel
-        }
-        karaokeIncoming = DesktopKaraokeProcessor(sink.format.channels, sink.format.sampleRate).apply {
-            enabled = karaokeEnabled
-            vocalLevel = karaokeVocalLevel
-        }
         silence = DesktopSilenceSkipper(sink.format.channels, sink.format.sampleRate)
             .apply { enabled = skipSilenceEnabled }
         outgoingFilter.configure(sink.format.channels, sink.format.sampleRate)
@@ -1536,8 +1497,6 @@ class DesktopPlaybackEngine(
         speedProcessor?.reset()
         spatial?.reset()
         spatialIncoming?.reset()
-        karaokeProcessor?.reset()
-        karaokeIncoming?.reset()
         // A seek is not a continuous signal, so the filters are cleared rather than left ringing
         // with the audio from before it — a strong band otherwise rings that state out over the
         // first moments of the new position.

@@ -39,10 +39,10 @@ internal class DesktopAudioSpeed(
     /** Stretches [count] interleaved samples. */
     fun process(input: FloatArray, count: Int): FloatArray {
         val rate = speed
-        if (abs(rate - 1f) < 0.001f && !engaged) {
-            // Nothing to do, and nothing to be gained by pretending otherwise: a window pass at 1.0
-            // would still smear transients slightly.
-            reset()
+        if (abs(rate - 1f) < 0.001f) {
+            if (engaged) {
+                reset()
+            }
             outputCount = count
             return input
         }

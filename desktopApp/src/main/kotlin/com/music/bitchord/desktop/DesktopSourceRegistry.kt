@@ -560,7 +560,7 @@ internal object DesktopSourceRegistry {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** How long the live path waits on the sources before starting on whatever YouTube has. */
-    private const val SUBSTITUTE_TIMEOUT_MS = 20_000L
+    private const val SUBSTITUTE_TIMEOUT_MS = 3_000L
 
     /**
      * The patient second look's budget. Longer than the race's, because nobody is waiting on the

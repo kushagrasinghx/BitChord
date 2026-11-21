@@ -4,6 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
+import javax.sound.sampled.FloatControl
 import javax.sound.sampled.SourceDataLine
 
 /** The speakers, and the negotiation to reach them. */
@@ -101,6 +102,12 @@ internal class DesktopAudioSink {
         }
         try {
             opened.open(accepted.toAudioFormat(), accepted.byteRate / 5)
+            runCatching {
+                if (opened.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
+                    val ctrl = opened.getControl(FloatControl.Type.MASTER_GAIN) as? FloatControl
+                    ctrl?.let { it.value = 0.0f.coerceIn(it.minimum, it.maximum) }
+                }
+            }
             opened.start()
         } catch (failure: Throwable) {
             runCatching { opened.close() }
@@ -395,6 +402,12 @@ private class SecondaryAudioWorker(
             }
 
             openedLine.open(accepted.toAudioFormat(), accepted.byteRate / 5)
+            runCatching {
+                if (openedLine.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
+                    val ctrl = openedLine.getControl(FloatControl.Type.MASTER_GAIN) as? FloatControl
+                    ctrl?.let { it.value = 0.0f.coerceIn(it.minimum, it.maximum) }
+                }
+            }
             openedLine.start()
             line = openedLine
             targetFormat = accepted

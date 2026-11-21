@@ -59,6 +59,7 @@ internal class DesktopOverlays {
  */
 internal enum class DesktopSettingsPage {
     MAIN,
+    CONNECT_PHONE,
     EQUALIZER,
     AUDIO_OUTPUT,
     LISTEN_TOGETHER,

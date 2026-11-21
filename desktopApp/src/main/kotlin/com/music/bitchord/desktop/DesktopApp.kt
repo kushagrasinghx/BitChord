@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.desktop.connect.DesktopConnectService
+import com.music.bitchord.desktop.connect.DesktopPairingDialog
+import com.music.bitchord.connect.RemoteSong
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1773,6 +1776,62 @@ fun BitChordDesktopApp() {
         onDispose { DesktopWindowsMedia.stop() }
     }
 
+    DisposableEffect(playbackEngine) {
+        DesktopConnectService.init(
+            object : DesktopConnectService.ActionHandler {
+                override fun play() { playFromUser() }
+                override fun pause() { pauseFromUser() }
+                override fun playPause() {
+                    if (playbackEngine.state.value.isPlaying) pauseFromUser() else playFromUser()
+                }
+                override fun next() { playNext() }
+                override fun previous() { playPrevious() }
+                override fun seekTo(positionMs: Long) {
+                    playbackEngine.seekTo(positionMs)
+                }
+                override fun setVolume(vol: Float) {
+                    volume = vol.coerceIn(0.0f, 1.0f)
+                    persistence.saveString("volume", volume.toString())
+                }
+                override fun enqueue(song: RemoteSong) {
+                    val s = Song(
+                        videoId = song.id,
+                        title = song.title,
+                        artist = song.artist,
+                        thumbnailUrl = song.artworkUrl,
+                    )
+                    liveQueue = liveQueue.copy(songs = liveQueue.songs + s)
+                }
+                override fun playQueueIndex(index: Int) {
+                    liveQueue = liveQueue.jumpTo(index)
+                    playCurrent(true)
+                }
+                override fun removeQueueIndex(index: Int) {
+                    if (index in liveQueue.songs.indices && index != liveQueue.index) {
+                        val newSongs = liveQueue.songs.filterIndexed { i, _ -> i != index }
+                        val newIdx = if (index < liveQueue.index) liveQueue.index - 1 else liveQueue.index
+                        liveQueue = DesktopQueue(newSongs, newIdx)
+                    }
+                }
+                override fun reorderQueue(fromIndex: Int, toIndex: Int) {
+                    if (fromIndex in liveQueue.songs.indices && toIndex in liveQueue.songs.indices) {
+                        val mutable = liveQueue.songs.toMutableList()
+                        val item = mutable.removeAt(fromIndex)
+                        mutable.add(toIndex, item)
+                        val newIdx = when {
+                            liveQueue.index == fromIndex -> toIndex
+                            fromIndex < liveQueue.index && toIndex >= liveQueue.index -> liveQueue.index - 1
+                            fromIndex > liveQueue.index && toIndex <= liveQueue.index -> liveQueue.index + 1
+                            else -> liveQueue.index
+                        }
+                        liveQueue = DesktopQueue(mutable, newIdx)
+                    }
+                }
+            }
+        )
+        onDispose { }
+    }
+
     LaunchedEffect(playbackSpeed) { playbackEngine.setPlaybackSpeed(playbackSpeed) }
     LaunchedEffect(volume) { playbackEngine.setVolume(volume) }
     LaunchedEffect(audioQuality) { playbackEngine.setAudioQuality(audioQuality.name) }
@@ -1901,6 +1960,17 @@ fun BitChordDesktopApp() {
         DesktopGlobalHotkeys.start()
     }
     val playback by playbackEngine.state.collectAsState()
+
+    LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.positionMs, playback.durationMs, volume, liveQueue) {
+        DesktopConnectService.updatePlayback(
+            currentSong = playback.song,
+            isPlaying = playback.isPlaying,
+            positionMs = playback.positionMs,
+            durationMs = playback.durationMs,
+            volume = volume,
+            queue = liveQueue
+        )
+    }
 
     // The shared player reads the playhead off this one object, and only where it
     // draws it — see PlaybackPosition — so a tick never recomposes the player.
@@ -4139,6 +4209,7 @@ fun BitChordDesktopApp() {
                                     onOpenTranslationLanguage = { overlays.settingsPage = DesktopSettingsPage.TRANSLATION_LANGUAGE },
                                     onOpenEqualizer = { overlays.settingsPage = DesktopSettingsPage.EQUALIZER },
                                     onOpenAudioOutput = { overlays.settingsPage = DesktopSettingsPage.AUDIO_OUTPUT },
+                                    onOpenConnectPhone = { overlays.settingsPage = DesktopSettingsPage.CONNECT_PHONE },
                                     onOpenListenTogether = { overlays.settingsPage = DesktopSettingsPage.LISTEN_TOGETHER },
                                     onShowNerdStatsChange = {
                                         showNerdStats = it
@@ -4261,6 +4332,7 @@ fun BitChordDesktopApp() {
                                     onOpenIntegrations = { overlays.settingsPage = DesktopSettingsPage.INTEGRATIONS },
                                     onOpenLicenses = { overlays.settingsPage = DesktopSettingsPage.LICENSES },
                                 )
+                                DesktopSettingsPage.CONNECT_PHONE -> DesktopPairingDialog(onDismiss = ::goBack)
                                 DesktopSettingsPage.EQUALIZER -> DesktopEqualizerDialog(onDismiss = ::goBack)
                                 DesktopSettingsPage.AUDIO_OUTPUT -> DesktopAudioOutputDialog(onDismiss = ::goBack)
                                 DesktopSettingsPage.LISTEN_TOGETHER -> DesktopListenTogetherDialog(
@@ -6561,6 +6633,8 @@ private fun DesktopSettingsScreen(
     onOpenEqualizer: () -> Unit,
     /** Opens the output-device picker. */
     onOpenAudioOutput: () -> Unit,
+    /** Opens the mobile phone connect dialog. */
+    onOpenConnectPhone: () -> Unit = {},
     /** Opens the listening-together party. */
     onOpenListenTogether: () -> Unit,
     showNerdStats: Boolean,
@@ -7157,7 +7231,11 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.LISTEN_TOGETHER) item {
-                SettingsGroup(DesktopStrings["listen_together", "Listen together"]) {
+                SettingsGroup("Remote & Devices") {
+                    SettingsNavigationRow(
+                        "Connect Mobile Phone",
+                        if (DesktopConnectService.isPaired) "Paired (${DesktopConnectService.pairedClientName.value})" else "Control playback and queue from TuneIN mobile",
+                    ) { onOpenConnectPhone() }
                     SettingsNavigationRow(
                         DesktopStrings["listen_together", "Listen together"],
                         DesktopStrings["listen_together_create_subtitle", "Start a party and share the code."],

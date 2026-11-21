@@ -1,5 +1,7 @@
 package com.music.bitchord
 
+import com.music.bitchord.connect.ActiveDeck
+import com.music.bitchord.connect.MobileConnectService
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -362,6 +364,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AndroidWallpaperManager.initialize(this)
+        MobileConnectService.init(this)
         enableEdgeToEdge()
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
@@ -4094,17 +4097,52 @@ private fun BitChordApp(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     QueueActionNoticeHost(queueNotice)
-                    player.song?.let { song ->
+                    val connectDeck by MobileConnectService.activeDeck.collectAsStateWithLifecycle()
+                    val laptopState by MobileConnectService.laptopState.collectAsStateWithLifecycle()
+                    val isLaptopActive = connectDeck == ActiveDeck.LAPTOP && laptopState.currentSong != null
+
+                    val displayedSong = if (isLaptopActive) {
+                        laptopState.currentSong?.let { ls ->
+                            com.music.bitchord.data.model.Song(
+                                videoId = ls.id,
+                                title = ls.title,
+                                artist = ls.artist,
+                                thumbnailUrl = ls.artworkUrl
+                            )
+                        }
+                    } else {
+                        player.song
+                    }
+
+                    displayedSong?.let { song ->
                         MiniPlayer(
                             song = song,
-                            isPlaying = player.isPlaying,
-                            isLoading = playPauseBusy,
+                            isPlaying = if (isLaptopActive) laptopState.isPlaying else player.isPlaying,
+                            isLoading = if (isLaptopActive) false else playPauseBusy,
                             hazeState = hazeState,
                             onPlayPause = {
-                                togglePlayPause()
+                                if (isLaptopActive) {
+                                    MobileConnectService.playPause()
+                                } else {
+                                    togglePlayPause()
+                                }
                             },
-                            onNext = { controller?.seekToNextMediaItem() },
-                            onPrevious = { controller?.seekToPrevious() },
+                            onNext = {
+                                if (isLaptopActive) {
+                                    MobileConnectService.next()
+                                } else {
+                                    controller?.seekToNextMediaItem()
+                                }
+                            },
+                            onPrevious = {
+                                if (isLaptopActive) {
+                                    MobileConnectService.previous()
+                                } else {
+                                    controller?.seekToPrevious()
+                                }
+                            },
+                            activeDeck = connectDeck,
+                            onSwitchDeck = { MobileConnectService.switchDeck() },
                             onExpand = if (reducePlayerMotion) {
                                 { showNowPlaying = true }
                             } else {
@@ -4129,7 +4167,21 @@ private fun BitChordApp(
 
         }
 
-        val playerRaised = showNowPlaying && playerSong != null
+        val connectDeckForSheet by MobileConnectService.activeDeck.collectAsStateWithLifecycle()
+        val laptopStateForSheet by MobileConnectService.laptopState.collectAsStateWithLifecycle()
+        val activeSheetSong = if (connectDeckForSheet == ActiveDeck.LAPTOP && laptopStateForSheet.currentSong != null) {
+            laptopStateForSheet.currentSong?.let { ls ->
+                com.music.bitchord.data.model.Song(
+                    videoId = ls.id,
+                    title = ls.title,
+                    artist = ls.artist,
+                    thumbnailUrl = ls.artworkUrl
+                )
+            } ?: playerSong
+        } else {
+            playerSong
+        }
+        val playerRaised = showNowPlaying && activeSheetSong != null
 
         // ---- Now Playing ----
         if (playerRaised) {
@@ -4250,7 +4302,7 @@ private fun BitChordApp(
                         },
                 ) {
                     CompositionLocalProvider(LocalPlayerDock provides activeDock) {
-                        nowPlaying(playerSong)
+                        activeSheetSong?.let { s -> nowPlaying(s) }
                     }
                 }
             }

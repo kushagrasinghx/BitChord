@@ -1349,6 +1349,11 @@ private fun BitChordApp(
         activeRadioSeed = null
         scope.launch {
             if (refusedByHost()) return@launch
+            if (MobileConnectService.activeDeck.value == ActiveDeck.LAPTOP && MobileConnectService.isLaptopOnline.value) {
+                controller?.pause()
+                MobileConnectService.playQueue(songs, index)
+                return@launch
+            }
             val c = controller ?: return@launch
             val currentTimeline = player.queue.takeIf { it.size == c.mediaItemCount }
                 ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
@@ -1481,6 +1486,11 @@ private fun BitChordApp(
         activeRadioSeed = null
         scope.launch {
             if (refusedByHost()) return@launch
+            if (MobileConnectService.activeDeck.value == ActiveDeck.LAPTOP && MobileConnectService.isLaptopOnline.value) {
+                controller?.pause()
+                MobileConnectService.playSong(song)
+                return@launch
+            }
             val c = controller ?: return@launch
             val currentTimeline = player.queue.takeIf { it.size == c.mediaItemCount }
                 ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
@@ -1563,7 +1573,12 @@ private fun BitChordApp(
                     activeRadioSeed = song.videoId to song.title
                 } else {
                     activeRadioSeed = null
-                    activeController.playSongs(listOf(seed) + related, 0)
+                    if (MobileConnectService.activeDeck.value == ActiveDeck.LAPTOP && MobileConnectService.isLaptopOnline.value) {
+                        activeController.pause()
+                        MobileConnectService.playQueue(listOf(seed) + related, 0)
+                    } else {
+                        activeController.playSongs(listOf(seed) + related, 0)
+                    }
                 }
                 // Make this station — never the queue from before it — what a
                 // fresh process restores, even if it is killed immediately.
@@ -2310,71 +2325,102 @@ private fun BitChordApp(
                         it.memberId == playback.startedBy
                     }?.displayName?.takeIf(String::isNotBlank)
             }
+        val connectDeckNowPlaying by MobileConnectService.activeDeck.collectAsStateWithLifecycle()
+        val laptopStateNowPlaying by MobileConnectService.laptopState.collectAsStateWithLifecycle()
+        val isLaptopActiveNowPlaying = connectDeckNowPlaying == ActiveDeck.LAPTOP && MobileConnectService.isLaptopOnline.value
+
+        val remotePosition = remember { com.music.bitchord.playback.PlaybackPosition() }
+        LaunchedEffect(laptopStateNowPlaying.positionMs, laptopStateNowPlaying.isPlaying) {
+            remotePosition.report(laptopStateNowPlaying.positionMs)
+            remotePosition.advancing = laptopStateNowPlaying.isPlaying
+        }
+
         NowPlayingScreen(
             song = displayedSong,
             playedBy = playedBy,
             accountName = account?.name,
             windowWidth = windowWidth,
             windowHeight = windowHeight,
-            isPlaying = player.isPlaying,
-            isLoading = playPauseBusy,
-            position = player.position,
-            durationMs = player.durationMs,
+            isPlaying = if (isLaptopActiveNowPlaying) laptopStateNowPlaying.isPlaying else player.isPlaying,
+            isLoading = if (isLaptopActiveNowPlaying) false else playPauseBusy,
+            position = if (isLaptopActiveNowPlaying) remotePosition else player.position,
+            durationMs = if (isLaptopActiveNowPlaying) laptopStateNowPlaying.durationMs else player.durationMs,
             audioVersionSwitching = switchingAudioVersion,
             qualityUpgraded = player.isQualityUpgraded,
             onPlayPause = {
-                togglePlayPause()
+                if (isLaptopActiveNowPlaying) {
+                    MobileConnectService.playPause()
+                } else {
+                    togglePlayPause()
+                }
             },
-            onNext = { controller?.seekToNextMediaItem() },
-            onPrevious = { controller?.seekToPrevious() },
+            onNext = {
+                if (isLaptopActiveNowPlaying) {
+                    MobileConnectService.next()
+                } else {
+                    controller?.seekToNextMediaItem()
+                }
+            },
+            onPrevious = {
+                if (isLaptopActiveNowPlaying) {
+                    MobileConnectService.previous()
+                } else {
+                    controller?.seekToPrevious()
+                }
+            },
             onBlockedControl = showHostOnlyNotice,
             onSeekFraction = { fraction ->
-                controller?.let { player ->
-                    // Read at the moment of the seek, not from the
-                    // polled snapshot the screen draws with: a track
-                    // change updates the current item before it updates
-                    // the duration, so a fraction dropped seconds after
-                    // a transition would otherwise be scaled by the
-                    // previous song's length.
-                    val duration = player.duration
+                if (isLaptopActiveNowPlaying) {
+                    val duration = laptopStateNowPlaying.durationMs
                     if (duration > 0) {
-                        player.seekTo(
-                            (fraction * duration).toLong()
-                                .coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L)),
-                        )
+                        MobileConnectService.seekTo((fraction * duration).toLong())
+                    }
+                } else {
+                    controller?.let { player ->
+                        val duration = player.duration
+                        if (duration > 0) {
+                            player.seekTo(
+                                (fraction * duration).toLong()
+                                    .coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L)),
+                            )
+                        }
                     }
                 }
             },
             onSeek = { target ->
-                controller?.let { player ->
-                    // Clamped here rather than at each caller because
-                    // not every caller can clamp. The scrubber's target
-                    // is a fraction of the duration and cannot overrun,
-                    // but a tapped lyric line seeks to a timestamp from
-                    // whichever transcription matched on title, artist
-                    // and duration — and a match against a slightly
-                    // longer master puts every line late, so a tap near
-                    // the end asks for a position past the end of this
-                    // stream. Media3 answers that by clamping to the
-                    // final millisecond, which ends the track and starts
-                    // the next one: tapping the last line of a song
-                    // skipped it.
-                    val duration = player.duration
-                    player.seekTo(
-                        if (duration > 0) {
-                            target.coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L))
-                        } else {
-                            target.coerceAtLeast(0L)
-                        },
-                    )
+                if (isLaptopActiveNowPlaying) {
+                    MobileConnectService.seekTo(target.coerceAtLeast(0L))
+                } else {
+                    controller?.let { player ->
+                        val duration = player.duration
+                        player.seekTo(
+                            if (duration > 0) {
+                                target.coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L))
+                            } else {
+                                target.coerceAtLeast(0L)
+                            },
+                        )
+                    }
                 }
             },
-            queue = player.queue,
-            queueIndex = player.queueIndex,
-            hasPrevious = player.hasPrevious,
-            hasNext = player.hasNext,
-            repeatMode = player.repeatMode,
-            shuffleEnabled = shuffleEnabled,
+            queue = if (isLaptopActiveNowPlaying) {
+                laptopStateNowPlaying.queue.map { rs ->
+                    com.music.bitchord.data.model.Song(
+                        videoId = rs.id,
+                        title = rs.title,
+                        artist = rs.artist,
+                        albumName = rs.album.takeIf { it.isNotBlank() },
+                        thumbnailUrl = rs.artworkUrl
+                    )
+                }
+            } else {
+                player.queue
+            },
+            queueIndex = if (isLaptopActiveNowPlaying) laptopStateNowPlaying.queueIndex else player.queueIndex,
+            hasPrevious = if (isLaptopActiveNowPlaying) laptopStateNowPlaying.queueIndex > 0 else player.hasPrevious,
+            hasNext = if (isLaptopActiveNowPlaying) laptopStateNowPlaying.queueIndex < laptopStateNowPlaying.queue.lastIndex else player.hasNext,
+            repeatMode = if (isLaptopActiveNowPlaying) (if (laptopStateNowPlaying.isRepeat) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF) else player.repeatMode,
+            shuffleEnabled = if (isLaptopActiveNowPlaying) laptopStateNowPlaying.isShuffle else shuffleEnabled,
             autoplayEnabled = autoplayEnabled,
             signedIn = signedIn,
             likeStatus = likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT,
@@ -2382,42 +2428,59 @@ private fun BitChordApp(
             // The service owns both the queue and the Shuffle state. Keeping
             // the toggle on that side prevents the UI from changing the icon
             // before its asynchronous reorder command has actually landed.
-            onToggleShuffle = { controller?.toggleShuffle() },
+            onToggleShuffle = {
+                if (!isLaptopActiveNowPlaying) {
+                    controller?.toggleShuffle()
+                }
+            },
             onCycleRepeat = {
-                controller?.let {
-                    val next = when (it.repeatMode) {
-                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                        else -> Player.REPEAT_MODE_OFF
+                if (!isLaptopActiveNowPlaying) {
+                    controller?.let {
+                        val next = when (it.repeatMode) {
+                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                            else -> Player.REPEAT_MODE_OFF
+                        }
+                        // Persist the new repeat mode so it survives app restarts.
+                        AppSettings.setRepeatMode(next)
+                        it.repeatMode = next
                     }
-                    // Persist the new repeat mode so it survives app restarts.
-                    AppSettings.setRepeatMode(next)
-                    // Nothing else to do here: PlaybackService watches the
-                    // repeat mode itself and takes AutoPlay's tracks out of
-                    // the queue for the duration of repeat-all — and, unlike
-                    // this screen, is still around to put them back when the
-                    // loop ends.
-                    it.repeatMode = next
                 }
             },
             onToggleAutoplay = {
-                // PlaybackService owns the setting and queue extension so
-                // this path and the notification use exactly one loader.
-                controller?.toggleAutoplay()
-            },
-            onJumpTo = { index ->
-                controller?.let { c ->
-                    // The session applies the jump plan to its own player (see
-                    // its seekTo override); editing the queue from here would
-                    // round-trip every item through the controller and lose
-                    // their bounded-window metadata.
-                    c.seekTo(index, 0L)
-                    c.play()
+                if (!isLaptopActiveNowPlaying) {
+                    controller?.toggleAutoplay()
                 }
             },
-            onRemoveFromQueue = { controller?.removeMediaItem(it) },
-            onMoveInQueue = { from, to -> controller?.moveMediaItem(from, to) },
-            onQueueDragActiveChange = { active -> controller?.setQueueDragActive(active) },
+            onJumpTo = { index ->
+                if (isLaptopActiveNowPlaying) {
+                    MobileConnectService.playQueueIndex(index)
+                } else {
+                    controller?.let { c ->
+                        c.seekTo(index, 0L)
+                        c.play()
+                    }
+                }
+            },
+            onRemoveFromQueue = {
+                if (isLaptopActiveNowPlaying) {
+                    MobileConnectService.removeQueueIndex(it)
+                } else {
+                    controller?.removeMediaItem(it)
+                }
+            },
+            onMoveInQueue = { from, to ->
+                if (isLaptopActiveNowPlaying) {
+                    MobileConnectService.reorderQueue(from, to)
+                } else {
+                    controller?.moveMediaItem(from, to)
+                }
+            },
+            onQueueDragActiveChange = { active ->
+                if (!isLaptopActiveNowPlaying) {
+                    controller?.setQueueDragActive(active)
+                }
+            },
             // The enriched copy, not player.song — otherwise the menu
             // hides the album and artist rows even once their browse
             // ids have been resolved.
@@ -4102,14 +4165,15 @@ private fun BitChordApp(
                     QueueActionNoticeHost(queueNotice)
                     val connectDeck by MobileConnectService.activeDeck.collectAsStateWithLifecycle()
                     val laptopState by MobileConnectService.laptopState.collectAsStateWithLifecycle()
-                    val isLaptopActive = connectDeck == ActiveDeck.LAPTOP && laptopState.currentSong != null
+                    val isLaptopDeck = connectDeck == ActiveDeck.LAPTOP
 
-                    val displayedSong = if (isLaptopActive) {
+                    val displayedSong = if (isLaptopDeck) {
                         laptopState.currentSong?.let { ls ->
                             com.music.bitchord.data.model.Song(
                                 videoId = ls.id,
                                 title = ls.title,
                                 artist = ls.artist,
+                                albumName = ls.album.takeIf { it.isNotBlank() },
                                 thumbnailUrl = ls.artworkUrl
                             )
                         }
@@ -4120,25 +4184,25 @@ private fun BitChordApp(
                     displayedSong?.let { song ->
                         MiniPlayer(
                             song = song,
-                            isPlaying = if (isLaptopActive) laptopState.isPlaying else player.isPlaying,
-                            isLoading = if (isLaptopActive) false else playPauseBusy,
+                            isPlaying = if (isLaptopDeck) laptopState.isPlaying else player.isPlaying,
+                            isLoading = if (isLaptopDeck) false else playPauseBusy,
                             hazeState = hazeState,
                             onPlayPause = {
-                                if (isLaptopActive) {
+                                if (isLaptopDeck) {
                                     MobileConnectService.playPause()
                                 } else {
                                     togglePlayPause()
                                 }
                             },
                             onNext = {
-                                if (isLaptopActive) {
+                                if (isLaptopDeck) {
                                     MobileConnectService.next()
                                 } else {
                                     controller?.seekToNextMediaItem()
                                 }
                             },
                             onPrevious = {
-                                if (isLaptopActive) {
+                                if (isLaptopDeck) {
                                     MobileConnectService.previous()
                                 } else {
                                     controller?.seekToPrevious()
@@ -4178,15 +4242,17 @@ private fun BitChordApp(
 
         val connectDeckForSheet by MobileConnectService.activeDeck.collectAsStateWithLifecycle()
         val laptopStateForSheet by MobileConnectService.laptopState.collectAsStateWithLifecycle()
-        val activeSheetSong = if (connectDeckForSheet == ActiveDeck.LAPTOP && laptopStateForSheet.currentSong != null) {
+        val isLaptopSheetDeck = connectDeckForSheet == ActiveDeck.LAPTOP
+        val activeSheetSong = if (isLaptopSheetDeck) {
             laptopStateForSheet.currentSong?.let { ls ->
                 com.music.bitchord.data.model.Song(
                     videoId = ls.id,
                     title = ls.title,
                     artist = ls.artist,
+                    albumName = ls.album.takeIf { it.isNotBlank() },
                     thumbnailUrl = ls.artworkUrl
                 )
-            } ?: playerSong
+            }
         } else {
             playerSong
         }

@@ -1793,14 +1793,46 @@ fun BitChordDesktopApp() {
                     volume = vol.coerceIn(0.0f, 1.0f)
                     persistence.saveString("volume", volume.toString())
                 }
+                override fun playSong(song: RemoteSong) {
+                    val s = Song(
+                        videoId = song.id,
+                        title = song.title,
+                        artist = song.artist,
+                        albumName = song.album.takeIf { it.isNotBlank() },
+                        thumbnailUrl = song.artworkUrl,
+                    )
+                    liveQueue = DesktopQueue(listOf(s), 0)
+                    playCurrent(true)
+                }
+                override fun playQueue(songs: List<RemoteSong>, startIndex: Int) {
+                    if (songs.isEmpty()) return
+                    val desktopSongs = songs.map { song ->
+                        Song(
+                            videoId = song.id,
+                            title = song.title,
+                            artist = song.artist,
+                            albumName = song.album.takeIf { it.isNotBlank() },
+                            thumbnailUrl = song.artworkUrl,
+                        )
+                    }
+                    val safeIndex = startIndex.coerceIn(0, desktopSongs.lastIndex)
+                    liveQueue = DesktopQueue(desktopSongs, safeIndex)
+                    playCurrent(true)
+                }
                 override fun enqueue(song: RemoteSong) {
                     val s = Song(
                         videoId = song.id,
                         title = song.title,
                         artist = song.artist,
+                        albumName = song.album.takeIf { it.isNotBlank() },
                         thumbnailUrl = song.artworkUrl,
                     )
-                    liveQueue = liveQueue.copy(songs = liveQueue.songs + s)
+                    if (liveQueue.songs.isEmpty()) {
+                        liveQueue = DesktopQueue(listOf(s), 0)
+                        playCurrent(true)
+                    } else {
+                        liveQueue = liveQueue.copy(songs = liveQueue.songs + s)
+                    }
                 }
                 override fun playQueueIndex(index: Int) {
                     liveQueue = liveQueue.jumpTo(index)

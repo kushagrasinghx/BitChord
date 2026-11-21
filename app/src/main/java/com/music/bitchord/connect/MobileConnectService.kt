@@ -106,6 +106,14 @@ object MobileConnectService {
         _activeDeck.value = deck
     }
 
+    internal fun resetForTesting() {
+        _activeDeck.value = ActiveDeck.MOBILE
+        _laptopState.value = RemotePlaybackState()
+        _isLaptopOnline.value = false
+        _authToken.value = ""
+        _laptopHost.value = ""
+    }
+
     fun pairWithLaptop(
         hostIp: String,
         pin: String,
@@ -252,15 +260,117 @@ object MobileConnectService {
     }
 
     // Transport command helpers
-    fun play() = sendCommand(RemoteCommand.Play)
-    fun pause() = sendCommand(RemoteCommand.Pause)
-    fun playPause() = sendCommand(RemoteCommand.PlayPause)
-    fun next() = sendCommand(RemoteCommand.Next)
-    fun previous() = sendCommand(RemoteCommand.Previous)
-    fun seekTo(positionMs: Long) = sendCommand(RemoteCommand.Seek(positionMs))
-    fun setVolume(volume: Float) = sendCommand(RemoteCommand.SetVolume(volume))
+    fun play() {
+        _laptopState.value = _laptopState.value.copy(isPlaying = true)
+        sendCommand(RemoteCommand.Play)
+    }
+
+    fun pause() {
+        _laptopState.value = _laptopState.value.copy(isPlaying = false)
+        sendCommand(RemoteCommand.Pause)
+    }
+
+    fun playPause() {
+        val next = !_laptopState.value.isPlaying
+        _laptopState.value = _laptopState.value.copy(isPlaying = next)
+        sendCommand(RemoteCommand.PlayPause)
+    }
+
+    fun next() {
+        val q = _laptopState.value.queue
+        val idx = _laptopState.value.queueIndex + 1
+        if (idx in q.indices) {
+            _laptopState.value = _laptopState.value.copy(
+                queueIndex = idx,
+                currentSong = q[idx],
+                positionMs = 0L
+            )
+        }
+        sendCommand(RemoteCommand.Next)
+    }
+
+    fun previous() {
+        val q = _laptopState.value.queue
+        val idx = _laptopState.value.queueIndex - 1
+        if (idx in q.indices) {
+            _laptopState.value = _laptopState.value.copy(
+                queueIndex = idx,
+                currentSong = q[idx],
+                positionMs = 0L
+            )
+        }
+        sendCommand(RemoteCommand.Previous)
+    }
+
+    fun seekTo(positionMs: Long) {
+        _laptopState.value = _laptopState.value.copy(positionMs = positionMs)
+        sendCommand(RemoteCommand.Seek(positionMs))
+    }
+
+    fun setVolume(volume: Float) {
+        _laptopState.value = _laptopState.value.copy(volume = volume)
+        sendCommand(RemoteCommand.SetVolume(volume))
+    }
+
+    fun playSong(song: RemoteSong) {
+        _laptopState.value = _laptopState.value.copy(
+            currentSong = song,
+            isPlaying = true,
+            positionMs = 0L,
+            durationMs = song.durationMs
+        )
+        sendCommand(RemoteCommand.PlaySong(song))
+    }
+
+    fun playSong(song: Song) {
+        val remote = RemoteSong(
+            id = song.videoId,
+            title = song.title,
+            artist = song.artist,
+            album = song.albumName.orEmpty(),
+            artworkUrl = song.thumbnailUrl,
+            durationMs = 0L
+        )
+        playSong(remote)
+    }
+
+    fun playQueue(songs: List<Song>, startIndex: Int = 0) {
+        if (songs.isEmpty()) return
+        val remoteList = songs.map { song ->
+            RemoteSong(
+                id = song.videoId,
+                title = song.title,
+                artist = song.artist,
+                album = song.albumName.orEmpty(),
+                artworkUrl = song.thumbnailUrl,
+                durationMs = 0L
+            )
+        }
+        val safeIndex = startIndex.coerceIn(0, remoteList.lastIndex)
+        val chosenSong = remoteList[safeIndex]
+        _laptopState.value = _laptopState.value.copy(
+            currentSong = chosenSong,
+            isPlaying = true,
+            positionMs = 0L,
+            durationMs = 0L,
+            queue = remoteList,
+            queueIndex = safeIndex
+        )
+        sendCommand(RemoteCommand.PlayQueue(remoteList, safeIndex))
+    }
+
     fun enqueue(song: RemoteSong) = sendCommand(RemoteCommand.Enqueue(song))
-    fun playQueueIndex(index: Int) = sendCommand(RemoteCommand.PlayQueueIndex(index))
+    fun playQueueIndex(index: Int) {
+        val q = _laptopState.value.queue
+        if (index in q.indices) {
+            _laptopState.value = _laptopState.value.copy(
+                queueIndex = index,
+                currentSong = q[index],
+                positionMs = 0L
+            )
+        }
+        sendCommand(RemoteCommand.PlayQueueIndex(index))
+    }
     fun removeQueueIndex(index: Int) = sendCommand(RemoteCommand.RemoveQueueIndex(index))
     fun reorderQueue(fromIndex: Int, toIndex: Int) = sendCommand(RemoteCommand.ReorderQueue(fromIndex, toIndex))
 }

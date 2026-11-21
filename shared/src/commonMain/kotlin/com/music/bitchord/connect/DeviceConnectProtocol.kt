@@ -77,6 +77,12 @@ sealed class RemoteCommand {
     data class SetVolume(val volume: Float) : RemoteCommand()
 
     @Serializable
+    data class PlaySong(val song: RemoteSong) : RemoteCommand()
+
+    @Serializable
+    data class PlayQueue(val songs: List<RemoteSong>, val startIndex: Int = 0) : RemoteCommand()
+
+    @Serializable
     data class Enqueue(val song: RemoteSong) : RemoteCommand()
 
     @Serializable

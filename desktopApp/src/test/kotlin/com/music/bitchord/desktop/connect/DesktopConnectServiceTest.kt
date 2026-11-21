@@ -135,7 +135,8 @@ class DesktopConnectServiceTest {
         assertEquals(6, pin.length)
 
         // Attempt pairing with incorrect PIN
-        val badUrl = URL("http://localhost:8765/connect/pair")
+        val port = DesktopConnectService.serverPort
+        val badUrl = URL("http://localhost:$port/connect/pair")
         val badConn = badUrl.openConnection() as HttpURLConnection
         badConn.requestMethod = "POST"
         badConn.doOutput = true
@@ -147,7 +148,7 @@ class DesktopConnectServiceTest {
         assertEquals(401, badCode)
 
         // Attempt pairing with correct PIN
-        val goodConn = URL("http://localhost:8765/connect/pair").openConnection() as HttpURLConnection
+        val goodConn = URL("http://localhost:$port/connect/pair").openConnection() as HttpURLConnection
         goodConn.requestMethod = "POST"
         goodConn.doOutput = true
         goodConn.setRequestProperty("Content-Type", "application/json")
@@ -160,5 +161,9 @@ class DesktopConnectServiceTest {
         assertTrue(goodResp.success)
         assertNotNull(goodResp.authToken)
         assertTrue(DesktopConnectService.isPaired)
+
+        // Clean up test state so registry is clean
+        DesktopConnectService.unpair()
+        assertFalse(DesktopConnectService.isPaired)
     }
 }

@@ -41,8 +41,9 @@ fun DesktopPairingDialog(
     val isPaired = DesktopConnectService.isPaired
     val pairedClientName by DesktopConnectService.pairedClientName.collectAsState()
     val isConnected by DesktopConnectService.isClientConnected.collectAsState()
+    val localIp = DesktopConnectService.getLocalIpAddress()
 
-    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 420) {
+    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 440) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -54,7 +55,7 @@ fun DesktopPairingDialog(
                 color = Color.White
             )
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
             Text(
                 "Control this laptop's playback, volume, and queue directly from your mobile app.",
@@ -63,93 +64,112 @@ fun DesktopPairingDialog(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
 
+            // Prominent 6-Digit PIN Code Box (ALWAYS visible)
+            Text(
+                "PAIRING CODE",
+                style = MaterialTheme.typography.labelSmall,
+                color = DesktopAccent,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF1E1E24))
+                    .border(1.5.dp, DesktopAccent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 28.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = "${currentPin.take(3)} - ${currentPin.takeLast(3)}",
+                    color = Color.White,
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 4.sp
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = "Laptop IP: $localIp:8765",
+                color = DesktopSecondary,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            // Pairing Status Badge
             if (isPaired) {
-                // Connected status card
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1B281B))
-                        .border(1.dp, Color(0xFF2E5E2E), RoundedCornerShape(12.dp))
-                        .padding(16.dp),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isConnected) Color(0xFF152918) else Color(0xFF282315))
+                        .border(
+                            1.dp,
+                            if (isConnected) Color(0xFF2E6E34) else Color(0xFF6E5624),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = if (isConnected) "● Connected to Phone" else "○ Paired (Phone Offline)",
-                            color = if (isConnected) Color(0xFF4CAF50) else Color(0xFFFFB300),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(if (isConnected) Color(0xFF4CAF50) else Color(0xFFFFB300))
                         )
-                        if (pairedClientName.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                pairedClientName,
-                                color = Color.White,
-                                fontSize = 13.sp
-                            )
-                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (isConnected) "Connected: $pairedClientName" else "Paired: $pairedClientName (Phone Offline)",
+                            color = if (isConnected) Color(0xFF81C784) else Color(0xFFFFD54F),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
-
-                TextButton(
-                    onClick = { DesktopConnectService.unpair() }
-                ) {
-                    Text("Unpair Device & Reset PIN", color = Color(0xFFFF5252), fontSize = 13.sp)
-                }
-            } else {
-                // Display 6-digit PIN
-                Text(
-                    "PAIRING CODE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DesktopSecondary,
-                    letterSpacing = 2.sp
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1E1E24))
-                        .border(1.5.dp, DesktopAccent.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 24.dp, vertical = 12.dp)
-                ) {
-                    Text(
-                        text = "${currentPin.take(3)} - ${currentPin.takeLast(3)}",
-                        color = Color.White,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 4.sp
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                Text(
-                    "Enter this code on your mobile phone to connect.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DesktopSecondary,
-                    fontSize = 12.sp
-                )
-
                 Spacer(Modifier.height(8.dp))
 
-                TextButton(
-                    onClick = { DesktopConnectService.generateNewPin() }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    TextButton(onClick = { DesktopConnectService.generateNewPin() }) {
+                        Text("New PIN", color = DesktopAccent, fontSize = 12.sp)
+                    }
+                    TextButton(onClick = { DesktopConnectService.unpair() }) {
+                        Text("Unpair Device", color = Color(0xFFFF5252), fontSize = 12.sp)
+                    }
+                }
+            } else {
+                Text(
+                    "Open the mobile app and enter this code to connect.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesktopSecondary,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                TextButton(onClick = { DesktopConnectService.generateNewPin() }) {
                     Text("Generate New Code", color = DesktopAccent, fontSize = 13.sp)
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-            DesktopCardRule()
             Spacer(Modifier.height(8.dp))
+            DesktopCardRule()
+            Spacer(Modifier.height(6.dp))
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) {

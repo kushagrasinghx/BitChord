@@ -514,6 +514,7 @@ private fun BitChordApp(
      * permanent pane.
      */
     var showNowPlaying by remember { mutableStateOf(false) }
+    var showConnectLaptopDialog by remember { mutableStateOf(false) }
     // Where the two ends of opening and closing the player meet: the mini
     // player's cover reports itself here, the sheet its offset, and the player
     // flies its artwork between them — see [PlayerDock].
@@ -2652,6 +2653,7 @@ private fun BitChordApp(
         ) {
             selectedTab = TAB_HOME
         }
+        BackHandler(enabled = showConnectLaptopDialog) { showConnectLaptopDialog = false }
         BackHandler(enabled = showUpdateDialog) { showUpdateDialog = false }
         BackHandler(enabled = showListenBrainzLogin) { showListenBrainzLogin = false }
         BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
@@ -2965,6 +2967,7 @@ private fun BitChordApp(
                                 settingsSubScreen = "listen_together"
                                 showListenTogether = true
                             },
+                            onConnectLaptop = { showConnectLaptopDialog = true },
                             onWearOs = {
                                 settingsSubScreen = "wear_os"
                                 showWearOs = true
@@ -4142,7 +4145,13 @@ private fun BitChordApp(
                                 }
                             },
                             activeDeck = connectDeck,
-                            onSwitchDeck = { MobileConnectService.switchDeck() },
+                            onSwitchDeck = {
+                                if (!MobileConnectService.isPaired) {
+                                    showConnectLaptopDialog = true
+                                } else {
+                                    MobileConnectService.switchDeck()
+                                }
+                            },
                             onExpand = if (reducePlayerMotion) {
                                 { showNowPlaying = true }
                             } else {
@@ -5261,6 +5270,12 @@ private fun BitChordApp(
             AppLanguageDialog(
                 hazeState = hazeState,
                 onDismiss = { showAppLanguage = false },
+            )
+        }
+
+        if (showConnectLaptopDialog) {
+            com.music.bitchord.connect.ConnectLaptopDialog(
+                onDismiss = { showConnectLaptopDialog = false }
             )
         }
 

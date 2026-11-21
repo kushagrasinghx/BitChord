@@ -59,6 +59,9 @@ object DesktopConnectService {
     private const val KEY_PAIRED_CLIENT_NAME = "connect_paired_client_name"
     private const val DEFAULT_PORT = 8765
 
+    private var actualPort: Int = DEFAULT_PORT
+    val serverPort: Int get() = actualPort
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -124,14 +127,36 @@ object DesktopConnectService {
         generateNewPin()
     }
 
+    fun getLocalIpAddress(): String {
+        return try {
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
+            var fallback = "127.0.0.1"
+            for (iface in interfaces) {
+                if (iface.isLoopback || !iface.isUp) continue
+                for (addr in iface.inetAddresses) {
+                    if (addr is java.net.Inet4Address && !addr.isLoopbackAddress) {
+                        val host = addr.hostAddress
+                        if (host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172.")) {
+                            return host
+                        }
+                        fallback = host
+                    }
+                }
+            }
+            fallback
+        } catch (e: Exception) {
+            "127.0.0.1"
+        }
+    }
+
     private fun startLocalServer() {
         if (serverSocket != null && serverSocket?.isClosed == false) return
         try {
             val ss = runCatching {
-                ServerSocket(DEFAULT_PORT, 50, InetAddress.getByName("0.0.0.0"))
+                ServerSocket(DEFAULT_PORT, 50, InetAddress.getByName("0.0.0.0")).also { actualPort = DEFAULT_PORT }
             }.getOrElse {
                 runCatching {
-                    ServerSocket(DEFAULT_PORT + 1, 50, InetAddress.getByName("0.0.0.0"))
+                    ServerSocket(DEFAULT_PORT + 1, 50, InetAddress.getByName("0.0.0.0")).also { actualPort = DEFAULT_PORT + 1 }
                 }.getOrNull()
             } ?: return
 

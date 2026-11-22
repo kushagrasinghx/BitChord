@@ -227,6 +227,8 @@ internal fun PlayerScrubber(
     transitionWindow: ClosedFloatingPointRange<Float>?,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
+    waveformBars: Boolean = true,
+    trackSeed: Int = 0,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val shown = shown()
@@ -254,6 +256,8 @@ internal fun PlayerScrubber(
             activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
             inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
             markerColor = ink?.marker ?: Color.White.copy(alpha = 0.5f),
+            waveformBars = waveformBars,
+            trackSeed = trackSeed,
         )
         Box(
             modifier = Modifier

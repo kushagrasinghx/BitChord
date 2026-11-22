@@ -2292,6 +2292,8 @@ fun NowPlayingScreen(
                                 ?.let { it.start..it.end },
                             onScrub = onScrub,
                             onScrubFinished = onScrubFinished,
+                            waveformBars = true,
+                            trackSeed = (song.videoId + song.title).hashCode(),
                         ) {
                             PlaybackQualityLabel(
                                 song = song,
@@ -2571,6 +2573,8 @@ fun NowPlayingScreen(
                                         ?.let { it.start..it.end },
                                     onScrub = onScrub,
                                     onScrubFinished = onScrubFinished,
+                                    waveformBars = true,
+                                    trackSeed = (song.videoId + song.title).hashCode(),
                                 ) {
                                     PlaybackQualityLabel(
                                         song = song,
@@ -4626,6 +4630,8 @@ fun NowPlayingScreen(
                             ?.let { it.start..it.end },
                         onScrub = onScrub,
                         onScrubFinished = onScrubFinished,
+                        waveformBars = true,
+                        trackSeed = (song.videoId + song.title).hashCode(),
                     ) {
                         PlaybackQualityLabel(
                             song = song,

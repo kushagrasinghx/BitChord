@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Laptop
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -205,6 +206,7 @@ fun SettingsScreen(
     onTranslationLanguage: () -> Unit,
     onSources: () -> Unit,
     onListenTogether: () -> Unit,
+    onConnectLaptop: () -> Unit = {},
     onWearOs: () -> Unit,
     onSpotifyCanvasAuth: () -> Unit,
     onAppLanguage: () -> Unit,
@@ -507,6 +509,17 @@ fun SettingsScreen(
                         } ?: stringResource(R.string.listen_together_subtitle),
                         badge = party.members.size.takeIf { party.inParty && it > 1 }?.toString(),
                         onClick = onListenTogether,
+                    )
+                }
+
+                val isLaptopPaired = com.music.bitchord.connect.MobileConnectService.isPaired
+                val laptopHost = com.music.bitchord.connect.MobileConnectService.laptopHost.collectAsStateWithLifecycle().value
+                row("Connect Laptop", "remote", "deck", "laptop", "pc", "sync") {
+                    SettingsRow(
+                        icon = Icons.Rounded.Laptop,
+                        title = "Connect Laptop (Remote Deck)",
+                        subtitle = if (isLaptopPaired) "Paired ($laptopHost)" else "Control playback and queue on your laptop",
+                        onClick = onConnectLaptop,
                     )
                 }
             }

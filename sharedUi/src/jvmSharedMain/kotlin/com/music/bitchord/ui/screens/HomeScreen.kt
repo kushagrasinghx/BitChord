@@ -7,6 +7,8 @@ import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.DrawableResource
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.text.font.FontWeight
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -237,6 +239,27 @@ fun HomeScreen(
                         isPlaying = isPlaying,
                     )
                     if (loadingMore) feedMoreSkeleton()
+                    item(key = "home_footer_brand") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 16.dp, bottom = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(Res.drawable.logo_mark),
+                                contentDescription = "Hemu",
+                                modifier = Modifier.size(width = 86.dp, height = 30.dp),
+                                alpha = 0.65f,
+                            )
+                            Text(
+                                text = "Listen without limits",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -464,35 +487,35 @@ private fun HomeTitle(
     replayYear: ReplayYearBadge? = null,
     modifier: Modifier = Modifier,
 ) {
-    val style = MaterialTheme.typography.displayLarge
-    val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
-    Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
-        // The wordmark, and the year story's button right after it when there
-        // is a year to tell. Sized off the wordmark so the two keep their
-        // proportion under the system font scale.
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val greeting = when (hour) {
+        in 5..11 -> "Good morning"
+        in 12..16 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    val subtitle = if (title.isNotBlank() && title != "Listen Now") title else "$greeting, Hemu"
+
+    Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 2.dp).offset(y = (-6).dp)) {
         Row(
-            modifier = Modifier.padding(bottom = 14.dp),
+            modifier = Modifier.padding(bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier
-                    .height(logoHeight)
-                    .aspectRatio(LOGO_ASPECT),
+            Image(
+                painter = painterResource(Res.drawable.logo_mark),
+                contentDescription = "Hemu",
+                modifier = Modifier.size(width = 110.dp, height = 38.dp),
             )
             if (replayYear != null) {
                 Spacer(Modifier.width(14.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+                ReplayYearButton(replayYear, height = 26.dp)
             }
         }
-        // "Listen now" is hidden for now; the wordmark above stays.
-        // Text(
-        //     text = title,
-        //     style = style,
-        //     color = MaterialTheme.colorScheme.onBackground,
-        // )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
+        )
     }
 }
 

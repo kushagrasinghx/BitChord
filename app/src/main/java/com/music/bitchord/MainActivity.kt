@@ -1,5 +1,7 @@
 package com.music.bitchord
 
+import com.music.bitchord.connect.ActiveDeck
+import com.music.bitchord.connect.MobileConnectService
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -429,6 +431,7 @@ internal fun inPageOrder(shown: List<String>, page: List<String>): Boolean {
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MobileConnectService.init(this)
         enableEdgeToEdge()
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
@@ -546,6 +549,124 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+@Composable
+private fun ConnectedMiniPlayerHost(
+    playerSong: com.music.bitchord.data.model.Song?,
+    isPlaying: Boolean,
+    playPauseBusy: Boolean,
+    showNowPlaying: Boolean,
+    hazeState: dev.chrisbanes.haze.HazeState,
+    onLocalPlayPause: () -> Unit,
+    onLocalNext: () -> Unit,
+    onLocalPrevious: () -> Unit,
+    onExpand: () -> Unit,
+    controlsLocked: Boolean,
+    showHostOnlyNotice: () -> Unit,
+    activeDock: PlayerDock?,
+    pull: MiniPlayerPull?,
+    miniArtwork: (@Composable (String?, Modifier) -> Unit)?,
+    onOpenConnectDialog: () -> Unit,
+) {
+    val connectDeck by MobileConnectService.activeDeck.collectAsStateWithLifecycle()
+    val laptopState by MobileConnectService.laptopState.collectAsStateWithLifecycle()
+    val isLaptopActive = connectDeck == ActiveDeck.LAPTOP && laptopState.currentSong != null
+
+    val displayedSong = if (isLaptopActive) {
+        laptopState.currentSong?.let { ls ->
+            com.music.bitchord.data.model.Song(
+                videoId = ls.id,
+                title = ls.title,
+                artist = ls.artist,
+                thumbnailUrl = ls.artworkUrl
+            )
+        }
+    } else {
+        playerSong
+    }
+
+    displayedSong?.let { song ->
+        MiniPlayer(
+            song = song,
+            isPlaying = if (isLaptopActive) laptopState.isPlaying else isPlaying,
+            isLoading = if (isLaptopActive) false else playPauseBusy,
+            animationsActive = !showNowPlaying,
+            hazeState = hazeState,
+            onPlayPause = {
+                if (isLaptopActive) {
+                    MobileConnectService.playPause()
+                } else {
+                    onLocalPlayPause()
+                }
+            },
+            onNext = {
+                if (isLaptopActive) {
+                    MobileConnectService.next()
+                } else {
+                    onLocalNext()
+                }
+            },
+            onPrevious = {
+                if (isLaptopActive) {
+                    MobileConnectService.previous()
+                } else {
+                    onLocalPrevious()
+                }
+            },
+            activeDeck = connectDeck,
+            onSwitchDeck = {
+                if (!MobileConnectService.isPaired) {
+                    onOpenConnectDialog()
+                } else {
+                    MobileConnectService.switchDeck()
+                }
+            },
+            onExpand = onExpand,
+            controlsLocked = controlsLocked,
+            onBlockedControl = showHostOnlyNotice,
+            dock = activeDock,
+            pull = pull,
+            modifier = Modifier.fillMaxWidth(),
+            autoMixArtwork = miniArtwork,
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun NowPlayingSheetHost(
+    activeDock: PlayerDock?,
+    playerSong: com.music.bitchord.data.model.Song?,
+    nowPlaying: @Composable (com.music.bitchord.data.model.Song) -> Unit,
+) {
+    val connectDeck by MobileConnectService.activeDeck.collectAsStateWithLifecycle()
+    val laptopState by MobileConnectService.laptopState.collectAsStateWithLifecycle()
+    val activeSong = if (connectDeck == ActiveDeck.LAPTOP && laptopState.currentSong != null) {
+        laptopState.currentSong?.let { ls ->
+            com.music.bitchord.data.model.Song(
+                videoId = ls.id,
+                title = ls.title,
+                artist = ls.artist,
+                thumbnailUrl = ls.artworkUrl
+            )
+        } ?: playerSong
+    } else {
+        playerSong
+    }
+    CompositionLocalProvider(LocalPlayerDock provides activeDock) {
+        activeSong?.let { s -> nowPlaying(s) }
+    }
+}
+
+@Composable
+private fun ConnectLaptopDialogHost(
+    show: Boolean,
+    onDismiss: () -> Unit,
+) {
+    if (show) {
+        com.music.bitchord.connect.ConnectLaptopDialog(onDismiss = onDismiss)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BitChordApp(
@@ -595,6 +716,7 @@ private fun BitChordApp(
      * permanent pane.
      */
     var showNowPlaying by remember { mutableStateOf(false) }
+    var showConnectLaptopDialog by remember { mutableStateOf(false) }
     // The DAC's own volume while direct USB output owns it; the full player
     // has its own bar for that, so the HUD stays out of its way.
     androidx.compose.runtime.SideEffect { VolumeHud.suppressed = showNowPlaying }
@@ -2982,6 +3104,7 @@ private fun BitChordApp(
         val replayDrawable = replay.summary?.isEmpty == false
         BackHandler(enabled = replayDrawable && replayStory != null && !showReplayShare) { replayStory = null }
         BackHandler(enabled = replayDrawable && showReplayShare) { showReplayShare = false }
+        BackHandler(enabled = showConnectLaptopDialog) { showConnectLaptopDialog = false }
         BackHandler(enabled = showUpdateDialog) { showUpdateDialog = false }
         BackHandler(enabled = showListenBrainzLogin) { showListenBrainzLogin = false }
         BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
@@ -3303,6 +3426,7 @@ private fun BitChordApp(
                                 onTranslationLanguage = { showTranslationLanguage = true },
                                 onSources = { navigator.push(AppRoute.Sources) },
                                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
+                                onConnectLaptop = { showConnectLaptopDialog = true },
                                 onWearOs = { navigator.push(AppRoute.WearOs) },
                                 onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                 onAppLanguage = { showAppLanguage = true },
@@ -4440,32 +4564,27 @@ private fun BitChordApp(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     QueueActionNoticeHost(queueNotice)
-                    player.song?.let { song ->
-                        MiniPlayer(
-                            song = song,
-                            isPlaying = player.isPlaying,
-                            isLoading = playPauseBusy,
-                            animationsActive = !showNowPlaying,
-                            hazeState = hazeState,
-                            onPlayPause = {
-                                togglePlayPause()
-                            },
-                            onNext = { controller?.seekToNextMediaItem() },
-                            onPrevious = { controller?.seekToPrevious() },
-                            onExpand = if (reducePlayerMotion) {
-                                { showNowPlaying = true }
-                            } else {
-                                playerSheetMotion::open
-                            },
-                            controlsLocked = controlsLocked,
-                            onBlockedControl = showHostOnlyNotice,
-                            dock = activeDock,
-                            pull = playerSheetMotion.takeIf { !reducePlayerMotion },
-                            modifier = Modifier.fillMaxWidth(),
-                            autoMixArtwork = miniArtwork,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
+                    ConnectedMiniPlayerHost(
+                        playerSong = player.song,
+                        isPlaying = player.isPlaying,
+                        playPauseBusy = playPauseBusy,
+                        showNowPlaying = showNowPlaying,
+                        hazeState = hazeState,
+                        onLocalPlayPause = { togglePlayPause() },
+                        onLocalNext = { controller?.seekToNextMediaItem() },
+                        onLocalPrevious = { controller?.seekToPrevious() },
+                        onExpand = if (reducePlayerMotion) {
+                            { showNowPlaying = true }
+                        } else {
+                            playerSheetMotion::open
+                        },
+                        controlsLocked = controlsLocked,
+                        showHostOnlyNotice = showHostOnlyNotice,
+                        activeDock = activeDock,
+                        pull = playerSheetMotion.takeIf { !reducePlayerMotion },
+                        miniArtwork = miniArtwork,
+                        onOpenConnectDialog = { showConnectLaptopDialog = true },
+                    )
                     FloatingBottomBar(
                         tabs = tabs,
                         selectedIndex = selectedTab,
@@ -4478,7 +4597,8 @@ private fun BitChordApp(
 
         }
 
-        val playerRaised = showNowPlaying && playerSong != null
+        val isLaptopActiveNow = MobileConnectService.activeDeck.value == ActiveDeck.LAPTOP && MobileConnectService.laptopState.value.currentSong != null
+        val playerRaised = showNowPlaying && (playerSong != null || isLaptopActiveNow)
 
         // ---- The page's still, for a menu hung over it ----
         // Taken as a ⋮ or ⋯ menu opens over a page, let go once it has played
@@ -5038,9 +5158,11 @@ private fun BitChordApp(
                             if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerMenuHaze),
                         ),
                     ) {
-                        CompositionLocalProvider(LocalPlayerDock provides activeDock) {
-                            nowPlaying(playerSong)
-                        }
+                        NowPlayingSheetHost(
+                            activeDock = activeDock,
+                            playerSong = playerSong,
+                            nowPlaying = nowPlaying,
+                        )
                     }
                     IosMenuPopover(
                         item = songActions?.takeIf { songMenuOrigin == null && menuFromPlayer },
@@ -5901,6 +6023,11 @@ private fun BitChordApp(
                 onDismiss = { showTranslationLanguage = false },
             )
         }
+
+        ConnectLaptopDialogHost(
+            show = showConnectLaptopDialog,
+            onDismiss = { showConnectLaptopDialog = false },
+        )
 
         if (showListenBrainzLogin) {
             var tokenInput by remember { mutableStateOf(listenBrainzToken) }

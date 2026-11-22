@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.connect.ActiveDeck
 import com.music.bitchord.R
 
 import androidx.compose.foundation.background
@@ -215,6 +216,7 @@ internal fun Modifier.miniPlayerGestures(
     pull: MiniPlayerPull?,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onSwitchDeck: (() -> Unit)? = null,
     /** Listening in a party whose host holds the controls. Swipes say so instead of skipping. */
     locked: Boolean = false,
     onBlocked: () -> Unit = {},
@@ -225,6 +227,7 @@ internal fun Modifier.miniPlayerGestures(
     val currentPull by rememberUpdatedState(pull)
     val currentOnNext by rememberUpdatedState(onNext)
     val currentOnPrevious by rememberUpdatedState(onPrevious)
+    val currentOnSwitchDeck by rememberUpdatedState(onSwitchDeck)
     val currentLocked by rememberUpdatedState(locked)
     val currentOnBlocked by rememberUpdatedState(onBlocked)
     val scope = rememberCoroutineScope()
@@ -271,6 +274,7 @@ internal fun Modifier.miniPlayerGestures(
                 val crossed = dragged <= -trackThreshold || dragged >= trackThreshold
                 when {
                     currentLocked -> if (crossed) currentOnBlocked()
+                    currentOnSwitchDeck != null && crossed -> currentOnSwitchDeck?.invoke()
                     dragged <= -trackThreshold -> currentOnNext()
                     dragged >= trackThreshold -> currentOnPrevious()
                 }
@@ -359,6 +363,8 @@ fun MiniPlayer(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onExpand: () -> Unit,
+    activeDeck: ActiveDeck = ActiveDeck.MOBILE,
+    onSwitchDeck: (() -> Unit)? = null,
     /** @see com.music.bitchord.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
     onBlockedControl: () -> Unit = {},
@@ -371,6 +377,7 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)? = null,
 ) {
+    val isLaptopDeck = activeDeck == ActiveDeck.LAPTOP
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
@@ -385,6 +392,9 @@ fun MiniPlayer(
     // a pill instead of a rounded rectangle. Same idiom as [FloatingBottomBar]
     // directly below it, so the two shapes are the same family.
     val shape = RoundedCornerShape(percent = 50)
+    val borderWidth = if (isLaptopDeck) 1.5.dp else 0.5.dp
+    val borderColor = if (isLaptopDeck) Color(0xFF00E5FF).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.10f)
+
     Box(
         modifier = modifier
             .padding(horizontal = BAR_GUTTER)
@@ -398,6 +408,12 @@ fun MiniPlayer(
                 onPrevious = {
                     haptics.play(Haptic.SkipPrevious)
                     onPrevious()
+                },
+                onSwitchDeck = onSwitchDeck?.let {
+                    {
+                        haptics.play(Haptic.Select)
+                        it()
+                    }
                 },
                 locked = controlsLocked,
                 onBlocked = onBlockedControl,
@@ -413,7 +429,7 @@ fun MiniPlayer(
                     )
                 },
             )
-            .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
+            .border(borderWidth, borderColor, shape)
             // Deliberately silent: the whole bar is the target, so it catches
             // stray taps meant for the page behind it, and the sheet rising is
             // its own confirmation. The glyphs on it still buzz.
@@ -459,17 +475,28 @@ fun MiniPlayer(
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                // The badge in the artist line's colour and a long line faded
-                // out at its end, as on the glass bar's mini player.
-                ExplicitSongTitle(
-                    song = song,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fadeOverflow = true,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isLaptopDeck) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(Color(0xFF00E5FF))
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    // The badge in the artist line's colour and a long line faded
+                    // out at its end, as on the glass bar's mini player.
+                    ExplicitSongTitle(
+                        song = song,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fadeOverflow = true,
+                    )
+                }
                 FadingLine(
-                    text = song.artist,
+                    text = if (isLaptopDeck) "Laptop • ${song.artist}" else song.artist,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -1118,7 +1118,8 @@ internal fun GlassDiscPair(
             Modifier
                 .matchParentSize()
                 .clip(DiscPairShape)
-                .glassFrost(hazeState, flat = reduceDynamicBlur || overlayOpen() || autoMixHold()),
+                .glassFrost(hazeState, flat = reduceDynamicBlur || overlayOpen() || autoMixHold())
+                .glassRim(DiscPairShape),
         )
         Row(verticalAlignment = Alignment.CenterVertically, content = content)
     }

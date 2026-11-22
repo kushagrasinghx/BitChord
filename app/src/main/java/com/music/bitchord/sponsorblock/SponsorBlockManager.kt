@@ -37,7 +37,8 @@ object SponsorBlockManager {
     private var userWhitelistedUuid: String? = null
     private var pendingSkipTargetMs: Long? = null
 
-    private fun enabled() = AppSettings.skipSilence.value
+    private var enabledOverrideForTest: Boolean? = null
+    private fun enabled() = enabledOverrideForTest ?: AppSettings.skipSilence.value
     private fun nowMs(): Long = System.nanoTime() / 1_000_000L
 
     /** The active track changed; fetches its segments. */
@@ -158,6 +159,7 @@ object SponsorBlockManager {
             val wl = activeSegments.firstOrNull { it.uuid == id }
             if (wl == null || !wl.contains(currentPositionMs)) {
                 userWhitelistedUuid = null
+                lastSkippedUuid = null
             }
         }
 
@@ -178,6 +180,7 @@ object SponsorBlockManager {
     }
 
     fun reset() {
+        enabledOverrideForTest = null
         fetchJob?.cancel()
         tickerJob?.cancel()
         fetchJob = null
@@ -185,14 +188,22 @@ object SponsorBlockManager {
         currentVideoId = null
         activeSegments = emptyList()
         lastSkippedUuid = null
+        lastSkipTimeMs = 0L
         userWhitelistedUuid = null
         pendingSkipTargetMs = null
     }
 
+    internal fun clearRepeatGuardForTest() {
+        lastSkippedUuid = null
+        lastSkipTimeMs = 0L
+    }
+
     internal fun setSegmentsForTest(videoId: String, segments: List<SponsorSegment>) {
+        enabledOverrideForTest = true
         currentVideoId = videoId
         activeSegments = segments
         lastSkippedUuid = null
+        lastSkipTimeMs = 0L
         userWhitelistedUuid = null
         pendingSkipTargetMs = null
     }

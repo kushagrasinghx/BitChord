@@ -104,6 +104,7 @@ class SponsorBlockTest {
         assertEquals(6030L, skippedTo)
 
         // checkAndSkip at 0ms also skips immediately
+        SponsorBlockManager.clearRepeatGuardForTest()
         skippedTo = -1L
         SponsorBlockManager.checkAndSkip(0) { skippedTo = it }
         assertEquals(6030L, skippedTo)

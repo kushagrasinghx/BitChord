@@ -29,7 +29,7 @@ interface UiState {
   setGlassMorphism: (enabled: boolean) => void;
 }
 
-const BANNER_KEY = 'bitchord:install-banner-dismissed';
+const BANNER_KEY = 'hemu:install-banner-dismissed';
 const SIDEBAR_COLLAPSED_KEY = 'hemu:sidebar-collapsed';
 const THEME_KEY = 'hemu:theme-preset';
 const GLASS_KEY = 'hemu:glassmorphism';

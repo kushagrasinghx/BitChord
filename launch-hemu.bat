@@ -10,7 +10,7 @@ if errorlevel 1 (
         call npx pnpm --filter @bitchord/app build
     )
     :: Start ultra-lightweight production server (no dev watchers, <35MB RAM, 0% CPU)
-    start /b /min cmd /c "npx vite preview --port 5173 --strictPort"
+    start /b /min cmd /c "npx pnpm --filter @bitchord/app preview --port 5173 --strictPort"
     powershell -NoProfile -Command "$retries = 20; while ($retries -gt 0 -and -not (Test-NetConnection -ComputerName 127.0.0.1 -Port 5173 -InformationLevel Quiet -WarningAction SilentlyContinue)) { Start-Sleep -Milliseconds 400; $retries-- }"
 )
 

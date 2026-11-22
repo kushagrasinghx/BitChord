@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -43,6 +46,18 @@ import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+private val IMPORT_LANGUAGES = listOf(
+    "Tamil",
+    "Telugu",
+    "Kannada",
+    "Malayalam",
+    "Hindi",
+    "English",
+    "Multilingual",
+    "No Preference",
+    "Manual / Other",
+)
+
 /**
  * Paste a Spotify playlist link, match its songs on YouTube Music, keep the result.
  *
@@ -65,6 +80,8 @@ fun SpotifyImportAlert(
     val scope = rememberCoroutineScope()
     var link by remember { mutableStateOf("") }
     var privacy by remember { mutableStateOf(PlaylistPrivacy.PRIVATE) }
+    var selectedLanguage by remember { mutableStateOf("No Preference") }
+    var customLanguageInput by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -73,42 +90,31 @@ fun SpotifyImportAlert(
     fun start() {
         val id = SpotifyImporter.extractPlaylistId(link)
         if (id == null) {
-            status = "Please paste a valid Spotify, YouTube, Apple Music, or Tidal playlist link."
+            status = context.getString(R.string.spotify_import_invalid)
             failed = true
             return
         }
+        val effectiveLanguage = if (selectedLanguage == "Manual / Other") {
+            customLanguageInput.trim().ifBlank { null }
+        } else {
+            selectedLanguage
+        }
         working = true
         failed = false
-        val serviceName = when {
-            id.startsWith("youtube:") -> "YouTube"
-            id.startsWith("apple:") -> "Apple Music"
-            id.startsWith("tidal:") -> "Tidal"
-            id.startsWith("text:") -> "Tracklist"
-            else -> "Spotify"
-        }
-        status = "Reading $serviceName playlist…"
+        status = context.getString(R.string.spotify_import_fetching)
         scope.launch {
             try {
-                if (id.startsWith("youtube:")) {
-                    val listId = id.removePrefix("youtube:")
-                    status = "Loading YouTube playlist directly…"
-                    val (name, songs) = SpotifyImporter.fetchYouTubePlaylistDirect(listId)
-                    if (songs.isEmpty()) error("The YouTube playlist is empty or private.")
-                    onImported(name, privacy, songs)
-                    onDismiss()
-                } else {
-                    val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(id)
-                    val (songs, missed) = SpotifyImporter.resolveToSongs(tracks) { done, total ->
-                        status = "Matching songs $done of $total…"
-                    }
-                    if (songs.isEmpty()) error("None of those songs were found on YouTube Music.")
-                    onImported(name, privacy, songs)
-                    if (missed.isEmpty()) onDismiss() else unmatched = missed
+                val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(id)
+                val (songs, missed) = SpotifyImporter.resolveToSongs(tracks, effectiveLanguage) { done, total ->
+                    status = context.getString(R.string.spotify_import_matching, done, total)
                 }
+                if (songs.isEmpty()) error(context.getString(R.string.spotify_import_none))
+                onImported(name, privacy, songs)
+                if (missed.isEmpty()) onDismiss() else unmatched = missed
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                status = "Couldn't import the playlist: ${e.message.orEmpty()}"
+                status = context.getString(R.string.spotify_import_failed, e.message.orEmpty())
                 failed = true
             }
             working = false
@@ -119,11 +125,13 @@ fun SpotifyImportAlert(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 520.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 19.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "Import Playlist",
+                text = stringResource(R.string.spotify_import_title),
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -131,7 +139,7 @@ fun SpotifyImportAlert(
             val missed = unmatched
             if (missed != null) {
                 Text(
-                    text = "${missed.size} songs weren't found on YouTube Music",
+                    text = stringResource(R.string.spotify_import_unmatched, missed.size),
                     modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -157,8 +165,10 @@ fun SpotifyImportAlert(
                 }
             } else {
                 Text(
-                    text = status ?: if (signedIn) "Paste a Spotify, YouTube, Apple Music, or Tidal playlist link."
-                    else "Paste a Spotify, YouTube, Apple Music, or Tidal playlist link to save on this device.",
+                    text = status ?: stringResource(
+                        if (signedIn) R.string.spotify_import_description
+                        else R.string.spotify_import_description_local,
+                    ),
                     modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                     color = when {
@@ -177,11 +187,58 @@ fun SpotifyImportAlert(
                             failed = false
                         }
                     },
-                    placeholder = "Spotify, YouTube, Apple Music, Tidal link…",
+                    placeholder = stringResource(R.string.spotify_import_hint),
                     enabled = !working,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (link.isNotBlank() && !working) start() }),
                 )
+                Text(
+                    text = stringResource(R.string.spotify_import_language_preference),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp, bottom = 6.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    IMPORT_LANGUAGES.forEach { lang ->
+                        val selected = lang == selectedLanguage
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                )
+                                .clickable(enabled = !working) {
+                                    selectedLanguage = lang
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = lang,
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (selectedLanguage == "Manual / Other") {
+                    Spacer(Modifier.height(8.dp))
+                    PillTextField(
+                        value = customLanguageInput,
+                        onValueChange = { customLanguageInput = it },
+                        placeholder = stringResource(R.string.spotify_import_language_hint),
+                        enabled = !working,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+                    )
+                }
                 if (signedIn) {
                     Text(
                         text = stringResource(R.string.who_can_see_it),

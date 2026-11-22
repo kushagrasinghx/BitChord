@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Hemu</string>
+    <string name="app_name">BitChord</string>
     <string name="playback_channel_name">Teraz gra</string>
     <string name="download_channel_name">Pobrane</string>
     <string name="download_channel_description">Utwory są zapisywane do folderu Muzyka</string>
@@ -25,6 +25,7 @@
     <string name="search">Szukaj</string>
     <string name="clear_search">Wyczyść wyszukiwanie</string>
     <string name="library">Biblioteka</string>
+    <string name="radio">Radio</string>
     <string name="home">Główna</string>
     <string name="play">Odtwórz</string>
     <string name="explore">Odkrywaj</string>
@@ -92,6 +93,8 @@
     <string name="testing">Testowanie…</string>
     <string name="connected">Połączono</string>
     <string name="account_integrations">Konto i integracje</string>
+    <string name="youtube_premium_audio">Dźwięk YouTube Premium</string>
+    <string name="youtube_premium_audio_subtitle">Mam Premium: odtwarzaj Opus wyższej jakości ~256 kb/s zamiast standardowych 160 kb/s</string>
     <string name="account_scrobbling">Konto i scrobbling</string>
     <string name="rich_presence">Status na Discordzie</string>
     <string name="scrobbling">Scrobbling</string>
@@ -107,10 +110,10 @@
     <string name="dolby_atmos_open_failed">Nie można było otworzyć ustawień Dolby Atmos</string>
     <string name="update_available">Dostępna aktualizacja: v%1$s</string>
     <string name="software_update">Aktualizacja oprogramowania</string>
-    <string name="update_available_body">Hemu %1$s jest dostępny do pobrania.</string>
-    <string name="update_downloading_body">Pobieranie Hemu %1$s…</string>
-    <string name="update_ready_body">Hemu %1$s jest gotowy do zainstalowania.</string>
-    <string name="update_failed_body">Nie udało się pobrać Hemu %1$s.</string>
+    <string name="update_available_body">bitchord %1$s jest dostępny do pobrania.</string>
+    <string name="update_downloading_body">Pobieranie bitchord %1$s…</string>
+    <string name="update_ready_body">bitchord %1$s jest gotowy do zainstalowania.</string>
+    <string name="update_failed_body">Nie udało się pobrać bitchord %1$s.</string>
     <string name="download_now">Pobierz teraz</string>
     <string name="install_now">Zainstaluj teraz</string>
     <string name="later">Później</string>
@@ -138,7 +141,7 @@
     <string name="widget_previous">Poprzedni</string>
     <string name="widget_artwork">Okładka albumu</string>
     <string name="widget_nothing_played">Nic nie zostało odtworzone</string>
-    <string name="widget_open_bitchord">Open Hemu</string>
+    <string name="widget_open_bitchord">Open BitChord</string>
     <string name="widget_preview_title">Tytuł utworu</string>
     <string name="widget_preview_artist">Artysta</string>
     <string name="widget_pill_label">Now playing 4×1</string>
@@ -165,7 +168,7 @@
     <string name="cancel_all">Anuluj wszystkie</string>
     <string name="language">Język</string>
     <string name="app_language">Język aplikacji</string>
-    <string name="app_language_description">Wybierz język używany przez Hemu.</string>
+    <string name="app_language_description">Wybierz język używany przez BitChord.</string>
     <string name="english">Angielski</string>
     <string name="spanish">Hiszpański</string>
     <string name="french">Francuski</string>
@@ -182,12 +185,13 @@
     <string name="italian">Włoski</string>
     <string name="turkish">Turecki</string>
     <string name="thai">Tajski</string>
+    <string name="korean">Koreański</string>
     <string name="show_all">Pokaż wszystkie</string>
     <string name="audio_quality">Jakość audio</string>
     <string name="playback">Odtwarzanie</string>
     <string name="appearance">Wygląd</string>
     <string name="storage">Pamięć masowa</string>
-    <string name="your_data">Twoje dane</string>
+    <string name="your_data">Kopia zapasowa i przywracanie</string>
     <string name="miscellaneous">Różne</string>
     <string name="lossless_hq_audio">Lossless / HQ Audio</string>
     <string name="on_wifi">Na Wi-Fi</string>
@@ -197,6 +201,7 @@
     <string name="crossfade">Crossfade</string>
     <string name="crossfade_subtitle">Płynne przejścia między utworami</string>
     <string name="automix">Automix [BETA]</string>
+    <string name="automix_overview">Przegląd Automix</string>
     <string name="skip_silence">Pomiń ciszę</string>
     <string name="skip_silence_subtitle">Przycinanie przerw dłuższych niż sekunda</string>
     <string name="skip_silence_float_subtitle">Niedostępne przy 32-bitowym wyjściu float</string>
@@ -209,6 +214,8 @@
     <string name="reduce_animation_subtitle">Zatrzymuje gradient głównego odtwarzacza zamiast dryfowania</string>
     <string name="reduce_dynamic_blur">Zmniejsz rozmycie dynamiczne</string>
     <string name="reduce_dynamic_blur_subtitle">Zastępuje matowe szkło jednolitymi wypełnieniami w całej aplikacji</string>
+    <string name="disable_blend_effects">Wyłącz efekty mieszania</string>
+    <string name="disable_blend_effects_subtitle">Pokazuje ikony, tekst i ciemne menu odtwarzacza w czystej bieli zamiast barwić je kolorem okładki</string>
     <string name="full_screen_cover_art">Pełnoekranowa okładka</string>
     <string name="animated_cover_art">Animowana okładka</string>
     <string name="synced_lyrics">Zsynchronizowany tekst</string>
@@ -239,6 +246,8 @@
     <string name="light">Jasny</string>
     <string name="dark">Ciemny</string>
     <string name="full_screen_cover_art_subtitle">Wyświetla okładkę na całym ekranie odtwarzacza zamiast kwadratowej okładki</string>
+    <string name="full_screen_detail_cover">Pełnoekranowa okładka albumu/playlisty</string>
+    <string name="full_screen_detail_cover_subtitle">Wyświetla okładki albumów i playlist do krawędzi strony zamiast w ramce</string>
     <string name="animated_cover_art_subtitle">Odtwarza animowaną okładkę dostępną w niektórych wydaniach zamiast statycznej</string>
     <string name="dont_repeat_songs_subtitle">AutoPlay nie zaproponuje utworu, który został już odtworzony lub zaproponowany w tej sesji</string>
     <string name="download_quality_subtitle">%1$s na utwór, niezależnie od połączenia</string>
@@ -251,10 +260,10 @@
     <string name="beta">Beta</string>
     <string name="refresh_rate">Częstotliwość odświeżania</string>
     <string name="high_performance_before_enabling">Przed włączeniem</string>
-    <string name="high_performance_battery_warning">Najpierw ustaw użycie baterii przez Hemu na Bez ograniczeń. Wyższe częstotliwości odświeżania zużywają więcej baterii, procesora i układu graficznego oraz mogą nagrzewać urządzenie.</string>
+    <string name="high_performance_battery_warning">Najpierw ustaw użycie baterii przez BitChord na Bez ograniczeń. Wyższe częstotliwości odświeżania zużywają więcej baterii, procesora i układu graficznego oraz mogą nagrzewać urządzenie.</string>
     <string name="open_battery_settings">Otwórz ustawienia baterii</string>
     <string name="enable_high_performance_title">Włączyć tryb wysokiej wydajności?</string>
-    <string name="enable_high_performance_confirmation">Włącz tylko wtedy, gdy użycie baterii przez Hemu jest ustawione na Bez ograniczeń. Android nadal może ograniczyć częstotliwość odświeżania, gdy urządzenie jest gorące lub ma mało energii.</string>
+    <string name="enable_high_performance_confirmation">Włącz tylko wtedy, gdy użycie baterii przez BitChord jest ustawione na Bez ograniczeń. Android nadal może ograniczyć częstotliwość odświeżania, gdy urządzenie jest gorące lub ma mało energii.</string>
     <string name="enable">Włącz</string>
     <string name="not_yet">Jeszcze nie</string>
     <string name="activity">Aktywność</string>
@@ -289,7 +298,7 @@
     <string name="discord_presence_footer">Karta aktualizuje się, gdy zmieni się utwór, pozycja lub stan odtwarzania. Znika, gdy odtwarzanie się zatrzyma.</string>
     <string name="discord_show_audio_quality">Pokaż jakość dźwięku</string>
     <string name="discord_show_audio_quality_subtitle">Parametry Hi-Res, bezstratne i Dolby na karcie statusu</string>
-    <string name="discord_sign_in_footer">Logowanie otwiera stronę logowania Discord. Nic nie jest wpisywane do Hemu.</string>
+    <string name="discord_sign_in_footer">Logowanie otwiera stronę logowania Discord. Nic nie jest wpisywane do BitChord.</string>
     <string name="discord_token">Token Discord</string>
     <string name="discord_token_description">Wklej token swojego konta Discord. Pozostaje on zaszyfrowany na tym urządzeniu i jest wysyłany tylko do Discorda.</string>
     <string name="discord_token_rejected">Discord odrzucił ten token.</string>
@@ -324,7 +333,7 @@
     <string name="downloads_finished">Pobieranie · zakończone</string>
     <string name="downloading_progress">Pobieranie · %1$d%%</string>
     <string name="starting">Rozpoczynanie</string>
-    <string name="saved_to_bitchord_folder">Zapisano w Music/Hemu</string>
+    <string name="saved_to_bitchord_folder">Zapisano w Music/BitChord</string>
     <string name="nothing_downloading">Nic się nie pobiera</string>
     <string name="nothing_to_explore">Nie ma teraz nic do odkrycia</string>
     <string name="no_youtube_music_results">Brak wyników z YouTube Music</string>
@@ -413,8 +422,10 @@
     <string name="signed_in_as">Zalogowano jako %1$s</string>
     <string name="signing_in">Logowanie…</string>
     <string name="sleep_timer">Wyłącznik czasowy</string>
+    <string name="sleep_timer_custom">Własny</string>
+    <string name="start_sleep_timer">Uruchom minutnik</string>
     <string name="sources_no_lossless">Żadne włączone źródło nie może dostarczyć bezstratnego dźwięku. Dodaj moduł niestandardowy, aby odtwarzać dostępne pliki bezstratne bez transkodowania.</string>
-    <string name="sources_order_footer">Jeśli źródło nie ma utworu lub jest niedostępne, Hemu próbuje następne. Źródła przed YouTube mogą je zastąpić, gdy znajdą lepszą wersję.</string>
+    <string name="sources_order_footer">Jeśli źródło nie ma utworu lub jest niedostępne, BitChord próbuje następne. Źródła przed YouTube mogą je zastąpić, gdy znajdą lepszą wersję.</string>
     <string name="sources_order_header">Źródła, sprawdzane w tej kolejności</string>
     <string name="sources_quality_capped">To połączenie jest ustawione poniżej Wysokiej jakości, więc strumienie są transkodowane. Pobierania pozostają nienaruszone.</string>
     <string name="jiosaavn_mismatch_warning">Może dopasować złą wersję utworu. Włączasz na własne ryzyko.</string>
@@ -424,7 +435,7 @@
     <string name="source_matching">Dopasowanie źródeł</string>
     <string name="upgrade_length_slack">Tolerancja długości utworu</string>
     <string name="upgrade_length_slack_subtitle">Maksymalna dozwolona różnica długości dla strumienia zastępczego</string>
-    <string name="upgrade_length_slack_footer">Większa tolerancja akceptuje więcej dopasowań ze źródeł; mniejsza jest bardziej rygorystyczna. Domyślnie 3 sekundy.</string>
+    <string name="upgrade_length_slack_footer">Większa tolerancja akceptuje więcej dopasowań ze źródeł; mniejsza jest bardziej rygorystyczna. Domyślnie 5 sekundy.</string>
     <string name="seconds_short">%1$d s</string>
     <string name="spdc_token">Token sp_dc</string>
     <string name="spotify_canvas_setup">Skonfiguruj Spotify</string>
@@ -459,7 +470,7 @@
     <string name="biggest_day_note">Twój najlepszy dzień to %1$s z %2$s muzyki.</string>
     <string name="close_replay">Zamknij Replay</string>
     <string name="couldnt_draw_picture">Nie można utworzyć obrazka</string>
-    <string name="default_replay_holder">Słuchacz Hemu</string>
+    <string name="default_replay_holder">Słuchacz BitChord</string>
     <string name="different_albums">Różne albumy</string>
     <string name="genres_pending">Gatunki pojawią się w miarę wzrostu historii słuchania</string>
     <string name="hour_am">%1$d AM</string>
@@ -469,7 +480,13 @@
     <string name="lyrics_share_title">Udostępnij tekst</string>
     <string name="lyrics_share_description">Wybrane wersy, ułożone na karcie z okładką.</string>
     <string name="lyrics_share_story">Zmień na relację</string>
-    <string name="lyrics_share_story_revert">Wróć do karty</string>
+    <string name="lyrics_share_story_revert">Zmień na kartę</string>
+    <string name="lyrics_share_canvas">Canvas</string>
+    <string name="lyrics_share_video">Wideo</string>
+    <string name="lyrics_share_image">Obraz</string>
+    <string name="lyrics_share_saving">Zapisywanie…</string>
+    <string name="lyrics_share_gradient">Gradient</string>
+    <string name="lyrics_share_show_logo">Pokaż logo BitChord</string>
     <string name="listening_shape">Twój wzorzec słuchania</string>
     <string name="member_since">Członek od</string>
     <string name="member_since_value">Członek od %1$s</string>
@@ -489,7 +506,7 @@
     <string name="replay_artist_end"> ciągle powracał.</string>
     <string name="replay_artist_focus">Jeden artysta</string>
     <string name="replay_artist_start">Przez cały miesiąc, </string>
-    <string name="replay_empty_description">Posłuchaj trochę więcej, a Hemu przekształci twoją historię w Replay.</string>
+    <string name="replay_empty_description">Posłuchaj trochę więcej, a BitChord przekształci twoją historię w Replay.</string>
     <string name="replay_genre_end"> ukształtowały twoje brzmienie.</string>
     <string name="replay_genre_focus">Twoje gatunki</string>
     <string name="replay_genre_start">Razem, </string>
@@ -544,7 +561,7 @@
     <string name="webdav_subtitle">Muzyka na twoim serwerze</string>
     <string name="webdav_not_configured">Połącz serwer w Źródłach</string>
     <string name="webdav_empty">Nie znaleziono plików audio na serwerze WebDAV. Sprawdź adres URL w Ustawieniach.</string>
-    <string name="webdav_description">Wskaż Hemu folder z muzyką WebDAV – katalog Muzyka w Nextcloud lub dowolny serwer obsługujący WebDAV.</string>
+    <string name="webdav_description">Wskaż BitChord folder z muzyką WebDAV – katalog Muzyka w Nextcloud lub dowolny serwer obsługujący WebDAV.</string>
     <string name="webdav_server_url">Adres URL serwera</string>
     <string name="webdav_server_url_hint">https://cloud.example.com/remote.php/dav/files/user/Music</string>
     <string name="webdav_disconnect">Rozłącz</string>
@@ -561,7 +578,7 @@
     <string name="smb_subtitle">Muzyka w udziale sieciowym</string>
     <string name="smb_not_configured">Połącz udział w Źródłach</string>
     <string name="smb_empty">Nie znaleziono plików audio w udziale SMB. Sprawdź serwer w Źródłach.</string>
-    <string name="smb_description">Wskaż Hemu udostępniony folder z muzyką – NAS lub udział Windows przez SMB.</string>
+    <string name="smb_description">Wskaż BitChord udostępniony folder z muzyką – NAS lub udział Windows przez SMB.</string>
     <string name="smb_server_hint">nas.local or 192.168.1.10:4445</string>
     <string name="smb_share_hint">Nazwa udziału, np. Music</string>
     <string name="smb_folder_hint">Folder (opcjonalnie)</string>
@@ -586,6 +603,14 @@
     <string name="version_cut_aligned">wyrównano</string>
     <string name="automix_enabled_subtitle">Dostosowuje czas i miesza przejścia każdego z utworów. Wyłącz, jeżeli urządzenie się grzeje lub muzyka przycina.</string>
     <string name="automix_disabled_subtitle">Dostosowuje czas i miesza przejścia automatycznie, bez suwaka. Wydajność może różnić się na wolniejszych urządzeniach.</string>
+    <string name="automix_models_downloading">Pobieranie Automix (%1$d MB)… %2$d%%. Do końca utwory przechodzą zwykłym przenikaniem.</string>
+    <string name="automix_model">Model Automix</string>
+    <string name="automix_model_missing">Nie pobrano. Automix pobierze go po włączeniu albo pobierz go teraz.</string>
+    <string name="automix_model_download">Pobierz (%1$d MB)</string>
+    <string name="automix_model_ready">Pobrano, zajmuje %1$d MB na tym urządzeniu.</string>
+    <string name="automix_models_failed">Nie udało się pobrać modelu. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="automix_model_delete_title">Usunąć model Automix?</string>
+    <string name="automix_model_delete_warning">Zwolni to %1$d MB i wyłączy Automix. Ponowne włączenie Automix pobierze model jeszcze raz.</string>
     <string name="advanced_automix">Zaawansowany Automix</string>
     <string name="advanced_automix_subtitle">Miksuje jak DJ: utrzymuje zgrane bity, każdą zmianę robi w rytm i tnie między utworami, które do siebie nie pasują. Bez dodatkowego przetwarzania.</string>
     <string name="no_lyrics_sources_enabled">Brak. Teksty nie zostaną pobrane.</string>
@@ -606,7 +631,7 @@
     <string name="no_listening_history">brak historii odtwarzania</string>
     <string name="no_local_albums">Nic stąd jeszcze nie należy do albumu ani playlisty. Pobierz cały album lub playlistę, a pojawi się tutaj.</string>
     <string name="play_your_replay">Odtwórz swój Replay</string>
-    <string name="counted_on_device_with_bitchord">Obliczono na tym urządzeniu z Hemu</string>
+    <string name="counted_on_device_with_bitchord">Obliczono na tym urządzeniu z BitChord</string>
     <string name="this_month">Ten miesiąc</string>
     <string name="this_year">Ten rok</string>
     <string name="all_time">Cały czas</string>
@@ -746,7 +771,7 @@
     <string name="listen_together_code">Kod imprezy</string>
     <string name="listen_together_code_footer">Przeczytaj go na głos albo wyślij. Liter O i I nie używamy, więc „o” to zawsze zero.</string>
     <string name="copy_code">Kopiuj kod</string>
-    <string name="listen_together_share_text">Posłuchaj ze mną w Hemu — kod imprezy %1$s</string>
+    <string name="listen_together_share_text">Posłuchaj ze mną w BitChord — kod imprezy %1$s</string>
     <string name="listen_together_now_playing">Teraz odtwarzane</string>
     <string name="listen_together_nothing_playing">Jeszcze nic nie gra</string>
     <string name="listen_together_listening">Słucha · %1$d z %2$d</string>
@@ -783,7 +808,7 @@
     <string name="listen_together_custom_server_dialog_message">Ta impreza działa na zewnętrznym serwerze:\n\n%1$s\n\nCzy chcesz zmienić serwer imprez i dołączyć do imprezy %2$s?</string>
     <string name="listen_together_custom_server_switch_and_join">Zmień i dołącz</string>
     <string name="listen_together_official_server_dialog_title">Przełączyć na oficjalny serwer?</string>
-    <string name="listen_together_official_server_dialog_message">Ta impreza działa na oficjalnym serwerze Hemu.\n\nCzy chcesz wrócić na oficjalny serwer i dołączyć do imprezy %1$s?</string>
+    <string name="listen_together_official_server_dialog_message">Ta impreza działa na oficjalnym serwerze BitChord.\n\nCzy chcesz wrócić na oficjalny serwer i dołączyć do imprezy %1$s?</string>
     <string name="listen_together_switch_failed_stayed_in_party">Nie udało się dołączyć do imprezy: %1$s. Pozostajesz na imprezie %2$s.</string>
     <string name="listen_together_switch_failed">Nie udało się dołączyć do imprezy: %1$s.</string>
     <string name="listen_together_ping">%1$d ms</string>
@@ -826,7 +851,6 @@
 
     <string name="addon_url_description">Wklej adres URL wtyczki — katalog główny lub manifest.json.</string>
 
-    <string name="advanced_options">Opcje zaawansowane i eksperymentalne</string>
 
     <string name="automix_mode_balanced">Zrównoważony</string>
 
@@ -885,10 +909,23 @@
     <string name="dolby_atmos_unavailable">To urządzenie nie obsługuje Atmos, utwory będą odtwarzane w wersji standardowej</string>
 
     <string name="export_compatible_downloads">Eksportuj zgodne pobrane pliki</string>
+    <string name="sync_downloaded_playlists">Aktualizuj playlisty</string>
+    <string name="sync_downloaded_playlists_subtitle">Sprawdza dwa razy dziennie i pobiera utwory dodane do pobranych playlist</string>
+    <string name="download_liked_songs">Pobieraj polubione utwory</string>
+    <string name="download_liked_songs_subtitle">Pobiera Twoje polubione utwory i każdy utwór, który polubisz od teraz</string>
+    <string name="playlist_sync_ask_title">Nowe utwory w %1$s: %2$d</string>
+    <string name="playlist_sync_ask_text">Dotknij, aby pobrać</string>
+    <string name="playlist_sync_done_title">Dodano do %1$s: %2$d</string>
+    <string name="playlist_updates_channel">Aktualizacje playlist</string>
 
-    <string name="legacy_mesh_gradient">Klasyczny gradient siatkowy</string>
+    <string name="player_theme">Motyw odtwarzacza</string>
+    <string name="player_theme_default">Domyślny</string>
+    <string name="player_theme_legacy">Klasyczny</string>
+    <string name="player_theme_simple">Prosty</string>
+    <string name="player_theme_default_subtitle">Kolory okładki ciągną się pod nią</string>
+    <string name="player_theme_simple_subtitle">Rozmyta okładka za całym odtwarzaczem</string>
 
-    <string name="legacy_mesh_gradient_subtitle">Przywraca płynne plamy kolorów z wersji v1.5</string>
+    <string name="player_theme_legacy_subtitle">Przywraca płynne plamy kolorów z wersji v1.5</string>
 
     <string name="liquid_glass">Płynne szkło</string>
 
@@ -1021,6 +1058,7 @@
     <string name="sort_date_added_toggle">Data dodania</string>
 
     <string name="sort_default">Kolejność domyślna</string>
+    <string name="sort_track_number">Numer utworu</string>
 
     <string name="sort_library">Sortuj</string>
 
@@ -1030,7 +1068,7 @@
 
     <string name="source_skipped_by_quality">Nie używane na %1$s · jakość ustawiona na %2$s</string>
 
-    <string name="source_unrecognised">Hemu nie rozpoznał tego linku</string>
+    <string name="source_unrecognised">BitChord nie rozpoznał tego linku</string>
 
     <string name="start_radio">Uruchom radio</string>
 
@@ -1065,7 +1103,7 @@
 
     <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open Hemu on your phone to sign in</string>
+    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -1095,15 +1133,23 @@
 
     <string name="settings_search_empty">No settings match “%1$s”</string>
 
-    <string name="prefer_music_only">Preferuj wersję muzyczną</string>
 
-    <string name="prefer_music_only_subtitle">Dla teledysków pokazuje szczegóły wideo podczas wyszukiwania i ładowania wersji audio z katalogu</string>
 
+    <string name="content_preferences">Content Preferences</string>
+    <string name="hide_recents">Hide Recents</string>
+    <string name="hide_home_videos">Hide videos from Home</string>
+    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
+    <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="square_video_thumbnails">Square video thumbnails</string>
+    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
+    <string name="prefer_music_only">Prefer music-only version</string>
+    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
     <string name="smart_version_alignment">Inteligentne dopasowanie dźwięku</string>
 
     <string name="smart_version_alignment_subtitle">Analizuje ścieżkę dźwiękową, by idealnie zgrać moment utworu (np. omijając intro w wideo)</string>
 
-    <string name="equalizer_footer">Shapes the sound inside Hemu, before it reaches the system.</string>
+    <string name="equalizer_footer">Shapes the sound inside BitChord, before it reaches the system.</string>
 
     <string name="equalizer_dynamic">Dynamic</string>
 
@@ -1146,7 +1192,7 @@
 
     <string name="system_equalizer_subtitle">Your device\'s own panel</string>
 
-    <string name="system_equalizer_footer">Runs after Hemu\'s, on the whole audio session. Using both applies both.</string>
+    <string name="system_equalizer_footer">Runs after BitChord\'s, on the whole audio session. Using both applies both.</string>
 
     <string name="eq_preset_flat">Flat</string>
 
@@ -1290,12 +1336,17 @@
     <string name="source_needs_lossless_output">Wymaga wyjścia bezstratnego · użyj urządzenia obsługującego dźwięk bezstratny</string>
     <string name="source_needs_lossless_bt_codec">Wymaga wyjścia bezstratnego · Bluetooth używa %1$s; użyj urządzenia obsługującego dźwięk bezstratny</string>
     <string name="source_needs_lossless_bt_unknown">Wymaga wyjścia bezstratnego · nie można ustalić, jaki kodek Bluetooth jest używany</string>
+    <string name="source_downloads_on">Pobieranie dozwolone</string>
     <string name="source_downloads_off">Tylko streaming</string>
     <string name="lossless_output_permission">Sprawdź kodek Bluetooth</string>
     <string name="lossless_output_permission_detail">Zezwól na Urządzenia w pobliżu, by słuchawki LDAC lub LHDC odblokowały dodatki bezstratne</string>
     <string name="cached_songs">Utwory w pamięci podręcznej</string>
     <string name="cached_songs_subtitle">Utwory z YouTube i JioSaavn w pamięci podręcznej utworów</string>
     <string name="cached_songs_empty">Brak utworów w pamięci podręcznej. Utwory odtwarzane z YouTube lub JioSaavn pojawią się tutaj.</string>
+    <string name="cached_song_partial">Częściowo</string>
+    <string name="remove_from_cache">Usuń z pamięci podręcznej</string>
+    <string name="cached_song_remove">Usuń</string>
+    <string name="removed_from_cache">Usunięto z pamięci podręcznej utworów</string>
     <string name="show_cache_folder">Pokaż folder utworów w pamięci podręcznej</string>
     <string name="show_cache_folder_subtitle">Dodaje do Biblioteki folder z utworami z YouTube i JioSaavn przechowywanymi w pamięci podręcznej</string>
     <string name="song_cache_unlimited">Bez limitu</string>
@@ -1350,7 +1401,11 @@
     <string name="replay_songs_end_week"> wypełniły twój tydzień.</string>
     <string name="replay_summary_end_week">tydzień</string>
     <string name="replay_this_week">W tym tygodniu</string>
-    <string name="onboarding_title">Miliony utworów w streamingu w Hemu</string>
+    <string name="replay_period_weekly">Tydzień</string>
+    <string name="replay_period_monthly">Miesiąc</string>
+    <string name="replay_period_yearly">Rok</string>
+    <string name="replay_period_lifetime">Cały czas</string>
+    <string name="onboarding_title">Miliony utworów w streamingu w BitChord</string>
     <string name="onboarding_name_prompt">Jak mamy się do ciebie zwracać?</string>
     <string name="onboarding_name_hint">Twoje imię</string>
     <string name="onboarding_name_footer">Znajomi zobaczą je podczas Wspólnego słuchania. Możesz je później zmienić w Ustawieniach.</string>
@@ -1360,7 +1415,7 @@
     <string name="onboarding_sign_in_google">Zaloguj się przez Google</string>
     <string name="onboarding_skip_sign_in">Pomiń logowanie</string>
     <string name="onboarding_back">Wstecz</string>
-    <string name="wear_os_section">Hemu na Wear OS</string>
+    <string name="wear_os_section">BitChord na Wear OS</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">Twoje zegarki</string>
     <string name="wear_os_value_none">Brak zegarka</string>
@@ -1370,7 +1425,7 @@
     <string name="wear_os_no_watch">Brak połączonego zegarka</string>
     <string name="wear_os_no_watch_subtitle">Najpierw sparuj zegarek Wear OS z tym telefonem w jego aplikacji towarzyszącej.</string>
     <string name="wear_os_checking">Sprawdzanie…</string>
-    <string name="wear_os_not_installed">Hemu nie jest zainstalowany na tym zegarku</string>
+    <string name="wear_os_not_installed">BitChord nie jest zainstalowany na tym zegarku</string>
     <string name="wear_os_up_to_date">Aktualna · %1$s</string>
     <string name="wear_os_update_available">Dostępna aktualizacja</string>
     <string name="wear_os_unknown">Zainstalowano · nie udało się sprawdzić wersji</string>
@@ -1387,11 +1442,164 @@
     <string name="wear_os_searching">Szukanie zegarka w sieci Wi-Fi…</string>
     <string name="wear_os_found">Znaleziono zegarek</string>
     <string name="wear_os_pairing">Parowanie…</string>
-    <string name="wear_os_installing">Instalowanie Hemu na zegarku…</string>
+    <string name="wear_os_installing">Instalowanie BitChord na zegarku…</string>
     <string name="wear_os_installed">Zainstalowano. Możesz ponownie wyłączyć debugowanie bezprzewodowe.</string>
     <string name="wear_os_failed">To nie zadziałało (%1$s). Sprawdź kod i spróbuj ponownie.</string>
     <string name="wear_os_unsupported">Instalacja na zegarku wymaga na tym telefonie Androida 11 lub nowszego.</string>
     <string name="wear_os_code_hint">Kod parowania</string>
     <string name="wear_os_done">Gotowe</string>
     <string name="signed_by">Podpisano przez %1$s</string>
+    <string name="song_info">Informacje o utworze</string>
+    <string name="song_info_album">Album</string>
+    <string name="song_info_release_date">Data wydania</string>
+    <string name="song_info_views">Odtworzenia / wyświetlenia</string>
+    <string name="song_info_likes">Polubienia</string>
+    <string name="song_info_comments">Komentarze</string>
+    <string name="song_info_unavailable">Niedostępne</string>
+    <string name="song_info_error">Nie udało się wczytać części informacji.</string>
+    <string name="song_info_retry">Spróbuj ponownie</string>
+    <string name="no_audio_version">No audio version found for this video</string>
+    <string name="no_video_version">No video version found for this song</string>
+    <string name="version_switch_in_party">Everyone in Listen Together hears the same version</string>
+    <string name="opened_file">Otwarty plik</string>
+    <string name="folders">Foldery</string>
+    <string name="folder">Folder</string>
+    <string name="no_local_folders">Brak folderów z muzyką</string>
+    <string name="offline_playlist_empty">Ta playlista jest jeszcze pusta. Dodaj utwory z ich menu.</string>
+    <string name="offline_liked_empty">Utwory polubione na tym urządzeniu pojawią się tutaj</string>
+    <string name="saved_on_this_device">Zapisano na tym urządzeniu</string>
+    <string name="direct_source_stream_in_party">Wyłączone podczas imprezy Listen Together</string>
+    <string name="direct_source_stream">Bezpośredni strumień ze źródła</string>
+    <string name="find_your_mood">Znajdź swój nastrój</string>
+    <string name="progressive_blur">Stopniowe rozmycie</string>
+    <string name="glass_performance">Lepsza wydajność szkła</string>
+    <string name="remove_from_history">Usuń z historii</string>
+    <string name="remove_from_history_failed">Nie udało się usunąć z historii</string>
+    <string name="addon_blocked_title">Nie można odtworzyć tego utworu</string>
+    <string name="addon_blocked_quality">Jakość audio przez %1$s jest ustawiona na %2$s. Utwory z %3$s grają tylko w jakości Lossless — zmień to w Ustawienia → Jakość audio, aby odtworzyć ten utwór.</string>
+    <string name="addon_blocked_watch">Muzyka gra przez zegarek, który ogranicza dźwięk poniżej Lossless. Utwory z %1$s zagrają ponownie, gdy telefon przejmie muzykę.</string>
+    <string name="download_addon_left_out_title">Pobieranie bez %1$s</string>
+    <string name="download_addon_not_allowed">%1$s nie pozwala na pobieranie, więc utwory są zapisywane z innych źródeł.</string>
+    <string name="download_addon_needs_lossless_output">%1$s udostępnia muzykę tylko przy podłączonych słuchawkach przewodowych, USB lub klasy LDAC. Pobieranie je pomija, dopóki takich nie podłączysz, więc utwory są zapisywane z innych źródeł.</string>
+    <string name="show_listen_together_button">Pokaż przycisk Słuchajcie razem</string>
+    <string name="show_listen_together_button_subtitle">Gdy wyłączone, odtwarzacz pokazuje między tekstem a kolejką tylko przycisk wyjścia audio</string>
+    <string name="font">Czcionka</string>
+    <string name="font_default">Domyślna</string>
+    <string name="font_legacy">Klasyczna</string>
+    <string name="font_default_subtitle">SF Pro Display · Grubości z Apple Music</string>
+    <string name="font_legacy_subtitle">SF Pro Display · Oryginalne grube odmiany</string>
+    <string name="font_footer">Klasyczna przywraca grubszą i ciaśniejszą czcionkę, której aplikacja używała przed dopasowaniem do Apple Music.</string>
+    <string name="bit_perfect_output">Wyjście bit-perfect</string>
+    <string name="bit_perfect_bypassed_footer">Wyjście bit-perfect jest gotowe, więc wyszarzone ustawienia są pomijane, a wersje Dolby Atmos nie są pobierane. Zadziałają ponownie po odłączeniu DAC lub wyłączeniu trybu.</string>
+    <string name="bit_perfect_sheet_warning">Wysyła utwór do DAC bez zmian. Equalizer, normalizacja głośności, crossfade, Automix, szybkość odtwarzania i głośność BitChord są pomijane.</string>
+    <string name="bit_perfect_mode_off_subtitle">Dźwięk przechodzi przez mikser Androida i efekty BitChord.</string>
+    <string name="bit_perfect_mode_usb_android">DAC USB</string>
+    <string name="bit_perfect_mode_usb_android_subtitle">Android 14 otwiera DAC z częstotliwością i głębią bitową każdego utworu, bez miksowania i resamplingu.</string>
+    <string name="bit_perfect_requires_android_14">Wymaga Androida 14 lub nowszego</string>
+    <string name="bit_perfect_mode_dap_exclusive">Wbudowany DAC (AAudio na wyłączność)</string>
+    <string name="bit_perfect_mode_dap_exclusive_subtitle">Do odtwarzaczy muzyki z własnym DAC. Otwiera wyjście słuchawkowe lub liniowe na wyłączność z częstotliwością każdego utworu. Nie każde urządzenie udostępnia tryb wyłączny.</string>
+    <string name="bit_perfect_requires_android_8_1">Wymaga Androida 8.1 lub nowszego</string>
+    <string name="bit_perfect_mode_usb_direct">DAC USB (sterownik bezpośredni)</string>
+    <string name="bit_perfect_mode_usb_direct_subtitle">BitChord sam obsługuje DAC, w każdej wersji Androida, i ustawia głośność na DAC. Prosi o uprawnienia USB. Może grać znacznie głośniej niż zwykłe wyjście.</string>
+    <string name="dac_volume">Głośność DAC</string>
+    <string name="dac_volume_subtitle">Ustawiana na samym DAC; muzyka nie jest skalowana</string>
+    <string name="usb_allow_fixed_volume">Zezwalaj na DAC bez regulacji głośności</string>
+    <string name="usb_allow_fixed_volume_subtitle">W przeciwnym razie taki DAC gra przez zwykłe wyjście</string>
+    <string name="usb_allow_fixed_volume_confirm_title">Odtwarzać w pełnej skali?</string>
+    <string name="usb_allow_fixed_volume_confirm_message">BitChord nie może ustawić głośności tego typu DAC, więc gra on w pełnej skali, a głośność reguluje tylko jego własne pokrętło, jeśli je ma. Na czułych słuchawkach może to być niebezpiecznie głośne.</string>
+    <string name="convert_for_limited_dac">Konwertuj dla słabszych DAC</string>
+    <string name="convert_for_limited_dac_subtitle">Konwertuje utwory powyżej limitu Twojego DAC do jego najwyższego formatu. Utwory mogą uruchamiać się dłużej i nie będą bit-perfect względem oryginału.</string>
+    <string name="bit_perfect_confirm_title">Włączyć wyjście bit-perfect?</string>
+    <string name="bit_perfect_confirm_message">DAC otrzymuje muzykę w pełnej skali, a przyciski głośności telefonu mogą przestać działać. Przed odtwarzaniem ścisz DAC lub wzmacniacz.</string>
+    <string name="bit_perfect_status_active">%1$s · %2$s kHz · %3$d bitów</string>
+    <string name="bit_perfect_status_dac_limited">%1$s · %2$s kHz · %3$d bitów · maksimum DAC, przekonwertowano z formatu tego utworu</string>
+    <string name="bit_perfect_status_inexact">%1$s · niedokładne: to źródło nie jest bezstratnym PCM</string>
+    <string name="bit_perfect_status_waiting">Oczekiwanie na bezstratny utwór na obsługiwanym wyjściu</string>
+    <string name="bit_perfect_status_unavailable">Niedostępne dla tego utworu (%1$s)</string>
+    <string name="find_a_playlist">Znajdź playlistę</string>
+    <string name="no_playlists_match">Brak playlist pasujących do „%1$s”</string>
+    <string name="hide_lyrics_preview">Ukryj tekst</string>
+    <string name="hide_lyrics_preview_subtitle">Ukrywa wiersz tekstu w odtwarzaczu</string>
+    <string name="show_total_duration">Pokazuj całkowity czas</string>
+    <string name="show_total_duration_subtitle">Pokazuje pełną długość utworu zamiast pozostałego czasu</string>
+    <string name="sleep_timer_fade_out">Wyciszanie przed pauzą</string>
+    <string name="sleep_timer_fade_out_subtitle">Stopniowo ścisza dźwięk przez ostatnie 30 sekund</string>
+    <string name="disable_spotify_canvas">Wyłącz Spotify Canvas</string>
+    <string name="disable_spotify_canvas_subtitle">Nigdy nie używaj Spotify Canvas. Animowane okładki pochodzą z innych źródeł</string>
+    <plurals name="queue_removed_count">
+        <item quantity="one">Usunięto %1$d utwór</item>
+        <item quantity="few">Usunięto %1$d utwory</item>
+        <item quantity="many">Usunięto %1$d utworów</item>
+        <item quantity="other">Usunięto %1$d utworu</item>
+    </plurals>
+    <string name="queue_removed_song">Usunięto %1$s</string>
+    <string name="queue_undo_action">Cofnij</string>
+    <string name="queue_cleared">Kolejka wyczyszczona</string>
+    <string name="queue_selected_count">Wybrano: %1$d</string>
+    <string name="queue_playlist_added">Dodano %1$d z %2$d utworów</string>
+    <string name="queue_playlist_partial">%1$s (niezgodne: %2$d, już dodane: %3$d, błędy: %4$d)</string>
+    <!-- Google Drive backup (DriveBackupScreen) -->
+    <string name="drive_backup_title">Kopia zapasowa na Dysku Google</string>
+    <string name="drive_backup_unavailable">Kopia na Dysku Google wymaga Usług Google Play, których nie ma na tym urządzeniu.</string>
+    <string name="drive_backup_never">Nigdy</string>
+    <string name="drive_restore_failed">Przywracanie nie powiodło się: %1$s</string>
+    <string name="drive_account_header">Konto Google</string>
+    <string name="drive_connect_failed">Nie można połączyć: %1$s</string>
+    <string name="drive_connect">Połącz Dysk Google</string>
+    <string name="drive_connect_subtitle">Wybierz konto na tym telefonie do kopii zapasowej</string>
+    <string name="drive_sign_in_again_subtitle">Dostęp do Dysku Google został cofnięty. Zaloguj się ponownie, aby dalej tworzyć kopie.</string>
+    <string name="drive_sign_in_again">Zaloguj się</string>
+    <string name="drive_restore_header">Przywracanie</string>
+    <string name="drive_backup_footer">Kopie są przechowywane w ukrytym folderze aplikacji na Twoim Dysku Google i wliczają się do miejsca na Dysku. Hasła i logowania nigdy nie są dołączane. Aby ją usunąć, otwórz Dysk → Ustawienia → Zarządzaj aplikacjami.</string>
+    <string name="drive_restore_connect_first">Najpierw połącz konto Google</string>
+    <string name="drive_restore_action">Przywróć</string>
+    <string name="drive_disconnect_confirm_title">Odłączyć Dysk Google?</string>
+    <string name="drive_backup_restoring">Przywracanie…</string>
+    <string name="drive_frequency_daily">Codziennie</string>
+    <string name="drive_frequency_weekly">Co tydzień</string>
+    <string name="drive_frequency_monthly">Co miesiąc</string>
+    <!-- Google Drive sync across devices (DriveBackupScreen, DriveDevicesScreen) -->
+    <string name="drive_auto_sync_header">Automatyczna synchronizacja</string>
+    <string name="drive_auto_sync_footer">Ten telefon wysyła swoją historię słuchania i pobiera historię innych Twoich urządzeń w tle, gdy bateria nie jest słaba. Ręczna synchronizacja liczy się do harmonogramu.</string>
+    <string name="drive_choose_device">Wybierz urządzenie dla tego telefonu</string>
+    <string name="drive_choose_device_subtitle">Utwórz kopię jako nowe urządzenie lub przywróć jako urządzenie z Dysku</string>
+    <string name="drive_device_not_set">Wybierz urządzenie</string>
+    <string name="drive_device_synced">Zsynchronizowano: %1$s</string>
+    <string name="drive_devices_checking">Szukanie urządzeń…</string>
+    <string name="drive_devices_failed">Nie można wczytać urządzeń: %1$s</string>
+    <string name="drive_devices_footer">Słuchanie ze wszystkich urządzeń sumuje się w Replay. Dotknij urządzenia, aby usunąć jego kopię zapasową.</string>
+    <string name="drive_devices_header">Urządzenia</string>
+    <string name="drive_devices_none">Na tym koncie nie ma jeszcze urządzeń</string>
+    <string name="drive_devices_none_other">Na tym koncie nie ma jeszcze innych urządzeń</string>
+    <string name="drive_devices_title">Kopia lub przywracanie jako</string>
+    <string name="drive_forked_notice">Inny telefon został przywrócony jako to urządzenie, więc ten telefon synchronizuje się teraz jako %1$s.</string>
+    <string name="drive_new_device">Kopia jako nowe urządzenie</string>
+    <string name="drive_new_device_footer">Słuchanie na tym telefonie pozostaje osobnym urządzeniem. Słuchanie z innych urządzeń dodaje się do niego w Replay.</string>
+    <string name="drive_remove_confirm_title">Usunąć kopię zapasową %1$s?</string>
+    <string name="drive_remove_confirm_body">Kopia zostanie usunięta z Dysku Google, a jej słuchanie zniknie z Replay na wszystkich Twoich urządzeniach. Tego nie można cofnąć.</string>
+    <string name="drive_delete_mine_body">Kopia zapasowa tego telefonu zostanie usunięta z Dysku Google, a automatyczna synchronizacja wyłączona. Replay na tym telefonie zachowa wszystko, a Synchronizuj teraz rozpocznie nową kopię.</string>
+    <string name="drive_rename">Zmień nazwę</string>
+    <string name="drive_rename_title">Zmień nazwę tego telefonu</string>
+    <string name="drive_rename_message">Inne Twoje urządzenia będą pokazywać ten telefon pod tą nazwą.</string>
+    <string name="drive_restore_as_done">Synchronizuje się teraz jako %1$s · %2$s</string>
+    <string name="drive_restore_as_footer">Ten telefon staje się wybranym urządzeniem: jego historia słuchania i ustawienia zastępują te z tego telefonu.</string>
+    <string name="drive_restore_as_header">Przywróć jako</string>
+    <string name="drive_restore_as_subtitle">Wybierz urządzenie z Dysku, którym chcesz kontynuować</string>
+    <string name="drive_restore_as_title">Przywróć jako inne urządzenie</string>
+    <string name="drive_sync_done">Zsynchronizowano przed chwilą</string>
+    <string name="drive_sync_downloading">Pobieranie z %1$s · %2$d z %3$d</string>
+    <string name="drive_sync_failed">Synchronizacja nie powiodła się: %1$s</string>
+    <string name="drive_sync_last">Ostatnia synchronizacja</string>
+    <string name="drive_sync_now">Synchronizuj teraz</string>
+    <string name="drive_sync_preparing">Przygotowywanie synchronizacji…</string>
+    <string name="drive_sync_uploading">Wysyłanie miesiąca %1$d z %2$d</string>
+    <string name="drive_this_phone">Ten telefon</string>
+    <string name="drive_this_phone_header">Ten telefon</string>
+    <string name="drive_this_phone_subtitle">Urządzenie, jako które ten telefon tworzy kopię</string>
+    <string name="drive_restore_confirm_title">Przywrócić jako %1$s?</string>
+    <string name="drive_restore_confirm_body">Ten telefon stanie się %1$s. Jego historia słuchania i ustawienia zastąpią te z tego telefonu, który od teraz będzie synchronizował się jako %1$s. Logowania nie są dołączone.</string>
+    <string name="drive_disconnect_confirm_body">Synchronizacja zostanie zatrzymana. Wszystko na Dysku zostaje, a słuchanie z innych urządzeń zniknie z Replay na tym telefonie do ponownego połączenia.</string>
+    <string name="drive_backup_row_subtitle">Kopia i synchronizacja Replay na wszystkich urządzeniach</string>
+    <string name="drive_over_cellular">Synchronizuj przez dane komórkowe</string>
+    <string name="drive_over_cellular_subtitle">Gdy wyłączone, automatyczne synchronizacje czekają na Wi-Fi</string>
 </resources>

@@ -1,46 +1,59 @@
 package com.music.bitchord.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import com.music.bitchord.ui.icons.SfIcons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -65,6 +79,7 @@ import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * Where a track goes: one of the account's playlists, or a new one.
@@ -73,119 +88,276 @@ import java.util.Locale
  * playlist here is nearly always in service of adding the track that opened
  * this — so the form comes back to the same place, and the create request
  * carries the track with it instead of leaving a new empty playlist behind
- * for the user to add to a second time.
+ * for the user to add to a second time. The sheet is full height from the
+ * start, so swapping panels never moves the window.
  *
  * [song] is null when the flow started from the Library tab rather than from a
  * track, which is the one case where the header has no track to draw and
  * "New playlist" is the whole point of the sheet.
+ * [headerTitle] overrides the track title when the same preview represents an
+ * album; the song's artwork and artist remain the preview data.
  *
  * Playlists are ticked rather than picked: one track often belongs in more
  * than one list, and a sheet that closed on the first tap meant opening it
  * again for each. [onAdd] gets every ticked playlist at once.
+ *
+ * [offline] is the same sheet over the device's own playlists, for a track
+ * that is a file on it: nothing is saved to the account, so the new-playlist
+ * form says where it goes instead and has no visibility to pick.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistPickerSheet(
     playlists: List<UserPlaylist>,
     loading: Boolean,
     onAdd: (List<UserPlaylist>) -> Unit,
     onCreate: (String, PlaylistPrivacy) -> Unit,
-    modifier: Modifier = Modifier,
+    onDismiss: () -> Unit,
     song: Song? = null,
     startCreating: Boolean = false,
+    offline: Boolean = false,
+    headerTitle: String? = null,
+    songs: List<Song> = emptyList(),
 ) {
     var creating by remember { mutableStateOf(startCreating) }
     // By id rather than by value: the list is re-fetched under an open sheet,
     // and a refreshed row must stay ticked.
     var selected by remember { mutableStateOf(emptySet<String>()) }
+    // Find a playlist: narrows the list as it's typed. Ticks on playlists it
+    // hides are kept, so a search can't quietly drop one already chosen.
+    var query by remember { mutableStateOf("") }
+    // A keyed list holds on to the row it was showing, so narrowing or clearing
+    // the search left the list wherever that row now sits — mid-way down the
+    // full list after a clear. Each new query starts the list from its top.
+    val listState = rememberLazyListState()
+    LaunchedEffect(query) { listState.scrollToItem(0) }
 
-    if (creating) {
-        NewPlaylistForm(
-            // Nowhere to go back to when the sheet opened straight onto the
-            // form; the sheet's own dismiss is the way out.
-            onBack = if (startCreating) null else ({ creating = false }),
-            onCreate = onCreate,
-            modifier = modifier,
-        )
-        return
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // Once only: the sheet is still up, and tappable, while it slides away, and
+    // a second tap on the tick would file the track a second time.
+    var closing by remember { mutableStateOf(false) }
+    val closeAfter: (() -> Unit) -> Unit = { action ->
+        if (!closing) {
+            closing = true
+            action()
+            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+        }
     }
 
-    Column(modifier.fillMaxWidth()) {
-        if (song != null) {
-            SheetTrackHeader(song)
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        // It reaches the top of the screen, where corners would only cut two
+        // notches out of the status bar's background.
+        shape = RectangleShape,
+        containerColor = MaterialTheme.colorScheme.background,
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        // Back is this sheet's to carry out, below: left to M3 it closes the whole
+        // sheet from either panel, and takes the ticks with it.
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+    ) {
+        BackHandler {
+            if (creating && !startCreating) creating = false else closeAfter {}
         }
-        SheetHeading(
-            stringResource(if (song != null) R.string.add_to_playlist else R.string.your_playlists)
-                .uppercase(Locale.getDefault()),
-        )
 
-        ActionRow(
-            icon = BitChordIcons.Plus,
-            label = stringResource(R.string.new_playlist),
-            onClick = { creating = true },
-        )
-
-        when {
-            // Only while there is nothing to show: re-fetching under a list
-            // that is already up would replace it with a spinner for no gain.
-            loading && playlists.isEmpty() -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(
-                    strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(26.dp),
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
+            if (creating) {
+                NewPlaylistForm(
+                    // Nowhere to go back to when the sheet opened straight onto
+                    // the form, so that bar closes it instead.
+                    onBack = if (startCreating) null else ({ creating = false }),
+                    onClose = { closeAfter {} },
+                    onCreate = { name, privacy -> closeAfter { onCreate(name, privacy) } },
+                    offline = offline,
                 )
-            }
-
-            playlists.isEmpty() -> Text(
-                text = stringResource(R.string.no_playlists_yet),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
-            )
-
-            else -> {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 6.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outline,
+            } else {
+                SheetTopBar(
+                    leadingIcon = SfIcons.Close,
+                    leadingDescription = stringResource(R.string.close),
+                    onLeading = { closeAfter {} },
+                    confirmDescription = if (selected.isEmpty()) {
+                        stringResource(R.string.add_to_playlist)
+                    } else {
+                        pluralStringResource(R.plurals.add_to_playlists_count, selected.size, selected.size)
+                    },
+                    confirmEnabled = selected.isNotEmpty(),
+                    onConfirm = { closeAfter { onAdd(playlists.filter { it.playlistId in selected }) } },
                 )
-                // Capped so a long list can't push the sheet past the screen;
-                // it scrolls inside the sheet instead.
-                LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    items(playlists, key = { it.playlistId }) { playlist ->
-                        val ticked = playlist.playlistId in selected
-                        PlaylistRow(
-                            playlist = playlist,
-                            selected = ticked,
-                            onClick = {
-                                selected = if (ticked) selected - playlist.playlistId else selected + playlist.playlistId
-                            },
+                if (songs.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.queue_selected_count, songs.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                } else if (song != null) {
+                    SheetTrackHeader(song, title = headerTitle)
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                }
+                SheetHeading(
+                    stringResource(if (song != null || songs.isNotEmpty()) R.string.add_to_playlist else R.string.your_playlists)
+                        .uppercase(Locale.getDefault()),
+                )
+
+                ActionRow(
+                    icon = BitChordIcons.Plus,
+                    label = stringResource(R.string.new_playlist),
+                    onClick = { creating = true },
+                )
+
+                when {
+                    // Only while there is nothing to show: re-fetching under a
+                    // list that is already up would replace it with a spinner
+                    // for no gain.
+                    loading && playlists.isEmpty() -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(26.dp),
                         )
                     }
-                }
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = { onAdd(playlists.filter { it.playlistId in selected }) },
-                    enabled = selected.isNotEmpty(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp),
-                ) {
-                    Text(
-                        if (selected.isEmpty()) {
-                            stringResource(R.string.add_to_playlist)
-                        } else {
-                            pluralStringResource(R.plurals.add_to_playlists_count, selected.size, selected.size)
-                        },
+
+                    playlists.isEmpty() -> Text(
+                        text = stringResource(R.string.no_playlists_yet),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
                     )
+
+                    else -> {
+                        PlaylistSearchField(query = query, onQueryChange = { query = it })
+                        val shown = remember(playlists, query) { filterPlaylists(playlists, query) { it.title } }
+                        if (shown.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.no_playlists_match, query.trim()),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+                            )
+                        }
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = WindowInsets.navigationBars.asPaddingValues(),
+                        ) {
+                            items(shown, key = { it.playlistId }) { playlist ->
+                                val ticked = playlist.playlistId in selected
+                                PlaylistRow(
+                                    playlist = playlist,
+                                    selected = ticked,
+                                    onClick = {
+                                        selected = if (ticked) selected - playlist.playlistId else selected + playlist.playlistId
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Find a playlist: the search box over the picker's list. */
+@Composable
+private fun PlaylistSearchField(query: String, onQueryChange: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 22.dp, vertical = 8.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.find_a_playlist),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onBackground),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(24.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.clear),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Way out on the left, tick on the right, and whatever the panel wants to say
+ * in between: the sheet's two panels share these, so the tick stays put when
+ * one swaps for the other.
+ */
+@Composable
+private fun SheetTopBar(
+    leadingIcon: ImageVector,
+    leadingDescription: String,
+    onLeading: () -> Unit,
+    confirmDescription: String,
+    confirmEnabled: Boolean,
+    onConfirm: () -> Unit,
+    title: @Composable RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) },
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onLeading) {
+            Icon(
+                leadingIcon,
+                contentDescription = leadingDescription,
+                tint = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+        title()
+        IconButton(onClick = onConfirm, enabled = confirmEnabled) {
+            Icon(
+                SfIcons.Check,
+                contentDescription = confirmDescription,
+                tint = if (confirmEnabled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                },
+            )
+        }
     }
 }
 
@@ -243,8 +415,9 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
 @Composable
 private fun NewPlaylistForm(
     onBack: (() -> Unit)?,
+    onClose: () -> Unit,
     onCreate: (String, PlaylistPrivacy) -> Unit,
-    modifier: Modifier = Modifier,
+    offline: Boolean,
 ) {
     var name by remember { mutableStateOf("") }
     var privacy by remember { mutableStateOf(PlaylistPrivacy.PRIVATE) }
@@ -262,41 +435,34 @@ private fun NewPlaylistForm(
         }
     }
 
-    // As above: the keyboard is up from the moment this opens, and "Create
-    // playlist" is below the fold without this.
-    Column(
-        modifier
-            .fillMaxWidth()
-            .imePadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = if (onBack != null) 8.dp else 22.dp, end = 22.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            onBack?.let {
-                IconButton(onClick = it) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.back),
-                        tint = MaterialTheme.colorScheme.onBackground,
+    Column(Modifier.fillMaxWidth()) {
+        SheetTopBar(
+            leadingIcon = if (onBack != null) SfIcons.ArrowBack else SfIcons.Close,
+            leadingDescription = stringResource(if (onBack != null) R.string.back else R.string.close),
+            onLeading = {
+                focusManager.clearFocus()
+                (onBack ?: onClose)()
+            },
+            confirmDescription = stringResource(R.string.create_playlist),
+            confirmEnabled = name.isNotBlank(),
+            onConfirm = submit,
+            title = {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.new_playlist),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (offline) R.string.saved_on_this_device else R.string.saved_to_youtube_music_account,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.new_playlist),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = stringResource(R.string.saved_to_youtube_music_account),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+            },
+        )
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
 
         Row(
@@ -348,40 +514,33 @@ private fun NewPlaylistForm(
             }
         }
 
-        SheetHeading(stringResource(R.string.who_can_see_it).uppercase(Locale.getDefault()))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            PlaylistPrivacy.entries.forEach { option ->
-                PrivacyPill(
-                    icon = option.icon,
-                    label = option.label,
-                    selected = option == privacy,
-                    onClick = { privacy = option },
-                )
+        // A playlist on the device is seen by whoever holds the device.
+        if (!offline) {
+            SheetHeading(stringResource(R.string.who_can_see_it).uppercase(Locale.getDefault()))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PlaylistPrivacy.entries.forEach { option ->
+                    PrivacyPill(
+                        icon = option.icon,
+                        label = option.label,
+                        selected = option == privacy,
+                        onClick = { privacy = option },
+                    )
+                }
             }
         }
 
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = submit,
-            enabled = name.isNotBlank(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp),
-        ) {
-            Text(stringResource(R.string.create_playlist))
-        }
-        Spacer(Modifier.height(28.dp))
     }
 }
 
 /**
- * The rename panel of [BrowseActionsSheet], which swaps itself out for this
- * rather than opening a dialog over itself — same reason the create form lives
+ * Renaming one of the account's playlists: what [BrowseActionsMenu]'s Rename
+ * hands on to, raised by the host as a sheet of its own — a text field and its
+ * keyboard have no place on a floating menu. Same reason the create form lives
  * inside [PlaylistPickerSheet].
  */
 @Composable
@@ -419,7 +578,7 @@ internal fun RenamePlaylistForm(
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    SfIcons.ArrowBack,
                     contentDescription = stringResource(R.string.back),
                     tint = MaterialTheme.colorScheme.onBackground,
                 )

@@ -36,16 +36,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import kotlin.math.PI
-import kotlin.math.sin
-import kotlin.math.cos
-import kotlin.math.abs
-import kotlin.math.max
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -106,14 +99,15 @@ fun ThinSlider(
     inactiveColor: Color = Color.White.copy(alpha = 0.26f),
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
     markerColor: Color = Color.White.copy(alpha = 0.5f),
-    waveformBars: Boolean = false,
-    trackSeed: Int = 0,
+    /**
+     * Colour-dodges the bar into what is behind it, as the player's glyphs
+     * are — see [vibrantChrome]. The colours are then the dodge's ink.
+     */
+    vibrant: Boolean = false,
 ) {
-    val effectiveIdleHeight = if (waveformBars && idleHeight == 7.dp) 48.dp else idleHeight
-    val effectiveActiveHeight = if (waveformBars && activeHeight == 12.dp) 54.dp else activeHeight
     var dragging by remember { mutableStateOf(false) }
     val height by animateDpAsState(
-        targetValue = if (dragging) effectiveActiveHeight else effectiveIdleHeight,
+        targetValue = if (dragging) activeHeight else idleHeight,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow,
@@ -142,6 +136,17 @@ fun ThinSlider(
     // beat; a version swap's crossfade follows the audio engine and fades when it finishes.
     // An Automix blend has its own treatment — the beat pulse — and keeps the fill.
     val sheenVisible = shownLoading || (mixing && mixPulse?.active != true)
+    // The window fades in when it is first known and out when it goes, and
+    // the last one is kept drawn for the fade-out rather than vanishing.
+    var shownWindow by remember { mutableStateOf(transitionWindow) }
+    LaunchedEffect(transitionWindow) {
+        if (transitionWindow != null) shownWindow = transitionWindow
+    }
+    val windowAlpha by animateFloatAsState(
+        targetValue = if (transitionWindow != null) 1f else 0f,
+        animationSpec = tween(durationMillis = WINDOW_FADE_MS, easing = FastOutSlowInEasing),
+        label = "transitionWindowAlpha",
+    )
     val fillFactor by animateFloatAsState(
         targetValue = if (sheenVisible) 0f else 1f,
         animationSpec = tween(durationMillis = MORPH_MS, easing = FastOutSlowInEasing),
@@ -152,7 +157,7 @@ fun ThinSlider(
         modifier = modifier
             .fillMaxWidth()
             // Generous invisible touch target — the visible bar is only ~7dp.
-            .height(if (waveformBars) effectiveActiveHeight + 8.dp else activeHeight + 22.dp)
+            .height(activeHeight + 22.dp)
             // One gesture loop for both taps and drags. Two separate detectors
             // — a drag one plus a tap one — meant taps never landed: the drag
             // detector took the pointer and a tap has no drag to report.
@@ -184,124 +189,74 @@ fun ThinSlider(
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(height),
+                .height(height)
+                .vibrantChrome(vibrant),
         ) {
-            val centerY = size.height / 2f
-            val barHeight = height.toPx()
             val radius = CornerRadius(size.height / 2f)
-
-            val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
-            val base = value.coerceIn(0f, 1f)
-            val fraction = base + (1f - base) * cover
-            val filled = size.width * fraction * fillFactor
-
-            if (waveformBars) {
-                // Namida / SoundCloud vertical audio waveform spectrum bars - Bigger & Beat-Seeded
-                val totalWidth = size.width
-                val barWidth = 2.8.dp.toPx()
-                val barGap = 1.8.dp.toPx()
-                val stride = barWidth + barGap
-                val count = (totalWidth / stride).toInt().coerceAtLeast(1)
-                val startX = (totalWidth - (count * stride - barGap)) / 2f
-                val maxWaveHeight = barHeight.coerceAtLeast(38.dp.toPx())
-                val minWaveHeight = 6.dp.toPx()
-
-                // Namida discrete vertical audio waveform spectrum bars (no continuous hump)
-                val s = if (trackSeed != 0) trackSeed else 1042
-
-                for (i in 0 until count) {
-                    val bx = startX + i * stride + barWidth / 2f
-                    // Fast deterministic LCG hash for discrete bar amplitude
-                    val h = (i * 2654435761L xor (s.toLong() * 3432918353L)).toInt()
-                    val pseudoRand = ((h and 0xFFFF).toFloat() / 65535f)
-                    var amp = 0.28f + 0.30f * pseudoRand
-
-                    // Authentic discrete rhythm spikes and breakdowns
-                    if (i % 6 == 0 || i % 8 == 2) {
-                        amp = (amp + 0.36f + 0.12f * (((h shr 16) and 0xFF).toFloat() / 255f)).coerceAtMost(1.0f)
-                    } else if (i % 7 == 3) {
-                        amp = (amp - 0.18f).coerceAtLeast(0.18f)
+            drawRoundRect(color = inactiveColor, cornerRadius = radius)
+            // Between the two track colours, and drawn *under* the played fill:
+            // once the playhead reaches the window the transition is no longer
+            // upcoming, and the ordinary progress colour taking it over is what
+            // says so.
+            //
+            // Feathered at both ends rather than drawn as a capsule of its own:
+            // a blend has no hard edge in time, so the marker shouldn't either.
+            // It is painted across the bar's own capsule, so its ends dissolve
+            // into the track instead of sitting on it as a second pill.
+            shownWindow?.takeIf { windowAlpha > 0f }?.let { window ->
+                val from = size.width * window.start.coerceIn(0f, 1f)
+                val to = size.width * window.endInclusive.coerceIn(0f, 1f)
+                val span = to - from
+                if (span > 0f) {
+                    val feather = (span * WINDOW_FEATHER_SHARE)
+                        .coerceIn(WINDOW_FEATHER_MIN.toPx(), WINDOW_FEATHER_MAX.toPx())
+                        .coerceAtMost(span / 2f)
+                    val f = feather / span
+                    val full = markerColor.alpha * windowAlpha
+                    // Smoothstep down each feather: no slope break where the
+                    // ramp meets the flat middle, so there is no line for the
+                    // eye to catch at either end.
+                    val ramp = (0..WINDOW_FEATHER_STEPS).map { step ->
+                        val t = step / WINDOW_FEATHER_STEPS.toFloat()
+                        t to markerColor.copy(alpha = full * t * t * (3f - 2f * t))
                     }
-
-                    // Chorus energy sections (discrete intensity increase without smooth humps)
-                    val c1 = (count * 0.35f).toInt()
-                    val c2 = (count * 0.70f).toInt()
-                    if (i in (c1 - 8)..(c1 + 10)) {
-                        amp = (amp * 1.30f).coerceAtMost(1.0f)
-                    } else if (i in (c2 - 8)..(c2 + 12)) {
-                        amp = (amp * 1.35f).coerceAtMost(1.0f)
-                    }
-
-                    val rawAmp = amp.coerceIn(0.18f, 1.0f)
-                    val dragBoost = if (dragging) 1.08f else 1.0f
-                    val bHeight = (minWaveHeight + (maxWaveHeight - minWaveHeight) * rawAmp * dragBoost).coerceAtMost(size.height)
-
-                    val isPlayed = bx <= filled
-                    val barColor = if (isPlayed) {
-                        val alpha = if (dragging) 1.0f else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
-                        activeColor.copy(alpha = alpha)
-                    } else {
-                        inactiveColor.copy(alpha = 0.28f)
-                    }
-
-                    drawLine(
-                        color = barColor,
-                        start = Offset(bx, centerY - bHeight / 2f),
-                        end = Offset(bx, centerY + bHeight / 2f),
-                        strokeWidth = barWidth,
-                        cap = StrokeCap.Round,
-                    )
-                }
-
-                transitionWindow?.let { window ->
-                    val from = totalWidth * window.start.coerceIn(0f, 1f)
-                    val to = totalWidth * window.endInclusive.coerceIn(0f, 1f)
-                    if (to > from) {
-                        for (i in 0 until count) {
-                            val bx = startX + i * stride + barWidth / 2f
-                            if (bx >= from && bx <= to && bx > filled) {
-                                val norm = i.toFloat() / (count - 1).coerceAtLeast(1).toFloat()
-                                val env1 = sin(norm * PI.toFloat()).coerceAtLeast(0.08f)
-                                val bHeight = (minWaveHeight + (maxWaveHeight - minWaveHeight) * env1 * 0.7f).coerceAtMost(size.height)
-                                drawLine(
-                                    color = markerColor,
-                                    start = Offset(bx, centerY - bHeight / 2f),
-                                    end = Offset(bx, centerY + bHeight / 2f),
-                                    strokeWidth = barWidth,
-                                    cap = StrokeCap.Round,
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Classic smooth bar design (Used for volume slider & standard sliders)
-                drawRoundRect(color = inactiveColor, cornerRadius = radius)
-
-                transitionWindow?.let { window ->
-                    val from = size.width * window.start.coerceIn(0f, 1f)
-                    val to = size.width * window.endInclusive.coerceIn(0f, 1f)
-                    if (to > from) {
-                        drawRoundRect(
-                            color = markerColor,
-                            topLeft = Offset(from, 0f),
-                            size = Size(to - from, size.height),
-                            cornerRadius = radius,
-                        )
-                    }
-                }
-
-                if (filled > 0f) {
-                    val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
+                    val stops = ramp.map { (t, c) -> f * t to c } +
+                        ramp.reversed().map { (t, c) -> 1f - f * t to c }
                     drawRoundRect(
-                        color = activeColor.copy(alpha = alpha),
-                        size = Size(
-                            filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width),
-                            size.height,
+                        brush = Brush.horizontalGradient(
+                            colorStops = stops.toTypedArray(),
+                            startX = from,
+                            endX = to,
                         ),
+                        size = size,
                         cornerRadius = radius,
                     )
                 }
+            }
+            // While a blend runs the whole bar is the fill, outgoing song and
+            // incoming alike, and it is the fill's opacity that carries the mix:
+            // brightest on each beat, easing down between them over the unplayed
+            // track colour. A drag in progress always shows the finger.
+            val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
+            val base = value.coerceIn(0f, 1f)
+            val fraction = base + (1f - base) * cover
+            // Scaled by [fillFactor]: retracted to nothing while the sheen
+            // runs (two white signals on one bar would read as progress
+            // fighting the wait) and slid back in when the switch lands. The
+            // capsule's minimum width rides the same factor, so the nub at
+            // zero progress retires with the fill instead of sitting as a
+            // dot under the sheen.
+            val filled = size.width * fraction * fillFactor
+            if (filled > 0f) {
+                val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
+                drawRoundRect(
+                    color = activeColor.copy(alpha = alpha),
+                    size = Size(
+                        filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width),
+                        size.height,
+                    ),
+                    cornerRadius = radius,
+                )
             }
         }
         // Composed only while switching or mixing. The infinite animation therefore costs no
@@ -321,12 +276,28 @@ fun ThinSlider(
                 ),
             exit = fadeOut(tween(durationMillis = MORPH_MS, easing = FastOutSlowInEasing)),
         ) {
-            MixSheen(height = height, color = activeColor)
+            // Outside the dodge, so in plain white rather than its grey ink.
+            MixSheen(height = height, color = if (vibrant) Color.White.copy(alpha = 0.92f) else activeColor)
         }
     }
 }
 
 private const val SHEEN_BAND_FRACTION = 0.34f
+
+/** Share of the Automix window each feathered end takes, before the limits below. */
+private const val WINDOW_FEATHER_SHARE = 0.4f
+
+/** Shortest feather, so a narrow window still dissolves rather than ends. */
+private val WINDOW_FEATHER_MIN = 6.dp
+
+/** Longest feather, so a long blend still reads as a stretch rather than a smudge. */
+private val WINDOW_FEATHER_MAX = 40.dp
+
+/** Gradient stops per feather; enough that the smoothstep has no visible facets. */
+private const val WINDOW_FEATHER_STEPS = 6
+
+/** How long the Automix window takes to fade in or out. */
+private const val WINDOW_FADE_MS = 500
 
 /**
  * One beat clock for everything that pulses with an Automix blend — the seek bar's fill and

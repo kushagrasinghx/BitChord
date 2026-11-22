@@ -1625,4 +1625,6 @@
     <string name="replay_year_summary_minutes">Minutes écoutées</string>
     <string name="replay_year_mute">Couper le son de la story</string>
     <string name="replay_year_unmute">Réactiver le son de la story</string>
+    <string name="hide_trending">Masquer les tendances</string>
+    <string name="hide_trending_subtitle">Supprime les titres tendances et les playlists communautaires de l’accueil</string>
 </resources>

@@ -1591,4 +1591,6 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="hide_trending">急上昇のおすすめを非表示</string>
+    <string name="hide_trending_subtitle">ホームから急上昇の曲やコミュニティ再生リストを削除します</string>
 </resources>

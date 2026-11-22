@@ -47,7 +47,10 @@ for (const [browser, folder] of Object.entries(builds)) {
     entries[`${parent}/${relative(root, file).split(sep).join('/')}`] = readFileSync(file);
   }
   const name = `${parent}.zip`;
-  writeFileSync(join(target, name), zipSync(entries, { level: 9 }));
+  const zipData = zipSync(entries, { level: 9 });
+  writeFileSync(join(target, name), zipData);
+  writeFileSync(join(target, `bitchord-extension-${browser}.zip`), zipData);
+  writeFileSync(join(target, `hemu-extension-${browser}.zip`), zipData);
   files[browser] = name;
   console.log(`${folder} -> app/public/downloads/${name} (${parent}/, v${version})`);
 }

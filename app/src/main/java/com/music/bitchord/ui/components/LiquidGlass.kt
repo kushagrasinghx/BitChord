@@ -58,6 +58,7 @@ internal val LocalGlassExport = compositionLocalOf<LayerBackdrop?> { null }
  * [android.graphics.RenderNode], available from Android 12 (API 31).
  */
 fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
+fun isLiquidGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = isGlassSupported(sdkInt)
 
 /** Apple-matched defaults (Echo's GlassEffectConfig()), fixed rather than user sliders. */
 private const val VIBRANCY = 1f

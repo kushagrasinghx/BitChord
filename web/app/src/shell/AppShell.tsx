@@ -42,6 +42,7 @@ export function AppShell() {
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);
   const fullScreen = useUi((s) => s.fullScreen);
+  const sidebarCollapsed = useUi((s) => s.sidebarCollapsed);
 
   let banner = null;
   if (mobile) {
@@ -74,13 +75,18 @@ export function AppShell() {
   return (
     <div className="grid h-full grid-rows-[minmax(0,1fr)_auto]">
       {/* The side panel slides in from beyond the right edge; never let it scroll the page. */}
-      <div className="relative min-h-0 overflow-hidden">
+      <div
+        className="relative min-h-0 overflow-hidden"
+        style={{
+          ['--web-navigation-width' as any]: sidebarCollapsed ? '72px' : '260px',
+        }}
+      >
         <Sidebar />
         <MobileTopBar />
         {/* The page scrolls under the fixed sidebar and the floating player. */}
         <main
           id="scrollable-page"
-          className="absolute inset-0 overflow-x-hidden overflow-y-auto pl-(--web-navigation-width) [scrollbar-gutter:stable] data-tint:bg-(--page-tint) data-tint:transition-[background-color] data-tint:duration-300 data-tint:ease-in max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0"
+          className="absolute inset-0 overflow-x-hidden overflow-y-auto pl-(--web-navigation-width) [scrollbar-gutter:stable] data-tint:bg-(--page-tint) data-tint:transition-[background-color,padding-left] data-tint:duration-300 data-tint:ease-panel max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0 transition-[padding-left] duration-300 ease-panel"
         >
           {/* Clears the floating pill: its height, its offset, and some air. */}
           <div className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+40px)]">

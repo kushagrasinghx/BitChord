@@ -16,9 +16,14 @@ interface UiState {
   /** The extension install banner, dismissed for this tab only. */
   installBannerDismissed: boolean;
   dismissInstallBanner: () => void;
+  /** Collapsed sidebar (compact icon rail on desktop). */
+  sidebarCollapsed: boolean;
+  toggleSidebar: () => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
 }
 
 const BANNER_KEY = 'bitchord:install-banner-dismissed';
+const SIDEBAR_COLLAPSED_KEY = 'hemu:sidebar-collapsed';
 
 export const useUi = create<UiState>()((set) => ({
   sidePanel: null,
@@ -32,6 +37,21 @@ export const useUi = create<UiState>()((set) => ({
   dismissInstallBanner: () => {
     sessionStorage.setItem(BANNER_KEY, '1');
     set({ installBannerDismissed: true });
+  },
+  sidebarCollapsed: localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1',
+  toggleSidebar: () =>
+    set((s) => {
+      const next = !s.sidebarCollapsed;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {}
+      return { sidebarCollapsed: next };
+    }),
+  setSidebarCollapsed: (sidebarCollapsed) => {
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? '1' : '0');
+    } catch {}
+    set({ sidebarCollapsed });
   },
 }));
 

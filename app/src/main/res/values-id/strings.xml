@@ -1678,4 +1678,6 @@
     <string name="disable_artist_video_subtitle">Menampilkan foto diam sebagai ganti video berulang di halaman artis dan pilihan teratas Beranda</string>
     <string name="keep_screen_on">Biarkan layar menyala</string>
     <string name="keep_screen_on_subtitle">Menjaga layar tetap menyala selama Sedang Diputar terbuka; batas waktu layar perangkat tidak berubah</string>
+    <string name="hide_trending">Sembunyikan rekomendasi tren</string>
+    <string name="hide_trending_subtitle">Menghapus lagu yang sedang tren dan playlist komunitas dari Beranda</string>
 </resources>

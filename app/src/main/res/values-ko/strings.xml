@@ -1554,4 +1554,6 @@
     <string name="disable_artist_video_subtitle">아티스트 페이지와 홈의 추천 항목에서 반복 동영상 대신 정지 사진을 표시합니다</string>
     <string name="keep_screen_on">화면 켜짐 유지</string>
     <string name="keep_screen_on_subtitle">재생 화면이 열려 있는 동안 화면을 켜 둡니다. 기기의 화면 자동 꺼짐 설정은 바뀌지 않습니다</string>
+    <string name="hide_trending">인기 급상승 추천 숨기기</string>
+    <string name="hide_trending_subtitle">홈에서 인기 급상승 곡 및 커뮤니티 재생목록을 제거합니다</string>
 </resources>

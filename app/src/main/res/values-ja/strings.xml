@@ -1679,4 +1679,6 @@
     <string name="disable_artist_video_subtitle">アーティストページとホームのトップピックで、ループ動画の代わりに静止画を表示します</string>
     <string name="keep_screen_on">画面をオンのままにする</string>
     <string name="keep_screen_on_subtitle">再生画面を開いている間は画面をオンのままにします。端末のスリープ設定は変わりません</string>
+    <string name="hide_trending">急上昇のおすすめを非表示</string>
+    <string name="hide_trending_subtitle">ホームから急上昇の曲やコミュニティ再生リストを削除します</string>
 </resources>

@@ -1751,4 +1751,6 @@
     <string name="disable_artist_video_subtitle">Показывает статичное фото вместо зацикленного видео на страницах исполнителей и в лучших подборках на главной</string>
     <string name="keep_screen_on">Не выключать экран</string>
     <string name="keep_screen_on_subtitle">Экран не гаснет, пока открыт экран воспроизведения; тайм-аут экрана устройства не меняется</string>
+    <string name="hide_trending">Скрыть рекомендации в тренде</string>
+    <string name="hide_trending_subtitle">Удаляет популярные треки и плейлисты сообщества с главной</string>
 </resources>

@@ -1713,4 +1713,6 @@
     <string name="disable_artist_video_subtitle">Affiche une photo fixe au lieu de la vidéo en boucle sur les pages d\'artiste et dans les meilleurs choix de l\'accueil</string>
     <string name="keep_screen_on">Garder l\'écran allumé</string>
     <string name="keep_screen_on_subtitle">Garde l\'écran allumé tant que la lecture en cours est ouverte ; la mise en veille de l\'appareil reste inchangée</string>
+    <string name="hide_trending">Masquer les tendances</string>
+    <string name="hide_trending_subtitle">Supprime les titres tendances et les playlists communautaires de l’accueil</string>
 </resources>

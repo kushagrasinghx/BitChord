@@ -216,7 +216,7 @@ internal fun Modifier.miniPlayerGestures(
     pull: MiniPlayerPull?,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
-    onSwitchDeck: (() -> Unit)? = null,
+    onSwitchDeck: ((Boolean) -> Unit)? = null,
     /** Listening in a party whose host holds the controls. Swipes say so instead of skipping. */
     locked: Boolean = false,
     onBlocked: () -> Unit = {},
@@ -274,7 +274,7 @@ internal fun Modifier.miniPlayerGestures(
                 val crossed = dragged <= -trackThreshold || dragged >= trackThreshold
                 when {
                     currentLocked -> if (crossed) currentOnBlocked()
-                    currentOnSwitchDeck != null && crossed -> currentOnSwitchDeck?.invoke()
+                    currentOnSwitchDeck != null && crossed -> currentOnSwitchDeck?.invoke(dragged <= -trackThreshold)
                     dragged <= -trackThreshold -> currentOnNext()
                     dragged >= trackThreshold -> currentOnPrevious()
                 }
@@ -364,7 +364,7 @@ fun MiniPlayer(
     onPrevious: () -> Unit,
     onExpand: () -> Unit,
     activeDeck: ActiveDeck = ActiveDeck.MOBILE,
-    onSwitchDeck: (() -> Unit)? = null,
+    onSwitchDeck: ((Boolean) -> Unit)? = null,
     /** @see com.music.bitchord.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
     onBlockedControl: () -> Unit = {},
@@ -378,6 +378,7 @@ fun MiniPlayer(
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)? = null,
 ) {
     val isLaptopDeck = activeDeck == ActiveDeck.LAPTOP
+    val isLocalDeck = activeDeck == ActiveDeck.LOCAL
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
@@ -393,8 +394,12 @@ fun MiniPlayer(
     // a pill instead of a rounded rectangle. Same idiom as [FloatingBottomBar]
     // directly below it, so the two shapes are the same family.
     val shape = RoundedCornerShape(percent = 50)
-    val borderWidth = if (isLaptopDeck) 1.5.dp else 0.5.dp
-    val borderColor = if (isLaptopDeck) Color(0xFF00E5FF).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.10f)
+    val borderWidth = if (isLaptopDeck || isLocalDeck) 1.5.dp else 0.5.dp
+    val borderColor = when (activeDeck) {
+        ActiveDeck.LAPTOP -> Color(0xFF00E5FF).copy(alpha = 0.85f)
+        ActiveDeck.LOCAL -> Color(0xFF00E676).copy(alpha = 0.85f)
+        ActiveDeck.MOBILE -> Color.White.copy(alpha = 0.10f)
+    }
 
     Box(
         modifier = modifier
@@ -411,9 +416,9 @@ fun MiniPlayer(
                     onPrevious()
                 },
                 onSwitchDeck = onSwitchDeck?.let {
-                    {
+                    { forward ->
                         haptics.play(Haptic.Select)
-                        it()
+                        it(forward)
                     }
                 },
                 locked = controlsLocked,
@@ -485,6 +490,14 @@ fun MiniPlayer(
                                 .background(Color(0xFF00E5FF))
                         )
                         Spacer(Modifier.width(6.dp))
+                    } else if (isLocalDeck) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(Color(0xFF00E676))
+                        )
+                        Spacer(Modifier.width(6.dp))
                     }
                     // The badge in the artist line's colour and a long line faded
                     // out at its end, as on the glass bar's mini player.
@@ -497,7 +510,11 @@ fun MiniPlayer(
                     )
                 }
                 FadingLine(
-                    text = if (isLaptopDeck) "Laptop • ${song.artist}" else song.artist,
+                    text = when (activeDeck) {
+                        ActiveDeck.LAPTOP -> "Laptop • ${song.artist}"
+                        ActiveDeck.LOCAL -> "Local • ${song.artist}"
+                        ActiveDeck.MOBILE -> song.artist
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -584,7 +601,7 @@ internal fun MiniPlayerArtwork(song: Song, autoMixArtwork: (@Composable (String?
 internal fun MiniPlayerPreviousGlyph(tint: Color, motion: PlayerSkipMotion) {
     PlayerSkipGlyph(
         motion = motion,
-        contentDescription = stringResource(R.string.previous),
+        contentDescription = stringResource(R.string.widget_previous),
         tint = tint,
         modifier = Modifier
             .size(NEXT_GLYPH_SIZE)

@@ -94,12 +94,26 @@ object MobileConnectService {
     }
 
     /**
-     * Swiping the home page mini player switches seamlessly between Mobile Deck and Laptop Deck.
+     * Swiping the home page mini player cycles seamlessly between Mobile Online, Local/Offline, and Laptop Decks.
      */
     fun switchDeck(): ActiveDeck {
-        val next = if (_activeDeck.value == ActiveDeck.MOBILE) ActiveDeck.LAPTOP else ActiveDeck.MOBILE
+        val next = when (_activeDeck.value) {
+            ActiveDeck.MOBILE -> ActiveDeck.LOCAL
+            ActiveDeck.LOCAL -> if (isPaired && _isLaptopOnline.value) ActiveDeck.LAPTOP else ActiveDeck.MOBILE
+            ActiveDeck.LAPTOP -> ActiveDeck.MOBILE
+        }
         _activeDeck.value = next
         return next
+    }
+
+    fun previousDeck(): ActiveDeck {
+        val prev = when (_activeDeck.value) {
+            ActiveDeck.MOBILE -> if (isPaired && _isLaptopOnline.value) ActiveDeck.LAPTOP else ActiveDeck.LOCAL
+            ActiveDeck.LOCAL -> ActiveDeck.MOBILE
+            ActiveDeck.LAPTOP -> ActiveDeck.LOCAL
+        }
+        _activeDeck.value = prev
+        return prev
     }
 
     fun setDeck(deck: ActiveDeck) {

@@ -613,11 +613,11 @@ private fun ConnectedMiniPlayerHost(
                 }
             },
             activeDeck = connectDeck,
-            onSwitchDeck = {
-                if (!MobileConnectService.isPaired) {
-                    onOpenConnectDialog()
-                } else {
+            onSwitchDeck = { forward ->
+                if (forward) {
                     MobileConnectService.switchDeck()
+                } else {
+                    MobileConnectService.previousDeck()
                 }
             },
             onExpand = onExpand,

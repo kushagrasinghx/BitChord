@@ -17,6 +17,7 @@ enum class DeviceType {
 @Serializable
 enum class ActiveDeck {
     MOBILE,
+    LOCAL,
     LAPTOP
 }
 

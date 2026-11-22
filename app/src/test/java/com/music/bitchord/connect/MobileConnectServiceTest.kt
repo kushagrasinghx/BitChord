@@ -18,9 +18,9 @@ class MobileConnectServiceTest {
         MobileConnectService.setDeck(ActiveDeck.MOBILE)
         assertEquals(ActiveDeck.MOBILE, MobileConnectService.activeDeck.value)
 
-        val switchedToLaptop = MobileConnectService.switchDeck()
-        assertEquals(ActiveDeck.LAPTOP, switchedToLaptop)
-        assertEquals(ActiveDeck.LAPTOP, MobileConnectService.activeDeck.value)
+        val switchedToLocal = MobileConnectService.switchDeck()
+        assertEquals(ActiveDeck.LOCAL, switchedToLocal)
+        assertEquals(ActiveDeck.LOCAL, MobileConnectService.activeDeck.value)
 
         val switchedBackToMobile = MobileConnectService.switchDeck()
         assertEquals(ActiveDeck.MOBILE, switchedBackToMobile)

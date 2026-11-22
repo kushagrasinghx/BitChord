@@ -36,7 +36,15 @@ export default defineConfig(({ command, mode }) => {
     },
     // AutoMix's analysis worker (playback/automix): essentia.js's 2021-era
     // Emscripten glue breaks under dep pre-bundling, and the worker is a module.
-    optimizeDeps: { exclude: ['essentia.js'] },
+    optimizeDeps: {
+      exclude: ['essentia.js'],
+      include: [
+        'googlevideo/sabr-streaming-adapter',
+        'googlevideo/utils',
+        'shaka-player/dist/shaka-player.compiled',
+        'youtubei.js/web',
+      ],
+    },
     worker: { format: 'es' },
     server: {
       // The extension's externally_connectable and DNR rules name this origin

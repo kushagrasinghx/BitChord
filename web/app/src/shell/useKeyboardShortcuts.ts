@@ -53,6 +53,20 @@ export function useKeyboardShortcuts() {
         event.preventDefault();
         return focusSearch(navigate);
       }
+      if ((event.key === '[' || event.key === '<') && !command) {
+        event.preventDefault();
+        const nextRate = Math.max(0.25, Math.round((player.playbackRate - 0.25) * 100) / 100);
+        return player.setPlaybackRate(nextRate);
+      }
+      if ((event.key === ']' || event.key === '>') && !command) {
+        event.preventDefault();
+        const nextRate = Math.min(3.0, Math.round((player.playbackRate + 0.25) * 100) / 100);
+        return player.setPlaybackRate(nextRate);
+      }
+      if (event.key === '\\' && !command) {
+        event.preventDefault();
+        return player.setPlaybackRate(1.0);
+      }
       if (event.key === 'Escape') {
         const ui = useUi.getState();
         // A menu or dialog over the player closes first, on its own.

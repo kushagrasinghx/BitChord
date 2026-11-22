@@ -22,6 +22,7 @@ import {
 } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
+import { clearExclusions } from '@/playback/youtube/resolver';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
 
 export interface NowPlaying {
@@ -192,6 +193,10 @@ function getDecks(): Promise<Deck[]> {
       // Media from another origin is silent inside an AudioContext unless it
       // is fetched with CORS (prompt §6, the Web Audio caveat).
       audio.crossOrigin = 'anonymous';
+      audio.preservesPitch = true;
+      (audio as any).mozPreservesPitch = true;
+      (audio as any).webkitPreservesPitch = true;
+      audio.playbackRate = usePlayer.getState().playbackRate;
       const engine = new YouTubeEngine(audio);
       const deck: Deck = { engine, audio, gain: 1 };
       engine.onFatal = (videoId, message) => {
@@ -437,6 +442,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   playTracks(tracks, startIndex, source) {
     if (!tracks.length) return;
+    clearExclusions();
     const { queue, index, shuffle } = get();
     const built = buildContextQueue(queue, index, tracks, startIndex, source);
     if (shuffle) {
@@ -452,6 +458,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   playTrack(track, source) {
+    clearExclusions(track.videoId);
     const { queue, index } = get();
     canonical = null;
     set({ queue: buildOneOffQueue(queue, index, track, source) });
@@ -460,6 +467,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   async playVideo(videoId, hint = {}) {
+    clearExclusions(videoId);
     get().playTrack(
       {
         videoId,
@@ -651,8 +659,9 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   setPlaybackRate(playbackRate) {
     set({ playbackRate });
-    const audio = getAudio();
-    if (audio) audio.playbackRate = playbackRate;
+    decks?.forEach((d) => {
+      if (d.audio) d.audio.playbackRate = playbackRate;
+    });
     saveSettings(get());
   },
 }));
@@ -705,12 +714,17 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
 
   usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track), status: 'loading', error: null });
   updateMediaSession(usePlayer.getState().nowPlaying);
+  if (!auto) clearExclusions(entry.track.videoId);
   try {
     const all = await getDecks();
     const deck = all[active]!;
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
     applyVolumes();
+    const currentRate = usePlayer.getState().playbackRate;
+    if (deck.audio.playbackRate !== currentRate) {
+      deck.audio.playbackRate = currentRate;
+    }
     const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay });
     if (token !== loadToken) return;
     applyTrack(track, entry.track);

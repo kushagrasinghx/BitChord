@@ -13,16 +13,16 @@ import { botguard } from './botguard';
  * "The page needs to be reloaded" and WEB_EMBEDDED "This video is unavailable",
  * so those two are left out. googlevideo's own SABR example uses VISIONOS.
  */
-export const CLIENT_ORDER = ['VISIONOS', 'YTMUSIC', 'WEB', 'MWEB'] as const;
+export const CLIENT_ORDER = ['VISIONOS', 'IOS', 'ANDROID', 'YTMUSIC', 'WEB', 'MWEB'] as const;
 export type PlayerClientName = (typeof CLIENT_ORDER)[number];
 
 /**
  * The BotGuard (WebPO) clients. As on Android (PoTokenGenerator /
  * InnerTubeX's WEB_BOTGUARD provider), they get two tokens: one bound to the
  * session's visitor data for the player request, and one bound to the
- * videoId for the stream. VISIONOS is not one of them.
+ * videoId for the stream. VISIONOS and IOS are not among them.
  */
-const WEBPO_CLIENTS: ReadonlySet<PlayerClientName> = new Set(['YTMUSIC', 'WEB', 'MWEB']);
+const WEBPO_CLIENTS: ReadonlySet<PlayerClientName> = new Set(['YTMUSIC', 'WEB', 'MWEB', 'ANDROID']);
 
 export function usesWebPo(client: PlayerClientName): boolean {
   return WEBPO_CLIENTS.has(client);
@@ -37,11 +37,11 @@ async function playerRequestToken(yt: Innertube, client: PlayerClientName): Prom
 }
 
 /** StreamResolver: how many clients are worth trying for one track. */
-export const CLIENT_ATTEMPTS = 3;
-/** InnerTubeXResolver.EXCLUDE_MS: a client that refused a track sits out for this long. */
-const EXCLUDE_MS = 10 * 60_000;
-/** StreamResolver.UNPLAYABLE_TTL_MS: a settled "no" isn't asked again for this long. */
-const UNPLAYABLE_TTL_MS = 10 * 60_000;
+export const CLIENT_ATTEMPTS = 4;
+/** InnerTubeXResolver.EXCLUDE_MS: a client that refused a track sits out briefly (30s) instead of 10m to recover from glitches. */
+const EXCLUDE_MS = 30_000;
+/** StreamResolver.UNPLAYABLE_TTL_MS: a settled "no" cache TTL. */
+const UNPLAYABLE_TTL_MS = 30_000;
 const MAX_REMEMBERED = 64;
 
 /**
@@ -146,6 +146,19 @@ export function clientsFor(videoId: string, signed = false): PlayerClientName[] 
 export function onSessionChanged() {
   unplayable.clear();
   excluded.clear();
+}
+
+/** Clears temporary exclusions so explicit user actions (clicking play) retry cleanly. */
+export function clearExclusions(videoId?: string) {
+  if (videoId) {
+    unplayable.delete(keyOf(videoId, false));
+    unplayable.delete(keyOf(videoId, true));
+    excluded.delete(keyOf(videoId, false));
+    excluded.delete(keyOf(videoId, true));
+  } else {
+    unplayable.clear();
+    excluded.clear();
+  }
 }
 
 // ---- The player request ------------------------------------------------------

@@ -128,10 +128,10 @@ export class YouTubeEngine {
       // the body built at 0.4s). With no Shaka-level retries, the failure
       // callback restarts streaming instead, which builds a fresh request.
       streaming: {
-        bufferingGoal: 120,
-        rebufferingGoal: 0.01,
-        bufferBehind: 300,
-        retryParameters: { maxAttempts: 1, baseDelay: 1000, backoffFactor: 1, fuzzFactor: 0.5, timeout: 30_000 },
+        bufferingGoal: 20,
+        rebufferingGoal: 0.5,
+        bufferBehind: 60,
+        retryParameters: { maxAttempts: 2, baseDelay: 500, backoffFactor: 1.5, fuzzFactor: 0.5, timeout: 15_000 },
         // A refusal is handled by moving to the next client (onShakaError);
         // retrying it would only collect more 403s.
         failureCallback: (error: shaka.util.Error) => {

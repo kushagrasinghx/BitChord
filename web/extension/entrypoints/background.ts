@@ -240,6 +240,11 @@ export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(refreshRules);
   browser.runtime.onStartup.addListener(refreshRules);
 
+  // Eagerly refresh on worker execution to ensure rules are always active immediately
+  void refreshRules();
+  void installExtensionFetchRule().catch(() => {});
+  void installSpotifyFetchRule().catch(() => {});
+
   // Chromium: the page itself, through externally_connectable.
   browser.runtime.onMessageExternal?.addListener(listener);
   browser.runtime.onConnectExternal?.addListener(acceptPort);

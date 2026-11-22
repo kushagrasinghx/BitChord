@@ -62,10 +62,12 @@ export function youtubeRules(initiatorDomains: string[]): Rule[] {
     rule(5, '||www.youtube.com/s/player/', null),
     // SABR and media: googlevideo only serves the YouTube origin.
     rule(6, '||googlevideo.com/', impersonate('https://www.youtube.com').slice(0, 2), XHR_AND_MEDIA),
-    // Direct URLs minted for VISIONOS are fetched with no Origin or Referer
-    // at all, as InnerTubeX does on Android (buildHeaders sends nothing for
-    // VISIONOS); a YouTube web Origin on them is refused with 403 mid-track.
+    // Direct URLs minted for VISIONOS / IOS / ANDROID are fetched with no Origin or Referer
+    // at all, as InnerTubeX does on Android (buildHeaders sends nothing for mobile clients);
+    // a YouTube web Origin on them is refused with 403 mid-track.
     rule(7, '||googlevideo.com/*c=VISIONOS', [remove('Origin'), remove('Referer')], XHR_AND_MEDIA, 2),
+    rule(8, '||googlevideo.com/*c=IOS', [remove('Origin'), remove('Referer')], XHR_AND_MEDIA, 2),
+    rule(9, '||googlevideo.com/*c=ANDROID', [remove('Origin'), remove('Referer')], XHR_AND_MEDIA, 2),
   ];
 }
 

@@ -108,6 +108,29 @@ function QualityBadge({ nowPlaying }: { nowPlaying: NowPlaying }) {
   );
 }
 
+function SpeedBadge() {
+  const playbackRate = usePlayer((s) => s.playbackRate);
+  const setPlaybackRate = usePlayer((s) => s.setPlaybackRate);
+  if (playbackRate === 1.0) return null;
+
+  const cycleSpeed = () => {
+    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+    const currentIndex = speeds.indexOf(playbackRate);
+    const nextSpeed = currentIndex !== -1 ? speeds[(currentIndex + 1) % speeds.length]! : 1.0;
+    setPlaybackRate(nextSpeed);
+  };
+
+  return (
+    <button
+      onClick={cycleSpeed}
+      className="inline-flex flex-none items-center rounded-[3px] bg-accent/20 text-accent border border-accent/30 px-1 py-0.5 type-[600_9px/10px] tracking-wider uppercase select-none hover:bg-accent/30 transition-colors cursor-pointer"
+      title={`Playback speed: ${playbackRate}x (click to change or press [ / ] )`}
+    >
+      {playbackRate}x
+    </button>
+  );
+}
+
 function LcdTime() {
   const ref = useRef<HTMLSpanElement>(null);
   const durationSec = usePlayer((s) => s.nowPlaying?.durationSec ?? 0);
@@ -231,6 +254,7 @@ export function Lcd() {
             </PageLink>
             {track?.explicit && <ExplicitBadge size={11} />}
             <QualityBadge nowPlaying={nowPlaying} />
+            <SpeedBadge />
             <LcdTime />
           </div>
         ) : (

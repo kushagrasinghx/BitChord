@@ -12,8 +12,17 @@ import { useHistorySettings } from '@/playback/historyReporting';
 import { Select } from '@/components/Select';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import { useUi, type ThemePreset } from '@/state/ui';
 import { AppleMusicIntegration, AppleMusicToggles, CanvasToggle, DiscordIntegration, LyricSourcesAccess, SpotifyIntegration, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
+
+const THEMES: { id: ThemePreset; name: string; swatch: string }[] = [
+  { id: 'frosted', name: 'Frosted Glass', swatch: 'linear-gradient(135deg, #48484a, #1c1c1e)' },
+  { id: 'oled', name: 'Midnight OLED', swatch: 'linear-gradient(135deg, #27272a, #000000)' },
+  { id: 'indigo', name: 'Deep Indigo', swatch: 'linear-gradient(135deg, #4338ca, #080c18)' },
+  { id: 'emerald', name: 'Emerald Glow', swatch: 'linear-gradient(135deg, #059669, #040e0a)' },
+  { id: 'amber', name: 'Sunset Amber', swatch: 'linear-gradient(135deg, #d97706, #0f0803)' },
+];
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
 
@@ -68,6 +77,10 @@ export default function SettingsPage() {
   const shareHistory = useHistorySettings((s) => s.share);
   const setShareHistory = useHistorySettings((s) => s.setShare);
   const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats, setWaveformScrubber, setPlaybackRate } = usePlayer.getState();
+  const theme = useUi((s) => s.theme);
+  const setTheme = useUi((s) => s.setTheme);
+  const glassMorphism = useUi((s) => s.glassMorphism);
+  const setGlassMorphism = useUi((s) => s.setGlassMorphism);
   const [lyrics, setLyrics] = useState(false);
   const present = extension.state === 'present';
   const discordText =
@@ -137,6 +150,38 @@ export default function SettingsPage() {
             icon={<Glyph Icon={Users} color="#fa2d48" />}
             title="Listen Together"
             value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'}
+          />
+        </section>
+
+        <h2 className={settingsUi.sectionHeader}>Appearance & Themes</h2>
+        <section className={settingsUi.group}>
+          <div className="flex flex-col gap-3 p-4">
+            <span className="type-body-emphasized text-primary">Theme Preset</span>
+            <div className="grid grid-cols-5 gap-2.5 max-sm:grid-cols-2">
+              {THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setTheme(t.id)}
+                  className={`group relative flex flex-col items-center gap-2 rounded-xl p-3 border transition-all ${
+                    theme === t.id
+                      ? 'border-key bg-white/10 ring-2 ring-key/40 shadow-md'
+                      : 'border-white/10 bg-white/5 hover:bg-white/10'
+                  }`}
+                >
+                  <span
+                    className="size-7 rounded-full shadow-inner border border-white/20 transition-transform group-hover:scale-110"
+                    style={{ background: t.swatch }}
+                  />
+                  <span className="type-caption-1 font-semibold text-primary truncate">{t.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <Toggle
+            label="Glassmorphism Reflections"
+            detail="Enhanced specular edge highlights, depth blur, and glass reflection gradients on navigation and player dock."
+            checked={glassMorphism}
+            onChange={setGlassMorphism}
           />
         </section>
 

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 export type SidePanel = 'up-next' | 'lyrics' | null;
+export type ThemePreset = 'frosted' | 'oled' | 'indigo' | 'emerald' | 'amber';
 
 interface UiState {
   /** The right-hand glass panel (report §7); one of Up Next or Lyrics at a time. */
@@ -20,10 +21,26 @@ interface UiState {
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
+  /** Visual theme preset. */
+  theme: ThemePreset;
+  setTheme: (theme: ThemePreset) => void;
+  /** Glassmorphism specular highlights and depth blur. */
+  glassMorphism: boolean;
+  setGlassMorphism: (enabled: boolean) => void;
 }
 
 const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const SIDEBAR_COLLAPSED_KEY = 'hemu:sidebar-collapsed';
+const THEME_KEY = 'hemu:theme-preset';
+const GLASS_KEY = 'hemu:glassmorphism';
+
+const initialTheme: ThemePreset = (typeof localStorage !== 'undefined' && (localStorage.getItem(THEME_KEY) as ThemePreset)) || 'frosted';
+const initialGlass: boolean = typeof localStorage === 'undefined' || localStorage.getItem(GLASS_KEY) !== 'false';
+
+if (typeof document !== 'undefined') {
+  document.documentElement.setAttribute('data-theme', initialTheme);
+  document.documentElement.setAttribute('data-glassmorphism', String(initialGlass));
+}
 
 export const useUi = create<UiState>()((set) => ({
   sidePanel: null,
@@ -52,6 +69,22 @@ export const useUi = create<UiState>()((set) => ({
       localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? '1' : '0');
     } catch {}
     set({ sidebarCollapsed });
+  },
+  theme: initialTheme,
+  setTheme: (theme) => {
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+      document.documentElement.setAttribute('data-theme', theme);
+    } catch {}
+    set({ theme });
+  },
+  glassMorphism: initialGlass,
+  setGlassMorphism: (glassMorphism) => {
+    try {
+      localStorage.setItem(GLASS_KEY, String(glassMorphism));
+      document.documentElement.setAttribute('data-glassmorphism', String(glassMorphism));
+    } catch {}
+    set({ glassMorphism });
   },
 }));
 

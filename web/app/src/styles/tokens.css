@@ -264,6 +264,83 @@
   color: var(--systemPrimary);
 }
 
+/* ---- Theme Presets & Glassmorphism ------------------------------------- */
+
+:root[data-theme='oled'],
+[data-theme='oled'] {
+  --pageBG: #000000;
+  --pageBG-rgb: 0, 0, 0;
+  --glassMaterialBackground: #0a0a0cbf;
+  --glassMaterialBackdropFilter: saturate(180%) blur(24px);
+  --glassMaterialShadowColor: #00000080;
+  --glassMaterialInnerStroke: #ffffff;
+  --glassMaterialInnerStrokeAlpha: 0.35;
+  --navSidebarSelectedState: #ffffff14;
+  --shelfBG: #ffffff08;
+  --opaqueShelfBG: #111114;
+  --footerBg: #0f0f12;
+}
+
+:root[data-theme='indigo'],
+[data-theme='indigo'] {
+  --pageBG: #080c18;
+  --pageBG-rgb: 8, 12, 24;
+  --glassMaterialBackground: #10172cc7;
+  --glassMaterialBackdropFilter: saturate(220%) blur(24px);
+  --glassMaterialShadowColor: #00061a99;
+  --glassMaterialInnerStroke: #818cf8;
+  --glassMaterialInnerStrokeAlpha: 0.3;
+  --shelfBG: #818cf80d;
+  --opaqueShelfBG: #141c33;
+  --footerBg: #10172a;
+}
+
+:root[data-theme='emerald'],
+[data-theme='emerald'] {
+  --pageBG: #040e0a;
+  --pageBG-rgb: 4, 14, 10;
+  --glassMaterialBackground: #092018c7;
+  --glassMaterialBackdropFilter: saturate(200%) blur(24px);
+  --glassMaterialShadowColor: #00150a99;
+  --glassMaterialInnerStroke: #34d399;
+  --glassMaterialInnerStrokeAlpha: 0.28;
+  --shelfBG: #34d3990d;
+  --opaqueShelfBG: #0d281e;
+  --footerBg: #0a2118;
+}
+
+:root[data-theme='amber'],
+[data-theme='amber'] {
+  --pageBG: #0f0803;
+  --pageBG-rgb: 15, 8, 3;
+  --glassMaterialBackground: #221408c7;
+  --glassMaterialBackdropFilter: saturate(200%) blur(24px);
+  --glassMaterialShadowColor: #180a0099;
+  --glassMaterialInnerStroke: #fbbf24;
+  --glassMaterialInnerStrokeAlpha: 0.28;
+  --shelfBG: #fbbf240d;
+  --opaqueShelfBG: #29180a;
+  --footerBg: #221408;
+}
+
+:root[data-theme='frosted'],
+[data-theme='frosted'] {
+  --glassMaterialBackground: #262628a8;
+  --glassMaterialBackdropFilter: saturate(240%) blur(24px);
+  --glassMaterialInnerStrokeAlpha: 0.28;
+}
+
+/* Glassmorphism enhanced effects */
+[data-glassmorphism='true'] .glass-pill {
+  backdrop-filter: saturate(2.4) blur(24px);
+  box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+[data-glassmorphism='true'] .glass-material {
+  backdrop-filter: saturate(2.2) blur(24px);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
 /*
  * The full-screen player always stands on a dark mesh, so it takes the
  * on-dark colours whatever the page's appearance.

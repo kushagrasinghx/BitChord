@@ -134,39 +134,37 @@ export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: n
   );
 }
 
-/** A song row inside a shelf (report §2, track lockup): 40px art, title, byline. */
+/** A song row inside a shelf (report §2, track lockup): 48px art, larger title, byline and hover menu. */
 export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => void }) {
   const play = onPlay ?? (() => playTrack(item));
   return (
-    // 52px art column (40 + 12 gap), content, menu; 55px tall.
-    <div className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0">
-      <button className="group/art relative w-10 rounded-artwork-sm" aria-label={`Play ${item.title}`} onClick={play}>
-        <Artwork src={item.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
+    <div className="group/track relative grid h-[64px] grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-x-3.5 rounded-[10px] p-2 pr-3 transition-colors hover:bg-white/[0.06]">
+      <button className="group/art relative size-12 flex-none overflow-hidden rounded-[8px] shadow-sm" aria-label={`Play ${item.title}`} onClick={play}>
+        <Artwork src={item.thumbnail} displayWidth={48} radius="8px" />
         <span
-          className="absolute inset-0 grid place-items-center rounded-[inherit] bg-lockup-hover text-white opacity-0 transition-opacity duration-100 ease-in group-hover/track:opacity-100 group-focus-visible/art:opacity-100"
+          className="absolute inset-0 grid place-items-center rounded-[inherit] bg-black/50 text-white opacity-0 backdrop-blur-[2px] transition-opacity duration-150 ease-in group-hover/track:opacity-100 group-focus-visible/art:opacity-100"
           aria-hidden="true"
         >
-          <PlayIcon size={16} />
+          <PlayIcon size={18} />
         </span>
       </button>
-      <div className="flex min-w-0 flex-col gap-px px-1">
-        <div className="flex min-w-0 items-center type-body">
-          <button className="min-w-0 truncate text-left" onClick={play}>
+      <div className="flex min-w-0 flex-col justify-center gap-0.5 px-0.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <button className="min-w-0 truncate text-left type-[600_14.5px/18px] text-primary hover:underline transition-colors tracking-tight" onClick={play}>
             {item.title}
           </button>
-          {item.explicit && <ExplicitBadge />}
+          {item.explicit && <ExplicitBadge size={11} />}
         </div>
-        <div className="truncate type-callout text-secondary">
+        <div className="truncate type-[400_13px/16px] text-secondary">
           <Byline item={item} />
         </div>
       </div>
       {/* The track row's ⋯ (report §14), at the card's end: revealed on hover
-          or focus, and held visible while its menu is open. The space is
-          always reserved so the title doesn't jump when it appears. */}
+          or focus, and held visible while its menu is open. */}
       {isPlayable(item) && (
         <TrackMenu
           track={toTrack(item)}
-          className="grid size-7 place-items-center rounded-full text-key opacity-0 transition-opacity duration-100 ease-in group-hover/track:opacity-100 focus-visible:opacity-100 hover:bg-quinary data-open:opacity-100"
+          className="grid size-8 place-items-center rounded-full text-secondary hover:text-primary hover:bg-white/10 opacity-0 transition-all duration-150 ease-in group-hover/track:opacity-100 focus-visible:opacity-100 data-open:opacity-100"
         />
       )}
     </div>

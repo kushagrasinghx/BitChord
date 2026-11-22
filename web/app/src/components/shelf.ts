@@ -29,7 +29,7 @@ export const shelfKinds: Record<ShelfKind, string> = {
   // G
   square: '[--rows:1] [--row-gap:24px] [--xs-width:144px] [--cols-s:4] [--cols-m:5] [--cols-l:6] [--cols-xl:6]',
   // TrackLockupsShelf
-  tracks: '[--rows:4] [--row-gap:0px] [--xs-width:270px] [--cols-s:2] [--cols-m:3] [--cols-l:4] [--cols-xl:4]',
+  tracks: '[--rows:4] [--row-gap:2px] [--xs-width:280px] [--cols-s:2] [--cols-m:3] [--cols-l:4] [--cols-xl:4]',
   // B
   horizontal: '[--rows:2] [--row-gap:24px] [--xs-width:298px] [--cols-s:2] [--cols-m:3] [--cols-l:4] [--cols-xl:4]',
   // C

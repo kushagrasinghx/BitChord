@@ -42,7 +42,7 @@ interface Pulse {
  * breathes on the blend's beat. The phase runs free at the beat and only
  * leans toward the mix's clock, so the clock's wobble never shows as a lurch.
  */
-function stepPulse(p: Pulse, now: number, beat: { phase: number | null } | null, paused: boolean) {
+export function stepPulse(p: Pulse, now: number, beat: { phase: number | null } | null, paused: boolean) {
   const dt = Math.min(0.1, Math.max(0, (now - p.last) / 1000));
   p.last = now;
   p.cover = Math.min(1, Math.max(0, p.cover + (beat ? dt : -dt) / COVER_SEC));

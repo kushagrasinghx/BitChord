@@ -57,6 +57,9 @@ interface Settings {
   automixBars: number;
   /** Stats for nerds: the stream's codec, bitrate and sample rate, and what Automix is doing, under the artist. */
   showNerdStats: boolean;
+  /** Display discrete audio waveform spectrum bars (mobile app style) instead of a flat line. */
+  waveformScrubber: boolean;
+  playbackRate: number;
 }
 
 interface PlayerState extends Settings {
@@ -102,6 +105,8 @@ interface PlayerState extends Settings {
   setAutomix: (on: boolean) => void;
   setAutomixBars: (bars: number) => void;
   setShowNerdStats: (on: boolean) => void;
+  setWaveformScrubber: (on: boolean) => void;
+  setPlaybackRate: (rate: number) => void;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
@@ -117,6 +122,8 @@ const DEFAULT_SETTINGS: Settings = {
   automix: false,
   automixBars: 16,
   showNerdStats: false,
+  waveformScrubber: true,
+  playbackRate: 1,
 };
 
 function loadSettings(): Settings {
@@ -128,10 +135,10 @@ function loadSettings(): Settings {
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats } = state;
+  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, waveformScrubber, playbackRate } = state;
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats }),
+    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, waveformScrubber, playbackRate }),
   );
 }
 
@@ -636,6 +643,18 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     set({ showNerdStats });
     saveSettings(get());
   },
+
+  setWaveformScrubber(waveformScrubber) {
+    set({ waveformScrubber });
+    saveSettings(get());
+  },
+
+  setPlaybackRate(playbackRate) {
+    set({ playbackRate });
+    const audio = getAudio();
+    if (audio) audio.playbackRate = playbackRate;
+    saveSettings(get());
+  },
 }));
 
 // For browser-driven tests, next to __bcAudio.
@@ -679,7 +698,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
       index: at,
       nowPlaying: { ...hintOf(entry.track), title: entry.track.title || 'Can’t play this here yet' },
       status: 'error',
-      error: 'YouTube playback needs the BitChord extension.',
+      error: 'YouTube playback needs the Hemu extension.',
     });
     return;
   }

@@ -63,9 +63,11 @@ export default function SettingsPage() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const showNerdStats = usePlayer((s) => s.showNerdStats);
+  const waveformScrubber = usePlayer((s) => s.waveformScrubber);
+  const playbackRate = usePlayer((s) => s.playbackRate);
   const shareHistory = useHistorySettings((s) => s.share);
   const setShareHistory = useHistorySettings((s) => s.setShare);
-  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats } = usePlayer.getState();
+  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats, setWaveformScrubber, setPlaybackRate } = usePlayer.getState();
   const [lyrics, setLyrics] = useState(false);
   const present = extension.state === 'present';
   const discordText =
@@ -169,6 +171,28 @@ export default function SettingsPage() {
               />
             </label>
           )}
+          <Toggle
+            label="Waveform Progress Bar"
+            detail="Discrete vertical audio waveform spectrum bars (mobile app style) instead of a plain line."
+            checked={waveformScrubber}
+            onChange={setWaveformScrubber}
+          />
+          <label className={settingsUi.controlRow}>
+            <span>Playback Speed</span>
+            <Select<number>
+              label="Playback Speed"
+              value={playbackRate}
+              options={[
+                { value: 0.5, label: '0.5x' },
+                { value: 0.75, label: '0.75x' },
+                { value: 1.0, label: '1.0x (Normal)' },
+                { value: 1.25, label: '1.25x' },
+                { value: 1.5, label: '1.5x' },
+                { value: 2.0, label: '2.0x' },
+              ]}
+              onChange={setPlaybackRate}
+            />
+          </label>
           <Toggle
             label="Show Stats for Nerds"
             detail="Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing."

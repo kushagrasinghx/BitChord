@@ -31,6 +31,7 @@ import { albumPageFor } from './nowPlayingLinks';
 import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { useScrubber } from './useScrubber';
+import { WaveformScrubber } from './WaveformScrubber';
 import { VideoQuality } from './VideoQuality';
 import { fadeForVolume, VolumeControl } from './VolumeControl';
 
@@ -83,6 +84,7 @@ const skip = `${transportButton} size-12 text-primary`;
 function Transport() {
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
+  const waveformScrubber = usePlayer((s) => s.waveformScrubber);
   const hasNext = usePlayer((s) => s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0));
   const shuffle = usePlayer((s) => s.shuffle);
   const repeat = usePlayer((s) => s.repeat);
@@ -146,6 +148,7 @@ export function FullScreenPlayer() {
   const { pathname } = useLocation();
   const openedAt = useRef(pathname);
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
+  const waveformScrubber = usePlayer((s) => s.waveformScrubber);
   const setFullScreen = useUi((s) => s.setFullScreen);
   const video = useHasVideo(nowPlaying?.videoId);
   // The right-hand column: the lyrics, Up Next, or nothing. Lyrics toggle bottom left, Up Next bottom right.
@@ -371,7 +374,7 @@ export function FullScreenPlayer() {
             )}
           </div>
 
-          <Scrubber />
+          {waveformScrubber ? <WaveformScrubber /> : <Scrubber />}
           <Transport />
         </section>
 

@@ -369,14 +369,13 @@ class PlaybackService : MediaLibraryService() {
         }
         val songs = try {
             withTimeoutOrNull(4000L) {
-                YtMusicRepository.recents().getOrNull()
+                // history(), not recents(): recents() turns a failed fetch into an
+                // empty success, which read as "nothing played" on weak car data.
+                // The tab is signed-in only, which is all recents() adds.
+                YtMusicRepository.history().getOrNull()
             }
         } catch (_: Exception) {
             null
-        }?.takeUnless {
-            // recents() turns a failed history fetch into an empty success, so
-            // "empty" offline is a failure, not "nothing played".
-            it.isEmpty() && AudioCache.isOffline()
         }
         if (!songs.isNullOrEmpty()) {
             cachedRecents = SystemClock.elapsedRealtime() to songs
@@ -409,7 +408,11 @@ class PlaybackService : MediaLibraryService() {
             }
         } catch (_: Exception) {
             null
-        }?.takeUnless { it.isEmpty() && AudioCache.isOffline() }
+        }?.takeUnless {
+            // quickPicks() hides a failed home fetch as an empty success, and a real
+            // home feed is never empty: so empty is a failure, whatever the network says.
+            it.isEmpty()
+        }
         if (songs == null) quickPicksFailedAt = SystemClock.elapsedRealtime()
         if (!songs.isNullOrEmpty()) {
             cachedQuickPicks = SystemClock.elapsedRealtime() to songs
@@ -489,8 +492,6 @@ class PlaybackService : MediaLibraryService() {
         val page = try {
             withTimeoutOrNull(4000L) {
                 val liked = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC)
-                // The first request failing is the network, not an empty list: unknown, so null.
-                if (liked.isFailure) return@withTimeoutOrNull null
                 liked.getOrNull()?.takeIf { it.songs.isNotEmpty() }
                     ?: YtMusicRepository.browseSongs("LM").getOrNull()?.takeIf { it.songs.isNotEmpty() }
                     ?: run {
@@ -504,7 +505,9 @@ class PlaybackService : MediaLibraryService() {
                         } else null
                     }
                     ?: YtMusicRepository.browseSongs("FEmusic_liked_videos").getOrNull()?.takeIf { it.songs.isNotEmpty() }
-                    ?: YtMusicRepository.SongPage(emptyList(), null)
+                    // Every route came back empty. If the main one failed outright that is
+                    // "couldn't load" (null), not "no liked songs".
+                    ?: if (liked.isFailure) null else YtMusicRepository.SongPage(emptyList(), null)
             }
         } catch (_: Exception) {
             null
@@ -9925,7 +9928,12 @@ class PlaybackService : MediaLibraryService() {
                             // A blank list reads as broken; say what happened instead.
                             when {
                                 rows == null -> listOf(loadFailedItem(parentId))
-                                rows.isEmpty() -> listOf(createInfoItem("msg:empty|$parentId", getString(R.string.spotify_empty_tracks)))
+                                rows.isEmpty() -> listOf(
+                                    createInfoItem(
+                                        "msg:empty|$parentId",
+                                        getString(if (parentId.startsWith("playlist:")) R.string.spotify_empty_tracks else R.string.no_results),
+                                    ),
+                                )
                                 else -> rows
                             }
                         }
@@ -10159,7 +10167,11 @@ class PlaybackService : MediaLibraryService() {
             // The resume card picks up the queue where it stopped, not that one track alone;
             // so does a voice "play music", which arrives as one item with no id and no query.
             if (selected?.mediaId == MEDIA_RESUME_ID ||
-                (mediaItems.size == 1 && selected?.mediaId.isNullOrEmpty() && selected?.requestMetadata?.searchQuery.isNullOrBlank())
+                (
+                    mediaItems.size == 1 && selected?.mediaId.isNullOrEmpty() &&
+                        selected?.requestMetadata?.searchQuery.isNullOrBlank() &&
+                        selected?.requestMetadata?.mediaUri == null && selected?.localConfiguration == null
+                    )
             ) {
                 return onPlaybackResumption(mediaSession, controller).await()
                     .also { if (it.mediaItems.isEmpty()) throw NothingToPlayException() }
@@ -10221,7 +10233,9 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
         ): ListenableFuture<List<MediaItem>> = scope.future(Dispatchers.IO) {
-            resolveMediaItems(mediaItems)
+            resolveMediaItems(mediaItems).also {
+                if (it.isEmpty() && mediaItems.isNotEmpty()) reportCarError(getString(R.string.auto_unavailable_subtitle))
+            }
         }
 
         private fun autoBrowseSelection(mediaId: String): Pair<AutoBrowseContext, Int> {
@@ -10468,6 +10482,8 @@ class PlaybackService : MediaLibraryService() {
         if (query.isBlank()) return emptyList()
         return (Downloads.getDownloadedSongs(this) + LocalMediaRepository.getLocalMusic(this))
             .filter { offlineQueryMatches(query, it.title, it.artist) }
+            // Best first: voice plays the top row, and "One by U2" should mean U2's One.
+            .sortedByDescending { offlineMatchScore(query, it.title, it.artist) }
             .distinctBy { it.videoId }
             .take(MAX_AUTO_PAGE_SIZE)
             .onEach { songCache[it.videoId] = it }
@@ -11149,20 +11165,34 @@ internal fun offlineQueryMatches(query: String, title: String, artist: String): 
     }
 }
 
+/**
+ * How well an offline song answers [query], for ordering matches: each query
+ * word (short ones too) found at the start of a word scores one, and an exact
+ * title scores one more. "One by U2" ranks U2's One over One Kiss.
+ */
+internal fun offlineMatchScore(query: String, title: String, artist: String): Int {
+    val words = query.foldForMatch().split(MATCH_SEPARATORS).filter { it.isNotEmpty() }
+    val haystackWords = "$title $artist".foldForMatch().split(MATCH_SEPARATORS)
+    val wordHits = words.count { word -> haystackWords.any { it.startsWith(word) } }
+    val foldedTitle = title.foldForMatch().trim()
+    val titleIsAsked = foldedTitle.isNotEmpty() && words.joinToString(" ").startsWith(foldedTitle)
+    return wordHits + if (titleIsAsked) 1 else 0
+}
+
 private val MATCH_SEPARATORS = Regex("[\\s\\p{P}]+")
+private val COMBINING_MARKS = Regex("\\p{Mn}+")
+private val UNSPACED_SCRIPTS = setOf(
+    Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA,
+    Character.UnicodeScript.THAI, Character.UnicodeScript.LAO, Character.UnicodeScript.KHMER,
+    Character.UnicodeScript.MYANMAR,
+)
 
 /** Lowercase with accents dropped, so "beyonce" finds "Beyoncé". */
 private fun String.foldForMatch(): String =
     java.text.Normalizer.normalize(lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "")
+        .replace(COMBINING_MARKS, "")
 
-private fun String.writtenWithoutSpaces(): Boolean = any {
-    Character.UnicodeScript.of(it.code) in setOf(
-        Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA,
-        Character.UnicodeScript.THAI, Character.UnicodeScript.LAO, Character.UnicodeScript.KHMER,
-        Character.UnicodeScript.MYANMAR,
-    )
-}
+private fun String.writtenWithoutSpaces(): Boolean = any { Character.UnicodeScript.of(it.code) in UNSPACED_SCRIPTS }
 
 /**
  * Only this app, its system media surfaces, and the automotive/assistant

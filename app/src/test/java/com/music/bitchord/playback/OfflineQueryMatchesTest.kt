@@ -35,6 +35,14 @@ class OfflineQueryMatchesTest {
     }
 
     @Test
+    fun `the asked-for song outranks a looser match`() {
+        val u2 = offlineMatchScore("One by U2", "One", "U2")
+        val calvin = offlineMatchScore("One by U2", "One Kiss", "Calvin Harris")
+        assertTrue("$u2 > $calvin", u2 > calvin)
+        assertTrue(offlineMatchScore("hello adele", "Hello", "Adele") > offlineMatchScore("hello adele", "Hello", "Lionel Richie"))
+    }
+
+    @Test
     fun `accents are folded both ways`() {
         assertTrue(offlineQueryMatches("Beyonce Halo", "Halo", "Beyoncé"))
         assertTrue(offlineQueryMatches("Beyoncé", "Halo", "Beyonce"))

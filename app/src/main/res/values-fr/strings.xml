@@ -1058,9 +1058,7 @@
 
 
 
-    <string name="auto_quick_picks">Sélection rapide</string>
 
-    <string name="auto_recents">Récents</string>
 
     <string name="auto_liked">Chansons aimées</string>
 
@@ -1080,7 +1078,7 @@
 
     <string name="auto_empty_liked_title">Aucune chanson aimée</string>
 
-    <string name="auto_empty_liked_subtitle">Appuyez sur le cœur d\'une chanson pour l\'enregistrer ici</string>
+    <string name="auto_empty_liked_subtitle">Les chansons que vous aimez apparaîtront ici</string>
 
     <string name="auto_empty_offline_title">Aucune chanson hors ligne</string>
 

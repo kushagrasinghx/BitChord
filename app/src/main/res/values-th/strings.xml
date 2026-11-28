@@ -823,37 +823,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">เพลงที่ชอบ</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">ลงชื่อเข้าใช้ YouTube ในโทรศัพท์</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">เปิด BitChord ในโทรศัพท์เพื่อลงชื่อเข้าใช้</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">ไม่มีเพลงที่เล่นล่าสุด</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">เพลงที่คุณเล่นจะแสดงที่นี่</string>
 
 
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">ไม่มีเพลย์ลิสต์</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">ไม่มีเพลงที่ชอบ</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">เพลงที่คุณชอบจะแสดงที่นี่</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">ไม่มีเพลงออฟไลน์</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">ดาวน์โหลดเพลงในโทรศัพท์เพื่อฟังที่นี่</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">ไม่มีเนื้อหานี้</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">เปิดโฟลเดอร์อีกครั้งแล้วลองใหม่</string>
 
     <string name="subscribe">Subscribe</string>
 

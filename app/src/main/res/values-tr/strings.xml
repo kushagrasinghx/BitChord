@@ -1012,9 +1012,7 @@
 
 
 
-    <string name="auto_quick_picks">Hızlı seçimler</string>
 
-    <string name="auto_recents">Son dinlenenler</string>
 
     <string name="auto_liked">Beğenilen şarkılar</string>
 
@@ -1034,7 +1032,7 @@
 
     <string name="auto_empty_liked_title">Beğenilen şarkı yok</string>
 
-    <string name="auto_empty_liked_subtitle">Bir şarkıyı buraya kaydetmek için kalbe dokunun</string>
+    <string name="auto_empty_liked_subtitle">Beğendiğin şarkılar burada görünecek</string>
 
     <string name="auto_empty_offline_title">Çevrimdışı şarkı yok</string>
 

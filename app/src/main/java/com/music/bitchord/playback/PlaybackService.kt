@@ -365,9 +365,10 @@ class PlaybackService : MediaLibraryService() {
 
     /** Null when the fetch failed or timed out, which the car must not show as "no songs". */
     private suspend fun cachedRecentsSongs(): List<Song>? = recentsMutex.withLock {
+        val cookie = com.music.bitchord.data.innertube.Innertube.cookie
         cachedRecents?.let { (at, songs) ->
             if (SystemClock.elapsedRealtime() - at < RECENTS_CACHE_TTL_MS && songs.isNotEmpty() &&
-                cachedRecentsCookie == com.music.bitchord.data.innertube.Innertube.cookie
+                cachedRecentsCookie == cookie
             ) return songs
         }
         val songs = try {
@@ -381,8 +382,11 @@ class PlaybackService : MediaLibraryService() {
             null
         }
         if (!songs.isNullOrEmpty()) {
-            cachedRecents = SystemClock.elapsedRealtime() to songs
-            cachedRecentsCookie = com.music.bitchord.data.innertube.Innertube.cookie
+            // Kept only if the account didn't change while this was in flight.
+            if (cookie == com.music.bitchord.data.innertube.Innertube.cookie) {
+                cachedRecents = SystemClock.elapsedRealtime() to songs
+                cachedRecentsCookie = cookie
+            }
             songs.forEach { songCache[it.videoId] = it }
         }
         songs
@@ -400,9 +404,10 @@ class PlaybackService : MediaLibraryService() {
 
     /** Null when the fetch failed or timed out, as with [cachedRecentsSongs]. */
     private suspend fun cachedQuickPicksSongs(): List<Song>? = quickPicksMutex.withLock {
+        val cookie = com.music.bitchord.data.innertube.Innertube.cookie
         cachedQuickPicks?.let { (at, songs) ->
             if (SystemClock.elapsedRealtime() - at < QUICK_PICKS_CACHE_TTL_MS && songs.isNotEmpty() &&
-                cachedQuickPicksCookie == com.music.bitchord.data.innertube.Innertube.cookie
+                cachedQuickPicksCookie == cookie
             ) return songs
         }
         // The root's prewarm and the tab's own open would otherwise each wait out
@@ -422,8 +427,10 @@ class PlaybackService : MediaLibraryService() {
         }
         if (songs == null) quickPicksFailedAt = SystemClock.elapsedRealtime()
         if (!songs.isNullOrEmpty()) {
-            cachedQuickPicks = SystemClock.elapsedRealtime() to songs
-            cachedQuickPicksCookie = com.music.bitchord.data.innertube.Innertube.cookie
+            if (cookie == com.music.bitchord.data.innertube.Innertube.cookie) {
+                cachedQuickPicks = SystemClock.elapsedRealtime() to songs
+                cachedQuickPicksCookie = cookie
+            }
             songs.forEach { songCache[it.videoId] = it }
         }
         songs
@@ -541,8 +548,9 @@ class PlaybackService : MediaLibraryService() {
     private val HOME_NETWORK_TIMEOUT_MS = 2_500L
 
     private suspend fun cachedHomeFeed(): com.music.bitchord.data.model.HomeFeed? = homeMutex.withLock {
+        val cookie = com.music.bitchord.data.innertube.Innertube.cookie
         cachedHome?.let { (at, feed) ->
-            if (SystemClock.elapsedRealtime() - at < HOME_CACHE_TTL_MS && cachedHomeCookie == com.music.bitchord.data.innertube.Innertube.cookie) return feed
+            if (SystemClock.elapsedRealtime() - at < HOME_CACHE_TTL_MS && cachedHomeCookie == cookie) return feed
         }
         val feed = try {
             withTimeoutOrNull(HOME_NETWORK_TIMEOUT_MS) {
@@ -551,8 +559,10 @@ class PlaybackService : MediaLibraryService() {
         } catch (_: Exception) {
             null
         } ?: return null
-        cachedHome = SystemClock.elapsedRealtime() to feed
-        cachedHomeCookie = com.music.bitchord.data.innertube.Innertube.cookie
+        if (cookie == com.music.bitchord.data.innertube.Innertube.cookie) {
+            cachedHome = SystemClock.elapsedRealtime() to feed
+            cachedHomeCookie = cookie
+        }
         feed
     }
 
@@ -9768,8 +9778,8 @@ class PlaybackService : MediaLibraryService() {
                 // every child past KEY_ROOT_CHILDREN_LIMIT (4): a fifth tab took
                 // Downloads, the one folder that plays with no signal, with it.
                 MEDIA_ROOT_ID -> listOf(
-                    createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.auto_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
-                    createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
+                    createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.shelf_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
+                    createFolderItem(MEDIA_RECENTS_ID, getString(R.string.shelf_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
                     createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
                     createFolderItem(MEDIA_MORE_ID, getString(R.string.library), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                 )
@@ -9797,7 +9807,7 @@ class PlaybackService : MediaLibraryService() {
                         cachedRecentsSongs()
                     }
                     songs?.forEach { songCache[it.videoId] = it }
-                    if (songs == null) listOf(loadFailedItem(parentId)) else if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.auto_recents), PlaybackSourceType.BROWSE, parentId)) else listOf(
+                    if (songs == null) listOf(loadFailedItem(parentId)) else if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.shelf_recents), PlaybackSourceType.BROWSE, parentId)) else listOf(
                         createInfoItem(
                             "msg:empty_recents",
                             getString(R.string.auto_empty_recents_title),
@@ -9838,7 +9848,7 @@ class PlaybackService : MediaLibraryService() {
                     songs.forEach { songCache[it.videoId] = it }
                     // A real home feed is never empty, so nothing here means nothing loaded
                     // and nothing is downloaded either.
-                    if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.auto_quick_picks), PlaybackSourceType.BROWSE, parentId)) else listOf(loadFailedItem(parentId))
+                    if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.shelf_quick_picks), PlaybackSourceType.BROWSE, parentId)) else listOf(loadFailedItem(parentId))
                 }
                 MEDIA_LIKED_ID -> {
                     if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
@@ -10004,8 +10014,8 @@ class PlaybackService : MediaLibraryService() {
                             .setFolderType(MediaMetadata.FOLDER_TYPE_MIXED)
                             .build(),
                     ).build()
-                MEDIA_RECENTS_ID -> createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
-                MEDIA_QUICK_PICKS_ID -> createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.auto_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
+                MEDIA_RECENTS_ID -> createFolderItem(MEDIA_RECENTS_ID, getString(R.string.shelf_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
+                MEDIA_QUICK_PICKS_ID -> createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.shelf_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
                 MEDIA_PLAYLISTS_ID -> createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true)
                 MEDIA_MORE_ID -> createFolderItem(MEDIA_MORE_ID, getString(R.string.library), folderType = MediaMetadata.FOLDER_TYPE_MIXED)
                 MEDIA_LIKED_ID -> createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
@@ -10205,8 +10215,9 @@ class PlaybackService : MediaLibraryService() {
                 val playedInPlace = withContext(Dispatchers.Main) {
                     val active = mediaSession.player
                     if (active.mediaItemCount == 0) return@withContext false
-                    // Media3's own play-button handling: prepares when idle and seeks back
-                    // to the start when the queue has ended, where play() alone stays silent.
+                    // An ended queue starts again from the top; Media3's play-button handling
+                    // alone would replay only the last track. It prepares an idle player too.
+                    if (active.playbackState == Player.STATE_ENDED) active.seekToDefaultPosition(0)
                     androidx.media3.common.util.Util.handlePlayButtonAction(active)
                     true
                 }
@@ -10220,11 +10231,7 @@ class PlaybackService : MediaLibraryService() {
                 val (context, index) = autoBrowseSelection(selected.mediaId)
                 require(!context.page.songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }
                 val bounded = withContext(Dispatchers.Main) {
-                    if (context.cookie != null) {
-                        check(context.cookie == com.music.bitchord.data.innertube.Innertube.cookie) {
-                            "Account changed; reopen the folder"
-                        }
-                    }
+                    if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.cookie) throw ExpiredBrowseContextException()
                     if (CastController.state.value.casting || castPlayback.active) return@withContext null
                     val token = BoundedContextRequests.put(
                         BoundedContextRequests.Request(
@@ -10293,11 +10300,7 @@ class PlaybackService : MediaLibraryService() {
             require(parts.size == 3 && parts[0] == "auto-browse") { "Invalid browse id" }
             val context = synchronized(autoBrowseContexts) { autoBrowseContexts[parts[1]] }
             if (context == null) throw ExpiredBrowseContextException()
-            if (context.cookie != null) {
-                require(context.cookie == com.music.bitchord.data.innertube.Innertube.cookie) {
-                    "Account changed; reopen the folder"
-                }
-            }
+            if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.cookie) throw ExpiredBrowseContextException()
             val index = parts[2].toIntOrNull()
             require(index != null && index in context.page.songs.indices) { "Invalid browse index" }
             return context to index

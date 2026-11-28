@@ -743,6 +743,7 @@
     <string name="listen_together_host_only_subtitle">其他人一起收聽，並可在自己的裝置上暫停</string>
     <string name="listen_together_host_only_notice">只有主持人可以控制音樂</string>
     <string name="listen_together_leave">離開派對</string>
+    <string name="auto_party_leave_confirm">再次輕觸即可退出</string>
     <string name="listen_together_leave_subtitle">其他人繼續收聽</string>
     <string name="listen_together_reconnecting">正在重新連線…</string>
     <string name="listen_together_syncing_clock">正在校準時鐘…</string>

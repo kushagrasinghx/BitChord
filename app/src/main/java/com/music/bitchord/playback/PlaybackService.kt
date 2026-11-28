@@ -2042,9 +2042,10 @@ class PlaybackService : MediaLibraryService() {
         }
         scope.launch {
             ListenTogether.state
-                .map { s -> s.code to s.members.map { Triple(it.memberId, it.connected, it.isHost) } }
+                .map { s -> s.code to s.members.map { listOf(it.memberId, it.displayName, it.connected, it.isHost, it.avatarUrl) } }
                 .distinctUntilChanged()
                 .collect {
+                    mediaSession?.notifyChildrenChanged(MEDIA_MORE_ID, Int.MAX_VALUE, null)
                     mediaSession?.notifyChildrenChanged(MEDIA_PARTY_ID, Int.MAX_VALUE, null)
                     mediaSession?.notifyChildrenChanged(MEDIA_PARTY_LISTENERS_ID, Int.MAX_VALUE, null)
                 }
@@ -2409,10 +2410,11 @@ class PlaybackService : MediaLibraryService() {
         // In a party the queue is shared: Radio and Revert act on this player alone,
         // behind PartySync's back, so they're left out there.
         if (ListenTogether.state.value.inParty) {
+            val armed = SystemClock.elapsedRealtime() < partyLeaveArmedUntil
             return notificationButtons() + CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-                .setCustomIconResId(R.drawable.ic_auto_party_leave)
+                .setCustomIconResId(if (armed) R.drawable.ic_auto_party_leave_confirm else R.drawable.ic_auto_party_leave)
                 .setSessionCommand(partyLeaveCommand)
-                .setDisplayName(getString(R.string.listen_together_leave))
+                .setDisplayName(getString(if (armed) R.string.auto_party_leave_confirm else R.string.listen_together_leave))
                 .build()
         }
         val current = player?.currentMediaItem?.toSong()
@@ -2438,7 +2440,7 @@ class PlaybackService : MediaLibraryService() {
             }
         // SharePlay's place in the car: start a party from Now Playing, then passengers
         // scan its QR under Library > Listen together. Signed in only, as parties are.
-        val party = if (com.music.bitchord.data.innertube.Innertube.identity == null) null else {
+        val party = if (com.music.bitchord.data.innertube.Innertube.identity == null || !ListenTogether.hasServer) null else {
             CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(R.drawable.ic_auto_party_start)
                 .setSessionCommand(partyStartCommand)
@@ -9825,12 +9827,11 @@ class PlaybackService : MediaLibraryService() {
                     createFolderItem(MEDIA_MORE_ID, getString(R.string.library), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                 )
                 MEDIA_MORE_ID -> listOfNotNull(
+                    // Only while a party is on, and first: its QR to scan and who's listening.
+                    partyFolderItem(),
                     createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true),
                     createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                     createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
-                    // Only while a party is on: its QR to scan and who's listening.
-                    createFolderItem(MEDIA_PARTY_ID, getString(R.string.listen_together), folderType = MediaMetadata.FOLDER_TYPE_MIXED, isGrid = true)
-                        .takeIf { ListenTogether.state.value.inParty },
                 )
                 MEDIA_PARTY_ID -> partyItems()
                 MEDIA_PARTY_LISTENERS_ID -> partyListeners()
@@ -10078,6 +10079,8 @@ class PlaybackService : MediaLibraryService() {
                 MEDIA_LOCAL_MUSIC_ID -> createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music))
                 "msg:login_required" -> createLoginPromptItem()
                 MEDIA_RESUME_ID -> resumeItem() ?: unavailableItem(mediaId)
+                MEDIA_PARTY_ID -> partyFolderItem() ?: unavailableItem(mediaId)
+                MEDIA_PARTY_LISTENERS_ID -> partyInviteTile() ?: unavailableItem(mediaId)
                 else -> {
                     if (mediaId.startsWith("msg:")) {
                         createInfoItem(
@@ -10787,9 +10790,19 @@ class PlaybackService : MediaLibraryService() {
      * The party, SharePlay-style: first a large tile with the invite QR, so a passenger
      * can scan it off the car screen and join from their own phone; then who's listening.
      */
-    private fun partyItems(): List<MediaItem> {
-        val code = ListenTogether.state.value.code ?: return listOf(unavailableItem(MEDIA_PARTY_ID))
-        val invite = MediaItem.Builder()
+    private fun partyItems(): List<MediaItem> = listOfNotNull(partyInviteTile()) + partyListeners()
+
+    /** Library's party row, with how many are listening; null when there's no party. */
+    private fun partyFolderItem(): MediaItem? {
+        val state = ListenTogether.state.value
+        if (!state.inParty) return null
+        val listening = getString(R.string.listen_together_listening, state.members.count { it.connected }, state.maxMembers)
+        return createFolderItem(MEDIA_PARTY_ID, getString(R.string.listen_together), subtitle = listening, folderType = MediaMetadata.FOLDER_TYPE_MIXED, isGrid = true)
+    }
+
+    private fun partyInviteTile(): MediaItem? {
+        val code = ListenTogether.state.value.code ?: return null
+        return MediaItem.Builder()
             .setMediaId(MEDIA_PARTY_LISTENERS_ID)
             .setMediaMetadata(
                 MediaMetadata.Builder()
@@ -10804,12 +10817,12 @@ class PlaybackService : MediaLibraryService() {
                     .build(),
             )
             .build()
-        return listOf(invite) + partyListeners()
     }
 
     /** Who's in the party: Host, You and Away as the phone's member list shows them. */
     private fun partyListeners(): List<MediaItem> {
         val state = ListenTogether.state.value
+        if (!state.inParty) return emptyList()
         return state.members.map { member ->
             val tags = listOfNotNull(
                 getString(R.string.listen_together_host).takeIf { member.isHost },
@@ -10825,20 +10838,39 @@ class PlaybackService : MediaLibraryService() {
 
     /** Now Playing's "Create a party": the same party the phone's Listen together starts. */
     private fun startPartyFromCar() {
-        if (ListenTogether.state.value.inParty) return
+        if (ListenTogether.state.value.inParty || partyStartJob?.isActive == true) return
         if (!ListenTogether.canJoin()) {
             promptSignIn()
             return
         }
-        scope.launch {
+        partyStartJob = scope.launch {
             ListenTogether.createParty().onFailure { reportCarError(getString(R.string.auto_unavailable_title)) }
         }
     }
 
+    private var partyStartJob: Job? = null
+
+    /**
+     * Leaving takes two taps a few seconds apart: the car has no way back in (no join,
+     * and the QR goes with the party), and the button sits beside Like and Shuffle.
+     */
     private fun leavePartyFromCar() {
         if (!ListenTogether.state.value.inParty) return
-        scope.launch { ListenTogether.leaveParty() }
+        val now = SystemClock.elapsedRealtime()
+        if (now < partyLeaveArmedUntil) {
+            partyLeaveArmedUntil = 0L
+            scope.launch { ListenTogether.leaveParty() }
+            return
+        }
+        partyLeaveArmedUntil = now + PARTY_LEAVE_CONFIRM_MS
+        refreshCustomLayouts()
+        scope.launch {
+            delay(PARTY_LEAVE_CONFIRM_MS)
+            refreshCustomLayouts()
+        }
     }
+
+    private var partyLeaveArmedUntil = 0L
 
     private fun resumeItem(): MediaItem? = LastPlayed.load()?.let {
         it.songs[it.index].toMediaItem().buildUpon().setMediaId(MEDIA_RESUME_ID).build()
@@ -10915,6 +10947,7 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_RESUME_ID = "resume"
         const val MEDIA_PARTY_ID = "party"
         const val MEDIA_PARTY_LISTENERS_ID = "party_listeners"
+        const val PARTY_LEAVE_CONFIRM_MS = 4_000L
         const val SIGN_IN_PROMPT_INTERVAL_MS = 60_000L
         /** How long a failed fetch is trusted before trying again. */
         const val FAILURE_MEMO_MS = 15_000L

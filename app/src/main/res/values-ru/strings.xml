@@ -790,6 +790,7 @@
     <string name="listen_together_host_only_subtitle">Остальные слушают вместе и могут ставить паузу на своём устройстве</string>
     <string name="listen_together_host_only_notice">Только хозяин может управлять музыкой</string>
     <string name="listen_together_leave">Покинуть вечеринку</string>
+    <string name="auto_party_leave_confirm">Нажмите ещё раз, чтобы выйти</string>
     <string name="listen_together_leave_subtitle">Остальные продолжат слушать</string>
     <string name="listen_together_reconnecting">Переподключение…</string>
     <string name="listen_together_syncing_clock">Сверяем часы…</string>

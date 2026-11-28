@@ -998,6 +998,7 @@
     <string name="listen_together_host_only_subtitle">다른 이들은 음악을 함께 감상하며 스스로의 기기에서만 일시정지할 수 있습니다</string>
     <string name="listen_together_host_only_notice">호스트만 음악을 제어할 수 있습니다</string>
     <string name="listen_together_leave">파티 나가기</string>
+    <string name="auto_party_leave_confirm">나가려면 다시 탭하세요</string>
     <string name="listen_together_leave_subtitle">다른 이들은 계속해서 듣습니다</string>
     <string name="listen_together_reconnecting">다시 연결 중…</string>
     <string name="listen_together_syncing_clock">시간 재는 중…</string>

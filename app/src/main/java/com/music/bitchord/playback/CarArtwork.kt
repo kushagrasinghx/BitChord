@@ -102,7 +102,7 @@ class CarArtworkProvider : ContentProvider() {
             0,
             0,
             mapOf(
-                com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M,
+                com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L,
                 com.google.zxing.EncodeHintType.MARGIN to 2,
             ),
         )

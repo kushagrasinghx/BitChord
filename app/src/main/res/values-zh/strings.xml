@@ -744,6 +744,7 @@
     <string name="listen_together_host_only_subtitle">其他人一起收听，并可在自己的设备上暂停</string>
     <string name="listen_together_host_only_notice">只有主持人可以控制音乐</string>
     <string name="listen_together_leave">离开派对</string>
+    <string name="auto_party_leave_confirm">再次点按即可退出</string>
     <string name="listen_together_leave_subtitle">其他人继续收听</string>
     <string name="listen_together_reconnecting">正在重新连接…</string>
     <string name="listen_together_syncing_clock">正在校准时钟…</string>

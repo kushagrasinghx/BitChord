@@ -1121,6 +1121,7 @@
     <string name="listen_together_host_only_notice">Chỉ chủ phòng mới có thể điều khiển nhạc</string>
 
     <string name="listen_together_leave">Leave the party</string>
+    <string name="auto_party_leave_confirm">Nhấn lại để rời đi</string>
 
     <string name="listen_together_leave_subtitle">The others carry on listening</string>
 

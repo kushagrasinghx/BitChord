@@ -744,6 +744,7 @@
     <string name="listen_together_host_only_subtitle">ほかの人は一緒に聴けて、自分のデバイスで一時停止できます</string>
     <string name="listen_together_host_only_notice">音楽を操作できるのはホストだけです</string>
     <string name="listen_together_leave">パーティーを出る</string>
+    <string name="auto_party_leave_confirm">もう一度タップして退出</string>
     <string name="listen_together_leave_subtitle">ほかの人はそのまま聴き続けます</string>
     <string name="listen_together_reconnecting">再接続中…</string>
     <string name="listen_together_syncing_clock">時刻を計測中…</string>

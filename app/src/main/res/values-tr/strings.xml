@@ -812,6 +812,8 @@
     <string name="listen_together_host_only_notice">Müziği yalnızca kurucu kontrol edebilir</string>
     <string name="listen_together_leave">Partiden ayrıl</string>
     <string name="auto_party_leave_confirm">Ayrılmak için tekrar dokunun</string>
+    <string name="auto_local_permission_title">Telefonundaki müziklere erişime izin ver</string>
+    <string name="auto_local_permission_subtitle">İzin vermek için telefonunda BitChord’u aç</string>
     <string name="auto_party_ended">Parti sona erdi</string>
     <string name="listen_together_leave_subtitle">Diğerleri dinlemeye devam eder</string>
     <string name="listen_together_reconnecting">Yeniden bağlanılıyor…</string>

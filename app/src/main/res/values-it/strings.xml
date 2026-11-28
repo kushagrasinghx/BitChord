@@ -826,6 +826,8 @@
     <string name="listen_together_host_only_notice">Solo l\'host può controllare la musica</string>
     <string name="listen_together_leave">Esci dal party</string>
     <string name="auto_party_leave_confirm">Tocca di nuovo per uscire</string>
+    <string name="auto_local_permission_title">Consenti l’accesso alla musica del telefono</string>
+    <string name="auto_local_permission_subtitle">Apri BitChord sul telefono per consentirlo</string>
     <string name="auto_party_ended">Il party è finito</string>
     <string name="listen_together_leave_subtitle">Gli altri continuano ad ascoltare</string>
     <string name="listen_together_reconnecting">Riconnessione…</string>

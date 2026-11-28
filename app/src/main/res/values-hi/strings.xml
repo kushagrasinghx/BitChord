@@ -765,6 +765,8 @@
     <string name="listen_together_host_only_notice">सिर्फ़ होस्ट संगीत कंट्रोल कर सकता है</string>
     <string name="listen_together_leave">पार्टी छोड़ें</string>
     <string name="auto_party_leave_confirm">छोड़ने के लिए फिर से टैप करें</string>
+    <string name="auto_local_permission_title">अपने फ़ोन के संगीत तक पहुँच दें</string>
+    <string name="auto_local_permission_subtitle">अनुमति देने के लिए फ़ोन पर BitChord खोलें</string>
     <string name="auto_party_ended">पार्टी खत्म हो गई है</string>
     <string name="listen_together_leave_subtitle">बाकी लोग सुनते रहेंगे</string>
     <string name="listen_together_reconnecting">दोबारा जुड़ रहे हैं…</string>

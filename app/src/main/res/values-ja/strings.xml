@@ -745,6 +745,8 @@
     <string name="listen_together_host_only_notice">音楽を操作できるのはホストだけです</string>
     <string name="listen_together_leave">パーティーを出る</string>
     <string name="auto_party_leave_confirm">もう一度タップして退出</string>
+    <string name="auto_local_permission_title">スマートフォンの音楽へのアクセスを許可してください</string>
+    <string name="auto_local_permission_subtitle">スマートフォンで BitChord を開いて許可してください</string>
     <string name="auto_party_ended">パーティーは終了しました</string>
     <string name="listen_together_leave_subtitle">ほかの人はそのまま聴き続けます</string>
     <string name="listen_together_reconnecting">再接続中…</string>

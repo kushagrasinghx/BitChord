@@ -745,6 +745,8 @@
     <string name="listen_together_host_only_notice">只有主持人可以控制音乐</string>
     <string name="listen_together_leave">离开派对</string>
     <string name="auto_party_leave_confirm">再次点按即可退出</string>
+    <string name="auto_local_permission_title">允许访问手机上的音乐</string>
+    <string name="auto_local_permission_subtitle">在手机上打开 BitChord 以允许访问</string>
     <string name="auto_party_ended">派对已结束</string>
     <string name="listen_together_leave_subtitle">其他人继续收听</string>
     <string name="listen_together_reconnecting">正在重新连接…</string>

@@ -10078,8 +10078,9 @@ class PlaybackService : MediaLibraryService() {
                             listOf(createLoginPromptItem()).also { promptSignIn() }
                         } else if (playlists == null) {
                             listOf(loadFailedItem(parentId))
-                        } else if (playlists.isNotEmpty()) {
-                            playlists.map(::shelfToGridPlaylistItem)
+                        } else if (playlists.any { !it.isLikedMusic() }) {
+                            // Liked Music is the Liked songs tab already, under that name.
+                            playlists.filterNot { it.isLikedMusic() }.map(::shelfToGridPlaylistItem)
                         } else {
                             // Loaded, and there are none: no "check your connection" here.
                             listOf(createInfoItem("msg:empty_playlists", getString(R.string.auto_empty_playlists_title)))
@@ -10089,13 +10090,26 @@ class PlaybackService : MediaLibraryService() {
                 MEDIA_LOCAL_MUSIC_ID -> {
                     val local = LocalMediaRepository.getLocalMusic(this@PlaybackService)
                     local.forEach { songCache[it.videoId] = it }
-                    if (local.isNotEmpty()) autoBrowseItems(local, QueueSource(getString(R.string.local_music), PlaybackSourceType.BROWSE, parentId), cookie = null) else listOf(
-                        createInfoItem(
-                            "msg:empty_local",
-                            // Device files, not downloads: "download songs" was the wrong advice here.
-                            getString(R.string.no_local_audio_found),
-                        ),
-                    )
+                    if (local.isNotEmpty()) {
+                        autoBrowseItems(local, QueueSource(getString(R.string.local_music), PlaybackSourceType.BROWSE, parentId), cookie = null)
+                    } else if (!LocalMediaRepository.hasStoragePermission(this@PlaybackService)) {
+                        // Without the permission the scan sees nothing, which isn't "no files".
+                        listOf(
+                            createInfoItem(
+                                "msg:local_permission",
+                                getString(R.string.auto_local_permission_title),
+                                getString(R.string.auto_local_permission_subtitle),
+                            ),
+                        )
+                    } else {
+                        listOf(
+                            createInfoItem(
+                                "msg:empty_local",
+                                // Device files, not downloads: "download songs" was the wrong advice here.
+                                getString(R.string.no_local_audio_found),
+                            ),
+                        )
+                    }
                 }
                 else -> {
                     when {
@@ -10663,6 +10677,8 @@ class PlaybackService : MediaLibraryService() {
         )
         .build()
 
+    private fun ShelfItem.isLikedMusic(): Boolean = browseId == "VLLM" || browseId == "LM"
+
     private fun shelfToGridPlaylistItem(playlist: ShelfItem): MediaItem {
         val browseId = playlist.browseId ?: "VL${playlist.videoId}"
         val mediaId = if (browseId.startsWith("VL")) "playlist:${browseId.removePrefix("VL")}" else "browse:$browseId"
@@ -10711,11 +10727,23 @@ class PlaybackService : MediaLibraryService() {
      * What the car lists for a search: YouTube's results, else matching downloads
      * and device files (which play with no signal), else a "No results" row.
      */
-    private suspend fun searchItems(query: String, ranked: List<SearchResult>): List<MediaItem> =
-        // Sectioned (Songs, Artists, Albums, Playlists) with a header each. A header groups
-        // only consecutive rows, so results are gathered by kind; the sections themselves
-        // follow YouTube's ranking, so the kind of the top hit still comes first.
-        ranked.groupBy(::searchSectionOf).flatMap { (section, results) ->
+    /**
+     * Sectioned with a header each; a header groups only consecutive rows, so results are
+     * gathered by kind. A top artist or album leads on its own, then Songs, since a driver
+     * mostly searches to play; the other kinds follow in YouTube's ranking. Gathering every
+     * artist into the top hit's section put look-alike artists above the songs.
+     */
+    private suspend fun searchItems(query: String, ranked: List<SearchResult>): List<MediaItem> {
+        val top = (ranked.firstOrNull() as? SearchResult.Browse)?.takeIf { it.song == null }
+        val topTitle = when (top?.item?.type) {
+            BrowseType.ARTIST -> R.string.top_artist
+            BrowseType.ALBUM -> R.string.top_album
+            else -> null
+        }
+        val lead = if (topTitle != null) listOf(topTitle to listOf<SearchResult>(top!!)) else emptyList()
+        val rest = (if (topTitle != null) ranked.drop(1) else ranked).groupBy(::searchSectionOf).toList()
+            .sortedBy { (section, _) -> if (section == R.string.songs) 0 else 1 }
+        return (lead + rest).flatMap { (section, results) ->
             results.map { r ->
                 val item = r.song?.toMediaItem() ?: browseItemToGridItem((r as SearchResult.Browse).item)
                 section?.let { item.inGroup(getString(it)) } ?: item
@@ -10723,6 +10751,7 @@ class PlaybackService : MediaLibraryService() {
         }
             .ifEmpty { offlineMatches(query).map { it.toMediaItem() } }
             .ifEmpty { listOf(createInfoItem("msg:no_results", getString(R.string.no_results))) }
+    }
 
     /** The section a search result is listed under; null for kinds with no heading of their own. */
     private fun searchSectionOf(result: SearchResult): Int? = when {

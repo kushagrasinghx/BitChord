@@ -528,6 +528,8 @@ class PlaybackService : MediaLibraryService() {
         } catch (_: Exception) {
             null
         }
+        // Fetched for an account that's no longer signed in: neither cached, seeded nor shown.
+        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
         val songs = page?.songs ?: return null
         if (songs.isNotEmpty()) {
             cachedLikedPage = page
@@ -600,6 +602,7 @@ class PlaybackService : MediaLibraryService() {
             if (SystemClock.elapsedRealtime() - at < PLAYLISTS_CACHE_TTL_MS && cards.isNotEmpty()) return cards
         }
         val cards = fetchPlaylistCards()
+        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
         if (!cards.isNullOrEmpty()) {
             cachedPlaylistCards = SystemClock.elapsedRealtime() to cards
             cachedPlaylistCookie = cookie
@@ -9873,7 +9876,9 @@ class PlaybackService : MediaLibraryService() {
                             }
                         }
                         songs?.forEach { songCache[it.videoId] = it }
-                        if (songs == null) {
+                        if (songs == null && com.music.bitchord.data.innertube.Innertube.cookie == null) {
+                            listOf(createLoginPromptItem()).also { promptSignIn() }
+                        } else if (songs == null) {
                             listOf(loadFailedItem(parentId))
                         } else if (songs.isNotEmpty()) {
                             if (pageCookie != com.music.bitchord.data.innertube.Innertube.cookie) listOf(unavailableItem(parentId))
@@ -9920,7 +9925,9 @@ class PlaybackService : MediaLibraryService() {
                         } else {
                             cachedPlaylistCards()
                         }
-                        if (playlists == null) {
+                        if (playlists == null && com.music.bitchord.data.innertube.Innertube.cookie == null) {
+                            listOf(createLoginPromptItem()).also { promptSignIn() }
+                        } else if (playlists == null) {
                             listOf(loadFailedItem(parentId))
                         } else if (playlists.isNotEmpty()) {
                             playlists.map(::shelfToGridPlaylistItem)
@@ -10233,7 +10240,7 @@ class PlaybackService : MediaLibraryService() {
             // A party guest whose host locked the controls can't replace the queue. Refused
             // here, before any path below prepares a context or clears the one the guest
             // returns to after the party; the wrapped player would only drop it silently.
-            if (controller.packageName != packageName && withContext(Dispatchers.Main) { ListenTogether.state.value.controlsLocked }) {
+            if (controller.packageName != packageName && ListenTogether.state.value.controlsLocked) {
                 throw IllegalStateException("Party controls are locked")
             }
             if (selected?.mediaId?.startsWith("auto-browse:") == true) {

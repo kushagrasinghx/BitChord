@@ -123,6 +123,14 @@
         <meta-data
             android:name="com.google.android.gms.car.application.theme"
             android:resource="@style/Theme.BitChord.Car" />
+        <!--
+          The BitChord mark Android Auto tints onto its own surfaces, such as the
+          dashboard's media card; without it the card shows an empty square.
+          The notification's silhouette is already the single-colour form it needs.
+        -->
+        <meta-data
+            android:name="androidx.car.app.TintableAttributionIcon"
+            android:resource="@drawable/ic_notification_logo" />
 
         <!--
           No android:screenOrientation here, deliberately: the app follows the

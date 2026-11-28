@@ -9870,7 +9870,7 @@ class PlaybackService : MediaLibraryService() {
                 )
                 MEDIA_PARTY_ID -> partyItems()
                 MEDIA_PARTY_LISTENERS_ID -> if (ListenTogether.state.value.inParty) partyListeners()
-                    else listOf(createInfoItem("msg:party_ended", getString(R.string.auto_unavailable_title)))
+                    else listOf(createInfoItem("msg:party_ended", getString(R.string.auto_party_ended)))
                 // System UI's resume card: one playable item, what was last playing.
                 // Empty when nothing has played, which is how it knows to show no card.
                 MEDIA_RESUME_ID -> listOfNotNull(resumeItem())
@@ -10831,7 +10831,7 @@ class PlaybackService : MediaLibraryService() {
      * can scan it off the car screen and join from their own phone; then who's listening.
      */
     private fun partyItems(): List<MediaItem> =
-        if (!ListenTogether.state.value.inParty) listOf(createInfoItem("msg:party_ended", getString(R.string.auto_unavailable_title)))
+        if (!ListenTogether.state.value.inParty) listOf(createInfoItem("msg:party_ended", getString(R.string.auto_party_ended)))
         else listOfNotNull(partyInviteTile()) + partyListeners()
 
     /** Library's party row, with how many are listening; null when there's no party. */

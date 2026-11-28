@@ -1122,6 +1122,7 @@
 
     <string name="listen_together_leave">Rời bữa tiệc</string>
     <string name="auto_party_leave_confirm">Nhấn lại để rời đi</string>
+    <string name="auto_party_ended">Bữa tiệc đã kết thúc</string>
 
     <string name="listen_together_leave_subtitle">The others carry on listening</string>
 

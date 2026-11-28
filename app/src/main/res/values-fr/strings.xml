@@ -766,6 +766,7 @@
     <string name="listen_together_host_only_notice">Seul l\'hôte peut contrôler la musique</string>
     <string name="listen_together_leave">Quitter la session</string>
     <string name="auto_party_leave_confirm">Appuyez à nouveau pour quitter</string>
+    <string name="auto_party_ended">La session est terminée</string>
     <string name="listen_together_leave_subtitle">Les autres continuent d\'écouter</string>
     <string name="listen_together_reconnecting">Reconnexion…</string>
     <string name="listen_together_syncing_clock">Mesure de l\'horloge…</string>

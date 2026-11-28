@@ -791,6 +791,7 @@
     <string name="listen_together_host_only_notice">เฉพาะโฮสต์เท่านั้นที่ควบคุมเพลงได้</string>
     <string name="listen_together_leave">ออกจากปาร์ตี้</string>
     <string name="auto_party_leave_confirm">แตะอีกครั้งเพื่อออก</string>
+    <string name="auto_party_ended">ปาร์ตี้จบแล้ว</string>
     <string name="listen_together_leave_subtitle">คนอื่นยังฟังต่อไป</string>
     <string name="listen_together_reconnecting">กำลังเชื่อมต่ออีกครั้ง…</string>
     <string name="listen_together_syncing_clock">กำลังวัดเวลา…</string>

@@ -765,6 +765,7 @@
     <string name="listen_together_host_only_notice">Nur der Host kann die Musik steuern</string>
     <string name="listen_together_leave">Party verlassen</string>
     <string name="auto_party_leave_confirm">Zum Verlassen erneut tippen</string>
+    <string name="auto_party_ended">Die Party ist vorbei</string>
     <string name="listen_together_leave_subtitle">Die anderen hören weiter</string>
     <string name="listen_together_reconnecting">Neu verbinden…</string>
     <string name="listen_together_syncing_clock">Uhr wird abgeglichen…</string>

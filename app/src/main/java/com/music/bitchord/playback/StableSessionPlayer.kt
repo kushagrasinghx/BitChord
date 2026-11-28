@@ -59,10 +59,28 @@ internal class StableSessionPlayer(
             playWhenReadyReason = reason
         }
 
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            // A jump within one item that the delegate made itself (a loop-mix wrap, a party
+            // catch-up, a receiver's seek). SimpleBasePlayer can't see those: both states read
+            // the same live position supplier. Item changes it infers on its own, and its own
+            // seeks (handleSeek) it already reports.
+            if (!seekingSelf && oldPosition.mediaItemIndex == newPosition.mediaItemIndex) {
+                pendingDiscontinuity = reason to newPosition.positionMs
+            }
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             invalidateState()
         }
     }
+
+    /** A delegate's own same-item jump, reported once on the next state. */
+    private var pendingDiscontinuity: Pair<Int, Long>? = null
+    private var seekingSelf = false
 
     init {
         delegate.addListener(relay)
@@ -120,6 +138,10 @@ internal class StableSessionPlayer(
             .setContentPositionMs { delegate.currentPosition }
             .setContentBufferedPositionMs { delegate.bufferedPosition }
             .setTotalBufferedDurationMs { delegate.totalBufferedDuration }
+            .apply {
+                pendingDiscontinuity?.let { (reason, positionMs) -> setPositionDiscontinuity(reason, positionMs) }
+                pendingDiscontinuity = null
+            }
             .build()
     }
 
@@ -270,6 +292,16 @@ internal class StableSessionPlayer(
         seekCommand: Int,
     ): ListenableFuture<*> {
         val d = delegate
+        seekingSelf = true
+        try {
+            seekOn(d, mediaItemIndex, positionMs, seekCommand)
+        } finally {
+            seekingSelf = false
+        }
+        return done()
+    }
+
+    private fun seekOn(d: Player, mediaItemIndex: Int, positionMs: Long, seekCommand: Int) {
         when (seekCommand) {
             Player.COMMAND_SEEK_TO_NEXT -> d.seekToNext()
             Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> d.seekToNextMediaItem()
@@ -288,7 +320,6 @@ internal class StableSessionPlayer(
                 if (mediaItemIndex == C.INDEX_UNSET) d.seekTo(positionMs)
                 else d.seekTo(mediaItemIndex, positionMs)
         }
-        return done()
     }
 }
 

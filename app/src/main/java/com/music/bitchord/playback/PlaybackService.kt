@@ -2042,7 +2042,10 @@ class PlaybackService : MediaLibraryService() {
         }
         scope.launch {
             ListenTogether.state
-                .map { s -> s.code to s.members.map { listOf(it.memberId, it.displayName, it.connected, it.isHost, it.avatarUrl) } }
+                .map { s ->
+                    listOf(s.code, s.maxMembers, s.connection == ListenTogether.Connection.LIVE) +
+                        s.members.map { listOf(it.memberId, it.displayName, it.connected, it.isHost, it.avatarUrl) }
+                }
                 .distinctUntilChanged()
                 .collect {
                     mediaSession?.notifyChildrenChanged(MEDIA_MORE_ID, Int.MAX_VALUE, null)
@@ -2057,6 +2060,8 @@ class PlaybackService : MediaLibraryService() {
                 .distinctUntilChanged()
                 .collect { inParty ->
                     if (wasInParty && !inParty) rebuildBoundedContextAfterParty()
+                    // A party ended elsewhere must not leave Leave armed for the next one.
+                    partyLeaveArmedUntil = 0L
                     // The car's Radio and Revert come and go with the party.
                     refreshCustomLayouts()
                     mediaSession?.notifyChildrenChanged(MEDIA_MORE_ID, Int.MAX_VALUE, null)
@@ -2441,10 +2446,12 @@ class PlaybackService : MediaLibraryService() {
         // SharePlay's place in the car: start a party from Now Playing, then passengers
         // scan its QR under Library > Listen together. Signed in only, as parties are.
         val party = if (com.music.bitchord.data.innertube.Innertube.identity == null || !ListenTogether.hasServer) null else {
+            // A sleeping party server can take a while to answer; the button shows it's on it.
+            val creating = partyStartJob?.isActive == true
             CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-                .setCustomIconResId(R.drawable.ic_auto_party_start)
+                .setCustomIconResId(if (creating) R.drawable.ic_auto_party_creating else R.drawable.ic_auto_party_start)
                 .setSessionCommand(partyStartCommand)
-                .setDisplayName(getString(R.string.listen_together_create))
+                .setDisplayName(getString(if (creating) R.string.listen_together_creating else R.string.listen_together_create))
                 .build()
         }
         return notificationButtons() + listOfNotNull(station, revert, party)
@@ -9815,7 +9822,7 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
-            val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID
+            val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID || parentId == MEDIA_PARTY_ID
             val items: List<MediaItem> = when (parentId) {
                 // Four, because Android Auto draws the root as tabs and drops
                 // every child past KEY_ROOT_CHILDREN_LIMIT (4): a fifth tab took
@@ -10790,13 +10797,19 @@ class PlaybackService : MediaLibraryService() {
      * The party, SharePlay-style: first a large tile with the invite QR, so a passenger
      * can scan it off the car screen and join from their own phone; then who's listening.
      */
-    private fun partyItems(): List<MediaItem> = listOfNotNull(partyInviteTile()) + partyListeners()
+    private fun partyItems(): List<MediaItem> =
+        if (!ListenTogether.state.value.inParty) listOf(unavailableItem(MEDIA_PARTY_ID))
+        else listOfNotNull(partyInviteTile()) + partyListeners()
 
     /** Library's party row, with how many are listening; null when there's no party. */
     private fun partyFolderItem(): MediaItem? {
         val state = ListenTogether.state.value
         if (!state.inParty) return null
-        val listening = getString(R.string.listen_together_listening, state.members.count { it.connected }, state.maxMembers)
+        val listening = if (state.connection != ListenTogether.Connection.LIVE) {
+            getString(R.string.listen_together_reconnecting)
+        } else {
+            getString(R.string.listen_together_listening, state.members.size, state.maxMembers)
+        }
         return createFolderItem(MEDIA_PARTY_ID, getString(R.string.listen_together), subtitle = listening, folderType = MediaMetadata.FOLDER_TYPE_MIXED, isGrid = true)
     }
 
@@ -10844,8 +10857,14 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         partyStartJob = scope.launch {
-            ListenTogether.createParty().onFailure { reportCarError(getString(R.string.auto_unavailable_title)) }
+            try {
+                ListenTogether.createParty().onFailure { reportCarError(getString(R.string.auto_unavailable_title)) }
+            } finally {
+                partyStartJob = null
+                refreshCustomLayouts()
+            }
         }
+        refreshCustomLayouts()
     }
 
     private var partyStartJob: Job? = null
@@ -10859,6 +10878,7 @@ class PlaybackService : MediaLibraryService() {
         val now = SystemClock.elapsedRealtime()
         if (now < partyLeaveArmedUntil) {
             partyLeaveArmedUntil = 0L
+            refreshCustomLayouts()
             scope.launch { ListenTogether.leaveParty() }
             return
         }

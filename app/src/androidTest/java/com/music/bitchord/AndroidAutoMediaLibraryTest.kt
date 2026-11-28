@@ -105,7 +105,8 @@ class AndroidAutoMediaLibraryTest {
         val library = withContext(Dispatchers.Main) {
             mediaBrowser.getChildren("more", 0, 20, null).get(10, TimeUnit.SECONDS)
         }.value!!
-        assertEquals(listOf("playlists", "downloads", "local_music"), library.map { it.mediaId })
+        // "party" leads the list only while a Listen Together party is on.
+        assertEquals(listOf("playlists", "downloads", "local_music"), library.map { it.mediaId }.filterNot { it == "party" })
     }
 
     @Test

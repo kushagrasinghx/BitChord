@@ -1038,7 +1038,7 @@
 
 
 
-    <string name="listen_together">Listen together</string>
+    <string name="listen_together">Nghe cùng nhau</string>
 
     <string name="listen_together_subtitle">Share a code and play the same music, in time</string>
 
@@ -1065,7 +1065,7 @@
     <string name="listen_together_switched_to_default">Đã chuyển sang máy chủ mặc định</string>
     <string name="listen_together_custom_server_saved">Đã lưu máy chủ tùy chỉnh</string>
 
-    <string name="listen_together_create">Create a party</string>
+    <string name="listen_together_create">Tạo bữa tiệc</string>
 
     <string name="listen_together_create_subtitle">Get a code to share with friends</string>
 
@@ -1089,15 +1089,15 @@
 
     <string name="listen_together_nothing_playing">Nothing playing yet</string>
 
-    <string name="listen_together_listening">Listening · %1$d of %2$d</string>
+    <string name="listen_together_listening">Đang nghe · %1$d/%2$d</string>
 
     <string name="listen_together_members_footer">A party holds %1$d devices. Anyone in it can control the music.</string>
 
-    <string name="listen_together_you">You</string>
+    <string name="listen_together_you">Bạn</string>
 
-    <string name="listen_together_host">Host</string>
+    <string name="listen_together_host">Chủ tiệc</string>
 
-    <string name="listen_together_away">Away — their slot is held</string>
+    <string name="listen_together_away">Vắng mặt — vẫn giữ chỗ</string>
 
     <string name="listen_together_create_action">Tạo bữa tiệc</string>
     <string name="listen_together_create_sheet_subtitle">Chọn cách bạn xuất hiện và số người có thể tham gia.</string>
@@ -1120,12 +1120,12 @@
     <string name="listen_together_host_only_subtitle">Những người khác cùng nghe và có thể tạm dừng trên thiết bị của họ</string>
     <string name="listen_together_host_only_notice">Chỉ chủ phòng mới có thể điều khiển nhạc</string>
 
-    <string name="listen_together_leave">Leave the party</string>
+    <string name="listen_together_leave">Rời bữa tiệc</string>
     <string name="auto_party_leave_confirm">Nhấn lại để rời đi</string>
 
     <string name="listen_together_leave_subtitle">The others carry on listening</string>
 
-    <string name="listen_together_reconnecting">Reconnecting…</string>
+    <string name="listen_together_reconnecting">Đang kết nối lại…</string>
 
     <string name="listen_together_syncing_clock">Measuring the clock…</string>
 

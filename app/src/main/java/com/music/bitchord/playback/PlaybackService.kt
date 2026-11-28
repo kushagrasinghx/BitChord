@@ -9805,7 +9805,7 @@ class PlaybackService : MediaLibraryService() {
                         cachedRecentsSongs() ?: if (asked != com.music.bitchord.data.innertube.Innertube.cookie && com.music.bitchord.data.innertube.Innertube.cookie != null) cachedRecentsSongs() else null
                     }
                     songs?.forEach { songCache[it.videoId] = it }
-                    if (songs == null && com.music.bitchord.data.innertube.Innertube.cookie == null) listOf(createLoginPromptItem())
+                    if (songs == null && com.music.bitchord.data.innertube.Innertube.cookie == null) listOf(createLoginPromptItem()).also { promptSignIn() }
                     else if (songs == null) listOf(loadFailedItem(parentId)) else if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.shelf_recents), PlaybackSourceType.BROWSE, parentId)) else listOf(
                         createInfoItem(
                             "msg:empty_recents",
@@ -10230,6 +10230,12 @@ class PlaybackService : MediaLibraryService() {
                 return onPlaybackResumption(mediaSession, controller).await()
                     .also { if (it.mediaItems.isEmpty()) throw NothingToPlayException() }
             }
+            // A party guest whose host locked the controls can't replace the queue. Refused
+            // here, before any path below prepares a context or clears the one the guest
+            // returns to after the party; the wrapped player would only drop it silently.
+            if (controller.packageName != packageName && withContext(Dispatchers.Main) { ListenTogether.state.value.controlsLocked }) {
+                throw IllegalStateException("Party controls are locked")
+            }
             if (selected?.mediaId?.startsWith("auto-browse:") == true) {
                 // An expired row throws here; onSetMediaItems reports it and the
                 // failed future keeps the active queue.
@@ -10262,10 +10268,7 @@ class PlaybackService : MediaLibraryService() {
                 val songs = context.page.songs
                 val castIndex = (0 until index).count { !songs[it].isUnresolvedSpotify }
                 val items = songs.filterNot { it.isUnresolvedSpotify }.map { it.toMediaItem() }
-                withContext(Dispatchers.Main) {
-                    check(!ListenTogether.state.value.controlsLocked) { "Party controls are locked" }
-                    clearBoundedContext()
-                }
+                withContext(Dispatchers.Main) { clearBoundedContext() }
                 return MediaSession.MediaItemsWithStartPosition(
                     ImmutableList.copyOf(items), castIndex, startPositionMs.coerceAtLeast(0L),
                 )
@@ -10279,11 +10282,7 @@ class PlaybackService : MediaLibraryService() {
             // Not for the app itself: playSongs has cleared it already and set up the
             // canonical order a second clear would wipe.
             if (controller.packageName != packageName) {
-                withContext(Dispatchers.Main) {
-                    // A locked party guest can't replace the queue; say so before clearing anything.
-                    check(!ListenTogether.state.value.controlsLocked) { "Party controls are locked" }
-                    clearBoundedContext()
-                }
+                withContext(Dispatchers.Main) { clearBoundedContext() }
             }
             val validIndex = startIndex.coerceIn(0, (resolved.size - 1).coerceAtLeast(0))
             return MediaSession.MediaItemsWithStartPosition(
@@ -10414,7 +10413,7 @@ class PlaybackService : MediaLibraryService() {
                     }
                     // A fully described queue item from the app itself: keep its tier, entry id
                     // and source instead of rebuilding it from what car browsing cached.
-                    item.mediaMetadata.extras?.containsKey(EXTRA_QUEUE_ENTRY_ID) == true -> {
+                    item.mediaMetadata.extras?.getString(EXTRA_QUEUE_ENTRY_ID) != null -> {
                         resolved.add(if (item.localConfiguration != null) item else item.toSong().toMediaItem())
                     }
                     songCache.containsKey(id) -> {

@@ -109,6 +109,7 @@
     <string name="open_lyrics">Lyrics</string>
     <string name="pause">Pause</string>
     <string name="play">Play</string>
+    <string name="play_all">Play all</string>
     <string name="played_by">Played by %1$s</string>
     <string name="playing_from">Playing from %1$s</string>
     <string name="playing_radio">Playing %1$s Radio</string>

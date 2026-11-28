@@ -28,10 +28,9 @@ import java.util.UUID
  */
 object CarArtwork {
     const val MAX_ENTRIES = 2_000
-    const val MIN_SIZE_PX = 128
     const val MAX_SIZE_PX = 1_024
 
-    /** The size covers are fetched and drawn at: the car's own hint once it has given one. */
+    /** The size covers are fetched at: the player's own size, or the car's hint when that is larger. */
     @Volatile var sizePx: Int = NOTIFICATION_ART_PX
 
     /** `qr:<text>`: a QR code of the text, drawn by the provider (the party's invite on the car screen). */

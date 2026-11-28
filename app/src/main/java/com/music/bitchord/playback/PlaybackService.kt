@@ -9870,13 +9870,12 @@ class PlaybackService : MediaLibraryService() {
                 params?.extras?.getBoolean("androidx.media.MediaBrowserCompat.EXTRA_RECENT") == true
 
             val rootId = if (isRecent) MEDIA_RESUME_ID else MEDIA_ROOT_ID
-            // The car says how large it draws covers; ask the image hosts for that size,
-            // so they're sharp on a large screen and no heavier than needed on a small one.
-            // Android Auto sends its own key (seen on a head unit: BrowserIconSize=196), not
-            // the standard one, which other hosts may send instead.
+            // The car's size hint only ever raises the cover size. Android Auto sends its own
+            // key (BrowserIconSize, 196 on a head unit), which undershoots the tiles it draws
+            // on a dense screen, so covers never go below the player's own size.
             (params?.extras?.getInt(MEDIA_ART_SIZE_HINT, 0)?.takeIf { it > 0 }
                 ?: params?.extras?.getInt(AUTO_BROWSER_ICON_SIZE, 0)?.takeIf { it > 0 })?.let {
-                CarArtwork.sizePx = it.coerceIn(CarArtwork.MIN_SIZE_PX, CarArtwork.MAX_SIZE_PX)
+                CarArtwork.sizePx = it.coerceIn(NOTIFICATION_ART_PX, CarArtwork.MAX_SIZE_PX)
             }
             val rootExtras = buildContentStyleBundle(
                 CONTENT_STYLE_GRID_ITEM_HINT_VALUE,

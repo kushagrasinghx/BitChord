@@ -1038,6 +1038,8 @@ class PlaybackService : MediaLibraryService() {
 
     private var serviceLyricsJob: Job? = null
     private var serviceLyrics: List<LyricLine>? = null
+    /** The song [serviceLyrics] belong to: the previous track's lines never time against the next one. */
+    private var serviceLyricsFor: String? = null
     private var lastPublishedSubtitle: String? = null
     private var lyricsTickerJob: Job? = null
 
@@ -8961,9 +8963,9 @@ class PlaybackService : MediaLibraryService() {
             }
             withContext(Dispatchers.Main) {
                 serviceLyrics = lines
-                if (player?.isPlaying == true) {
-                    updateLyricSubtitle()
-                }
+                serviceLyricsFor = currentSong.videoId
+                // Paused too: a track chosen while paused shows its own first line now, not on Play.
+                updateLyricSubtitle()
             }
         }
     }
@@ -8987,7 +8989,7 @@ class PlaybackService : MediaLibraryService() {
     private fun updateLyricSubtitle() {
         val exoPlayer = player ?: return
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
-        val lines = serviceLyrics
+        val lines = serviceLyrics?.takeIf { serviceLyricsFor == currentSong.videoId }
         val pos = crossfade?.loopPositionMs() ?: exoPlayer.currentPosition
         // Not while a car is connected. Each line is a fresh now-playing update, every
         // couple of seconds, and Android Auto redraws Now Playing and its queue on each
@@ -9617,7 +9619,8 @@ class PlaybackService : MediaLibraryService() {
 
         override fun getMediaMetadata(): MediaMetadata {
             val base = wrappedPlayer.mediaMetadata
-            val subtitle = getSubtitle()
+            // Nothing queued, nothing to caption: the last track's line stays with it.
+            val subtitle = getSubtitle()?.takeIf { wrappedPlayer.currentMediaItem != null }
             return if (!subtitle.isNullOrBlank()) {
                 base.buildUpon().setSubtitle(subtitle).build()
             } else {

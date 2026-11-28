@@ -70,6 +70,21 @@ class AndroidAutoMediaLibraryTest {
     }
 
     @Test
+    fun testRecentRootHoldsAtMostOnePlayableItem() = runBlocking {
+        val recent = androidx.media3.session.MediaLibraryService.LibraryParams.Builder().setRecent(true).build()
+        val root = withContext(Dispatchers.Main) {
+            mediaBrowser.getLibraryRoot(recent).get(10, TimeUnit.SECONDS)
+        }.value!!
+        assertEquals("resume", root.mediaId)
+        val children = withContext(Dispatchers.Main) {
+            mediaBrowser.getChildren(root.mediaId, 0, 20, recent).get(10, TimeUnit.SECONDS)
+        }.value!!
+        // System UI shows the first child as its resume card; more than one is a contract break.
+        assertTrue(children.size <= 1)
+        children.forEach { assertTrue(it.mediaMetadata.isPlayable == true) }
+    }
+
+    @Test
     fun testGetTopLevelChildren() = runBlocking {
         val childrenResult = withContext(Dispatchers.Main) {
             mediaBrowser.getChildren("root", /* page = */ 0, /* pageSize = */ 20, /* params = */ null)

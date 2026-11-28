@@ -75,6 +75,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
 import com.music.bitchord.playback.audio.DspChain
 import com.music.bitchord.playback.cast.CastController
@@ -9676,7 +9677,7 @@ class PlaybackService : MediaLibraryService() {
                 params?.extras?.getBoolean("android.service.media.extra.RECENT") == true ||
                 params?.extras?.getBoolean("androidx.media.MediaBrowserCompat.EXTRA_RECENT") == true
 
-            val rootId = if (isRecent) MEDIA_RECENTS_ID else MEDIA_ROOT_ID
+            val rootId = if (isRecent) MEDIA_RESUME_ID else MEDIA_ROOT_ID
             val rootExtras = buildContentStyleBundle(
                 CONTENT_STYLE_GRID_ITEM_HINT_VALUE,
                 CONTENT_STYLE_LIST_ITEM_HINT_VALUE,
@@ -9729,6 +9730,9 @@ class PlaybackService : MediaLibraryService() {
                     createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                     createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                 )
+                // System UI's resume card: one playable item, what was last playing.
+                // Empty when nothing has played, which is how it knows to show no card.
+                MEDIA_RESUME_ID -> listOfNotNull(resumeItem())
                 MEDIA_RECENTS_ID -> {
                     val snapshot = snapshotRecents()
                     val songs = if (snapshot.isNotEmpty()) {
@@ -9778,7 +9782,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 MEDIA_LIKED_ID -> {
                     if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
-                        listOf(createLoginPromptItem())
+                        listOf(createLoginPromptItem()).also { promptSignIn() }
                     } else {
                         val snapshot = snapshotLiked()
                         val songs = if (snapshot.isNotEmpty()) {
@@ -9827,7 +9831,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 MEDIA_PLAYLISTS_ID -> {
                     if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
-                        listOf(createLoginPromptItem())
+                        listOf(createLoginPromptItem()).also { promptSignIn() }
                     } else {
                         val snapshot = snapshotPlaylistCards()
                         val playlists = if (snapshot.isNotEmpty()) {
@@ -9953,6 +9957,7 @@ class PlaybackService : MediaLibraryService() {
                 MEDIA_DOWNLOADS_ID -> createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads))
                 MEDIA_LOCAL_MUSIC_ID -> createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music))
                 "msg:login_required" -> createLoginPromptItem()
+                MEDIA_RESUME_ID -> resumeItem() ?: unavailableItem(mediaId)
                 else -> {
                     if (mediaId.startsWith("msg:")) {
                         createInfoItem(
@@ -9965,7 +9970,12 @@ class PlaybackService : MediaLibraryService() {
                         if (cached != null) {
                             cached.toMediaItem()
                         } else if (mediaId.startsWith("playlist:") || mediaId.startsWith("browse:")) {
-                            createGridPlaylistItem(
+                            // The folder's real name when this session has shown it, from search or the playlist grid.
+                            val browseId = mediaId.substringAfter(':')
+                            searchBrowseResults.values.asSequence().flatten().firstOrNull { it.browseId == browseId }
+                                ?.let(::browseItemToGridItem)
+                                ?: snapshotPlaylistCards().map(::shelfToGridPlaylistItem).firstOrNull { it.mediaId == mediaId }
+                                ?: createGridPlaylistItem(
                                 mediaId = mediaId,
                                 title = getString(if (mediaId.contains("MPREb_")) R.string.song_info_album else R.string.playlists),
                                 folderType = if (mediaId.contains("MPREb_")) MediaMetadata.FOLDER_TYPE_ALBUMS else MediaMetadata.FOLDER_TYPE_PLAYLISTS,
@@ -10096,6 +10106,10 @@ class PlaybackService : MediaLibraryService() {
             val selected = (if (startIndex in mediaItems.indices) mediaItems[startIndex] else null)
                 ?: mediaItems.singleOrNull()
                 ?: mediaItems.firstOrNull { it.mediaId.startsWith("auto-browse:") }
+            // The resume card picks up the queue where it stopped, not that one track alone.
+            if (selected?.mediaId == MEDIA_RESUME_ID) {
+                return@future onPlaybackResumption(mediaSession, controller).await()
+            }
             if (selected?.mediaId?.startsWith("auto-browse:") == true) {
                 val (context, index) = try {
                     autoBrowseSelection(selected.mediaId)
@@ -10236,6 +10250,9 @@ class PlaybackService : MediaLibraryService() {
                         }
                         songs.forEach { songCache[it.videoId] = it }
                         resolved.addAll(songs.map { it.toMediaItem() })
+                    }
+                    id == MEDIA_RESUME_ID -> {
+                        LastPlayed.load()?.let { resolved.add(it.songs[it.index].toMediaItem()) }
                     }
                     id == MEDIA_ROOT_ID || id == MEDIA_RECENTS_ID -> {
                         val songs = cachedRecentsSongs()
@@ -10516,6 +10533,29 @@ class PlaybackService : MediaLibraryService() {
             )
             .build()
 
+    private fun resumeItem(): MediaItem? = LastPlayed.load()?.let {
+        it.songs[it.index].toMediaItem().buildUpon().setMediaId(MEDIA_RESUME_ID).build()
+    }
+
+    /**
+     * Sign-in as a button the car can show: Android Auto reads error-resolution
+     * extras off the platform session, which only the notification controller reaches.
+     */
+    private fun promptSignIn() {
+        scope.launch(Dispatchers.Main) {
+            val session = mediaSession ?: return@launch
+            val controller = session.getMediaNotificationControllerInfo() ?: return@launch
+            val extras = Bundle().apply {
+                putString(MediaConstants.EXTRAS_KEY_ERROR_RESOLUTION_ACTION_LABEL_COMPAT, getString(R.string.sign_in))
+                putParcelable(MediaConstants.EXTRAS_KEY_ERROR_RESOLUTION_ACTION_INTENT_COMPAT, sessionActivity())
+            }
+            session.sendError(
+                controller,
+                SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED, getString(R.string.auto_login_title), extras),
+            )
+        }
+    }
+
     private fun unavailableItem(id: String): MediaItem = createInfoItem(
         "msg:unavailable|$id",
         getString(R.string.auto_unavailable_title),
@@ -10536,6 +10576,7 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_PLAYLISTS_ID = "playlists"
         const val MEDIA_MORE_ID = "more"
         const val MEDIA_LIKED_ID = "liked"
+        const val MEDIA_RESUME_ID = "resume"
         /** See [scheduleForeignCachePurge]: comfortably past the longest crossfade. */
         const val FOREIGN_CACHE_PURGE_DELAY_MS = 30_000L
         /** How many upcoming tracks [scheduleForeignCachePurge] leaves alone for read-ahead and Automix. */

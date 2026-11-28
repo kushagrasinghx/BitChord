@@ -10867,17 +10867,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun createLoginPromptItem(): MediaItem =
-        MediaItem.Builder()
-            .setMediaId("msg:login_required")
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(getString(R.string.auto_login_title))
-                    .setSubtitle(getString(R.string.auto_login_subtitle))
-                    .setIsBrowsable(false)
-                    .setIsPlayable(false)
-                    .build(),
-            )
-            .build()
+        createInfoItem("msg:login_required", getString(R.string.auto_login_title), getString(R.string.auto_login_subtitle))
 
     private fun createInfoItem(mediaId: String, title: String, subtitle: String? = null): MediaItem =
         MediaItem.Builder()
@@ -10888,7 +10878,13 @@ class PlaybackService : MediaLibraryService() {
                     .setSubtitle(subtitle)
                     .setIsBrowsable(false)
                     .setIsPlayable(false)
-                    .setExtras(buildContentStyleBundle(CONTENT_STYLE_LIST_ITEM_HINT_VALUE, CONTENT_STYLE_LIST_ITEM_HINT_VALUE))
+                    .setExtras(
+                        buildContentStyleBundle(CONTENT_STYLE_LIST_ITEM_HINT_VALUE, CONTENT_STYLE_LIST_ITEM_HINT_VALUE).apply {
+                            // Always a row, even in a grid folder (Quick picks, the party): as a tile
+                            // it's a cover-sized warning sign with its words cut off.
+                            putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM, CONTENT_STYLE_LIST_ITEM_HINT_VALUE)
+                        },
+                    )
                     .build(),
             )
             .build()
@@ -10976,15 +10972,9 @@ class PlaybackService : MediaLibraryService() {
                 getString(R.string.listen_together_away).takeIf { !member.connected },
             )
             val row = createInfoItem("msg:party_member|${member.memberId}", member.displayName, tags.joinToString(" · ").ifEmpty { null })
-            // A list row, under the QR's grid tile: a member is a name with a small avatar,
-            // not a cover-sized letter tile.
-            val extras = Bundle(row.mediaMetadata.extras ?: Bundle.EMPTY).apply {
-                putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM, CONTENT_STYLE_LIST_ITEM_HINT_VALUE)
-            }
+            // An info row, so a list row under the QR's tile: a name with a small avatar.
             row.buildUpon()
-                .setMediaMetadata(
-                    row.mediaMetadata.buildUpon().setArtworkUri(member.avatarUrl?.let(Uri::parse)).setExtras(extras).build(),
-                )
+                .setMediaMetadata(row.mediaMetadata.buildUpon().setArtworkUri(member.avatarUrl?.let(Uri::parse)).build())
                 .build()
         }
     }

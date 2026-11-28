@@ -15,9 +15,20 @@ class CarArtworkTest {
     }
 
     @Test
-    fun `local artwork passes through untouched`() {
-        assertNull(CarArtwork.register("content://media/external/audio/albumart/1"))
-        assertNull(CarArtwork.register("file:///sdcard/cover.jpg"))
+    fun `offline covers are served too, since the car can't read the app's files`() {
+        val download = "file:///data/user/0/com.music.bitchord/files/downloads/x/cover"
+        assertEquals(download, CarArtwork.lookup(CarArtwork.register(download)!!))
+        assertEquals(
+            "content://media/external/audio/albumart/1",
+            CarArtwork.lookup(CarArtwork.register("content://media/external/audio/albumart/1")!!),
+        )
+    }
+
+    @Test
+    fun `artwork the car can already open passes through`() {
+        assertNull(CarArtwork.register("android.resource://com.music.bitchord/2131230900"))
+        assertNull(CarArtwork.register("content://com.music.bitchord.carart/abc"))
+        assertNull(CarArtwork.register("javascript:alert(1)"))
     }
 
     @Test

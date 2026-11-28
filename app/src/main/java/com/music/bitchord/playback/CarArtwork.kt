@@ -28,13 +28,22 @@ import java.util.UUID
 object CarArtwork {
     const val MAX_ENTRIES = 2_000
 
+    // shortcut: keys live in memory, so a cover the head unit cached stops resolving after the
+    // process dies until that folder is browsed again; persist them if that shows up as blank art.
     private val urls = object : LinkedHashMap<String, String>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > MAX_ENTRIES
     }
 
-    /** The key standing in for a remote [url], or null when it isn't one. */
+    /**
+     * The key standing in for a cover the car can't open itself, or null when it can.
+     * That includes local covers: a download's `file://` art and MediaStore's
+     * `content://` album art are this app's to read, not the head unit's.
+     */
     fun register(url: String): String? {
-        if (!url.startsWith("https://") && !url.startsWith("http://")) return null
+        val readable = url.startsWith("android.resource://") || url.contains(".carart/")
+        if (readable || !(url.startsWith("http://") || url.startsWith("https://") ||
+                url.startsWith("file://") || url.startsWith("content://"))
+        ) return null
         val key = UUID.nameUUIDFromBytes(url.toByteArray()).toString()
         synchronized(urls) { urls[key] = url }
         return key

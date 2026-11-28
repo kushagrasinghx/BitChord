@@ -690,7 +690,7 @@ internal const val EXTRA_LOCAL_PATH = "bitchord.localPath"
  * to the live queue and matching code.
  */
 private const val EXTRA_DURATION = "bitchord.durationText"
-private const val EXTRA_EXPLICIT = "bitchord.explicit"
+internal const val EXTRA_EXPLICIT = "bitchord.explicit"
 
 /**
  * @see Song.sourceQuality — carried so an addon row rebuilt from the queue

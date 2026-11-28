@@ -160,17 +160,24 @@ class AndroidAutoMediaLibraryTest {
             }
         }
 
-        withContext(Dispatchers.Main) {
-            mediaBrowser.search("Adele", null)
+        // The shared browser has no listener, so this test builds its own that does.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val browser = withContext(Dispatchers.Main) {
+            MediaBrowser.Builder(context, token).setListener(listener).buildAsync().get(10, TimeUnit.SECONDS)
         }
+        try {
+            withContext(Dispatchers.Main) { browser.search("Adele", null) }
+            assertTrue("Search never reported its results", searchLatch.await(15, TimeUnit.SECONDS))
 
-        // Wait for search result notification
-        searchLatch.await(10, TimeUnit.SECONDS)
-
-        val results = withContext(Dispatchers.Main) {
-            mediaBrowser.getSearchResult("Adele", 0, 10, null).get(10, TimeUnit.SECONDS)
+            val results = withContext(Dispatchers.Main) {
+                browser.getSearchResult("Adele", 0, 10, null).get(10, TimeUnit.SECONDS)
+            }.value!!
+            // Online, YouTube's results; offline, matching downloads or a "No results" row. Never blank.
+            assertTrue(results.isNotEmpty())
+            assertTrue("The reported count must match what the car can list", resultCount > 0)
+        } finally {
+            withContext(Dispatchers.Main) { browser.release() }
         }
-        assertNotNull("Search result should not be null", results)
-        assertNotNull("Search result items should not be null", results.value)
     }
 }

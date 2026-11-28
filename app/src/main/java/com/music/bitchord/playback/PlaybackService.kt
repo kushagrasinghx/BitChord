@@ -2414,6 +2414,7 @@ class PlaybackService : MediaLibraryService() {
         )
             .setCustomIconResId(if (liked) R.drawable.ic_notification_star_filled else R.drawable.ic_notification_star)
             .setSessionCommand(favoriteCommand)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .setDisplayName(getString(if (liked) R.string.remove_from_liked else R.string.like))
             .build()
         val shuffleEnabled = QueueShuffle.enabled.value
@@ -2430,6 +2431,7 @@ class PlaybackService : MediaLibraryService() {
                 if (shuffleEnabled) R.drawable.ic_notification_shuffle else R.drawable.ic_notification_shuffle_off,
             )
             .setSessionCommand(shuffleCommand)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .setDisplayName(getString(if (shuffleEnabled) R.string.shuffle_off else R.string.shuffle_on))
             .build()
         return listOfNotNull(favorite, shuffle)
@@ -2444,6 +2446,7 @@ class PlaybackService : MediaLibraryService() {
             return notificationButtons() + CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(if (armed) R.drawable.ic_auto_party_leave_confirm else R.drawable.ic_auto_party_leave)
                 .setSessionCommand(partyLeaveCommand)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
                 .setDisplayName(getString(if (armed) R.string.auto_party_leave_confirm else R.string.listen_together_leave))
                 .build()
         }
@@ -2453,6 +2456,7 @@ class PlaybackService : MediaLibraryService() {
             ?.let {
                 CommandButton.Builder(CommandButton.ICON_RADIO)
                     .setSessionCommand(startStationCommand)
+                    .setSlots(CommandButton.SLOT_OVERFLOW)
                     .setDisplayName(getString(R.string.start_radio))
                     .build()
             }
@@ -2465,6 +2469,7 @@ class PlaybackService : MediaLibraryService() {
             ?.let {
                 CommandButton.Builder(CommandButton.ICON_SYNC)
                     .setSessionCommand(revertToOriginalCommand)
+                    .setSlots(CommandButton.SLOT_OVERFLOW)
                     .setDisplayName(getString(R.string.revert_to_original))
                     .build()
             }
@@ -2476,6 +2481,7 @@ class PlaybackService : MediaLibraryService() {
             CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(if (creating) R.drawable.ic_auto_party_creating else R.drawable.ic_auto_party_start)
                 .setSessionCommand(partyStartCommand)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
                 .setDisplayName(getString(if (creating) R.string.listen_together_creating else R.string.listen_together_create))
                 .build()
         }
@@ -2527,11 +2533,15 @@ class PlaybackService : MediaLibraryService() {
     private fun refreshCustomLayouts() {
         val session = mediaSession ?: return
         val buttons = if (!inCar) notificationButtons() else carButtons()
-        session.setCustomLayout(buttons)
+        // Media button preferences, not the deprecated custom layout. Every button sits in
+        // the overflow slot, which is what Media3 made of the custom layout here anyway:
+        // Previous and Next are always reserved (see the session extras), so nothing else
+        // may take the back or forward slots. Same buttons, same places, current API.
+        session.setMediaButtonPreferences(buttons)
         // The broadcast reaches the notification controller and the platform
         // session too, but only this per-controller call republishes the
         // platform playback state straight away.
-        session.getMediaNotificationControllerInfo()?.let { session.setCustomLayout(it, buttons) }
+        session.getMediaNotificationControllerInfo()?.let { session.setMediaButtonPreferences(it, buttons) }
     }
 
     /**

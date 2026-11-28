@@ -3946,6 +3946,12 @@ class PlaybackService : MediaLibraryService() {
 
     private fun toggleAutoplayFromNotification() {
         val party = ListenTogether.state.value
+        // A locked guest's toggle would flip their own saved AutoPlay and then be refused
+        // by the server; refuse it here, with the host-only notice, before either.
+        if (party.controlsLocked) {
+            reportPartyLocked()
+            return
+        }
         val enabled = if (party.inParty) !party.playback.autoplayEnabled else !AppSettings.autoplay.value
         AppSettings.setAutoplay(enabled)
         if (party.inParty) {
@@ -8944,7 +8950,8 @@ class PlaybackService : MediaLibraryService() {
         // couple of seconds, and Android Auto redraws Now Playing and its queue on each
         // one: a driver scrolling the queue was thrown back to the top. Lyrics streaming
         // on a car screen is the distraction its guidelines ask apps to avoid anyway.
-        // The phone's lock screen and notification keep the line.
+        // The lock screen and notification read the same session, so they show the artist
+        // too while a car is connected, and the lyric line again once it's gone.
         val subtitleText = if (carControllers.isEmpty() && lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
             val idx = lines.indexOfLast { it.timeMs <= pos }
             val currentLine = lines.getOrNull(idx)

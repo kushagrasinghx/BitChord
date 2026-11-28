@@ -2404,7 +2404,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /** Favorite and Shuffle: the only actions shown on the phone notification. */
-    private fun notificationButtons(): List<CommandButton> {
+    private fun notificationButtons(forCar: Boolean = false): List<CommandButton> {
         val liked = isLiked(player?.currentMediaItem)
         // The icon constant tells controllers like Android Auto what the button
         // means; the custom drawable swaps Material's sharp star for the
@@ -2427,8 +2427,14 @@ class PlaybackService : MediaLibraryService() {
         )
             // The player's own crossed strands, as with the star above; Previous
             // and Next follow it through res/drawable-anydpi-v4/media3_icon_*.
+            // Android Auto dims only disabled buttons, so in the car "off" is the plain
+            // strands and "on" gains a dot, as other car media apps mark a toggle.
             .setCustomIconResId(
-                if (shuffleEnabled) R.drawable.ic_notification_shuffle else R.drawable.ic_notification_shuffle_off,
+                when {
+                    forCar && shuffleEnabled -> R.drawable.ic_auto_shuffle_on
+                    forCar || shuffleEnabled -> R.drawable.ic_notification_shuffle
+                    else -> R.drawable.ic_notification_shuffle_off
+                },
             )
             .setSessionCommand(shuffleCommand)
             .setSlots(CommandButton.SLOT_OVERFLOW)
@@ -2437,13 +2443,17 @@ class PlaybackService : MediaLibraryService() {
         return listOfNotNull(favorite, shuffle)
     }
 
-    /** Adds Radio/Revert for controllers with room for them, e.g. Android Auto. */
+    /**
+     * Adds Radio and the party for Android Auto. Revert to original stays on the phone:
+     * on a wide screen every button shows as an unlabelled icon, and a bare ↻ reads as
+     * repeat to a driver.
+     */
     private fun carButtons(): List<CommandButton> {
-        // In a party the queue is shared: Radio and Revert act on this player alone,
-        // behind PartySync's back, so they're left out there.
+        // In a party the queue is shared: Radio acts on this player alone,
+        // behind PartySync's back, so it's left out there.
         if (ListenTogether.state.value.inParty) {
             val armed = SystemClock.elapsedRealtime() < partyLeaveArmedUntil
-            return notificationButtons() + CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+            return notificationButtons(forCar = true) + CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(if (armed) R.drawable.ic_auto_party_leave_confirm else R.drawable.ic_auto_party_leave)
                 .setSessionCommand(partyLeaveCommand)
                 .setSlots(CommandButton.SLOT_OVERFLOW)
@@ -2460,19 +2470,6 @@ class PlaybackService : MediaLibraryService() {
                     .setDisplayName(getString(R.string.start_radio))
                     .build()
             }
-        val revert = current
-            ?.takeIf {
-                it.hasYouTubeOriginal() &&
-                    it.localUri == null &&
-                    !OriginalVersion.isPinned(it.videoId)
-            }
-            ?.let {
-                CommandButton.Builder(CommandButton.ICON_SYNC)
-                    .setSessionCommand(revertToOriginalCommand)
-                    .setSlots(CommandButton.SLOT_OVERFLOW)
-                    .setDisplayName(getString(R.string.revert_to_original))
-                    .build()
-            }
         // SharePlay's place in the car: start a party from Now Playing, then passengers
         // scan its QR under Library > Listen together. Signed in only, as parties are.
         val party = if (!ListenTogether.hasServer || !ListenTogether.canJoin()) null else {
@@ -2485,7 +2482,7 @@ class PlaybackService : MediaLibraryService() {
                 .setDisplayName(getString(if (creating) R.string.listen_together_creating else R.string.listen_together_create))
                 .build()
         }
-        return notificationButtons() + listOfNotNull(station, revert, party)
+        return notificationButtons(forCar = true) + listOfNotNull(station, party)
     }
 
     /**
@@ -10954,7 +10951,8 @@ class PlaybackService : MediaLibraryService() {
             .setMediaId(MEDIA_PARTY_LISTENERS_ID)
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(getString(R.string.listen_together_scan_qr_subtitle))
+                    // Short enough not to be cut off under a grid tile.
+                    .setTitle(getString(R.string.listen_together_scan_qr))
                     .setSubtitle(code)
                     .setArtworkUri(Uri.parse(CarArtwork.QR_PREFIX + ListenTogether.inviteLink(code)))
                     // Browsable so the car draws it as a grid tile, big enough to scan; it opens the listeners.
@@ -10978,8 +10976,15 @@ class PlaybackService : MediaLibraryService() {
                 getString(R.string.listen_together_away).takeIf { !member.connected },
             )
             val row = createInfoItem("msg:party_member|${member.memberId}", member.displayName, tags.joinToString(" · ").ifEmpty { null })
+            // A list row, under the QR's grid tile: a member is a name with a small avatar,
+            // not a cover-sized letter tile.
+            val extras = Bundle(row.mediaMetadata.extras ?: Bundle.EMPTY).apply {
+                putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM, CONTENT_STYLE_LIST_ITEM_HINT_VALUE)
+            }
             row.buildUpon()
-                .setMediaMetadata(row.mediaMetadata.buildUpon().setArtworkUri(member.avatarUrl?.let(Uri::parse)).build())
+                .setMediaMetadata(
+                    row.mediaMetadata.buildUpon().setArtworkUri(member.avatarUrl?.let(Uri::parse)).setExtras(extras).build(),
+                )
                 .build()
         }
     }
@@ -11022,6 +11027,8 @@ class PlaybackService : MediaLibraryService() {
         }
         partyLeaveArmedUntil = now + PARTY_LEAVE_CONFIRM_MS
         refreshCustomLayouts()
+        // The icon swap alone is easy to miss at a glance; the car says it in words too.
+        reportCarError(getString(R.string.auto_party_leave_confirm))
         scope.launch {
             delay(PARTY_LEAVE_CONFIRM_MS)
             refreshCustomLayouts()

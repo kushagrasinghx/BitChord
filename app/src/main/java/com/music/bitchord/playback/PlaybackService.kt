@@ -8966,17 +8966,16 @@ class PlaybackService : MediaLibraryService() {
 
         if (subtitleText != lastPublishedSubtitle) {
             lastPublishedSubtitle = subtitleText
-            // buildUpon() off the metadata that's already playing, not a fresh
-            // Builder() — a synced lyric line can advance every second or two,
-            // and re-stating setArtworkUri() on every tick made media3 treat
-            // the cover as newly changed that often, racing its own artwork
-            // decode/cache against the legacy MediaSession broadcast and
-            // crashing with "cannot use a recycled source in createBitmap".
-            // Carrying the existing artwork field forward keeps that field
-            // untouched while still firing onMediaMetadataChanged for the
-            // subtitle itself.
-            exoPlayer.playlistMetadata = exoPlayer.mediaMetadata
-                .buildUpon()
+            // The playlist metadata is only the trigger here: changing it makes the
+            // session re-read SessionPlayer.getMediaMetadata, which carries the line.
+            // It is also the queue's title in Android Auto, so it holds the queue's
+            // source (Quick picks, the playlist's name), not the track: copying the
+            // track's metadata in made the car's queue header read the song title.
+            // No artwork at all: re-stating one on every tick once made media3 treat
+            // the cover as changed that often and crash ("cannot use a recycled
+            // source in createBitmap"); a field that is never set never changes.
+            exoPlayer.playlistMetadata = MediaMetadata.Builder()
+                .setTitle(currentSong.playbackSource)
                 .setSubtitle(subtitleText)
                 .build()
         }

@@ -470,6 +470,7 @@ class PlaybackService : MediaLibraryService() {
         source: QueueSource,
         continuation: String? = null,
         cookie: String? = com.music.bitchord.data.innertube.Innertube.identity,
+        withShuffle: Boolean = false,
     ): List<MediaItem> {
         if (songs.isEmpty()) return emptyList()
         val context = AutoBrowseContext(YtMusicRepository.SongPage(songs, continuation), cookie, source)
@@ -487,12 +488,46 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
-        return songs.mapIndexed { index, song ->
+        val rows = songs.mapIndexed { index, song ->
             song.toMediaItem().buildUpon()
                 .setMediaId("auto-browse:$token:$index")
                 .build()
         }
+        return if (withShuffle && songs.count { !it.isUnresolvedSpotify } >= 2) listOf(shuffleRow(token)) + rows else rows
     }
+
+    /** Explore's categories, per account; YouTube changes them rarely, so they last the session. */
+    @Volatile private var cachedExplore: Pair<String?, List<com.music.bitchord.data.model.MoodGenreSection>>? = null
+
+    /** Null when the fetch failed or timed out, as with the other car lists. */
+    private suspend fun cachedExploreSections(): List<com.music.bitchord.data.model.MoodGenreSection>? {
+        val identity = com.music.bitchord.data.innertube.Innertube.identity
+        cachedExplore?.takeIf { it.first == identity }?.let { return it.second }
+        val sections = withTimeoutOrNull(4000L) { YtMusicRepository.moodAndGenres().getOrNull() } ?: return null
+        if (identity == com.music.bitchord.data.innertube.Innertube.identity && sections.isNotEmpty()) cachedExplore = identity to sections
+        return sections
+    }
+
+    /**
+     * "Shuffle" at the head of a song list (#856): the whole list in random order, as the
+     * Shuffle button on the phone's playlist page plays it. A car has no button there.
+     */
+    private fun shuffleRow(token: String): MediaItem = MediaItem.Builder()
+        .setMediaId(AUTO_SHUFFLE_PREFIX + token)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(getString(R.string.shuffle))
+                .setArtworkUri(Uri.parse("android.resource://$packageName/${R.drawable.ic_notification_shuffle}"))
+                .setIsPlayable(true)
+                .setIsBrowsable(false)
+                .setExtras(
+                    Bundle().apply {
+                        putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM, CONTENT_STYLE_LIST_ITEM_HINT_VALUE)
+                    },
+                )
+                .build(),
+        )
+        .build()
     private val likedMutex = Mutex()
     private val LIKED_CACHE_TTL_MS = 60_000L
 
@@ -9914,7 +9949,8 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
-            val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID || parentId == MEDIA_PARTY_ID
+            val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID || parentId == MEDIA_PARTY_ID ||
+                parseMoodMediaId(parentId) != null
             val items: List<MediaItem> = when (parentId) {
                 // Four, because Android Auto draws the root as tabs and drops
                 // every child past KEY_ROOT_CHILDREN_LIMIT (4): a fifth tab took
@@ -9929,12 +9965,28 @@ class PlaybackService : MediaLibraryService() {
                     // Only while a party is on, and first: its QR to scan and who's listening.
                     partyFolderItem(),
                     createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true),
+                    // YouTube's moods & genres (#1059), under the phone's name for them.
+                    createFolderItem(MEDIA_EXPLORE_ID, getString(R.string.explore), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                     createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                     createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                 )
                 MEDIA_PARTY_ID -> partyItems()
                 MEDIA_PARTY_LISTENERS_ID -> if (ListenTogether.state.value.inParty) partyListeners()
                     else listOf(createInfoItem("msg:party_ended", getString(R.string.auto_party_ended)))
+                // Categories as rows under YouTube's own headings; a cover each would cost a request each.
+                MEDIA_EXPLORE_ID -> {
+                    val sections = cachedExploreSections()
+                    when {
+                        sections == null -> listOf(loadFailedItem(parentId))
+                        sections.none { it.items.isNotEmpty() } -> listOf(createInfoItem("msg:empty_explore", getString(R.string.nothing_to_explore)))
+                        else -> sections.flatMap { section ->
+                            section.items.map { mood ->
+                                createFolderItem(moodMediaId(mood.browseId, mood.params), mood.title, folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true)
+                                    .inGroup(section.title)
+                            }
+                        }
+                    }
+                }
                 // System UI's resume card: one playable item, what was last playing.
                 // Empty when nothing has played, which is how it knows to show no card.
                 MEDIA_RESUME_ID -> listOfNotNull(resumeItem())
@@ -10035,6 +10087,7 @@ class PlaybackService : MediaLibraryService() {
                                 QueueSource(getString(R.string.auto_liked), PlaybackSourceType.BROWSE, YtMusicRepository.LIKED_MUSIC),
                                 page?.continuation,
                                 pageCookie,
+                                withShuffle = true,
                             )
                         } else {
                             listOf(
@@ -10050,7 +10103,7 @@ class PlaybackService : MediaLibraryService() {
                 MEDIA_DOWNLOADS_ID -> {
                     val downloaded = Downloads.getDownloadedSongs(this@PlaybackService)
                     downloaded.forEach { songCache[it.videoId] = it }
-                    if (downloaded.isNotEmpty()) autoBrowseItems(downloaded, QueueSource(getString(R.string.downloads), PlaybackSourceType.BROWSE, parentId), cookie = null) else listOf(
+                    if (downloaded.isNotEmpty()) autoBrowseItems(downloaded, QueueSource(getString(R.string.downloads), PlaybackSourceType.BROWSE, parentId), cookie = null, withShuffle = true) else listOf(
                         createInfoItem(
                             "msg:empty_downloads",
                             getString(R.string.auto_empty_offline_title),
@@ -10091,7 +10144,7 @@ class PlaybackService : MediaLibraryService() {
                     val local = LocalMediaRepository.getLocalMusic(this@PlaybackService)
                     local.forEach { songCache[it.videoId] = it }
                     if (local.isNotEmpty()) {
-                        autoBrowseItems(local, QueueSource(getString(R.string.local_music), PlaybackSourceType.BROWSE, parentId), cookie = null)
+                        autoBrowseItems(local, QueueSource(getString(R.string.local_music), PlaybackSourceType.BROWSE, parentId), cookie = null, withShuffle = true)
                     } else if (!LocalMediaRepository.hasStoragePermission(this@PlaybackService)) {
                         // Without the permission the scan sees nothing, which isn't "no files".
                         listOf(
@@ -10113,6 +10166,20 @@ class PlaybackService : MediaLibraryService() {
                 }
                 else -> {
                     when {
+                        // A mood or genre: its playlists as covers, one heading per YouTube shelf.
+                        parseMoodMediaId(parentId) != null -> {
+                            val (browseId, moodParams) = parseMoodMediaId(parentId)!!
+                            val shelves = withTimeoutOrNull(4000L) { YtMusicRepository.moodGenreShelves(browseId, moodParams).getOrNull() }
+                            val rows = shelves?.flatMap { shelf ->
+                                // "Playlist • YouTube Music" on every tile only gets cut off; the title is enough.
+                                shelf.items.filter { it.browseId != null }.map { shelfToGridPlaylistItem(it.copy(subtitle = "")).inGroup(shelf.title) }
+                            }
+                            when {
+                                rows == null -> listOf(loadFailedItem(parentId))
+                                rows.isEmpty() -> listOf(createInfoItem("msg:empty|$parentId", getString(R.string.nothing_to_explore)))
+                                else -> rows
+                            }
+                        }
                         parentId.startsWith("playlist:") || parentId.startsWith("browse:") -> {
                             val id = parentId.substringAfter(':')
                             val browseId = if (parentId.startsWith("playlist:")) "VL$id" else id
@@ -10125,8 +10192,13 @@ class PlaybackService : MediaLibraryService() {
                                     PlaybackSourceType.BROWSE,
                                     browseId,
                                 )
-                                autoBrowseItems(it.songs, source, it.continuation, cookie).let { rows ->
-                                    if (artistName == null) rows else rows.mapIndexed { i, row -> row.onArtistPage(it.songs[i], artistName) }
+                                autoBrowseItems(it.songs, source, it.continuation, cookie, withShuffle = true).let { rows ->
+                                    if (artistName == null) rows else rows.map { row ->
+                                        // The Shuffle row leads, so a song row's index comes from its id.
+                                        val index = row.mediaId.takeIf { id -> id.startsWith("auto-browse:") }
+                                            ?.substringAfterLast(':')?.toIntOrNull()
+                                        index?.let { i -> row.onArtistPage(it.songs[i], artistName) } ?: row
+                                    }
                                 }
                             }
                             // A blank list reads as broken; say what happened instead.
@@ -10166,6 +10238,9 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.IO) {
+            if (mediaId.startsWith(AUTO_SHUFFLE_PREFIX)) {
+                return@future LibraryResult.ofItem(shuffleRow(mediaId.removePrefix(AUTO_SHUFFLE_PREFIX)), null)
+            }
             if (mediaId.startsWith("auto-browse:")) {
                 val selection = runCatching { autoBrowseSelection(mediaId) }.getOrNull()
                 if (selection != null) {
@@ -10189,6 +10264,7 @@ class PlaybackService : MediaLibraryService() {
                 MEDIA_RECENTS_ID -> createFolderItem(MEDIA_RECENTS_ID, getString(R.string.shelf_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
                 MEDIA_QUICK_PICKS_ID -> createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.shelf_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
                 MEDIA_PLAYLISTS_ID -> createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true)
+                MEDIA_EXPLORE_ID -> createFolderItem(MEDIA_EXPLORE_ID, getString(R.string.explore), folderType = MediaMetadata.FOLDER_TYPE_MIXED)
                 MEDIA_MORE_ID -> createFolderItem(MEDIA_MORE_ID, getString(R.string.library), folderType = MediaMetadata.FOLDER_TYPE_MIXED)
                 MEDIA_LIKED_ID -> createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
                 MEDIA_DOWNLOADS_ID -> createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads))
@@ -10219,6 +10295,10 @@ class PlaybackService : MediaLibraryService() {
                                 title = getString(if (mediaId.contains("MPREb_")) R.string.song_info_album else R.string.playlists),
                                 folderType = if (mediaId.contains("MPREb_")) MediaMetadata.FOLDER_TYPE_ALBUMS else MediaMetadata.FOLDER_TYPE_PLAYLISTS,
                             )
+                        } else if (parseMoodMediaId(mediaId) != null) {
+                            val title = cachedExplore?.second?.flatMap { it.items }
+                                ?.firstOrNull { moodMediaId(it.browseId, it.params) == mediaId }?.title
+                            createFolderItem(mediaId, title ?: getString(R.string.explore), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true)
                         } else {
                             unavailableItem(mediaId)
                         }
@@ -10377,7 +10457,7 @@ class PlaybackService : MediaLibraryService() {
         ): MediaSession.MediaItemsWithStartPosition {
             val selected = (if (startIndex in mediaItems.indices) mediaItems[startIndex] else null)
                 ?: mediaItems.singleOrNull()
-                ?: mediaItems.firstOrNull { it.mediaId.startsWith("auto-browse:") }
+                ?: mediaItems.firstOrNull { it.mediaId.startsWith("auto-browse:") || it.mediaId.startsWith(AUTO_SHUFFLE_PREFIX) }
             // The resume card picks up the queue where it stopped, not that one track alone;
             // so does a voice "play music", which arrives as one item with no id and no query.
             if (selected?.mediaId == MEDIA_RESUME_ID ||
@@ -10414,13 +10494,16 @@ class PlaybackService : MediaLibraryService() {
             if (controller.packageName != packageName && ListenTogether.state.value.controlsLocked) {
                 throw PartyLockedException()
             }
-            if (selected?.mediaId?.startsWith("auto-browse:") == true) {
+            val shuffleAll = selected?.mediaId?.startsWith(AUTO_SHUFFLE_PREFIX) == true
+            if (selected?.mediaId?.startsWith("auto-browse:") == true || shuffleAll) {
                 // An expired row throws here; onSetMediaItems reports it and the
                 // failed future keeps the active queue.
-                val (context, index) = autoBrowseSelection(selected.mediaId)
+                val (context, index) = if (shuffleAll) autoShuffleSelection(selected!!.mediaId) else autoBrowseSelection(selected!!.mediaId)
                 require(!context.page.songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }
                 val bounded = withContext(Dispatchers.Main) {
                     if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
+                    // As the phone's playlist Shuffle button: shuffle on, for the queue about to start.
+                    if (shuffleAll) QueueShuffle.enableForNextQueue()
                     if (CastController.state.value.casting || castPlayback.active) return@withContext null
                     val token = BoundedContextRequests.put(
                         BoundedContextRequests.Request(
@@ -10444,8 +10527,9 @@ class PlaybackService : MediaLibraryService() {
                 if (bounded != null) return bounded
                 // Cast uses an explicit queue. Resolve browser-only ids to real tracks.
                 val songs = context.page.songs
-                val castIndex = (0 until index).count { !songs[it].isUnresolvedSpotify }
+                val castIndex = if (shuffleAll) 0 else (0 until index).count { !songs[it].isUnresolvedSpotify }
                 val items = songs.filterNot { it.isUnresolvedSpotify }.map { it.toMediaItem() }
+                    .let { if (shuffleAll) it.shuffled() else it }
                 withContext(Dispatchers.Main) { clearBoundedContext() }
                 return MediaSession.MediaItemsWithStartPosition(
                     ImmutableList.copyOf(items), castIndex, startPositionMs.coerceAtLeast(0L),
@@ -10500,6 +10584,15 @@ class PlaybackService : MediaLibraryService() {
             if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
             val index = parts[2].toIntOrNull()
             require(index != null && index in context.page.songs.indices) { "Invalid browse index" }
+            return context to index
+        }
+
+        /** A Shuffle row's list, and the random song it starts from. */
+        private fun autoShuffleSelection(mediaId: String): Pair<AutoBrowseContext, Int> {
+            val context = synchronized(autoBrowseContexts) { autoBrowseContexts[mediaId.removePrefix(AUTO_SHUFFLE_PREFIX)] }
+                ?: throw ExpiredBrowseContextException()
+            if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
+            val index = shuffleStartIndex(context.page.songs) ?: throw NothingToPlayException()
             return context to index
         }
 
@@ -10880,6 +10973,7 @@ class PlaybackService : MediaLibraryService() {
             MEDIA_LIKED_ID -> R.drawable.ic_auto_tab_liked
             MEDIA_MORE_ID -> R.drawable.ic_auto_tab_library
             MEDIA_PLAYLISTS_ID -> R.drawable.ic_auto_row_playlists
+            MEDIA_EXPLORE_ID -> R.drawable.ic_auto_row_explore
             MEDIA_DOWNLOADS_ID -> R.drawable.ic_auto_row_downloads
             MEDIA_LOCAL_MUSIC_ID -> R.drawable.ic_auto_row_on_device
             MEDIA_PARTY_ID -> R.drawable.ic_auto_row_party
@@ -11159,6 +11253,10 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_MORE_ID = "more"
         const val MEDIA_LIKED_ID = "liked"
         const val MEDIA_RESUME_ID = "resume"
+        /** A song list's Shuffle row: this prefix and the list's browse-context token. */
+        const val AUTO_SHUFFLE_PREFIX = "auto-shuffle:"
+        /** Library's Explore: YouTube's moods & genres. */
+        const val MEDIA_EXPLORE_ID = "explore"
         /** androidx.car.app's car-connection contract: provider, column, "not connected", and its broadcast. */
         val CAR_CONNECTION_URI: Uri = Uri.parse("content://androidx.car.app.connection")
         const val CAR_CONNECTION_STATE = "CarConnectionState"
@@ -11635,6 +11733,23 @@ private val TRUSTED_CONTROLLER_PACKAGES = setOf(
  * Words under three letters ("by") are skipped unless they are all there is.
  * Split on whitespace and Unicode punctuation, so non-Latin titles match too.
  */
+private const val MOOD_PREFIX = "mood:"
+
+/** A mood or genre category's car id; its params token is base64, which never holds '|'. */
+internal fun moodMediaId(browseId: String, params: String?): String = "$MOOD_PREFIX$browseId|${params.orEmpty()}"
+
+/** [moodMediaId]'s browse id and params (null when it had none); null for any other id. */
+internal fun parseMoodMediaId(id: String): Pair<String, String?>? {
+    if (!id.startsWith(MOOD_PREFIX)) return null
+    val browseId = id.removePrefix(MOOD_PREFIX).substringBefore('|', missingDelimiterValue = "")
+    if (browseId.isEmpty()) return null
+    return browseId to id.substringAfter('|').ifEmpty { null }
+}
+
+/** Where a shuffled list starts: any row that plays, at random; null when none does. */
+internal fun shuffleStartIndex(songs: List<Song>, random: kotlin.random.Random = kotlin.random.Random): Int? =
+    songs.indices.filter { !songs[it].isUnresolvedSpotify }.randomOrNull(random)
+
 internal fun offlineQueryMatches(query: String, title: String, artist: String): Boolean {
     val words = query.foldForMatch().split(MATCH_SEPARATORS).filter { it.isNotEmpty() }
     val needles = words.filter { it.length > 2 }.ifEmpty { words }

@@ -106,7 +106,7 @@ class AndroidAutoMediaLibraryTest {
             mediaBrowser.getChildren("more", 0, 20, null).get(10, TimeUnit.SECONDS)
         }.value!!
         // "party" leads the list only while a Listen Together party is on.
-        assertEquals(listOf("playlists", "downloads", "local_music"), library.map { it.mediaId }.filterNot { it == "party" })
+        assertEquals(listOf("playlists", "explore", "downloads", "local_music"), library.map { it.mediaId }.filterNot { it == "party" })
     }
 
     @Test

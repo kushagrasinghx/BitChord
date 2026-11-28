@@ -54,7 +54,7 @@
     <string name="auto_empty_playlists_title">사용할 수 있는 재생목록 없음</string>
     <string name="auto_empty_playlists_subtitle">연결을 확인하고 다시 시도하세요</string>
     <string name="auto_empty_liked_title">좋아요 표시한 음악 없음</string>
-    <string name="auto_empty_liked_subtitle">좋아요한 노래가 여기에 표시됩니다</string>
+    <string name="auto_empty_liked_subtitle">좋아요 표시한 음악이 여기에 나타납니다</string>
     <string name="auto_empty_offline_title">오프라인 저장 음악 없음</string>
     <string name="auto_empty_offline_subtitle">폰에 다운로드한 음악을 여기에서 들을 수 있습니다</string>
     <string name="auto_unavailable_title">콘텐츠 이용 불가</string>

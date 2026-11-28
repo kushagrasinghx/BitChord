@@ -381,12 +381,11 @@ class PlaybackService : MediaLibraryService() {
         } catch (_: Exception) {
             null
         }
+        // Fetched for an account that's no longer signed in: neither kept nor shown.
+        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
         if (!songs.isNullOrEmpty()) {
-            // Kept only if the account didn't change while this was in flight.
-            if (cookie == com.music.bitchord.data.innertube.Innertube.cookie) {
-                cachedRecents = SystemClock.elapsedRealtime() to songs
-                cachedRecentsCookie = cookie
-            }
+            cachedRecents = SystemClock.elapsedRealtime() to songs
+            cachedRecentsCookie = cookie
             songs.forEach { songCache[it.videoId] = it }
         }
         songs
@@ -426,11 +425,10 @@ class PlaybackService : MediaLibraryService() {
             it.isEmpty()
         }
         if (songs == null) quickPicksFailedAt = SystemClock.elapsedRealtime()
+        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
         if (!songs.isNullOrEmpty()) {
-            if (cookie == com.music.bitchord.data.innertube.Innertube.cookie) {
-                cachedQuickPicks = SystemClock.elapsedRealtime() to songs
-                cachedQuickPicksCookie = cookie
-            }
+            cachedQuickPicks = SystemClock.elapsedRealtime() to songs
+            cachedQuickPicksCookie = cookie
             songs.forEach { songCache[it.videoId] = it }
         }
         songs
@@ -559,10 +557,9 @@ class PlaybackService : MediaLibraryService() {
         } catch (_: Exception) {
             null
         } ?: return null
-        if (cookie == com.music.bitchord.data.innertube.Innertube.cookie) {
-            cachedHome = SystemClock.elapsedRealtime() to feed
-            cachedHomeCookie = cookie
-        }
+        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
+        cachedHome = SystemClock.elapsedRealtime() to feed
+        cachedHomeCookie = cookie
         feed
     }
 
@@ -10212,16 +10209,21 @@ class PlaybackService : MediaLibraryService() {
                 // onCreate restores the saved queue, so there usually is one: just play it.
                 // Handing Media3 a copy would reload the current track and cut the queue
                 // down to its resumption window.
-                val playedInPlace = withContext(Dispatchers.Main) {
+                val restarted = withContext(Dispatchers.Main) {
                     val active = mediaSession.player
-                    if (active.mediaItemCount == 0) return@withContext false
-                    // An ended queue starts again from the top; Media3's play-button handling
-                    // alone would replay only the last track. It prepares an idle player too.
-                    if (active.playbackState == Player.STATE_ENDED) active.seekToDefaultPosition(0)
+                    if (active.mediaItemCount == 0) return@withContext null
+                    // "Play music" on an ended queue starts it again from the top. The player
+                    // keeps only 25 songs behind the current one, so a context is rebuilt from
+                    // its registry record. The resume card instead replays the song it shows,
+                    // which is what Media3's play-button handling does on its own.
+                    if (active.playbackState == Player.STATE_ENDED && selected?.mediaId != MEDIA_RESUME_ID) {
+                        restartEndedContext()?.let { return@withContext it }
+                        active.seekToDefaultPosition(0)
+                    }
                     androidx.media3.common.util.Util.handlePlayButtonAction(active)
-                    true
+                    throw PlayedInPlaceException()
                 }
-                if (playedInPlace) throw PlayedInPlaceException()
+                if (restarted != null) return restarted
                 return onPlaybackResumption(mediaSession, controller).await()
                     .also { if (it.mediaItems.isEmpty()) throw NothingToPlayException() }
             }
@@ -10670,6 +10672,36 @@ class PlaybackService : MediaLibraryService() {
                     .build(),
             )
             .build()
+
+    /**
+     * The ended bounded context played again from its first song, rebuilt from the
+     * registry's full record rather than the player's trimmed window. Main thread.
+     */
+    private fun restartEndedContext(): MediaSession.MediaItemsWithStartPosition? {
+        val context = boundedContextRegistry.snapshot()
+            ?.takeIf { it.contextToken == boundedContextToken && it.songs.isNotEmpty() } ?: return null
+        val first = context.songs.first()
+        val source = QueueSource(
+            first.playbackSource ?: return null,
+            first.playbackSourceType ?: return null,
+            first.playbackSourceId,
+        )
+        val token = BoundedContextRequests.put(
+            BoundedContextRequests.Request(
+                songs = context.songs,
+                startIndex = 0,
+                source = source,
+                continuationToken = context.continuationToken,
+                shuffle = QueueShuffle.enabled.value,
+            ),
+        )
+        val result = prepareBoundedContext(checkNotNull(BoundedContextRequests.take(token)))
+        if (result == null) {
+            BoundedContextRequests.discard(token)
+            return null
+        }
+        return MediaSession.MediaItemsWithStartPosition(result.mediaItems, result.startIndex, 0L)
+    }
 
     private fun resumeItem(): MediaItem? = LastPlayed.load()?.let {
         it.songs[it.index].toMediaItem().buildUpon().setMediaId(MEDIA_RESUME_ID).build()

@@ -51,7 +51,7 @@
     <string name="auto_empty_playlists_title">Nessuna playlist disponibile</string>
     <string name="auto_empty_playlists_subtitle">Controlla la connessione e riprova</string>
     <string name="auto_empty_liked_title">Nessun brano piaciuto</string>
-    <string name="auto_empty_liked_subtitle">Le canzoni che ti piacciono appariranno qui</string>
+    <string name="auto_empty_liked_subtitle">I brani che ti piacciono appariranno qui</string>
     <string name="auto_empty_offline_title">Nessun brano offline</string>
     <string name="auto_empty_offline_subtitle">Scarica brani sul telefono per ascoltarli qui</string>
     <string name="auto_unavailable_title">Contenuto non disponibile</string>

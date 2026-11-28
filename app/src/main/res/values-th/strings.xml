@@ -849,7 +849,7 @@
 
     <string name="auto_empty_offline_subtitle">ดาวน์โหลดเพลงในโทรศัพท์เพื่อฟังที่นี่</string>
 
-    <string name="auto_unavailable_title">ไม่มีเนื้อหานี้</string>
+    <string name="auto_unavailable_title">เนื้อหาไม่พร้อมใช้งาน</string>
 
     <string name="auto_unavailable_subtitle">เปิดโฟลเดอร์อีกครั้งแล้วลองใหม่</string>
 
@@ -1147,7 +1147,7 @@
     <string name="shelf_featured_playlists_for_you">Featured playlists for you</string>
 
 
-    <string name="shelf_quick_picks">Quick picks</string>
+    <string name="shelf_quick_picks">ตัวเลือกด่วน</string>
 
 
     <string name="shelf_listen_again">Listen again</string>
@@ -1250,7 +1250,7 @@
     <string name="shelf_trending">Trending</string>
 
 
-    <string name="shelf_recents">Recents</string>
+    <string name="shelf_recents">เล่นล่าสุด</string>
 
 
     <string name="subscriptions">Subscriptions</string>

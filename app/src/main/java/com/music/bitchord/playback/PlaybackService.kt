@@ -450,6 +450,9 @@ class PlaybackService : MediaLibraryService() {
     /** A play request that found nothing to play, e.g. a voice search with no match. */
     private class NothingToPlayException : IllegalStateException("Nothing to play")
 
+    /** A locked party listener asked for something only the host can do. */
+    private class PartyLockedException : IllegalStateException("Party controls are locked")
+
     /** "Play music" answered by playing the queue already loaded; nothing to replace. */
     private class PlayedInPlaceException : IllegalStateException("Already queued; playing in place")
 
@@ -2133,6 +2136,7 @@ class PlaybackService : MediaLibraryService() {
         lockedTransport = { playing -> partySync?.onLockedTransport(playing) == true },
         cast = speakers,
         onShuffleRequest = ::toggleShuffleFromSession,
+        onLockedRefusal = ::reportPartyLocked,
     ) { lastPublishedSubtitle }
 
     /**
@@ -9007,6 +9011,8 @@ class PlaybackService : MediaLibraryService() {
         private val onQueueUndoRouteChanged: () -> Unit,
         /** Flips the app's own shuffle — the queue edit in [QueueShuffle]. */
         private val onShuffleRequest: () -> Unit,
+        /** A locked listener's action was refused here; tell them why. */
+        private val onLockedRefusal: () -> Unit,
         private val getSubtitle: () -> String?,
     ) : ForwardingPlayer(player), CastSink {
 
@@ -9314,6 +9320,9 @@ class PlaybackService : MediaLibraryService() {
          */
         private fun locked(): Boolean = ListenTogether.state.value.controlsLocked
 
+        /** [locked], for an action being refused: the surface that asked hears why. */
+        private fun refused(): Boolean = locked().also { if (it) onLockedRefusal() }
+
         override fun play() {
             // Locked, this plays only here — the party carries on untouched and
             // this device rejoins it wherever it has got to. See
@@ -9399,7 +9408,7 @@ class PlaybackService : MediaLibraryService() {
         // host puts it, and a local seek would only be dragged back by the next
         // reconcile anyway.
         override fun seekTo(positionMs: Long) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             if (cast.active) {
                 cast.seekTo(positionMs)
@@ -9409,7 +9418,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekBack() {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             if (cast.active) {
                 cast.seekTo(cast.positionMs - seekBackIncrement)
@@ -9419,7 +9428,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekForward() {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             if (cast.active) {
                 cast.seekTo(cast.positionMs + seekForwardIncrement)
@@ -9429,7 +9438,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekToPrevious() {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             if (cast.active) {
                 castPrevious()
@@ -9439,7 +9448,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekToDefaultPosition() {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             if (cast.active) {
                 cast.seekTo(0L)
@@ -9449,13 +9458,13 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekToDefaultPosition(mediaItemIndex: Int) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.seekToDefaultPosition(mediaItemIndex)
         }
 
         override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.setMediaItems(mediaItems, resetPosition)
         }
@@ -9465,7 +9474,7 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.setMediaItems(mediaItems, startIndex, startPositionMs)
         }
@@ -9478,37 +9487,37 @@ class PlaybackService : MediaLibraryService() {
         // All refused while locked: the queue is what plays next, so a listener
         // who can reorder it is still choosing the music.
         override fun addMediaItems(index: Int, mediaItems: List<MediaItem>) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.addMediaItems(index, mediaItems)
         }
 
         override fun addMediaItems(mediaItems: List<MediaItem>) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.addMediaItems(mediaItems)
         }
 
         override fun removeMediaItem(index: Int) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.removeMediaItem(index)
         }
 
         override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.removeMediaItems(fromIndex, toIndex)
         }
 
         override fun moveMediaItem(currentIndex: Int, newIndex: Int) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.moveMediaItem(currentIndex, newIndex)
         }
 
         override fun moveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.moveMediaItems(fromIndex, toIndex, newIndex)
         }
@@ -9518,13 +9527,13 @@ class PlaybackService : MediaLibraryService() {
             toIndex: Int,
             mediaItems: List<MediaItem>,
         ) {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.replaceMediaItems(fromIndex, toIndex, mediaItems)
         }
 
         override fun clearMediaItems() {
-            if (locked()) return
+            if (refused()) return
             onAutoMixInterruptingIntent()
             super.clearMediaItems()
         }
@@ -9540,7 +9549,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             crossfade.onSkipRequested()
             if (mediaItemIndex !in 0 until wrappedPlayer.mediaItemCount) return
@@ -9577,7 +9586,7 @@ class PlaybackService : MediaLibraryService() {
          * an earlier index a plain backward seek.
          */
         fun replayFromHistory(index: Int): Boolean {
-            if (locked()) return false
+            if (refused()) return false
             if (index !in 0 until wrappedPlayer.currentMediaItemIndex) return false
             onUserIntent()
             crossfade.onSkipRequested()
@@ -9585,7 +9594,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekToPreviousMediaItem() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             crossfade.onSkipRequested()
             if (cast.active) {
@@ -9596,14 +9605,14 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun seekToNextMediaItem() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             crossfade.onSkipRequested()
             wrappedPlayer.seekToNextMediaItem()
         }
 
         override fun seekToNext() {
-            if (locked()) return
+            if (refused()) return
             onUserIntent()
             crossfade.onSkipRequested()
             wrappedPlayer.seekToNext()
@@ -10247,6 +10256,7 @@ class PlaybackService : MediaLibraryService() {
                         when (e) {
                             is ExpiredBrowseContextException -> R.string.auto_unavailable_subtitle
                             is NothingToPlayException -> R.string.no_results
+                            is PartyLockedException -> R.string.listen_together_host_only_notice
                             else -> R.string.auto_unavailable_title
                         },
                     ),
@@ -10299,7 +10309,7 @@ class PlaybackService : MediaLibraryService() {
             // here, before any path below prepares a context or clears the one the guest
             // returns to after the party; the wrapped player would only drop it silently.
             if (controller.packageName != packageName && ListenTogether.state.value.controlsLocked) {
-                throw IllegalStateException("Party controls are locked")
+                throw PartyLockedException()
             }
             if (selected?.mediaId?.startsWith("auto-browse:") == true) {
                 // An expired row throws here; onSetMediaItems reports it and the
@@ -10798,7 +10808,7 @@ class PlaybackService : MediaLibraryService() {
      * can scan it off the car screen and join from their own phone; then who's listening.
      */
     private fun partyItems(): List<MediaItem> =
-        if (!ListenTogether.state.value.inParty) listOf(unavailableItem(MEDIA_PARTY_ID))
+        if (!ListenTogether.state.value.inParty) listOf(createInfoItem("msg:party_ended", getString(R.string.auto_unavailable_title)))
         else listOfNotNull(partyInviteTile()) + partyListeners()
 
     /** Library's party row, with how many are listening; null when there's no party. */
@@ -10858,7 +10868,10 @@ class PlaybackService : MediaLibraryService() {
         }
         partyStartJob = scope.launch {
             try {
-                ListenTogether.createParty().onFailure { reportCarError(getString(R.string.auto_unavailable_title)) }
+                ListenTogether.createParty().onFailure { e ->
+                    if ((e as? ListenTogether.PartyException)?.code == "not_signed_in") promptSignIn()
+                    else reportCarError(getString(R.string.auto_unavailable_title))
+                }
             } finally {
                 partyStartJob = null
                 refreshCustomLayouts()
@@ -10914,6 +10927,19 @@ class PlaybackService : MediaLibraryService() {
 
     @Volatile private var lastSignInPromptAt = Long.MIN_VALUE / 2
 
+    /**
+     * "Only the host can control the music": what the phone says, for a refusal at the
+     * session's door. At most every few seconds: a held skip or a scrub refuses many times.
+     */
+    private fun reportPartyLocked() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastPartyLockedReportAt < PARTY_LOCKED_REPORT_INTERVAL_MS) return
+        lastPartyLockedReportAt = now
+        reportCarError(getString(R.string.listen_together_host_only_notice))
+    }
+
+    private var lastPartyLockedReportAt = Long.MIN_VALUE / 2
+
     /** A non-fatal error the car shows the driver; it reads errors off the platform session. */
     private fun reportCarError(message: String, code: Int = SessionError.ERROR_UNKNOWN, extras: Bundle = Bundle.EMPTY) {
         scope.launch(Dispatchers.Main) {
@@ -10968,6 +10994,7 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_PARTY_ID = "party"
         const val MEDIA_PARTY_LISTENERS_ID = "party_listeners"
         const val PARTY_LEAVE_CONFIRM_MS = 4_000L
+        const val PARTY_LOCKED_REPORT_INTERVAL_MS = 5_000L
         const val SIGN_IN_PROMPT_INTERVAL_MS = 60_000L
         /** How long a failed fetch is trusted before trying again. */
         const val FAILURE_MEMO_MS = 15_000L

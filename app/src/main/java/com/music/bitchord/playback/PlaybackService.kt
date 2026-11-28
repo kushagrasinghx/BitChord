@@ -10125,7 +10125,9 @@ class PlaybackService : MediaLibraryService() {
                                     PlaybackSourceType.BROWSE,
                                     browseId,
                                 )
-                                autoBrowseItems(it.songs, source, it.continuation, cookie)
+                                autoBrowseItems(it.songs, source, it.continuation, cookie).let { rows ->
+                                    if (artistName == null) rows else rows.mapIndexed { i, row -> row.onArtistPage(it.songs[i], artistName) }
+                                }
                             }
                             // A blank list reads as broken; say what happened instead.
                             when {
@@ -10676,6 +10678,20 @@ class PlaybackService : MediaLibraryService() {
                 .build(),
         )
         .build()
+
+    /**
+     * Under an artist's own name every row saying that name again is noise: the album
+     * says more, and a collaboration keeps its credits.
+     */
+    private fun MediaItem.onArtistPage(song: Song, artistName: String): MediaItem {
+        val subtitle = song.albumName?.takeIf { it.isNotBlank() && it != song.title }
+            ?: song.artist.takeUnless { it.equals(artistName, ignoreCase = true) }
+        // Without a display title Media3 fills the row from title, artist and album in turn,
+        // so the artist (or a single's own name) would come back as the subtitle.
+        return buildUpon().setMediaMetadata(
+            mediaMetadata.buildUpon().setDisplayTitle(song.title).setSubtitle(subtitle).build(),
+        ).build()
+    }
 
     private fun ShelfItem.isLikedMusic(): Boolean = browseId == "VLLM" || browseId == "LM"
 

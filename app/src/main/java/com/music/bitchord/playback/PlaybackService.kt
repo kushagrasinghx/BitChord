@@ -1191,6 +1191,9 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            // The new track's subtitle and queue title now, not on the next lyric tick:
+            // that ticker only runs while playing, so a change while paused kept the old ones.
+            updateLyricSubtitle()
             // A quality swap replaces the playing item, which Media3
             // reports here as a playlist change — indistinguishable, from
             // this callback's point of view, from the queue moving on. It
@@ -2158,6 +2161,10 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun switchSessionPlayer(player: Player, crossfade: CrossfadeController) {
         val next = newSessionPlayer(player, crossfade)
+        // The incoming deck carries its own playlist metadata, the car's queue title;
+        // set it right before the session first reads that deck. Callers have already
+        // made it [player], which updateLyricSubtitle writes to.
+        updateLyricSubtitle()
         val facade = sessionFacade
         if (facade != null) {
             facade.switchTo(next)

@@ -8826,7 +8826,12 @@ class PlaybackService : MediaLibraryService() {
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
         val lines = serviceLyrics
         val pos = crossfade?.loopPositionMs() ?: exoPlayer.currentPosition
-        val subtitleText = if (lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
+        // Not while a car is connected. Each line is a fresh now-playing update, every
+        // couple of seconds, and Android Auto redraws Now Playing and its queue on each
+        // one: a driver scrolling the queue was thrown back to the top. Lyrics streaming
+        // on a car screen is the distraction its guidelines ask apps to avoid anyway.
+        // The phone's lock screen and notification keep the line.
+        val subtitleText = if (carControllers.isEmpty() && lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
             val idx = lines.indexOfLast { it.timeMs <= pos }
             val currentLine = lines.getOrNull(idx)
             if (currentLine != null && !currentLine.isGap && currentLine.text.isNotBlank()) {
@@ -9559,11 +9564,16 @@ class PlaybackService : MediaLibraryService() {
             if (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)) {
                 carControllers += controller
                 refreshCustomLayouts()
+                // Back to the plain artist line for the car's sake; see updateLyricSubtitle.
+                updateLyricSubtitle()
             }
         }
 
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            if (carControllers.remove(controller)) refreshCustomLayouts()
+            if (carControllers.remove(controller)) {
+                refreshCustomLayouts()
+                updateLyricSubtitle()
+            }
         }
 
         override fun onCustomCommand(

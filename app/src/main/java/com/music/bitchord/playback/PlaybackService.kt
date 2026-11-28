@@ -117,6 +117,7 @@ import com.music.bitchord.data.model.QueueEntryIdentity
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.BrowseItem
+import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.QueueTier
@@ -9854,8 +9855,8 @@ class PlaybackService : MediaLibraryService() {
                     if (local.isNotEmpty()) autoBrowseItems(local, QueueSource(getString(R.string.local_music), PlaybackSourceType.BROWSE, parentId), cookie = null) else listOf(
                         createInfoItem(
                             "msg:empty_local",
-                            getString(R.string.auto_empty_offline_title),
-                            getString(R.string.auto_empty_offline_subtitle),
+                            // Device files, not downloads: "download songs" was the wrong advice here.
+                            getString(R.string.no_local_audio_found),
                         ),
                     )
                 }
@@ -9865,14 +9866,26 @@ class PlaybackService : MediaLibraryService() {
                             val id = parentId.substringAfter(':')
                             val browseId = if (parentId.startsWith("playlist:")) "VL$id" else id
                             val cookie = com.music.bitchord.data.innertube.Innertube.cookie
+                            var artistName: String? = null
                             val songPage = withTimeoutOrNull(2500L) {
-                                YtMusicRepository.browseSongs(browseId).getOrNull()
-                                    ?: if (browseId != id) YtMusicRepository.browseSongs(id).getOrNull() else null
+                                // An artist from search has no track list of its own: its
+                                // landing page links one, and carries its top songs meanwhile.
+                                if (id.startsWith("UC")) {
+                                    val landing = YtMusicRepository.artistLanding(id).getOrNull() ?: return@withTimeoutOrNull null
+                                    artistName = landing.name
+                                    landing.moreSongsBrowseId
+                                        ?.let { withTimeoutOrNull(1500L) { YtMusicRepository.browseSongs(it).getOrNull() } }
+                                        ?.takeIf { it.songs.isNotEmpty() }
+                                        ?: YtMusicRepository.SongPage(landing.songs, null)
+                                } else {
+                                    YtMusicRepository.browseSongs(browseId).getOrNull()
+                                        ?: if (browseId != id) YtMusicRepository.browseSongs(id).getOrNull() else null
+                                }
                             }
                             val rows = songPage?.let {
                                 it.songs.forEach { song -> songCache[song.videoId] = song }
                                 val source = QueueSource(
-                                    it.header?.title ?: getString(R.string.playlists),
+                                    artistName ?: it.header?.title ?: getString(R.string.playlists),
                                     PlaybackSourceType.BROWSE,
                                     browseId,
                                 )
@@ -10395,7 +10408,11 @@ class PlaybackService : MediaLibraryService() {
         title = item.title,
         subtitle = item.subtitle,
         artworkUrl = item.thumbnailUrl,
-        folderType = if (item.browseId.startsWith("MPREb_")) MediaMetadata.FOLDER_TYPE_ALBUMS else MediaMetadata.FOLDER_TYPE_PLAYLISTS,
+        folderType = when (item.type) {
+            BrowseType.ALBUM -> MediaMetadata.FOLDER_TYPE_ALBUMS
+            BrowseType.ARTIST -> MediaMetadata.FOLDER_TYPE_ARTISTS
+            else -> MediaMetadata.FOLDER_TYPE_PLAYLISTS
+        },
     )
 
     private fun createFolderItem(

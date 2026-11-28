@@ -28,6 +28,11 @@ import java.util.UUID
  */
 object CarArtwork {
     const val MAX_ENTRIES = 2_000
+    const val MIN_SIZE_PX = 128
+    const val MAX_SIZE_PX = 1_024
+
+    /** The size covers are fetched and drawn at: the car's own hint once it has given one. */
+    @Volatile var sizePx: Int = NOTIFICATION_ART_PX
 
     /** `qr:<text>`: a QR code of the text, drawn by the provider (the party's invite on the car screen). */
     const val QR_PREFIX = "qr:"
@@ -75,8 +80,8 @@ class CarArtworkProvider : ContentProvider() {
         // handling are reused; the head unit keeps its own copy once drawn.
         val bitmap = runBlocking {
             withTimeoutOrNull(5_000) {
-                // The size the session already asks remote covers at; a download's cover is full-size.
-                val request = ImageRequest.Builder(context).data(url).size(NOTIFICATION_ART_PX).allowHardware(false).build()
+                // The car's own size (a download's cover is full-size otherwise).
+                val request = ImageRequest.Builder(context).data(url).size(CarArtwork.sizePx).allowHardware(false).build()
                 (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
             }
         } ?: throw FileNotFoundException(url)

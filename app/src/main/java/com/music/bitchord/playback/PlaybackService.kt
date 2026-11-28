@@ -9870,6 +9870,14 @@ class PlaybackService : MediaLibraryService() {
                 params?.extras?.getBoolean("androidx.media.MediaBrowserCompat.EXTRA_RECENT") == true
 
             val rootId = if (isRecent) MEDIA_RESUME_ID else MEDIA_ROOT_ID
+            // The car says how large it draws covers; ask the image hosts for that size,
+            // so they're sharp on a large screen and no heavier than needed on a small one.
+            // Android Auto sends its own key (seen on a head unit: BrowserIconSize=196), not
+            // the standard one, which other hosts may send instead.
+            (params?.extras?.getInt(MEDIA_ART_SIZE_HINT, 0)?.takeIf { it > 0 }
+                ?: params?.extras?.getInt(AUTO_BROWSER_ICON_SIZE, 0)?.takeIf { it > 0 })?.let {
+                CarArtwork.sizePx = it.coerceIn(CarArtwork.MIN_SIZE_PX, CarArtwork.MAX_SIZE_PX)
+            }
             val rootExtras = buildContentStyleBundle(
                 CONTENT_STYLE_GRID_ITEM_HINT_VALUE,
                 CONTENT_STYLE_LIST_ITEM_HINT_VALUE,
@@ -10135,7 +10143,7 @@ class PlaybackService : MediaLibraryService() {
             val returnParams = LibraryParams.Builder().setExtras(
                 buildContentStyleBundle(
                     if (isGridFolder) CONTENT_STYLE_GRID_ITEM_HINT_VALUE else CONTENT_STYLE_LIST_ITEM_HINT_VALUE,
-                    CONTENT_STYLE_LIST_ITEM_HINT_VALUE,
+                    playableStyleFor(parentId),
                 ),
             ).build()
             LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).map { it.forCar() }), returnParams)
@@ -10708,9 +10716,35 @@ class PlaybackService : MediaLibraryService() {
      * and device files (which play with no signal), else a "No results" row.
      */
     private suspend fun searchItems(query: String, ranked: List<SearchResult>): List<MediaItem> =
-        ranked.map { r -> r.song?.toMediaItem() ?: browseItemToGridItem((r as SearchResult.Browse).item) }
+        // Sectioned (Songs, Artists, Albums, Playlists) with a header each. A header groups
+        // only consecutive rows, so results are gathered by kind; the sections themselves
+        // follow YouTube's ranking, so the kind of the top hit still comes first.
+        ranked.groupBy(::searchSectionOf).flatMap { (section, results) ->
+            results.map { r ->
+                val item = r.song?.toMediaItem() ?: browseItemToGridItem((r as SearchResult.Browse).item)
+                section?.let { item.inGroup(getString(it)) } ?: item
+            }
+        }
             .ifEmpty { offlineMatches(query).map { it.toMediaItem() } }
             .ifEmpty { listOf(createInfoItem("msg:no_results", getString(R.string.no_results))) }
+
+    /** The section a search result is listed under; null for kinds with no heading of their own. */
+    private fun searchSectionOf(result: SearchResult): Int? = when {
+        result.song != null -> R.string.songs
+        else -> when ((result as SearchResult.Browse).item.type) {
+            BrowseType.ARTIST -> R.string.artists
+            BrowseType.ALBUM -> R.string.albums
+            BrowseType.PLAYLIST -> R.string.playlists
+            else -> null
+        }
+    }
+
+    /** Android Auto's section header for consecutive rows sharing [title]. */
+    private fun MediaItem.inGroup(title: String): MediaItem = buildUpon().setMediaMetadata(
+        mediaMetadata.buildUpon().setExtras(
+            Bundle(mediaMetadata.extras ?: Bundle.EMPTY).apply { putString(CONTENT_STYLE_GROUP_TITLE, title) },
+        ).build(),
+    ).build()
 
     /** Downloads and device files whose title and artist hold every word of [query]. */
     private suspend fun offlineMatches(query: String): List<Song> {
@@ -10780,6 +10814,15 @@ class PlaybackService : MediaLibraryService() {
         },
     )
 
+    /**
+     * How a folder's songs are laid out. Quick picks and Recents are for browsing by eye,
+     * so a grid of large covers; everything long (Liked songs, playlists, downloads)
+     * stays a list, which reads and scrolls better past a screenful.
+     */
+    private fun playableStyleFor(folderId: String): Int =
+        if (folderId == MEDIA_QUICK_PICKS_ID || folderId == MEDIA_RECENTS_ID) CONTENT_STYLE_GRID_ITEM_HINT_VALUE
+        else CONTENT_STYLE_LIST_ITEM_HINT_VALUE
+
     private fun createFolderItem(
         mediaId: String,
         title: String,
@@ -10788,7 +10831,7 @@ class PlaybackService : MediaLibraryService() {
         isGrid: Boolean = false,
     ): MediaItem {
         val style = if (isGrid) CONTENT_STYLE_GRID_ITEM_HINT_VALUE else CONTENT_STYLE_LIST_ITEM_HINT_VALUE
-        val extras = buildContentStyleBundle(style, CONTENT_STYLE_LIST_ITEM_HINT_VALUE)
+        val extras = buildContentStyleBundle(style, playableStyleFor(mediaId))
         // Root tabs and Library's rows draw an icon beside their label on the head unit.
         val icon = when (mediaId) {
             MEDIA_QUICK_PICKS_ID -> R.drawable.ic_auto_tab_quick_picks
@@ -11046,7 +11089,8 @@ class PlaybackService : MediaLibraryService() {
 
     /** A remote cover swapped for [CarArtworkProvider]'s, the only kind a car's browse screen draws. */
     private fun MediaItem.forCar(): MediaItem {
-        val key = mediaMetadata.artworkUri?.toString()?.let(CarArtwork::register)
+        val key = mediaMetadata.artworkUri?.toString()?.let { it.artworkAt(CarArtwork.sizePx) ?: it }
+            ?.let(CarArtwork::register)
         val explicit = mediaMetadata.extras?.getBoolean(EXTRA_EXPLICIT) == true
         // toMediaItem points a track that is on disk at its file, so this means "plays with no
         // signal" wherever the row came from: Downloads, device files, offline Quick picks, search.
@@ -11079,6 +11123,12 @@ class PlaybackService : MediaLibraryService() {
         const val CAR_CONNECTION_STATE = "CarConnectionState"
         const val CAR_CONNECTION_NONE = 0
         const val CAR_CONNECTION_UPDATED = "androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"
+        /** Android Auto's root hint: the pixel size it draws browse artwork at. */
+        const val MEDIA_ART_SIZE_HINT = "android.media.extras.MEDIA_ART_SIZE_HINT_PIXELS"
+        /** Android Auto's own version of that hint, which is what it actually sends. */
+        const val AUTO_BROWSER_ICON_SIZE = "com.google.android.gms.car.media.BrowserIconSize"
+        /** Android Auto's section header for consecutive browse rows. */
+        const val CONTENT_STYLE_GROUP_TITLE = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT"
         const val MEDIA_PARTY_ID = "party"
         const val MEDIA_PARTY_LISTENERS_ID = "party_listeners"
         const val PARTY_LEAVE_CONFIRM_MS = 4_000L

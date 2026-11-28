@@ -2313,7 +2313,7 @@ class PlaybackService : MediaLibraryService() {
         )
             .setCustomIconResId(if (liked) R.drawable.ic_notification_star_filled else R.drawable.ic_notification_star)
             .setSessionCommand(favoriteCommand)
-            .setDisplayName("Favorite")
+            .setDisplayName(getString(if (liked) R.string.remove_from_liked else R.string.like))
             .build()
         val shuffleEnabled = QueueShuffle.enabled.value
         val shuffle = CommandButton.Builder(
@@ -2329,7 +2329,7 @@ class PlaybackService : MediaLibraryService() {
                 if (shuffleEnabled) R.drawable.ic_notification_shuffle else R.drawable.ic_notification_shuffle_off,
             )
             .setSessionCommand(shuffleCommand)
-            .setDisplayName(if (shuffleEnabled) "Shuffle off" else "Shuffle on")
+            .setDisplayName(getString(if (shuffleEnabled) R.string.shuffle_off else R.string.shuffle_on))
             .build()
         return listOfNotNull(favorite, shuffle)
     }
@@ -9714,14 +9714,17 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
             val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID
             val items: List<MediaItem> = when (parentId) {
+                // Four, because Android Auto draws the root as tabs and drops
+                // every child past KEY_ROOT_CHILDREN_LIMIT (4): a fifth tab took
+                // Downloads, the one folder that plays with no signal, with it.
                 MEDIA_ROOT_ID -> listOf(
                     createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.auto_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
                     createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
-                    createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true),
                     createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
-                    createFolderItem(MEDIA_MORE_ID, getString(R.string.more), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
+                    createFolderItem(MEDIA_MORE_ID, getString(R.string.library), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                 )
                 MEDIA_MORE_ID -> listOf(
+                    createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true),
                     createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                     createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                 )
@@ -9791,7 +9794,7 @@ class PlaybackService : MediaLibraryService() {
                         if (songs.isNotEmpty()) {
                             likedMutex.withLock {
                                 val page = cachedLikedPage
-                                if (cachedLikedCookie != com.music.bitchord.data.innertube.Innertube.cookie) emptyList()
+                                if (cachedLikedCookie != com.music.bitchord.data.innertube.Innertube.cookie) listOf(unavailableItem(parentId))
                                 else autoBrowseItems(
                                     page?.songs ?: songs,
                                     QueueSource(getString(R.string.auto_liked), PlaybackSourceType.BROWSE, YtMusicRepository.LIKED_MUSIC),
@@ -9866,22 +9869,30 @@ class PlaybackService : MediaLibraryService() {
                                 YtMusicRepository.browseSongs(browseId).getOrNull()
                                     ?: if (browseId != id) YtMusicRepository.browseSongs(id).getOrNull() else null
                             }
-                            if (songPage == null) emptyList() else {
-                                songPage.songs.forEach { songCache[it.videoId] = it }
+                            val rows = songPage?.let {
+                                it.songs.forEach { song -> songCache[song.videoId] = song }
                                 val source = QueueSource(
-                                    songPage.header?.title ?: getString(R.string.playlists),
+                                    it.header?.title ?: getString(R.string.playlists),
                                     PlaybackSourceType.BROWSE,
                                     browseId,
                                 )
-                                autoBrowseItems(songPage.songs, source, songPage.continuation, cookie)
+                                autoBrowseItems(it.songs, source, it.continuation, cookie)
                             }
+                            // A blank list reads as broken; say what happened instead.
+                            rows?.ifEmpty { null } ?: listOf(
+                                createInfoItem(
+                                    "msg:load_failed|$parentId",
+                                    getString(R.string.auto_unavailable_title),
+                                    getString(R.string.auto_empty_playlists_subtitle),
+                                ),
+                            )
                         }
                         else -> {
                             val cachedSong = songCache[parentId]
                             if (cachedSong != null) {
                                 listOf(cachedSong.toMediaItem())
                             } else {
-                                emptyList()
+                                listOf(unavailableItem(parentId))
                             }
                         }
                     }
@@ -9893,7 +9904,7 @@ class PlaybackService : MediaLibraryService() {
                     CONTENT_STYLE_LIST_ITEM_HINT_VALUE,
                 ),
             ).build()
-            LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize)), returnParams)
+            LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).map { it.forCar() }), returnParams)
         }
 
         override fun onGetItem(
@@ -9906,7 +9917,7 @@ class PlaybackService : MediaLibraryService() {
                 if (selection != null) {
                     val (context, index) = selection
                     return@future LibraryResult.ofItem(
-                        context.page.songs[index].toMediaItem().buildUpon().setMediaId(mediaId).build(), null,
+                        context.page.songs[index].toMediaItem().buildUpon().setMediaId(mediaId).build().forCar(), null,
                     )
                 }
             }
@@ -9924,7 +9935,7 @@ class PlaybackService : MediaLibraryService() {
                 MEDIA_RECENTS_ID -> createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
                 MEDIA_QUICK_PICKS_ID -> createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.auto_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
                 MEDIA_PLAYLISTS_ID -> createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true)
-                MEDIA_MORE_ID -> createFolderItem(MEDIA_MORE_ID, getString(R.string.more), folderType = MediaMetadata.FOLDER_TYPE_MIXED)
+                MEDIA_MORE_ID -> createFolderItem(MEDIA_MORE_ID, getString(R.string.library), folderType = MediaMetadata.FOLDER_TYPE_MIXED)
                 MEDIA_LIKED_ID -> createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
                 MEDIA_DOWNLOADS_ID -> createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads))
                 MEDIA_LOCAL_MUSIC_ID -> createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music))
@@ -9943,20 +9954,16 @@ class PlaybackService : MediaLibraryService() {
                         } else if (mediaId.startsWith("playlist:") || mediaId.startsWith("browse:")) {
                             createGridPlaylistItem(
                                 mediaId = mediaId,
-                                title = if (mediaId.contains("MPREb_")) "Album" else getString(R.string.playlists),
+                                title = getString(if (mediaId.contains("MPREb_")) R.string.song_info_album else R.string.playlists),
                                 folderType = if (mediaId.contains("MPREb_")) MediaMetadata.FOLDER_TYPE_ALBUMS else MediaMetadata.FOLDER_TYPE_PLAYLISTS,
                             )
                         } else {
-                            createInfoItem(
-                                "msg:unavailable|$mediaId",
-                                getString(R.string.auto_unavailable_title),
-                                getString(R.string.auto_unavailable_subtitle),
-                            )
+                            unavailableItem(mediaId)
                         }
                     }
                 }
             }
-            LibraryResult.ofItem(item, null)
+            LibraryResult.ofItem(item.forCar(), null)
         }
 
         override fun onPlaybackResumption(
@@ -10063,7 +10070,7 @@ class PlaybackService : MediaLibraryService() {
             }
             songs.forEach { songCache[it.videoId] = it }
             val items = songs.map { it.toMediaItem() } + browses.map(::browseItemToGridItem)
-            LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize)), params)
+            LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).map { it.forCar() }), params)
         }
 
         override fun onSetMediaItems(
@@ -10085,7 +10092,7 @@ class PlaybackService : MediaLibraryService() {
                     withContext(Dispatchers.Main) {
                         mediaSession.sendError(
                             controller,
-                            SessionError(SessionError.ERROR_BAD_VALUE, "Reopen the folder and select the track again"),
+                            SessionError(SessionError.ERROR_BAD_VALUE, getString(R.string.auto_unavailable_subtitle)),
                         )
                     }
                     throw expired
@@ -10400,44 +10407,25 @@ class PlaybackService : MediaLibraryService() {
     ): MediaItem {
         val style = if (isGrid) CONTENT_STYLE_GRID_ITEM_HINT_VALUE else CONTENT_STYLE_LIST_ITEM_HINT_VALUE
         val extras = buildContentStyleBundle(style, CONTENT_STYLE_LIST_ITEM_HINT_VALUE)
+        // Root tabs draw an icon beside their label on the head unit.
+        val icon = when (mediaId) {
+            MEDIA_QUICK_PICKS_ID -> R.drawable.ic_auto_tab_quick_picks
+            MEDIA_RECENTS_ID -> R.drawable.ic_auto_tab_recent
+            MEDIA_LIKED_ID -> R.drawable.ic_auto_tab_liked
+            MEDIA_MORE_ID -> R.drawable.ic_auto_tab_library
+            else -> null
+        }
         return MediaItem.Builder()
             .setMediaId(mediaId)
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(title)
                     .setSubtitle(subtitle)
+                    .setArtworkUri(icon?.let { Uri.parse("android.resource://$packageName/$it") })
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
                     .setFolderType(if (isGrid && folderType == MediaMetadata.FOLDER_TYPE_MIXED) MediaMetadata.FOLDER_TYPE_ALBUMS else folderType)
                     .setExtras(extras)
-                    .build(),
-            )
-            .build()
-    }
-
-    private fun MediaItem.withGridStyle(): MediaItem {
-        val currentExtras = mediaMetadata.extras ?: Bundle()
-        val newExtras = Bundle(currentExtras).apply {
-            putInt(EXTRA_CONTENT_STYLE_BROWSABLE_HINT, CONTENT_STYLE_GRID_ITEM_HINT_VALUE)
-            putInt(EXTRA_CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_GRID_ITEM_HINT_VALUE)
-            putInt(EXTRA_CONTENT_STYLE_BROWSABLE_HINT_AX, CONTENT_STYLE_GRID_ITEM_HINT_VALUE)
-            putInt(EXTRA_CONTENT_STYLE_PLAYABLE_HINT_AX, CONTENT_STYLE_GRID_ITEM_HINT_VALUE)
-            putInt(EXTRA_CONTENT_STYLE_BROWSABLE_HINT_LEGACY, CONTENT_STYLE_GRID_ITEM_HINT_VALUE)
-            putInt(EXTRA_CONTENT_STYLE_PLAYABLE_HINT_LEGACY, CONTENT_STYLE_GRID_ITEM_HINT_VALUE)
-            putInt("android.media.extras.CONTENT_STYLE_BROWSABLE_HINT", CONTENT_STYLE_GRID_ITEM_HINT_VALUE)
-            putInt("android.media.extras.CONTENT_STYLE_PLAYABLE_HINT", CONTENT_STYLE_GRID_ITEM_HINT_VALUE)
-            putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", CONTENT_STYLE_GRID_ITEM_HINT_VALUE)
-            putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", CONTENT_STYLE_GRID_ITEM_HINT_VALUE)
-            putBoolean(EXTRA_CONTENT_STYLE_SUPPORTED, true)
-            putBoolean(EXTRA_CONTENT_STYLE_SUPPORTED_AX, true)
-        }
-        return buildUpon()
-            .setMediaMetadata(
-                mediaMetadata.buildUpon()
-                    .setIsBrowsable(true)
-                    .setIsPlayable(true)
-                    .setFolderType(MediaMetadata.FOLDER_TYPE_ALBUMS)
-                    .setExtras(newExtras)
                     .build(),
             )
             .build()
@@ -10511,6 +10499,19 @@ class PlaybackService : MediaLibraryService() {
             )
             .build()
 
+    private fun unavailableItem(id: String): MediaItem = createInfoItem(
+        "msg:unavailable|$id",
+        getString(R.string.auto_unavailable_title),
+        getString(R.string.auto_unavailable_subtitle),
+    )
+
+    /** A remote cover swapped for [CarArtworkProvider]'s, the only kind a car's browse screen draws. */
+    private fun MediaItem.forCar(): MediaItem {
+        val key = mediaMetadata.artworkUri?.toString()?.let(CarArtwork::register) ?: return this
+        val artwork = Uri.parse("content://$packageName.carart/$key")
+        return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setArtworkUri(artwork).build()).build()
+    }
+
     private companion object {
         const val MEDIA_ROOT_ID = "root"
         const val MEDIA_RECENTS_ID = "recents"
@@ -10527,14 +10528,6 @@ class PlaybackService : MediaLibraryService() {
         const val MAX_AUTO_PAGE_SIZE = 50
         const val MAX_AUTO_SEARCH_QUERY_CHARS = 200
         const val MAX_AUTO_SEARCH_CACHE_ENTRIES = 20
-
-        val ROOT_CHILDREN: List<String> = listOf(
-            MEDIA_QUICK_PICKS_ID,
-            MEDIA_RECENTS_ID,
-            MEDIA_PLAYLISTS_ID,
-            MEDIA_LIKED_ID,
-            MEDIA_MORE_ID,
-        )
 
         // Android Auto Content Style Hints
         const val EXTRA_CONTENT_STYLE_SUPPORTED = "android.media.browse.extra.CONTENT_STYLE_SUPPORTED"

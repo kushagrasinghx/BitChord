@@ -9801,7 +9801,8 @@ class PlaybackService : MediaLibraryService() {
                         }
                         snapshot
                     } else {
-                        cachedRecentsSongs()
+                        val asked = com.music.bitchord.data.innertube.Innertube.cookie
+                        cachedRecentsSongs() ?: cachedRecentsSongs().takeIf { asked != com.music.bitchord.data.innertube.Innertube.cookie }
                     }
                     songs?.forEach { songCache[it.videoId] = it }
                     if (songs == null) listOf(loadFailedItem(parentId)) else if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.shelf_recents), PlaybackSourceType.BROWSE, parentId)) else listOf(
@@ -9822,7 +9823,8 @@ class PlaybackService : MediaLibraryService() {
                         }
                         snapshot
                     } else {
-                        val fetched = cachedQuickPicksSongs()
+                        val asked = com.music.bitchord.data.innertube.Innertube.cookie
+                        val fetched = cachedQuickPicksSongs() ?: cachedQuickPicksSongs().takeIf { asked != com.music.bitchord.data.innertube.Innertube.cookie }
                         if (fetched == null) {
                             // Showing a fallback: try once more after the failure memo, and
                             // put real picks in place if the signal has come back.
@@ -10259,6 +10261,7 @@ class PlaybackService : MediaLibraryService() {
                 val songs = context.page.songs
                 val castIndex = (0 until index).count { !songs[it].isUnresolvedSpotify }
                 val items = songs.filterNot { it.isUnresolvedSpotify }.map { it.toMediaItem() }
+                withContext(Dispatchers.Main) { clearBoundedContext() }
                 return MediaSession.MediaItemsWithStartPosition(
                     ImmutableList.copyOf(items), castIndex, startPositionMs.coerceAtLeast(0L),
                 )
@@ -10267,6 +10270,9 @@ class PlaybackService : MediaLibraryService() {
             // Nothing playable (offline voice, an empty search): fail and keep the queue,
             // rather than hand the player items with no stream.
             if (resolved.isEmpty()) throw NothingToPlayException()
+            // A new plain queue replaces whatever album was playing, as the phone's own
+            // playSongs does; left registered, that album topped itself up behind it.
+            withContext(Dispatchers.Main) { clearBoundedContext() }
             val validIndex = startIndex.coerceIn(0, (resolved.size - 1).coerceAtLeast(0))
             return MediaSession.MediaItemsWithStartPosition(
                 ImmutableList.copyOf(resolved),
@@ -10678,10 +10684,12 @@ class PlaybackService : MediaLibraryService() {
      * registry's full record rather than the player's trimmed window. Main thread.
      */
     private fun restartEndedContext(): MediaSession.MediaItemsWithStartPosition? {
+        // In a party the shared queue is PartySync's to change, not this request's.
+        if (ListenTogether.state.value.inParty) return null
         val context = boundedContextRegistry.snapshot()
             ?.takeIf { it.contextToken == boundedContextToken && it.songs.isNotEmpty() } ?: return null
         val first = context.songs.first()
-        val source = QueueSource(
+        val source = boundedContextSource ?: QueueSource(
             first.playbackSource ?: return null,
             first.playbackSourceType ?: return null,
             first.playbackSourceId,

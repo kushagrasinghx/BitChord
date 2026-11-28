@@ -29,6 +29,23 @@ class OfflineQueryMatchesTest {
     }
 
     @Test
+    fun `a word must start a word, so One is not Someone`() {
+        assertFalse(offlineQueryMatches("One by U2", "Someone Like You", "Adele"))
+        assertTrue(offlineQueryMatches("One by U2", "One", "U2"))
+    }
+
+    @Test
+    fun `accents are folded both ways`() {
+        assertTrue(offlineQueryMatches("Beyonce Halo", "Halo", "Beyoncé"))
+        assertTrue(offlineQueryMatches("Beyoncé", "Halo", "Beyonce"))
+    }
+
+    @Test
+    fun `scripts without spaces match anywhere in the title`() {
+        assertTrue(offlineQueryMatches("駆ける", "夜に駆ける", "YOASOBI"))
+    }
+
+    @Test
     fun `punctuation and blank queries`() {
         assertTrue(offlineQueryMatches("don't stop me now", "Don't Stop Me Now", "Queen"))
         assertFalse(offlineQueryMatches("   ", "Hello", "Adele"))

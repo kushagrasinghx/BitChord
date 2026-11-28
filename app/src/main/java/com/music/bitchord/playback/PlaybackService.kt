@@ -341,6 +341,7 @@ class PlaybackService : MediaLibraryService() {
     /** Stable identity exposed to every MediaController; delegates change on handoff. */
     private var sessionFacade: StableSessionPlayer? = null
     private val searchRanked = ConcurrentHashMap<String, List<SearchResult>>()
+    private val searchEmptyAt = ConcurrentHashMap<String, Long>()
     private val songCache = ConcurrentHashMap<String, Song>()
 
     /**
@@ -372,6 +373,10 @@ class PlaybackService : MediaLibraryService() {
             }
         } catch (_: Exception) {
             null
+        }?.takeUnless {
+            // recents() turns a failed history fetch into an empty success, so
+            // "empty" offline is a failure, not "nothing played".
+            it.isEmpty() && AudioCache.isOffline()
         }
         if (!songs.isNullOrEmpty()) {
             cachedRecents = SystemClock.elapsedRealtime() to songs
@@ -387,12 +392,16 @@ class PlaybackService : MediaLibraryService() {
     private var cachedQuickPicks: Pair<Long, List<Song>>? = null
     private val quickPicksMutex = Mutex()
     private val QUICK_PICKS_CACHE_TTL_MS = 60_000L
+    @Volatile private var quickPicksFailedAt = Long.MIN_VALUE / 2
 
     /** Null when the fetch failed or timed out, as with [cachedRecentsSongs]. */
     private suspend fun cachedQuickPicksSongs(): List<Song>? = quickPicksMutex.withLock {
         cachedQuickPicks?.let { (at, songs) ->
             if (SystemClock.elapsedRealtime() - at < QUICK_PICKS_CACHE_TTL_MS && songs.isNotEmpty()) return songs
         }
+        // The root's prewarm and the tab's own open would otherwise each wait out
+        // a full timeout on a dead connection before the downloads fallback shows.
+        if (SystemClock.elapsedRealtime() - quickPicksFailedAt < FAILURE_MEMO_MS) return null
         val recentsIds = cachedRecents?.second?.mapTo(HashSet()) { it.videoId } ?: emptySet()
         val songs = try {
             withTimeoutOrNull(4000L) {
@@ -400,7 +409,8 @@ class PlaybackService : MediaLibraryService() {
             }
         } catch (_: Exception) {
             null
-        }
+        }?.takeUnless { it.isEmpty() && AudioCache.isOffline() }
+        if (songs == null) quickPicksFailedAt = SystemClock.elapsedRealtime()
         if (!songs.isNullOrEmpty()) {
             cachedQuickPicks = SystemClock.elapsedRealtime() to songs
             songs.forEach { songCache[it.videoId] = it }
@@ -9913,7 +9923,11 @@ class PlaybackService : MediaLibraryService() {
                                 autoBrowseItems(it.songs, source, it.continuation, cookie)
                             }
                             // A blank list reads as broken; say what happened instead.
-                            rows?.ifEmpty { null } ?: listOf(loadFailedItem(parentId))
+                            when {
+                                rows == null -> listOf(loadFailedItem(parentId))
+                                rows.isEmpty() -> listOf(createInfoItem("msg:empty|$parentId", getString(R.string.spotify_empty_tracks)))
+                                else -> rows
+                            }
                         }
                         else -> {
                             val cachedSong = songCache[parentId]
@@ -10099,7 +10113,9 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
-            val ranked = searchRanked[query] ?: searchAll(query).also { storeSearchResults(query, it) }
+            val justEmpty = SystemClock.elapsedRealtime() - (searchEmptyAt[query] ?: Long.MIN_VALUE / 2) < FAILURE_MEMO_MS
+            val ranked = searchRanked[query]
+                ?: if (justEmpty) emptyList() else searchAll(query).also { storeSearchResults(query, it) }
             val items = searchItems(query, ranked)
             LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).map { it.forCar() }), params)
         }
@@ -10146,21 +10162,12 @@ class PlaybackService : MediaLibraryService() {
                 (mediaItems.size == 1 && selected?.mediaId.isNullOrEmpty() && selected?.requestMetadata?.searchQuery.isNullOrBlank())
             ) {
                 return onPlaybackResumption(mediaSession, controller).await()
+                    .also { if (it.mediaItems.isEmpty()) throw NothingToPlayException() }
             }
             if (selected?.mediaId?.startsWith("auto-browse:") == true) {
-                val (context, index) = try {
-                    autoBrowseSelection(selected.mediaId)
-                } catch (expired: ExpiredBrowseContextException) {
-                    // Report the stale row to the requesting controller. Failing the
-                    // future rejects the request before it can replace the active queue.
-                    withContext(Dispatchers.Main) {
-                        mediaSession.sendError(
-                            controller,
-                            SessionError(SessionError.ERROR_BAD_VALUE, getString(R.string.auto_unavailable_subtitle)),
-                        )
-                    }
-                    throw expired
-                }
+                // An expired row throws here; onSetMediaItems reports it and the
+                // failed future keeps the active queue.
+                val (context, index) = autoBrowseSelection(selected.mediaId)
                 val bounded = withContext(Dispatchers.Main) {
                     if (context.cookie != null) {
                         check(context.cookie == com.music.bitchord.data.innertube.Innertube.cookie) {
@@ -10332,7 +10339,7 @@ class PlaybackService : MediaLibraryService() {
                             if (cached != null) {
                                 resolved.add(cached.toMediaItem())
                             } else {
-                                resolved.add(Song(videoId = videoId, title = item.mediaMetadata.title?.toString() ?: "Track", artist = item.mediaMetadata.artist?.toString() ?: "Artist", thumbnailUrl = null).toMediaItem())
+                                resolved.add(Song(videoId = videoId, title = item.mediaMetadata.title?.toString() ?: videoId, artist = item.mediaMetadata.artist?.toString() ?: getString(R.string.unknown_artist), thumbnailUrl = null).toMediaItem())
                             }
                         } else {
                             resolved.add(item.buildUpon().setUri(uri).build())
@@ -10433,8 +10440,13 @@ class PlaybackService : MediaLibraryService() {
         get() = (this as? SearchResult.Track)?.song ?: (this as? SearchResult.TopTrack)?.song
 
     private fun storeSearchResults(query: String, ranked: List<SearchResult>) {
-        // An empty result is usually no signal; caching it would hide the real one later.
-        if (ranked.isEmpty()) return
+        // An empty result is usually no signal: not cached (that would hide the real
+        // one later), only remembered briefly so the result page doesn't search again.
+        if (ranked.isEmpty()) {
+            if (searchEmptyAt.size >= MAX_AUTO_SEARCH_CACHE_ENTRIES) searchEmptyAt.clear()
+            searchEmptyAt[query] = SystemClock.elapsedRealtime()
+            return
+        }
         while (searchRanked.size >= MAX_AUTO_SEARCH_CACHE_ENTRIES) {
             searchRanked.remove(searchRanked.keys.firstOrNull() ?: break)
         }
@@ -10664,6 +10676,8 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_LIKED_ID = "liked"
         const val MEDIA_RESUME_ID = "resume"
         const val SIGN_IN_PROMPT_INTERVAL_MS = 60_000L
+        /** How long a failed fetch is trusted before trying again. */
+        const val FAILURE_MEMO_MS = 15_000L
         /** See [scheduleForeignCachePurge]: comfortably past the longest crossfade. */
         const val FOREIGN_CACHE_PURGE_DELAY_MS = 30_000L
         /** How many upcoming tracks [scheduleForeignCachePurge] leaves alone for read-ahead and Automix. */
@@ -11123,11 +11137,31 @@ private val TRUSTED_CONTROLLER_PACKAGES = setOf(
  * Split on whitespace and Unicode punctuation, so non-Latin titles match too.
  */
 internal fun offlineQueryMatches(query: String, title: String, artist: String): Boolean {
-    val words = query.lowercase(Locale.ROOT).split(Regex("[\\s\\p{P}]+")).filter { it.isNotEmpty() }
+    val words = query.foldForMatch().split(MATCH_SEPARATORS).filter { it.isNotEmpty() }
     val needles = words.filter { it.length > 2 }.ifEmpty { words }
     if (needles.isEmpty()) return false
-    val haystack = "$title $artist".lowercase(Locale.ROOT)
-    return needles.all { it in haystack }
+    val haystack = "$title $artist".foldForMatch()
+    val haystackWords = haystack.split(MATCH_SEPARATORS)
+    // A word must start a word ("one" is not "someone"); scripts written without
+    // spaces have no words to start, so there it is anywhere in the text.
+    return needles.all { needle ->
+        if (needle.writtenWithoutSpaces()) needle in haystack else haystackWords.any { it.startsWith(needle) }
+    }
+}
+
+private val MATCH_SEPARATORS = Regex("[\\s\\p{P}]+")
+
+/** Lowercase with accents dropped, so "beyonce" finds "Beyoncé". */
+private fun String.foldForMatch(): String =
+    java.text.Normalizer.normalize(lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+
+private fun String.writtenWithoutSpaces(): Boolean = any {
+    Character.UnicodeScript.of(it.code) in setOf(
+        Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA,
+        Character.UnicodeScript.THAI, Character.UnicodeScript.LAO, Character.UnicodeScript.KHMER,
+        Character.UnicodeScript.MYANMAR,
+    )
 }
 
 /**

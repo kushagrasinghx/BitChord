@@ -1533,7 +1533,7 @@ class PlaybackService : MediaLibraryService() {
                 .collectLatest { enabled ->
                     refreshCustomLayouts()
                     publishWidgetState()
-                    (mediaSession?.player as? SessionPlayer)?.onShuffleChanged(enabled)
+                    activeSessionPlayer?.onShuffleChanged(enabled)
                 }
         }
         // While the watch is the speaker this process serves its audio, and a
@@ -2127,6 +2127,10 @@ class PlaybackService : MediaLibraryService() {
         putBoolean(MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_NEXT, true)
     }
 
+    /** The active deck's wrapper, behind the session's stable facade. */
+    private val activeSessionPlayer: SessionPlayer?
+        get() = sessionFacade?.current as? SessionPlayer
+
     private fun newSessionPlayer(player: Player, crossfade: CrossfadeController) = SessionPlayer(
         player,
         crossfade,
@@ -2335,7 +2339,7 @@ class PlaybackService : MediaLibraryService() {
             },
             syncedLines = ::loopMixLyrics,
             loudnessGain = ::loudnessGainFor,
-            onMixPositionJump = { wrapped -> (mediaSession?.player as? SessionPlayer)?.announceMixPosition(wrapped) },
+            onMixPositionJump = { wrapped -> activeSessionPlayer?.announceMixPosition(wrapped) },
         )
 
     /**
@@ -2449,7 +2453,7 @@ class PlaybackService : MediaLibraryService() {
             }
         // SharePlay's place in the car: start a party from Now Playing, then passengers
         // scan its QR under Library > Listen together. Signed in only, as parties are.
-        val party = if (com.music.bitchord.data.innertube.Innertube.identity == null || !ListenTogether.hasServer) null else {
+        val party = if (!ListenTogether.hasServer || !ListenTogether.canJoin()) null else {
             // A sleeping party server can take a while to answer; the button shows it's on it.
             val creating = partyStartJob?.isActive == true
             CommandButton.Builder(CommandButton.ICON_UNDEFINED)
@@ -3440,7 +3444,7 @@ class PlaybackService : MediaLibraryService() {
         if (!settleQueueUndoEdit() || ListenTogether.state.value.controlsLocked ||
             ListenTogether.state.value.inParty || boundedEditState.contextGeneration != contextGeneration
         ) return false
-        val activePlayer = mediaSession?.player as? SessionPlayer ?: return false
+        val activePlayer = activeSessionPlayer ?: return false
         val from = (0 until activePlayer.mediaItemCount)
             .filter { activePlayer.getMediaItemAt(it) === original }.singleOrNull() ?: return false
         if (!activePlayer.replayFromHistory(from)) return false
@@ -3536,6 +3540,10 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun toggleShuffleFromSession() {
+        if (ListenTogether.state.value.controlsLocked) {
+            reportPartyLocked()
+            return
+        }
         crossfade?.cancelAutoMixVisual()
         val window = boundedContextWindow
         if (window != null && !ListenTogether.state.value.inParty) {
@@ -8196,7 +8204,7 @@ class PlaybackService : MediaLibraryService() {
             var available = false
             DacVolume.level.collect { level ->
                 val now = level != null
-                (mediaSession?.player as? SessionPlayer)?.onDacVolumeChanged(routeChanged = now != available)
+                activeSessionPlayer?.onDacVolumeChanged(routeChanged = now != available)
                 available = now
             }
         }
@@ -9323,11 +9331,19 @@ class PlaybackService : MediaLibraryService() {
         /** [locked], for an action being refused: the surface that asked hears why. */
         private fun refused(): Boolean = locked().also { if (it) onLockedRefusal() }
 
+        /** A locked play while the host has paused does nothing here; say so, as the phone does. */
+        private fun explainLockedPlay() {
+            if (locked() && !ListenTogether.state.value.playback.isPlaying) onLockedRefusal()
+        }
+
         override fun play() {
             // Locked, this plays only here — the party carries on untouched and
             // this device rejoins it wherever it has got to. See
             // [PartySync.onLockedTransport], which owns that catch-up.
-            if (lockedTransport(true)) return
+            if (lockedTransport(true)) {
+                explainLockedPlay()
+                return
+            }
             onUserIntent()
             // Held back only when a party will schedule the start for everyone
             // at once — see [PartySync.shouldDeferPlay], which starts the player
@@ -9389,7 +9405,10 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun setPlayWhenReady(playWhenReady: Boolean) {
-            if (lockedTransport(playWhenReady)) return
+            if (lockedTransport(playWhenReady)) {
+                if (playWhenReady) explainLockedPlay()
+                return
+            }
             if (playWhenReady) onUserIntent() else onAutoMixInterruptingIntent()
             if (playWhenReady && deferPlayToParty()) return
             if (cast.active) {
@@ -9850,7 +9869,8 @@ class PlaybackService : MediaLibraryService() {
                     createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                 )
                 MEDIA_PARTY_ID -> partyItems()
-                MEDIA_PARTY_LISTENERS_ID -> partyListeners()
+                MEDIA_PARTY_LISTENERS_ID -> if (ListenTogether.state.value.inParty) partyListeners()
+                    else listOf(createInfoItem("msg:party_ended", getString(R.string.auto_unavailable_title)))
                 // System UI's resume card: one playable item, what was last playing.
                 // Empty when nothing has played, which is how it knows to show no card.
                 MEDIA_RESUME_ID -> listOfNotNull(resumeItem())
@@ -10251,12 +10271,15 @@ class PlaybackService : MediaLibraryService() {
                 throw e
             } catch (e: Exception) {
                 // A failed request keeps the queue as it was; without this the car just did nothing.
+                if (e is PartyLockedException) {
+                    reportPartyLocked()
+                    throw e
+                }
                 reportCarError(
                     getString(
                         when (e) {
                             is ExpiredBrowseContextException -> R.string.auto_unavailable_subtitle
                             is NothingToPlayException -> R.string.no_results
-                            is PartyLockedException -> R.string.listen_together_host_only_notice
                             else -> R.string.auto_unavailable_title
                         },
                     ),

@@ -42,6 +42,9 @@ internal class StableSessionPlayer(
 ) : SimpleBasePlayer(looper) {
 
     @Volatile private var delegate: Player = initial
+
+    /** The player this facade currently forwards to (the active deck's session wrapper). */
+    val current: Player get() = delegate
     @Volatile private var released = false
 
     /**

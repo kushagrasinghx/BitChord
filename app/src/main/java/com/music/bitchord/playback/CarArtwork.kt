@@ -29,6 +29,10 @@ import java.util.UUID
 object CarArtwork {
     const val MAX_ENTRIES = 2_000
 
+    // Per process, so another app can't hash a thumbnail URL itself and ask the
+    // exported provider whether the driver browsed it. Keys already die with the process.
+    private val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+
     // shortcut: keys live in memory, so a cover the head unit cached stops resolving after the
     // process dies until that folder is browsed again; persist them if that shows up as blank art.
     private val urls = object : LinkedHashMap<String, String>(256, 0.75f, true) {
@@ -45,7 +49,7 @@ object CarArtwork {
         if (readable || !(url.startsWith("http://") || url.startsWith("https://") ||
                 url.startsWith("file://") || url.startsWith("content://"))
         ) return null
-        val key = UUID.nameUUIDFromBytes(url.toByteArray()).toString()
+        val key = UUID.nameUUIDFromBytes(salt + url.toByteArray()).toString()
         synchronized(urls) { urls[key] = url }
         return key
     }

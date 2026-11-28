@@ -365,7 +365,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Null when the fetch failed or timed out, which the car must not show as "no songs". */
     private suspend fun cachedRecentsSongs(): List<Song>? = recentsMutex.withLock {
-        val cookie = com.music.bitchord.data.innertube.Innertube.cookie
+        val cookie = com.music.bitchord.data.innertube.Innertube.identity
         cachedRecents?.let { (at, songs) ->
             if (SystemClock.elapsedRealtime() - at < RECENTS_CACHE_TTL_MS && songs.isNotEmpty() &&
                 cachedRecentsCookie == cookie
@@ -382,7 +382,7 @@ class PlaybackService : MediaLibraryService() {
             null
         }
         // Fetched for an account that's no longer signed in: neither kept nor shown.
-        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
+        if (cookie != com.music.bitchord.data.innertube.Innertube.identity) return null
         if (!songs.isNullOrEmpty()) {
             cachedRecents = SystemClock.elapsedRealtime() to songs
             cachedRecentsCookie = cookie
@@ -403,7 +403,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Null when the fetch failed or timed out, as with [cachedRecentsSongs]. */
     private suspend fun cachedQuickPicksSongs(): List<Song>? = quickPicksMutex.withLock {
-        val cookie = com.music.bitchord.data.innertube.Innertube.cookie
+        val cookie = com.music.bitchord.data.innertube.Innertube.identity
         cachedQuickPicks?.let { (at, songs) ->
             if (SystemClock.elapsedRealtime() - at < QUICK_PICKS_CACHE_TTL_MS && songs.isNotEmpty() &&
                 cachedQuickPicksCookie == cookie
@@ -425,7 +425,7 @@ class PlaybackService : MediaLibraryService() {
             it.isEmpty()
         }
         if (songs == null) quickPicksFailedAt = SystemClock.elapsedRealtime()
-        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
+        if (cookie != com.music.bitchord.data.innertube.Innertube.identity) return null
         if (!songs.isNullOrEmpty()) {
             cachedQuickPicks = SystemClock.elapsedRealtime() to songs
             cachedQuickPicksCookie = cookie
@@ -463,7 +463,7 @@ class PlaybackService : MediaLibraryService() {
         songs: List<Song>,
         source: QueueSource,
         continuation: String? = null,
-        cookie: String? = com.music.bitchord.data.innertube.Innertube.cookie,
+        cookie: String? = com.music.bitchord.data.innertube.Innertube.identity,
     ): List<MediaItem> {
         if (songs.isEmpty()) return emptyList()
         val context = AutoBrowseContext(YtMusicRepository.SongPage(songs, continuation), cookie, source)
@@ -491,12 +491,12 @@ class PlaybackService : MediaLibraryService() {
     private val LIKED_CACHE_TTL_MS = 60_000L
 
     private suspend fun cachedLikedSongs(): List<Song>? = likedMutex.withLock {
-        val cookie = com.music.bitchord.data.innertube.Innertube.cookie
+        val cookie = com.music.bitchord.data.innertube.Innertube.identity
         if (cookie == null) {
             cachedLiked = null
             cachedLikedPage = null
             cachedLikedCookie = null
-            return emptyList()
+            return null
         }
         if (cachedLikedCookie != null && cachedLikedCookie != cookie) {
             cachedLikedPage = null
@@ -529,7 +529,7 @@ class PlaybackService : MediaLibraryService() {
             null
         }
         // Fetched for an account that's no longer signed in: neither cached, seeded nor shown.
-        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
+        if (cookie != com.music.bitchord.data.innertube.Innertube.identity) return null
         val songs = page?.songs ?: return null
         if (songs.isNotEmpty()) {
             cachedLikedPage = page
@@ -548,7 +548,7 @@ class PlaybackService : MediaLibraryService() {
     private val HOME_NETWORK_TIMEOUT_MS = 2_500L
 
     private suspend fun cachedHomeFeed(): com.music.bitchord.data.model.HomeFeed? = homeMutex.withLock {
-        val cookie = com.music.bitchord.data.innertube.Innertube.cookie
+        val cookie = com.music.bitchord.data.innertube.Innertube.identity
         cachedHome?.let { (at, feed) ->
             if (SystemClock.elapsedRealtime() - at < HOME_CACHE_TTL_MS && cachedHomeCookie == cookie) return feed
         }
@@ -559,7 +559,7 @@ class PlaybackService : MediaLibraryService() {
         } catch (_: Exception) {
             null
         } ?: return null
-        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
+        if (cookie != com.music.bitchord.data.innertube.Innertube.identity) return null
         cachedHome = SystemClock.elapsedRealtime() to feed
         cachedHomeCookie = cookie
         feed
@@ -589,11 +589,11 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private suspend fun cachedPlaylistCards(): List<ShelfItem>? = playlistsMutex.withLock {
-        val cookie = com.music.bitchord.data.innertube.Innertube.cookie
+        val cookie = com.music.bitchord.data.innertube.Innertube.identity
         if (cookie == null) {
             cachedPlaylistCards = null
             cachedPlaylistCookie = null
-            return emptyList()
+            return null
         }
         if (cachedPlaylistCookie != null && cachedPlaylistCookie != cookie) {
             cachedPlaylistCards = null
@@ -602,7 +602,7 @@ class PlaybackService : MediaLibraryService() {
             if (SystemClock.elapsedRealtime() - at < PLAYLISTS_CACHE_TTL_MS && cards.isNotEmpty()) return cards
         }
         val cards = fetchPlaylistCards()
-        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
+        if (cookie != com.music.bitchord.data.innertube.Innertube.identity) return null
         if (!cards.isNullOrEmpty()) {
             cachedPlaylistCards = SystemClock.elapsedRealtime() to cards
             cachedPlaylistCookie = cookie
@@ -612,20 +612,20 @@ class PlaybackService : MediaLibraryService() {
 
     // After an account switch the old account's lists are not shown, even briefly.
     private fun snapshotRecents(): List<Song> =
-        if (cachedRecentsCookie == com.music.bitchord.data.innertube.Innertube.cookie) cachedRecents?.second.orEmpty() else emptyList()
+        if (cachedRecentsCookie == com.music.bitchord.data.innertube.Innertube.identity) cachedRecents?.second.orEmpty() else emptyList()
     private fun snapshotQuickPicks(): List<Song> =
-        if (cachedQuickPicksCookie == com.music.bitchord.data.innertube.Innertube.cookie) cachedQuickPicks?.second.orEmpty() else emptyList()
+        if (cachedQuickPicksCookie == com.music.bitchord.data.innertube.Innertube.identity) cachedQuickPicks?.second.orEmpty() else emptyList()
     private fun snapshotLiked(): List<Song> {
-        val cookie = com.music.bitchord.data.innertube.Innertube.cookie
+        val cookie = com.music.bitchord.data.innertube.Innertube.identity
         return if (cookie != null && cookie == cachedLikedCookie) cachedLiked?.second.orEmpty() else emptyList()
     }
     private fun snapshotPlaylistCards(): List<ShelfItem> {
-        val cookie = com.music.bitchord.data.innertube.Innertube.cookie
+        val cookie = com.music.bitchord.data.innertube.Innertube.identity
         return if (cookie != null && cookie == cachedPlaylistCookie) cachedPlaylistCards?.second.orEmpty() else emptyList()
     }
     // Any age is fine for an offline fallback; another account's feed is not.
     private fun snapshotHome(): com.music.bitchord.data.model.HomeFeed? =
-        cachedHome?.second?.takeIf { cachedHomeCookie == com.music.bitchord.data.innertube.Innertube.cookie }
+        cachedHome?.second?.takeIf { cachedHomeCookie == com.music.bitchord.data.innertube.Innertube.identity }
 
     private fun isFresh(at: Long, ttlMs: Long): Boolean =
         SystemClock.elapsedRealtime() - at < ttlMs
@@ -2042,6 +2042,8 @@ class PlaybackService : MediaLibraryService() {
                 .distinctUntilChanged()
                 .collect { inParty ->
                     if (wasInParty && !inParty) rebuildBoundedContextAfterParty()
+                    // The car's Radio and Revert come and go with the party.
+                    refreshCustomLayouts()
                     wasInParty = inParty
                 }
         }
@@ -2389,6 +2391,9 @@ class PlaybackService : MediaLibraryService() {
 
     /** Adds Radio/Revert for controllers with room for them, e.g. Android Auto. */
     private fun carButtons(): List<CommandButton> {
+        // In a party the queue is shared: Radio and Revert act on this player alone,
+        // behind PartySync's back, so they're left out there.
+        if (ListenTogether.state.value.inParty) return notificationButtons()
         val current = player?.currentMediaItem?.toSong()
         val station = current
             ?.takeIf { it.canStartStation() }
@@ -2444,6 +2449,8 @@ class PlaybackService : MediaLibraryService() {
      * does not restart the song or lose the current position.
      */
     private fun startStationFromSession() {
+        // A party's queue is PartySync's; a station here would only drift from it.
+        if (ListenTogether.state.value.inParty) return
         val originalPlayer = player ?: return
         val currentItem = originalPlayer.currentMediaItem ?: return
         val seed = currentItem.toSong().takeIf { it.canStartStation() } ?: return
@@ -9792,7 +9799,7 @@ class PlaybackService : MediaLibraryService() {
                 // Empty when nothing has played, which is how it knows to show no card.
                 MEDIA_RESUME_ID -> listOfNotNull(resumeItem())
                 // Recent is the account's listening history: nothing to show signed out.
-                MEDIA_RECENTS_ID -> if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
+                MEDIA_RECENTS_ID -> if (com.music.bitchord.data.innertube.Innertube.identity == null) {
                     listOf(createLoginPromptItem()).also { promptSignIn() }
                 } else {
                     val snapshot = snapshotRecents()
@@ -9804,11 +9811,11 @@ class PlaybackService : MediaLibraryService() {
                         }
                         snapshot
                     } else {
-                        val asked = com.music.bitchord.data.innertube.Innertube.cookie
-                        cachedRecentsSongs() ?: if (asked != com.music.bitchord.data.innertube.Innertube.cookie && com.music.bitchord.data.innertube.Innertube.cookie != null) cachedRecentsSongs() else null
+                        val asked = com.music.bitchord.data.innertube.Innertube.identity
+                        cachedRecentsSongs() ?: if (asked != com.music.bitchord.data.innertube.Innertube.identity && com.music.bitchord.data.innertube.Innertube.identity != null) cachedRecentsSongs() else null
                     }
                     songs?.forEach { songCache[it.videoId] = it }
-                    if (songs == null && com.music.bitchord.data.innertube.Innertube.cookie == null) listOf(createLoginPromptItem()).also { promptSignIn() }
+                    if (songs == null && com.music.bitchord.data.innertube.Innertube.identity == null) listOf(createLoginPromptItem()).also { promptSignIn() }
                     else if (songs == null) listOf(loadFailedItem(parentId)) else if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.shelf_recents), PlaybackSourceType.BROWSE, parentId)) else listOf(
                         createInfoItem(
                             "msg:empty_recents",
@@ -9827,8 +9834,8 @@ class PlaybackService : MediaLibraryService() {
                         }
                         snapshot
                     } else {
-                        val asked = com.music.bitchord.data.innertube.Innertube.cookie
-                        val fetched = cachedQuickPicksSongs() ?: if (asked != com.music.bitchord.data.innertube.Innertube.cookie) cachedQuickPicksSongs() else null
+                        val asked = com.music.bitchord.data.innertube.Innertube.identity
+                        val fetched = cachedQuickPicksSongs() ?: if (asked != com.music.bitchord.data.innertube.Innertube.identity) cachedQuickPicksSongs() else null
                         if (fetched == null) {
                             // Showing a fallback: try once more after the failure memo, and
                             // put real picks in place if the signal has come back.
@@ -9854,7 +9861,7 @@ class PlaybackService : MediaLibraryService() {
                     if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.shelf_quick_picks), PlaybackSourceType.BROWSE, parentId)) else listOf(loadFailedItem(parentId))
                 }
                 MEDIA_LIKED_ID -> {
-                    if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
+                    if (com.music.bitchord.data.innertube.Innertube.identity == null) {
                         listOf(createLoginPromptItem()).also { promptSignIn() }
                     } else {
                         val snapshot = snapshotLiked()
@@ -9870,18 +9877,19 @@ class PlaybackService : MediaLibraryService() {
                             }
                             snapshot
                         } else {
-                            cachedLikedSongs().also {
+                            val asked = com.music.bitchord.data.innertube.Innertube.identity
+                            (cachedLikedSongs() ?: if (asked != com.music.bitchord.data.innertube.Innertube.identity && com.music.bitchord.data.innertube.Innertube.identity != null) cachedLikedSongs() else null).also {
                                 page = cachedLikedPage
                                 pageCookie = cachedLikedCookie
                             }
                         }
                         songs?.forEach { songCache[it.videoId] = it }
-                        if (songs == null && com.music.bitchord.data.innertube.Innertube.cookie == null) {
+                        if (songs == null && com.music.bitchord.data.innertube.Innertube.identity == null) {
                             listOf(createLoginPromptItem()).also { promptSignIn() }
                         } else if (songs == null) {
                             listOf(loadFailedItem(parentId))
                         } else if (songs.isNotEmpty()) {
-                            if (pageCookie != com.music.bitchord.data.innertube.Innertube.cookie) listOf(unavailableItem(parentId))
+                            if (pageCookie != com.music.bitchord.data.innertube.Innertube.identity) listOf(unavailableItem(parentId))
                             else autoBrowseItems(
                                 page?.songs ?: songs,
                                 QueueSource(getString(R.string.auto_liked), PlaybackSourceType.BROWSE, YtMusicRepository.LIKED_MUSIC),
@@ -9911,7 +9919,7 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
                 MEDIA_PLAYLISTS_ID -> {
-                    if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
+                    if (com.music.bitchord.data.innertube.Innertube.identity == null) {
                         listOf(createLoginPromptItem()).also { promptSignIn() }
                     } else {
                         val snapshot = snapshotPlaylistCards()
@@ -9923,9 +9931,10 @@ class PlaybackService : MediaLibraryService() {
                             }
                             snapshot
                         } else {
-                            cachedPlaylistCards()
+                            val asked = com.music.bitchord.data.innertube.Innertube.identity
+                            cachedPlaylistCards() ?: if (asked != com.music.bitchord.data.innertube.Innertube.identity && com.music.bitchord.data.innertube.Innertube.identity != null) cachedPlaylistCards() else null
                         }
-                        if (playlists == null && com.music.bitchord.data.innertube.Innertube.cookie == null) {
+                        if (playlists == null && com.music.bitchord.data.innertube.Innertube.identity == null) {
                             listOf(createLoginPromptItem()).also { promptSignIn() }
                         } else if (playlists == null) {
                             listOf(loadFailedItem(parentId))
@@ -9953,7 +9962,7 @@ class PlaybackService : MediaLibraryService() {
                         parentId.startsWith("playlist:") || parentId.startsWith("browse:") -> {
                             val id = parentId.substringAfter(':')
                             val browseId = if (parentId.startsWith("playlist:")) "VL$id" else id
-                            val cookie = com.music.bitchord.data.innertube.Innertube.cookie
+                            val cookie = com.music.bitchord.data.innertube.Innertube.identity
                             val (songPage, artistName) = browsePage(id, browseId)
                             val rows = songPage?.let {
                                 it.songs.forEach { song -> songCache[song.videoId] = song }
@@ -10249,7 +10258,7 @@ class PlaybackService : MediaLibraryService() {
                 val (context, index) = autoBrowseSelection(selected.mediaId)
                 require(!context.page.songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }
                 val bounded = withContext(Dispatchers.Main) {
-                    if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.cookie) throw ExpiredBrowseContextException()
+                    if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
                     if (CastController.state.value.casting || castPlayback.active) return@withContext null
                     val token = BoundedContextRequests.put(
                         BoundedContextRequests.Request(
@@ -10326,7 +10335,7 @@ class PlaybackService : MediaLibraryService() {
             require(parts.size == 3 && parts[0] == "auto-browse") { "Invalid browse id" }
             val context = synchronized(autoBrowseContexts) { autoBrowseContexts[parts[1]] }
             if (context == null) throw ExpiredBrowseContextException()
-            if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.cookie) throw ExpiredBrowseContextException()
+            if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
             val index = parts[2].toIntOrNull()
             require(index != null && index in context.page.songs.indices) { "Invalid browse index" }
             return context to index

@@ -9802,10 +9802,11 @@ class PlaybackService : MediaLibraryService() {
                         snapshot
                     } else {
                         val asked = com.music.bitchord.data.innertube.Innertube.cookie
-                        cachedRecentsSongs() ?: cachedRecentsSongs().takeIf { asked != com.music.bitchord.data.innertube.Innertube.cookie }
+                        cachedRecentsSongs() ?: if (asked != com.music.bitchord.data.innertube.Innertube.cookie && com.music.bitchord.data.innertube.Innertube.cookie != null) cachedRecentsSongs() else null
                     }
                     songs?.forEach { songCache[it.videoId] = it }
-                    if (songs == null) listOf(loadFailedItem(parentId)) else if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.shelf_recents), PlaybackSourceType.BROWSE, parentId)) else listOf(
+                    if (songs == null && com.music.bitchord.data.innertube.Innertube.cookie == null) listOf(createLoginPromptItem())
+                    else if (songs == null) listOf(loadFailedItem(parentId)) else if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.shelf_recents), PlaybackSourceType.BROWSE, parentId)) else listOf(
                         createInfoItem(
                             "msg:empty_recents",
                             getString(R.string.auto_empty_recents_title),
@@ -9824,7 +9825,7 @@ class PlaybackService : MediaLibraryService() {
                         snapshot
                     } else {
                         val asked = com.music.bitchord.data.innertube.Innertube.cookie
-                        val fetched = cachedQuickPicksSongs() ?: cachedQuickPicksSongs().takeIf { asked != com.music.bitchord.data.innertube.Innertube.cookie }
+                        val fetched = cachedQuickPicksSongs() ?: if (asked != com.music.bitchord.data.innertube.Innertube.cookie) cachedQuickPicksSongs() else null
                         if (fetched == null) {
                             // Showing a fallback: try once more after the failure memo, and
                             // put real picks in place if the signal has come back.
@@ -10261,7 +10262,10 @@ class PlaybackService : MediaLibraryService() {
                 val songs = context.page.songs
                 val castIndex = (0 until index).count { !songs[it].isUnresolvedSpotify }
                 val items = songs.filterNot { it.isUnresolvedSpotify }.map { it.toMediaItem() }
-                withContext(Dispatchers.Main) { clearBoundedContext() }
+                withContext(Dispatchers.Main) {
+                    check(!ListenTogether.state.value.controlsLocked) { "Party controls are locked" }
+                    clearBoundedContext()
+                }
                 return MediaSession.MediaItemsWithStartPosition(
                     ImmutableList.copyOf(items), castIndex, startPositionMs.coerceAtLeast(0L),
                 )
@@ -10272,7 +10276,15 @@ class PlaybackService : MediaLibraryService() {
             if (resolved.isEmpty()) throw NothingToPlayException()
             // A new plain queue replaces whatever album was playing, as the phone's own
             // playSongs does; left registered, that album topped itself up behind it.
-            withContext(Dispatchers.Main) { clearBoundedContext() }
+            // Not for the app itself: playSongs has cleared it already and set up the
+            // canonical order a second clear would wipe.
+            if (controller.packageName != packageName) {
+                withContext(Dispatchers.Main) {
+                    // A locked party guest can't replace the queue; say so before clearing anything.
+                    check(!ListenTogether.state.value.controlsLocked) { "Party controls are locked" }
+                    clearBoundedContext()
+                }
+            }
             val validIndex = startIndex.coerceIn(0, (resolved.size - 1).coerceAtLeast(0))
             return MediaSession.MediaItemsWithStartPosition(
                 ImmutableList.copyOf(resolved),
@@ -10399,6 +10411,11 @@ class PlaybackService : MediaLibraryService() {
                         val local = LocalMediaRepository.getLocalMusic(this@PlaybackService)
                         local.forEach { songCache[it.videoId] = it }
                         resolved.addAll(local.map { it.toMediaItem() })
+                    }
+                    // A fully described queue item from the app itself: keep its tier, entry id
+                    // and source instead of rebuilding it from what car browsing cached.
+                    item.mediaMetadata.extras?.containsKey(EXTRA_QUEUE_ENTRY_ID) == true -> {
+                        resolved.add(if (item.localConfiguration != null) item else item.toSong().toMediaItem())
                     }
                     songCache.containsKey(id) -> {
                         resolved.add(songCache[id]!!.toMediaItem())

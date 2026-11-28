@@ -408,7 +408,7 @@ class PlaybackService : MediaLibraryService() {
         // The root's prewarm and the tab's own open would otherwise each wait out
         // a full timeout on a dead connection before the downloads fallback shows.
         if (SystemClock.elapsedRealtime() - quickPicksFailedAt < FAILURE_MEMO_MS) return null
-        val recentsIds = cachedRecents?.second?.mapTo(HashSet()) { it.videoId } ?: emptySet()
+        val recentsIds = snapshotRecents().mapTo(HashSet()) { it.videoId }
         val songs = try {
             withTimeoutOrNull(4000L) {
                 YtMusicRepository.quickPicks(excludeSongIds = recentsIds).getOrNull()
@@ -535,13 +535,14 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private var cachedHome: Pair<Long, com.music.bitchord.data.model.HomeFeed>? = null
+    private var cachedHomeCookie: String? = null
     private val homeMutex = Mutex()
     private val HOME_CACHE_TTL_MS = 60_000L
     private val HOME_NETWORK_TIMEOUT_MS = 2_500L
 
     private suspend fun cachedHomeFeed(): com.music.bitchord.data.model.HomeFeed? = homeMutex.withLock {
         cachedHome?.let { (at, feed) ->
-            if (SystemClock.elapsedRealtime() - at < HOME_CACHE_TTL_MS) return feed
+            if (SystemClock.elapsedRealtime() - at < HOME_CACHE_TTL_MS && cachedHomeCookie == com.music.bitchord.data.innertube.Innertube.cookie) return feed
         }
         val feed = try {
             withTimeoutOrNull(HOME_NETWORK_TIMEOUT_MS) {
@@ -551,6 +552,7 @@ class PlaybackService : MediaLibraryService() {
             null
         } ?: return null
         cachedHome = SystemClock.elapsedRealtime() to feed
+        cachedHomeCookie = com.music.bitchord.data.innertube.Innertube.cookie
         feed
     }
 
@@ -611,7 +613,9 @@ class PlaybackService : MediaLibraryService() {
         val cookie = com.music.bitchord.data.innertube.Innertube.cookie
         return if (cookie != null && cookie == cachedPlaylistCookie) cachedPlaylistCards?.second.orEmpty() else emptyList()
     }
-    private fun snapshotHome(): com.music.bitchord.data.model.HomeFeed? = cachedHome?.second
+    // Any age is fine for an offline fallback; another account's feed is not.
+    private fun snapshotHome(): com.music.bitchord.data.model.HomeFeed? =
+        cachedHome?.second?.takeIf { cachedHomeCookie == com.music.bitchord.data.innertube.Innertube.cookie }
 
     private fun isFresh(at: Long, ttlMs: Long): Boolean =
         SystemClock.elapsedRealtime() - at < ttlMs
@@ -10201,8 +10205,9 @@ class PlaybackService : MediaLibraryService() {
                 val playedInPlace = withContext(Dispatchers.Main) {
                     val active = mediaSession.player
                     if (active.mediaItemCount == 0) return@withContext false
-                    if (active.playbackState == Player.STATE_IDLE) active.prepare()
-                    active.play()
+                    // Media3's own play-button handling: prepares when idle and seeks back
+                    // to the start when the queue has ended, where play() alone stays silent.
+                    androidx.media3.common.util.Util.handlePlayButtonAction(active)
                     true
                 }
                 if (playedInPlace) throw PlayedInPlaceException()

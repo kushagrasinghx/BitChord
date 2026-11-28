@@ -10,6 +10,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -63,7 +64,8 @@ class CarArtworkProvider : ContentProvider() {
         // handling are reused; the head unit keeps its own copy once drawn.
         val bitmap = runBlocking {
             withTimeoutOrNull(5_000) {
-                val request = ImageRequest.Builder(context).data(url).allowHardware(false).build()
+                // The size the session already asks remote covers at; a download's cover is full-size.
+                val request = ImageRequest.Builder(context).data(url).size(NOTIFICATION_ART_PX).allowHardware(false).build()
                 (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
             }
         } ?: throw FileNotFoundException(url)

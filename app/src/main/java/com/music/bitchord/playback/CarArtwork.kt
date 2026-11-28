@@ -29,6 +29,9 @@ import java.util.UUID
 object CarArtwork {
     const val MAX_ENTRIES = 2_000
 
+    /** `qr:<text>`: a QR code of the text, drawn by the provider (the party's invite on the car screen). */
+    const val QR_PREFIX = "qr:"
+
     // Per process, so another app can't hash a thumbnail URL itself and ask the
     // exported provider whether the driver browsed it. Keys already die with the process.
     private val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
@@ -47,7 +50,7 @@ object CarArtwork {
     fun register(url: String): String? {
         val readable = url.startsWith("android.resource://") || url.contains(".carart/")
         if (readable || !(url.startsWith("http://") || url.startsWith("https://") ||
-                url.startsWith("file://") || url.startsWith("content://"))
+                url.startsWith("file://") || url.startsWith("content://") || url.startsWith(QR_PREFIX))
         ) return null
         val key = UUID.nameUUIDFromBytes(salt + url.toByteArray()).toString()
         synchronized(urls) { urls[key] = url }
@@ -64,6 +67,10 @@ class CarArtworkProvider : ContentProvider() {
         if (mode != "r") throw SecurityException("read-only")
         val context = context ?: throw FileNotFoundException(uri.toString())
         val url = uri.lastPathSegment?.let(CarArtwork::lookup) ?: throw FileNotFoundException(uri.toString())
+        if (url.startsWith(CarArtwork.QR_PREFIX)) {
+            // PNG, not JPEG: compression artefacts on module edges cost scans.
+            return writeOnce(context, qrBitmap(url.removePrefix(CarArtwork.QR_PREFIX), NOTIFICATION_ART_PX), Bitmap.CompressFormat.PNG)
+        }
         // Through Coil, so the phone's cached covers and its YouTube/WebDAV
         // handling are reused; the head unit keeps its own copy once drawn.
         val bitmap = runBlocking {
@@ -73,17 +80,41 @@ class CarArtworkProvider : ContentProvider() {
                 (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
             }
         } ?: throw FileNotFoundException(url)
-        // Unlinked once opened: the descriptor stays readable and nothing piles up on disk.
-        val file = File.createTempFile("carart", ".jpg", context.cacheDir)
+        return writeOnce(context, bitmap, Bitmap.CompressFormat.JPEG)
+    }
+
+    /** Unlinked once opened: the descriptor stays readable and nothing piles up on disk. */
+    private fun writeOnce(context: android.content.Context, bitmap: Bitmap, format: Bitmap.CompressFormat): ParcelFileDescriptor {
+        val file = File.createTempFile("carart", null, context.cacheDir)
         try {
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            file.outputStream().use { bitmap.compress(format, 90, it) }
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         } finally {
             file.delete()
         }
     }
 
-    override fun getType(uri: Uri) = "image/jpeg"
+    /** Black modules on white with a two-module quiet zone, scaled to whole pixels per module. */
+    private fun qrBitmap(text: String, sizePx: Int): Bitmap {
+        val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
+            text,
+            com.google.zxing.BarcodeFormat.QR_CODE,
+            0,
+            0,
+            mapOf(
+                com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M,
+                com.google.zxing.EncodeHintType.MARGIN to 2,
+            ),
+        )
+        val scale = (sizePx / matrix.width).coerceAtLeast(1)
+        val size = matrix.width * scale
+        val pixels = IntArray(size * size) { i ->
+            if (matrix.get((i % size) / scale, (i / size) / scale)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+        return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+    }
+
+    override fun getType(uri: Uri) = "image/*"
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?) = null
     override fun insert(uri: Uri, values: ContentValues?) = null
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0

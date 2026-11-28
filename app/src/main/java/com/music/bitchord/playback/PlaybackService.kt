@@ -235,6 +235,9 @@ const val ACTION_TOGGLE_SHUFFLE = "com.music.bitchord.action.TOGGLE_SHUFFLE"
 
 /** Session actions exposed to Android Auto for the track that is playing. */
 const val ACTION_START_STATION = "com.music.bitchord.action.START_STATION"
+/** The car's Listen Together controls: start a party here, or leave the one this phone is in. */
+const val ACTION_PARTY_START = "com.music.bitchord.action.PARTY_START"
+const val ACTION_PARTY_LEAVE = "com.music.bitchord.action.PARTY_LEAVE"
 const val ACTION_REVERT_TO_ORIGINAL = "com.music.bitchord.action.REVERT_TO_ORIGINAL"
 const val ACTION_SWAP_TO_VERSION = "com.music.bitchord.action.SWAP_TO_VERSION"
 
@@ -912,6 +915,8 @@ class PlaybackService : MediaLibraryService() {
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
+    private val partyStartCommand = SessionCommand(ACTION_PARTY_START, Bundle.EMPTY)
+    private val partyLeaveCommand = SessionCommand(ACTION_PARTY_LEAVE, Bundle.EMPTY)
     private val revertToOriginalCommand = SessionCommand(ACTION_REVERT_TO_ORIGINAL, Bundle.EMPTY)
     private val swapToVersionCommand = SessionCommand(ACTION_SWAP_TO_VERSION, Bundle.EMPTY)
     private val beginRadioQueueCommand = SessionCommand(ACTION_BEGIN_RADIO_QUEUE, Bundle.EMPTY)
@@ -2036,6 +2041,15 @@ class PlaybackService : MediaLibraryService() {
                 }
         }
         scope.launch {
+            ListenTogether.state
+                .map { s -> s.code to s.members.map { Triple(it.memberId, it.connected, it.isHost) } }
+                .distinctUntilChanged()
+                .collect {
+                    mediaSession?.notifyChildrenChanged(MEDIA_PARTY_ID, Int.MAX_VALUE, null)
+                    mediaSession?.notifyChildrenChanged(MEDIA_PARTY_LISTENERS_ID, Int.MAX_VALUE, null)
+                }
+        }
+        scope.launch {
             var wasInParty = ListenTogether.state.value.inParty
             ListenTogether.state
                 .map { it.inParty }
@@ -2044,6 +2058,7 @@ class PlaybackService : MediaLibraryService() {
                     if (wasInParty && !inParty) rebuildBoundedContextAfterParty()
                     // The car's Radio and Revert come and go with the party.
                     refreshCustomLayouts()
+                    mediaSession?.notifyChildrenChanged(MEDIA_MORE_ID, Int.MAX_VALUE, null)
                     wasInParty = inParty
                 }
         }
@@ -2393,7 +2408,13 @@ class PlaybackService : MediaLibraryService() {
     private fun carButtons(): List<CommandButton> {
         // In a party the queue is shared: Radio and Revert act on this player alone,
         // behind PartySync's back, so they're left out there.
-        if (ListenTogether.state.value.inParty) return notificationButtons()
+        if (ListenTogether.state.value.inParty) {
+            return notificationButtons() + CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(R.drawable.ic_auto_party_leave)
+                .setSessionCommand(partyLeaveCommand)
+                .setDisplayName(getString(R.string.listen_together_leave))
+                .build()
+        }
         val current = player?.currentMediaItem?.toSong()
         val station = current
             ?.takeIf { it.canStartStation() }
@@ -2415,7 +2436,16 @@ class PlaybackService : MediaLibraryService() {
                     .setDisplayName(getString(R.string.revert_to_original))
                     .build()
             }
-        return notificationButtons() + listOfNotNull(station, revert)
+        // SharePlay's place in the car: start a party from Now Playing, then passengers
+        // scan its QR under Library > Listen together. Signed in only, as parties are.
+        val party = if (com.music.bitchord.data.innertube.Innertube.identity == null) null else {
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(R.drawable.ic_auto_party_start)
+                .setSessionCommand(partyStartCommand)
+                .setDisplayName(getString(R.string.listen_together_create))
+                .build()
+        }
+        return notificationButtons() + listOfNotNull(station, revert, party)
     }
 
     /** Android Auto / Automotive controllers currently connected to the session. */
@@ -9598,6 +9628,8 @@ class PlaybackService : MediaLibraryService() {
                 .add(autoplayCommand)
                 .add(shuffleCommand)
                 .add(startStationCommand)
+                .add(partyStartCommand)
+                .add(partyLeaveCommand)
                 .add(revertToOriginalCommand)
                 .add(swapToVersionCommand)
                 .add(beginRadioQueueCommand)
@@ -9681,6 +9713,8 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
                 ACTION_START_STATION -> startStationFromSession()
+                ACTION_PARTY_START -> startPartyFromCar()
+                ACTION_PARTY_LEAVE -> leavePartyFromCar()
                 ACTION_REVERT_TO_ORIGINAL -> revertCurrentToOriginal()
                 ACTION_SWAP_TO_VERSION -> swapCurrentToVersion(args)
                 ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()
@@ -9790,11 +9824,16 @@ class PlaybackService : MediaLibraryService() {
                     createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
                     createFolderItem(MEDIA_MORE_ID, getString(R.string.library), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                 )
-                MEDIA_MORE_ID -> listOf(
+                MEDIA_MORE_ID -> listOfNotNull(
                     createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true),
                     createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                     createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
+                    // Only while a party is on: its QR to scan and who's listening.
+                    createFolderItem(MEDIA_PARTY_ID, getString(R.string.listen_together), folderType = MediaMetadata.FOLDER_TYPE_MIXED, isGrid = true)
+                        .takeIf { ListenTogether.state.value.inParty },
                 )
+                MEDIA_PARTY_ID -> partyItems()
+                MEDIA_PARTY_LISTENERS_ID -> partyListeners()
                 // System UI's resume card: one playable item, what was last playing.
                 // Empty when nothing has played, which is how it knows to show no card.
                 MEDIA_RESUME_ID -> listOfNotNull(resumeItem())
@@ -10656,6 +10695,7 @@ class PlaybackService : MediaLibraryService() {
             MEDIA_PLAYLISTS_ID -> R.drawable.ic_auto_row_playlists
             MEDIA_DOWNLOADS_ID -> R.drawable.ic_auto_row_downloads
             MEDIA_LOCAL_MUSIC_ID -> R.drawable.ic_auto_row_on_device
+            MEDIA_PARTY_ID -> R.drawable.ic_auto_row_party
             else -> null
         }
         return MediaItem.Builder()
@@ -10743,6 +10783,63 @@ class PlaybackService : MediaLibraryService() {
         return MediaSession.MediaItemsWithStartPosition(result.mediaItems, result.startIndex, 0L)
     }
 
+    /**
+     * The party, SharePlay-style: first a large tile with the invite QR, so a passenger
+     * can scan it off the car screen and join from their own phone; then who's listening.
+     */
+    private fun partyItems(): List<MediaItem> {
+        val code = ListenTogether.state.value.code ?: return listOf(unavailableItem(MEDIA_PARTY_ID))
+        val invite = MediaItem.Builder()
+            .setMediaId(MEDIA_PARTY_LISTENERS_ID)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(getString(R.string.listen_together_scan_qr_subtitle))
+                    .setSubtitle(code)
+                    .setArtworkUri(Uri.parse(CarArtwork.QR_PREFIX + ListenTogether.inviteLink(code)))
+                    // Browsable so the car draws it as a grid tile, big enough to scan; it opens the listeners.
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .setFolderType(MediaMetadata.FOLDER_TYPE_MIXED)
+                    .setExtras(buildContentStyleBundle(CONTENT_STYLE_LIST_ITEM_HINT_VALUE, CONTENT_STYLE_LIST_ITEM_HINT_VALUE))
+                    .build(),
+            )
+            .build()
+        return listOf(invite) + partyListeners()
+    }
+
+    /** Who's in the party: Host, You and Away as the phone's member list shows them. */
+    private fun partyListeners(): List<MediaItem> {
+        val state = ListenTogether.state.value
+        return state.members.map { member ->
+            val tags = listOfNotNull(
+                getString(R.string.listen_together_host).takeIf { member.isHost },
+                getString(R.string.listen_together_you).takeIf { member.memberId == state.you?.memberId },
+                getString(R.string.listen_together_away).takeIf { !member.connected },
+            )
+            val row = createInfoItem("msg:party_member|${member.memberId}", member.displayName, tags.joinToString(" · ").ifEmpty { null })
+            row.buildUpon()
+                .setMediaMetadata(row.mediaMetadata.buildUpon().setArtworkUri(member.avatarUrl?.let(Uri::parse)).build())
+                .build()
+        }
+    }
+
+    /** Now Playing's "Create a party": the same party the phone's Listen together starts. */
+    private fun startPartyFromCar() {
+        if (ListenTogether.state.value.inParty) return
+        if (!ListenTogether.canJoin()) {
+            promptSignIn()
+            return
+        }
+        scope.launch {
+            ListenTogether.createParty().onFailure { reportCarError(getString(R.string.auto_unavailable_title)) }
+        }
+    }
+
+    private fun leavePartyFromCar() {
+        if (!ListenTogether.state.value.inParty) return
+        scope.launch { ListenTogether.leaveParty() }
+    }
+
     private fun resumeItem(): MediaItem? = LastPlayed.load()?.let {
         it.songs[it.index].toMediaItem().buildUpon().setMediaId(MEDIA_RESUME_ID).build()
     }
@@ -10816,6 +10913,8 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_MORE_ID = "more"
         const val MEDIA_LIKED_ID = "liked"
         const val MEDIA_RESUME_ID = "resume"
+        const val MEDIA_PARTY_ID = "party"
+        const val MEDIA_PARTY_LISTENERS_ID = "party_listeners"
         const val SIGN_IN_PROMPT_INTERVAL_MS = 60_000L
         /** How long a failed fetch is trusted before trying again. */
         const val FAILURE_MEMO_MS = 15_000L

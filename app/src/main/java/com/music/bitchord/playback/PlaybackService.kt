@@ -9000,7 +9000,14 @@ class PlaybackService : MediaLibraryService() {
             currentSong.artist
         }
 
-        if (subtitleText != lastPublishedSubtitle) {
+        val wanted = MediaMetadata.Builder()
+            .setTitle(currentSong.playbackSource)
+            .setSubtitle(subtitleText)
+            .build()
+        // Also when the deck holds something else: each ExoPlayer deck keeps its own playlist
+        // metadata, so a crossfade, a Revert or an output rebuild hands the session a stale
+        // queue title even when the subtitle (in a car, the artist) hasn't moved.
+        if (subtitleText != lastPublishedSubtitle || exoPlayer.playlistMetadata != wanted) {
             lastPublishedSubtitle = subtitleText
             // The playlist metadata is only the trigger here: changing it makes the
             // session re-read SessionPlayer.getMediaMetadata, which carries the line.
@@ -9010,10 +9017,7 @@ class PlaybackService : MediaLibraryService() {
             // No artwork at all: re-stating one on every tick once made media3 treat
             // the cover as changed that often and crash ("cannot use a recycled
             // source in createBitmap"); a field that is never set never changes.
-            exoPlayer.playlistMetadata = MediaMetadata.Builder()
-                .setTitle(currentSong.playbackSource)
-                .setSubtitle(subtitleText)
-                .build()
+            exoPlayer.playlistMetadata = wanted
         }
     }
 

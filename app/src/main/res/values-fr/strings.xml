@@ -1072,9 +1072,7 @@
 
     <string name="auto_empty_recents_subtitle">Les chansons que vous écoutez apparaîtront ici</string>
 
-    <string name="auto_empty_quick_picks_title">Aucune suggestion</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Vérifiez votre connexion et réessayez</string>
 
     <string name="auto_empty_playlists_title">Aucune playlist disponible</string>
 

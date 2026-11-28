@@ -1026,9 +1026,7 @@
 
     <string name="auto_empty_recents_subtitle">Çaldığınız şarkılar burada görünür</string>
 
-    <string name="auto_empty_quick_picks_title">Öneri yok</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Bağlantınızı kontrol edip tekrar deneyin</string>
 
     <string name="auto_empty_playlists_title">Kullanılabilir çalma listesi yok</string>
 

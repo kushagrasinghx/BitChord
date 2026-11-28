@@ -60,8 +60,6 @@
     <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
     <string name="auto_empty_recents_title">No recent songs</string>
     <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
     <string name="auto_empty_playlists_title">No playlists available</string>
     <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
     <string name="auto_empty_liked_title">No liked songs</string>

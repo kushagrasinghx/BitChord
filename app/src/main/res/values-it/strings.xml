@@ -50,8 +50,6 @@
     <string name="auto_login_subtitle">Apri BitChord sul telefono per accedere</string>
     <string name="auto_empty_recents_title">Nessun brano recente</string>
     <string name="auto_empty_recents_subtitle">I brani ascoltati appariranno qui</string>
-    <string name="auto_empty_quick_picks_title">Nessun suggerimento</string>
-    <string name="auto_empty_quick_picks_subtitle">Controlla la connessione e riprova</string>
     <string name="auto_empty_playlists_title">Nessuna playlist disponibile</string>
     <string name="auto_empty_playlists_subtitle">Controlla la connessione e riprova</string>
     <string name="auto_empty_liked_title">Nessun brano piaciuto</string>

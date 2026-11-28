@@ -43,6 +43,15 @@ class OfflineQueryMatchesTest {
     }
 
     @Test
+    fun `the exact-title bonus survives punctuation and needs a word boundary`() {
+        val exact = offlineMatchScore("don't stop me now", "Don't Stop Me Now", "Queen")
+        val looser = offlineMatchScore("don't stop me now", "Don't Stop", "Queen")
+        assertTrue("$exact > $looser", exact > looser)
+        // "On" is not the start of the request "one by u2".
+        assertTrue(offlineMatchScore("one by u2", "One", "U2") > offlineMatchScore("one by u2", "On", "U2"))
+    }
+
+    @Test
     fun `accents are folded both ways`() {
         assertTrue(offlineQueryMatches("Beyonce Halo", "Halo", "Beyoncé"))
         assertTrue(offlineQueryMatches("Beyoncé", "Halo", "Beyonce"))

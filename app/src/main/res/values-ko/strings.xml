@@ -53,8 +53,6 @@
     <string name="auto_login_subtitle">로그인하려면 폰에서 BitChord를 여세요</string>
     <string name="auto_empty_recents_title">최근 곡 없음</string>
     <string name="auto_empty_recents_subtitle">재생한 곡이 여기에 나타납니다</string>
-    <string name="auto_empty_quick_picks_title">추천 없음</string>
-    <string name="auto_empty_quick_picks_subtitle">연결을 확인하고 다시 시도하세요</string>
     <string name="auto_empty_playlists_title">사용할 수 있는 재생목록 없음</string>
     <string name="auto_empty_playlists_subtitle">연결을 확인하고 다시 시도하세요</string>
     <string name="auto_empty_liked_title">좋아요 표시한 음악 없음</string>

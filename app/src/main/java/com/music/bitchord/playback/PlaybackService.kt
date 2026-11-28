@@ -359,13 +359,16 @@ class PlaybackService : MediaLibraryService() {
      * [YtMusicRepository.recents] cached for Android Auto's browse tree.
      */
     private var cachedRecents: Pair<Long, List<Song>>? = null
+    private var cachedRecentsCookie: String? = null
     private val recentsMutex = Mutex()
     private val RECENTS_CACHE_TTL_MS = 30_000L
 
     /** Null when the fetch failed or timed out, which the car must not show as "no songs". */
     private suspend fun cachedRecentsSongs(): List<Song>? = recentsMutex.withLock {
         cachedRecents?.let { (at, songs) ->
-            if (SystemClock.elapsedRealtime() - at < RECENTS_CACHE_TTL_MS && songs.isNotEmpty()) return songs
+            if (SystemClock.elapsedRealtime() - at < RECENTS_CACHE_TTL_MS && songs.isNotEmpty() &&
+                cachedRecentsCookie == com.music.bitchord.data.innertube.Innertube.cookie
+            ) return songs
         }
         val songs = try {
             withTimeoutOrNull(4000L) {
@@ -379,6 +382,7 @@ class PlaybackService : MediaLibraryService() {
         }
         if (!songs.isNullOrEmpty()) {
             cachedRecents = SystemClock.elapsedRealtime() to songs
+            cachedRecentsCookie = com.music.bitchord.data.innertube.Innertube.cookie
             songs.forEach { songCache[it.videoId] = it }
         }
         songs
@@ -389,6 +393,7 @@ class PlaybackService : MediaLibraryService() {
      * Excludes listening history songs to guarantee strictly unique data.
      */
     private var cachedQuickPicks: Pair<Long, List<Song>>? = null
+    private var cachedQuickPicksCookie: String? = null
     private val quickPicksMutex = Mutex()
     private val QUICK_PICKS_CACHE_TTL_MS = 60_000L
     @Volatile private var quickPicksFailedAt = Long.MIN_VALUE / 2
@@ -396,7 +401,9 @@ class PlaybackService : MediaLibraryService() {
     /** Null when the fetch failed or timed out, as with [cachedRecentsSongs]. */
     private suspend fun cachedQuickPicksSongs(): List<Song>? = quickPicksMutex.withLock {
         cachedQuickPicks?.let { (at, songs) ->
-            if (SystemClock.elapsedRealtime() - at < QUICK_PICKS_CACHE_TTL_MS && songs.isNotEmpty()) return songs
+            if (SystemClock.elapsedRealtime() - at < QUICK_PICKS_CACHE_TTL_MS && songs.isNotEmpty() &&
+                cachedQuickPicksCookie == com.music.bitchord.data.innertube.Innertube.cookie
+            ) return songs
         }
         // The root's prewarm and the tab's own open would otherwise each wait out
         // a full timeout on a dead connection before the downloads fallback shows.
@@ -416,6 +423,7 @@ class PlaybackService : MediaLibraryService() {
         if (songs == null) quickPicksFailedAt = SystemClock.elapsedRealtime()
         if (!songs.isNullOrEmpty()) {
             cachedQuickPicks = SystemClock.elapsedRealtime() to songs
+            cachedQuickPicksCookie = com.music.bitchord.data.innertube.Innertube.cookie
             songs.forEach { songCache[it.videoId] = it }
         }
         songs
@@ -433,6 +441,9 @@ class PlaybackService : MediaLibraryService() {
 
     /** A play request that found nothing to play, e.g. a voice search with no match. */
     private class NothingToPlayException : IllegalStateException("Nothing to play")
+
+    /** "Play music" answered by playing the queue already loaded; nothing to replace. */
+    private class PlayedInPlaceException : IllegalStateException("Already queued; playing in place")
 
     private data class AutoBrowseContext(
         val page: YtMusicRepository.SongPage,
@@ -548,7 +559,8 @@ class PlaybackService : MediaLibraryService() {
     private val playlistsMutex = Mutex()
     private val PLAYLISTS_CACHE_TTL_MS = 60_000L
 
-    private suspend fun fetchPlaylistCards(): List<ShelfItem> = try {
+    /** Null when the fetch failed or timed out, as with [cachedRecentsSongs]. */
+    private suspend fun fetchPlaylistCards(): List<ShelfItem>? = try {
         withTimeoutOrNull(3_000L) {
             YtMusicRepository.libraryPlaylists().getOrNull()
                 ?: YtMusicRepository.userPlaylists().getOrNull()?.map {
@@ -560,12 +572,12 @@ class PlaybackService : MediaLibraryService() {
                         browseId = "VL${it.playlistId}",
                     )
                 }
-        } ?: emptyList()
+        }
     } catch (_: Exception) {
-        emptyList()
+        null
     }
 
-    private suspend fun cachedPlaylistCards(): List<ShelfItem> = playlistsMutex.withLock {
+    private suspend fun cachedPlaylistCards(): List<ShelfItem>? = playlistsMutex.withLock {
         val cookie = com.music.bitchord.data.innertube.Innertube.cookie
         if (cookie == null) {
             cachedPlaylistCards = null
@@ -579,15 +591,18 @@ class PlaybackService : MediaLibraryService() {
             if (SystemClock.elapsedRealtime() - at < PLAYLISTS_CACHE_TTL_MS && cards.isNotEmpty()) return cards
         }
         val cards = fetchPlaylistCards()
-        if (cards.isNotEmpty()) {
+        if (!cards.isNullOrEmpty()) {
             cachedPlaylistCards = SystemClock.elapsedRealtime() to cards
             cachedPlaylistCookie = cookie
         }
         cards
     }
 
-    private fun snapshotRecents(): List<Song> = cachedRecents?.second.orEmpty()
-    private fun snapshotQuickPicks(): List<Song> = cachedQuickPicks?.second.orEmpty()
+    // After an account switch the old account's lists are not shown, even briefly.
+    private fun snapshotRecents(): List<Song> =
+        if (cachedRecentsCookie == com.music.bitchord.data.innertube.Innertube.cookie) cachedRecents?.second.orEmpty() else emptyList()
+    private fun snapshotQuickPicks(): List<Song> =
+        if (cachedQuickPicksCookie == com.music.bitchord.data.innertube.Innertube.cookie) cachedQuickPicks?.second.orEmpty() else emptyList()
     private fun snapshotLiked(): List<Song> {
         val cookie = com.music.bitchord.data.innertube.Innertube.cookie
         return if (cookie != null && cookie == cachedLikedCookie) cachedLiked?.second.orEmpty() else emptyList()
@@ -9787,7 +9802,6 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
                 MEDIA_QUICK_PICKS_ID -> {
-                    var fetchFailed = false
                     val snapshot = snapshotQuickPicks()
                     val songs = if (snapshot.isNotEmpty()) {
                         if (!isQuickPicksFresh()) {
@@ -9798,7 +9812,14 @@ class PlaybackService : MediaLibraryService() {
                         snapshot
                     } else {
                         val fetched = cachedQuickPicksSongs()
-                        fetchFailed = fetched == null
+                        if (fetched == null) {
+                            // Showing a fallback: try once more after the failure memo, and
+                            // put real picks in place if the signal has come back.
+                            refreshFolderInBackground(session, browser, parentId, params) {
+                                delay(FAILURE_MEMO_MS)
+                                cachedQuickPicksSongs()?.size ?: 0
+                            }
+                        }
                         fetched.orEmpty().ifEmpty {
                             snapshotHome()?.shelves?.flatMap { it.items }
                                 ?.mapNotNull { it.toSongOrNull() }
@@ -9811,13 +9832,9 @@ class PlaybackService : MediaLibraryService() {
                         }
                     }
                     songs.forEach { songCache[it.videoId] = it }
-                    if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.auto_quick_picks), PlaybackSourceType.BROWSE, parentId)) else if (fetchFailed) listOf(loadFailedItem(parentId)) else listOf(
-                        createInfoItem(
-                            "msg:empty_quick_picks",
-                            getString(R.string.auto_empty_quick_picks_title),
-                            getString(R.string.auto_empty_quick_picks_subtitle),
-                        ),
-                    )
+                    // A real home feed is never empty, so nothing here means nothing loaded
+                    // and nothing is downloaded either.
+                    if (songs.isNotEmpty()) autoBrowseItems(songs, QueueSource(getString(R.string.auto_quick_picks), PlaybackSourceType.BROWSE, parentId)) else listOf(loadFailedItem(parentId))
                 }
                 MEDIA_LIKED_ID -> {
                     if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
@@ -9882,20 +9899,21 @@ class PlaybackService : MediaLibraryService() {
                         val playlists = if (snapshot.isNotEmpty()) {
                             if (!isPlaylistsFresh()) {
                                 refreshFolderInBackground(session, browser, parentId, params) {
-                                    cachedPlaylistCards().size
+                                    cachedPlaylistCards()?.size ?: 0
                                 }
                             }
                             snapshot
                         } else {
                             cachedPlaylistCards()
                         }
-                        if (playlists.isNotEmpty()) playlists.map(::shelfToGridPlaylistItem) else listOf(
-                            createInfoItem(
-                                "msg:empty_playlists",
-                                getString(R.string.auto_empty_playlists_title),
-                                getString(R.string.auto_empty_playlists_subtitle),
-                            ),
-                        )
+                        if (playlists == null) {
+                            listOf(loadFailedItem(parentId))
+                        } else if (playlists.isNotEmpty()) {
+                            playlists.map(::shelfToGridPlaylistItem)
+                        } else {
+                            // Loaded, and there are none: no "check your connection" here.
+                            listOf(createInfoItem("msg:empty_playlists", getString(R.string.auto_empty_playlists_title)))
+                        }
                     }
                 }
                 MEDIA_LOCAL_MUSIC_ID -> {
@@ -10139,6 +10157,10 @@ class PlaybackService : MediaLibraryService() {
                 setMediaItemsFor(mediaSession, controller, mediaItems, startIndex, startPositionMs)
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
+            } catch (e: PlayedInPlaceException) {
+                // Not a failure: the queue is playing. Failing the request only stops
+                // Media3 from replacing that queue with a copy of itself.
+                throw e
             } catch (e: Exception) {
                 // A failed request keeps the queue as it was; without this the car just did nothing.
                 reportCarError(
@@ -10173,6 +10195,17 @@ class PlaybackService : MediaLibraryService() {
                         selected?.requestMetadata?.mediaUri == null && selected?.localConfiguration == null
                     )
             ) {
+                // onCreate restores the saved queue, so there usually is one: just play it.
+                // Handing Media3 a copy would reload the current track and cut the queue
+                // down to its resumption window.
+                val playedInPlace = withContext(Dispatchers.Main) {
+                    val active = mediaSession.player
+                    if (active.mediaItemCount == 0) return@withContext false
+                    if (active.playbackState == Player.STATE_IDLE) active.prepare()
+                    active.play()
+                    true
+                }
+                if (playedInPlace) throw PlayedInPlaceException()
                 return onPlaybackResumption(mediaSession, controller).await()
                     .also { if (it.mediaItems.isEmpty()) throw NothingToPlayException() }
             }
@@ -10180,6 +10213,7 @@ class PlaybackService : MediaLibraryService() {
                 // An expired row throws here; onSetMediaItems reports it and the
                 // failed future keeps the active queue.
                 val (context, index) = autoBrowseSelection(selected.mediaId)
+                require(!context.page.songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }
                 val bounded = withContext(Dispatchers.Main) {
                     if (context.cookie != null) {
                         check(context.cookie == com.music.bitchord.data.innertube.Innertube.cookie) {
@@ -10209,7 +10243,6 @@ class PlaybackService : MediaLibraryService() {
                 if (bounded != null) return bounded
                 // Cast uses an explicit queue. Resolve browser-only ids to real tracks.
                 val songs = context.page.songs
-                require(!songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }
                 val castIndex = (0 until index).count { !songs[it].isUnresolvedSpotify }
                 val items = songs.filterNot { it.isUnresolvedSpotify }.map { it.toMediaItem() }
                 return MediaSession.MediaItemsWithStartPosition(
@@ -10234,7 +10267,19 @@ class PlaybackService : MediaLibraryService() {
             mediaItems: List<MediaItem>,
         ): ListenableFuture<List<MediaItem>> = scope.future(Dispatchers.IO) {
             resolveMediaItems(mediaItems).also {
-                if (it.isEmpty() && mediaItems.isNotEmpty()) reportCarError(getString(R.string.auto_unavailable_subtitle))
+                if (it.isEmpty() && mediaItems.isNotEmpty()) {
+                    val first = mediaItems.first()
+                    reportCarError(
+                        getString(
+                            when {
+                                !first.requestMetadata.searchQuery.isNullOrBlank() -> R.string.no_results
+                                first.mediaId.startsWith("playlist:") || first.mediaId.startsWith("browse:") ->
+                                    R.string.auto_empty_playlists_subtitle
+                                else -> R.string.auto_unavailable_subtitle
+                            },
+                        ),
+                    )
+                }
             }
         }
 
@@ -11174,8 +11219,9 @@ internal fun offlineMatchScore(query: String, title: String, artist: String): In
     val words = query.foldForMatch().split(MATCH_SEPARATORS).filter { it.isNotEmpty() }
     val haystackWords = "$title $artist".foldForMatch().split(MATCH_SEPARATORS)
     val wordHits = words.count { word -> haystackWords.any { it.startsWith(word) } }
-    val foldedTitle = title.foldForMatch().trim()
-    val titleIsAsked = foldedTitle.isNotEmpty() && words.joinToString(" ").startsWith(foldedTitle)
+    val titleWords = title.foldForMatch().split(MATCH_SEPARATORS).filter { it.isNotEmpty() }.joinToString(" ")
+    val asked = words.joinToString(" ")
+    val titleIsAsked = titleWords.isNotEmpty() && (asked == titleWords || asked.startsWith("$titleWords "))
     return wordHits + if (titleIsAsked) 1 else 0
 }
 

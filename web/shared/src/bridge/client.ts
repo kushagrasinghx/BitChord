@@ -24,7 +24,7 @@ import {
  *   on our origin relays `window.postMessage` ↔ `runtime.sendMessage`.
  */
 export interface Bridge {
-  readonly transport: 'external' | 'relay';
+  readonly transport: 'external' | 'relay' | 'local';
   call<M extends BridgeMethod>(method: M, params: ParamsOf<M>, options?: CallOptions): Promise<ResultOf<M>>;
   /**
    * The extension's pushes (auth changes now, Discord status later). Returns
@@ -229,6 +229,54 @@ export function relayBridge(target: Window = window): Bridge {
   };
 }
 
+// ---- Local Launcher Server Bridge (zero-extension portable mode) ------------
+
+export function localBridge(): Bridge | null {
+  if (typeof window === 'undefined') return null;
+  const host = window.location.hostname;
+  if (host !== 'localhost' && host !== '127.0.0.1') return null;
+  return {
+    transport: 'local',
+    async call(method, params, options) {
+      if (method === 'ping') {
+        const res = await fetch('/_bridge/ping', { signal: options?.signal ?? null });
+        if (!res.ok) throw new BridgeCallError('unavailable', `Local bridge ping failed (${res.status})`);
+        return (await res.json()) as ResultOf<typeof method>;
+      }
+      if (method === 'yt.fetch' || method === 'lyrics.fetch') {
+        const res = await fetch('/_bridge/fetch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(params),
+          signal: options?.signal ?? null,
+        });
+        if (!res.ok) throw new BridgeCallError('network', `Local bridge fetch failed (${res.status})`);
+        return (await res.json()) as ResultOf<typeof method>;
+      }
+      if (method === 'lyrics.permissions') {
+        const origins = (params as { origins?: string[] }).origins ?? [];
+        return { granted: origins } as ResultOf<typeof method>;
+      }
+      if (method === 'lyrics.requestPermissions') {
+        return {} as ResultOf<typeof method>;
+      }
+      if (method === 'yt.authState' || method === 'yt.selectChannel' || method === 'yt.setConnected') {
+        return { browserSignedIn: false, connected: false, accounts: [], active: null } as unknown as ResultOf<typeof method>;
+      }
+      if (method === 'spotify.authState') {
+        return { signedIn: false } as unknown as ResultOf<typeof method>;
+      }
+      if (method === 'discord.state') {
+        return { connected: false } as unknown as ResultOf<typeof method>;
+      }
+      throw new BridgeCallError('unavailable', `Local bridge does not support ${method}`);
+    },
+    subscribe() {
+      return () => {};
+    },
+  };
+}
+
 // ---- Detection ----------------------------------------------------------------
 
 export interface DetectedExtension {
@@ -245,18 +293,23 @@ export interface DetectOptions {
 
 /**
  * Finds the extension by pinging it: the external transport first when Chrome
- * exposes one, then the relay. Resolves `null` when nothing answers.
+ * exposes one, then the local launcher bridge on localhost, then the Firefox relay.
+ * Resolves `null` when nothing answers.
  */
 export async function detectExtension(options: DetectOptions = {}): Promise<DetectedExtension | null> {
   const timeoutMs = options.timeoutMs ?? 1500;
   const candidates: Bridge[] = [];
   const external = options.chromiumExtensionId ? externalBridge(options.chromiumExtensionId) : null;
   if (external) candidates.push(external);
-  if (typeof window !== 'undefined') candidates.push(relayBridge(window));
+  const local = localBridge();
+  if (local) candidates.push(local);
+  if (typeof window !== 'undefined' && /firefox/i.test(navigator.userAgent)) {
+    candidates.push(relayBridge(window));
+  }
 
   for (const bridge of candidates) {
     try {
-      const info = await bridge.call('ping', {}, { timeoutMs });
+      const info = await bridge.call('ping', {}, { timeoutMs: bridge.transport === 'local' ? 600 : timeoutMs });
       return { bridge, info };
     } catch {
       // Not on this transport; try the next.

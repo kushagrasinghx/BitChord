@@ -4,6 +4,7 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { Constants, Utils, YT, type Innertube } from 'youtubei.js/web';
 import { timed, trackLog } from '../trackLog';
 import { botguard } from './botguard';
+import { getBridge } from '@/extension/bridge';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import { getInnertube, getSignedInnertube } from './innertube';
 import {
@@ -143,6 +144,14 @@ export class YouTubeEngine {
       },
     });
     await player.attach(this.audio);
+    player.getNetworkingEngine()?.registerRequestFilter((_type, request) => {
+      if (getBridge()?.transport !== 'local') return;
+      request.uris = request.uris.map((u) =>
+        u.startsWith('https://') && (u.includes('youtube.com') || u.includes('googlevideo.com'))
+          ? `/_proxy?url=${encodeURIComponent(u)}`
+          : u,
+      );
+    });
     player.addEventListener('error', (event) => this.onShakaError((event as unknown as { detail: shaka.util.Error }).detail));
     this.player = player;
     return player;
@@ -255,6 +264,9 @@ export class YouTubeEngine {
       });
     }
     await this.firstAudio(generation);
+    if (autoplay && this.audio.paused) {
+      await this.audio.play().catch(() => {});
+    }
 
     const basic = info.basic_info;
     return {

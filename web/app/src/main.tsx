@@ -15,3 +15,7 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// Warm up InnerTube + BotGuard in the background so Home and first playback are fast.
+void import('@/playback/youtube/innertube').then((m) => m.getInnertube().catch(() => {}));
+void import('@/playback/youtube/botguard').then((m) => m.botguard.init().catch(() => {}));

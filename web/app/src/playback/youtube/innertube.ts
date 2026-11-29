@@ -46,6 +46,10 @@ export function getSignedInnertube(): Promise<Innertube> {
 
 /** The instance browse requests should use: signed in when the user is, anonymous otherwise. */
 export async function getMusicClient(): Promise<Innertube> {
+  if (getBridge()?.transport === 'local') {
+    noteMusicIdentity('anonymous');
+    return getInnertube();
+  }
   const auth = await ensureYtAuth().catch(() => null);
   // A failed auth read browses anonymously, and says so, so the answer that
   // does come later reloads what was read meanwhile (useYtAuth.adopt).
@@ -131,6 +135,15 @@ async function simpleRequestFetch(input: RequestInfo | URL, init?: RequestInit):
     body = await request.text();
   }
   if (body != null) headers.set('Content-Type', 'text/plain;charset=UTF-8');
+
+  if (getBridge()?.transport === 'local') {
+    return fetch(`/_proxy?url=${encodeURIComponent(url.toString())}`, {
+      method,
+      headers,
+      body: body ?? null,
+      signal: init?.signal ?? request?.signal ?? null,
+    });
+  }
 
   return fetch(url, {
     method,

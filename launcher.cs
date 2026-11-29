@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -6,6 +7,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 class Program {
@@ -31,6 +33,11 @@ class Program {
         baseDir = AppDomain.CurrentDomain.BaseDirectory;
         logFile = Path.Combine(baseDir, "hemu.log");
         Log("=== Hemu starting ===");
+
+        try {
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
+            ServicePointManager.DefaultConnectionLimit = 64;
+        } catch { }
 
         bool createdNew = true;
         Mutex mutex = null;
@@ -162,46 +169,243 @@ class Program {
         }
     }
 
+    static int FindHeaderEnd(byte[] buf, int len) {
+        for (int i = 0; i <= len - 4; i++) {
+            if (buf[i] == 13 && buf[i + 1] == 10 && buf[i + 2] == 13 && buf[i + 3] == 10) return i + 4;
+        }
+        return -1;
+    }
+
+    static void SendJson(NetworkStream stream, int code, string statusText, string json) {
+        byte[] data = Encoding.UTF8.GetBytes(json);
+        SendHeaders(stream, code, statusText, "application/json; charset=utf-8", data.Length, null, true);
+        stream.Write(data, 0, data.Length);
+    }
+
+    static void HandleBridgeFetch(NetworkStream stream, byte[] bodyBytes) {
+        try {
+            JavaScriptSerializer js = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 };
+            Dictionary<string, object> reqObj = js.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(bodyBytes));
+            string targetUrl = reqObj.ContainsKey("url") ? Convert.ToString(reqObj["url"]) : "";
+            string method = reqObj.ContainsKey("method") && reqObj["method"] != null ? Convert.ToString(reqObj["method"]).ToUpperInvariant() : "GET";
+
+            HttpWebRequest webReq = (HttpWebRequest)WebRequest.Create(targetUrl);
+            webReq.Method = method;
+            webReq.Timeout = 20000;
+            webReq.ReadWriteTimeout = 20000;
+            webReq.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+
+            if (targetUrl.Contains("youtube.com") || targetUrl.Contains("googlevideo.com")) {
+                webReq.Headers["Origin"] = "https://music.youtube.com";
+                webReq.Referer = "https://music.youtube.com/";
+                webReq.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+            } else {
+                webReq.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+            }
+
+            if (reqObj.ContainsKey("headers") && reqObj["headers"] is Dictionary<string, object>) {
+                foreach (var kv in (Dictionary<string, object>)reqObj["headers"]) {
+                    string hk = kv.Key.ToLowerInvariant();
+                    string hv = Convert.ToString(kv.Value);
+                    if (hk == "content-type") webReq.ContentType = hv;
+                    else if (hk == "accept") webReq.Accept = hv;
+                    else if (hk == "user-agent") webReq.UserAgent = hv;
+                    else if (hk != "origin" && hk != "referer" && hk != "host" && hk != "content-length") {
+                        try { webReq.Headers[kv.Key] = hv; } catch { }
+                    }
+                }
+            }
+
+            if (reqObj.ContainsKey("body") && reqObj["body"] != null && method != "GET" && method != "HEAD") {
+                string bStr = Convert.ToString(reqObj["body"]);
+                string enc = reqObj.ContainsKey("bodyEncoding") ? Convert.ToString(reqObj["bodyEncoding"]) : "text";
+                byte[] outBytes = (enc == "base64") ? Convert.FromBase64String(bStr) : Encoding.UTF8.GetBytes(bStr);
+                webReq.ContentLength = outBytes.Length;
+                using (Stream rs = webReq.GetRequestStream()) rs.Write(outBytes, 0, outBytes.Length);
+            }
+
+            HttpWebResponse webResp = null;
+            try {
+                webResp = (HttpWebResponse)webReq.GetResponse();
+            } catch (WebException wex) {
+                webResp = wex.Response as HttpWebResponse;
+                if (webResp == null) throw;
+            }
+
+            using (webResp)
+            using (Stream respStream = webResp.GetResponseStream())
+            using (MemoryStream ms = new MemoryStream()) {
+                if (respStream != null) respStream.CopyTo(ms);
+                byte[] respBytes = ms.ToArray();
+                string ctype = webResp.ContentType ?? "";
+                bool isText = ctype.Contains("json") || ctype.Contains("text") || ctype.Contains("javascript") || ctype.Contains("xml");
+
+                Dictionary<string, string> respHeaders = new Dictionary<string, string>();
+                foreach (string k in webResp.Headers.AllKeys) {
+                    respHeaders[k.ToLowerInvariant()] = webResp.Headers[k];
+                }
+
+                var result = new Dictionary<string, object> {
+                    { "status", (int)webResp.StatusCode },
+                    { "headers", respHeaders },
+                    { "url", webResp.ResponseUri != null ? webResp.ResponseUri.ToString() : targetUrl },
+                    { "bodyEncoding", isText ? "text" : "base64" },
+                    { "body", isText ? Encoding.UTF8.GetString(respBytes) : Convert.ToBase64String(respBytes) }
+                };
+                SendJson(stream, 200, "OK", js.Serialize(result));
+            }
+        } catch (Exception ex) {
+            SendJson(stream, 502, "Bad Gateway", "{\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}");
+        }
+    }
+
+    static void HandleProxy(NetworkStream stream, string method, string rawQuery, Dictionary<string, string> reqHeaders, byte[] bodyBytes) {
+        try {
+            string targetUrl = null;
+            int idx = rawQuery.IndexOf("url=");
+            if (idx >= 0) {
+                string val = rawQuery.Substring(idx + 4);
+                int amp = val.IndexOf('&');
+                if (amp >= 0) val = val.Substring(0, amp);
+                targetUrl = Uri.UnescapeDataString(val);
+            }
+            if (string.IsNullOrEmpty(targetUrl) || (!targetUrl.StartsWith("https://") && !targetUrl.StartsWith("http://"))) {
+                SendHeaders(stream, 400, "Bad Request", "text/plain", 0, null, true);
+                return;
+            }
+
+            HttpWebRequest webReq = (HttpWebRequest)WebRequest.Create(targetUrl);
+            webReq.Method = method;
+            webReq.Timeout = 25000;
+            webReq.ReadWriteTimeout = 25000;
+            webReq.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+
+            if (targetUrl.Contains("youtube.com") || targetUrl.Contains("googlevideo.com")) {
+                webReq.Headers["Origin"] = "https://music.youtube.com";
+                webReq.Referer = "https://music.youtube.com/";
+                webReq.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+            }
+
+            string ct;
+            if (reqHeaders.TryGetValue("content-type", out ct)) webReq.ContentType = ct;
+            string rng;
+            if (reqHeaders.TryGetValue("range", out rng) && rng.StartsWith("bytes=")) {
+                string[] rp = rng.Substring(6).Split('-');
+                long r0 = 0, r1 = -1;
+                if (long.TryParse(rp[0], out r0)) {
+                    if (rp.Length > 1 && long.TryParse(rp[1], out r1)) webReq.AddRange(r0, r1);
+                    else webReq.AddRange(r0);
+                }
+            }
+
+            if (bodyBytes != null && bodyBytes.Length > 0 && method != "GET" && method != "HEAD") {
+                webReq.ContentLength = bodyBytes.Length;
+                using (Stream rs = webReq.GetRequestStream()) rs.Write(bodyBytes, 0, bodyBytes.Length);
+            }
+
+            HttpWebResponse webResp = null;
+            try {
+                webResp = (HttpWebResponse)webReq.GetResponse();
+            } catch (WebException wex) {
+                webResp = wex.Response as HttpWebResponse;
+                if (webResp == null) throw;
+            }
+
+            using (webResp)
+            using (Stream respStream = webResp.GetResponseStream())
+            using (MemoryStream ms = new MemoryStream()) {
+                if (respStream != null && method != "HEAD") respStream.CopyTo(ms);
+                byte[] respBytes = ms.ToArray();
+                string ctype = string.IsNullOrEmpty(webResp.ContentType) ? "application/octet-stream" : webResp.ContentType;
+                string crange = webResp.Headers["Content-Range"];
+                SendHeaders(stream, (int)webResp.StatusCode, webResp.StatusDescription ?? "OK", ctype, respBytes.Length, crange, true);
+                if (respBytes.Length > 0) stream.Write(respBytes, 0, respBytes.Length);
+            }
+        } catch (Exception ex) {
+            byte[] err = Encoding.UTF8.GetBytes("Proxy error: " + ex.Message);
+            SendHeaders(stream, 502, "Bad Gateway", "text/plain", err.Length, null, true);
+            stream.Write(err, 0, err.Length);
+        }
+    }
+
     static void HandleClient(TcpClient client) {
         using (client)
         using (NetworkStream stream = client.GetStream()) {
             try {
-                client.ReceiveTimeout = 10000;
-                client.SendTimeout = 10000;
+                client.ReceiveTimeout = 15000;
+                client.SendTimeout = 15000;
 
-                byte[] buffer = new byte[8192];
-                int bytesRead = stream.Read(buffer, 0, buffer.Length);
-                if (bytesRead <= 0) return;
+                byte[] headerBuf = new byte[65536];
+                int totalRead = 0;
+                int headerEnd = -1;
+                while (totalRead < headerBuf.Length) {
+                    int n = stream.Read(headerBuf, totalRead, headerBuf.Length - totalRead);
+                    if (n <= 0) break;
+                    totalRead += n;
+                    headerEnd = FindHeaderEnd(headerBuf, totalRead);
+                    if (headerEnd >= 0) break;
+                }
+                if (headerEnd < 0) return;
 
-                string requestText = Encoding.UTF8.GetString(buffer, 0, bytesRead);
+                string requestText = Encoding.UTF8.GetString(headerBuf, 0, headerEnd);
                 string[] lines = requestText.Split(new string[] { "\r\n", "\n" }, StringSplitOptions.None);
                 if (lines.Length == 0) return;
 
-                string requestLine = lines[0];
-                string[] parts = requestLine.Split(' ');
+                string[] parts = lines[0].Split(' ');
                 if (parts.Length < 2) return;
 
                 string method = parts[0].ToUpperInvariant();
                 string rawUrl = parts[1];
 
-                // Check for Range header
+                Dictionary<string, string> reqHeaders = new Dictionary<string, string>();
+                int reqContentLength = 0;
                 long rangeStart = -1;
                 long rangeEnd = -1;
-                foreach (string line in lines) {
-                    if (line.StartsWith("Range:", StringComparison.OrdinalIgnoreCase)) {
-                        string val = line.Substring(6).Trim();
-                        if (val.StartsWith("bytes=")) {
-                            string[] rparts = val.Substring(6).Split('-');
-                            long.TryParse(rparts[0], out rangeStart);
-                            if (rparts.Length > 1 && !string.IsNullOrEmpty(rparts[1])) {
-                                long.TryParse(rparts[1], out rangeEnd);
-                            }
+
+                for (int i = 1; i < lines.Length; i++) {
+                    int colon = lines[i].IndexOf(':');
+                    if (colon <= 0) continue;
+                    string hk = lines[i].Substring(0, colon).Trim().ToLowerInvariant();
+                    string hv = lines[i].Substring(colon + 1).Trim();
+                    reqHeaders[hk] = hv;
+                    if (hk == "content-length") int.TryParse(hv, out reqContentLength);
+                    if (hk == "range" && hv.StartsWith("bytes=")) {
+                        string[] rparts = hv.Substring(6).Split('-');
+                        long.TryParse(rparts[0], out rangeStart);
+                        if (rparts.Length > 1 && !string.IsNullOrEmpty(rparts[1])) {
+                            long.TryParse(rparts[1], out rangeEnd);
                         }
+                    }
+                }
+
+                byte[] bodyBytes = new byte[0];
+                if (reqContentLength > 0 && reqContentLength <= 32 * 1024 * 1024) {
+                    bodyBytes = new byte[reqContentLength];
+                    int already = Math.Min(totalRead - headerEnd, reqContentLength);
+                    if (already > 0) Buffer.BlockCopy(headerBuf, headerEnd, bodyBytes, 0, already);
+                    int pos = already;
+                    while (pos < reqContentLength) {
+                        int n = stream.Read(bodyBytes, pos, reqContentLength - pos);
+                        if (n <= 0) break;
+                        pos += n;
                     }
                 }
 
                 if (method == "OPTIONS") {
                     SendHeaders(stream, 204, "No Content", "text/plain", 0, null, true);
+                    return;
+                }
+
+                if (rawUrl == "/_bridge/ping") {
+                    SendJson(stream, 200, "OK", "{\"version\":\"0.4.4\",\"protocol\":1,\"browser\":\"chromium\",\"capabilities\":[\"yt\",\"lyrics\"]}");
+                    return;
+                }
+                if (rawUrl == "/_bridge/fetch" && method == "POST") {
+                    HandleBridgeFetch(stream, bodyBytes);
+                    return;
+                }
+                if (rawUrl.StartsWith("/_proxy?")) {
+                    HandleProxy(stream, method, rawUrl.Substring(8), reqHeaders, bodyBytes);
                     return;
                 }
 

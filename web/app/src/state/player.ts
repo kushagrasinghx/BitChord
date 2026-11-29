@@ -729,6 +729,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     if (token !== loadToken) return;
     applyTrack(track, entry.track);
     if (!autoplay) usePlayer.setState({ status: 'paused' });
+    else if (!deck.audio.paused) usePlayer.setState({ status: 'playing' });
     afterTrackStarted();
     syncAutomix();
   } catch (error) {
@@ -1033,7 +1034,10 @@ function bindElement(deck: Deck, n: number) {
   };
   element.addEventListener('playing', () => set('playing'));
   element.addEventListener('pause', () => {
-    if (!element.ended) set('paused');
+    // player.unload() during track switching fires a synthetic pause; ignore it while loading.
+    if (!element.ended && usePlayer.getState().status !== 'loading') {
+      set('paused');
+    }
   });
   element.addEventListener('waiting', () => set('buffering'));
   element.addEventListener('ended', () => {

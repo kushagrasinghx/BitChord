@@ -52,6 +52,16 @@ internal class StableSessionPlayer(
 ) : SimpleBasePlayer(looper) {
 
     @Volatile private var delegate: Player = initial
+
+    companion object {
+        /**
+         * The service's facade while it runs, for the phone's own UI in the same process. Its
+         * currentPosition is the delegate's, live; in a car controllers are shown a steadied one
+         * (no loop-mix wraps, the listener's own speed through a tempo ease), and the phone's
+         * scrubber and lyrics, which read the same session, drifted with it.
+         */
+        @Volatile var running: StableSessionPlayer? = null
+    }
     @Volatile private var released = false
 
     /**

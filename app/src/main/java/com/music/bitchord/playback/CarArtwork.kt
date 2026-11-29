@@ -13,11 +13,14 @@ import coil3.size.Scale
 import coil3.toBitmap
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.artworkAt
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Covers for Android Auto's browse screens, which load artwork only from
@@ -65,6 +68,25 @@ object CarArtwork {
 
     fun lookup(key: String): String? = synchronized(urls) { urls[key] }
 
+    private val loading = ConcurrentHashMap<String, CompletableDeferred<ByteArray?>>()
+
+    /**
+     * [load]'s result for [key], loaded once however many ask while it runs: the head unit asks
+     * for each cover about 15 times at once, and each request held a binder thread through its
+     * own fetch, decode and encode. Nothing is kept after; Coil's caches serve a later request.
+     */
+    suspend fun loadOnce(key: String, load: suspend () -> ByteArray?): ByteArray? {
+        val mine = CompletableDeferred<ByteArray?>()
+        loading.putIfAbsent(key, mine)?.let { return it.await() }
+        try {
+            return load().also { mine.complete(it) }
+        } finally {
+            // A load that failed or timed out leaves the others with nothing, not an exception.
+            mine.complete(null)
+            loading.remove(key, mine)
+        }
+    }
+
     /** A YouTube video's still (`/vi/<id>/…`), as opposed to an album cover. */
     private val VIDEO_STILL = Regex("""ytimg\.com/vi(_webp)?/""")
 
@@ -101,36 +123,42 @@ class CarArtworkProvider : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw SecurityException("read-only")
         val context = context ?: throw FileNotFoundException(uri.toString())
-        val url = uri.lastPathSegment?.let(CarArtwork::lookup) ?: throw FileNotFoundException(uri.toString())
+        val key = uri.lastPathSegment
+        val url = key?.let(CarArtwork::lookup) ?: throw FileNotFoundException(uri.toString())
         if (url.startsWith(CarArtwork.QR_PREFIX)) {
             // PNG, not JPEG: compression artefacts on module edges cost scans.
-            return writeOnce(context, qrBitmap(url.removePrefix(CarArtwork.QR_PREFIX), NOTIFICATION_ART_PX), Bitmap.CompressFormat.PNG)
+            return writeOnce(context, qrBitmap(url.removePrefix(CarArtwork.QR_PREFIX), NOTIFICATION_ART_PX).encoded(Bitmap.CompressFormat.PNG))
         }
-        // Through Coil, so the phone's cached covers and its YouTube/WebDAV
-        // handling are reused; the head unit keeps its own copy once drawn.
-        val bitmap = runBlocking {
-            withTimeoutOrNull(5_000) {
-                // The car's own size (a download's cover is full-size otherwise).
-                // A still the session handed over is the queue's own small rendition; the car's is larger.
-                val source = if (CarArtwork.isVideoStill(url)) url.artworkAt(CarArtwork.sizePx) ?: url else url
-                // FILL, not the default FIT: the square is cut from the shorter side, so that side
-                // has to reach the car's size. Fitted, a 16:9 still came out 544x306 and its square
-                // 306px, scaled up nearly twice over by the car's player.
-                val request = ImageRequest.Builder(context).data(source).size(CarArtwork.sizePx)
-                    .scale(Scale.FILL).allowHardware(false).build()
-                (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
-            }
-        } ?: throw FileNotFoundException(url)
-        val (x, y, side) = CarArtwork.squareCrop(bitmap.width, bitmap.height, url)
-        val square = if (side == bitmap.width && side == bitmap.height) bitmap else Bitmap.createBitmap(bitmap, x, y, side, side)
-        return writeOnce(context, square, Bitmap.CompressFormat.JPEG)
+        val bytes = runBlocking { withTimeoutOrNull(5_000) { CarArtwork.loadOnce(key) { cover(context, url) } } }
+        return writeOnce(context, bytes ?: throw FileNotFoundException(url))
     }
 
+    /** [url]'s cover as the car's square JPEG, or null when it can't be fetched. */
+    private suspend fun cover(context: android.content.Context, url: String): ByteArray? {
+        // Through Coil, so the phone's cached covers and its YouTube/WebDAV
+        // handling are reused; the head unit keeps its own copy once drawn.
+        // The car's own size (a download's cover is full-size otherwise).
+        // A still the session handed over is the queue's own small rendition; the car's is larger.
+        val source = if (CarArtwork.isVideoStill(url)) url.artworkAt(CarArtwork.sizePx) ?: url else url
+        // FILL, not the default FIT: the square is cut from the shorter side, so that side
+        // has to reach the car's size. Fitted, a 16:9 still came out 544x306 and its square
+        // 306px, scaled up nearly twice over by the car's player.
+        val request = ImageRequest.Builder(context).data(source).size(CarArtwork.sizePx)
+            .scale(Scale.FILL).allowHardware(false).build()
+        val bitmap = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null
+        val (x, y, side) = CarArtwork.squareCrop(bitmap.width, bitmap.height, url)
+        val square = if (side == bitmap.width && side == bitmap.height) bitmap else Bitmap.createBitmap(bitmap, x, y, side, side)
+        return square.encoded(Bitmap.CompressFormat.JPEG)
+    }
+
+    private fun Bitmap.encoded(format: Bitmap.CompressFormat): ByteArray =
+        ByteArrayOutputStream().also { compress(format, 90, it) }.toByteArray()
+
     /** Unlinked once opened: the descriptor stays readable and nothing piles up on disk. */
-    private fun writeOnce(context: android.content.Context, bitmap: Bitmap, format: Bitmap.CompressFormat): ParcelFileDescriptor {
+    private fun writeOnce(context: android.content.Context, bytes: ByteArray): ParcelFileDescriptor {
         val file = File.createTempFile("carart", null, context.cacheDir)
         try {
-            file.outputStream().use { bitmap.compress(format, 90, it) }
+            file.writeBytes(bytes)
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         } finally {
             file.delete()

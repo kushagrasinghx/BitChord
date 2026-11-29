@@ -2,7 +2,15 @@ package com.music.bitchord.playback
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicInteger
 
 class CarArtworkTest {
 
@@ -84,5 +92,40 @@ class CarArtworkTest {
     @Test
     fun `a non-YouTube 4-3 picture is only squared, nothing more`() {
         assertEquals(Triple(80, 0, 480), CarArtwork.squareCrop(640, 480, "file:///data/x/cover"))
+    }
+
+    @Test
+    fun `a cover the head unit asks for 15 times at once is loaded once`() = runBlocking {
+        // Each request held a binder thread through its own fetch, decode and encode.
+        val loads = AtomicInteger()
+        val gate = CompletableDeferred<Unit>()
+        val requests = List(15) {
+            async(Dispatchers.Default) {
+                CarArtwork.loadOnce("same-key") {
+                    loads.incrementAndGet()
+                    gate.await()
+                    byteArrayOf(1, 2, 3)
+                }
+            }
+        }
+        delay(200)
+        gate.complete(Unit)
+        val served = requests.awaitAll()
+        assertEquals(1, loads.get())
+        assertTrue(served.all { it.contentEquals(byteArrayOf(1, 2, 3)) })
+    }
+
+    @Test
+    fun `a cover asked for again later is loaded again, not served stale`() = runBlocking {
+        val loads = AtomicInteger()
+        repeat(2) { CarArtwork.loadOnce("later-key") { loads.incrementAndGet(); byteArrayOf(9) } }
+        assertEquals(2, loads.get())
+    }
+
+    @Test
+    fun `a failed load fails every waiter and the next request tries again`() = runBlocking {
+        val failed = runCatching { CarArtwork.loadOnce("failing-key") { null } }.getOrNull()
+        assertNull(failed)
+        assertEquals(7, CarArtwork.loadOnce("failing-key") { byteArrayOf(7) }!!.single().toInt())
     }
 }

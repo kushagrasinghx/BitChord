@@ -4910,17 +4910,23 @@ private fun BitChordApp(
                     true
                 }
             }
+            // Material's own sheet thresholds (56 dp to settle, 125 dp/s to fling),
+            // which it took from a Density until Material 3 1.5 asked for them.
+            val sheetPositionalThreshold = { with(sheetDensity) { 56.dp.toPx() } }
+            val sheetVelocityThreshold = { with(sheetDensity) { 125.dp.toPx() } }
             val nowPlayingSheetState = rememberSaveable(
                 saver = SheetState.Saver(
                     skipPartiallyExpanded = true,
+                    positionalThreshold = sheetPositionalThreshold,
+                    velocityThreshold = sheetVelocityThreshold,
                     confirmValueChange = confirmSheetValue,
-                    density = sheetDensity,
                     skipHiddenState = false,
                 ),
             ) {
                 SheetState(
                     skipPartiallyExpanded = true,
-                    density = sheetDensity,
+                    positionalThreshold = sheetPositionalThreshold,
+                    velocityThreshold = sheetVelocityThreshold,
                     // Already open when the app is the one raising it: its
                     // content is held down, and slid up, by the motion.
                     initialValue = if (playerSheetMotion.holding) SheetValue.Expanded else SheetValue.Hidden,

@@ -9,6 +9,7 @@ import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
+import coil3.size.Scale
 import coil3.toBitmap
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.artworkAt
@@ -112,7 +113,11 @@ class CarArtworkProvider : ContentProvider() {
                 // The car's own size (a download's cover is full-size otherwise).
                 // A still the session handed over is the queue's own small rendition; the car's is larger.
                 val source = if (CarArtwork.isVideoStill(url)) url.artworkAt(CarArtwork.sizePx) ?: url else url
-                val request = ImageRequest.Builder(context).data(source).size(CarArtwork.sizePx).allowHardware(false).build()
+                // FILL, not the default FIT: the square is cut from the shorter side, so that side
+                // has to reach the car's size. Fitted, a 16:9 still came out 544x306 and its square
+                // 306px, scaled up nearly twice over by the car's player.
+                val request = ImageRequest.Builder(context).data(source).size(CarArtwork.sizePx)
+                    .scale(Scale.FILL).allowHardware(false).build()
                 (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
             }
         } ?: throw FileNotFoundException(url)

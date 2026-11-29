@@ -46,6 +46,12 @@ fun LyricsSidePanel(
     lyricsUnavailable: Boolean,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    hasCustomLyrics: Boolean = false,
+    usingCustomLyrics: Boolean = false,
+    customLyricsRaw: String? = null,
+    onSelectCustomLyrics: (() -> Unit)? = null,
+    onSaveCustomLyrics: ((String) -> Boolean)? = null,
+    onDeleteCustomLyrics: (() -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
@@ -64,6 +70,7 @@ fun LyricsSidePanel(
         lyricsUnavailable = lyricsUnavailable,
         loadingText = lyricsLoadingText,
         haptics = haptics,
+        usingCustomLyrics = usingCustomLyrics,
     )
     // The provider drawer frosts this column, not the page beside it.
     val haze = remember { HazeState() }
@@ -130,6 +137,12 @@ fun LyricsSidePanel(
                 states = lyricsProviderStates,
                 onSelect = onSelectLyricsProvider,
                 onDismiss = { showLyricsProviders = false },
+                hasCustomLyrics = hasCustomLyrics,
+                usingCustomLyrics = usingCustomLyrics,
+                customLyricsRaw = customLyricsRaw,
+                onSelectCustomLyrics = onSelectCustomLyrics,
+                onSaveCustomLyrics = onSaveCustomLyrics,
+                onDeleteCustomLyrics = onDeleteCustomLyrics,
             )
         }
     }

@@ -951,6 +951,12 @@ fun NowPlayingScreen(
     lyricsSource: LyricsSource?,
     lyricsProviderStates: Map<LyricsSource, LyricsProviderState>,
     onSelectLyricsProvider: (LyricsSource) -> Unit,
+    hasCustomLyrics: Boolean = false,
+    usingCustomLyrics: Boolean = false,
+    customLyricsRaw: String? = null,
+    onSelectCustomLyrics: (() -> Unit)? = null,
+    onSaveCustomLyrics: ((String) -> Boolean)? = null,
+    onDeleteCustomLyrics: (() -> Unit)? = null,
     lyricsUnavailable: Boolean,
     lyricsOffsetOpen: Boolean,
     onDismissLyricsOffset: () -> Unit,
@@ -1279,6 +1285,7 @@ fun NowPlayingScreen(
         lyricsUnavailable = lyricsUnavailable,
         loadingText = lyricsLoadingText,
         haptics = haptics,
+        usingCustomLyrics = usingCustomLyrics,
     )
     // The drawer holding the finished card, set the moment Share is confirmed.
     // Nothing is drawn here: the picture is a bitmap and a canvas, which is the
@@ -1951,6 +1958,12 @@ fun NowPlayingScreen(
                 states = lyricsProviderStates,
                 onSelect = onSelectLyricsProvider,
                 onDismiss = { showLyricsProviders = false },
+                hasCustomLyrics = hasCustomLyrics,
+                usingCustomLyrics = usingCustomLyrics,
+                customLyricsRaw = customLyricsRaw,
+                onSelectCustomLyrics = onSelectCustomLyrics,
+                onSaveCustomLyrics = onSaveCustomLyrics,
+                onDeleteCustomLyrics = onDeleteCustomLyrics,
             )
         }
         if (showAudioPipeline) {

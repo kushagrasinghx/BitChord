@@ -974,6 +974,9 @@ private fun BitChordApp(
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
     val lyricsChecked by viewModel.lyricsChecked.collectAsStateWithLifecycle()
     val lyricsProviderStates by viewModel.lyricsProviderStates.collectAsStateWithLifecycle()
+    val hasCustomLyrics by viewModel.hasCustomLyrics.collectAsStateWithLifecycle()
+    val usingCustomLyrics by viewModel.usingCustomLyrics.collectAsStateWithLifecycle()
+    val customLyricsRaw by viewModel.customLyricsRaw.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
     val searchSuggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
@@ -2921,6 +2924,12 @@ private fun BitChordApp(
             lyricsSource = lyricsSource,
             lyricsProviderStates = lyricsProviderStates,
             onSelectLyricsProvider = viewModel::selectLyricsProvider,
+            hasCustomLyrics = hasCustomLyrics,
+            usingCustomLyrics = usingCustomLyrics,
+            customLyricsRaw = customLyricsRaw,
+            onSelectCustomLyrics = viewModel::selectCustomLyrics,
+            onSaveCustomLyrics = viewModel::saveCustomLyrics,
+            onDeleteCustomLyrics = viewModel::deleteCustomLyrics,
             lyricsUnavailable = lyricsChecked && lyrics.isNullOrEmpty(),
             lyricsOffsetOpen = showLyricsOffset,
             onDismissLyricsOffset = { showLyricsOffset = false },

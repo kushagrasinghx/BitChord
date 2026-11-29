@@ -10881,8 +10881,7 @@ class PlaybackService : MediaLibraryService() {
     /**
      * What the car lists for a search: YouTube's results, else matching downloads
      * and device files (which play with no signal), else a "No results" row.
-     */
-    /**
+     *
      * Sectioned with a header each; a header groups only consecutive rows, so results are
      * gathered by kind. A top artist or album leads on its own, then Songs, since a driver
      * mostly searches to play; the other kinds follow in YouTube's ranking. Gathering every
@@ -11794,12 +11793,6 @@ private val TRUSTED_CONTROLLER_PACKAGES = setOf(
     "com.google.android.wearable.app",
 )
 
-/**
- * Whether an offline song answers a spoken or typed [query]: every word of it
- * appears in the title or artist, so "Hello by Adele" finds Hello by Adele.
- * Words under three letters ("by") are skipped unless they are all there is.
- * Split on whitespace and Unicode punctuation, so non-Latin titles match too.
- */
 private const val MOOD_PREFIX = "mood:"
 
 /**
@@ -11823,6 +11816,12 @@ internal fun parseMoodMediaId(id: String): Pair<String, String?>? {
 internal fun shuffleStartIndex(songs: List<Song>, random: kotlin.random.Random = kotlin.random.Random): Int? =
     songs.indices.filter { !songs[it].isUnresolvedSpotify }.randomOrNull(random)
 
+/**
+ * Whether an offline song answers a spoken or typed [query]: every word of it
+ * appears in the title or artist, so "Hello by Adele" finds Hello by Adele.
+ * Words under three letters ("by") are skipped unless they are all there is.
+ * Split on whitespace and Unicode punctuation, so non-Latin titles match too.
+ */
 internal fun offlineQueryMatches(query: String, title: String, artist: String): Boolean {
     val words = query.foldForMatch().split(MATCH_SEPARATORS).filter { it.isNotEmpty() }
     val needles = words.filter { it.length > 2 }.ifEmpty { words }

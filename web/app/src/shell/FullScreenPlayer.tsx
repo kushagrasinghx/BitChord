@@ -51,10 +51,11 @@ function useBrowserFullScreen(): boolean {
  * remembers and restores the exact windowed bounds) and by the browser
  * otherwise. Returns the current state and a toggle.
  */
-function useWindowFullScreen(): { full: boolean; toggle: () => void } {
+function useWindowFullScreen(open: boolean): { full: boolean; toggle: () => void } {
   const [full, setFull] = useState(() =>
     desktop?.window ? false : document.fullscreenElement !== null,
   );
+  const entered = useRef(false);
   useEffect(() => {
     if (!desktop?.window) return;
     let cancelled = false;
@@ -75,13 +76,37 @@ function useWindowFullScreen(): { full: boolean; toggle: () => void } {
   }, []);
   const toggle = useCallback(() => {
     if (desktop?.window) {
+      if (!full) entered.current = true;
       void desktop.window.setFullScreen(!full);
     } else if (full) {
       void document.exitFullscreen();
     } else {
-      void document.documentElement.requestFullscreen().then(() => undefined, () => undefined);
+      void document.documentElement.requestFullscreen().then(() => (entered.current = true), () => undefined);
     }
   }, [full]);
+  // Exit OS full screen when the now-playing view closes or unmounts.
+  useEffect(() => {
+    if (open) return;
+    if (desktop?.window && entered.current) void desktop.window.setFullScreen(false);
+    else if (!desktop?.window && document.fullscreenElement) void document.exitFullscreen();
+  }, [open]);
+  useEffect(() => {
+    return () => {
+      if (desktop?.window && entered.current) void desktop.window.setFullScreen(false);
+      else if (!desktop?.window && document.fullscreenElement) void document.exitFullscreen();
+    };
+  }, []);
+  // Escape reverts to the windowed position in the desktop app.
+  useEffect(() => {
+    if (!desktop?.window) return;
+    const win = desktop.window;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !entered.current) return;
+      void win.setFullScreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return { full, toggle };
 }
 
@@ -204,7 +229,7 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
   const [idle, setIdle] = useState(false);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { full: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen();
+  const { full: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen(open);
   const close = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -248,13 +273,17 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
     close.current?.focus({ preventScroll: true });
     return () => {
       transitionRef.current?.cancel();
-      if (enteredBrowserFullScreen.current && document.fullscreenElement) void document.exitFullscreen();
+      // Browser (non-desktop) full screen is exited here; the desktop app's OS
+      // full screen is handled by useWindowFullScreen.
+      if (!desktop?.window && enteredBrowserFullScreen.current && document.fullscreenElement) {
+        void document.exitFullscreen();
+      }
       opener?.focus({ preventScroll: true });
     };
   }, []);
 
   useEffect(() => {
-    if (!open && enteredBrowserFullScreen.current && document.fullscreenElement) {
+    if (!open && !desktop?.window && enteredBrowserFullScreen.current && document.fullscreenElement) {
       void document.exitFullscreen();
     }
   }, [open]);

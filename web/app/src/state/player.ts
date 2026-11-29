@@ -290,6 +290,10 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
     );
     graph = built;
     applyVolumes();
+    // Wire the 7-band equalizer into the master output chain.
+    void import('@/state/equalizer').then(({ initEqFilters }) => {
+      initEqFilters(built.ctx, built.master);
+    });
     if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
     return built;
   });

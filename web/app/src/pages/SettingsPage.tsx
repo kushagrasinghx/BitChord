@@ -12,10 +12,12 @@ import { useHistorySettings } from '@/playback/historyReporting';
 import { Select } from '@/components/Select';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import { useEqualizer } from '@/state/equalizer';
 import { AppleMusicIntegration, AppleMusicToggles, CanvasToggle, DiscordIntegration, LyricSourcesAccess, SpotifyIntegration, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
+const EqualizerPanel = lazy(() => import('@/shell/EqualizerPanel').then((m) => ({ default: m.EqualizerPanel })));
 
 /** An integration's coloured glyph, as on the Extension page. */
 function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
@@ -63,10 +65,13 @@ export default function SettingsPage() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const showNerdStats = usePlayer((s) => s.showNerdStats);
+  const eqEnabled = useEqualizer((s) => s.enabled);
+  const eqPreset = useEqualizer((s) => s.presetLabel);
   const shareHistory = useHistorySettings((s) => s.share);
   const setShareHistory = useHistorySettings((s) => s.setShare);
   const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats } = usePlayer.getState();
   const [lyrics, setLyrics] = useState(false);
+  const [equalizer, setEqualizer] = useState(false);
   const present = extension.state === 'present';
   const discordText =
     discord.state === 'ready' && discord.discord.connected
@@ -175,6 +180,16 @@ export default function SettingsPage() {
             checked={showNerdStats}
             onChange={setShowNerdStats}
           />
+          <button
+            className={`${settingsUi.integrationPlain} ${settingsUi.linkRow}`}
+            onClick={() => setEqualizer(true)}
+          >
+            <span className={settingsUi.integrationName}>Equalizer</span>
+            <span className={settingsUi.value}>
+              {eqEnabled ? eqPreset : 'Off'}
+              <ChevronRight size={16} />
+            </span>
+          </button>
         </section>
         {automix && (
           <p className={settingsUi.footer}>
@@ -202,6 +217,11 @@ export default function SettingsPage() {
       {lyrics && (
         <Suspense fallback={null}>
           <LyricsSettings onClose={() => setLyrics(false)} />
+        </Suspense>
+      )}
+      {equalizer && (
+        <Suspense fallback={null}>
+          <EqualizerPanel onClose={() => setEqualizer(false)} />
         </Suspense>
       )}
     </div>

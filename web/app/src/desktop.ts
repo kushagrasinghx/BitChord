@@ -18,9 +18,9 @@ interface WindowControls {
 }
 
 interface DesktopWindow {
-  isFullScreen(): Promise<boolean>;
+  state(): Promise<{ maximized: boolean; fullscreen: boolean }>;
   setFullScreen(on: boolean): Promise<boolean>;
-  onFullScreenChange?(callback: (on: boolean) => void): () => void;
+  onStateChange?(callback: (state: { maximized: boolean; fullscreen: boolean }) => void): () => void;
 }
 
 interface DesktopApi {

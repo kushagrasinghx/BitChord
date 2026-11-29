@@ -1,4 +1,4 @@
-import { Maximize, X } from 'lucide-react';
+import { Maximize, Minimize, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 import {
@@ -51,18 +51,24 @@ function useBrowserFullScreen(): boolean {
  * remembers and restores the exact windowed bounds) and by the browser
  * otherwise. Returns the current state and a toggle.
  */
-function useWindowFullScreen(open: boolean): { full: boolean; toggle: () => void } {
-  const [full, setFull] = useState(() =>
+function useWindowFullScreen(open: boolean): { maximized: boolean; fullscreen: boolean; toggle: () => void } {
+  const [maximized, setMaximized] = useState(false);
+  const [fullscreen, setFullscreen] = useState(() =>
     desktop?.window ? false : document.fullscreenElement !== null,
   );
   const entered = useRef(false);
   useEffect(() => {
     if (!desktop?.window) return;
     let cancelled = false;
-    void desktop.window.isFullScreen().then((v) => {
-      if (!cancelled) setFull(v);
+    void desktop.window.state().then((s) => {
+      if (cancelled) return;
+      setMaximized(s.maximized);
+      setFullscreen(s.fullscreen);
     });
-    const off = desktop.window.onFullScreenChange?.((v) => setFull(v));
+    const off = desktop.window.onStateChange?.((s) => {
+      setMaximized(s.maximized);
+      setFullscreen(s.fullscreen);
+    });
     return () => {
       cancelled = true;
       off?.();
@@ -70,20 +76,20 @@ function useWindowFullScreen(open: boolean): { full: boolean; toggle: () => void
   }, []);
   useEffect(() => {
     if (desktop?.window) return;
-    const onChange = () => setFull(document.fullscreenElement !== null);
+    const onChange = () => setFullscreen(document.fullscreenElement !== null);
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
   const toggle = useCallback(() => {
     if (desktop?.window) {
-      if (!full) entered.current = true;
-      void desktop.window.setFullScreen(!full);
-    } else if (full) {
+      if (!fullscreen) entered.current = true;
+      void desktop.window.setFullScreen(!fullscreen);
+    } else if (fullscreen) {
       void document.exitFullscreen();
     } else {
       void document.documentElement.requestFullscreen().then(() => (entered.current = true), () => undefined);
     }
-  }, [full]);
+  }, [fullscreen]);
   // Exit OS full screen when the now-playing view closes or unmounts.
   useEffect(() => {
     if (open) return;
@@ -107,7 +113,7 @@ function useWindowFullScreen(open: boolean): { full: boolean; toggle: () => void
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  return { full, toggle };
+  return { maximized, fullscreen, toggle };
 }
 
 /** The seek line under the track's names: thicker on hover, with the times beneath its ends. */
@@ -229,7 +235,7 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
   const [idle, setIdle] = useState(false);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { full: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen(open);
+  const { maximized: windowMaximized, fullscreen: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen(open);
   const close = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -383,14 +389,17 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
       {/* The browser full-screen toggle only makes sense for a video, and only
           before the window is already in full screen: a song has no picture to
           fill it, and once it's full there's nothing to enter. */}
-      {video && !windowFullScreen && (document.fullscreenEnabled || !!desktop) && (
+      {/* Shown for videos, except when the window is already maximized (the
+          video already fills the screen there). In OS full screen it becomes
+          an exit toggle, so the user can leave full screen from the app. */}
+      {video && !(windowMaximized && !windowFullScreen) && (
         <button
           data-fs-fade
           className={`${corner} top-4 right-5`}
-          aria-label="Enter full screen"
+          aria-label={windowFullScreen ? 'Exit full screen' : 'Enter full screen'}
           onClick={toggleWindowFullScreen}
         >
-          <Maximize size={18} />
+          {windowFullScreen ? <Minimize size={18} /> : <Maximize size={18} />}
         </button>
       )}
 

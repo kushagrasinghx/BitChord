@@ -234,12 +234,15 @@ function createMainWindow(): void {
 
   // Tell the page when the window enters or leaves OS full screen, so the
   // full-screen player can show or hide its own toggle accordingly.
-  // The page treats "full screen" as the window filling the screen, which covers
-  // both OS full screen and a maximized window (the title bar's square button).
+  // The page needs both flags: a maximized window already fills the screen (so
+  // the in-app full-screen button is redundant there), while OS full screen is
+  // the state the button itself enters and exits.
   const broadcastWindowState = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    const full = mainWindow.isFullScreen() || mainWindow.isMaximized();
-    mainWindow.webContents.send('bitchord-desktop:fullscreen-changed', full);
+    mainWindow.webContents.send('bitchord-desktop:window-state', {
+      maximized: mainWindow.isMaximized(),
+      fullscreen: mainWindow.isFullScreen(),
+    });
   };
   mainWindow.on('enter-full-screen', broadcastWindowState);
   mainWindow.on('leave-full-screen', broadcastWindowState);
@@ -311,7 +314,10 @@ app.whenReady().then(async () => {
 
   // Window full screen, backed by the OS (Windows API) rather than the page's
   // document.fullscreenElement, so it remembers and restores the windowed bounds.
-  ipcMain.handle('bitchord-window:is-fullscreen', () => (mainWindow ? mainWindow.isFullScreen() || mainWindow.isMaximized() : false));
+  ipcMain.handle('bitchord-window:state', () => ({
+    maximized: mainWindow?.isMaximized() ?? false,
+    fullscreen: mainWindow?.isFullScreen() ?? false,
+  }));
   ipcMain.handle('bitchord-window:set-fullscreen', (event, on: unknown) => {
     if (!fromPage(event) || !mainWindow) return null;
     mainWindow.setFullScreen(!!on);

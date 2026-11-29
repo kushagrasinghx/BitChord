@@ -64,4 +64,12 @@ class QueueOrderTimelineTest {
         assertEquals(2, ordered.getLastWindowIndex(true))
         assertEquals(0, ordered.getNextWindowIndex(2, Player.REPEAT_MODE_ALL, true))
     }
+
+    @Test
+    fun `controllers see each window's metadata as the session shows it`() {
+        val shown = QueueOrderTimeline(ShuffledTimeline()) { it.buildUpon().setTitle("shown").build() }
+        val window = shown.getWindow(1, Timeline.Window())
+        assertEquals("w1", window.mediaItem.mediaId)
+        assertEquals("shown", window.mediaItem.mediaMetadata.title)
+    }
 }

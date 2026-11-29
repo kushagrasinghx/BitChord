@@ -39,6 +39,8 @@ import com.google.common.util.concurrent.ListenableFuture
 internal class StableSessionPlayer(
     initial: Player,
     looper: Looper = Looper.getMainLooper(),
+    /** What controllers are shown of each item's metadata; the delegate keeps its own. */
+    private val artwork: (MediaMetadata) -> MediaMetadata = { it },
 ) : SimpleBasePlayer(looper) {
 
     @Volatile private var delegate: Player = initial
@@ -129,9 +131,9 @@ internal class StableSessionPlayer(
             .setDeviceVolume(p.deviceVolume)
             .setIsDeviceMuted(p.isDeviceMuted)
             .setPlaylist(
-                if (timeline.isEmpty) timeline else QueueOrderTimeline(timeline),
+                if (timeline.isEmpty) timeline else QueueOrderTimeline(timeline, artwork),
                 p.currentTracks,
-                p.mediaMetadata,
+                artwork(p.mediaMetadata),
             )
             .setPlaylistMetadata(p.playlistMetadata)
             .setCurrentMediaItemIndex(p.currentMediaItemIndex)
@@ -334,7 +336,17 @@ internal class StableSessionPlayer(
  * wrong track.
  */
 @OptIn(UnstableApi::class)
-internal class QueueOrderTimeline(timeline: Timeline) : ForwardingTimeline(timeline) {
+internal class QueueOrderTimeline(
+    timeline: Timeline,
+    private val artwork: (MediaMetadata) -> MediaMetadata = { it },
+) : ForwardingTimeline(timeline) {
+    override fun getWindow(windowIndex: Int, window: Window, defaultPositionProjectionUs: Long): Window {
+        timeline.getWindow(windowIndex, window, defaultPositionProjectionUs)
+        val shown = artwork(window.mediaItem.mediaMetadata)
+        if (shown !== window.mediaItem.mediaMetadata) window.mediaItem = window.mediaItem.buildUpon().setMediaMetadata(shown).build()
+        return window
+    }
+
     override fun getNextWindowIndex(windowIndex: Int, repeatMode: Int, shuffleModeEnabled: Boolean): Int =
         timeline.getNextWindowIndex(windowIndex, repeatMode, false)
 

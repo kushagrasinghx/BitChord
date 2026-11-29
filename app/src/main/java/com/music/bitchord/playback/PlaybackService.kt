@@ -2138,7 +2138,7 @@ class PlaybackService : MediaLibraryService() {
         controller.start()
 
         val initialSessionPlayer = newSessionPlayer(exoPlayer, controller)
-        val facade = StableSessionPlayer(initialSessionPlayer)
+        val facade = StableSessionPlayer(initialSessionPlayer, artwork = ::squareStills)
         sessionFacade = facade
         mediaSession = MediaLibrarySession.Builder(
             this,
@@ -2208,7 +2208,7 @@ class PlaybackService : MediaLibraryService() {
         if (facade != null) {
             facade.switchTo(next)
         } else {
-            val replacement = StableSessionPlayer(next)
+            val replacement = StableSessionPlayer(next, artwork = ::squareStills)
             sessionFacade = replacement
             mediaSession?.player = replacement
         }
@@ -11225,6 +11225,16 @@ class PlaybackService : MediaLibraryService() {
         getString(R.string.auto_unavailable_title),
         getString(R.string.auto_unavailable_subtitle),
     )
+
+    /**
+     * A music video's still as the session shows it: [CarArtworkProvider]'s square crop. The car
+     * loads its player's and queue's artwork from this URI itself, and a still drawn whole sits
+     * letterboxed there; the app's own controllers read the original back through [CarArtwork.original].
+     */
+    private fun squareStills(metadata: MediaMetadata): MediaMetadata =
+        metadata.artworkUri?.toString()?.let { CarArtwork.squareStill(it, "$packageName.carart") }
+            ?.let { metadata.buildUpon().setArtworkUri(Uri.parse(it)).build() }
+            ?: metadata
 
     /** A remote cover swapped for [CarArtworkProvider]'s, the only kind a car's browse screen draws. */
     private fun MediaItem.forCar(): MediaItem {

@@ -67,6 +67,21 @@ class CarArtworkTest {
     }
 
     @Test
+    fun `the session shows a video still as the provider's square, and reads it back as the original`() {
+        val still = "https://i.ytimg.com/vi/abc/hqdefault.jpg"
+        val shown = CarArtwork.squareStill(still, "com.dev.bitchord.carart")!!
+        assert(shown.startsWith("content://com.dev.bitchord.carart/")) { shown }
+        assertEquals(still, CarArtwork.original(shown))
+    }
+
+    @Test
+    fun `album covers and anything else keep their own URL`() {
+        assertNull(CarArtwork.squareStill("https://lh3.googleusercontent.com/a=w544-h544", "x.carart"))
+        assertNull(CarArtwork.squareStill("file:///data/x/cover", "x.carart"))
+        assertEquals("https://lh3.googleusercontent.com/a", CarArtwork.original("https://lh3.googleusercontent.com/a"))
+    }
+
+    @Test
     fun `a non-YouTube 4-3 picture is only squared, nothing more`() {
         assertEquals(Triple(80, 0, 480), CarArtwork.squareCrop(640, 480, "file:///data/x/cover"))
     }

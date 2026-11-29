@@ -11,6 +11,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
+import com.music.bitchord.data.model.artworkAt
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -66,6 +67,20 @@ object CarArtwork {
     /** A YouTube video's still (`/vi/<id>/…`), as opposed to an album cover. */
     private val VIDEO_STILL = Regex("""ytimg\.com/vi(_webp)?/""")
 
+    fun isVideoStill(url: String) = VIDEO_STILL.containsMatchIn(url)
+
+    /**
+     * The square this provider cuts a video still to, for the session to show in its place;
+     * null for anything else. The car's player and queue load the session's artwork URI
+     * themselves, so this is the only way a still reaches them square.
+     */
+    fun squareStill(url: String, authority: String): String? =
+        if (isVideoStill(url)) register(url)?.let { "content://$authority/$it" } else null
+
+    /** [squareStill]'s inverse, for the app's own controllers: the URL a square stands in for. */
+    fun original(url: String): String =
+        if (url.startsWith("content://") && url.contains(".carart/")) lookup(url.substringAfterLast('/')) ?: url else url
+
     /**
      * The square, as (x, y, side), a cover is cut to. A car's tiles are always square,
      * and a music video's still fitted whole into one sits between black bars, where the
@@ -73,7 +88,7 @@ object CarArtwork {
      * of their own, so a still is cut to that frame's height.
      */
     fun squareCrop(width: Int, height: Int, url: String): Triple<Int, Int, Int> {
-        val frame = if (VIDEO_STILL.containsMatchIn(url)) minOf(height, width * 9 / 16) else height
+        val frame = if (isVideoStill(url)) minOf(height, width * 9 / 16) else height
         val side = minOf(width, frame)
         return Triple((width - side) / 2, (height - side) / 2, side)
     }
@@ -95,7 +110,9 @@ class CarArtworkProvider : ContentProvider() {
         val bitmap = runBlocking {
             withTimeoutOrNull(5_000) {
                 // The car's own size (a download's cover is full-size otherwise).
-                val request = ImageRequest.Builder(context).data(url).size(CarArtwork.sizePx).allowHardware(false).build()
+                // A still the session handed over is the queue's own small rendition; the car's is larger.
+                val source = if (CarArtwork.isVideoStill(url)) url.artworkAt(CarArtwork.sizePx) ?: url else url
+                val request = ImageRequest.Builder(context).data(source).size(CarArtwork.sizePx).allowHardware(false).build()
                 (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
             }
         } ?: throw FileNotFoundException(url)

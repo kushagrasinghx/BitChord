@@ -174,6 +174,26 @@ class StableSessionControllerTest {
     }
 
     @Test
+    fun aJumpTheDelegateMakesItselfReachesControllers() {
+        // A loop-mix wrap, a party catch-up or a receiver's seek moves the delegate within
+        // the same item; without it relayed, the car's and lock screen's progress drift.
+        val jumps = mutableListOf<Long>()
+        onMain {
+            controller.addListener(object : Player.Listener {
+                override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                    jumps += new.positionMs
+                }
+            })
+        }
+        onMain { first.jumpWithin(30_000L) }
+        idle()
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        Thread.sleep(500)
+        idle()
+        assertTrue("controller never heard the delegate's own jump: $jumps", jumps.any { it in 29_000L..31_000L })
+    }
+
+    @Test
     fun teardownDoesNotRouteCommandsToTheReleasedDelegate() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync { controller.release() }
         idle()
@@ -197,7 +217,21 @@ class StableSessionControllerTest {
             .build()
         private val items = mutableListOf(item)
 
+        private var positionMs = 0L
+        private var pendingJump: Long? = null
+
+        /** Moves within the current item on its own, as ExoPlayer does on a loop-mix wrap. */
+        fun jumpWithin(toMs: Long) {
+            positionMs = toMs
+            pendingJump = toMs
+            invalidateState()
+        }
+
         override fun getState(): State = State.Builder()
+            .apply {
+                pendingJump?.let { setPositionDiscontinuity(Player.DISCONTINUITY_REASON_INTERNAL, it) }
+                pendingJump = null
+            }
             .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
             .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(Player.STATE_READY)
@@ -205,7 +239,7 @@ class StableSessionControllerTest {
             .setShuffleModeEnabled(shuffleOn)
             .setPlaylist(items.map { MediaItemData.Builder(it.mediaId).setMediaItem(it).setMediaMetadata(it.mediaMetadata).build() })
             .setCurrentMediaItemIndex(currentIndex.coerceIn(0, items.lastIndex.coerceAtLeast(0)))
-            .setContentPositionMs(0L)
+            .setContentPositionMs(positionMs)
             .build()
 
         override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {

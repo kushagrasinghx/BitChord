@@ -1,10 +1,11 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { lazy, Suspense, useEffect } from 'react';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
-import { Outlet } from 'react-router';
+import { Outlet, useNavigate } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
@@ -38,6 +39,7 @@ export function AppShell() {
   useEffect(() => startHistoryReporting(), []);
   // Counts this tab in the "listening now" figure beside the phone and PC apps.
   useEffect(() => startLivePresence(), []);
+  const navigate = useNavigate();
   const extension = useExtension();
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);
@@ -88,6 +90,26 @@ export function AppShell() {
           id="scrollable-page"
           className="absolute inset-0 overflow-x-hidden overflow-y-auto pl-(--web-navigation-width) [scrollbar-gutter:stable] data-tint:bg-(--page-tint) data-tint:transition-[background-color,padding-left] data-tint:duration-300 data-tint:ease-panel max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0 transition-[padding-left] duration-300 ease-panel"
         >
+          <div className="sticky top-0 z-20 flex items-center gap-2 px-6 pt-3 pb-1 pointer-events-none max-sm:hidden">
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              aria-label="Go back"
+              title="Back"
+              className="pointer-events-auto grid size-8 place-items-center rounded-full bg-black/35 backdrop-blur-md border border-white/10 text-secondary hover:text-primary hover:bg-black/55 transition active:scale-95 cursor-pointer"
+            >
+              <ChevronLeft size={18} strokeWidth={2.2} />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(1)}
+              aria-label="Go forward"
+              title="Forward"
+              className="pointer-events-auto grid size-8 place-items-center rounded-full bg-black/35 backdrop-blur-md border border-white/10 text-secondary hover:text-primary hover:bg-black/55 transition active:scale-95 cursor-pointer"
+            >
+              <ChevronRight size={18} strokeWidth={2.2} />
+            </button>
+          </div>
           {/* Clears the floating pill: its height, its offset, and some air. */}
           <div className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+40px)]">
             <Outlet />

@@ -537,18 +537,6 @@ class Program {
     }
 
     static void LaunchBrowser(string url) {
-        string extensionDir = Path.Combine(baseDir, "extension");
-        if (!File.Exists(Path.Combine(extensionDir, "manifest.json"))) {
-            string devExt = Path.Combine(baseDir, "web", "extension", ".output", "chrome-mv3");
-            if (File.Exists(Path.Combine(devExt, "manifest.json"))) {
-                extensionDir = devExt;
-            }
-        }
-        bool hasExtension = File.Exists(Path.Combine(extensionDir, "manifest.json"));
-
-        string profileDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hemu", "BrowserProfile");
-        try { Directory.CreateDirectory(profileDir); } catch { }
-
         string[] candidates = new string[] {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Google\\Chrome\\Application\\chrome.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Google\\Chrome\\Application\\chrome.exe"),
@@ -562,14 +550,9 @@ class Program {
         foreach (string browser in candidates) {
             if (File.Exists(browser)) {
                 try {
-                    string args = "--user-data-dir=\"" + profileDir + "\" --no-first-run --no-default-browser-check --app=" + url;
-                    if (hasExtension) {
-                        args = "--load-extension=\"" + extensionDir + "\" " + args;
-                        Log("Auto-loading extension with dedicated profile: " + extensionDir);
-                    }
                     ProcessStartInfo psi = new ProcessStartInfo {
                         FileName = browser,
-                        Arguments = args,
+                        Arguments = "--app=" + url,
                         UseShellExecute = false
                     };
                     Process.Start(psi);

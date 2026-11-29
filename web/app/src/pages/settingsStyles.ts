@@ -18,7 +18,11 @@ export const settingsUi = {
   row,
   /** A row holding a switch, a select or a field: the whole row is its label. */
   controlRow: `${row} cursor-pointer gap-4`,
-  rowText: 'flex flex-col gap-0.5',
+  rowText: 'flex min-w-0 flex-1 flex-col gap-0.5',
+  /** The leading glyph on a settings row, in the same 24px slot as an integration's icon. */
+  rowIcon: 'grid size-6 flex-none place-items-center text-secondary',
+  /** A row's name where the control follows it rather than the label wrapping both. */
+  rowLabel: 'flex-1',
   rowDetail: 'type-callout text-secondary',
   value: 'inline-flex items-center gap-1.5 text-right type-body-reduced text-secondary',
   dot: 'size-2 rounded-full bg-green',

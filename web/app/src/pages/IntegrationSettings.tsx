@@ -1,4 +1,6 @@
 import type { DiscordPresenceOptions } from '@bitchord/shared/bridge';
+import { Clapperboard, Image, Sparkles } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { APPLE_ORIGINS, useAppleAccess } from '@/data/apple/artistArt';
 import { useAppleSettings } from '@/data/apple/motionArt';
 import { useHostAccess } from '@/extension/useHostAccess';
@@ -50,12 +52,14 @@ export function AppleMusicToggles() {
       <Toggle
         label="Artist Art"
         detail="Artist pages take Apple Music’s photo, logo and colour."
+        icon={<Image size={18} />}
         checked={artistArt}
         onChange={setArtistArt}
       />
       <Toggle
         label="Animated Artwork"
         detail="Apple Music’s moving covers in the full-screen player and on album pages. Not on metered connections or with reduced motion."
+        icon={<Sparkles size={18} />}
         checked={motion}
         onChange={setMotion}
       />
@@ -140,9 +144,26 @@ function discordText(status: DiscordStatus): string {
   return `${user.name} · on`;
 }
 
-export function Toggle({ label, detail, checked, onChange }: { label: string; detail?: string; checked: boolean; onChange: (on: boolean) => void }) {
+export function Toggle({
+  label,
+  detail,
+  icon,
+  checked,
+  onChange,
+}: {
+  label: string;
+  detail?: string;
+  icon?: ReactNode;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
   return (
     <label className={settingsUi.controlRow}>
+      {icon && (
+        <span className={settingsUi.rowIcon} aria-hidden="true">
+          {icon}
+        </span>
+      )}
       <span className={settingsUi.rowText}>
         <span>{label}</span>
         {detail && <span className={settingsUi.rowDetail}>{detail}</span>}
@@ -162,6 +183,7 @@ export function CanvasToggle() {
     <Toggle
       label="Spotify Canvas"
       detail="Spotify’s looping clip behind the lyrics. Not on metered connections or with reduced motion."
+      icon={<Clapperboard size={18} />}
       checked={canvas}
       onChange={setCanvas}
     />

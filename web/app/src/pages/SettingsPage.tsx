@@ -1,4 +1,15 @@
-import { ChevronRight, Users } from 'lucide-react';
+import {
+  AudioLines,
+  AudioWaveform,
+  ChevronRight,
+  Gauge,
+  History,
+  ListMusic,
+  Mic,
+  Monitor,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { SiApplemusic, SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
@@ -34,6 +45,7 @@ function DesktopSection() {
               ? 'Closing the window keeps the music playing. Quit from the menu bar icon or with ⌘Q.'
               : 'Closing the window keeps the music playing. Quit from the tray icon.'
           }
+          icon={<Monitor size={18} />}
           checked={settings.data?.closeToTray ?? true}
           onChange={(on) => set.mutate({ closeToTray: on })}
         />
@@ -64,6 +76,15 @@ function LinkRow({ to, icon, title, value }: { to: string; icon?: ReactNode; tit
         <ChevronRight size={16} />
       </span>
     </PrefetchLink>
+  );
+}
+
+/** A select row's leading glyph. */
+function RowIcon({ children }: { children: ReactNode }) {
+  return (
+    <span className={settingsUi.rowIcon} aria-hidden="true">
+      {children}
+    </span>
   );
 }
 
@@ -109,7 +130,7 @@ export default function SettingsPage() {
     <div className={settingsUi.centered}>
       <PageHeader title="Settings" />
       <div className={settingsUi.body}>
-        <h2 className={settingsUi.sectionHeader}>Account & Integrations</h2>
+        <h2 className={settingsUi.sectionHeader}>Account Management</h2>
         <section className={settingsUi.group}>
           <div className={settingsUi.integration}>
             <Glyph Icon={SiYoutubemusic} color="#ffffff" ink="#ff0033" />
@@ -141,24 +162,12 @@ export default function SettingsPage() {
                 ? 'Update the BitChord extension to share: this version can’t send plays to YouTube.'
                 : 'Songs you play here go to your YouTube Music history and shape its recommendations.'
             }
+            icon={<History size={18} />}
             checked={shareHistory}
             onChange={setShareHistory}
           />
           <CanvasToggle />
         </section>
-
-        <h2 className={settingsUi.sectionHeader}>Apple Music</h2>
-        <section className={settingsUi.group}>
-          {!config.desktop && (
-            <div className={settingsUi.integration}>
-              <Glyph Icon={SiApplemusic} color="#fa2d48" />
-              <span className={settingsUi.integrationName}>Extension Access</span>
-              {present ? <AppleMusicIntegration /> : <span className={settingsUi.value}>Needs the extension</span>}
-            </div>
-          )}
-          <AppleMusicToggles />
-        </section>
-        <p className={settingsUi.footer}>From Apple Music’s public pages. No Apple Music account or sign-in needed.</p>
 
         <h2 className={settingsUi.sectionHeader}>Listen Together</h2>
         <section className={settingsUi.group}>
@@ -175,11 +184,15 @@ export default function SettingsPage() {
           <Toggle
             label="AutoPlay"
             detail="When the queue ends, keep playing similar music."
+            icon={<ListMusic size={18} />}
             checked={autoplay}
             onChange={setAutoplay}
           />
           <label className={settingsUi.controlRow}>
-            <span>Crossfade</span>
+            <RowIcon>
+              <AudioLines size={18} />
+            </RowIcon>
+            <span className={settingsUi.rowLabel}>Crossfade</span>
             <Select<number | 'automix'>
               label="Crossfade"
               value={automix ? 'automix' : crossfadeSec}
@@ -193,7 +206,10 @@ export default function SettingsPage() {
           {automixWarning.dialog}
           {automix && (
             <label className={settingsUi.controlRow}>
-              <span>Blend Length</span>
+              <RowIcon>
+                <AudioWaveform size={18} />
+              </RowIcon>
+              <span className={settingsUi.rowLabel}>Blend Length</span>
               <Select
                 label="Blend Length"
                 value={automixBars}
@@ -205,6 +221,7 @@ export default function SettingsPage() {
           <Toggle
             label="Show Stats for Nerds"
             detail="Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing."
+            icon={<Gauge size={18} />}
             checked={showNerdStats}
             onChange={setShowNerdStats}
           />
@@ -217,9 +234,26 @@ export default function SettingsPage() {
           </p>
         )}
 
+        <h2 className={settingsUi.sectionHeader}>Apple Music</h2>
+        <section className={settingsUi.group}>
+          {!config.desktop && (
+            <div className={settingsUi.integration}>
+              <Glyph Icon={SiApplemusic} color="#fa2d48" />
+              <span className={settingsUi.integrationName}>Extension Access</span>
+              {present ? <AppleMusicIntegration /> : <span className={settingsUi.value}>Needs the extension</span>}
+            </div>
+          )}
+          <AppleMusicToggles />
+        </section>
+        <p className={settingsUi.footer}>From Apple Music’s public pages. No Apple Music account or sign-in needed.</p>
+
         <h2 className={settingsUi.sectionHeader}>Lyrics</h2>
         <section className={settingsUi.group}>
-          <button className={`${settingsUi.integrationPlain} ${settingsUi.linkRow}`} onClick={() => setLyrics(true)}>
+          <button
+            className={`${settingsUi.integration} ${settingsUi.linkRow}`}
+            onClick={() => setLyrics(true)}
+          >
+            <Glyph Icon={Mic} color="#636366" />
             <span className={settingsUi.integrationName}>Lyric Sources</span>
             <span className={settingsUi.value}>
               Order, sources, syllable timing
@@ -227,7 +261,8 @@ export default function SettingsPage() {
             </span>
           </button>
           {!config.desktop && (
-            <div className={settingsUi.integrationPlain}>
+            <div className={settingsUi.integration}>
+              <Glyph Icon={ShieldCheck} color="#636366" />
               <span className={settingsUi.integrationName}>Lyric Sources Access</span>
               {present ? <LyricSourcesAccess /> : <span className={settingsUi.value}>Needs the extension</span>}
             </div>

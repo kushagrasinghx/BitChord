@@ -85,6 +85,7 @@
         <item quantity="other">앨범 %1$d개</item>
     </plurals>
     <string name="songs">음악</string>
+    <string name="episodes">에피소드</string>
     <string name="artists">아티스트</string>
     <string name="albums">앨범</string>
     <string name="no_album_metadata">출처 앨범을 명시한 음악이 없습니다.</string>

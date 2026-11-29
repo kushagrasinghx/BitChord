@@ -66,6 +66,7 @@
         <item quantity="other">%1$d albüm</item>
     </plurals>
     <string name="songs">Şarkılar</string>
+    <string name="episodes">Bölümler</string>
     <string name="artists">Sanatçılar</string>
     <string name="albums">Albümler</string>
     <string name="no_album_metadata">Bu parçaların hiçbiri hangi albümden geldiğini belirtmiyor.</string>

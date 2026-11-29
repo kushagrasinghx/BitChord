@@ -61,6 +61,7 @@
         <item quantity="other">%1$d อัลบั้ม</item>
     </plurals>
     <string name="songs">เพลง</string>
+    <string name="episodes">ตอน</string>
     <string name="artists">ศิลปิน</string>
     <string name="albums">อัลบั้ม</string>
     <string name="no_album_metadata">ไม่มีแทร็กใดระบุว่ามาจากอัลบั้มไหน</string>

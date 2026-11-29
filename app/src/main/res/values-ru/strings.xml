@@ -70,6 +70,7 @@
         <item quantity="other">%1$d альбома</item>
     </plurals>
     <string name="songs">Песни</string>
+    <string name="episodes">Выпуски</string>
     <string name="artists">Исполнители</string>
     <string name="albums">Альбомы</string>
     <string name="no_album_metadata">Ни один из этих треков не указывает свой альбом.</string>

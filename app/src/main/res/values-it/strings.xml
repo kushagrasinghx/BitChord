@@ -80,6 +80,7 @@
         <item quantity="other">%1$d album</item>
     </plurals>
     <string name="songs">Brani</string>
+    <string name="episodes">Episodi</string>
     <string name="artists">Artisti</string>
     <string name="albums">Album</string>
     <string name="no_album_metadata">Nessuno di questi brani indica da quale album proviene.</string>

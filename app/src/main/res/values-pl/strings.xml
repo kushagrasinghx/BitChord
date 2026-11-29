@@ -65,6 +65,7 @@
         <item quantity="other">%1$d albumów</item>
     </plurals>
     <string name="songs">Piosenki</string>
+    <string name="episodes">Odcinki</string>
     <string name="artists">Artyści</string>
     <string name="albums">Albumy</string>
     <string name="no_album_metadata">Żaden z tych utworów nie informuje z jakiego albumu pochodzi.</string>

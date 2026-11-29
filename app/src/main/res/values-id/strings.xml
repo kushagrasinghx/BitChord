@@ -58,6 +58,7 @@
         <item quantity="other">%1$d album</item>
     </plurals>
     <string name="songs">Lagu</string>
+    <string name="episodes">Episode</string>
     <string name="artists">Artis</string>
     <string name="albums">Album</string>
     <string name="no_album_metadata">Tidak ada trek ini yang menunjukkan asal albumnya.</string>

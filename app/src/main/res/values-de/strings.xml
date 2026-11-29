@@ -62,6 +62,7 @@
         <item quantity="other">%1$d Alben</item>
     </plurals>
     <string name="songs">Songs</string>
+    <string name="episodes">Folgen</string>
     <string name="artists">Künstler</string>
     <string name="albums">Alben</string>
     <string name="no_album_metadata">Keiner dieser Titel gibt an, zu welchem Album er gehört.</string>

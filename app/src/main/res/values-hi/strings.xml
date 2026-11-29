@@ -62,6 +62,7 @@
         <item quantity="other">%1$d एल्बम</item>
     </plurals>
     <string name="songs">गाने</string>
+    <string name="episodes">एपिसोड</string>
     <string name="artists">कलाकार</string>
     <string name="albums">एल्बम</string>
     <string name="no_album_metadata">इनमें से कोई भी ट्रैक यह नहीं बताता कि वह किस एल्बम का है।</string>

@@ -64,6 +64,7 @@
         <item quantity="other">%1$d album</item>
     </plurals>
     <string name="songs">Bài hát</string>
+    <string name="episodes">Tập</string>
     <string name="artists">Nghệ sĩ</string>
     <string name="albums">Album</string>
     <string name="no_album_metadata">Không có thông tin album cho các bản nhạc này.</string>

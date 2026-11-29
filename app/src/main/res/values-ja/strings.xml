@@ -58,6 +58,7 @@
         <item quantity="other">%1$d枚のアルバム</item>
     </plurals>
     <string name="songs">曲</string>
+    <string name="episodes">エピソード</string>
     <string name="artists">アーティスト</string>
     <string name="albums">アルバム</string>
     <string name="no_album_metadata">これらの曲はどのアルバムに属するか示されていません。</string>

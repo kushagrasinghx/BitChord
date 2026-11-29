@@ -64,6 +64,7 @@
         <item quantity="other">%1$d אלבומים</item>
     </plurals>
     <string name="songs">שירים</string>
+    <string name="episodes">פרקים</string>
     <string name="artists">אמנים</string>
     <string name="albums">אלבומים</string>
     <string name="no_album_metadata">אף אחת מהרצועות האלה לא מציינת מאיזה אלבום היא.</string>

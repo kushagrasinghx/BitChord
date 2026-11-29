@@ -10868,6 +10868,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** The section a search result is listed under; null for kinds with no heading of their own. */
     private fun searchSectionOf(result: SearchResult): Int? = when {
+        result.song?.isEpisode == true -> R.string.episodes
         result.song != null -> R.string.songs
         else -> when ((result as SearchResult.Browse).item.type) {
             BrowseType.ARTIST -> R.string.artists

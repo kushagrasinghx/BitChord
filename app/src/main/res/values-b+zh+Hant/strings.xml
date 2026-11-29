@@ -58,6 +58,7 @@
         <item quantity="other">%1$d 張專輯</item>
     </plurals>
     <string name="songs">歌曲</string>
+    <string name="episodes">單集</string>
     <string name="artists">藝人</string>
     <string name="albums">專輯</string>
     <string name="no_album_metadata">這些曲目均未標明所屬專輯。</string>

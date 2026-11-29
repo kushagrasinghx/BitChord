@@ -183,4 +183,45 @@ class AndroidAutoMediaLibraryTest {
             withContext(Dispatchers.Main) { browser.release() }
         }
     }
+
+    /** Plays [mediaId] as a car or the Google app's card would, and returns the queue it left. */
+    private suspend fun playFromId(mediaId: String): List<String> {
+        withContext(Dispatchers.Main) {
+            mediaBrowser.setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId(mediaId).build())
+            mediaBrowser.prepare()
+        }
+        repeat(60) {
+            val ids = withContext(Dispatchers.Main) { (0 until mediaBrowser.mediaItemCount).map { mediaBrowser.getMediaItemAt(it).mediaId } }
+            if (ids.isNotEmpty() && ids.none { it == mediaId }) return ids
+            Thread.sleep(250)
+        }
+        return emptyList()
+    }
+
+    @Test
+    fun aSongRowFromAnEarlierRunStillPlaysItsSong() = runBlocking {
+        // The Google app's "For you" card keeps rows across restarts; the list they pointed into is gone.
+        val recents = withContext(Dispatchers.Main) { mediaBrowser.getChildren("recents", 0, 50, null).get(15, TimeUnit.SECONDS) }.value.orEmpty()
+        val song = recents.firstNotNullOfOrNull { com.music.bitchord.playback.parseAutoBrowseRowId(it.mediaId)?.videoId }
+        assertNotNull("Recents has no song rows to test with: ${recents.map { it.mediaId }}", song)
+        val stale = com.music.bitchord.playback.autoBrowseRowId("from-an-earlier-run", 0, song!!, "recents")
+        val queue = playFromId(stale)
+        assertTrue("a stale row should play its song, queue was $queue", song in queue)
+    }
+
+    @Test
+    fun aShuffleRowFromAnEarlierRunStillShufflesItsList() = runBlocking {
+        val liked = withContext(Dispatchers.Main) { mediaBrowser.getChildren("liked", 0, 500, null).get(15, TimeUnit.SECONDS) }.value.orEmpty()
+            .mapNotNull { com.music.bitchord.playback.parseAutoBrowseRowId(it.mediaId)?.videoId }.toSet()
+        assertTrue("Liked songs has too few songs to test with", liked.size >= 2)
+        val before = withContext(Dispatchers.Main) { (0 until mediaBrowser.mediaItemCount).map { mediaBrowser.getMediaItemAt(it).mediaId } }
+        val stale = com.music.bitchord.playback.autoShuffleId("from-an-earlier-run", "liked")
+        val queue = playFromId(stale)
+        // A failed request leaves the queue as it was; a played one is Liked songs, shuffled.
+        assertTrue("a stale Shuffle row left the queue unchanged: $queue", queue != before)
+        // It starts on a random song from the list's first page, then tops up from later pages.
+        val current = withContext(Dispatchers.Main) { mediaBrowser.currentMediaItem?.mediaId }
+        assertTrue("a stale Shuffle row should start on a Liked song, started on $current", queue.size >= 2 && current in liked)
+        assertTrue("a Shuffle row plays with shuffle on", withContext(Dispatchers.Main) { mediaBrowser.shuffleModeEnabled })
+    }
 }

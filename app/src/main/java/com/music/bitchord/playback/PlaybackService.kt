@@ -495,10 +495,10 @@ class PlaybackService : MediaLibraryService() {
         }
         val rows = songs.mapIndexed { index, song ->
             song.toMediaItem().buildUpon()
-                .setMediaId("auto-browse:$token:$index")
+                .setMediaId(autoBrowseRowId(token, index, song.videoId, source.id))
                 .build()
         }
-        return if (withShuffle && songs.count { !it.isUnresolvedSpotify } >= 2) listOf(shuffleRow(token)) + rows else rows
+        return if (withShuffle && songs.count { !it.isUnresolvedSpotify } >= 2) listOf(shuffleRow(autoShuffleId(token, source.id))) + rows else rows
     }
 
     /** Explore's categories, per account; YouTube changes them rarely, so they last the session. */
@@ -519,8 +519,8 @@ class PlaybackService : MediaLibraryService() {
      * a list (its browse actions are Automotive-only), so it's the first entry, with a red
      * tile where a song has its cover, so it reads as an action rather than a track.
      */
-    private fun shuffleRow(token: String): MediaItem = MediaItem.Builder()
-        .setMediaId(AUTO_SHUFFLE_PREFIX + token)
+    private fun shuffleRow(mediaId: String): MediaItem = MediaItem.Builder()
+        .setMediaId(mediaId)
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(getString(R.string.shuffle))
@@ -10239,8 +10239,7 @@ class PlaybackService : MediaLibraryService() {
                                 autoBrowseItems(it.songs, source, it.continuation, cookie, withShuffle = true).let { rows ->
                                     if (artistName == null) rows else rows.map { row ->
                                         // The Shuffle row leads, so a song row's index comes from its id.
-                                        val index = row.mediaId.takeIf { id -> id.startsWith("auto-browse:") }
-                                            ?.substringAfterLast(':')?.toIntOrNull()
+                                        val index = parseAutoBrowseRowId(row.mediaId)?.index
                                         index?.let { i -> row.onArtistPage(it.songs[i], artistName) } ?: row
                                     }
                                 }
@@ -10283,7 +10282,7 @@ class PlaybackService : MediaLibraryService() {
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.IO) {
             if (mediaId.startsWith(AUTO_SHUFFLE_PREFIX)) {
-                return@future LibraryResult.ofItem(shuffleRow(mediaId.removePrefix(AUTO_SHUFFLE_PREFIX)), null)
+                return@future LibraryResult.ofItem(shuffleRow(mediaId), null)
             }
             if (mediaId.startsWith("auto-browse:")) {
                 val selection = runCatching { autoBrowseSelection(mediaId) }.getOrNull()
@@ -10544,7 +10543,15 @@ class PlaybackService : MediaLibraryService() {
             if (selected?.mediaId?.startsWith("auto-browse:") == true || shuffleAll) {
                 // An expired row throws here; onSetMediaItems reports it and the
                 // failed future keeps the active queue.
-                val (context, index) = if (shuffleAll) autoShuffleSelection(selected!!.mediaId) else autoBrowseSelection(selected!!.mediaId)
+                val (context, index) = try {
+                    if (shuffleAll) autoShuffleSelection(selected!!.mediaId) else autoBrowseSelection(selected!!.mediaId)
+                } catch (expired: ExpiredBrowseContextException) {
+                    // A row from a list this run no longer holds: the Google app's "For you"
+                    // card keeps rows across restarts. Its list is loaded again, and the same
+                    // row played from that.
+                    val fresh = refreshedRow(mediaSession, controller, selected!!.mediaId) ?: throw expired
+                    return setMediaItemsFor(mediaSession, controller, listOf(fresh), 0, startPositionMs)
+                }
                 require(!context.page.songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }
                 val bounded = withContext(Dispatchers.Main) {
                     if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
@@ -10623,19 +10630,37 @@ class PlaybackService : MediaLibraryService() {
         }
 
         private fun autoBrowseSelection(mediaId: String): Pair<AutoBrowseContext, Int> {
-            val parts = mediaId.split(':')
-            require(parts.size == 3 && parts[0] == "auto-browse") { "Invalid browse id" }
-            val context = synchronized(autoBrowseContexts) { autoBrowseContexts[parts[1]] }
+            val row = requireNotNull(parseAutoBrowseRowId(mediaId)) { "Invalid browse id" }
+            val context = synchronized(autoBrowseContexts) { autoBrowseContexts[row.token] }
             if (context == null) throw ExpiredBrowseContextException()
             if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
-            val index = parts[2].toIntOrNull()
-            require(index != null && index in context.page.songs.indices) { "Invalid browse index" }
+            val index = row.index
+            require(index in context.page.songs.indices) { "Invalid browse index" }
             return context to index
+        }
+
+        /**
+         * [mediaId]'s row again, from its list loaded afresh under the account signed in now:
+         * the Shuffle row, or the row for the same song. A song no longer in that list plays on
+         * its own if this run knows it; null when there's nothing to recover.
+         */
+        private suspend fun refreshedRow(session: MediaSession, controller: MediaSession.ControllerInfo, mediaId: String): MediaItem? {
+            val library = session as? MediaLibrarySession ?: return null
+            val shuffle = parseAutoShuffleId(mediaId)
+            val row = parseAutoBrowseRowId(mediaId)
+            val rows = (shuffle?.second ?: row?.parentId)?.let { parent ->
+                runCatching { onGetChildren(library, controller, parent, 0, Int.MAX_VALUE, null).await().value }.getOrNull()
+            }.orEmpty()
+            if (shuffle != null) return rows.firstOrNull { parseAutoShuffleId(it.mediaId) != null }
+            val videoId = row?.videoId ?: return null
+            return rows.firstOrNull { parseAutoBrowseRowId(it.mediaId)?.videoId == videoId }
+                ?: songCache[videoId]?.toMediaItem()
         }
 
         /** A Shuffle row's list, and the random song it starts from. */
         private fun autoShuffleSelection(mediaId: String): Pair<AutoBrowseContext, Int> {
-            val context = synchronized(autoBrowseContexts) { autoBrowseContexts[mediaId.removePrefix(AUTO_SHUFFLE_PREFIX)] }
+            val token = requireNotNull(parseAutoShuffleId(mediaId)) { "Invalid shuffle id" }.first
+            val context = synchronized(autoBrowseContexts) { autoBrowseContexts[token] }
                 ?: throw ExpiredBrowseContextException()
             if (context.cookie != null && context.cookie != com.music.bitchord.data.innertube.Innertube.identity) throw ExpiredBrowseContextException()
             val index = shuffleStartIndex(context.page.songs) ?: throw NothingToPlayException()
@@ -11800,6 +11825,37 @@ private const val MOOD_PREFIX = "mood:"
  * else null: after an account switch the car never shows the previous account's lists.
  */
 internal fun <T> ofAccount(value: T?, cachedFor: String?, current: String?): T? = value.takeIf { cachedFor == current }
+
+/**
+ * A car list row: [token] and [index] point into the in-memory list it was browsed from;
+ * [videoId] and [parentId] are what finds it again once that list is gone. The Google app's
+ * "For you" card keeps rows across BitChord restarts, and a row that only pointed into a list
+ * from an earlier run played nothing. Null for ids made before they were carried.
+ */
+internal data class AutoBrowseRowId(val token: String, val index: Int, val videoId: String?, val parentId: String?)
+
+private fun String.idPart() = java.net.URLEncoder.encode(this, "UTF-8")
+private fun String.fromIdPart() = takeIf { it.isNotEmpty() }?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+
+internal fun autoBrowseRowId(token: String, index: Int, videoId: String, parentId: String?): String =
+    "auto-browse:$token:$index:${videoId.idPart()}:${parentId.orEmpty().idPart()}"
+
+internal fun parseAutoBrowseRowId(id: String): AutoBrowseRowId? {
+    val parts = id.split(':')
+    if (parts.size !in setOf(3, 5) || parts[0] != "auto-browse") return null
+    val index = parts[2].toIntOrNull() ?: return null
+    return AutoBrowseRowId(parts[1], index, parts.getOrNull(3)?.fromIdPart(), parts.getOrNull(4)?.fromIdPart())
+}
+
+/** A Shuffle row: the list it shuffles, and that list's browse id to load it again by. */
+internal fun autoShuffleId(token: String, parentId: String?): String =
+    "auto-shuffle:$token:${parentId.orEmpty().idPart()}"
+
+internal fun parseAutoShuffleId(id: String): Pair<String, String?>? {
+    val parts = id.split(':')
+    if (parts.size !in 2..3 || parts[0] != "auto-shuffle") return null
+    return parts[1] to parts.getOrNull(2)?.fromIdPart()
+}
 
 /** A mood or genre category's car id; its params token is base64, which never holds '|'. */
 internal fun moodMediaId(browseId: String, params: String?): String = "$MOOD_PREFIX$browseId|${params.orEmpty()}"

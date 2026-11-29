@@ -226,7 +226,8 @@ class StableSessionControllerTest {
         // Controllers are shown a steadied position in a car; the phone's scrubber and lyrics read this.
         inCar = true
         jumpsHeardAfter(30_000L, Player.DISCONTINUITY_REASON_INTERNAL)
-        assertEquals(30_000L, onMain { facade.livePosition })
+        assertTrue("the controller should not have been told of the wrap", onMain { controller.currentPosition } < 29_000L)
+        assertEquals(30_000L, onMain { facade.currentPosition })
     }
 
     @Test

@@ -58,15 +58,13 @@ internal class StableSessionPlayer(
     /** The player this facade currently forwards to (the active deck's session wrapper). */
     val current: Player get() = delegate
 
-    /**
-     * Where the song really is. In a car controllers are shown a steadied position (no loop-mix
-     * wraps, the listener's own speed through a tempo ease), and the phone's own scrubber and
-     * lyrics, which read the same session, drifted with it; they read this instead.
-     */
-    val livePosition: Long get() = delegate.currentPosition
-
     companion object {
-        /** The service's facade while it runs, for the phone's own UI in the same process. */
+        /**
+         * The service's facade while it runs, for the phone's own UI in the same process. Its
+         * currentPosition is the delegate's, live; in a car controllers are shown a steadied one
+         * (no loop-mix wraps, the listener's own speed through a tempo ease), and the phone's
+         * scrubber and lyrics, which read the same session, drifted with it.
+         */
         @Volatile var running: StableSessionPlayer? = null
     }
     @Volatile private var released = false

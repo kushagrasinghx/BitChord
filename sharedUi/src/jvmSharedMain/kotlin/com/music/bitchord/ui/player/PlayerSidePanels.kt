@@ -50,8 +50,8 @@ fun LyricsSidePanel(
     usingCustomLyrics: Boolean = false,
     customLyricsRaw: String? = null,
     onSelectCustomLyrics: (() -> Unit)? = null,
-    onSaveCustomLyrics: ((String) -> Boolean)? = null,
-    onDeleteCustomLyrics: (() -> Unit)? = null,
+    onSaveCustomLyrics: ((String, String) -> Boolean)? = null,
+    onDeleteCustomLyrics: ((String) -> Unit)? = null,
     providerLyricsText: ((LyricsSource) -> String?)? = null,
 ) {
     val haptics = rememberHaptics()
@@ -138,6 +138,7 @@ fun LyricsSidePanel(
                 states = lyricsProviderStates,
                 onSelect = onSelectLyricsProvider,
                 onDismiss = { showLyricsProviders = false },
+                trackId = song.videoId,
                 hasCustomLyrics = hasCustomLyrics,
                 usingCustomLyrics = usingCustomLyrics,
                 customLyricsRaw = customLyricsRaw,

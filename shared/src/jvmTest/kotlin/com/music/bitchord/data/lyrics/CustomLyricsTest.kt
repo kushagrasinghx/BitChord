@@ -188,4 +188,20 @@ class CustomLyricsTest {
             ),
         )
     }
+
+    @Test
+    fun warmIndexReflectsSavedAndDeletedTracks() {
+        assertNotNull(CustomLyricsStore.save("indexedA", "[00:01.00]Line"))
+        CustomLyricsStore.clearCache()
+        CustomLyricsStore.warmIndex()
+
+        assertTrue(CustomLyricsStore.hasCustomLyrics("indexedA"))
+        assertFalse(CustomLyricsStore.hasCustomLyrics("indexedB"))
+
+        assertNotNull(CustomLyricsStore.save("indexedB", "Plain text"))
+        assertTrue(CustomLyricsStore.hasCustomLyrics("indexedB"))
+
+        assertTrue(CustomLyricsStore.delete("indexedA"))
+        assertFalse(CustomLyricsStore.hasCustomLyrics("indexedA"))
+    }
 }

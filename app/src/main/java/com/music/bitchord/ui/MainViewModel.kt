@@ -576,51 +576,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _lyricsChecked.value = true
     }
 
-    /** Validates, persists, and immediately displays custom lyrics for the current track. */
-    fun saveCustomLyrics(rawText: String): Boolean {
-        val request = currentLyricsRequest ?: return false
+    private val customLyricsIo = Dispatchers.IO.limitedParallelism(1)
+
+    /** Validates, persists, and displays custom lyrics for [videoId]. */
+    fun saveCustomLyrics(videoId: String, rawText: String): Boolean {
+        if (videoId.isBlank()) return false
         val normalized = rawText.removePrefix("\uFEFF")
         if (normalized.toByteArray(Charsets.UTF_8).size > CustomLyrics.MAX_BYTES) return false
         val parsed = CustomLyrics.parse(normalized) ?: return false
 
-        lyricsJob?.cancel()
-        manualLyricsJobs.values.forEach(Job::cancel)
-        manualLyricsJobs.clear()
-        selectedLyricsSource = null
+        // Only update the live player state if this track is still active; if playback
+        // auto-advanced while editing, the lyrics still persist onto the original track.
+        if (currentLyricsRequest?.videoId == videoId) {
+            lyricsJob?.cancel()
+            manualLyricsJobs.values.forEach(Job::cancel)
+            manualLyricsJobs.clear()
+            selectedLyricsSource = null
 
-        _hasCustomLyrics.value = true
-        _customLyricsRaw.value = normalized
-        _usingCustomLyrics.value = true
-        _lyrics.value = parsed
-        _lyricsSource.value = null
-        _lyricsChecked.value = true
+            _hasCustomLyrics.value = true
+            _customLyricsRaw.value = normalized
+            _usingCustomLyrics.value = true
+            _lyrics.value = parsed
+            _lyricsSource.value = null
+            _lyricsChecked.value = true
+        }
 
-        val videoId = request.videoId
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        viewModelScope.launch(customLyricsIo + NonCancellable) {
             CustomLyricsStore.save(videoId, normalized)
         }
         return true
     }
 
-    /** Deletes saved custom lyrics for the current track and restores automatic lookup if active. */
-    fun deleteCustomLyrics() {
-        val request = currentLyricsRequest ?: return
-        val wasUsingCustom = _usingCustomLyrics.value
-        _hasCustomLyrics.value = false
-        _customLyricsRaw.value = null
-        _usingCustomLyrics.value = false
-        if (wasUsingCustom) {
-            lyricsJob?.cancel()
-            _lyrics.value = null
-            _lyricsSource.value = null
-            _lyricsChecked.value = false
-            lyricsFor = null
+    /** Deletes saved custom lyrics for [videoId] and restores automatic lookup if it is active. */
+    fun deleteCustomLyrics(videoId: String) {
+        if (videoId.isBlank()) return
+        val request = currentLyricsRequest?.takeIf { it.videoId == videoId }
+        val wasUsingCustom = request != null && _usingCustomLyrics.value
+        if (request != null) {
+            _hasCustomLyrics.value = false
+            _customLyricsRaw.value = null
+            _usingCustomLyrics.value = false
+            if (wasUsingCustom) {
+                lyricsJob?.cancel()
+                _lyrics.value = null
+                _lyricsSource.value = null
+                _lyricsChecked.value = false
+                lyricsFor = null
+            }
         }
         viewModelScope.launch {
-            withContext(Dispatchers.IO + NonCancellable) {
-                CustomLyricsStore.delete(request.videoId)
+            withContext(customLyricsIo + NonCancellable) {
+                CustomLyricsStore.delete(videoId)
             }
-            if (wasUsingCustom && currentLyricsRequest?.videoId == request.videoId) {
+            if (wasUsingCustom && currentLyricsRequest?.videoId == videoId) {
                 loadLyrics(
                     videoId = request.videoId,
                     title = request.title,

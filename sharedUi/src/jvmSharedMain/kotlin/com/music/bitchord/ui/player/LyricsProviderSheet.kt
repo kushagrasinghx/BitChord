@@ -77,9 +77,15 @@ import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.stringResource
 
 private sealed interface EditorOrigin {
-    data object AddNew : EditorOrigin
-    data object EditCustom : EditorOrigin
-    data class EditProvider(val source: LyricsSource, val initialText: String) : EditorOrigin
+    val trackId: String
+
+    data class AddNew(override val trackId: String) : EditorOrigin
+    data class EditCustom(override val trackId: String) : EditorOrigin
+    data class EditProvider(
+        override val trackId: String,
+        val source: LyricsSource,
+        val initialText: String,
+    ) : EditorOrigin
 }
 
 /**
@@ -98,17 +104,18 @@ internal fun LyricsProviderSheet(
     onSelect: (LyricsSource) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    trackId: String = "",
     hasCustomLyrics: Boolean = false,
     usingCustomLyrics: Boolean = false,
     customLyricsRaw: String? = null,
     onSelectCustomLyrics: (() -> Unit)? = null,
-    onSaveCustomLyrics: ((String) -> Boolean)? = null,
-    onDeleteCustomLyrics: (() -> Unit)? = null,
+    onSaveCustomLyrics: ((String, String) -> Boolean)? = null,
+    onDeleteCustomLyrics: ((String) -> Unit)? = null,
     providerLyricsText: ((LyricsSource) -> String?)? = null,
 ) {
     val savedOrder by PlayerSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
     val sources = remember(savedOrder) { LyricsSource.ordered(savedOrder) }
-    var requestedSource by remember { mutableStateOf<LyricsSource?>(null) }
+    var requestedSource by remember(trackId) { mutableStateOf<LyricsSource?>(null) }
     var editorOrigin by remember { mutableStateOf<EditorOrigin?>(null) }
     var draft by remember { mutableStateOf("") }
     var showHelp by remember { mutableStateOf(false) }
@@ -130,8 +137,8 @@ internal fun LyricsProviderSheet(
 
     val drawerTitle = when (val origin = editorOrigin) {
         null -> stringResource(Res.string.choose_lyrics_provider)
-        EditorOrigin.AddNew -> stringResource(Res.string.custom_lyrics_add)
-        EditorOrigin.EditCustom -> stringResource(Res.string.custom_lyrics)
+        is EditorOrigin.AddNew -> stringResource(Res.string.custom_lyrics_add)
+        is EditorOrigin.EditCustom -> stringResource(Res.string.custom_lyrics)
         is EditorOrigin.EditProvider -> stringResource(Res.string.custom_lyrics_edit_provider, origin.source.label)
     }
 
@@ -165,7 +172,7 @@ internal fun LyricsProviderSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (onSaveCustomLyrics != null) {
+                    if (onSaveCustomLyrics != null && trackId.isNotBlank()) {
                         if (hasCustomLyrics) {
                             CustomLyricsSavedRow(
                                 current = usingCustomLyrics,
@@ -177,19 +184,19 @@ internal fun LyricsProviderSheet(
                                     {
                                         draft = customLyricsRaw.orEmpty()
                                         showHelp = false
-                                        editorOrigin = EditorOrigin.EditCustom
+                                        editorOrigin = EditorOrigin.EditCustom(trackId)
                                     }
                                 } else {
                                     null
                                 },
-                                onDelete = onDeleteCustomLyrics,
+                                onDelete = onDeleteCustomLyrics?.let { delete -> { delete(trackId) } },
                             )
                         } else {
                             AddCustomLyricsRow(
                                 onClick = {
                                     draft = ""
                                     showHelp = false
-                                    editorOrigin = EditorOrigin.AddNew
+                                    editorOrigin = EditorOrigin.AddNew(trackId)
                                 },
                             )
                         }
@@ -199,6 +206,7 @@ internal fun LyricsProviderSheet(
                         val isCurrent = !usingCustomLyrics && source == currentSource
                         val editableText = if (
                             isCurrent &&
+                            trackId.isNotBlank() &&
                             onSaveCustomLyrics != null &&
                             providerLyricsText != null
                         ) {
@@ -214,7 +222,7 @@ internal fun LyricsProviderSheet(
                                 {
                                     draft = initial
                                     showHelp = false
-                                    editorOrigin = EditorOrigin.EditProvider(source, initial)
+                                    editorOrigin = EditorOrigin.EditProvider(trackId, source, initial)
                                 }
                             },
                             onClick = {
@@ -228,7 +236,7 @@ internal fun LyricsProviderSheet(
                 }
             } else {
                 val origin = editorOrigin
-                val editingSavedCustom = origin == EditorOrigin.EditCustom && hasCustomLyrics
+                val editingSavedCustom = origin is EditorOrigin.EditCustom
                 CustomLyricsEditorSlide(
                     draft = draft,
                     onDraftChange = { draft = it },
@@ -240,33 +248,34 @@ internal fun LyricsProviderSheet(
                         when (origin) {
                             is EditorOrigin.EditProvider -> {
                                 if (!CustomLyrics.hasMeaningfulEdit(origin.initialText, draft)) {
-                                    if (usingCustomLyrics || currentSource != origin.source) {
+                                    if (origin.trackId == trackId && (usingCustomLyrics || currentSource != origin.source)) {
                                         onSelect(origin.source)
                                     }
                                     onDismiss()
-                                } else if (onSaveCustomLyrics?.invoke(draft) == true) {
+                                } else if (onSaveCustomLyrics?.invoke(origin.trackId, draft) == true) {
                                     onDismiss()
                                 }
                             }
-                            EditorOrigin.EditCustom -> {
-                                val savedRaw = customLyricsRaw
+                            is EditorOrigin.EditCustom -> {
+                                val savedRaw = customLyricsRaw.takeIf { origin.trackId == trackId }
                                 if (savedRaw != null && !CustomLyrics.hasMeaningfulEdit(savedRaw, draft)) {
                                     if (!usingCustomLyrics) onSelectCustomLyrics?.invoke()
                                     onDismiss()
-                                } else if (onSaveCustomLyrics?.invoke(draft) == true) {
+                                } else if (onSaveCustomLyrics?.invoke(origin.trackId, draft) == true) {
                                     onDismiss()
                                 }
                             }
-                            EditorOrigin.AddNew, null -> {
-                                if (onSaveCustomLyrics?.invoke(draft) == true) {
+                            is EditorOrigin.AddNew -> {
+                                if (onSaveCustomLyrics?.invoke(origin.trackId, draft) == true) {
                                     onDismiss()
                                 }
                             }
+                            null -> Unit
                         }
                     },
                     onDelete = if (editingSavedCustom && onDeleteCustomLyrics != null) {
                         {
-                            onDeleteCustomLyrics()
+                            onDeleteCustomLyrics(origin.trackId)
                             editorOrigin = null
                         }
                     } else {

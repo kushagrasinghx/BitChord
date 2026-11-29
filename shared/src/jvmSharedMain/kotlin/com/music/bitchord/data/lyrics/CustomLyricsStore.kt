@@ -13,8 +13,11 @@ import java.security.MessageDigest
 object CustomLyricsStore {
 
     private val lock = Any()
+    private val ioLock = Any()
     private val cachedRaw = HashMap<String, String>()
     private val knownMissing = HashSet<String>()
+    private val existingHashes = HashSet<String>()
+    private var indexLoaded = false
 
     @Volatile
     private var directory: File? = null
@@ -27,28 +30,58 @@ object CustomLyricsStore {
                     directory = value
                     cachedRaw.clear()
                     knownMissing.clear()
+                    existingHashes.clear()
+                    indexLoaded = false
                 }
             }
         }
 
+    /**
+     * Scans [storageDir] filenames once off the main thread so [hasCustomLyrics]
+     * can answer in memory without touching the filesystem on track switches.
+     */
+    fun warmIndex() {
+        val dir = directory ?: return
+        val names = runCatching { dir.list() }.getOrNull().orEmpty()
+        synchronized(lock) {
+            if (directory != dir) return
+            existingHashes.clear()
+            for (name in names) {
+                if (name.endsWith(".lrc")) {
+                    existingHashes.add(name.removeSuffix(".lrc"))
+                }
+            }
+            indexLoaded = true
+        }
+    }
+
     fun getRaw(videoId: String): String? {
         if (videoId.isBlank()) return null
+        val hash = sha256(videoId)
         synchronized(lock) {
             cachedRaw[videoId]?.let { return it }
             if (videoId in knownMissing) return null
+            if (indexLoaded && hash !in existingHashes) {
+                knownMissing.add(videoId)
+                return null
+            }
         }
-        val file = fileFor(videoId)
-        val raw = if (file != null && file.isFile && file.length() in 1L..CustomLyrics.MAX_BYTES.toLong()) {
-            runCatching { file.readText(Charsets.UTF_8) }.getOrNull()?.takeIf { it.isNotBlank() }
-        } else {
-            null
+        val file = fileForHash(hash)
+        val raw = synchronized(ioLock) {
+            if (file != null && file.isFile && file.length() in 1L..CustomLyrics.MAX_BYTES.toLong()) {
+                runCatching { file.readText(Charsets.UTF_8) }.getOrNull()?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
         }
         synchronized(lock) {
             if (raw != null) {
                 cachedRaw[videoId] = raw
                 knownMissing.remove(videoId)
+                if (indexLoaded) existingHashes.add(hash)
             } else {
                 knownMissing.add(videoId)
+                if (indexLoaded) existingHashes.remove(hash)
             }
         }
         return raw
@@ -59,11 +92,13 @@ object CustomLyricsStore {
 
     fun hasCustomLyrics(videoId: String): Boolean {
         if (videoId.isBlank()) return false
+        val hash = sha256(videoId)
         synchronized(lock) {
             if (videoId in cachedRaw) return true
             if (videoId in knownMissing) return false
+            if (indexLoaded) return hash in existingHashes
         }
-        val file = fileFor(videoId) ?: return false
+        val file = fileForHash(hash) ?: return false
         val exists = file.isFile && file.length() in 1L..CustomLyrics.MAX_BYTES.toLong()
         if (!exists) {
             synchronized(lock) { knownMissing.add(videoId) }
@@ -83,39 +118,47 @@ object CustomLyricsStore {
         if (bytes.isEmpty() || bytes.size > CustomLyrics.MAX_BYTES) return null
         val parsed = CustomLyrics.parse(normalized) ?: return null
 
-        val target = fileFor(videoId)
+        val hash = sha256(videoId)
+        val target = fileForHash(hash)
         if (target != null) {
-            val wrote = runCatching {
-                target.parentFile?.mkdirs()
-                val tmp = File(target.parentFile, "${target.name}.tmp")
-                tmp.writeBytes(bytes)
-                if (!tmp.renameTo(target)) {
-                    target.writeBytes(bytes)
-                    tmp.delete()
-                }
-            }.isSuccess
+            val wrote = synchronized(ioLock) {
+                runCatching {
+                    target.parentFile?.mkdirs()
+                    val tmp = File(target.parentFile, "${target.name}.tmp")
+                    tmp.writeBytes(bytes)
+                    if (!tmp.renameTo(target)) {
+                        target.writeBytes(bytes)
+                        tmp.delete()
+                    }
+                }.isSuccess
+            }
             if (!wrote) return null
         }
 
         synchronized(lock) {
             cachedRaw[videoId] = normalized
             knownMissing.remove(videoId)
+            if (indexLoaded) existingHashes.add(hash)
         }
         return parsed
     }
 
     fun delete(videoId: String): Boolean {
         if (videoId.isBlank()) return false
+        val hash = sha256(videoId)
         val hadInMemory = synchronized(lock) {
             val removed = cachedRaw.remove(videoId) != null
             knownMissing.add(videoId)
+            if (indexLoaded) existingHashes.remove(hash)
             removed
         }
-        val file = fileFor(videoId)
-        val deletedOnDisk = if (file != null && file.exists()) {
-            runCatching { file.delete() }.getOrDefault(false)
-        } else {
-            false
+        val file = fileForHash(hash)
+        val deletedOnDisk = synchronized(ioLock) {
+            if (file != null && file.exists()) {
+                runCatching { file.delete() }.getOrDefault(false)
+            } else {
+                false
+            }
         }
         return hadInMemory || deletedOnDisk
     }
@@ -124,12 +167,14 @@ object CustomLyricsStore {
         synchronized(lock) {
             cachedRaw.clear()
             knownMissing.clear()
+            existingHashes.clear()
+            indexLoaded = false
         }
     }
 
-    private fun fileFor(videoId: String): File? {
+    private fun fileForHash(hash: String): File? {
         val dir = directory ?: return null
-        return File(dir, "${sha256(videoId)}.lrc")
+        return File(dir, "$hash.lrc")
     }
 
     private fun sha256(input: String): String {

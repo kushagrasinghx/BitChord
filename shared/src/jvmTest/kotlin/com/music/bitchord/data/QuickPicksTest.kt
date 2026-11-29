@@ -2,6 +2,7 @@ package com.music.bitchord.data
 
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -28,5 +29,12 @@ class QuickPicksTest {
             HomeShelf("Similar to EsDeeKid", listOf(song("s1"), song("s2"))),
         )
         assertEquals(listOf("mj", "f1", "f2", "f3", "s1", "s2"), YtMusicRepository.quickPicksFromHome(shelves, emptySet()).map { it.videoId })
+    }
+
+    @Test
+    fun `quick picks reads a home feed it is given instead of fetching it again`() = runBlocking {
+        // The car fetched FEmusic_home twice on every connect. No network here: a fetch would come back empty.
+        val shelves = listOf(HomeShelf("Quick picks", (1..6).map { song("q$it") }))
+        assertEquals((1..6).map { "q$it" }, YtMusicRepository.quickPicks(shelves = shelves).getOrThrow().map { it.videoId })
     }
 }

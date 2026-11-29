@@ -419,7 +419,11 @@ class PlaybackService : MediaLibraryService() {
         val recentsIds = snapshotRecents().mapTo(HashSet()) { it.videoId }
         val songs = try {
             withTimeoutOrNull(4000L) {
-                YtMusicRepository.quickPicks(excludeSongIds = recentsIds).getOrNull()
+                // The FEmusic_home page the root's prewarm has just fetched, rather than a second
+                // copy; without one, quickPicks fetches it. Inside the timeout, so a dead
+                // connection still falls back to downloads after 4 s, not 4 s plus home's 2.5.
+                val home = cachedHomeFeed()?.shelves
+                YtMusicRepository.quickPicks(excludeSongIds = recentsIds, shelves = home).getOrNull()
             }
         } catch (_: Exception) {
             null

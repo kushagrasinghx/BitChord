@@ -258,10 +258,13 @@ object YtMusicRepository {
 
     /**
      * Recommended discovery tracks for Quick Picks, strictly excluding listening history and recents.
+     * [shelves] is a home feed the caller already has; only without one is FEmusic_home fetched.
      */
-    suspend fun quickPicks(excludeSongIds: Set<String> = emptySet()): Result<List<Song>> = call("quickPicks") {
-        val homeRaw = runCatching { Innertube.browse("FEmusic_home") }.getOrNull()
-        val shelves = if (homeRaw != null) InnertubeParser.parseHome(homeRaw) else emptyList()
+    suspend fun quickPicks(
+        excludeSongIds: Set<String> = emptySet(),
+        shelves: List<HomeShelf>? = null,
+    ): Result<List<Song>> = call("quickPicks") {
+        val shelves = shelves ?: runCatching { InnertubeParser.parseHome(Innertube.browse("FEmusic_home")) }.getOrDefault(emptyList())
 
         // Each step below tops the list up rather than replacing it: a home feed of mostly
         // album and artist cards can hold a single song, and one card is no list to drive with.

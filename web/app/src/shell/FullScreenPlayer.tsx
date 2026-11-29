@@ -241,6 +241,8 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
   const backdropRef = useRef<HTMLDivElement>(null);
   const artOuterRef = useRef<HTMLDivElement>(null);
   const artInnerRef = useRef<HTMLDivElement>(null);
+  const infoMorphRef = useRef<HTMLDivElement>(null);
+  const transportMorphRef = useRef<HTMLDivElement>(null);
   const transitionRef = useRef<TransitionHandle | null>(null);
   const playingRef = useRef(playing);
   playingRef.current = playing;
@@ -312,6 +314,8 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
       backdropEl: backdropRef.current,
       artOuterEl: artOuterRef.current,
       artInnerEl: artInnerRef.current,
+      infoEl: infoMorphRef.current,
+      transportEl: transportMorphRef.current,
       playing: playingRef.current,
       previous: transitionRef.current,
       onFinish: () => {
@@ -480,7 +484,7 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
           <div data-fs-fade className="flex flex-col">
             <div className={`flex items-center gap-3${theater ? '' : ' mt-[clamp(20px,3.2vh,32px)]'}${column ? ' max-md:mt-0' : ''}`}>
               {/* As the mini player's: the title opens the album, each credited name its artist. */}
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div ref={infoMorphRef} className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex min-w-0 items-center">
                   <PageLink
                     className={`min-w-0 max-w-full self-start truncate type-[600_17px/22px] ${pageLink}`}
@@ -521,7 +525,9 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
             </div>
 
             <Scrubber />
-            <Transport />
+            <div ref={transportMorphRef}>
+              <Transport />
+            </div>
           </div>
         </section>
 

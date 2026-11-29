@@ -62,7 +62,7 @@ export function PlayerBar() {
         role="region"
         aria-label="Player"
       >
-        <div className="flex items-center justify-between pr-2">
+        <div data-mini-transport className="flex items-center justify-between pr-2">
           <button className={toggle} aria-label="Shuffle" aria-pressed={shuffle} onClick={toggleShuffle}>
             <ShuffleIcon size={28} />
           </button>
@@ -87,7 +87,7 @@ export function PlayerBar() {
           </button>
         </div>
 
-        <div className="h-full min-w-0 px-4">
+        <div data-mini-info className="h-full min-w-0 px-4">
           <Lcd />
         </div>
 

@@ -173,10 +173,14 @@ internal fun LyricsProviderSheet(
                                     onSelectCustomLyrics?.invoke()
                                     onDismiss()
                                 },
-                                onEdit = {
-                                    draft = customLyricsRaw.orEmpty()
-                                    showHelp = false
-                                    editorOrigin = EditorOrigin.EditCustom
+                                onEdit = if (usingCustomLyrics) {
+                                    {
+                                        draft = customLyricsRaw.orEmpty()
+                                        showHelp = false
+                                        editorOrigin = EditorOrigin.EditCustom
+                                    }
+                                } else {
+                                    null
                                 },
                                 onDelete = onDeleteCustomLyrics,
                             )
@@ -194,9 +198,9 @@ internal fun LyricsProviderSheet(
                         val providerState = states[source] ?: LyricsProviderState.NOT_FETCHED
                         val isCurrent = !usingCustomLyrics && source == currentSource
                         val editableText = if (
+                            isCurrent &&
                             onSaveCustomLyrics != null &&
-                            providerLyricsText != null &&
-                            (isCurrent || providerState == LyricsProviderState.FOUND)
+                            providerLyricsText != null
                         ) {
                             providerLyricsText(source)
                         } else {
@@ -337,7 +341,7 @@ private fun AddCustomLyricsRow(onClick: () -> Unit) {
 private fun CustomLyricsSavedRow(
     current: Boolean,
     onSelect: () -> Unit,
-    onEdit: () -> Unit,
+    onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?,
 ) {
     val haptics = rememberHaptics()
@@ -396,30 +400,32 @@ private fun CustomLyricsSavedRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) {
-                    haptics.play(Haptic.Tap)
-                    onEdit()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Edit,
-                contentDescription = stringResource(Res.string.custom_lyrics_edit),
-                tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(17.dp),
-            )
+        if (onEdit != null) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        haptics.play(Haptic.Tap)
+                        onEdit()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = stringResource(Res.string.custom_lyrics_edit),
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(17.dp),
+                )
+            }
         }
         if (onDelete != null) {
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(if (onEdit != null) 6.dp else 8.dp))
             Box(
                 modifier = Modifier
                     .size(34.dp)

@@ -510,14 +510,16 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * "Shuffle" at the head of a song list (#856): the whole list in random order, as the
-     * Shuffle button on the phone's playlist page plays it. A car has no button there.
+     * Shuffle button on the phone's playlist page plays it. Android Auto draws no buttons on
+     * a list (its browse actions are Automotive-only), so it's the first entry, with a red
+     * tile where a song has its cover, so it reads as an action rather than a track.
      */
     private fun shuffleRow(token: String): MediaItem = MediaItem.Builder()
         .setMediaId(AUTO_SHUFFLE_PREFIX + token)
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(getString(R.string.shuffle))
-                .setArtworkUri(Uri.parse("android.resource://$packageName/${R.drawable.ic_notification_shuffle}"))
+                .setArtworkUri(Uri.parse("android.resource://$packageName/${R.drawable.ic_auto_shuffle_tile}"))
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
                 .setExtras(

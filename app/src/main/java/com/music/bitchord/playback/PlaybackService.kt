@@ -9768,6 +9768,24 @@ class PlaybackService : MediaLibraryService() {
      */
     private inner class MediaLibraryCallback : MediaLibrarySession.Callback {
 
+        /**
+         * A song tapped in the car's queue plays, as it does in every other car music app.
+         * Android Auto only asks to move to the row (skip to queue item), so while paused
+         * the driver saw the new song and still had to find Play.
+         */
+        override fun onPlayerInteractionFinished(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            playerCommands: Player.Commands,
+        ) {
+            if (playerCommands.contains(Player.COMMAND_SEEK_TO_MEDIA_ITEM) &&
+                (session.isAutoCompanionController(controllerInfo) || session.isAutomotiveController(controllerInfo)) &&
+                !session.player.playWhenReady
+            ) {
+                session.player.play()
+            }
+        }
+
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,

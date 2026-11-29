@@ -42,6 +42,10 @@ protocol.registerSchemesAsPrivileged([
 
 // Google's sign-in refuses browsers that call themselves Electron.
 app.userAgentFallback = chromeUserAgent();
+// Hide the automation flag so Google's "this browser or app may not be secure"
+// check (which keys off navigator.webdriver) doesn't trip on the sign-in window.
+app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
+session.defaultSession.setUserAgent(chromeUserAgent());
 
 // A music player works while it's behind other windows or in the tray. Left
 // to itself, Chromium treats a window that isn't in front as backgrounded and

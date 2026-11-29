@@ -375,7 +375,7 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
       <div ref={backdropRef} className="absolute inset-0 -z-1">
         <MeshBackdrop artworkUrl={nowPlaying.artworkUrl} playing={playing} />
       </div>
-      {theater && (
+      {theater && open && (
         <div className="absolute inset-0 animate-fade-in bg-black">
           <VideoSurface fit="contain" className="size-full" />
         </div>
@@ -429,7 +429,7 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
           {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}
           <div
             ref={artOuterRef}
-            className={`relative w-(--art)${video ? ' aspect-video' : ' aspect-square'}${column ? ' max-md:hidden' : ''}${theater ? ' hidden' : ''}`}
+            className={`relative w-(--art)${video ? ' aspect-video' : ' aspect-square'}${column ? ' max-md:hidden' : ''}${theater && open ? ' hidden' : ''}`}
           >
             <div
               ref={artInnerRef}

@@ -234,12 +234,17 @@ function createMainWindow(): void {
 
   // Tell the page when the window enters or leaves OS full screen, so the
   // full-screen player can show or hide its own toggle accordingly.
-  mainWindow.on('enter-full-screen', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-desktop:fullscreen-changed', true);
-  });
-  mainWindow.on('leave-full-screen', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-desktop:fullscreen-changed', false);
-  });
+  // The page treats "full screen" as the window filling the screen, which covers
+  // both OS full screen and a maximized window (the title bar's square button).
+  const broadcastWindowState = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const full = mainWindow.isFullScreen() || mainWindow.isMaximized();
+    mainWindow.webContents.send('bitchord-desktop:fullscreen-changed', full);
+  };
+  mainWindow.on('enter-full-screen', broadcastWindowState);
+  mainWindow.on('leave-full-screen', broadcastWindowState);
+  mainWindow.on('maximize', broadcastWindowState);
+  mainWindow.on('unmaximize', broadcastWindowState);
 
   // Sign-ins open in the app's own browser; every other link in the system's.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -306,7 +311,7 @@ app.whenReady().then(async () => {
 
   // Window full screen, backed by the OS (Windows API) rather than the page's
   // document.fullscreenElement, so it remembers and restores the windowed bounds.
-  ipcMain.handle('bitchord-window:is-fullscreen', () => mainWindow?.isFullScreen() ?? false);
+  ipcMain.handle('bitchord-window:is-fullscreen', () => (mainWindow ? mainWindow.isFullScreen() || mainWindow.isMaximized() : false));
   ipcMain.handle('bitchord-window:set-fullscreen', (event, on: unknown) => {
     if (!fromPage(event) || !mainWindow) return null;
     mainWindow.setFullScreen(!!on);

@@ -39,6 +39,16 @@ import com.google.common.util.concurrent.ListenableFuture
 internal class StableSessionPlayer(
     initial: Player,
     looper: Looper = Looper.getMainLooper(),
+    /** What controllers are shown of the delegate's playback speed; see PlaybackService. */
+    private val shownParameters: (PlaybackParameters) -> PlaybackParameters = { it },
+    /**
+     * Whether the delegate's own same-item jumps are reported. Not in a car: a loop mix wraps
+     * every bar or two, each report is a fresh playback state, and Android Auto redraws its
+     * queue from the top on each one. The car's bar runs on through the loop instead.
+     * A Repeat One lap is always reported: it is one a song, and without it every bar runs on
+     * past the end.
+     */
+    private val reportOwnJumps: () -> Boolean = { true },
 ) : SimpleBasePlayer(looper) {
 
     @Volatile private var delegate: Player = initial
@@ -65,7 +75,9 @@ internal class StableSessionPlayer(
             // catch-up, a receiver's seek). SimpleBasePlayer can't see those: both states read
             // the same live position supplier. Item changes it infers on its own, and its own
             // seeks (handleSeek) it already reports.
-            if (!seekingSelf && oldPosition.mediaItemIndex == newPosition.mediaItemIndex) {
+            if (!seekingSelf && oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
+                (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION || reportOwnJumps())
+            ) {
                 pendingDiscontinuity = reason to newPosition.positionMs
             }
         }
@@ -117,7 +129,7 @@ internal class StableSessionPlayer(
             .setSeekBackIncrementMs(p.seekBackIncrement)
             .setSeekForwardIncrementMs(p.seekForwardIncrement)
             .setMaxSeekToPreviousPositionMs(p.maxSeekToPreviousPosition)
-            .setPlaybackParameters(p.playbackParameters)
+            .setPlaybackParameters(shownParameters(p.playbackParameters))
             .setTrackSelectionParameters(p.trackSelectionParameters)
             .setAudioAttributes(p.audioAttributes)
             .setAudioSessionId(p.audioSessionId)

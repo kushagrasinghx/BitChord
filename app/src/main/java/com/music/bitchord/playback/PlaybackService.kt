@@ -31,6 +31,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.core.net.toUri
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
@@ -2017,7 +2018,7 @@ class PlaybackService : MediaLibraryService() {
         controller.start()
 
         val initialSessionPlayer = newSessionPlayer(exoPlayer, controller)
-        val facade = StableSessionPlayer(initialSessionPlayer)
+        val facade = StableSessionPlayer(initialSessionPlayer, shownParameters = ::carSpeed, reportOwnJumps = { !inCar })
         sessionFacade = facade
         mediaSession = MediaLibrarySession.Builder(
             this,
@@ -2027,6 +2028,11 @@ class PlaybackService : MediaLibraryService() {
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
+            // Media3 otherwise republishes the platform playback state every 3 s while playing,
+            // and Android Auto redraws its queue list from the top on each one: a driver who
+            // scrolled to see what's next was thrown back up. Controllers extrapolate position
+            // themselves, and seeks, track changes and pauses still send a fresh one.
+            .setPeriodicPositionUpdateEnabled(false)
             .build()
         refreshCustomLayouts()
 
@@ -2078,7 +2084,7 @@ class PlaybackService : MediaLibraryService() {
         if (facade != null) {
             facade.switchTo(next)
         } else {
-            val replacement = StableSessionPlayer(next)
+            val replacement = StableSessionPlayer(next, shownParameters = ::carSpeed, reportOwnJumps = { !inCar })
             sessionFacade = replacement
             mediaSession?.player = replacement
         }
@@ -2413,12 +2419,36 @@ class PlaybackService : MediaLibraryService() {
     private fun refreshCustomLayouts() {
         val session = mediaSession ?: return
         val buttons = if (!inCar) notificationButtons() else carButtons()
+        // Media3 republishes the platform playback state on every call, changed or not, and
+        // Android Auto redraws its queue from the top on each one. This runs on every timeline
+        // change and like-state lookup, several times around a song change, a mix's finish
+        // among them, so a driver who had scrolled the queue was thrown back up again.
+        val controller = session.getMediaNotificationControllerInfo()
+        if (buttons == publishedButtons && session === publishedButtonsSession && controller === publishedButtonsController) return
+        publishedButtons = buttons
+        publishedButtonsSession = session
+        publishedButtonsController = controller
         session.setCustomLayout(buttons)
         // The broadcast reaches the notification controller and the platform
         // session too, but only this per-controller call republishes the
         // platform playback state straight away.
-        session.getMediaNotificationControllerInfo()?.let { session.setCustomLayout(it, buttons) }
+        controller?.let { session.setCustomLayout(it, buttons) }
     }
+
+    /** What [refreshCustomLayouts] last published, and to which session and notification controller. */
+    private var publishedButtons: List<CommandButton>? = null
+    private var publishedButtonsSession: MediaSession? = null
+    private var publishedButtonsController: MediaSession.ControllerInfo? = null
+
+    /**
+     * The speed the session shows: in a car, the listener's own, not the tempo match's.
+     * After a mixed song change CrossfadeController eases the new song's speed back a step
+     * a beat, each step a fresh playback state, and Android Auto redraws its queue from the
+     * top on every one: a driver scrolling it was thrown back up for the length of the ease.
+     * The car's progress bar runs up to about a second behind until the next skip or seek.
+     */
+    private fun carSpeed(parameters: PlaybackParameters): PlaybackParameters =
+        if (inCar) parameters.withSpeed(AppSettings.playbackSpeed.value) else parameters
 
     /**
      * Replaces everything around the current track with its YouTube Music

@@ -10313,6 +10313,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
             // 1. If player currently holds items in its queue, resume from it.
             // On Main: ExoPlayer throws when read off its own thread, which
@@ -10358,8 +10359,9 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
 
-            // 4. Fallback to Quick Picks / Home shelves
-            val fallbackSongs = try {
+            // 4. Fallback to Quick Picks / Home shelves. Not for System UI's resume card,
+            // which only wants something to show: no network fetch until someone presses play.
+            val fallbackSongs = if (!isForPlayback) emptyList() else try {
                 withTimeoutOrNull(2500L) {
                     // Songs only: a shelf's album or artist card has no stream, and the
                     // player rejects an item without one.
@@ -10487,7 +10489,7 @@ class PlaybackService : MediaLibraryService() {
                     throw PlayedInPlaceException()
                 }
                 if (restarted != null) return restarted
-                return onPlaybackResumption(mediaSession, controller).await()
+                return onPlaybackResumption(mediaSession, controller, isForPlayback = true).await()
                     .also { if (it.mediaItems.isEmpty()) throw NothingToPlayException() }
             }
             // A party guest whose host locked the controls can't replace the queue. Refused

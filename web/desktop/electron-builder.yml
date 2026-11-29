@@ -41,6 +41,8 @@ mac:
   gatekeeperAssess: false
 
 linux:
+  # The package name (@bitchord/desktop) can't name a file; Linux programs are lowercase.
+  executableName: bitchord
   category: AudioVideo;Audio;Player
   maintainer: Kushagra Singh
   synopsis: Music player for YouTube Music

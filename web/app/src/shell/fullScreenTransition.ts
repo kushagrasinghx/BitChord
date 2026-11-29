@@ -19,7 +19,9 @@
  */
 
 const OPEN_MS = 480;
-const CLOSE_MS = 420;
+// A touch longer than before so the collapse into the pill reads as a
+// deliberate motion rather than a snap.
+const CLOSE_MS = 520;
 const REDUCED_MS = 150;
 // Sampled along the spring. 48 is smooth on 60/120/144 Hz displays without the
 // per-frame array cost of 72 (which hitched the first frame on slower devices).
@@ -155,6 +157,8 @@ export function startFullScreenTransition({
       cancel() {
         cancelled = true;
         animations.forEach((a) => a.cancel());
+        rootEl.style.clipPath = '';
+        if (pillEl) pillEl.style.opacity = '';
       },
     };
   }
@@ -197,6 +201,9 @@ export function startFullScreenTransition({
   // The heavy animation work is deferred to a frame below.
   rootEl.style.clipPath = lerpClip(startInsets, startInsets, 0);
   if (canFlyArt && miniArtEl) miniArtEl.style.opacity = '0';
+  // On close, hide the real mini player pill during the flight so the collapsing
+  // sheet reads as *becoming* the pill rather than collapsing onto a static box.
+  if (!open && pillEl) pillEl.style.opacity = '0';
 
   // Promote the properties that change every frame.
   const hints: { el: HTMLElement; previous: string; value: string }[] = [
@@ -231,7 +238,9 @@ export function startFullScreenTransition({
     const rootFrames: Keyframe[] = [];
     for (let i = 0; i <= STEPS; i++) {
       const u = i / STEPS;
-      const p = spring(u);
+      // Open: critically-damped spring (gentle start, settle). Close: ease-out
+      // cubic so the sheet responds immediately instead of lingering full-size.
+      const p = open ? spring(u) : 1 - Math.pow(1 - u, 3);
       const clipPath = lerpClip(startInsets, endInsets, p);
       if (!animateRootOpacity) {
         rootFrames.push({ offset: u, clipPath });
@@ -239,7 +248,9 @@ export function startFullScreenTransition({
       }
       const opacity = open
         ? lerp(currentRootOpacity, 1, p)
-        : lerp(currentRootOpacity, 0, clamp01((p - 0.85) / 0.15));
+        // Keep the sheet fully visible through most of the collapse so the
+        // pill morph is actually seen; only dissolve at the very end.
+        : lerp(currentRootOpacity, 0, clamp01((p - 0.62) / 0.38));
       rootFrames.push({ offset: u, clipPath, opacity });
     }
     const rootAnim = rootEl.animate(rootFrames, { duration, easing: 'linear', fill: 'forwards' });
@@ -251,13 +262,26 @@ export function startFullScreenTransition({
       const fromOpacity = hadPrevious ? currentBackdropOpacity : open ? 0 : 1;
       for (let i = 0; i <= STEPS; i++) {
         const u = i / STEPS;
-        const p = spring(u);
+        const p = open ? spring(u) : 1 - Math.pow(1 - u, 3);
         const opacity = open
           ? lerp(fromOpacity, 1, clamp01(p / 0.35))
-          : lerp(fromOpacity, 0, clamp01((p - 0.38) / 0.54));
+          : lerp(fromOpacity, 0, clamp01((p - 0.5) / 0.5));
         backdropFrames.push({ offset: u, opacity });
       }
       animations.push(backdropEl.animate(backdropFrames, { duration, easing: 'linear', fill: 'forwards' }));
+    }
+
+    // 2b. Mini player pill fade-in on close: the collapsing sheet *becomes* the
+    // pill, so the real pill is revealed only as the sheet finishes.
+    if (!open && pillEl) {
+      const pillFrames: Keyframe[] = [];
+      for (let i = 0; i <= STEPS; i++) {
+        const u = i / STEPS;
+        const p = 1 - Math.pow(1 - u, 3);
+        const opacity = clamp01((p - 0.72) / 0.28);
+        pillFrames.push({ offset: u, opacity });
+      }
+      animations.push(pillEl.animate(pillFrames, { duration, easing: 'linear', fill: 'forwards' }));
     }
 
     // 3. Artwork FLIP flight.
@@ -281,15 +305,22 @@ export function startFullScreenTransition({
       const innerFrames: Keyframe[] = [];
       for (let i = 0; i <= STEPS; i++) {
         const u = i / STEPS;
-        const p = spring(u);
+        const p = open ? spring(u) : 1 - Math.pow(1 - u, 3);
         const r = lerpRect(startArt, endArt, p);
         const tx = r.left + r.width / 2 - fullCx;
         const ty = r.top + r.height / 2 - fullCy;
         const sx = r.width / fullArtRect.width;
         const sy = r.height / fullArtRect.height;
 
+        // Crossfade the flying sleeve at the ends so the handover to the real
+        // mini thumbnail (and back) has no hard cut: it fades in over the
+        // first 18% on open and out over the last 18% on close.
+        const sleeveOpacity = open
+          ? clamp01(p / 0.18)
+          : clamp01((1 - p) / 0.18);
         outerFrames.push({
           offset: u,
+          opacity: sleeveOpacity,
           transform: `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
         });
         const visualRadius = lerp(startCorner, endCorner, p);
@@ -310,14 +341,14 @@ export function startFullScreenTransition({
       const frames: Keyframe[] = [];
       for (let i = 0; i <= STEPS; i++) {
         const u = i / STEPS;
-        const p = spring(u);
+        const p = open ? spring(u) : 1 - Math.pow(1 - u, 3);
         if (open) {
           const alpha = clamp01((p - 0.16) / 0.62);
           const y = lerp(14, 0, clamp01((p - 0.12) / 0.72));
           frames.push({ offset: u, opacity: alpha, transform: `translate3d(0, ${y.toFixed(2)}px, 0)` });
         } else {
-          const alpha = clamp01(1 - p / 0.42);
-          const y = lerp(0, 10, clamp01(p / 0.5));
+          const alpha = clamp01(1 - (p - 0.15) / 0.55);
+          const y = lerp(0, 6, clamp01(p / 0.5));
           frames.push({ offset: u, opacity: alpha, transform: `translate3d(0, ${y.toFixed(2)}px, 0)` });
         }
       }
@@ -327,7 +358,10 @@ export function startFullScreenTransition({
     rootAnim.onfinish = () => {
       if (cancelled) return;
       restoreMiniArt();
+      if (pillEl) pillEl.style.opacity = '';
       if (open) animations.forEach((a) => a.cancel());
+      rootEl.style.clipPath = '';
+      if (backdropEl) backdropEl.style.opacity = '';
       restoreHints();
       onFinish();
     };
@@ -340,6 +374,9 @@ export function startFullScreenTransition({
     cancelAnimationFrame(rafId);
     restoreMiniArt();
     animations.forEach((a) => a.cancel());
+    rootEl.style.clipPath = '';
+    if (backdropEl) backdropEl.style.opacity = '';
+    if (pillEl) pillEl.style.opacity = '';
     restoreHints();
     originalCancel();
   };

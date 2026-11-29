@@ -11,14 +11,19 @@
  *    artwork sleeve, and
  *  - chrome, metadata, transport and lyrics fade cleanly without blocking the
  *    eye from following the artwork home.
+ *
+ * The expensive work (building the keyframe arrays and starting the
+ * animations) is deferred to a requestAnimationFrame so the first paint of the
+ * overlay is never blocked by it; the starting clip-path is pinned
+ * synchronously first, so there is no flash of the end state.
  */
 
 const OPEN_MS = 480;
 const CLOSE_MS = 420;
 const REDUCED_MS = 150;
-// One sample per frame at up to 144 Hz: 24 steps (one per 20 ms) left visible
-// stair-steps on fast displays, which read as a stutter.
-const STEPS = 72;
+// Sampled along the spring. 48 is smooth on 60/120/144 Hz displays without the
+// per-frame array cost of 72 (which hitched the first frame on slower devices).
+const STEPS = 48;
 /** Critically-damped spring frequency (matches ~0.45s Apple Music settle). */
 const OMEGA = 7.5;
 const SPRING_NORM = 1 - (1 + OMEGA) * Math.exp(-OMEGA);
@@ -187,12 +192,13 @@ export function startFullScreenTransition({
     miniArtRect.height > 0
   );
 
-  // Hide the miniplayer thumbnail during the flight so only the flying sleeve
-  // is seen moving between the two positions.
+  // Pin the starting clip-path synchronously so the first paint shows the pill
+  // (or the full sheet on close) instead of a one-frame flash of the end state.
+  // The heavy animation work is deferred to a frame below.
+  rootEl.style.clipPath = lerpClip(startInsets, startInsets, 0);
   if (canFlyArt && miniArtEl) miniArtEl.style.opacity = '0';
 
-  // Promote the properties that change every frame. The sheet's clip-path is
-  // the expensive one; the artwork's radius would otherwise repaint its images.
+  // Promote the properties that change every frame.
   const hints: { el: HTMLElement; previous: string; value: string }[] = [
     { el: rootEl, previous: rootEl.style.willChange, value: 'clip-path, opacity' },
   ];
@@ -206,118 +212,9 @@ export function startFullScreenTransition({
 
   const duration = open ? OPEN_MS : CLOSE_MS;
 
-  // 1. Root sheet clip-path morph (+ gentle fade-out at the very end of close).
-  // A fresh open is already fully opaque, so only a reversal or a close needs
-  // an opacity ramp; leaving it out keeps the sheet off the blend path.
-  const animateRootOpacity = !open || hadPrevious;
-  const rootFrames: Keyframe[] = [];
-  for (let i = 0; i <= STEPS; i++) {
-    const u = i / STEPS;
-    const p = spring(u);
-    const clipPath = lerpClip(startInsets, endInsets, p);
-    if (!animateRootOpacity) {
-      rootFrames.push({ offset: u, clipPath });
-      continue;
-    }
-    const opacity = open
-      ? lerp(currentRootOpacity, 1, p)
-      : lerp(currentRootOpacity, 0, clamp01((p - 0.85) / 0.15));
-    rootFrames.push({ offset: u, clipPath, opacity });
-  }
-  const rootAnim = rootEl.animate(rootFrames, { duration, easing: 'linear', fill: 'forwards' });
-  animations.push(rootAnim);
-
-  // 2. Mesh backdrop bloom/dissolve (starts transparent over the pill at t=0
-  // so the frosted pill seamlessly morphs into the mesh gradient).
-  if (backdropEl) {
-    const backdropFrames: Keyframe[] = [];
-    const fromOpacity = hadPrevious ? currentBackdropOpacity : open ? 0 : 1;
-    for (let i = 0; i <= STEPS; i++) {
-      const u = i / STEPS;
-      const p = spring(u);
-      const opacity = open
-        ? lerp(fromOpacity, 1, clamp01(p / 0.35))
-        : lerp(fromOpacity, 0, clamp01((p - 0.38) / 0.54));
-      backdropFrames.push({ offset: u, opacity });
-    }
-    animations.push(backdropEl.animate(backdropFrames, { duration, easing: 'linear', fill: 'forwards' }));
-  }
-
-  // 3. Artwork FLIP flight (translate + scale + scale-compensated corner radius).
-  if (canFlyArt && artOuterEl && artInnerEl && fullArtRect && miniArtRect) {
-    const startArt = open
-      ? currentArtRect && currentArtRect.width > 0
-        ? currentArtRect
-        : miniArtRect
-      : currentArtRect && currentArtRect.width > 0
-        ? currentArtRect
-        : fullArtRect;
-    const endArt = open ? fullArtRect : miniArtRect;
-
-    const fullCx = fullArtRect.left + fullArtRect.width / 2;
-    const fullCy = fullArtRect.top + fullArtRect.height / 2;
-    const pauseScale = playing ? 1 : 0.92;
-    const startCorner = open ? 6 : 10 * pauseScale;
-    const endCorner = open ? 10 * pauseScale : 6;
-
-    const outerFrames: Keyframe[] = [];
-    const innerFrames: Keyframe[] = [];
-    for (let i = 0; i <= STEPS; i++) {
-      const u = i / STEPS;
-      const p = spring(u);
-      const r = lerpRect(startArt, endArt, p);
-      const tx = r.left + r.width / 2 - fullCx;
-      const ty = r.top + r.height / 2 - fullCy;
-      const sx = r.width / fullArtRect.width;
-      const sy = r.height / fullArtRect.height;
-
-      outerFrames.push({
-        offset: u,
-        transform: `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
-      });
-      const visualRadius = lerp(startCorner, endCorner, p);
-      const cssRadius = visualRadius / Math.max(0.05, Math.min(sx, sy) * pauseScale);
-      innerFrames.push({
-        offset: u,
-        borderRadius: `${cssRadius.toFixed(2)}px`,
-      });
-    }
-
-    animations.push(artOuterEl.animate(outerFrames, { duration, easing: 'linear', fill: 'forwards' }));
-    animations.push(artInnerEl.animate(innerFrames, { duration, easing: 'linear', fill: 'forwards' }));
-  }
-
-  // 4. Metadata, transport, corner chrome and lyrics/queue fade & gentle settle.
-  const fadeNodes = rootEl.querySelectorAll<HTMLElement>('[data-fs-fade]');
-  fadeNodes.forEach((node) => {
-    const frames: Keyframe[] = [];
-    for (let i = 0; i <= STEPS; i++) {
-      const u = i / STEPS;
-      const p = spring(u);
-      if (open) {
-        const alpha = clamp01((p - 0.16) / 0.62);
-        const y = lerp(14, 0, clamp01((p - 0.12) / 0.72));
-        frames.push({ offset: u, opacity: alpha, transform: `translate3d(0, ${y.toFixed(2)}px, 0)` });
-      } else {
-        const alpha = clamp01(1 - p / 0.42);
-        const y = lerp(0, 10, clamp01(p / 0.5));
-        frames.push({ offset: u, opacity: alpha, transform: `translate3d(0, ${y.toFixed(2)}px, 0)` });
-      }
-    }
-    animations.push(node.animate(frames, { duration, easing: 'linear', fill: 'forwards' }));
-  });
-
-  rootAnim.onfinish = () => {
-    if (cancelled) return;
-    restoreMiniArt();
-    // On open, release fill:forwards so CSS states (like idle theater fade or
-    // pause scale) take back full control without inline animation overrides.
-    if (open) animations.forEach((a) => a.cancel());
-    restoreHints();
-    onFinish();
-  };
-
-  return {
+  // Handle returned immediately; the animation creation is deferred one frame so
+  // the browser can paint the pinned starting state first (no first-frame hitch).
+  const handle: TransitionHandle = {
     cancel() {
       cancelled = true;
       restoreMiniArt();
@@ -325,4 +222,127 @@ export function startFullScreenTransition({
       restoreHints();
     },
   };
+
+  let rafId = requestAnimationFrame(() => {
+    if (cancelled) return;
+
+    // 1. Root sheet clip-path morph (+ gentle fade at the very end of close).
+    const animateRootOpacity = !open || hadPrevious;
+    const rootFrames: Keyframe[] = [];
+    for (let i = 0; i <= STEPS; i++) {
+      const u = i / STEPS;
+      const p = spring(u);
+      const clipPath = lerpClip(startInsets, endInsets, p);
+      if (!animateRootOpacity) {
+        rootFrames.push({ offset: u, clipPath });
+        continue;
+      }
+      const opacity = open
+        ? lerp(currentRootOpacity, 1, p)
+        : lerp(currentRootOpacity, 0, clamp01((p - 0.85) / 0.15));
+      rootFrames.push({ offset: u, clipPath, opacity });
+    }
+    const rootAnim = rootEl.animate(rootFrames, { duration, easing: 'linear', fill: 'forwards' });
+    animations.push(rootAnim);
+
+    // 2. Mesh backdrop bloom/dissolve.
+    if (backdropEl) {
+      const backdropFrames: Keyframe[] = [];
+      const fromOpacity = hadPrevious ? currentBackdropOpacity : open ? 0 : 1;
+      for (let i = 0; i <= STEPS; i++) {
+        const u = i / STEPS;
+        const p = spring(u);
+        const opacity = open
+          ? lerp(fromOpacity, 1, clamp01(p / 0.35))
+          : lerp(fromOpacity, 0, clamp01((p - 0.38) / 0.54));
+        backdropFrames.push({ offset: u, opacity });
+      }
+      animations.push(backdropEl.animate(backdropFrames, { duration, easing: 'linear', fill: 'forwards' }));
+    }
+
+    // 3. Artwork FLIP flight.
+    if (canFlyArt && artOuterEl && artInnerEl && fullArtRect && miniArtRect) {
+      const startArt = open
+        ? currentArtRect && currentArtRect.width > 0
+          ? currentArtRect
+          : miniArtRect
+        : currentArtRect && currentArtRect.width > 0
+          ? currentArtRect
+          : fullArtRect;
+      const endArt = open ? fullArtRect : miniArtRect;
+
+      const fullCx = fullArtRect.left + fullArtRect.width / 2;
+      const fullCy = fullArtRect.top + fullArtRect.height / 2;
+      const pauseScale = playing ? 1 : 0.92;
+      const startCorner = open ? 6 : 10 * pauseScale;
+      const endCorner = open ? 10 * pauseScale : 6;
+
+      const outerFrames: Keyframe[] = [];
+      const innerFrames: Keyframe[] = [];
+      for (let i = 0; i <= STEPS; i++) {
+        const u = i / STEPS;
+        const p = spring(u);
+        const r = lerpRect(startArt, endArt, p);
+        const tx = r.left + r.width / 2 - fullCx;
+        const ty = r.top + r.height / 2 - fullCy;
+        const sx = r.width / fullArtRect.width;
+        const sy = r.height / fullArtRect.height;
+
+        outerFrames.push({
+          offset: u,
+          transform: `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
+        });
+        const visualRadius = lerp(startCorner, endCorner, p);
+        const cssRadius = visualRadius / Math.max(0.05, Math.min(sx, sy) * pauseScale);
+        innerFrames.push({
+          offset: u,
+          borderRadius: `${cssRadius.toFixed(2)}px`,
+        });
+      }
+
+      animations.push(artOuterEl.animate(outerFrames, { duration, easing: 'linear', fill: 'forwards' }));
+      animations.push(artInnerEl.animate(innerFrames, { duration, easing: 'linear', fill: 'forwards' }));
+    }
+
+    // 4. Metadata, transport, corner chrome and lyrics/queue fade & settle.
+    const fadeNodes = rootEl.querySelectorAll<HTMLElement>('[data-fs-fade]');
+    fadeNodes.forEach((node) => {
+      const frames: Keyframe[] = [];
+      for (let i = 0; i <= STEPS; i++) {
+        const u = i / STEPS;
+        const p = spring(u);
+        if (open) {
+          const alpha = clamp01((p - 0.16) / 0.62);
+          const y = lerp(14, 0, clamp01((p - 0.12) / 0.72));
+          frames.push({ offset: u, opacity: alpha, transform: `translate3d(0, ${y.toFixed(2)}px, 0)` });
+        } else {
+          const alpha = clamp01(1 - p / 0.42);
+          const y = lerp(0, 10, clamp01(p / 0.5));
+          frames.push({ offset: u, opacity: alpha, transform: `translate3d(0, ${y.toFixed(2)}px, 0)` });
+        }
+      }
+      animations.push(node.animate(frames, { duration, easing: 'linear', fill: 'forwards' }));
+    });
+
+    rootAnim.onfinish = () => {
+      if (cancelled) return;
+      restoreMiniArt();
+      if (open) animations.forEach((a) => a.cancel());
+      restoreHints();
+      onFinish();
+    };
+  });
+
+  // Make sure a cancellation during the deferred frame still cleans up.
+  const originalCancel = handle.cancel;
+  handle.cancel = () => {
+    cancelled = true;
+    cancelAnimationFrame(rafId);
+    restoreMiniArt();
+    animations.forEach((a) => a.cancel());
+    restoreHints();
+    originalCancel();
+  };
+
+  return handle;
 }

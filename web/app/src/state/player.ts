@@ -436,9 +436,16 @@ function musicOnlyCut(videoId: string): Promise<Track | null> {
  * does not ask again on every tick.
  */
 function convertMusicOnly(at: number): Promise<void> {
-  if (!musicOnlyActive()) return Promise.resolve();
+  if (!musicOnlyActive()) {
+    console.warn('[music-only] inactive (setting off or in party)');
+    return Promise.resolve();
+  }
   const entry = usePlayer.getState().queue[at];
-  if (!entry || musicOnlyAnswered.has(entry.track.videoId)) return Promise.resolve();
+  if (!entry) return Promise.resolve();
+  if (musicOnlyAnswered.has(entry.track.videoId)) {
+    console.warn('[music-only] already answered', entry.track.videoId);
+    return Promise.resolve();
+  }
   const videoId = entry.track.videoId;
   const running = musicOnlyPending.get(videoId);
   if (running) return running;
@@ -447,6 +454,7 @@ function convertMusicOnly(at: number): Promise<void> {
       const cut = await musicOnlyCut(videoId);
       if (!cut || cut.videoId === videoId) {
         musicOnlyAnswered.add(videoId);
+        console.warn('[music-only] no audio version for', videoId);
         return;
       }
       if (!musicOnlyActive()) return;
@@ -463,6 +471,7 @@ function convertMusicOnly(at: number): Promise<void> {
       usePlayer.setState({ queue: current.queue.map((e, i) => (i === at ? { ...now, track } : e)) });
       musicOnlyAnswered.add(videoId);
       musicOnlyAnswered.add(cut.videoId);
+      console.warn('[music-only] converted', videoId, '->', cut.videoId, cut.title);
       trackLog.i(`music only: '${now.track.title}' plays as its catalogue song`, cut.videoId);
     } finally {
       musicOnlyPending.delete(videoId);

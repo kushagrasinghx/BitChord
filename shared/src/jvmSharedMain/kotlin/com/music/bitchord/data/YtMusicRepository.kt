@@ -264,15 +264,15 @@ object YtMusicRepository {
         excludeSongIds: Set<String> = emptySet(),
         shelves: List<HomeShelf>? = null,
     ): Result<List<Song>> = call("quickPicks") {
-        val shelves = shelves ?: runCatching { InnertubeParser.parseHome(Innertube.browse("FEmusic_home")) }.getOrDefault(emptyList())
+        val home = shelves ?: runCatching { InnertubeParser.parseHome(Innertube.browse("FEmusic_home")) }.getOrDefault(emptyList())
 
         // Each step below tops the list up rather than replacing it: a home feed of mostly
         // album and artist cards can hold a single song, and one card is no list to drive with.
-        val fromHome = quickPicksFromHome(shelves, excludeSongIds)
+        val fromHome = quickPicksFromHome(home, excludeSongIds)
         if (fromHome.size >= MIN_QUICK_PICKS) return@call fromHome
 
         // 3. Any shelf items on Home that have videoId
-        val allHomeTrackSongs = shelves.flatMap { shelf ->
+        val allHomeTrackSongs = home.flatMap { shelf ->
             shelf.items.mapNotNull { item ->
                 item.videoId?.let { vid ->
                     Song(

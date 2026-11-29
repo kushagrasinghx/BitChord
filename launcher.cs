@@ -28,6 +28,32 @@ class Program {
         } catch { }
     }
 
+    static void EnsureDesktopShortcut() {
+        try {
+            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            string lnkPath = Path.Combine(desktop, "Hemu.lnk");
+            string exePath = Process.GetCurrentProcess().MainModule.FileName;
+            string iconPath = Path.Combine(baseDir, "Hemu.ico");
+            if (File.Exists(lnkPath)) return;
+
+            Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType == null) return;
+            object shell = Activator.CreateInstance(shellType);
+            object sc = shellType.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+            Type scType = sc.GetType();
+            scType.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { exePath });
+            scType.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { baseDir });
+            if (File.Exists(iconPath)) {
+                scType.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { iconPath + ",0" });
+            }
+            scType.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { "Hemu Music Player" });
+            scType.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
+            Log("Created desktop shortcut: " + lnkPath);
+        } catch (Exception ex) {
+            Log("Shortcut creation failed: " + ex.Message);
+        }
+    }
+
     [STAThread]
     static void Main() {
         baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -39,12 +65,37 @@ class Program {
             ServicePointManager.DefaultConnectionLimit = 64;
         } catch { }
 
+        EnsureDesktopShortcut();
+
         bool createdNew = true;
         Mutex mutex = null;
         try {
             mutex = new Mutex(true, "Hemu_Music_Player_Instance", out createdNew);
         } catch (Exception ex) {
             Log("Mutex exception: " + ex.Message);
+        }
+
+        if (!createdNew) {
+            try {
+                Process current = Process.GetCurrentProcess();
+                string myPath = current.MainModule.FileName;
+                bool killedOld = false;
+                foreach (Process p in Process.GetProcessesByName(current.ProcessName)) {
+                    if (p.Id == current.Id) continue;
+                    try {
+                        if (!string.Equals(p.MainModule.FileName, myPath, StringComparison.OrdinalIgnoreCase)) {
+                            Log("Replacing older instance from: " + p.MainModule.FileName);
+                            p.Kill();
+                            p.WaitForExit(2000);
+                            killedOld = true;
+                        }
+                    } catch { }
+                }
+                if (killedOld) {
+                    try { if (mutex != null) mutex.Dispose(); } catch { }
+                    mutex = new Mutex(true, "Hemu_Music_Player_Instance", out createdNew);
+                }
+            } catch { }
         }
 
         if (!createdNew) {

@@ -551,7 +551,10 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     val foreground = rememberIsForeground()
     LaunchedEffect(controller, state.isPlaying, foreground) {
         while (controller != null && state.isPlaying && foreground) {
-            position.report(controller.currentPosition.coerceAtLeast(0L), isPlaying = controller.isPlaying)
+            // The service's own reading when it runs here: in a car the session shows controllers
+            // a steadied position, and this estimate drifted from the song with it.
+            val live = StableSessionPlayer.running?.livePosition ?: controller.currentPosition
+            position.report(live.coerceAtLeast(0L), isPlaying = controller.isPlaying)
             val duration = controller.duration.coerceAtLeast(0L)
             if (duration != state.durationMs) state = state.copy(durationMs = duration)
             delay(500)

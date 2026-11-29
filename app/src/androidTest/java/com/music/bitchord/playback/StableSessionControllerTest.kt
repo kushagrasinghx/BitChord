@@ -222,6 +222,14 @@ class StableSessionControllerTest {
     }
 
     @Test
+    fun inACarThePhonesOwnUiStillReadsTheTruePosition() {
+        // Controllers are shown a steadied position in a car; the phone's scrubber and lyrics read this.
+        inCar = true
+        jumpsHeardAfter(30_000L, Player.DISCONTINUITY_REASON_INTERNAL)
+        assertEquals(30_000L, onMain { facade.livePosition })
+    }
+
+    @Test
     fun inACarARepeatOneLapStillReachesControllers() {
         // Without it, the car's bar and the lock screen run on past the end of the song.
         inCar = true

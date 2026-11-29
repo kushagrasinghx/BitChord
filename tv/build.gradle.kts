@@ -142,6 +142,8 @@ android {
             res.directories.add("../app/src/main/res")
             assets.directories.add("../app/src/main/assets")
             jniLibs.directories.add("../app/src/main/jniLibs")
+            // The phone app's recorded baseline profile: TV runs the same code.
+            baselineProfiles.directories.add("../app/src/main/generated/baselineProfiles")
         }
         getByName("debug") { kotlin.directories.add("../app/src/debug/java") }
         // Created later by the "dev" flavor below, so picked up when it appears.
@@ -331,7 +333,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     // ProcessLifecycleOwner: whether the app is on screen, for the open-app count.
@@ -344,7 +345,6 @@ dependencies {
 
     // ---- Android TV (Compose for TV) ----
     implementation("androidx.tv:tv-material:1.1.0")
-    implementation("androidx.tv:tv-foundation:1.0.0")
     implementation("androidx.startup:startup-runtime:1.2.0")
 
     // ---- Media playback: Media3 / ExoPlayer ----
@@ -532,7 +532,10 @@ val replacedByTv: Set<String> = fileTree(tvJava) { include("**/*.kt") }.files
     .filter { File(phoneJava, it).isFile }
     .toSet()
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    // Locals, not the script's properties: the configuration cache keeps what the lambda captures.
+    val phone = phoneJava
+    val replaced = replacedByTv
     exclude { el ->
-        el.file.startsWith(phoneJava) && el.relativePath.pathString in replacedByTv
+        el.file.startsWith(phone) && el.relativePath.pathString in replaced
     }
 }

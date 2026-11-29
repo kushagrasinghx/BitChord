@@ -6,6 +6,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("androidx.baselineprofile")
 }
 
 /**
@@ -300,6 +301,10 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":sharedUi"))
 
+    // ---- Startup: recorded baseline and startup profiles, see :baselineprofile ----
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    baselineProfile(project(":baselineprofile"))
+
     // ---- Compose (Material 3) ----
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
@@ -316,7 +321,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     // ProcessLifecycleOwner: whether the app is on screen, for the open-app count.
@@ -578,4 +582,13 @@ if (providers.gradleProperty("bitchord.bundleWear").orNull != "false" && findPro
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleWearApk::outputDir)
     }
+}
+
+baselineProfile {
+    // One profile for both flavors: they run the same code.
+    mergeIntoMain = true
+    // Lay out the startup classes first in the DEX, from the recorded startup profile.
+    dexLayoutOptimization = true
+    // Recorded on demand, not on every release build.
+    automaticGenerationDuringBuild = false
 }

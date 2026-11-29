@@ -244,22 +244,31 @@ export function MeshBackdrop({ artworkUrl, playing }: { artworkUrl: string | nul
     }
     const s = state.current;
     let frame = 0;
+    let timer = 0;
     let last = performance.now();
-    let drawn = -Infinity;
     const tick = (now: number) => {
       frame = 0;
       if (animate) s.seconds += Math.min(now - last, 100) / 1000;
       last = now;
       const fade = Math.min(1, (now - s.fadeStart) / FADE_MS);
-      if (now - drawn >= FRAME_MS - 1) {
-        drawn = now;
-        // Ease out, so the old colours let go quickly and the new ones settle.
-        renderer.draw(fade < 1 ? mix(s.from, s.to, 1 - (1 - fade) ** 3) : s.to, s.seconds);
+      // Ease out, so the old colours let go quickly and the new ones settle.
+      renderer.draw(fade < 1 ? mix(s.from, s.to, 1 - (1 - fade) ** 3) : s.to, s.seconds);
+      // About 30 a second: a wait, then the next display refresh. Asking for every refresh
+      // (170 a second on a fast screen) only to skip most cost a page update each time.
+      // The wait runs from this frame's time and is a little short, so a 60 Hz screen's next
+      // refresh is the 30 fps one; the frame request keeps a hidden tab from drawing.
+      if (animate || fade < 1) {
+        timer = window.setTimeout(
+          () => {
+            timer = 0;
+            frame = requestAnimationFrame(tick);
+          },
+          Math.max(0, now + FRAME_MS - 4 - performance.now()),
+        );
       }
-      if (animate || fade < 1) frame = requestAnimationFrame(tick);
     };
     s.wake = () => {
-      if (!frame) {
+      if (!frame && !timer) {
         last = performance.now();
         frame = requestAnimationFrame(tick);
       }
@@ -275,6 +284,7 @@ export function MeshBackdrop({ artworkUrl, playing }: { artworkUrl: string | nul
     s.wake();
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(timer);
       resized.disconnect();
       el.removeEventListener('webglcontextlost', lost);
       renderer.dispose();

@@ -1,4 +1,5 @@
 import { BrowserWindow, session, shell } from 'electron';
+import { chromeUserAgent } from './browserShim';
 
 /**
  * The app's built-in browser: sign-in windows for Google (YouTube Music),
@@ -70,6 +71,7 @@ export function openBrowserWindow(url: string, parent?: BrowserWindow | null): B
       nodeIntegration: false,
     },
   });
+  win.webContents.setUserAgent(chromeUserAgent());
   const id = win.webContents.id;
   windows.set(id, win);
   win.on('closed', () => windows.delete(id));

@@ -7,6 +7,7 @@ import {
   ListMusic,
   Mic,
   Monitor,
+  Music,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -111,9 +112,10 @@ export default function SettingsPage() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const showNerdStats = usePlayer((s) => s.showNerdStats);
+  const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
   const shareHistory = useHistorySettings((s) => s.share);
   const setShareHistory = useHistorySettings((s) => s.setShare);
-  const { setAutoplay, setCrossfade, setAutomixBars, setShowNerdStats } = usePlayer.getState();
+  const { setAutoplay, setCrossfade, setAutomixBars, setShowNerdStats, setPreferMusicOnly } = usePlayer.getState();
   const automixWarning = useTurnOnAutomix();
   const [lyrics, setLyrics] = useState(false);
   const present = extension.state === 'present';
@@ -233,6 +235,17 @@ export default function SettingsPage() {
             them. Songs it can’t read in time play to the end and crossfade. Based on AutoMix by David Finnegan (AGPL-3.0).
           </p>
         )}
+
+        <h2 className={settingsUi.sectionHeader}>Content Preference</h2>
+        <section className={settingsUi.group}>
+          <Toggle
+            label="Prefer Music Only"
+            detail="Music videos play their catalogue song, without the picture. Off in Listen Together, where everyone hears the same cut."
+            icon={<Music size={18} />}
+            checked={preferMusicOnly}
+            onChange={setPreferMusicOnly}
+          />
+        </section>
 
         <h2 className={settingsUi.sectionHeader}>Apple Music</h2>
         <section className={settingsUi.group}>

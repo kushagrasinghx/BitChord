@@ -1,5 +1,5 @@
 import { Maximize, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 import {
   BackwardIcon,
@@ -23,6 +23,7 @@ import { useTrackMotion } from '@/data/apple/motionArt';
 import { sizedArtwork } from '@/lib/artwork';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
+import { desktop } from '@/desktop';
 import { useHasVideo, useVideo } from '@/state/video';
 import { Credits, PageLink, pageLink } from './Lcd';
 import { LyricsPanel } from './LyricsPanel';
@@ -43,6 +44,45 @@ function useBrowserFullScreen(): boolean {
     },
     () => document.fullscreenElement !== null,
   );
+}
+
+/**
+ * Full screen, backed by the OS window when running in the desktop app (so it
+ * remembers and restores the exact windowed bounds) and by the browser
+ * otherwise. Returns the current state and a toggle.
+ */
+function useWindowFullScreen(): { full: boolean; toggle: () => void } {
+  const [full, setFull] = useState(() =>
+    desktop?.window ? false : document.fullscreenElement !== null,
+  );
+  useEffect(() => {
+    if (!desktop?.window) return;
+    let cancelled = false;
+    void desktop.window.isFullScreen().then((v) => {
+      if (!cancelled) setFull(v);
+    });
+    const off = desktop.window.onFullScreenChange?.((v) => setFull(v));
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, []);
+  useEffect(() => {
+    if (desktop?.window) return;
+    const onChange = () => setFull(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggle = useCallback(() => {
+    if (desktop?.window) {
+      void desktop.window.setFullScreen(!full);
+    } else if (full) {
+      void document.exitFullscreen();
+    } else {
+      void document.documentElement.requestFullscreen().then(() => undefined, () => undefined);
+    }
+  }, [full]);
+  return { full, toggle };
 }
 
 /** The seek line under the track's names: thicker on hover, with the times beneath its ends. */
@@ -164,7 +204,7 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
   const [idle, setIdle] = useState(false);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const browserFullScreen = useBrowserFullScreen();
+  const { full: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen();
   const close = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -265,18 +305,6 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
     }
   }, [nowPlaying, open, setFullScreen]);
 
-  const toggleBrowserFullScreen = () => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen();
-    } else {
-      // The whole page, not this overlay: menus and dialogs portal to <body> and must stay visible.
-      void document.documentElement.requestFullscreen().then(
-        () => (enteredBrowserFullScreen.current = true),
-        () => undefined,
-      );
-    }
-  };
-
   if (!nowPlaying) return null;
   const { videoId, title, artist } = nowPlaying;
   const album = track?.album ?? null;
@@ -326,12 +354,12 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
       {/* The browser full-screen toggle only makes sense for a video, and only
           before the window is already in full screen: a song has no picture to
           fill it, and once it's full there's nothing to enter. */}
-      {video && !browserFullScreen && document.fullscreenEnabled && (
+      {video && !windowFullScreen && (document.fullscreenEnabled || !!desktop) && (
         <button
           data-fs-fade
           className={`${corner} top-4 right-5`}
           aria-label="Enter full screen"
-          onClick={toggleBrowserFullScreen}
+          onClick={toggleWindowFullScreen}
         >
           <Maximize size={18} />
         </button>

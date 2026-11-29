@@ -40,6 +40,15 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     maximize: () => ipcRenderer.send('window:maximize'),
     close: () => ipcRenderer.send('window:close'),
   },
+  window: {
+    isFullScreen: () => ipcRenderer.invoke('bitchord-window:is-fullscreen'),
+    setFullScreen: (on: boolean) => ipcRenderer.invoke('bitchord-window:set-fullscreen', on),
+    onFullScreenChange: (callback: (on: boolean) => void) => {
+      const handler = (_event: unknown, value: boolean) => callback(value);
+      ipcRenderer.on('bitchord-desktop:fullscreen-changed', handler);
+      return () => ipcRenderer.removeListener('bitchord-desktop:fullscreen-changed', handler);
+    },
+  },
 });
 
 window.addEventListener('message', (event: MessageEvent) => {

@@ -17,6 +17,12 @@ interface WindowControls {
   close(): void;
 }
 
+interface DesktopWindow {
+  isFullScreen(): Promise<boolean>;
+  setFullScreen(on: boolean): Promise<boolean>;
+  onFullScreenChange?(callback: (on: boolean) => void): () => void;
+}
+
 interface DesktopApi {
   platform: string;
   settings: {
@@ -31,6 +37,7 @@ interface DesktopApi {
     set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
   };
   windowControls?: WindowControls;
+  window?: DesktopWindow;
 }
 
 export const desktop: DesktopApi | null =

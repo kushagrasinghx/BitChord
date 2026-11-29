@@ -232,6 +232,15 @@ function createMainWindow(): void {
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
 
+  // Tell the page when the window enters or leaves OS full screen, so the
+  // full-screen player can show or hide its own toggle accordingly.
+  mainWindow.on('enter-full-screen', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-desktop:fullscreen-changed', true);
+  });
+  mainWindow.on('leave-full-screen', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-desktop:fullscreen-changed', false);
+  });
+
   // Sign-ins open in the app's own browser; every other link in the system's.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (opensInApp(url)) openBrowserWindow(url, mainWindow);
@@ -293,6 +302,15 @@ app.whenReady().then(async () => {
   ipcMain.handle('bitchord-config:set', (_event, patch: unknown) => {
     if (patch && typeof patch === 'object') configSet(patch as Record<string, unknown>);
     return configGet();
+  });
+
+  // Window full screen, backed by the OS (Windows API) rather than the page's
+  // document.fullscreenElement, so it remembers and restores the windowed bounds.
+  ipcMain.handle('bitchord-window:is-fullscreen', () => mainWindow?.isFullScreen() ?? false);
+  ipcMain.handle('bitchord-window:set-fullscreen', (event, on: unknown) => {
+    if (!fromPage(event) || !mainWindow) return null;
+    mainWindow.setFullScreen(!!on);
+    return mainWindow.isFullScreen();
   });
 
   // Window control IPC for the frameless custom title bar.

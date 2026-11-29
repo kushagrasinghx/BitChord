@@ -64,4 +64,63 @@ class QueueOrderTimelineTest {
         assertEquals(2, ordered.getLastWindowIndex(true))
         assertEquals(0, ordered.getNextWindowIndex(2, Player.REPEAT_MODE_ALL, true))
     }
+
+    /** Three tracks; [prepared] holds those whose streams ExoPlayer has loaded (real duration). */
+    private class LoadingTimeline(
+        private val prepared: Set<Int>,
+        /** ExoPlayer's first step on loading a track: its placeholder stops being dynamic and loses its id. */
+        private val settling: Set<Int> = emptySet(),
+    ) : Timeline() {
+        override fun getWindowCount() = 3
+        override fun getPeriodCount() = 3
+
+        override fun getWindow(windowIndex: Int, window: Window, defaultPositionProjectionUs: Long): Window {
+            val ready = windowIndex in prepared
+            return window.set(
+                windowIndex, MediaItem.Builder().setMediaId("w$windowIndex").build(), null,
+                C.TIME_UNSET, C.TIME_UNSET, C.TIME_UNSET, ready, !ready && windowIndex !in settling, null,
+                0L, if (ready) 180_000_000L else C.TIME_UNSET, windowIndex, windowIndex, 0L,
+            ).also { it.isPlaceholder = !ready }
+        }
+
+        override fun getPeriod(periodIndex: Int, period: Period, setIds: Boolean): Period =
+            period.set(
+                if (periodIndex in prepared || periodIndex in settling) null else 0, periodIndex, periodIndex,
+                if (periodIndex in prepared) 180_000_000L else C.TIME_UNSET, 0L,
+            ).also { it.isPlaceholder = periodIndex !in prepared }
+
+        override fun getIndexOfPeriod(uid: Any) = (uid as? Int) ?: C.INDEX_UNSET
+        override fun getUidOfPeriod(periodIndex: Int): Any = periodIndex
+    }
+
+    @Test
+    fun `loading a track ahead of the playing one changes nothing a controller sees`() {
+        // Android Auto redraws its queue from the top whenever the session's timeline changes.
+        val before = QueueOrderTimeline(LoadingTimeline(prepared = setOf(0)), current = 0)
+        val nextLoaded = QueueOrderTimeline(LoadingTimeline(prepared = setOf(0, 1)), current = 0)
+        assertEquals(before, nextLoaded)
+    }
+
+    @Test
+    fun `a track settling ahead of the playing one changes nothing either`() {
+        val before = QueueOrderTimeline(LoadingTimeline(prepared = setOf(0)), current = 0)
+        assertEquals(before, QueueOrderTimeline(LoadingTimeline(prepared = setOf(0), settling = setOf(1)), current = 0))
+    }
+
+    @Test
+    fun `the playing track changes the timeline once, when its duration is known`() {
+        val placeholder = QueueOrderTimeline(LoadingTimeline(prepared = emptySet()), current = 0)
+        val settling = QueueOrderTimeline(LoadingTimeline(prepared = emptySet(), settling = setOf(0)), current = 0)
+        val loaded = QueueOrderTimeline(LoadingTimeline(prepared = setOf(0)), current = 0)
+        assertEquals(placeholder, settling)
+        assert(placeholder != loaded)
+    }
+
+    @Test
+    fun `the playing track still reports its real duration`() {
+        val shown = QueueOrderTimeline(LoadingTimeline(prepared = setOf(0, 1)), current = 1)
+        assertEquals(180_000_000L, shown.getWindow(1, Timeline.Window()).durationUs)
+        assertEquals(180_000_000L, shown.getPeriod(1, Timeline.Period()).durationUs)
+        assertEquals(C.TIME_UNSET, shown.getWindow(2, Timeline.Window()).durationUs)
+    }
 }

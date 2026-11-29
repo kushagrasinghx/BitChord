@@ -126,7 +126,7 @@ internal class StableSessionPlayer(
             .setDeviceVolume(p.deviceVolume)
             .setIsDeviceMuted(p.isDeviceMuted)
             .setPlaylist(
-                if (timeline.isEmpty) timeline else QueueOrderTimeline(timeline),
+                if (timeline.isEmpty) timeline else QueueOrderTimeline(timeline, p.currentMediaItemIndex),
                 p.currentTracks,
                 p.mediaMetadata,
             )
@@ -331,7 +331,46 @@ internal class StableSessionPlayer(
  * wrong track.
  */
 @OptIn(UnstableApi::class)
-internal class QueueOrderTimeline(timeline: Timeline) : ForwardingTimeline(timeline) {
+internal class QueueOrderTimeline(
+    timeline: Timeline,
+    /**
+     * The playing track. Every track after it, and any still loading, is shown as one
+     * fixed placeholder, whatever ExoPlayer has loaded of it. Loading a track changes its
+     * window in several steps (no longer dynamic, a new period id, then its duration), any
+     * change to the timeline makes Media3 resend the whole queue, and Android Auto redraws
+     * its queue list from the top on each resend: a driver who had scrolled it was thrown
+     * back up several times a song. Nothing reads an upcoming track's window; the seek bar
+     * reads the playing one's, so that is the one change left, once a track.
+     */
+    private val current: Int = C.INDEX_UNSET,
+) : ForwardingTimeline(timeline) {
+    private fun hidden(windowIndex: Int, placeholder: Boolean) =
+        current != C.INDEX_UNSET && (placeholder || windowIndex > current)
+
+    override fun getWindow(windowIndex: Int, window: Window, defaultPositionProjectionUs: Long): Window {
+        timeline.getWindow(windowIndex, window, defaultPositionProjectionUs)
+        if (hidden(windowIndex, window.isPlaceholder)) {
+            window.durationUs = C.TIME_UNSET
+            window.defaultPositionUs = 0L
+            window.positionInFirstPeriodUs = 0L
+            window.isSeekable = false
+            window.isDynamic = true
+            window.isPlaceholder = true
+        }
+        return window
+    }
+
+    override fun getPeriod(periodIndex: Int, period: Period, setIds: Boolean): Period {
+        timeline.getPeriod(periodIndex, period, setIds)
+        if (hidden(period.windowIndex, period.isPlaceholder)) {
+            period.id = null
+            period.durationUs = C.TIME_UNSET
+            period.positionInWindowUs = 0L
+            period.isPlaceholder = true
+        }
+        return period
+    }
+
     override fun getNextWindowIndex(windowIndex: Int, repeatMode: Int, shuffleModeEnabled: Boolean): Int =
         timeline.getNextWindowIndex(windowIndex, repeatMode, false)
 

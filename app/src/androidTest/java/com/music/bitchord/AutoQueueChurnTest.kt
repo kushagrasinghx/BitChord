@@ -59,11 +59,25 @@ class AutoQueueChurnTest {
         assertTrue("browser never connected", connected.await(15, TimeUnit.SECONDS))
 
         val queueChanges = AtomicInteger()
+        // A resend whose rows match the last one: nothing for the car to show, but it still
+        // redraws the list from the top. Counted from the start, not only once playback settles.
+        val identicalResends = AtomicInteger()
         val metadataChanges = AtomicInteger()
         val playing = CountDownLatch(1)
         val callback = object : MediaController.Callback() {
+            private var last: List<String> = emptyList()
+
             override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) {
-                Log.i(TAG, "queue resent: ${queue?.size} items")
+                // What the car's list draws for each row, so a resend says which rows moved.
+                val rows = queue.orEmpty().map { item ->
+                    val d = item.description
+                    "#${item.queueId} ${d.mediaId} | ${d.title} | ${d.subtitle} | ${d.iconUri}"
+                }
+                val changed = rows.indices.filter { it >= last.size || rows[it] != last[it] }
+                Log.i(TAG, "queue resent: ${rows.size} items, ${changed.size} rows differ")
+                if (changed.isEmpty() && rows.isNotEmpty()) identicalResends.incrementAndGet()
+                changed.take(4).forEach { Log.i(TAG, "  now  ${rows[it]}"); if (it < last.size) Log.i(TAG, "  was  ${last[it]}") }
+                last = rows
                 queueChanges.incrementAndGet()
             }
 
@@ -94,7 +108,13 @@ class AutoQueueChurnTest {
         metadataChanges.set(0)
         Thread.sleep(30_000)
 
-        Log.i(TAG, "in 30 s of steady playback: ${queueChanges.get()} queue resends, ${metadataChanges.get()} metadata updates")
+        Log.i(TAG, "in 30 s of steady playback: ${queueChanges.get()} queue resends, ${metadataChanges.get()} metadata updates; ${identicalResends.get()} identical resends in all")
+        // One is the playing track's duration arriving, which the seek bar needs; no other track
+        // started, so anything more is a track loading ahead or settling.
+        assertTrue(
+            "the queue was resent ${identicalResends.get()} times with every row unchanged; one is the playing track's duration",
+            identicalResends.get() <= 1,
+        )
         assertTrue(
             "the queue was resent ${queueChanges.get()} times with nothing changed; Android Auto redraws its list from the top each time",
             queueChanges.get() == 0,

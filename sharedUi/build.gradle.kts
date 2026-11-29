@@ -31,14 +31,19 @@ val CMP_DESKTOP =
 
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
-    id("com.android.library")
+    id("com.android.kotlin.multiplatform.library")
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 kotlin {
-    androidTarget {
+    android {
+        namespace = "com.music.bitchord.sharedui"
+        compileSdk = 36
+        minSdk = 26
+        // Compose resources reach the Android build only with Android resources on.
+        androidResources { enable = true }
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
         }
@@ -59,7 +64,7 @@ kotlin {
     sourceSets {
         // Both targets are JVMs, so the UI is written once against the JDK here
         // rather than in commonMain.
-        val jvmSharedMain by creating {
+        val jvmSharedMain = create("jvmSharedMain") {
             dependsOn(commonMain.get())
         }
         androidMain.get().dependsOn(jvmSharedMain)
@@ -95,18 +100,10 @@ kotlin {
         androidMain.dependencies {
             // The phone's own versions, so nothing here moves them.
             implementation("androidx.activity:activity-compose:1.9.3")
-            implementation("androidx.core:core-ktx:1.15.0")
+            implementation("androidx.core:core-ktx:1.19.1")
             implementation("androidx.appcompat:appcompat:1.7.0")
             implementation("androidx.palette:palette-ktx:1.0.0")
         }
-    }
-}
-
-android {
-    namespace = "com.music.bitchord.sharedui"
-    compileSdk = 36
-    defaultConfig {
-        minSdk = 26
     }
 }
 

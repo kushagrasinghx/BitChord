@@ -302,6 +302,14 @@ async function serveDesktopSettings(): Promise<void> {
 
 app.whenReady().then(async () => {
   session.defaultSession.setUserAgent(chromeUserAgent());
+  // Strip the "Electron" client hint so Google's secure-browser check (which
+  // keys off Sec-CH-UA containing Electron) doesn't trip on sign-in.
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    const headers = { ...details.requestHeaders };
+    if (headers['Sec-CH-UA']) headers['Sec-CH-UA'] = '"Chromium";v="130", "Not A Brand";v="99"';
+    if (headers['sec-ch-ua']) headers['sec-ch-ua'] = '"Chromium";v="130", "Not A Brand";v="99"';
+    callback({ requestHeaders: headers });
+  });
   ensureAppFolders();
   serveRenderer();
   installHeaderRules();

@@ -61,7 +61,8 @@ export function openBrowserWindow(url: string, parent?: BrowserWindow | null): B
     height: 760,
     title: 'BitChord',
     autoHideMenuBar: true,
-    ...(parent && !parent.isDestroyed() ? { parent } : {}),
+    // A modal/child window is easier for Google to flag as an embedded
+    // browser; keep it an independent top-level window.
     webPreferences: {
       session: session.defaultSession,
       sandbox: true,
@@ -88,6 +89,22 @@ export function openBrowserWindow(url: string, parent?: BrowserWindow | null): B
       if (cookie && !win.isDestroyed()) win.close();
     });
   }
+
+  // Make the window look like a regular Chrome browser to Google's
+  // "is this browser secure" check (navigator.webdriver, missing chrome
+  // object, empty plugin list are the usual Electron tells).
+  win.webContents.on('dom-ready', () => {
+    if (win.isDestroyed()) return;
+    void win.webContents
+      .executeJavaScript(
+        `Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+         window.chrome = { runtime: {}, loadTimes: function(){}, csi: function(){}, app: {} };
+         Object.defineProperty(navigator, 'plugins', { get: () => [1,2,3,4,5] });
+         Object.defineProperty(navigator, 'languages', { get: () => ['en-US','en'] });`,
+        true,
+      )
+      .catch(() => {});
+  });
 
   void win.loadURL(url);
   return win;

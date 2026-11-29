@@ -41,6 +41,14 @@ internal class StableSessionPlayer(
     looper: Looper = Looper.getMainLooper(),
     /** What controllers are shown of each item's metadata; the delegate keeps its own. */
     private val artwork: (MediaMetadata) -> MediaMetadata = { it },
+    /** What controllers are shown of the delegate's playback speed; see PlaybackService. */
+    private val shownParameters: (PlaybackParameters) -> PlaybackParameters = { it },
+    /**
+     * Whether the delegate's own same-item jumps are reported. Not in a car: a loop mix wraps
+     * every bar or two, each report is a fresh playback state, and Android Auto redraws its
+     * queue from the top on each one. The car's bar runs on through the loop instead.
+     */
+    private val reportOwnJumps: () -> Boolean = { true },
 ) : SimpleBasePlayer(looper) {
 
     @Volatile private var delegate: Player = initial
@@ -70,7 +78,7 @@ internal class StableSessionPlayer(
             // catch-up, a receiver's seek). SimpleBasePlayer can't see those: both states read
             // the same live position supplier. Item changes it infers on its own, and its own
             // seeks (handleSeek) it already reports.
-            if (!seekingSelf && oldPosition.mediaItemIndex == newPosition.mediaItemIndex) {
+            if (!seekingSelf && oldPosition.mediaItemIndex == newPosition.mediaItemIndex && reportOwnJumps()) {
                 pendingDiscontinuity = reason to newPosition.positionMs
             }
         }
@@ -122,7 +130,7 @@ internal class StableSessionPlayer(
             .setSeekBackIncrementMs(p.seekBackIncrement)
             .setSeekForwardIncrementMs(p.seekForwardIncrement)
             .setMaxSeekToPreviousPositionMs(p.maxSeekToPreviousPosition)
-            .setPlaybackParameters(p.playbackParameters)
+            .setPlaybackParameters(shownParameters(p.playbackParameters))
             .setTrackSelectionParameters(p.trackSelectionParameters)
             .setAudioAttributes(p.audioAttributes)
             .setAudioSessionId(p.audioSessionId)

@@ -16,7 +16,9 @@
 const OPEN_MS = 480;
 const CLOSE_MS = 420;
 const REDUCED_MS = 150;
-const STEPS = 24;
+// One sample per frame at up to 144 Hz: 24 steps (one per 20 ms) left visible
+// stair-steps on fast displays, which read as a stutter.
+const STEPS = 72;
 /** Critically-damped spring frequency (matches ~0.45s Apple Music settle). */
 const OMEGA = 7.5;
 const SPRING_NORM = 1 - (1 + OMEGA) * Math.exp(-OMEGA);
@@ -189,21 +191,38 @@ export function startFullScreenTransition({
   // is seen moving between the two positions.
   if (canFlyArt && miniArtEl) miniArtEl.style.opacity = '0';
 
+  // Promote the properties that change every frame. The sheet's clip-path is
+  // the expensive one; the artwork's radius would otherwise repaint its images.
+  const hints: { el: HTMLElement; previous: string; value: string }[] = [
+    { el: rootEl, previous: rootEl.style.willChange, value: 'clip-path, opacity' },
+  ];
+  if (backdropEl) hints.push({ el: backdropEl, previous: backdropEl.style.willChange, value: 'opacity' });
+  if (canFlyArt && artOuterEl) hints.push({ el: artOuterEl, previous: artOuterEl.style.willChange, value: 'transform' });
+  if (canFlyArt && artInnerEl) hints.push({ el: artInnerEl, previous: artInnerEl.style.willChange, value: 'border-radius' });
+  for (const hint of hints) hint.el.style.willChange = hint.value;
+  const restoreHints = () => {
+    for (const hint of hints) hint.el.style.willChange = hint.previous;
+  };
+
   const duration = open ? OPEN_MS : CLOSE_MS;
 
   // 1. Root sheet clip-path morph (+ gentle fade-out at the very end of close).
+  // A fresh open is already fully opaque, so only a reversal or a close needs
+  // an opacity ramp; leaving it out keeps the sheet off the blend path.
+  const animateRootOpacity = !open || hadPrevious;
   const rootFrames: Keyframe[] = [];
   for (let i = 0; i <= STEPS; i++) {
     const u = i / STEPS;
     const p = spring(u);
+    const clipPath = lerpClip(startInsets, endInsets, p);
+    if (!animateRootOpacity) {
+      rootFrames.push({ offset: u, clipPath });
+      continue;
+    }
     const opacity = open
-      ? lerp(hadPrevious ? currentRootOpacity : 1, 1, p)
-      : lerp(hadPrevious ? currentRootOpacity : 1, 0, clamp01((p - 0.85) / 0.15));
-    rootFrames.push({
-      offset: u,
-      clipPath: lerpClip(startInsets, endInsets, p),
-      opacity,
-    });
+      ? lerp(currentRootOpacity, 1, p)
+      : lerp(currentRootOpacity, 0, clamp01((p - 0.85) / 0.15));
+    rootFrames.push({ offset: u, clipPath, opacity });
   }
   const rootAnim = rootEl.animate(rootFrames, { duration, easing: 'linear', fill: 'forwards' });
   animations.push(rootAnim);
@@ -294,6 +313,7 @@ export function startFullScreenTransition({
     // On open, release fill:forwards so CSS states (like idle theater fade or
     // pause scale) take back full control without inline animation overrides.
     if (open) animations.forEach((a) => a.cancel());
+    restoreHints();
     onFinish();
   };
 
@@ -302,6 +322,7 @@ export function startFullScreenTransition({
       cancelled = true;
       restoreMiniArt();
       animations.forEach((a) => a.cancel());
+      restoreHints();
     },
   };
 }

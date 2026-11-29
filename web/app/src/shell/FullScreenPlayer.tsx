@@ -157,6 +157,10 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
   );
   // Once the listener picks a column, a video arriving late doesn't take it away.
   const picked = useRef(false);
+  // am-lyrics is the heaviest thing this overlay mounts; starting it while the
+  // sheet is still expanding stalls the first frames. The empty column keeps
+  // its grid track, and the panel fades in once the flight has landed.
+  const [panelsReady, setPanelsReady] = useState(!open);
   const [idle, setIdle] = useState(false);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -215,6 +219,15 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
     }
   }, [open]);
 
+  // The sheet has done most of its travel by ~300 ms, where a frame of mount
+  // work no longer reads as a stutter. Start am-lyrics then rather than leaving
+  // the column empty for the whole flight.
+  useEffect(() => {
+    if (!open || panelsReady) return;
+    const timer = setTimeout(() => setPanelsReady(true), 300);
+    return () => clearTimeout(timer);
+  }, [open, panelsReady]);
+
   useLayoutEffect(() => {
     const rootEl = rootRef.current;
     if (!rootEl) return;
@@ -228,7 +241,8 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
       previous: transitionRef.current,
       onFinish: () => {
         transitionRef.current = null;
-        if (!open) onExitedRef.current();
+        if (open) setPanelsReady(true);
+        else onExitedRef.current();
       },
     });
   }, [open]);
@@ -443,18 +457,26 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
         </section>
 
         {showLyrics && (
-          <section data-fs-fade className="flex min-h-0 animate-fade-in self-stretch" aria-label="Lyrics">
-            <LyricsPanel variant="full" />
+          <section data-fs-fade className="flex min-h-0 self-stretch" aria-label="Lyrics">
+            {panelsReady && (
+              <div className="flex min-h-0 flex-1 animate-fade-in">
+                <LyricsPanel variant="full" />
+              </div>
+            )}
           </section>
         )}
         {showQueue && (
           // Up Next in the right-hand column: the side panel's list, laid out as a column.
           <section
             data-fs-fade
-            className="flex min-h-0 animate-fade-in flex-col self-stretch [mask-image:linear-gradient(180deg,#000_calc(100%-80px),transparent)]"
+            className="flex min-h-0 flex-col self-stretch [mask-image:linear-gradient(180deg,#000_calc(100%-80px),transparent)]"
             aria-label="Up Next"
           >
-            <UpNext />
+            {panelsReady && (
+              <div className="flex min-h-0 flex-1 animate-fade-in flex-col">
+                <UpNext />
+              </div>
+            )}
           </section>
         )}
       </div>

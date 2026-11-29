@@ -500,7 +500,9 @@ class Program {
         if (!string.IsNullOrEmpty(contentRange)) {
             sb.AppendFormat("Content-Range: {0}\r\n", contentRange);
         }
-        if (mimeType != null && (mimeType.StartsWith("application/javascript") || mimeType.StartsWith("text/css") || mimeType == "application/wasm" || mimeType.StartsWith("font/"))) {
+        if (mimeType != null && mimeType.StartsWith("text/html")) {
+            sb.Append("Cache-Control: no-cache, no-store, must-revalidate\r\n");
+        } else if (mimeType != null && (mimeType.StartsWith("application/javascript") || mimeType.StartsWith("text/css") || mimeType == "application/wasm" || mimeType.StartsWith("font/"))) {
             sb.Append("Cache-Control: public, max-age=31536000, immutable\r\n");
         }
         sb.Append("Connection: close\r\n\r\n");
@@ -517,6 +519,7 @@ class Program {
             case ".mjs": return "application/javascript; charset=utf-8";
             case ".css": return "text/css; charset=utf-8";
             case ".json": return "application/json; charset=utf-8";
+            case ".webmanifest": return "application/manifest+json; charset=utf-8";
             case ".png": return "image/png";
             case ".jpg":
             case ".jpeg": return "image/jpeg";

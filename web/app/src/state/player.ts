@@ -1087,7 +1087,7 @@ function updateMediaSession(track: NowPlaying | null) {
     artist: track.artist,
     artwork: track.artworkUrl
       ? [96, 256, 512].map((px) => ({ src: artworkAtPixels(track.artworkUrl!, px), sizes: `${px}x${px}` }))
-      : [],
+      : [{ src: `${location.origin}/logo.png`, sizes: '512x512', type: 'image/png' }],
   });
 
   if (handlersBound) return;

@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router';
+import { BackButton } from '@/components/BackButton';
 import { PlayIcon } from '@/components/icons/Transport';
 import { Artwork } from '@/components/music/Artwork';
 import { browseHref } from '@/components/music/links';
@@ -79,6 +80,7 @@ export default function ArtistPage() {
     <>
       {/* The hero (report §4): full-bleed, ~1.93:1 of the content column, the name and actions centred near the bottom. */}
       <header className="relative max-h-[70vh] overflow-hidden">
+        <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-1" />
         <div className="relative w-full">
           <Artwork src={data.heroImage} displayWidth={1200} aspect={1165 / 604} eager />
           {/* Apple's photograph fades in over YouTube's once it arrives. */}

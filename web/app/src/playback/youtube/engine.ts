@@ -71,7 +71,7 @@ export class SupersededError extends Error {
 const RETRY_STREAMING_SECONDS = 1;
 
 /** Waiting longer than this for the first audio means the client's stream isn't going to start. */
-const FIRST_AUDIO_TIMEOUT_MS = 18_000;
+const FIRST_AUDIO_TIMEOUT_MS = 10_000;
 
 /**
  * YouTube playback in the browser (prompt §5.2): a player request through

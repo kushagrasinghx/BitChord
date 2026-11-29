@@ -191,6 +191,8 @@ class Program {
 
             HttpWebRequest webReq = (HttpWebRequest)WebRequest.Create(targetUrl);
             webReq.Method = method;
+            webReq.Proxy = null;
+            webReq.KeepAlive = true;
             webReq.Timeout = 20000;
             webReq.ReadWriteTimeout = 20000;
             webReq.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
@@ -276,6 +278,8 @@ class Program {
 
             HttpWebRequest webReq = (HttpWebRequest)WebRequest.Create(targetUrl);
             webReq.Method = method;
+            webReq.Proxy = null;
+            webReq.KeepAlive = true;
             webReq.Timeout = 25000;
             webReq.ReadWriteTimeout = 25000;
             webReq.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
@@ -495,6 +499,9 @@ class Program {
         sb.Append("Accept-Ranges: bytes\r\n");
         if (!string.IsNullOrEmpty(contentRange)) {
             sb.AppendFormat("Content-Range: {0}\r\n", contentRange);
+        }
+        if (mimeType != null && (mimeType.StartsWith("application/javascript") || mimeType.StartsWith("text/css") || mimeType == "application/wasm" || mimeType.StartsWith("font/"))) {
+            sb.Append("Cache-Control: public, max-age=31536000, immutable\r\n");
         }
         sb.Append("Connection: close\r\n\r\n");
 

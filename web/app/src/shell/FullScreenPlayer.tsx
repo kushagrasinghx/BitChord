@@ -1,5 +1,5 @@
 import { Maximize, Minimize, X } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 import {
   BackwardIcon,
@@ -33,6 +33,7 @@ import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { useScrubber } from './useScrubber';
 import { VideoQuality } from './VideoQuality';
 import { fadeForVolume, VolumeControl } from './VolumeControl';
+import { startFullScreenTransition, type TransitionHandle } from './fullScreenTransition';
 
 function useBrowserFullScreen(): boolean {
   return useSyncExternalStore(
@@ -134,7 +135,7 @@ const IDLE_MS = 3000;
  * the names and transport over its foot, fading out while the pointer rests;
  * beside the lyrics or Up Next, it takes the artwork's place at 16:9.
  */
-export function FullScreenPlayer() {
+export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: () => void }) {
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   // The queue's row for what's playing: it carries the album and each artist's channel.
   const track = usePlayer((s) => {
@@ -145,6 +146,7 @@ export function FullScreenPlayer() {
   const motion = useTrackMotion(nowPlaying?.title, nowPlaying?.artist, track?.album?.name);
   const { pathname } = useLocation();
   const openedAt = useRef(pathname);
+  const prevOpen = useRef(open);
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   const setFullScreen = useUi((s) => s.setFullScreen);
   const video = useHasVideo(nowPlaying?.videoId);
@@ -160,6 +162,15 @@ export function FullScreenPlayer() {
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const browserFullScreen = useBrowserFullScreen();
   const close = useRef<HTMLButtonElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const artOuterRef = useRef<HTMLDivElement>(null);
+  const artInnerRef = useRef<HTMLDivElement>(null);
+  const transitionRef = useRef<TransitionHandle | null>(null);
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
   // Whether this player put the page in the browser's full screen, so closing it leaves it again.
   const enteredBrowserFullScreen = useRef(false);
 
@@ -192,20 +203,53 @@ export function FullScreenPlayer() {
     const opener = document.activeElement as HTMLElement | null;
     close.current?.focus({ preventScroll: true });
     return () => {
+      transitionRef.current?.cancel();
       if (enteredBrowserFullScreen.current && document.fullscreenElement) void document.exitFullscreen();
       opener?.focus({ preventScroll: true });
     };
   }, []);
 
+  useEffect(() => {
+    if (!open && enteredBrowserFullScreen.current && document.fullscreenElement) {
+      void document.exitFullscreen();
+    }
+  }, [open]);
+
+  useLayoutEffect(() => {
+    const rootEl = rootRef.current;
+    if (!rootEl) return;
+    transitionRef.current = startFullScreenTransition({
+      open,
+      rootEl,
+      backdropEl: backdropRef.current,
+      artOuterEl: artOuterRef.current,
+      artInnerEl: artInnerRef.current,
+      playing: playingRef.current,
+      previous: transitionRef.current,
+      onFinish: () => {
+        transitionRef.current = null;
+        if (!open) onExitedRef.current();
+      },
+    });
+  }, [open]);
+
   // A title, artist or album link went somewhere: get out of the way so the page shows.
   useEffect(() => {
-    if (pathname !== openedAt.current) setFullScreen(false);
-  }, [pathname, setFullScreen]);
+    if (open && !prevOpen.current) {
+      openedAt.current = pathname;
+    } else if (open && pathname !== openedAt.current) {
+      setFullScreen(false);
+    }
+    prevOpen.current = open;
+  }, [open, pathname, setFullScreen]);
 
   // Nothing left to show once the queue ends.
   useEffect(() => {
-    if (!nowPlaying) setFullScreen(false);
-  }, [nowPlaying, setFullScreen]);
+    if (!nowPlaying) {
+      if (open) setFullScreen(false);
+      else onExitedRef.current();
+    }
+  }, [nowPlaying, open, setFullScreen]);
 
   const toggleBrowserFullScreen = () => {
     if (document.fullscreenElement) {
@@ -232,12 +276,14 @@ export function FullScreenPlayer() {
 
   return (
     <div
+      ref={rootRef}
       // Over everything but menus and dialogs, which portal above it. The on-dark colours come from tokens.css (data-full-screen).
       // --art, the artwork's side: Apple's 461px at 1440px wide, and never taller than the screen leaves room for.
-      className="fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate animate-enter overflow-hidden text-primary [--art:min(32vw,calc(100dvh-330px),720px)] motion-reduce:[animation-name:fade-in] max-md:[--art:min(84vw,calc(100dvh-330px),420px)]"
+      className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate overflow-hidden text-primary [--art:min(32vw,calc(100dvh-330px),720px)] max-md:[--art:min(84vw,calc(100dvh-330px),420px)]${open ? '' : ' pointer-events-none'}`}
       role="dialog"
       aria-modal="true"
       aria-label="Now Playing"
+      aria-hidden={!open || undefined}
       data-full-screen
       data-paused={!playing || undefined}
       onPointerMove={wake}
@@ -245,22 +291,27 @@ export function FullScreenPlayer() {
       onKeyDown={wake}
       style={theater && playing && idle ? { cursor: 'none' } : undefined}
     >
-      <MeshBackdrop artworkUrl={nowPlaying.artworkUrl} playing={playing} />
+      <div ref={backdropRef} className="absolute inset-0 -z-1">
+        <MeshBackdrop artworkUrl={nowPlaying.artworkUrl} playing={playing} />
+      </div>
       {theater && (
         <div className="absolute inset-0 animate-fade-in bg-black">
           <VideoSurface fit="contain" className="size-full" />
         </div>
       )}
 
-      <button ref={close} className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
+      <button ref={close} data-fs-fade className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
         <X size={20} />
       </button>
       {/* The music video's quality, just inside the full-screen button. */}
       {video && (
-        <VideoQuality className={`absolute top-[18px] z-1${hidden}${document.fullscreenEnabled ? ' right-15' : ' right-5'}`} />
+        <div data-fs-fade className={`absolute top-[18px] z-1${hidden}${document.fullscreenEnabled ? ' right-15' : ' right-5'}`}>
+          <VideoQuality />
+        </div>
       )}
       {document.fullscreenEnabled && (
         <button
+          data-fs-fade
           className={`${corner} top-4 right-5`}
           aria-label={browserFullScreen ? 'Exit full screen' : 'Enter full screen'}
           onClick={toggleBrowserFullScreen}
@@ -290,99 +341,116 @@ export function FullScreenPlayer() {
         >
           {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}
           <div
-            className={`relative w-(--art) rounded-[10px] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
-              video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square'
-            }${playing ? '' : ' scale-92'}${column ? ' max-md:hidden' : ''}${theater ? ' hidden' : ''}`}
+            ref={artOuterRef}
+            className={`relative w-(--art)${video ? ' aspect-video' : ' aspect-square'}${column ? ' max-md:hidden' : ''}${theater ? ' hidden' : ''}`}
           >
-            {nowPlaying.artworkUrl && (
-              <>
-                <img
-                  key={`glow-${nowPlaying.artworkUrl}`}
-                  // The radiosity glow: a small copy, blurred and saturated, behind the artwork.
-                  className={`${artworkLayer} -z-1 translate-y-2 scale-96 blur-[20px] saturate-200 data-loaded:opacity-40`}
-                  src={sizedArtwork(nowPlaying.artworkUrl, 60)}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  decoding="async"
-                  onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
+            <div
+              ref={artInnerRef}
+              className={`relative size-full rounded-[10px] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
+                video ? ' overflow-hidden bg-black' : ''
+              }${playing ? '' : ' scale-92'}`}
+            >
+              {nowPlaying.artworkUrl && (
+                <>
+                  <img
+                    key={`glow-${nowPlaying.artworkUrl}`}
+                    // The radiosity glow: a small copy, blurred and saturated, behind the artwork.
+                    className={`${artworkLayer} -z-1 translate-y-2 scale-96 blur-[20px] saturate-200 data-loaded:opacity-40`}
+                    src={sizedArtwork(nowPlaying.artworkUrl, 60)}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
+                  />
+                  {/* Instant cached thumbnail base layer so frame 0 of the expand animation is never blank. */}
+                  <img
+                    key={`mini-${nowPlaying.artworkUrl}`}
+                    className="absolute inset-0 size-full rounded-[inherit] bg-[#ffffff12] object-cover shadow-[0_4px_10px_#0000001a]"
+                    src={sizedArtwork(nowPlaying.artworkUrl, 34)}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                  />
+                  <img
+                    key={nowPlaying.artworkUrl}
+                    className={`${artworkLayer} data-loaded:opacity-100`}
+                    src={sizedArtwork(nowPlaying.artworkUrl, 600)}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
+                  />
+                </>
+              )}
+              {/* Apple's motion artwork, over the cover once it's playing. */}
+              {motion && (
+                <MotionArtwork
+                  key={motion.url}
+                  motion={motion}
+                  className="absolute inset-0 size-full rounded-[inherit] object-cover opacity-0 transition-opacity duration-600 ease-in data-ready:opacity-100"
+                  playing={playing}
                 />
-                <img
-                  key={nowPlaying.artworkUrl}
-                  className={`${artworkLayer} bg-[#ffffff12] shadow-[0_4px_10px_#0000001a] data-loaded:opacity-100`}
-                  src={sizedArtwork(nowPlaying.artworkUrl, 600)}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  decoding="async"
-                  onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
-                />
-              </>
-            )}
-            {/* Apple's motion artwork, over the cover once it's playing. */}
-            {motion && (
-              <MotionArtwork
-                key={motion.url}
-                motion={motion}
-                className="absolute inset-0 size-full rounded-[inherit] object-cover opacity-0 transition-opacity duration-600 ease-in data-ready:opacity-100"
-                playing={playing}
-              />
-            )}
-            {video && !theater && <VideoSurface className="absolute inset-0" />}
+              )}
+              {video && !theater && <VideoSurface className="absolute inset-0" />}
+            </div>
           </div>
 
-          <div className={`flex items-center gap-3${theater ? '' : ' mt-[clamp(20px,3.2vh,32px)]'}${column ? ' max-md:mt-0' : ''}`}>
-            {/* As the mini player's: the title opens the album, each credited name its artist. */}
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex min-w-0 items-center">
-                <PageLink
-                  className={`min-w-0 max-w-full self-start truncate type-[600_17px/22px] ${pageLink}`}
-                  href={albumHref(album?.id ?? null)}
-                  resolve={() => albumPageFor(videoId, album, [title, artist].filter(Boolean).join(' '))}
-                >
-                  {title}
-                </PageLink>
-                {track?.explicit && <ExplicitBadge size={14} />}
-              </div>
-              <span className="truncate type-title-3 text-secondary">
-                {artist && <Credits videoId={videoId} line={artist} artists={track?.artists ?? []} className={pageLink} />}
-                {artist && album?.name && ' — '}
-                {album?.name && (
+          <div data-fs-fade className="flex flex-col">
+            <div className={`flex items-center gap-3${theater ? '' : ' mt-[clamp(20px,3.2vh,32px)]'}${column ? ' max-md:mt-0' : ''}`}>
+              {/* As the mini player's: the title opens the album, each credited name its artist. */}
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex min-w-0 items-center">
                   <PageLink
-                    className={pageLink}
-                    href={albumHref(album.id ?? null)}
+                    className={`min-w-0 max-w-full self-start truncate type-[600_17px/22px] ${pageLink}`}
+                    href={albumHref(album?.id ?? null)}
                     resolve={() => albumPageFor(videoId, album, [title, artist].filter(Boolean).join(' '))}
                   >
-                    {album.name}
+                    {title}
                   </PageLink>
-                )}
-              </span>
-              <NerdStats />
-            </div>
-            <FavoriteButton
-              videoId={nowPlaying.videoId}
-              className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
-              size={18}
-            />
-            {track && (
-              <TrackMenu
-                track={track}
+                  {track?.explicit && <ExplicitBadge size={14} />}
+                </div>
+                <span className="truncate type-title-3 text-secondary">
+                  {artist && <Credits videoId={videoId} line={artist} artists={track?.artists ?? []} className={pageLink} />}
+                  {artist && album?.name && ' — '}
+                  {album?.name && (
+                    <PageLink
+                      className={pageLink}
+                      href={albumHref(album.id ?? null)}
+                      resolve={() => albumPageFor(videoId, album, [title, artist].filter(Boolean).join(' '))}
+                    >
+                      {album.name}
+                    </PageLink>
+                  )}
+                </span>
+                <NerdStats />
+              </div>
+              <FavoriteButton
+                videoId={nowPlaying.videoId}
                 className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
-                placement="above-end"
+                size={18}
               />
-            )}
-          </div>
+              {track && (
+                <TrackMenu
+                  track={track}
+                  className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
+                  placement="above-end"
+                />
+              )}
+            </div>
 
-          <Scrubber />
-          <Transport />
+            <Scrubber />
+            <Transport />
+          </div>
         </section>
 
         {showLyrics && (
-          <section className="flex min-h-0 animate-fade-in self-stretch" aria-label="Lyrics">
+          <section data-fs-fade className="flex min-h-0 animate-fade-in self-stretch" aria-label="Lyrics">
             <LyricsPanel variant="full" />
           </section>
         )}
         {showQueue && (
           // Up Next in the right-hand column: the side panel's list, laid out as a column.
           <section
+            data-fs-fade
             className="flex min-h-0 animate-fade-in flex-col self-stretch [mask-image:linear-gradient(180deg,#000_calc(100%-80px),transparent)]"
             aria-label="Up Next"
           >
@@ -392,6 +460,7 @@ export function FullScreenPlayer() {
       </div>
 
       <button
+        data-fs-fade
         className={`${corner} bottom-5 left-5 aria-pressed:text-primary`}
         aria-label="Lyrics"
         aria-pressed={showLyrics}
@@ -401,6 +470,7 @@ export function FullScreenPlayer() {
       </button>
       {/* Up Next, with the speaker beside it: the level slides in over Up Next, as it does in the pill. */}
       <div
+        data-fs-fade
         className={`group/actions absolute right-5 bottom-5 z-1 flex items-center [--volume-gap:36px] transition-opacity duration-300${hidden}`}
         data-volume-open={volumeOpen || undefined}
         onPointerLeave={() => setVolumeOpen(false)}

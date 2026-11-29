@@ -6,11 +6,11 @@ import { UpNext } from './UpNext';
 const LyricsPanel = lazy(() => import('./LyricsPanel').then((m) => ({ default: m.LyricsPanel })));
 
 /** Up Next / Lyrics glass panel (report §7). */
-export function SidePanel() {
+export function SidePanel({ suppressed = false }: { suppressed?: boolean }) {
   const panel = useUi((s) => s.sidePanel);
   // Hidden under the full-screen player, which has its own lyrics: one am-lyrics at a time.
   const fullScreen = useUi((s) => s.fullScreen);
-  if (!panel || fullScreen) return null;
+  if (!panel || fullScreen || suppressed) return null;
 
   return (
     <aside

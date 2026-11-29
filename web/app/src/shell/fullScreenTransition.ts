@@ -1,0 +1,307 @@
+/**
+ * Apple-style miniplayer <-> full-screen player spring transition.
+ *
+ * Uses Web Animations API (WAAPI) keyframes sampled along a critically-damped
+ * spring (~480 ms open / ~420 ms close, zero bounce) so:
+ *  - the full-screen container expands out of / collapses back into the
+ *    miniplayer pill (`clip-path: inset(... round ...)`),
+ *  - the mesh backdrop blooms in from / dissolves back into the glass pill,
+ *  - the artwork flies smoothly via FLIP (`translate3d` + `scale` + corner
+ *    radius compensation) between the miniplayer thumbnail and the full-screen
+ *    artwork sleeve, and
+ *  - chrome, metadata, transport and lyrics fade cleanly without blocking the
+ *    eye from following the artwork home.
+ */
+
+const OPEN_MS = 480;
+const CLOSE_MS = 420;
+const REDUCED_MS = 150;
+const STEPS = 24;
+/** Critically-damped spring frequency (matches ~0.45s Apple Music settle). */
+const OMEGA = 7.5;
+const SPRING_NORM = 1 - (1 + OMEGA) * Math.exp(-OMEGA);
+
+function spring(u: number): number {
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  return (1 - (1 + OMEGA * u) * Math.exp(-OMEGA * u)) / SPRING_NORM;
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+interface ClipInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+  radius: number;
+}
+
+function lerpRect(a: Rect, b: Rect, t: number): Rect {
+  return {
+    left: lerp(a.left, b.left, t),
+    top: lerp(a.top, b.top, t),
+    width: lerp(a.width, b.width, t),
+    height: lerp(a.height, b.height, t),
+  };
+}
+
+function lerpClip(a: ClipInsets, b: ClipInsets, t: number): string {
+  return `inset(${lerp(a.top, b.top, t).toFixed(2)}px ${lerp(a.right, b.right, t).toFixed(2)}px ${lerp(a.bottom, b.bottom, t).toFixed(2)}px ${lerp(a.left, b.left, t).toFixed(2)}px round ${lerp(a.radius, b.radius, t).toFixed(2)}px)`;
+}
+
+function parseClipInsets(clipPath: string): ClipInsets | null {
+  const m = clipPath.match(/^inset\(([^)]+)\)$/);
+  if (!m) return null;
+  const parts = m[1]!.split('round');
+  const edges = parts[0]!.trim().split(/\s+/).map((s) => parseFloat(s));
+  if (edges.some(Number.isNaN)) return null;
+  const [t = 0, r = t, b = t, l = r] = edges;
+  const radius = parts[1] ? parseFloat(parts[1].trim()) || 0 : 0;
+  return { top: t, right: r, bottom: b, left: l, radius };
+}
+
+function fallbackPillRect(vw: number, vh: number): Rect {
+  const width = Math.min(668, Math.max(240, vw - 40));
+  return {
+    left: (vw - width) / 2,
+    top: Math.max(0, vh - 76),
+    width,
+    height: 56,
+  };
+}
+
+export interface TransitionHandle {
+  cancel: () => void;
+}
+
+export interface TransitionParams {
+  open: boolean;
+  rootEl: HTMLElement;
+  backdropEl: HTMLElement | null;
+  artOuterEl: HTMLElement | null;
+  artInnerEl: HTMLElement | null;
+  playing: boolean;
+  previous: TransitionHandle | null;
+  onFinish: () => void;
+}
+
+export function startFullScreenTransition({
+  open,
+  rootEl,
+  backdropEl,
+  artOuterEl,
+  artInnerEl,
+  playing,
+  previous,
+  onFinish,
+}: TransitionParams): TransitionHandle {
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const miniArtEl = document.querySelector<HTMLElement>('[data-mini-art]');
+
+  // Capture mid-flight visual state before cancelling prior animations so
+  // rapid open/close reversals continue smoothly from their current position.
+  const hadPrevious = previous !== null;
+  const currentRootOpacity = clamp01(parseFloat(getComputedStyle(rootEl).opacity) || 1);
+  const currentBackdropOpacity = backdropEl
+    ? clamp01(parseFloat(getComputedStyle(backdropEl).opacity) || (open ? 0 : 1))
+    : 1;
+  const currentClip = hadPrevious ? parseClipInsets(getComputedStyle(rootEl).clipPath) : null;
+  const currentArtRect = hadPrevious && artInnerEl ? artInnerEl.getBoundingClientRect() : null;
+
+  previous?.cancel();
+
+  let cancelled = false;
+  const animations: Animation[] = [];
+  const restoreMiniArt = () => {
+    if (miniArtEl) miniArtEl.style.opacity = '';
+  };
+
+  if (reduced || typeof rootEl.animate !== 'function') {
+    restoreMiniArt();
+    const anim =
+      typeof rootEl.animate === 'function'
+        ? rootEl.animate(
+            [{ opacity: hadPrevious ? currentRootOpacity : open ? 0 : 1 }, { opacity: open ? 1 : 0 }],
+            { duration: REDUCED_MS, easing: 'ease-out', fill: 'forwards' },
+          )
+        : null;
+    if (anim) {
+      animations.push(anim);
+      anim.onfinish = () => {
+        if (cancelled) return;
+        if (open) anim.cancel();
+        onFinish();
+      };
+    } else {
+      onFinish();
+    }
+    return {
+      cancel() {
+        cancelled = true;
+        animations.forEach((a) => a.cancel());
+      },
+    };
+  }
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  const pillEl = document.querySelector<HTMLElement>('[data-mini-pill]');
+  const measuredPill = pillEl?.getBoundingClientRect();
+  const pillRect: Rect =
+    measuredPill && measuredPill.width > 0 && measuredPill.height > 0 ? measuredPill : fallbackPillRect(vw, vh);
+
+  const pillInsets: ClipInsets = {
+    top: pillRect.top,
+    right: Math.max(0, vw - (pillRect.left + pillRect.width)),
+    bottom: Math.max(0, vh - (pillRect.top + pillRect.height)),
+    left: pillRect.left,
+    radius: Math.min(pillRect.height / 2, 28),
+  };
+  const fullInsets: ClipInsets = { top: 0, right: 0, bottom: 0, left: 0, radius: 0 };
+
+  const startInsets = open ? (currentClip ?? pillInsets) : (currentClip ?? fullInsets);
+  const endInsets = open ? fullInsets : pillInsets;
+
+  const fullArtRect = artInnerEl ? artInnerEl.getBoundingClientRect() : null;
+  const miniArtRect = miniArtEl?.getBoundingClientRect();
+  const canFlyArt = !!(
+    artOuterEl &&
+    artInnerEl &&
+    fullArtRect &&
+    fullArtRect.width > 0 &&
+    fullArtRect.height > 0 &&
+    miniArtRect &&
+    miniArtRect.width > 0 &&
+    miniArtRect.height > 0
+  );
+
+  // Hide the miniplayer thumbnail during the flight so only the flying sleeve
+  // is seen moving between the two positions.
+  if (canFlyArt && miniArtEl) miniArtEl.style.opacity = '0';
+
+  const duration = open ? OPEN_MS : CLOSE_MS;
+
+  // 1. Root sheet clip-path morph (+ gentle fade-out at the very end of close).
+  const rootFrames: Keyframe[] = [];
+  for (let i = 0; i <= STEPS; i++) {
+    const u = i / STEPS;
+    const p = spring(u);
+    const opacity = open
+      ? lerp(hadPrevious ? currentRootOpacity : 1, 1, p)
+      : lerp(hadPrevious ? currentRootOpacity : 1, 0, clamp01((p - 0.85) / 0.15));
+    rootFrames.push({
+      offset: u,
+      clipPath: lerpClip(startInsets, endInsets, p),
+      opacity,
+    });
+  }
+  const rootAnim = rootEl.animate(rootFrames, { duration, easing: 'linear', fill: 'forwards' });
+  animations.push(rootAnim);
+
+  // 2. Mesh backdrop bloom/dissolve (starts transparent over the pill at t=0
+  // so the frosted pill seamlessly morphs into the mesh gradient).
+  if (backdropEl) {
+    const backdropFrames: Keyframe[] = [];
+    const fromOpacity = hadPrevious ? currentBackdropOpacity : open ? 0 : 1;
+    for (let i = 0; i <= STEPS; i++) {
+      const u = i / STEPS;
+      const p = spring(u);
+      const opacity = open
+        ? lerp(fromOpacity, 1, clamp01(p / 0.35))
+        : lerp(fromOpacity, 0, clamp01((p - 0.38) / 0.54));
+      backdropFrames.push({ offset: u, opacity });
+    }
+    animations.push(backdropEl.animate(backdropFrames, { duration, easing: 'linear', fill: 'forwards' }));
+  }
+
+  // 3. Artwork FLIP flight (translate + scale + scale-compensated corner radius).
+  if (canFlyArt && artOuterEl && artInnerEl && fullArtRect && miniArtRect) {
+    const startArt = open
+      ? currentArtRect && currentArtRect.width > 0
+        ? currentArtRect
+        : miniArtRect
+      : currentArtRect && currentArtRect.width > 0
+        ? currentArtRect
+        : fullArtRect;
+    const endArt = open ? fullArtRect : miniArtRect;
+
+    const fullCx = fullArtRect.left + fullArtRect.width / 2;
+    const fullCy = fullArtRect.top + fullArtRect.height / 2;
+    const pauseScale = playing ? 1 : 0.92;
+    const startCorner = open ? 6 : 10 * pauseScale;
+    const endCorner = open ? 10 * pauseScale : 6;
+
+    const outerFrames: Keyframe[] = [];
+    const innerFrames: Keyframe[] = [];
+    for (let i = 0; i <= STEPS; i++) {
+      const u = i / STEPS;
+      const p = spring(u);
+      const r = lerpRect(startArt, endArt, p);
+      const tx = r.left + r.width / 2 - fullCx;
+      const ty = r.top + r.height / 2 - fullCy;
+      const sx = r.width / fullArtRect.width;
+      const sy = r.height / fullArtRect.height;
+
+      outerFrames.push({
+        offset: u,
+        transform: `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
+      });
+      const visualRadius = lerp(startCorner, endCorner, p);
+      const cssRadius = visualRadius / Math.max(0.05, Math.min(sx, sy) * pauseScale);
+      innerFrames.push({
+        offset: u,
+        borderRadius: `${cssRadius.toFixed(2)}px`,
+      });
+    }
+
+    animations.push(artOuterEl.animate(outerFrames, { duration, easing: 'linear', fill: 'forwards' }));
+    animations.push(artInnerEl.animate(innerFrames, { duration, easing: 'linear', fill: 'forwards' }));
+  }
+
+  // 4. Metadata, transport, corner chrome and lyrics/queue fade & gentle settle.
+  const fadeNodes = rootEl.querySelectorAll<HTMLElement>('[data-fs-fade]');
+  fadeNodes.forEach((node) => {
+    const frames: Keyframe[] = [];
+    for (let i = 0; i <= STEPS; i++) {
+      const u = i / STEPS;
+      const p = spring(u);
+      if (open) {
+        const alpha = clamp01((p - 0.16) / 0.62);
+        const y = lerp(14, 0, clamp01((p - 0.12) / 0.72));
+        frames.push({ offset: u, opacity: alpha, transform: `translate3d(0, ${y.toFixed(2)}px, 0)` });
+      } else {
+        const alpha = clamp01(1 - p / 0.42);
+        const y = lerp(0, 10, clamp01(p / 0.5));
+        frames.push({ offset: u, opacity: alpha, transform: `translate3d(0, ${y.toFixed(2)}px, 0)` });
+      }
+    }
+    animations.push(node.animate(frames, { duration, easing: 'linear', fill: 'forwards' }));
+  });
+
+  rootAnim.onfinish = () => {
+    if (cancelled) return;
+    restoreMiniArt();
+    // On open, release fill:forwards so CSS states (like idle theater fade or
+    // pause scale) take back full control without inline animation overrides.
+    if (open) animations.forEach((a) => a.cancel());
+    onFinish();
+  };
+
+  return {
+    cancel() {
+      cancelled = true;
+      restoreMiniArt();
+      animations.forEach((a) => a.cancel());
+    },
+  };
+}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
 import { useDiscordPresence } from '@/playback/discordPresence';
@@ -43,6 +43,8 @@ export function AppShell() {
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);
   const fullScreen = useUi((s) => s.fullScreen);
+  const [fullScreenMounted, setFullScreenMounted] = useState(fullScreen);
+  if (fullScreen && !fullScreenMounted) setFullScreenMounted(true);
 
   let banner = null;
   if (mobile) {
@@ -97,12 +99,12 @@ export function AppShell() {
           </div>
         </main>
         <PlayerBar />
-        <SidePanel />
+        <SidePanel suppressed={fullScreenMounted} />
       </div>
       {banner}
-      {fullScreen && (
+      {fullScreenMounted && (
         <Suspense fallback={null}>
-          <FullScreenPlayer />
+          <FullScreenPlayer open={fullScreen} onExited={() => setFullScreenMounted(false)} />
         </Suspense>
       )}
     </div>

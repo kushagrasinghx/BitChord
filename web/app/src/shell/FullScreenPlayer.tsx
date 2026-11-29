@@ -1,4 +1,4 @@
-import { Maximize, Minimize, X } from 'lucide-react';
+import { Maximize, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 import {
@@ -323,14 +323,17 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
           <VideoQuality />
         </div>
       )}
-      {document.fullscreenEnabled && (
+      {/* The browser full-screen toggle only makes sense for a video, and only
+          before the window is already in full screen: a song has no picture to
+          fill it, and once it's full there's nothing to enter. */}
+      {video && !browserFullScreen && document.fullscreenEnabled && (
         <button
           data-fs-fade
           className={`${corner} top-4 right-5`}
-          aria-label={browserFullScreen ? 'Exit full screen' : 'Enter full screen'}
+          aria-label="Enter full screen"
           onClick={toggleBrowserFullScreen}
         >
-          {browserFullScreen ? <Minimize size={18} /> : <Maximize size={18} />}
+          <Maximize size={18} />
         </button>
       )}
 

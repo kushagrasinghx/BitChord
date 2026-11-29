@@ -19,9 +19,8 @@
  */
 
 const OPEN_MS = 480;
-// A touch longer than before so the collapse into the pill reads as a
-// deliberate motion rather than a snap.
-const CLOSE_MS = 520;
+// Same as open: the close should feel like the open played in reverse.
+const CLOSE_MS = 480;
 const REDUCED_MS = 150;
 // Sampled along the spring. 48 is smooth on 60/120/144 Hz displays without the
 // per-frame array cost of 72 (which hitched the first frame on slower devices).
@@ -98,6 +97,8 @@ export interface TransitionParams {
   backdropEl: HTMLElement | null;
   artOuterEl: HTMLElement | null;
   artInnerEl: HTMLElement | null;
+  infoEl: HTMLElement | null;
+  transportEl: HTMLElement | null;
   playing: boolean;
   previous: TransitionHandle | null;
   onFinish: () => void;
@@ -109,12 +110,16 @@ export function startFullScreenTransition({
   backdropEl,
   artOuterEl,
   artInnerEl,
+  infoEl,
+  transportEl,
   playing,
   previous,
   onFinish,
 }: TransitionParams): TransitionHandle {
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const miniArtEl = document.querySelector<HTMLElement>('[data-mini-art]');
+  const miniInfoEl = document.querySelector<HTMLElement>('[data-mini-info]');
+  const miniTransportEl = document.querySelector<HTMLElement>('[data-mini-transport]');
 
   // Capture mid-flight visual state before cancelling prior animations so
   // rapid open/close reversals continue smoothly from their current position.
@@ -127,6 +132,13 @@ export function startFullScreenTransition({
   const currentArtRect = hadPrevious && artInnerEl ? artInnerEl.getBoundingClientRect() : null;
 
   previous?.cancel();
+
+  // Drop any inline state left by the previous transition so it can't fight
+  // the new one's first frame (a stale pill clip-path here was making the
+  // close read as a fade instead of a collapse).
+  rootEl.style.clipPath = '';
+  rootEl.style.opacity = '';
+  if (backdropEl) backdropEl.style.opacity = '';
 
   let cancelled = false;
   const animations: Animation[] = [];
@@ -248,9 +260,9 @@ export function startFullScreenTransition({
       }
       const opacity = open
         ? lerp(currentRootOpacity, 1, p)
-        // Keep the sheet fully visible through most of the collapse so the
-        // pill morph is actually seen; only dissolve at the very end.
-        : lerp(currentRootOpacity, 0, clamp01((p - 0.62) / 0.38));
+        // Close: keep the sheet visible until the collapse is mostly done, then
+        // dissolve, so the shrink into the pill is actually seen.
+        : lerp(currentRootOpacity, 0, clamp01((p - 0.7) / 0.3));
       rootFrames.push({ offset: u, clipPath, opacity });
     }
     const rootAnim = rootEl.animate(rootFrames, { duration, easing: 'linear', fill: 'forwards' });
@@ -265,7 +277,7 @@ export function startFullScreenTransition({
         const p = open ? spring(u) : 1 - Math.pow(1 - u, 3);
         const opacity = open
           ? lerp(fromOpacity, 1, clamp01(p / 0.35))
-          : lerp(fromOpacity, 0, clamp01((p - 0.5) / 0.5));
+          : lerp(fromOpacity, 0, clamp01((p - 0.6) / 0.4));
         backdropFrames.push({ offset: u, opacity });
       }
       animations.push(backdropEl.animate(backdropFrames, { duration, easing: 'linear', fill: 'forwards' }));
@@ -278,7 +290,7 @@ export function startFullScreenTransition({
       for (let i = 0; i <= STEPS; i++) {
         const u = i / STEPS;
         const p = 1 - Math.pow(1 - u, 3);
-        const opacity = clamp01((p - 0.72) / 0.28);
+        const opacity = clamp01((p - 0.8) / 0.2);
         pillFrames.push({ offset: u, opacity });
       }
       animations.push(pillEl.animate(pillFrames, { duration, easing: 'linear', fill: 'forwards' }));
@@ -317,7 +329,7 @@ export function startFullScreenTransition({
         // first 18% on open and out over the last 18% on close.
         const sleeveOpacity = open
           ? clamp01(p / 0.18)
-          : clamp01((1 - p) / 0.18);
+          : clamp01((1 - p) / 0.15);
         outerFrames.push({
           offset: u,
           opacity: sleeveOpacity,
@@ -335,6 +347,36 @@ export function startFullScreenTransition({
       animations.push(artInnerEl.animate(innerFrames, { duration, easing: 'linear', fill: 'forwards' }));
     }
 
+    // 3b. Info + transport FLIP flight (the mini player's title/artist and
+    // transport controls fly into their full-screen positions).
+    const miniInfoRect = miniInfoEl?.getBoundingClientRect();
+    const miniTransportRect = miniTransportEl?.getBoundingClientRect();
+    const fullInfoRect = infoEl?.getBoundingClientRect();
+    const fullTransportRect = transportEl?.getBoundingClientRect();
+
+    if (infoEl && fullInfoRect && miniInfoRect && miniInfoRect.width > 0 && fullInfoRect.width > 0) {
+      const dx = open ? miniInfoRect.left - fullInfoRect.left : 0;
+      const dy = open ? miniInfoRect.top - fullInfoRect.top : 0;
+      const sx = open ? Math.max(0.45, miniInfoRect.height / Math.max(1, fullInfoRect.height)) : 1;
+      const from = open ? `translate3d(${dx}px, ${dy}px, 0) scale(${sx})` : 'translate3d(0, 0, 0) scale(1)';
+      const to = open ? 'translate3d(0, 0, 0) scale(1)' : `translate3d(${dx}px, ${dy}px, 0) scale(${sx})`;
+      // sync origin
+      infoEl.style.transformOrigin = '0 0';
+      infoEl.style.transform = open ? from : to;
+      animations.push(infoEl.animate([{ transform: from }, { transform: to }], { duration, easing: 'linear', fill: 'forwards' }));
+    }
+
+    if (transportEl && fullTransportRect && miniTransportRect && miniTransportRect.width > 0 && fullTransportRect.width > 0) {
+      const dx = open ? (miniTransportRect.left + miniTransportRect.width / 2) - (fullTransportRect.left + fullTransportRect.width / 2) : 0;
+      const dy = open ? (miniTransportRect.top + miniTransportRect.height / 2) - (fullTransportRect.top + fullTransportRect.height / 2) : 0;
+      const sx = open ? Math.min(1, Math.max(0.35, miniTransportRect.width / Math.max(1, fullTransportRect.width))) : 1;
+      const from = open ? `translate3d(${dx}px, ${dy}px, 0) scale(${sx})` : 'translate3d(0, 0, 0) scale(1)';
+      const to = open ? 'translate3d(0, 0, 0) scale(1)' : `translate3d(${dx}px, ${dy}px, 0) scale(${sx})`;
+      transportEl.style.transformOrigin = 'center center';
+      transportEl.style.transform = open ? from : to;
+      animations.push(transportEl.animate([{ transform: from }, { transform: to }], { duration, easing: 'linear', fill: 'forwards' }));
+    }
+
     // 4. Metadata, transport, corner chrome and lyrics/queue fade & settle.
     const fadeNodes = rootEl.querySelectorAll<HTMLElement>('[data-fs-fade]');
     fadeNodes.forEach((node) => {
@@ -347,7 +389,7 @@ export function startFullScreenTransition({
           const y = lerp(14, 0, clamp01((p - 0.12) / 0.72));
           frames.push({ offset: u, opacity: alpha, transform: `translate3d(0, ${y.toFixed(2)}px, 0)` });
         } else {
-          const alpha = clamp01(1 - (p - 0.15) / 0.55);
+          const alpha = clamp01(1 - (p - 0.3) / 0.5);
           const y = lerp(0, 6, clamp01(p / 0.5));
           frames.push({ offset: u, opacity: alpha, transform: `translate3d(0, ${y.toFixed(2)}px, 0)` });
         }
@@ -362,6 +404,8 @@ export function startFullScreenTransition({
       if (open) animations.forEach((a) => a.cancel());
       rootEl.style.clipPath = '';
       if (backdropEl) backdropEl.style.opacity = '';
+      if (infoEl) infoEl.style.transform = '';
+      if (transportEl) transportEl.style.transform = '';
       restoreHints();
       onFinish();
     };

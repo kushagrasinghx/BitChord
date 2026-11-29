@@ -3,7 +3,6 @@ import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
@@ -134,12 +133,14 @@ android {
      */
     sourceSets {
         getByName("main") {
-            java.srcDir("../app/src/main/java")
-            res.srcDir("../app/src/main/res")
-            assets.srcDir("../app/src/main/assets")
-            jniLibs.srcDir("../app/src/main/jniLibs")
+            // AGP 9 compiles Kotlin only from kotlin source dirs; this tree holds both.
+            java.directories.add("../app/src/main/java")
+            kotlin.directories.add("../app/src/main/java")
+            res.directories.add("../app/src/main/res")
+            assets.directories.add("../app/src/main/assets")
+            jniLibs.directories.add("../app/src/main/jniLibs")
         }
-        getByName("debug") { java.srcDir("../app/src/debug/java") }
+        getByName("debug") { kotlin.directories.add("../app/src/debug/java") }
         // Created later by the "dev" flavor below, so picked up when it appears.
         configureEach { if (name == "dev") manifest.srcFile("src/dev/AndroidManifest.xml") }
     }
@@ -250,6 +251,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // AGP 9 turns resValue off by default; the flavours name the app with it.
+        resValues = true
         buildConfig = true
     }
     testOptions {
@@ -285,7 +288,7 @@ kotlin {
  * the transitive dependencies it would otherwise have carried are declared by
  * hand in the dependencies block below, since dropping the module drops them too.
  */
-val newPipeExtractorRaw: Configuration by configurations.creating {
+val newPipeExtractorRaw: Configuration = configurations.create("newPipeExtractorRaw") {
     isTransitive = false
     isCanBeConsumed = false
 }
@@ -332,7 +335,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     // The scheduled check behind "Keep playlists updated"; see PlaylistSync.
     implementation("androidx.work:work-runtime-ktx:2.10.1")
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 

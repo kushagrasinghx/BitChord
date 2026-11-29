@@ -214,6 +214,8 @@ function createMainWindow(): void {
     show: false,
     backgroundColor: '#000000',
     autoHideMenuBar: true,
+    frame: false,
+    titleBarStyle: 'hidden',
     icon: join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -281,6 +283,15 @@ app.whenReady().then(async () => {
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
+
+  // Window control IPC for the frameless custom title bar.
+  ipcMain.on('window:minimize', () => mainWindow?.minimize());
+  ipcMain.on('window:maximize', () => {
+    if (!mainWindow) return;
+    mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize();
+  });
+  ipcMain.on('window:close', () => mainWindow?.close());
+
   createMainWindow();
   app.on('activate', showMainWindow);
 });

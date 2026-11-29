@@ -11,12 +11,19 @@ export interface DesktopSettings {
   closeToTray: boolean;
 }
 
+interface WindowControls {
+  minimize(): void;
+  maximize(): void;
+  close(): void;
+}
+
 interface DesktopApi {
   platform: string;
   settings: {
     get(): Promise<DesktopSettings>;
     set(change: Partial<DesktopSettings>): Promise<DesktopSettings>;
   };
+  windowControls?: WindowControls;
 }
 
 export const desktop: DesktopApi | null =

@@ -660,20 +660,17 @@ class PlaybackService : MediaLibraryService() {
 
     // After an account switch the old account's lists are not shown, even briefly.
     private fun snapshotRecents(): List<Song> =
-        if (cachedRecentsCookie == com.music.bitchord.data.innertube.Innertube.identity) cachedRecents?.second.orEmpty() else emptyList()
+        ofAccount(cachedRecents?.second, cachedRecentsCookie, com.music.bitchord.data.innertube.Innertube.identity).orEmpty()
     private fun snapshotQuickPicks(): List<Song> =
-        if (cachedQuickPicksCookie == com.music.bitchord.data.innertube.Innertube.identity) cachedQuickPicks?.second.orEmpty() else emptyList()
-    private fun snapshotLiked(): List<Song> {
-        val cookie = com.music.bitchord.data.innertube.Innertube.identity
-        return if (cookie != null && cookie == cachedLikedCookie) cachedLiked?.second.orEmpty() else emptyList()
-    }
-    private fun snapshotPlaylistCards(): List<ShelfItem> {
-        val cookie = com.music.bitchord.data.innertube.Innertube.identity
-        return if (cookie != null && cookie == cachedPlaylistCookie) cachedPlaylistCards?.second.orEmpty() else emptyList()
-    }
+        ofAccount(cachedQuickPicks?.second, cachedQuickPicksCookie, com.music.bitchord.data.innertube.Innertube.identity).orEmpty()
+    // Signed out has no Liked songs or playlists of its own.
+    private fun snapshotLiked(): List<Song> =
+        com.music.bitchord.data.innertube.Innertube.identity?.let { ofAccount(cachedLiked?.second, cachedLikedCookie, it) }.orEmpty()
+    private fun snapshotPlaylistCards(): List<ShelfItem> =
+        com.music.bitchord.data.innertube.Innertube.identity?.let { ofAccount(cachedPlaylistCards?.second, cachedPlaylistCookie, it) }.orEmpty()
     // Any age is fine for an offline fallback; another account's feed is not.
     private fun snapshotHome(): com.music.bitchord.data.model.HomeFeed? =
-        cachedHome?.second?.takeIf { cachedHomeCookie == com.music.bitchord.data.innertube.Innertube.identity }
+        ofAccount(cachedHome?.second, cachedHomeCookie, com.music.bitchord.data.innertube.Innertube.identity)
 
     private fun isFresh(at: Long, ttlMs: Long): Boolean =
         SystemClock.elapsedRealtime() - at < ttlMs
@@ -11804,6 +11801,12 @@ private val TRUSTED_CONTROLLER_PACKAGES = setOf(
  * Split on whitespace and Unicode punctuation, so non-Latin titles match too.
  */
 private const val MOOD_PREFIX = "mood:"
+
+/**
+ * [value] when it was cached for the account signed in now ([current]; null is signed out),
+ * else null: after an account switch the car never shows the previous account's lists.
+ */
+internal fun <T> ofAccount(value: T?, cachedFor: String?, current: String?): T? = value.takeIf { cachedFor == current }
 
 /** A mood or genre category's car id; its params token is base64, which never holds '|'. */
 internal fun moodMediaId(browseId: String, params: String?): String = "$MOOD_PREFIX$browseId|${params.orEmpty()}"

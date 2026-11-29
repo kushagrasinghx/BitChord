@@ -12,6 +12,8 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
+import { ensureAppFolders } from './appPaths';
+import { configFlush, configGet, configSet } from './configStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
 
 
@@ -279,10 +281,19 @@ async function serveDesktopSettings(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  ensureAppFolders();
   serveRenderer();
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
+
+  // The app's own folder in the user's Music directory, and its JSON config.
+  ipcMain.handle('bitchord-app:get-root', () => ensureAppFolders());
+  ipcMain.handle('bitchord-config:get', () => configGet());
+  ipcMain.handle('bitchord-config:set', (_event, patch: unknown) => {
+    if (patch && typeof patch === 'object') configSet(patch as Record<string, unknown>);
+    return configGet();
+  });
 
   // Window control IPC for the frameless custom title bar.
   ipcMain.on('window:minimize', () => mainWindow?.minimize());
@@ -303,4 +314,5 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   extensionStorage().flush();
   flushDesktopSettings();
+  configFlush();
 });

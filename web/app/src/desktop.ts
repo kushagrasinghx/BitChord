@@ -23,6 +23,13 @@ interface DesktopApi {
     get(): Promise<DesktopSettings>;
     set(change: Partial<DesktopSettings>): Promise<DesktopSettings>;
   };
+  paths?: {
+    root(): Promise<string>;
+  };
+  config?: {
+    get(): Promise<Record<string, unknown>>;
+    set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  };
   windowControls?: WindowControls;
 }
 

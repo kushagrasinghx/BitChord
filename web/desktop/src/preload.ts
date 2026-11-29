@@ -28,6 +28,13 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     get: () => ipcRenderer.invoke('bitchord-desktop:settings'),
     set: (change: unknown) => ipcRenderer.invoke('bitchord-desktop:set-settings', change),
   },
+  paths: {
+    root: () => ipcRenderer.invoke('bitchord-app:get-root'),
+  },
+  config: {
+    get: () => ipcRenderer.invoke('bitchord-config:get'),
+    set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),
+  },
   windowControls: {
     minimize: () => ipcRenderer.send('window:minimize'),
     maximize: () => ipcRenderer.send('window:maximize'),

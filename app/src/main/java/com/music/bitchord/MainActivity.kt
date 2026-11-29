@@ -2930,6 +2930,7 @@ private fun BitChordApp(
             onSelectCustomLyrics = viewModel::selectCustomLyrics,
             onSaveCustomLyrics = viewModel::saveCustomLyrics,
             onDeleteCustomLyrics = viewModel::deleteCustomLyrics,
+            providerLyricsText = viewModel::providerLyricsText,
             lyricsUnavailable = lyricsChecked && lyrics.isNullOrEmpty(),
             lyricsOffsetOpen = showLyricsOffset,
             onDismissLyricsOffset = { showLyricsOffset = false },

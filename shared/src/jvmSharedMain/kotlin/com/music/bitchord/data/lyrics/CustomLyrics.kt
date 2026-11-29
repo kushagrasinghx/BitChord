@@ -62,4 +62,21 @@ object CustomLyrics {
             format = CustomLyricsFormat.PLAIN,
         )
     }
+
+    /**
+     * Formats parsed lyrics back into editable text, keeping Enhanced LRC word
+     * timestamps when present, standard LRC timestamps for line-synced lyrics,
+     * or plain lines otherwise.
+     */
+    fun formatForEditing(lines: List<LyricLine>): String {
+        val editable = lines.dropWhile { it.isGap && it.timeMs == 0L }
+        if (editable.isEmpty()) return ""
+        return editable.toEnhancedLrc().ifEmpty { editable.toLrc() }
+    }
+
+    /** Returns true only when the user actually changed the pre-filled text. */
+    fun hasMeaningfulEdit(initialText: String, draftText: String): Boolean {
+        fun normalize(value: String) = value.replace("\r\n", "\n").trim()
+        return normalize(initialText) != normalize(draftText)
+    }
 }

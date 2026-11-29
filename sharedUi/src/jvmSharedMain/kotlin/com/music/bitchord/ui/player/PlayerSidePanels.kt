@@ -52,6 +52,7 @@ fun LyricsSidePanel(
     onSelectCustomLyrics: (() -> Unit)? = null,
     onSaveCustomLyrics: ((String) -> Boolean)? = null,
     onDeleteCustomLyrics: (() -> Unit)? = null,
+    providerLyricsText: ((LyricsSource) -> String?)? = null,
 ) {
     val haptics = rememberHaptics()
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
@@ -143,6 +144,7 @@ fun LyricsSidePanel(
                 onSelectCustomLyrics = onSelectCustomLyrics,
                 onSaveCustomLyrics = onSaveCustomLyrics,
                 onDeleteCustomLyrics = onDeleteCustomLyrics,
+                providerLyricsText = providerLyricsText,
             )
         }
     }

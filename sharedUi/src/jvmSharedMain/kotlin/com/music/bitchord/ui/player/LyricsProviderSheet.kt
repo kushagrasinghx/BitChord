@@ -76,6 +76,12 @@ import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.stringResource
 
+private sealed interface EditorOrigin {
+    data object AddNew : EditorOrigin
+    data object EditCustom : EditorOrigin
+    data class EditProvider(val source: LyricsSource, val initialText: String) : EditorOrigin
+}
+
 /**
  * Manual provider chooser for the lyrics half-player.
  *
@@ -98,13 +104,15 @@ internal fun LyricsProviderSheet(
     onSelectCustomLyrics: (() -> Unit)? = null,
     onSaveCustomLyrics: ((String) -> Boolean)? = null,
     onDeleteCustomLyrics: (() -> Unit)? = null,
+    providerLyricsText: ((LyricsSource) -> String?)? = null,
 ) {
     val savedOrder by PlayerSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
     val sources = remember(savedOrder) { LyricsSource.ordered(savedOrder) }
     var requestedSource by remember { mutableStateOf<LyricsSource?>(null) }
-    var showingEditor by remember { mutableStateOf(false) }
+    var editorOrigin by remember { mutableStateOf<EditorOrigin?>(null) }
     var draft by remember { mutableStateOf("") }
     var showHelp by remember { mutableStateOf(false) }
+    val showingEditor = editorOrigin != null
 
     val importErrorText = stringResource(Res.string.custom_lyrics_import_error)
     val pickLyricsFile = rememberLyricsFilePicker(
@@ -113,17 +121,18 @@ internal fun LyricsProviderSheet(
     )
 
     PlayerBackHandler(enabled = showingEditor) {
-        showingEditor = false
+        editorOrigin = null
     }
 
     LaunchedEffect(currentSource, requestedSource) {
         if (requestedSource != null && currentSource == requestedSource) onDismiss()
     }
 
-    val drawerTitle = when {
-        !showingEditor -> stringResource(Res.string.choose_lyrics_provider)
-        hasCustomLyrics -> stringResource(Res.string.custom_lyrics)
-        else -> stringResource(Res.string.custom_lyrics_add)
+    val drawerTitle = when (val origin = editorOrigin) {
+        null -> stringResource(Res.string.choose_lyrics_provider)
+        EditorOrigin.AddNew -> stringResource(Res.string.custom_lyrics_add)
+        EditorOrigin.EditCustom -> stringResource(Res.string.custom_lyrics)
+        is EditorOrigin.EditProvider -> stringResource(Res.string.custom_lyrics_edit_provider, origin.source.label)
     }
 
     PlayerDrawer(
@@ -132,7 +141,7 @@ internal fun LyricsProviderSheet(
         onDismiss = onDismiss,
         maxHeight = if (showingEditor) 640.dp else 560.dp,
         onBack = if (showingEditor) {
-            { showingEditor = false }
+            { editorOrigin = null }
         } else {
             null
         },
@@ -167,7 +176,7 @@ internal fun LyricsProviderSheet(
                                 onEdit = {
                                     draft = customLyricsRaw.orEmpty()
                                     showHelp = false
-                                    showingEditor = true
+                                    editorOrigin = EditorOrigin.EditCustom
                                 },
                                 onDelete = onDeleteCustomLyrics,
                             )
@@ -176,18 +185,36 @@ internal fun LyricsProviderSheet(
                                 onClick = {
                                     draft = ""
                                     showHelp = false
-                                    showingEditor = true
+                                    editorOrigin = EditorOrigin.AddNew
                                 },
                             )
                         }
                     }
                     sources.forEach { source ->
+                        val providerState = states[source] ?: LyricsProviderState.NOT_FETCHED
+                        val isCurrent = !usingCustomLyrics && source == currentSource
+                        val editableText = if (
+                            onSaveCustomLyrics != null &&
+                            providerLyricsText != null &&
+                            (isCurrent || providerState == LyricsProviderState.FOUND)
+                        ) {
+                            providerLyricsText(source)
+                        } else {
+                            null
+                        }
                         LyricsProviderRow(
                             source = source,
-                            state = states[source] ?: LyricsProviderState.NOT_FETCHED,
-                            current = !usingCustomLyrics && source == currentSource,
+                            state = providerState,
+                            current = isCurrent,
+                            onEdit = editableText?.let { initial ->
+                                {
+                                    draft = initial
+                                    showHelp = false
+                                    editorOrigin = EditorOrigin.EditProvider(source, initial)
+                                }
+                            },
                             onClick = {
-                                val wasFound = states[source] == LyricsProviderState.FOUND
+                                val wasFound = providerState == LyricsProviderState.FOUND
                                 requestedSource = source
                                 onSelect(source)
                                 if (wasFound) onDismiss()
@@ -196,22 +223,47 @@ internal fun LyricsProviderSheet(
                     }
                 }
             } else {
+                val origin = editorOrigin
+                val editingSavedCustom = origin == EditorOrigin.EditCustom && hasCustomLyrics
                 CustomLyricsEditorSlide(
                     draft = draft,
                     onDraftChange = { draft = it },
-                    hasExisting = hasCustomLyrics,
+                    hasExisting = editingSavedCustom,
                     showHelp = showHelp,
                     onToggleHelp = { showHelp = !showHelp },
                     onImportFile = pickLyricsFile,
                     onSave = {
-                        if (onSaveCustomLyrics?.invoke(draft) == true) {
-                            onDismiss()
+                        when (origin) {
+                            is EditorOrigin.EditProvider -> {
+                                if (!CustomLyrics.hasMeaningfulEdit(origin.initialText, draft)) {
+                                    if (usingCustomLyrics || currentSource != origin.source) {
+                                        onSelect(origin.source)
+                                    }
+                                    onDismiss()
+                                } else if (onSaveCustomLyrics?.invoke(draft) == true) {
+                                    onDismiss()
+                                }
+                            }
+                            EditorOrigin.EditCustom -> {
+                                val savedRaw = customLyricsRaw
+                                if (savedRaw != null && !CustomLyrics.hasMeaningfulEdit(savedRaw, draft)) {
+                                    if (!usingCustomLyrics) onSelectCustomLyrics?.invoke()
+                                    onDismiss()
+                                } else if (onSaveCustomLyrics?.invoke(draft) == true) {
+                                    onDismiss()
+                                }
+                            }
+                            EditorOrigin.AddNew, null -> {
+                                if (onSaveCustomLyrics?.invoke(draft) == true) {
+                                    onDismiss()
+                                }
+                            }
                         }
                     },
-                    onDelete = if (hasCustomLyrics && onDeleteCustomLyrics != null) {
+                    onDelete = if (editingSavedCustom && onDeleteCustomLyrics != null) {
                         {
                             onDeleteCustomLyrics()
-                            showingEditor = false
+                            editorOrigin = null
                         }
                     } else {
                         null
@@ -663,6 +715,7 @@ private fun LyricsProviderRow(
     source: LyricsSource,
     state: LyricsProviderState,
     current: Boolean,
+    onEdit: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -744,6 +797,30 @@ private fun LyricsProviderRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (onEdit != null) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        haptics.play(Haptic.Tap)
+                        onEdit()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = stringResource(Res.string.custom_lyrics_edit_provider, source.label),
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(17.dp),
+                )
+            }
         }
     }
 }

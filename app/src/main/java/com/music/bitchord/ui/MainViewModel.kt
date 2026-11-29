@@ -555,6 +555,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Returns editable text for a loaded online provider's lyrics, or null if unavailable. */
+    fun providerLyricsText(source: LyricsSource): String? =
+        lyricsProviderResults[source]?.lines
+            ?.let(CustomLyrics::formatForEditing)
+            ?.takeIf { it.isNotBlank() }
+
     /** Switches the active lyrics display back to the track's saved custom lyrics. */
     fun selectCustomLyrics() {
         val raw = _customLyricsRaw.value

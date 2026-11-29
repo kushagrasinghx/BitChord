@@ -33,6 +33,7 @@
     <string name="custom_lyrics_add_subtitle">Paste text or import an .lrc file</string>
     <string name="custom_lyrics_saved_subtitle">Saved · Tap to use</string>
     <string name="custom_lyrics_edit">Edit custom lyrics</string>
+    <string name="custom_lyrics_edit_provider">Edit %1$s</string>
     <string name="custom_lyrics_remove">Remove</string>
     <string name="custom_lyrics_save">Save</string>
     <string name="custom_lyrics_back">Back</string>

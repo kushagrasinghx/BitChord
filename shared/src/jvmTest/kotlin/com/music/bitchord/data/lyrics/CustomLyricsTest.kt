@@ -138,4 +138,54 @@ class CustomLyricsTest {
         assertNull(CustomLyricsStore.save("hugeTrack", huge))
         assertFalse(CustomLyricsStore.hasCustomLyrics("hugeTrack"))
     }
+
+    @Test
+    fun formatsProviderLyricsForEditingPreservingTimingMode() {
+        val wordSynced = listOf(
+            LyricLine(0L, ""),
+            LyricLine(
+                timeMs = 6_630L,
+                text = "Hold me close",
+                words = listOf(
+                    LyricWord(6_920L, 7_640L, "Hold"),
+                    LyricWord(7_640L, 8_500L, "me"),
+                    LyricWord(8_500L, 9_100L, "close"),
+                ),
+            ),
+        )
+        val formattedWord = CustomLyrics.formatForEditing(wordSynced)
+        assertFalse(formattedWord.startsWith("[00:00.00]"))
+        val reparsedWord = CustomLyrics.parseWithFormat(formattedWord)
+        assertNotNull(reparsedWord)
+        assertEquals(CustomLyricsFormat.WORD_SYNCED, reparsedWord.format)
+        assertEquals("Hold me close", reparsedWord.lines.single { !it.isGap }.text)
+
+        val lineSynced = listOf(
+            LyricLine(0L, ""),
+            LyricLine(5_000L, "First line"),
+            LyricLine(9_500L, "Second line"),
+        )
+        val formattedLine = CustomLyrics.formatForEditing(lineSynced)
+        val reparsedLine = CustomLyrics.parseWithFormat(formattedLine)
+        assertNotNull(reparsedLine)
+        assertEquals(CustomLyricsFormat.LINE_SYNCED, reparsedLine.format)
+        assertEquals(listOf("First line", "Second line"), reparsedLine.lines.filterNot { it.isGap }.map { it.text })
+
+        val plain = listOf(LyricLine(0L, "Line A"), LyricLine(0L, "Line B"))
+        val formattedPlain = CustomLyrics.formatForEditing(plain)
+        assertEquals("Line A\nLine B", formattedPlain)
+    }
+
+    @Test
+    fun detectsWhetherPreFilledProviderLyricsWereActuallyEdited() {
+        val initial = "[00:06.63]<00:06.92>Hold <00:07.64>me <00:08.50>close"
+        assertFalse(CustomLyrics.hasMeaningfulEdit(initial, initial))
+        assertFalse(CustomLyrics.hasMeaningfulEdit(initial, "  $initial\r\n"))
+        assertTrue(
+            CustomLyrics.hasMeaningfulEdit(
+                initial,
+                "[00:06.63]<00:06.92>Hold <00:07.64>me <00:08.50>tight",
+            ),
+        )
+    }
 }

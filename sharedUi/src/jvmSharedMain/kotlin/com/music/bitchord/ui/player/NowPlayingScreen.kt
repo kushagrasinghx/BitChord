@@ -957,6 +957,7 @@ fun NowPlayingScreen(
     onSelectCustomLyrics: (() -> Unit)? = null,
     onSaveCustomLyrics: ((String) -> Boolean)? = null,
     onDeleteCustomLyrics: (() -> Unit)? = null,
+    providerLyricsText: ((LyricsSource) -> String?)? = null,
     lyricsUnavailable: Boolean,
     lyricsOffsetOpen: Boolean,
     onDismissLyricsOffset: () -> Unit,
@@ -1964,6 +1965,7 @@ fun NowPlayingScreen(
                 onSelectCustomLyrics = onSelectCustomLyrics,
                 onSaveCustomLyrics = onSaveCustomLyrics,
                 onDeleteCustomLyrics = onDeleteCustomLyrics,
+                providerLyricsText = providerLyricsText,
             )
         }
         if (showAudioPipeline) {

@@ -7,7 +7,7 @@ const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&co
 
 // The signed-out capsule matches Android's onboarding primary button (white bg, black text, Google G mark).
 const googlePill =
-  'inline-flex h-10 w-full max-w-full items-center justify-center gap-2.5 rounded-pill border border-black/10 bg-white px-4 type-[600_13px/18px] text-black shadow-[0_1px_4px_rgb(0_0_0/0.16)] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]';
+  'inline-flex h-10 w-full max-w-full items-center justify-center gap-2.5 rounded-pill border border-black/10 bg-white px-4 type-[600_12px/16px] text-black shadow-[0_1px_4px_rgb(0_0_0/0.16)] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]';
 const pill =
   'self-start rounded-[16px] bg-key px-3.5 py-[5px] type-[600_13px/18px] text-white hover:brightness-[1.08] disabled:opacity-60';
 const avatar = 'inline-grid flex-none place-items-center rounded-full bg-quinary object-cover type-[600_11px/1] text-secondary';
@@ -69,7 +69,7 @@ export function AccountButton() {
     return (
       <a className={googlePill} href={SIGN_IN_URL} target="_blank" rel="noreferrer">
         <GoogleIcon size={18} />
-        <span className="truncate">Continue with Google</span>
+        <span>Continue with Google</span>
       </a>
     );
   }

@@ -170,7 +170,7 @@ export function startFullScreenTransition({
         cancelled = true;
         animations.forEach((a) => a.cancel());
         rootEl.style.clipPath = '';
-        if (pillEl) pillEl.style.opacity = '';
+        if (pillEl) pillEl.style.opacity = '1';
       },
     };
   }
@@ -399,9 +399,12 @@ export function startFullScreenTransition({
 
     rootAnim.onfinish = () => {
       if (cancelled) return;
+      // Release every animation's fill:forwards first, otherwise the inline
+      // opacity/transform they hold (e.g. the pill at 0 during the flight)
+      // survives the manual clear below.
+      animations.forEach((a) => a.cancel());
       restoreMiniArt();
-      if (pillEl) pillEl.style.opacity = '';
-      if (open) animations.forEach((a) => a.cancel());
+      if (pillEl) pillEl.style.opacity = '1';
       rootEl.style.clipPath = '';
       if (backdropEl) backdropEl.style.opacity = '';
       if (infoEl) infoEl.style.transform = '';

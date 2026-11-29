@@ -15,6 +15,7 @@ import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray
 import { ensureAppFolders } from './appPaths';
 import { configFlush, configGet, configSet } from './configStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
+import { startExternalGoogleSignIn } from './externalAuth';
 
 
 /**
@@ -254,6 +255,13 @@ function createMainWindow(): void {
 
   // Sign-ins open in the app's own browser; every other link in the system's.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    // Google sign-in goes through a real external browser (Chrome/Edge) so
+    // Google's "this browser or app may not be secure" check doesn't trip;
+    // cookies are captured afterwards via CDP and injected into the session.
+    if (/accounts\.google\.com/.test(url) && /ServiceLogin|AddSession|signin|oauth/i.test(url)) {
+      void startExternalGoogleSignIn();
+      return { action: 'deny' };
+    }
     if (opensInApp(url)) openBrowserWindow(url, mainWindow);
     else openExternally(url);
     return { action: 'deny' };
@@ -308,6 +316,8 @@ app.whenReady().then(async () => {
     const headers = { ...details.requestHeaders };
     if (headers['Sec-CH-UA']) headers['Sec-CH-UA'] = '"Chromium";v="130", "Not A Brand";v="99"';
     if (headers['sec-ch-ua']) headers['sec-ch-ua'] = '"Chromium";v="130", "Not A Brand";v="99"';
+    if (headers['Sec-CH-UA-Platform']) headers['Sec-CH-UA-Platform'] = '"Windows"';
+    if (headers['sec-ch-ua-platform']) headers['sec-ch-ua-platform'] = '"Windows"';
     callback({ requestHeaders: headers });
   });
   ensureAppFolders();

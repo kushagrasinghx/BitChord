@@ -95,15 +95,31 @@ export function openBrowserWindow(url: string, parent?: BrowserWindow | null): B
   // object, empty plugin list are the usual Electron tells).
   win.webContents.on('dom-ready', () => {
     if (win.isDestroyed()) return;
-    void win.webContents
-      .executeJavaScript(
-        `Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-         window.chrome = { runtime: {}, loadTimes: function(){}, csi: function(){}, app: {} };
-         Object.defineProperty(navigator, 'plugins', { get: () => [1,2,3,4,5] });
-         Object.defineProperty(navigator, 'languages', { get: () => ['en-US','en'] });`,
-        true,
-      )
-      .catch(() => {});
+    const spoof = () => {
+      if (win.isDestroyed()) return;
+      void win.webContents
+        .executeJavaScript(
+          `Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+           window.chrome = { runtime: {}, loadTimes: function(){}, csi: function(){}, app: {} };
+           Object.defineProperty(navigator, 'plugins', { get: () => [1,2,3,4,5] });
+           Object.defineProperty(navigator, 'languages', { get: () => ['en-US','en'] });
+           Object.defineProperty(navigator, 'platform', { get: () => 'Win32' });
+           try { delete window.process; delete window.require; delete window.electron; } catch (e) {}
+           const uaData = {
+             brands: [{ brand: 'Chromium', version: '130' }, { brand: 'Not A Brand', version: '99' }],
+             mobile: false,
+             platform: 'Windows',
+             getHighEntropyValues: async () => ({ platform: 'Windows', platformVersion: '10.0.0', architecture: 'x86', model: '', uaFullVersion: '130.0.0.0' }),
+             toJSON: () => ({ brands: [{ brand: 'Chromium', version: '130' }, { brand: 'Not A Brand', version: '99' }], mobile: false, platform: 'Windows' }),
+           };
+           try { Object.defineProperty(navigator, 'userAgentData', { get: () => uaData }); } catch (e) {}`,
+          true,
+        )
+        .catch(() => {});
+    };
+    win.webContents.on('dom-ready', spoof);
+    win.webContents.on('did-navigate', spoof);
+    win.webContents.on('did-finish-load', spoof);
   });
 
   void win.loadURL(url);

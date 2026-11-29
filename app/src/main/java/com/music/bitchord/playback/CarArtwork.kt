@@ -14,7 +14,10 @@ import coil3.toBitmap
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.artworkAt
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -120,6 +123,8 @@ object CarArtwork {
 class CarArtworkProvider : ContentProvider() {
     override fun onCreate() = true
 
+    private val loads = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw SecurityException("read-only")
         val context = context ?: throw FileNotFoundException(uri.toString())
@@ -129,8 +134,21 @@ class CarArtworkProvider : ContentProvider() {
             // PNG, not JPEG: compression artefacts on module edges cost scans.
             return writeOnce(context, qrBitmap(url.removePrefix(CarArtwork.QR_PREFIX), NOTIFICATION_ART_PX).encoded(Bitmap.CompressFormat.PNG))
         }
-        val bytes = runBlocking { withTimeoutOrNull(5_000) { CarArtwork.loadOnce(key) { cover(context, url) } } }
-        return writeOnce(context, bytes ?: throw FileNotFoundException(url))
+        // A pipe, handed back at once and filled when the cover is ready: the head unit asks for
+        // each cover about 15 times at once, and waiting out a slow fetch here held a binder
+        // thread per request, enough to hold back the car's play and skip behind them.
+        val (read, write) = ParcelFileDescriptor.createReliablePipe()
+        loads.launch {
+            try {
+                val bytes = withTimeoutOrNull(5_000) { CarArtwork.loadOnce(key) { cover(context, url) } }
+                if (bytes == null) write.closeWithError("no cover for $key")
+                else ParcelFileDescriptor.AutoCloseOutputStream(write).use { it.write(bytes) }
+            } catch (e: Exception) {
+                // Includes the head unit closing its end first; either way the reader gets an error.
+                runCatching { write.closeWithError(e.toString()) }
+            }
+        }
+        return read
     }
 
     /** [url]'s cover as the car's square JPEG, or null when it can't be fetched. */

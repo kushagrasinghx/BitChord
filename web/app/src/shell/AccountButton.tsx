@@ -7,15 +7,15 @@ const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&co
 
 // The signed-out capsule matches Android's onboarding primary button (white bg, black text, Google G mark).
 const googlePill =
-  'inline-flex max-w-full items-center gap-1.5 self-start whitespace-nowrap rounded-pill border border-black/10 bg-white px-3 py-[6px] type-[600_12px/16px] text-black shadow-[0_1px_3px_rgb(0_0_0/0.12)] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]';
+  'inline-flex h-10 w-full max-w-full items-center justify-center gap-2.5 rounded-pill border border-black/10 bg-white px-4 type-[600_13px/18px] text-black shadow-[0_1px_4px_rgb(0_0_0/0.16)] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]';
 const pill =
   'self-start rounded-[16px] bg-key px-3.5 py-[5px] type-[600_13px/18px] text-white hover:brightness-[1.08] disabled:opacity-60';
 const avatar = 'inline-grid flex-none place-items-center rounded-full bg-quinary object-cover type-[600_11px/1] text-secondary';
 
 /** Four-colour Google "G" mark (matches Android sharedUi ic_google_g). */
-function GoogleIcon() {
+function GoogleIcon({ size = 18 }: { size?: number }) {
   return (
-    <svg width="15" height="15" viewBox="0 0 48 48" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className="flex-none">
       <path
         fill="#EA4335"
         d="M24,9.5c3.54,0 6.71,1.22 9.21,3.6l6.85,-6.85C35.9,2.38 30.47,0 24,0 14.62,0 6.51,5.38 2.56,13.22l7.98,6.19C12.43,13.72 17.74,9.5 24,9.5z"
@@ -68,7 +68,7 @@ export function AccountButton() {
   if (!auth.browserSignedIn) {
     return (
       <a className={googlePill} href={SIGN_IN_URL} target="_blank" rel="noreferrer">
-        <GoogleIcon />
+        <GoogleIcon size={18} />
         <span className="truncate">Continue with Google</span>
       </a>
     );

@@ -383,6 +383,20 @@ export async function fetchTrackLinks(videoId: string): Promise<Track | null> {
 }
 
 /**
+ * The catalogue (audio) cut of a music video, if YouTube Music pairs it with
+ * one. The pairing only shows up in the automix watch queue, so that is where
+ * the lookup runs (the normal up-next queue lists each cut on its own).
+ */
+export async function fetchAudioVersion(videoId: string): Promise<Track | null> {
+  const yt = await getMusicClient();
+  const panel = await yt.music.getUpNext(videoId, true);
+  const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
+  const cut = row ? panelCandidate(row, false) : null;
+  // Only a different cut counts as a conversion; the video's own row is not one.
+  return cut && cut.track.videoId !== videoId && !cut.isVideo ? cut.track : null;
+}
+
+/**
  * The page of the artist called exactly [name] (YtMusicRepository.findArtistPageId):
  * a name is not an identity, so only a result that answers to it exactly is
  * opened, never the nearest one.

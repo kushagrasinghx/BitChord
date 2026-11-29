@@ -420,8 +420,8 @@ function musicOnlyActive(): boolean {
 function musicOnlyCut(videoId: string): Promise<Track | null> {
   return Promise.race([
     queryClient.fetchQuery({
-      queryKey: ['music', 'track-links', videoId],
-      queryFn: async () => (await import('@/data/music/api')).fetchTrackLinks(videoId),
+      queryKey: ['music', 'audio-version', videoId],
+      queryFn: async () => (await import('@/data/music/api')).fetchAudioVersion(videoId),
       staleTime: Infinity,
       retry: 0,
     }),

@@ -12,7 +12,7 @@ import {
 } from '@bitchord/shared/bridge';
 import * as discord from '../lib/discord';
 import { grantedOrigins, lyricsFetch, requestOrigins } from '../lib/lyricsFetch';
-import { installRules } from '../lib/rules';
+import { installExtensionFetchRule, installRules, installSpotifyFetchRule } from '../lib/rules';
 import { authState, invalidateAccounts, isSessionCookie, selectChannel, setConnected } from '../lib/ytAuth';
 import * as spotify from '../lib/spotify';
 import { ytFetch } from '../lib/ytFetch';

@@ -164,9 +164,11 @@ class AndroidAutoMediaLibraryTest {
         // The shared browser has no listener, so this test builds its own that does.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        // Built on the main thread, waited for off it: the connection completes on the main
+        // thread, so blocking there for it never connects.
         val browser = withContext(Dispatchers.Main) {
-            MediaBrowser.Builder(context, token).setListener(listener).buildAsync().get(10, TimeUnit.SECONDS)
-        }
+            MediaBrowser.Builder(context, token).setListener(listener).buildAsync()
+        }.get(10, TimeUnit.SECONDS)
         try {
             withContext(Dispatchers.Main) { browser.search("Adele", null) }
             assertTrue("Search never reported its results", searchLatch.await(15, TimeUnit.SECONDS))

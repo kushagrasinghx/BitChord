@@ -7,6 +7,8 @@ const PAGES_ORIGIN = 'https://bitchord-8bw.pages.dev';
 /** The Vite dev server (web/app/vite.config.ts pins the port). */
 const DEV_ORIGIN = 'http://localhost:5173';
 const DEV_ORIGIN_IP = 'http://127.0.0.1:5173';
+const TUNEIN_ORIGIN = 'http://localhost:5174';
+const TUNEIN_ORIGIN_IP = 'http://127.0.0.1:5174';
 
 /**
  * The web app origins this extension serves. Every message is checked against
@@ -20,7 +22,7 @@ const DEV_ORIGIN_IP = 'http://127.0.0.1:5173';
  */
 export const SITE_ORIGINS: string[] = (
   process.env.BITCHORD_SITE_ORIGINS ??
-  [PRODUCTION_ORIGIN, PAGES_ORIGIN, ...(process.env.BITCHORD_STORE_BUILD === '1' ? [] : [DEV_ORIGIN, DEV_ORIGIN_IP])].join(',')
+  [PRODUCTION_ORIGIN, PAGES_ORIGIN, ...(process.env.BITCHORD_STORE_BUILD === '1' ? [] : [DEV_ORIGIN, DEV_ORIGIN_IP, TUNEIN_ORIGIN, TUNEIN_ORIGIN_IP])].join(',')
 )
   .split(',')
   .map((o) => o.trim().replace(/\/+$/, ''))

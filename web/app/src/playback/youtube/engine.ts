@@ -67,10 +67,10 @@ export class SupersededError extends Error {
 }
 
 /** How long to wait before re-asking after the server sent no media (its backoffs measured 0-2s). */
-const RETRY_STREAMING_SECONDS = 2;
+const RETRY_STREAMING_SECONDS = 1;
 
 /** Waiting longer than this for the first audio means the client's stream isn't going to start. */
-const FIRST_AUDIO_TIMEOUT_MS = 15_000;
+const FIRST_AUDIO_TIMEOUT_MS = 18_000;
 
 /**
  * YouTube playback in the browser (prompt §5.2): a player request through
@@ -128,10 +128,13 @@ export class YouTubeEngine {
       // the body built at 0.4s). With no Shaka-level retries, the failure
       // callback restarts streaming instead, which builds a fresh request.
       streaming: {
-        bufferingGoal: 20,
-        rebufferingGoal: 0.5,
-        bufferBehind: 60,
-        retryParameters: { maxAttempts: 2, baseDelay: 500, backoffFactor: 1.5, fuzzFactor: 0.5, timeout: 15_000 },
+        bufferingGoal: 60,
+        rebufferingGoal: 2,
+        bufferBehind: 90,
+        stallEnabled: true,
+        stallThreshold: 1,
+        stallSkip: 0.1,
+        retryParameters: { maxAttempts: 4, baseDelay: 400, backoffFactor: 1.5, fuzzFactor: 0.5, timeout: 20_000 },
         // A refusal is handled by moving to the next client (onShakaError);
         // retrying it would only collect more 403s.
         failureCallback: (error: shaka.util.Error) => {

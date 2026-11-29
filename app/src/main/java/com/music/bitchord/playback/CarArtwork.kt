@@ -62,6 +62,21 @@ object CarArtwork {
     }
 
     fun lookup(key: String): String? = synchronized(urls) { urls[key] }
+
+    /** A YouTube video's still (`/vi/<id>/…`), as opposed to an album cover. */
+    private val VIDEO_STILL = Regex("""ytimg\.com/vi(_webp)?/""")
+
+    /**
+     * The square, as (x, y, side), a cover is cut to. A car's tiles are always square,
+     * and a music video's still fitted whole into one sits between black bars, where the
+     * phone crops it. YouTube's 4:3 renditions already carry a 16:9 frame between bars
+     * of their own, so a still is cut to that frame's height.
+     */
+    fun squareCrop(width: Int, height: Int, url: String): Triple<Int, Int, Int> {
+        val frame = if (VIDEO_STILL.containsMatchIn(url)) minOf(height, width * 9 / 16) else height
+        val side = minOf(width, frame)
+        return Triple((width - side) / 2, (height - side) / 2, side)
+    }
 }
 
 class CarArtworkProvider : ContentProvider() {
@@ -84,7 +99,9 @@ class CarArtworkProvider : ContentProvider() {
                 (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
             }
         } ?: throw FileNotFoundException(url)
-        return writeOnce(context, bitmap, Bitmap.CompressFormat.JPEG)
+        val (x, y, side) = CarArtwork.squareCrop(bitmap.width, bitmap.height, url)
+        val square = if (side == bitmap.width && side == bitmap.height) bitmap else Bitmap.createBitmap(bitmap, x, y, side, side)
+        return writeOnce(context, square, Bitmap.CompressFormat.JPEG)
     }
 
     /** Unlinked once opened: the descriptor stays readable and nothing piles up on disk. */

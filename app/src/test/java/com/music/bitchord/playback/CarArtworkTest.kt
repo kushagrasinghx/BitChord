@@ -49,4 +49,25 @@ class CarArtworkTest {
         repeat(CarArtwork.MAX_ENTRIES) { CarArtwork.register("https://i.ytimg.com/vi/$it/hq.jpg") }
         assertNull(CarArtwork.lookup(first))
     }
+
+    @Test
+    fun `a square cover is left whole`() {
+        assertEquals(Triple(0, 0, 544), CarArtwork.squareCrop(544, 544, "https://lh3.googleusercontent.com/a=w544-h544"))
+    }
+
+    @Test
+    fun `a 16-9 video still is cut to its centre square, not letterboxed`() {
+        assertEquals(Triple(280, 0, 720), CarArtwork.squareCrop(1280, 720, "https://i.ytimg.com/vi/abc/maxresdefault.jpg"))
+    }
+
+    @Test
+    fun `a 4-3 YouTube rendition loses the bars baked into it too`() {
+        // sddefault: a 16:9 frame 360 tall between 60px black bars.
+        assertEquals(Triple(140, 60, 360), CarArtwork.squareCrop(640, 480, "https://i.ytimg.com/vi/abc/sddefault.jpg"))
+    }
+
+    @Test
+    fun `a non-YouTube 4-3 picture is only squared, nothing more`() {
+        assertEquals(Triple(80, 0, 480), CarArtwork.squareCrop(640, 480, "file:///data/x/cover"))
+    }
 }

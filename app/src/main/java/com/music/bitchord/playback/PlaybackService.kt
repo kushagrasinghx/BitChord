@@ -122,7 +122,6 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.QueueTier
-import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.download.Downloads
 import java.util.concurrent.ConcurrentHashMap
@@ -293,16 +292,6 @@ const val EXTRA_QUEUE_MOVE_MEDIA = "bitchord.queueMove.media"
  * history. Takes the same index/entry/media extras as [ACTION_QUEUE_MOVE_TO_USER].
  */
 const val ACTION_QUEUE_REPLAY_HISTORY = "com.music.bitchord.action.QUEUE_REPLAY_HISTORY"
-/** A song list's Shuffle row: this prefix and the list's browse-context token. */
-internal const val AUTO_SHUFFLE_PREFIX = "auto-shuffle:"
-
-/** A car browse row's own actions; the row's media id arrives as [MediaConstants.EXTRA_KEY_MEDIA_ID]. */
-const val ACTION_CAR_PLAY_NEXT = "com.music.bitchord.action.CAR_PLAY_NEXT"
-const val ACTION_CAR_ADD_TO_QUEUE = "com.music.bitchord.action.CAR_ADD_TO_QUEUE"
-
-/** A car browse row that is one track, which offers Play next and Add to queue. */
-internal fun isCarSongRow(mediaId: String, playable: Boolean, browsable: Boolean): Boolean =
-    playable && !browsable && !mediaId.startsWith("msg:") && !mediaId.startsWith(AUTO_SHUFFLE_PREFIX)
 
 /** A full first page for an explicitly requested station. */
 private const val INITIAL_STATION_TRACKS = 24
@@ -982,8 +971,6 @@ class PlaybackService : MediaLibraryService() {
     private val queueRemoveEntriesUndoCommand = SessionCommand(ACTION_QUEUE_REMOVE_ENTRIES_WITH_UNDO, Bundle.EMPTY)
     private val queueClearUndoCommand = SessionCommand(ACTION_QUEUE_CLEAR_WITH_UNDO, Bundle.EMPTY)
     private val queueUndoCommand = SessionCommand(ACTION_QUEUE_UNDO, Bundle.EMPTY)
-    private val carPlayNextCommand = SessionCommand(ACTION_CAR_PLAY_NEXT, Bundle.EMPTY)
-    private val carAddToQueueCommand = SessionCommand(ACTION_CAR_ADD_TO_QUEUE, Bundle.EMPTY)
 
     private data class QueueUndoFingerprint(
         val player: ExoPlayer,
@@ -2161,15 +2148,6 @@ class PlaybackService : MediaLibraryService() {
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
-            // Android Auto's custom browse actions: a song row's overflow, as the phone's song menu.
-            .setCommandButtonsForMediaItems(
-                listOf(
-                    CommandButton.Builder(CommandButton.ICON_QUEUE_NEXT)
-                        .setSessionCommand(carPlayNextCommand).setDisplayName(getString(R.string.play_next)).build(),
-                    CommandButton.Builder(CommandButton.ICON_QUEUE_ADD)
-                        .setSessionCommand(carAddToQueueCommand).setDisplayName(getString(R.string.add_to_queue)).build(),
-                ),
-            )
             .build()
         refreshCustomLayouts()
 
@@ -9807,8 +9785,6 @@ class PlaybackService : MediaLibraryService() {
                 .add(queueRemoveEntriesUndoCommand)
                 .add(queueClearUndoCommand)
                 .add(queueUndoCommand)
-                .add(carPlayNextCommand)
-                .add(carAddToQueueCommand)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
@@ -9862,19 +9838,6 @@ class PlaybackService : MediaLibraryService() {
                             )
                         }
                     }
-                }
-                ACTION_CAR_PLAY_NEXT, ACTION_CAR_ADD_TO_QUEUE -> {
-                    val next = customCommand.customAction == ACTION_CAR_PLAY_NEXT
-                    val song = args.getString(MediaConstants.EXTRA_KEY_MEDIA_ID)?.let(::carRowSong)
-                        ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
-                    if (!enqueueFromCar(song, next)) {
-                        return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
-                    }
-                    // The car shows this as a toast, as the phone shows its queue notice.
-                    val message = getString(if (next) R.string.song_will_play_next else R.string.song_added_to_queue)
-                    return Futures.immediateFuture(
-                        SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString(CAR_ACTION_RESULT_MESSAGE, message) }),
-                    )
                 }
                 ACTION_START_BOUNDED_CONTEXT -> startBoundedContext(args)
                 ACTION_CLEAR_BOUNDED_CONTEXT -> clearBoundedContext()
@@ -10617,39 +10580,6 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
-        /** The track a car browse row stands for, as playing it would resolve it. */
-        private fun carRowSong(mediaId: String): Song? =
-            if (mediaId.startsWith("auto-browse:")) {
-                runCatching { autoBrowseSelection(mediaId) }.getOrNull()?.let { (context, index) -> context.page.songs[index] }
-            } else {
-                songCache[mediaId]
-            }
-
-        /**
-         * Play next / Add to queue from a car row, inserted where the phone's song menu puts
-         * it: the user-queue tier, at [QueueCoordinator.findUserQueueInsertionIndex]. Through
-         * the session's player, so a party sees it and a locked party refuses it.
-         */
-        private fun enqueueFromCar(song: Song, next: Boolean): Boolean {
-            val p = mediaSession?.player ?: return false
-            if (ListenTogether.state.value.controlsLocked) return false
-            if (ListenTogether.state.value.inParty && p.mediaItemCount - (p.currentMediaItemIndex + 1) >= 25) return false
-            val current = p.currentMediaItem?.toSong()
-            val at = QueueCoordinator.findUserQueueInsertionIndex(
-                timeline = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).toSong() },
-                currentIndex = p.currentMediaItemIndex,
-                isNext = next,
-            )
-            val queued = song.copy(
-                radioName = current?.radioName,
-                playbackSource = current?.playbackSource ?: getString(R.string.queue),
-                playbackSourceType = current?.playbackSourceType ?: PlaybackSourceType.QUEUE,
-                playbackSourceId = current?.playbackSourceId,
-            ).asQueueEntry(QueueTier.USER_QUEUE)
-            p.addMediaItem(at, queued.toMediaItem())
-            return true
-        }
-
         private fun autoBrowseSelection(mediaId: String): Pair<AutoBrowseContext, Int> {
             val parts = mediaId.split(':')
             require(parts.size == 3 && parts[0] == "auto-browse") { "Invalid browse id" }
@@ -11315,10 +11245,8 @@ class PlaybackService : MediaLibraryService() {
         // toMediaItem points a track that is on disk at its file, so this means "plays with no
         // signal" wherever the row came from: Downloads, device files, offline Quick picks, search.
         val offline = localConfiguration?.uri?.scheme.let { it == "file" || it == "content" }
-        val songRow = isCarSongRow(mediaId, mediaMetadata.isPlayable == true, mediaMetadata.isBrowsable == true)
-        if (key == null && !explicit && !offline && !songRow) return this
+        if (key == null && !explicit && !offline) return this
         val metadata = mediaMetadata.buildUpon()
-        if (songRow) metadata.setSupportedCommands(listOf(ACTION_CAR_PLAY_NEXT, ACTION_CAR_ADD_TO_QUEUE))
         if (key != null) metadata.setArtworkUri(Uri.parse("content://$packageName.carart/$key"))
         // The car's own badges; it can't read the app's private extras.
         if (explicit || offline) {
@@ -11340,9 +11268,8 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_MORE_ID = "more"
         const val MEDIA_LIKED_ID = "liked"
         const val MEDIA_RESUME_ID = "resume"
-
-        /** androidx.media's key for the toast Android Auto shows after a custom browse action. */
-        const val CAR_ACTION_RESULT_MESSAGE = "androidx.media.utils.extras.KEY_CUSTOM_BROWSER_ACTION_RESULT_MESSAGE"
+        /** A song list's Shuffle row: this prefix and the list's browse-context token. */
+        const val AUTO_SHUFFLE_PREFIX = "auto-shuffle:"
         /** Library's Explore: YouTube's moods & genres. */
         const val MEDIA_EXPLORE_ID = "explore"
         /** androidx.car.app's car-connection contract: provider, column, "not connected", and its broadcast. */

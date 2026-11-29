@@ -3,13 +3,13 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 /*
  * The Compose UI both applications draw from — the player first.
  *
- * Library versions are pinned to the Compose Multiplatform release whose
- * Android artifacts are the androidx ones the phone app already runs (CMP
- * 1.10.x -> androidx 1.10.x, material3 1.7.3 -> androidx material3 1.3.1), so
- * depending on this module never moves the phone's Compose underneath it. The
- * desktop resolves its own newer versions over these at the top of its graph.
+ * Library versions are pinned to a Compose Multiplatform release for the
+ * desktop. On Android this module compiles against the phone's own Compose BOM
+ * (see androidMain below), so its bytecode links against what the phone runs
+ * and depending on it never moves the phone's Compose either way. The desktop
+ * resolves its own newer versions over these at the top of its graph.
  *
- * The pin is the *Android* anchor only. On the JVM it is a floor, not a
+ * On the JVM the CMP pin is a floor, not a
  * ceiling — and there it matters which version compiles this module, because
  * the desktop resolves ui-desktop 1.12.0 / skiko 0.150.x at runtime. Skia's
  * Matrix33 became an inline float[9] between skiko 0.9 and 0.15
@@ -98,6 +98,11 @@ kotlin {
             implementation("junit:junit:4.13.2")
         }
         androidMain.dependencies {
+            // The phone's own Compose, the same BOM as app/ and tv/: this module's Android
+            // bytecode must link against what the phone runs. Compiled against CMP's older
+            // androidx material3 instead, a TooltipBox overload Material 3 1.5 removed
+            // NoSuchMethodError'd the moment the player queue drew.
+            implementation(project.dependencies.platform("androidx.compose:compose-bom:2026.11.01"))
             // The phone's own versions, so nothing here moves them.
             implementation("androidx.activity:activity-compose:1.13.0")
             implementation("androidx.core:core-ktx:1.19.1")

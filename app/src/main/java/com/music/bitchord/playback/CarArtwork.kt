@@ -22,7 +22,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -35,7 +34,6 @@ import java.util.concurrent.ConcurrentHashMap
  * a way for another app to make BitChord fetch a URL of its choosing.
  */
 object CarArtwork {
-    const val MAX_ENTRIES = 2_000
     const val MAX_SIZE_PX = 1_024
 
     /** The size covers are fetched at: the player's own size, or the car's hint when that is larger. */
@@ -44,32 +42,48 @@ object CarArtwork {
     /** `qr:<text>`: a QR code of the text, drawn by the provider (the party's invite on the car screen). */
     const val QR_PREFIX = "qr:"
 
-    // Per process, so another app can't hash a thumbnail URL itself and ask the
-    // exported provider whether the driver browsed it. Keys already die with the process.
-    private val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+    /**
+     * What keys are signed with. The provider loads this install's saved one at start (see
+     * [CarArtworkProvider.onCreate]); random until then, as in unit tests. Signed rather than
+     * looked up, a key handed out in an earlier run still works: the Google app's "For you"
+     * card keeps covers across BitChord restarts, and they drew blank once the process died.
+     * Another app still can't make one, so it can't have BitChord fetch a URL of its choosing,
+     * or ask the exported provider whether the driver browsed a cover.
+     */
+    @Volatile private var signingKey: ByteArray = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
 
-    // shortcut: keys live in memory, so a cover the head unit cached stops resolving after the
-    // process dies until that folder is browsed again; persist them if that shows up as blank art.
-    private val urls = object : LinkedHashMap<String, String>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > MAX_ENTRIES
+    fun useSigningKey(key: ByteArray) {
+        signingKey = key
+    }
+
+    private val base64 = java.util.Base64.getUrlEncoder().withoutPadding()
+
+    private fun signature(url: String): String {
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(signingKey, "HmacSHA256"))
+        return base64.encodeToString(mac.doFinal(url.toByteArray()).copyOf(16))
     }
 
     /**
-     * The key standing in for a cover the car can't open itself, or null when it can.
-     * That includes local covers: a download's `file://` art and MediaStore's
-     * `content://` album art are this app's to read, not the head unit's.
+     * The key standing in for a cover the car can't open itself, or null when it can: the URL
+     * and its signature. That includes local covers: a download's `file://` art and
+     * MediaStore's `content://` album art are this app's to read, not the head unit's.
      */
     fun register(url: String): String? {
         val readable = url.startsWith("android.resource://") || url.contains(".carart/")
         if (readable || !(url.startsWith("http://") || url.startsWith("https://") ||
                 url.startsWith("file://") || url.startsWith("content://") || url.startsWith(QR_PREFIX))
         ) return null
-        val key = UUID.nameUUIDFromBytes(salt + url.toByteArray()).toString()
-        synchronized(urls) { urls[key] = url }
-        return key
+        return base64.encodeToString(url.toByteArray()) + "." + signature(url)
     }
 
-    fun lookup(key: String): String? = synchronized(urls) { urls[key] }
+    /** The URL [key] stands for, or null when this install didn't sign it. */
+    fun lookup(key: String): String? {
+        val url = runCatching { String(java.util.Base64.getUrlDecoder().decode(key.substringBefore('.'))) }.getOrNull()
+            ?: return null
+        val signed = key.substringAfter('.', missingDelimiterValue = "")
+        return url.takeIf { java.security.MessageDigest.isEqual(signature(it).toByteArray(), signed.toByteArray()) }
+    }
 
     private val loading = ConcurrentHashMap<String, CompletableDeferred<ByteArray?>>()
 
@@ -121,7 +135,21 @@ object CarArtwork {
 }
 
 class CarArtworkProvider : ContentProvider() {
-    override fun onCreate() = true
+    /** Before the session registers anything: providers start before the app does. */
+    override fun onCreate(): Boolean {
+        context?.let { CarArtwork.useSigningKey(savedSigningKey(it)) }
+        return true
+    }
+
+    /** This install's signing key, made on first start; not backed up, so never another device's. */
+    private fun savedSigningKey(context: android.content.Context): ByteArray {
+        val file = File(context.noBackupFilesDir, "carart.key")
+        runCatching { file.readBytes() }.getOrNull()?.takeIf { it.size == 32 }?.let { return it }
+        return ByteArray(32).also {
+            java.security.SecureRandom().nextBytes(it)
+            runCatching { file.writeBytes(it) }
+        }
+    }
 
     private val loads = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

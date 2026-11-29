@@ -52,13 +52,6 @@ class CarArtworkTest {
     }
 
     @Test
-    fun `the oldest covers are forgotten past the cap`() {
-        val first = CarArtwork.register("https://i.ytimg.com/vi/first/hq.jpg")!!
-        repeat(CarArtwork.MAX_ENTRIES) { CarArtwork.register("https://i.ytimg.com/vi/$it/hq.jpg") }
-        assertNull(CarArtwork.lookup(first))
-    }
-
-    @Test
     fun `a square cover is left whole`() {
         assertEquals(Triple(0, 0, 544), CarArtwork.squareCrop(544, 544, "https://lh3.googleusercontent.com/a=w544-h544"))
     }
@@ -127,5 +120,31 @@ class CarArtworkTest {
         val failed = runCatching { CarArtwork.loadOnce("failing-key") { null } }.getOrNull()
         assertNull(failed)
         assertEquals(7, CarArtwork.loadOnce("failing-key") { byteArrayOf(7) }!!.single().toInt())
+    }
+
+    @Test
+    fun `a key from an earlier run still finds its cover`() {
+        // The Google app's "For you" card keeps rows, covers included, across BitChord restarts.
+        val saved = ByteArray(32) { it.toByte() }
+        CarArtwork.useSigningKey(saved)
+        val key = CarArtwork.register("https://lh3.googleusercontent.com/earlier=w544-h544")!!
+        CarArtwork.useSigningKey(saved.copyOf()) // a new run, reading the same saved key
+        assertEquals("https://lh3.googleusercontent.com/earlier=w544-h544", CarArtwork.lookup(key))
+    }
+
+    @Test
+    fun `a key signed on another install is refused`() {
+        CarArtwork.useSigningKey(ByteArray(32) { 1 })
+        val key = CarArtwork.register("https://lh3.googleusercontent.com/mine=w544-h544")!!
+        CarArtwork.useSigningKey(ByteArray(32) { 2 })
+        assertNull(CarArtwork.lookup(key))
+    }
+
+    @Test
+    fun `a key whose url was swapped is refused, so the provider only fetches urls it handed out`() {
+        CarArtwork.useSigningKey(ByteArray(32) { 3 })
+        val real = CarArtwork.register("https://lh3.googleusercontent.com/real=w544-h544")!!
+        val other = CarArtwork.register("https://evil.example/track.png")!!
+        assertNull(CarArtwork.lookup(other.substringBefore('.') + "." + real.substringAfter('.')))
     }
 }

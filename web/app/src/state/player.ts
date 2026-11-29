@@ -92,6 +92,7 @@ interface PlayerState extends Settings {
   next: () => void;
   previous: () => void;
   togglePlay: () => void;
+  pause: () => void;
   seek: (seconds: number) => void;
   toggleShuffle: () => void;
   cycleRepeat: () => void;
@@ -414,6 +415,8 @@ const intent = () => partyHooks?.onIntent();
 
 /** Each load gets a number; an answer for an older one is dropped. */
 let loadToken = 0;
+/** Bumped on pause(); lets an onTrackEnded listener stop auto-advance cleanly. */
+let pauseCount = 0;
 /** Canonical positions of the queue before shuffle, for turning it off again. */
 let canonical: Map<string, number> | null = null;
 
@@ -549,6 +552,21 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       cancelCrossfade();
       audio.pause();
     }
+    intent();
+  },
+
+  pause() {
+    pauseCount++;
+    const { nowPlaying, status } = get();
+    const audio = getAudio();
+    const activePlayback =
+      status === 'playing' || status === 'buffering' || status === 'loading' || (audio ? !audio.paused : false);
+    if (!nowPlaying || !activePlayback) return;
+    if (partyHooks?.onLockedTransport(false)) return;
+    if (status === 'loading') ++loadToken;
+    cancelCrossfade();
+    if (audio && !audio.paused) audio.pause();
+    if (status !== 'idle' && status !== 'error') set({ status: 'paused' });
     intent();
   },
 
@@ -1005,7 +1023,9 @@ function bindElement(deck: Deck, n: number) {
   element.addEventListener('waiting', () => set('buffering'));
   element.addEventListener('ended', () => {
     if (!inFront() || holding) return;
+    const pausedBefore = pauseCount;
     endedListeners.forEach((listener) => listener());
+    if (pauseCount !== pausedBefore) return;
     // The track ran out before the crossfade's next one could start: give up
     // on the fade and play the next track here. Waiting on it was silence for
     // as long as that load took, which on a slow or failing load (each client

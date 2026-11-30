@@ -1590,4 +1590,6 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="hide_player_handle">Sembunyikan pegangan pemutar</string>
+    <string name="hide_player_handle_subtitle">Menyembunyikan bilah tarik di bagian atas pemutar utama</string>
 </resources>

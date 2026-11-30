@@ -1466,4 +1466,6 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="hide_player_handle">플레이어 드래그 핸들 숨기기</string>
+    <string name="hide_player_handle_subtitle">메인 플레이어 상단의 풀다운 바를 숨깁니다</string>
 </resources>

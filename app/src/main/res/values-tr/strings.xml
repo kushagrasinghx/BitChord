@@ -1576,4 +1576,6 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="hide_player_handle">Oynatıcı tutamacını gizle</string>
+    <string name="hide_player_handle_subtitle">Ana oynatıcının üstündeki aşağı çekme çubuğunu gizler</string>
 </resources>

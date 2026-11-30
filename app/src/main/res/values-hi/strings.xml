@@ -1619,4 +1619,6 @@
     <string name="replay_year_summary_minutes">सुने गए मिनट</string>
     <string name="replay_year_mute">स्टोरी म्यूट करें</string>
     <string name="replay_year_unmute">स्टोरी अनम्यूट करें</string>
+    <string name="hide_player_handle">प्लेयर ड्रैग हैंडल छिपाएं</string>
+    <string name="hide_player_handle_subtitle">मुख्य प्लेयर के शीर्ष पर पुल-डाउन बार छुपाता है</string>
 </resources>

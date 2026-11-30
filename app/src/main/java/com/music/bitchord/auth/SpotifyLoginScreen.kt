@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import com.music.bitchord.data.web.QuietWebChromeClient
 
 private const val LOGIN_URL =
     "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
@@ -61,6 +63,12 @@ fun clearSpotifyWebSession() {
         }
     }
     cookies.flush()
+    // Spotify's player also keeps session data in WebStorage. Expiring the
+    // cookies alone leaves that behind for the next account on a shared device.
+    runCatching {
+        val storage = WebStorage.getInstance()
+        SPOTIFY_COOKIE_URLS.forEach { storage.deleteOrigin(it) }
+    }
 }
 
 /**
@@ -104,6 +112,7 @@ fun SpotifyLoginScreen(
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
+                webChromeClient = QuietWebChromeClient()
                 var sent = false
                 webViewClient = object : WebViewClient() {
                     // Spotify's own pages and the identity providers its sign-in

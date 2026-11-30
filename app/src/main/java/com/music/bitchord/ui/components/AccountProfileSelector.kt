@@ -46,13 +46,10 @@ import com.music.bitchord.auth.YouTubeProfile
 import com.music.bitchord.data.settings.AppSettings
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 
 /** Shared compact selector for every visible YouTube account avatar. */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun AccountProfileSelector(
     accounts: List<GoogleAccountSession>,
@@ -76,15 +73,17 @@ fun AccountProfileSelector(
     // dark text readable over a busy cover instead of muddying it.
     val material = HazeMaterials.thin(surface)
     val style = remember(material, dark) {
-        HazeStyle(
-            backgroundColor = material.backgroundColor,
-            tints = material.tints + HazeTint(
-                if (dark) Color.Black.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.40f),
-            ),
-            blurRadius = material.blurRadius,
-            noiseFactor = material.noiseFactor,
-            fallbackTint = material.fallbackTint,
-        )
+        material.then {
+            colorEffects(
+                listOf(
+                    // thin()'s own tint, restated: a colorEffects write replaces the preset's.
+                    HazeColorEffect.tint(surface.copy(alpha = if (dark) 0.65f else 0.6f)),
+                    HazeColorEffect.tint(
+                        if (dark) Color.Black.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.40f),
+                    ),
+                ),
+            )
+        }
     }
     Column(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .48f))

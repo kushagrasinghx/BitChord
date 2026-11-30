@@ -157,4 +157,3 @@ export function closeBrowserWindow(id: number): void {
   const win = windows.get(id);
   if (win && !win.isDestroyed()) win.close();
 }
-EOF

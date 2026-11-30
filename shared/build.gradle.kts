@@ -41,13 +41,13 @@ kotlin {
                 // The network stack the lyrics providers and the YouTube Music
                 // client run on, at the phone's versions — both applications
                 // now call the same code, so they resolve the same libraries.
-                api("io.ktor:ktor-client-core:3.5.2")
-                api("io.ktor:ktor-client-okhttp:3.5.2")
-                api("io.ktor:ktor-client-websockets:3.5.2")
-                api("io.ktor:ktor-client-content-negotiation:3.5.2")
-                api("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
-                api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-                api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+                api("io.ktor:ktor-client-core:3.6.2")
+                api("io.ktor:ktor-client-okhttp:3.6.2")
+                api("io.ktor:ktor-client-websockets:3.6.2")
+                api("io.ktor:ktor-client-content-negotiation:3.6.2")
+                api("io.ktor:ktor-serialization-kotlinx-json:3.6.2")
+                api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+                api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
                 api("org.jsoup:jsoup:1.22.2")
                 // YouTube stream resolution, as the phone does it: InnerTubeX's
                 // client catalog and cipher tiers, NewPipe as the fallback. NewPipe
@@ -61,13 +61,13 @@ kotlin {
 
         commonMain.dependencies {
             // Models in this module intentionally have no Android or Compose dependency.
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
         jvmTest.dependencies {
-            implementation("com.squareup.okhttp3:mockwebserver:5.3.2")
+            implementation("com.squareup.okhttp3:mockwebserver:5.5.1")
         }
     }
 }

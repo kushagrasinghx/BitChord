@@ -159,7 +159,7 @@ dependencies {
 
     // The Data Layer: state from the phone, commands to it.
     implementation("com.google.android.gms:play-services-wearable:20.0.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
 
     // Lets a sideloaded install use the baseline profiles Compose ships with,
     // instead of starting every screen interpreted.

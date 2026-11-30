@@ -4,20 +4,18 @@ import android.accounts.Account
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
-import com.music.bitchord.data.Http
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import okhttp3.FormBody
-import okhttp3.Request
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -80,27 +78,36 @@ object DriveAuth {
      * Drops a token Drive has refused, so the next [authorize] mints another
      * rather than handing the same expired one back from its cache.
      */
-    suspend fun clearToken(context: Context, token: String) = withContext(Dispatchers.IO) {
-        runCatching { GoogleAuthUtil.clearToken(context, token) }
-        Unit
+    suspend fun clearToken(context: Context, token: String) {
+        try {
+            Identity.getAuthorizationClient(context)
+                .clearToken(ClearTokenRequest.builder().setToken(token).build())
+                .await()
+        } catch (_: Exception) {
+            // Best effort: a token that can't be cleared is refused again and retried.
+            // A cancelled Task lands here too; only this coroutine's own cancellation stops.
+            currentCoroutineContext().ensureActive()
+        }
     }
 
     /**
-     * Withdraws the grant itself, as "Disconnect" promises: Google's revoke
-     * endpoint ends the grant behind the token, not just the token. Best
-     * effort — with no grant left to find a token for, there is nothing to do.
+     * Withdraws the grant itself, as "Disconnect" promises: Play services ends
+     * the grant for [account] and drops its cached tokens, without first
+     * minting a token to revoke. Best effort — with no grant left there is
+     * nothing to do.
      */
-    suspend fun revoke(context: Context, account: String) = withContext(Dispatchers.IO) {
-        runCatching {
-            val token = (authorize(context, account) as? Outcome.Granted)?.accessToken ?: return@runCatching
-            val request = Request.Builder()
-                .url("https://oauth2.googleapis.com/revoke")
-                .post(FormBody.Builder().add("token", token).build())
-                .build()
-            Http.client.newCall(request).execute().close()
-            GoogleAuthUtil.clearToken(context, token)
+    suspend fun revoke(context: Context, account: String) {
+        try {
+            Identity.getAuthorizationClient(context).revokeAccess(
+                RevokeAccessRequest.builder()
+                    .setAccount(Account(account, ACCOUNT_TYPE))
+                    .setScopes(listOf(Scope(SCOPE_APPDATA)))
+                    .build(),
+            ).await()
+        } catch (_: Exception) {
+            // Best effort, as before: Disconnect still forgets the account locally.
+            currentCoroutineContext().ensureActive()
         }
-        Unit
     }
 
     private fun AuthorizationResult.toOutcome(): Outcome {

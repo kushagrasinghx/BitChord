@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * BitChord ships as a sideloaded APK off GitHub Releases rather than through
@@ -36,8 +37,18 @@ object AppUpdateChecker {
         val version: String,
         val releaseUrl: String,
         val apkUrl: String?,
+        /** SHA-256 GitHub published for the asset, without the `sha256:` prefix. */
+        val apkSha256: String? = null,
+        val apkSize: Long? = null,
         /** The release's own Markdown body, shown as this update's "what's new". */
         val notes: String?,
+    )
+
+    internal data class UpdateAsset(
+        val name: String,
+        val url: String,
+        val sha256: String?,
+        val size: Long?,
     )
 
     private const val CACHE_SUBDIR = "updates"
@@ -74,11 +85,18 @@ object AppUpdateChecker {
             val release = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching
             val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
             val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val apkUrl = apkAssetUrl(release)
+            val asset = selectUpdateApk(release, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX)
             val notes = release["body"]?.jsonPrimitive?.contentOrNull
             val latest = tag.removePrefix("v")
             if (isNewer(latest, BuildConfig.VERSION_NAME)) {
-                _available.value = UpdateInfo(latest, url, apkUrl, notes)
+                _available.value = UpdateInfo(
+                    version = latest,
+                    releaseUrl = url,
+                    apkUrl = asset?.url,
+                    apkSha256 = asset?.sha256,
+                    apkSize = asset?.size,
+                    notes = notes,
+                )
             }
         }
     }
@@ -106,23 +124,40 @@ object AppUpdateChecker {
      * suffix) is used only if no split matches this device's ABI. A release
      * with neither leaves [UpdateInfo.apkUrl] null and the UI falls back to
      * the releases page.
+     *
+     * Every asset's published digest and size travel with it so the download
+     * can be verified before the installer sees it.
      */
-    private fun apkAssetUrl(release: JsonObject): String? = runCatching {
+    internal fun selectUpdateApk(
+        release: JsonObject,
+        supportedAbis: List<String>,
+        prefix: String,
+    ): UpdateAsset? {
         val apks = release["assets"]?.jsonArray
             ?.mapNotNull { it as? JsonObject }
             ?.mapNotNull { asset ->
                 val name = asset["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                 val url = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val ours = name.startsWith(BuildConfig.UPDATE_APK_PREFIX, ignoreCase = true) &&
+                val ours = name.startsWith(prefix, ignoreCase = true) &&
                     name.endsWith(".apk", ignoreCase = true) &&
                     asset["state"]?.jsonPrimitive?.contentOrNull == "uploaded"
-                if (ours) name.removeSuffix(".apk").removeSuffix(".APK") to url else null
+                if (!ours) return@mapNotNull null
+                val digest = asset["digest"]?.jsonPrimitive?.contentOrNull
+                    ?.removePrefix("sha256:")
+                    ?.takeIf { it.length == 64 }
+                val size = asset["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+                UpdateAsset(name, url, digest, size)
             }
             .orEmpty()
-        Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi ->
-            apks.firstOrNull { (name, _) -> name.endsWith("_$abi", ignoreCase = true) }?.second
-        } ?: apks.firstOrNull { (name, _) -> '_' !in name }?.second
-    }.getOrNull()
+
+        supportedAbis.forEach { abi ->
+            apks.firstOrNull { it.name.substringBeforeLast('.').endsWith("_$abi", ignoreCase = true) }
+                ?.let { return it }
+        }
+        return apks.firstOrNull { asset ->
+            asset.name.substringBeforeLast('.').substringAfter(prefix).none { it == '_' }
+        }
+    }
 
     /**
      * Streams the current update's APK into the app cache, reporting progress
@@ -143,6 +178,8 @@ object AppUpdateChecker {
             val target = File(dir, "bitchord-${info.version}.apk")
 
             val request = Request.Builder().url(url).build()
+            val digest = MessageDigest.getInstance("SHA-256")
+            var readTotal = 0L
             Http.client.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
                 val body = response.body ?: error("Empty download body")
@@ -151,15 +188,16 @@ object AppUpdateChecker {
                 body.byteStream().use { input ->
                     target.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
-                        var readTotal = 0L
                         while (true) {
                             if (downloadCancelled) {
+                                target.delete()
                                 _download.value = DownloadState.Idle
                                 return@withContext
                             }
                             val read = input.read(buffer)
                             if (read == -1) break
                             output.write(buffer, 0, read)
+                            digest.update(buffer, 0, read)
                             readTotal += read
                             total?.let {
                                 _download.value =
@@ -168,6 +206,20 @@ object AppUpdateChecker {
                         }
                     }
                 }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
+            val expectedSize = info.apkSize
+            val failure = when {
+                expectedSize != null && readTotal != expectedSize -> "Downloaded APK size does not match the release"
+                info.apkSha256 != null && !info.apkSha256.equals(actual, ignoreCase = true) ->
+                    "Downloaded APK failed its SHA-256 check"
+                else -> null
+            }
+            if (failure != null) {
+                // Never leave a file that failed verification where a later
+                // install could pick it up.
+                target.delete()
+                error(failure)
             }
             _download.value = DownloadState.Ready(target)
         }.onFailure { error ->
@@ -211,6 +263,20 @@ object AppUpdateChecker {
             }.isSuccess
             if (opened) return
         }
+        // Digest and size are checked before this point; also refuse an APK
+        // that is a different package, which would otherwise hand the user a
+        // silent failed install after a 100 MB download.
+        //
+        // Reported through the download state, never thrown: both the phone
+        // and TV dialogs call this straight from a click handler, so an
+        // exception here would crash the app (e.g. a dev build offered the
+        // release package).
+        val archive = runCatching { context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
+        if (!isExpectedPackage(archive?.packageName, context.packageName)) {
+            file.delete()
+            _download.value = DownloadState.Failed("Downloaded APK is not ${context.packageName}")
+            return
+        }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         context.startActivity(
             Intent(Intent.ACTION_INSTALL_PACKAGE)
@@ -223,6 +289,10 @@ object AppUpdateChecker {
                 ),
         )
     }
+
+    /** Whether a downloaded APK's package is the one installed; an unreadable archive is not. */
+    internal fun isExpectedPackage(archivePackage: String?, ownPackage: String): Boolean =
+        archivePackage != null && archivePackage == ownPackage
 
     /** A version split into its numeric dotted parts and whether it carries a "-suffix" (e.g. "-beta2"). */
     private data class ParsedVersion(val parts: List<Int>, val isPreRelease: Boolean)

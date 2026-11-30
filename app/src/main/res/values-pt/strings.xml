@@ -1629,4 +1629,6 @@
     <string name="replay_year_summary_minutes">Minutos ouvidos</string>
     <string name="replay_year_mute">Silenciar a história</string>
     <string name="replay_year_unmute">Ativar o som da história</string>
+    <string name="hide_trending">Ocultar recomendações em alta</string>
+    <string name="hide_trending_subtitle">Remove músicas em alta e playlists da comunidade da página inicial</string>
 </resources>

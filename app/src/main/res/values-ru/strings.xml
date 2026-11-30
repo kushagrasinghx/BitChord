@@ -1663,4 +1663,6 @@
     <string name="replay_year_summary_minutes">Минут прослушано</string>
     <string name="replay_year_mute">Выключить звук истории</string>
     <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="hide_trending">Скрыть рекомендации в тренде</string>
+    <string name="hide_trending_subtitle">Удаляет популярные треки и плейлисты сообщества с главной</string>
 </resources>

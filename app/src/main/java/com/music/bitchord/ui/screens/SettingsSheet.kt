@@ -1347,6 +1347,19 @@ fun SettingsScreen(
                     }
                 }
             }
+            val lyricsSourcesTitle = stringResource(R.string.lyrics_sources)
+            row(lyricsSourcesTitle, "lyrics", "lrclib", "musixmatch") {
+                SettingsRow(
+                    icon = SfIcons.Language,
+                    title = lyricsSourcesTitle,
+                    subtitle = lyricsSources
+                        .sortedBy { it.ordinal }
+                        .joinToString(", ") { it.label }
+                        .ifEmpty { stringResource(R.string.no_lyrics_sources_enabled) },
+                    trailing = { Chevron() },
+                    onClick = onLyricsSources,
+                )
+            }
             val artistSignaturesTitle = stringResource(R.string.artist_signatures)
             row(artistSignaturesTitle, "signature", "artist", "logo") {
                 SettingsRow(

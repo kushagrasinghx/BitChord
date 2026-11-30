@@ -113,7 +113,9 @@ public:
                 ->setDataCallback(this)
                 ->setChannelConversionAllowed(false)
                 ->setFormatConversionAllowed(false)
-                ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::None);
+                ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::None)
+                // Oboe 1.11.2 defaults to Auto; a spatialized stream is not bit-perfect.
+                ->setSpatializationBehavior(oboe::SpatializationBehavior::Never);
             const auto result = builder.openStream(stream);
             attempts << "; format=" << oboe::convertToText(format);
             if (result != oboe::Result::OK) {

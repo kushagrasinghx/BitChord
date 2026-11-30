@@ -39,7 +39,7 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-// Google's sign-in refuses browsers that call themselves Electron.
+// Sites see Chrome; Google's sign-in windows keep Electron's own agent (windows.ts).
 app.userAgentFallback = chromeUserAgent();
 
 // A music player works while it's behind other windows or in the tray. Left

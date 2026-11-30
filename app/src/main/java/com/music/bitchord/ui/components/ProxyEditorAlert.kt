@@ -45,7 +45,6 @@ import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.addon.AddonClient
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import kotlinx.coroutines.launch
 
 /**
@@ -55,7 +54,6 @@ import kotlinx.coroutines.launch
  * password is part of that draft but is only written to [AppSettings], which
  * puts it in the encrypted credential store.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun GlobalProxyEditorAlert(
     hazeState: HazeState,
@@ -164,7 +162,6 @@ fun GlobalProxyEditorAlert(
  * INHERIT and DIRECT are routing choices, not missing endpoints, so they are
  * offered as first-class modes rather than by leaving the fields blank.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun SourceProxyEditorAlert(
     hazeState: HazeState,

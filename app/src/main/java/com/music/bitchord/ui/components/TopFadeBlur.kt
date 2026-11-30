@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -17,13 +18,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
-import dev.chrisbanes.haze.ExperimentalHazeApi
-import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 
 /**
  * How far below the top bar's controls the blur runs out — enough that it
@@ -70,12 +68,11 @@ private val FootFade = Brush.verticalGradient(
  * of the screen. Haze lays it under the blurred content, so along the top edge
  * the frosting settles into the page's own colour rather than into black.
  *
- * Sampled at a third and scaled back up. At full resolution this strip was the
- * most expensive thing drawn on a feed — around 5ms of GPU time a frame against
- * an 8.3ms budget at 120Hz — and a blur is low-frequency by definition: a third
- * of the pixels carries the same picture.
+ * Sampled at Haze's lowest quality (half resolution, via optimizedHazeEffect) and
+ * scaled back up. At full resolution this strip was the most expensive thing drawn
+ * on a feed — around 5ms of GPU time a frame against an 8.3ms budget at 120Hz —
+ * and a blur is low-frequency by definition: fewer pixels carry the same picture.
  */
-@OptIn(ExperimentalHazeApi::class)
 @Composable
 fun TopFadeBlur(
     hazeState: HazeState,
@@ -95,18 +92,24 @@ fun TopFadeBlur(
                 drawContent()
                 drawRect(FootFade, blendMode = BlendMode.DstIn)
             }
-            .hazeEffect(state = hazeState) {
-                backgroundColor = pageColor
-                tints = emptyList()
-                blurRadius = BLUR_MAX
-                noiseFactor = 0f
-                inputScale = HazeInputScale.Fixed(0.33f)
-                progressive = HazeProgressive.verticalGradient(
-                    easing = EaseInOut,
-                    startIntensity = 1f,
-                    endIntensity = 0f,
-                )
-            },
+            .optimizedHazeEffect(
+                state = hazeState,
+                style = remember(pageColor) {
+                    HazeBlurStyle {
+                        backgroundColor(pageColor)
+                        colorEffects(emptyList())
+                        blurRadius(BLUR_MAX)
+                        noiseFactor(0f)
+                        progressive(
+                            HazeProgressive.verticalGradient(
+                                easing = EaseInOut,
+                                startIntensity = 1f,
+                                endIntensity = 0f,
+                            ),
+                        )
+                    }
+                },
+            ),
     )
 }
 
@@ -122,7 +125,6 @@ fun TopFadeBlur(
  * Replay and artwork detail pages draw neither component and let their own
  * full-bleed background show through unchanged.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun TopBarBlur(
     hazeState: HazeState,

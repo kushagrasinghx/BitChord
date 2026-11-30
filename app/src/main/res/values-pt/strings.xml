@@ -1629,4 +1629,6 @@
     <string name="replay_year_summary_minutes">Minutos ouvidos</string>
     <string name="replay_year_mute">Silenciar a história</string>
     <string name="replay_year_unmute">Ativar o som da história</string>
+    <string name="haptic_feedback">Feedback tátil</string>
+    <string name="haptic_feedback_subtitle">Vibra nos controles e quando a reprodução pausa, retoma ou muda de faixa, neste telefone e num relógio emparelhado.</string>
 </resources>

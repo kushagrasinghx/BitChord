@@ -1591,4 +1591,6 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="haptic_feedback">触覚フィードバック</string>
+    <string name="haptic_feedback_subtitle">コントロールの操作時や、再生の一時停止・再開・トラック変更時に、このスマートフォンとペアリングしたウォッチで振動します。</string>
 </resources>

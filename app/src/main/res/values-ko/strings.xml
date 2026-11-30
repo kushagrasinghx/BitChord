@@ -1466,4 +1466,6 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="haptic_feedback">햅틱 피드백</string>
+    <string name="haptic_feedback_subtitle">이 휴대폰과 페어링된 시계에서 컨트롤을 사용할 때와 재생이 일시중지, 재개 또는 트랙이 바뀔 때 진동합니다.</string>
 </resources>

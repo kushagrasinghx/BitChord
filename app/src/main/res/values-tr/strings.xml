@@ -1576,4 +1576,6 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="haptic_feedback">Dokunsal geri bildirim</string>
+    <string name="haptic_feedback_subtitle">Bu telefonda ve eşleştirilmiş bir saatte, kontrollerde ve oynatma duraklatıldığında, devam ettiğinde veya parça değiştiğinde titretir.</string>
 </resources>

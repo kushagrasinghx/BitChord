@@ -1563,4 +1563,6 @@
     <string name="replay_year_summary_minutes">Minuti ascoltati</string>
     <string name="replay_year_mute">Disattiva l’audio della storia</string>
     <string name="replay_year_unmute">Riattiva l’audio della storia</string>
+    <string name="haptic_feedback">Feedback aptico</string>
+    <string name="haptic_feedback_subtitle">Vibra sui controlli e quando la riproduzione viene messa in pausa, ripresa o cambia brano, su questo telefono e su un orologio associato.</string>
 </resources>

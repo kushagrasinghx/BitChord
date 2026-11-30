@@ -1619,4 +1619,6 @@
     <string name="replay_year_summary_minutes">सुने गए मिनट</string>
     <string name="replay_year_mute">स्टोरी म्यूट करें</string>
     <string name="replay_year_unmute">स्टोरी अनम्यूट करें</string>
+    <string name="haptic_feedback">हैप्टिक फ़ीडबैक</string>
+    <string name="haptic_feedback_subtitle">नियंत्रणों पर और प्लेबैक रुकने, फिर शुरू होने या ट्रैक बदलने पर इस फ़ोन और जुड़ी घड़ी पर कंपन होता है।</string>
 </resources>

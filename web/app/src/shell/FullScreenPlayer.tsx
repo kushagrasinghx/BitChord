@@ -469,7 +469,7 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
                 </>
               )}
               {/* Apple's motion artwork, over the cover once it's playing. */}
-              {motion && (
+              {motion && !video && (
                 <MotionArtwork
                   key={motion.url}
                   motion={motion}
@@ -479,7 +479,6 @@ export function FullScreenPlayer({ open, onExited }: { open: boolean; onExited: 
               )}
               {video && !theater && <VideoSurface className="absolute inset-0" />}
             </div>
-          </div>
 
           <div data-fs-fade className="flex flex-col">
             <div className={`flex items-center gap-3${theater ? '' : ' mt-[clamp(20px,3.2vh,32px)]'}${column ? ' max-md:mt-0' : ''}`}>

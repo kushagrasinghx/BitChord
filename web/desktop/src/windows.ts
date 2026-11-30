@@ -1,5 +1,4 @@
-import { BrowserWindow, session, shell } from 'electron';
-import { chromeUserAgent } from './browserShim';
+import { app, BrowserWindow, session, shell } from 'electron';
 
 /**
  * The app's built-in browser: sign-in windows for Google (YouTube Music),
@@ -56,6 +55,25 @@ const FINISHED: { start: RegExp; landed: RegExp; cookie: { url: string; name: st
 
 const windows = new Map<number, BrowserWindow>();
 
+/**
+ * Electron's own user agent, read as this module loads: main.ts imports it
+ * before giving everything else Chrome's (app.userAgentFallback).
+ */
+const electronUserAgent = app.userAgentFallback;
+
+/**
+ * Google's sign-in says "This browser or app may not be secure" to a window
+ * that claims to be Chrome while its client hints and page say Chromium in an
+ * app. Electron's own user agent agrees with them, and Google accepts it.
+ */
+const isGoogle = (url: string) => {
+  try {
+    return /(^|\.)google\.com$/.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+};
+
 export function openBrowserWindow(url: string, parent?: BrowserWindow | null): BrowserWindow {
   const win = new BrowserWindow({
     width: 520,
@@ -64,6 +82,7 @@ export function openBrowserWindow(url: string, parent?: BrowserWindow | null): B
     autoHideMenuBar: true,
     // A modal/child window is easier for Google to flag as an embedded
     // browser; keep it an independent top-level window.
+    ...(parent && !parent.isDestroyed() ? { parent } : {}),
     webPreferences: {
       session: session.defaultSession,
       sandbox: true,
@@ -71,7 +90,7 @@ export function openBrowserWindow(url: string, parent?: BrowserWindow | null): B
       nodeIntegration: false,
     },
   });
-  win.webContents.setUserAgent(chromeUserAgent());
+  if (electronUserAgent && isGoogle(url)) win.webContents.setUserAgent(electronUserAgent);
   const id = win.webContents.id;
   windows.set(id, win);
   win.on('closed', () => windows.delete(id));
@@ -138,3 +157,4 @@ export function closeBrowserWindow(id: number): void {
   const win = windows.get(id);
   if (win && !win.isDestroyed()) win.close();
 }
+EOF

@@ -7033,7 +7033,7 @@ class PlaybackService : MediaLibraryService() {
      * play right up to the moment it is released.
      */
     private fun publishWidgetState(playing: Boolean? = null) {
-        widgetPublishSeq++
+        widgetPublishes.now()
         val exoPlayer = player
         val song = exoPlayer?.currentMediaItem?.toSong()
         if (song == null) {
@@ -7072,16 +7072,11 @@ class PlaybackService : MediaLibraryService() {
         WearBridge.publish(this, snapshot, reported, playing)
     }
 
-    private var widgetPublishSeq = 0
+    private val widgetPublishes by lazy { LatestPublish { Handler(mainLooper).post(it) } }
 
-    /**
-     * [publishWidgetState] once the current player callbacks have all run, so
-     * the session player has caught up. Dropped if anything publishes first:
-     * that is newer, and teardown's publish must not be overwritten by it.
-     */
+    /** [publishWidgetState] once the session player has caught up. See [LatestPublish]. */
     private fun publishWidgetStateWhenSettled() {
-        val asked = ++widgetPublishSeq
-        Handler(mainLooper).post { if (asked == widgetPublishSeq) publishWidgetState() }
+        widgetPublishes.later { publishWidgetState() }
     }
 
     private var foreignCachePurgeJob: Job? = null

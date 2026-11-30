@@ -84,7 +84,9 @@ export function MotionArtwork({ motion, className, playing = true }: { motion: A
       muted
       loop
       playsInline
-      autoPlay={playing}
+      // Not just play(): setting a source (hls.attachMedia, after this) restarts the load, and
+      // autoplay would start the clip again even after it was paused out of view.
+      autoPlay={playing && inView}
       disablePictureInPicture
       aria-hidden="true"
       onPlaying={() => setReady(true)}

@@ -54,6 +54,16 @@ describe('MotionArtwork', () => {
     expect(play).toHaveBeenCalledTimes(2);
   });
 
+  it("doesn't autoplay while out of view, so a source attached later stays still", () => {
+    render(true);
+    const video = host.querySelector('video')!;
+    expect(video.autoplay).toBe(true);
+    reportInView(false);
+    expect(video.autoplay).toBe(false);
+    reportInView(true);
+    expect(video.autoplay).toBe(true);
+  });
+
   it('follows the latest change when one report carries several', () => {
     render(true);
     reportInView(false);

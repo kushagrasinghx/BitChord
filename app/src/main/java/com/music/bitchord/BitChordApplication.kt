@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.media3.common.util.UnstableApi
 import coil3.ImageLoader
+import coil3.memoryCacheMaxSizePercentWhileInBackground
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
@@ -300,6 +301,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
                     .maxSizePercent(context, 0.20)
                     .build()
             }
+            // Half while backgrounded, not none: the car, widgets and the
+            // notification still draw covers then, and a playing app is
+            // backgrounded most of the time.
+            .memoryCacheMaxSizePercentWhileInBackground(0.5)
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))

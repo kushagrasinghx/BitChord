@@ -1629,4 +1629,6 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="hide_player_handle">הסתר ידית גרירה של הנגן</string>
+    <string name="hide_player_handle_subtitle">מסתיר את פס הגרירה בראש הנגן הראשי</string>
 </resources>

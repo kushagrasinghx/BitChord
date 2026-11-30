@@ -1498,4 +1498,6 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="hide_player_handle">Hide player drag handle</string>
+    <string name="hide_player_handle_subtitle">Hides the pull-down bar at the top of the main player</string>
 </resources>

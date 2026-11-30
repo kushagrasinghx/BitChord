@@ -1530,4 +1530,6 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="hide_player_handle">Ẩn thanh kéo trình phát</string>
+    <string name="hide_player_handle_subtitle">Ẩn thanh kéo xuống ở đầu trình phát chính</string>
 </resources>

@@ -173,6 +173,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -10273,7 +10274,7 @@ class PlaybackService : MediaLibraryService() {
                     playableStyleFor(parentId),
                 ),
             ).build()
-            LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).map { it.forCar() }), returnParams)
+            LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).withInlineCovers().map { it.forCar() }), returnParams)
         }
 
         override fun onGetItem(
@@ -10456,7 +10457,7 @@ class PlaybackService : MediaLibraryService() {
             val ranked = searchRanked[query]
                 ?: if (justEmpty) emptyList() else searchAll(query).also { storeSearchResults(query, it) }
             val items = searchItems(query, ranked)
-            LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).map { it.forCar() }), params)
+            LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize).withInlineCovers().map { it.forCar() }), params)
         }
 
         override fun onSetMediaItems(
@@ -11314,6 +11315,32 @@ class PlaybackService : MediaLibraryService() {
         if (inCar) parameters.withSpeed(AppSettings.playbackSpeed.value) else parameters
 
     /** A remote cover swapped for [CarArtworkProvider]'s, the only kind a car's browse screen draws. */
+    /**
+     * The first [INLINE_COVERS] rows with their cover inside them, [INLINE_COVER_PX] square.
+     * Android Auto draws a row's own bitmap at full size, but a cover it loads from a URI (the
+     * provider's) comes out at about a third of the tile: blocky in its grids, whatever size the
+     * provider serves. A cover not ready within [INLINE_COVER_TIMEOUT_MS] leaves its row with
+     * the URI alone, as before.
+     */
+    private suspend fun List<MediaItem>.withInlineCovers(): List<MediaItem> = coroutineScope {
+        mapIndexed { index, item ->
+            val url = item.mediaMetadata.artworkUri?.toString()?.takeIf {
+                index < INLINE_COVERS && !it.startsWith(CarArtwork.QR_PREFIX) && CarArtwork.register(it) != null
+            }
+            async {
+                val bytes = url?.let {
+                    withTimeoutOrNull(INLINE_COVER_TIMEOUT_MS) {
+                        runCatching { CarArtwork.coverBytes(this@PlaybackService, it, INLINE_COVER_PX) }.getOrNull()
+                    }
+                }
+                if (bytes == null) item
+                else item.buildUpon()
+                    .setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build())
+                    .build()
+            }
+        }.awaitAll()
+    }
+
     private fun MediaItem.forCar(): MediaItem {
         val key = mediaMetadata.artworkUri?.toString()?.let { it.artworkAt(CarArtwork.sizePx) ?: it }
             ?.let(CarArtwork::register)
@@ -11346,6 +11373,11 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_RESUME_ID = "resume"
         /** A song list's Shuffle row: this prefix and the list's browse-context token. */
         const val AUTO_SHUFFLE_PREFIX = "auto-shuffle:"
+        /** Rows per page that carry their cover inline; a car's first screens, not a whole library. */
+        const val INLINE_COVERS = 20
+        /** Fills a grid tile at 160 and 240 dpi: Android Auto draws a 256px cover short of a 166px tile. */
+        const val INLINE_COVER_PX = 320
+        const val INLINE_COVER_TIMEOUT_MS = 1_500L
         /** Library's Explore: YouTube's moods & genres. */
         const val MEDIA_EXPLORE_ID = "explore"
         /** androidx.car.app's car-connection contract: provider, column, "not connected", and its broadcast. */

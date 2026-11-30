@@ -219,9 +219,20 @@ class AndroidAutoMediaLibraryTest {
         val queue = playFromId(stale)
         // A failed request leaves the queue as it was; a played one is Liked songs, shuffled.
         assertTrue("a stale Shuffle row left the queue unchanged: $queue", queue != before)
-        // It starts on a random song from the list's first page, then tops up from later pages.
-        val current = withContext(Dispatchers.Main) { mediaBrowser.currentMediaItem?.mediaId }
-        assertTrue("a stale Shuffle row should start on a Liked song, started on $current", queue.size >= 2 && current in liked)
+        // Drawn from the list's first page, then topped up from later pages.
+        assertTrue("a stale Shuffle row should queue Liked songs, queue was $queue", queue.size >= 2 && queue.count { it in liked } * 2 >= queue.size)
         assertTrue("a Shuffle row plays with shuffle on", withContext(Dispatchers.Main) { mediaBrowser.shuffleModeEnabled })
+    }
+
+    @Test
+    fun browsedSongsCarryTheirCoverInline() = runBlocking {
+        // Android Auto draws a row's own bitmap at full size; a cover it loads from a URI comes
+        // out at about a third of the tile.
+        val recents = withContext(Dispatchers.Main) { mediaBrowser.getChildren("recents", 0, 50, null).get(20, TimeUnit.SECONDS) }.value.orEmpty()
+        val covers = recents.take(5).mapNotNull { it.mediaMetadata.artworkData }
+        assertTrue("no song row carried its cover inline: ${recents.take(5).map { it.mediaId }}", covers.isNotEmpty())
+        val bitmap = android.graphics.BitmapFactory.decodeByteArray(covers.first(), 0, covers.first().size)
+        assertNotNull("an inline cover must decode", bitmap)
+        assertTrue("an inline cover should be at least 320px square, was ${bitmap.width}x${bitmap.height}", bitmap.width >= 320 && bitmap.width == bitmap.height)
     }
 }

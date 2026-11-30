@@ -85,6 +85,27 @@ object CarArtwork {
         return url.takeIf { java.security.MessageDigest.isEqual(signature(it).toByteArray(), signed.toByteArray()) }
     }
 
+    /**
+     * [url]'s cover as the car's square JPEG, [px] across, or null when it can't be fetched.
+     * Through Coil, so the phone's cached covers and its YouTube/WebDAV handling are reused.
+     */
+    suspend fun coverBytes(context: android.content.Context, url: String, px: Int = sizePx): ByteArray? {
+        // The car's own size: a download's cover is full-size otherwise, and a still the
+        // session handed over is the queue's own small rendition. A video still always asks
+        // for the 16:9 rendition (480 and up): the smaller ones are 4:3 with bars of their own,
+        // so their square comes out a quarter short.
+        val source = url.artworkAt(if (isVideoStill(url)) maxOf(px, 480) else px) ?: url
+        // FILL, not the default FIT: the square is cut from the shorter side, so that side
+        // has to reach the car's size. Fitted, a 16:9 still came out 544x306 and its square
+        // 306px, scaled up nearly twice over by the car's player.
+        val request = ImageRequest.Builder(context).data(source).size(px)
+            .scale(Scale.FILL).allowHardware(false).build()
+        val bitmap = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null
+        val (x, y, side) = squareCrop(bitmap.width, bitmap.height, url)
+        val square = if (side == bitmap.width && side == bitmap.height) bitmap else Bitmap.createBitmap(bitmap, x, y, side, side)
+        return ByteArrayOutputStream().also { square.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
     private val loading = ConcurrentHashMap<String, CompletableDeferred<ByteArray?>>()
 
     /**
@@ -168,7 +189,7 @@ class CarArtworkProvider : ContentProvider() {
         val (read, write) = ParcelFileDescriptor.createReliablePipe()
         loads.launch {
             try {
-                val bytes = withTimeoutOrNull(5_000) { CarArtwork.loadOnce(key) { cover(context, url) } }
+                val bytes = withTimeoutOrNull(5_000) { CarArtwork.loadOnce(key) { CarArtwork.coverBytes(context, url) } }
                 if (bytes == null) write.closeWithError("no cover for $key")
                 else ParcelFileDescriptor.AutoCloseOutputStream(write).use { it.write(bytes) }
             } catch (e: Exception) {
@@ -177,24 +198,6 @@ class CarArtworkProvider : ContentProvider() {
             }
         }
         return read
-    }
-
-    /** [url]'s cover as the car's square JPEG, or null when it can't be fetched. */
-    private suspend fun cover(context: android.content.Context, url: String): ByteArray? {
-        // Through Coil, so the phone's cached covers and its YouTube/WebDAV
-        // handling are reused; the head unit keeps its own copy once drawn.
-        // The car's own size (a download's cover is full-size otherwise).
-        // A still the session handed over is the queue's own small rendition; the car's is larger.
-        val source = if (CarArtwork.isVideoStill(url)) url.artworkAt(CarArtwork.sizePx) ?: url else url
-        // FILL, not the default FIT: the square is cut from the shorter side, so that side
-        // has to reach the car's size. Fitted, a 16:9 still came out 544x306 and its square
-        // 306px, scaled up nearly twice over by the car's player.
-        val request = ImageRequest.Builder(context).data(source).size(CarArtwork.sizePx)
-            .scale(Scale.FILL).allowHardware(false).build()
-        val bitmap = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null
-        val (x, y, side) = CarArtwork.squareCrop(bitmap.width, bitmap.height, url)
-        val square = if (side == bitmap.width && side == bitmap.height) bitmap else Bitmap.createBitmap(bitmap, x, y, side, side)
-        return square.encoded(Bitmap.CompressFormat.JPEG)
     }
 
     private fun Bitmap.encoded(format: Bitmap.CompressFormat): ByteArray =

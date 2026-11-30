@@ -22,6 +22,9 @@ import io.ktor.serialization.kotlinx.json.json
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PlaylistMove
 import com.music.bitchord.data.model.PlaylistPrivacy
+import com.music.bitchord.data.model.HEADER_ART_PX
+import com.music.bitchord.data.model.artworkAt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,6 +44,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.RequestBody
+import okio.BufferedSink
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
@@ -116,6 +121,7 @@ object Innertube {
     private const val TAG = "BitChord"
 
     /** Session cookie captured by the login WebView; null = browse as guest. */
+    @Volatile
     var cookie: String? = null
         set(value) {
             if (field != value) {
@@ -242,6 +248,8 @@ object Innertube {
         val pageId: String?,
         val authUser: String,
         val clientVersion: String?,
+        val fromSignedInShell: Boolean = false,
+        val shellVisitor: String? = null,
     )
 
     @Volatile
@@ -418,6 +426,13 @@ object Innertube {
         ensureSessionScope()
     }
 
+    /** Drop a provisional WebView scope even when it used the same cookie. */
+    fun discardAdoptedSessionScope() {
+        scope = null
+        visitorData = null
+        visitorDataIsSessionBound = false
+    }
+
     /**
      * The music.youtube.com shell, fetched with the session, for its `ytcfg`.
      *
@@ -426,7 +441,7 @@ object Innertube {
      * values wanted are flat strings in it. A key that moves reads as absent,
      * which is the same as not having asked.
      */
-    private suspend fun fetchSessionScope(session: String): SessionScope? {
+    private suspend fun fetchSessionScope(session: String, rememberVisitor: Boolean = true): SessionScope? {
         val html = client.get("$MUSIC_ORIGIN/") {
             header("User-Agent", WEB_USER_AGENT)
             header("Accept-Language", acceptLanguageHeader)
@@ -457,14 +472,13 @@ object Innertube {
         // pings are attributed against the visitor the player response was
         // issued to, so a signed-in play reported under an anonymous id is a
         // play reported about nobody.
-        CONFIG_VISITOR_DATA.find(html)?.groupValues?.get(1)
-            ?.takeIf { it.isNotBlank() }
-            ?.let {
-                visitorData = it
-                visitorDataIsSessionBound = true
-            }
+        val shellVisitor = CONFIG_VISITOR_DATA.find(html)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+        if (rememberVisitor && shellVisitor != null) {
+            visitorData = shellVisitor
+            visitorDataIsSessionBound = true
+        }
 
-        return SessionScope(dataSyncId, pageId, authUser ?: "0", clientVersion)
+        return SessionScope(dataSyncId, pageId, authUser ?: "0", clientVersion, fromSignedInShell = true, shellVisitor = shellVisitor)
     }
 
     private val CONFIG_LOGGED_IN = Regex(""""LOGGED_IN"\s*:\s*(true|false)""")
@@ -480,9 +494,33 @@ object Innertube {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val client = HttpClient(OkHttp) {
-        // Same OkHttp instance ExoPlayer streams through — see Http.
-        engine { preconfigured = com.music.bitchord.data.Http.client }
+    private val client = musicClient(oneShot = false)
+    private val coverUploadClient by lazy { musicClient(oneShot = true) }
+
+    private fun musicClient(oneShot: Boolean) = HttpClient(OkHttp) {
+        engine {
+            // Keep the existing transport for ordinary requests and share its
+            // infrastructure without WebDAV credentials for cover writes.
+            preconfigured = if (oneShot) com.music.bitchord.data.Http.transportClient else com.music.bitchord.data.Http.client
+            if (oneShot) {
+                config { retryOnConnectionFailure(false) }
+                addInterceptor { chain ->
+                    val request = chain.request()
+                    val body = checkNotNull(request.body)
+                    // Retry-After: 0 on a 503 can otherwise replay a POST even
+                    // with connection recovery disabled.
+                    val nonReplayable = object : RequestBody() {
+                        override fun contentType() = body.contentType()
+                        override fun contentLength() = body.contentLength()
+                        override fun isOneShot() = true
+                        override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+                    }
+                    chain.proceed(request.newBuilder().method(request.method, nonReplayable).build())
+                }
+            }
+        }
+        // A redirect must not replay a mutation or carry upload credentials elsewhere.
+        followRedirects = !oneShot
         install(ContentNegotiation) { json(json) }
         // Without this the only bound is OkHttp's own read timeout, and the
         // failure it raises reads as "Socket timeout has expired […]
@@ -1190,6 +1228,170 @@ object Innertube {
         }
     }
 
+    private class CoverRequestSession(
+        val login: String,
+        val authUser: String,
+        val pageId: String?,
+        val dataSyncId: String?,
+        val clientVersion: String,
+        val visitor: String?,
+        val checkIdentity: () -> Unit,
+    )
+
+    private suspend fun coverRequestSession(
+        login: String,
+        channel: ChannelSelection,
+        isCurrent: () -> Boolean,
+    ): CoverRequestSession {
+        val selected = channelOverride
+        check(if (channel.pageId == null && channel.dataSyncId == null) selected == null else
+            selected != null && selected.pageId == channel.pageId &&
+                selected.dataSyncId == channel.dataSyncId) {
+            "Selected channel does not match the saved profile"
+        }
+        fun checkIdentity() {
+            check(isCurrent() && cookie == login && channelOverride === selected) {
+                "Account changed during cover request"
+            }
+        }
+        checkIdentity()
+        requireSession()
+        // A profile with no override follows the saved cookie's own channel,
+        // not any channel previously adopted from a WebView using that cookie.
+        val session = if (selected == null) {
+            scope?.takeIf { it.fromSignedInShell }
+                ?: fetchSessionScope(login, rememberVisitor = false)
+        } else {
+            ensureSessionScope()
+            scope
+        }
+        val authUser = selected?.authUser ?: session?.authUser ?: "0"
+        val visitor = if (selected == null) session?.shellVisitor else visitorData
+        checkIdentity()
+        check(selected != null || (session?.fromSignedInShell == true &&
+            (session.pageId != null || session.dataSyncId != null))) {
+            "Could not establish a signed-in channel for the saved cookie"
+        }
+        check(channel.authUser == null || authUser == channel.authUser) { "Account scope changed" }
+        return CoverRequestSession(
+            login = login,
+            authUser = authUser,
+            pageId = if (selected != null) selected.pageId else session?.pageId,
+            dataSyncId = if (selected != null) selected.dataSyncId else session?.dataSyncId,
+            clientVersion = session?.clientVersion ?: WEB_REMIX_VERSION,
+            visitor = visitor,
+            checkIdentity = ::checkIdentity,
+        )
+    }
+
+    suspend fun playlistCoverEditable(
+        browseId: String,
+        login: String,
+        channel: ChannelSelection,
+        isCurrent: () -> Boolean,
+    ): Boolean {
+        val credentials = coverRequestSession(login, channel, isCurrent)
+        val playlist = postMusic("browse", coverSession = credentials) { put("browseId", browseId) }
+        credentials.checkIdentity()
+        return InnertubeParser.parsePlaylistCoverEditable(playlist)
+    }
+
+    /**
+     * Resumable upload followed by a separate playlist mutation; neither is retried.
+     * Protocol: Metrolist d84670c, InnerTube.kt:648-700 / EditPlaylistBody.kt:49-65.
+     * Returns refreshed artwork if observable; null still means the edit was accepted.
+     */
+    suspend fun setPlaylistCover(
+        playlistId: String,
+        image: ByteArray,
+        login: String,
+        channel: ChannelSelection,
+        isCurrent: () -> Boolean,
+    ): String? {
+        require(image.isNotEmpty() && image.size <= 10 * 1024 * 1024)
+        val id = playlistId.removePrefix("VL")
+        require(id.isNotBlank() && id.all { it.isLetterOrDigit() || it == '_' || it == '-' })
+        val credentials = coverRequestSession(login, channel, isCurrent)
+        val signingCookie = checkNotNull(sapisidFrom(login))
+        // Check the target under this same session before sending any image bytes.
+        suspend fun playlistHeader() = postMusic("browse", coverSession = credentials) { put("browseId", "VL$id") }
+        val playlist = playlistHeader()
+        credentials.checkIdentity()
+        check(InnertubeParser.parsePlaylistCoverEditable(playlist)) { "Playlist is not editable" }
+        val previous = InnertubeParser.parseBrowseHeader(playlist)?.thumbnailUrl
+        fun HttpRequestBuilder.uploadHeaders() {
+            credentials.checkIdentity()
+            contentType(ContentType.Application.Json)
+            header("X-Goog-Api-Format-Version", "1")
+            header("User-Agent", WEB_USER_AGENT)
+            header("Origin", MUSIC_ORIGIN)
+            header("X-Origin", MUSIC_ORIGIN)
+            header("Referer", "$MUSIC_ORIGIN/")
+            header("X-YouTube-Client-Name", WEB_REMIX_CLIENT_ID)
+            header("X-YouTube-Client-Version", credentials.clientVersion)
+            header("Cookie", login)
+            header("Authorization", sapisidHash(signingCookie))
+            header("X-Goog-AuthUser", credentials.authUser)
+            credentials.pageId?.let { header("X-Goog-PageId", it) }
+            credentials.visitor?.let { header("X-Goog-Visitor-Id", it) }
+        }
+        val endpoint = "$MUSIC_ORIGIN/playlist_image_upload/playlist_custom_thumbnail"
+        val start = coverUploadClient.post(endpoint) {
+            uploadHeaders()
+            header("X-Goog-Upload-Command", "start")
+            header("X-Goog-Upload-Protocol", "resumable")
+            header("X-Goog-Upload-Header-Content-Length", image.size.toString())
+        }
+        val uploadId = start.headers["X-GUploader-UploadID"]?.takeIf { it.isNotBlank() }
+        start.bodyAsText()
+        checkNotNull(uploadId) { "YouTube Music did not start the image upload" }
+        val uploaded = coverUploadClient.post(endpoint) {
+            uploadHeaders()
+            parameter("upload_id", uploadId)
+            parameter("upload_protocol", "resumable")
+            header("X-Goog-Upload-Command", "upload, finalize")
+            header("X-Goog-Upload-Offset", "0")
+            setBody(image)
+        }.bodyAsText()
+        // The upload server need not label its JSON as application/json.
+        val uploadResponse = json.parseToJsonElement(uploaded) as? JsonObject
+        val blob = (uploadResponse?.get("encryptedBlobId") as? JsonPrimitive)?.contentOrNull
+            ?.takeIf { it.isNotBlank() }
+        checkNotNull(blob) { "YouTube Music did not finalize the image upload" }
+        val edited = postMusic("browse/edit_playlist", retry = false, coverSession = credentials) {
+            put("playlistId", id)
+            putJsonArray("actions") {
+                addJsonObject {
+                    put("action", "ACTION_SET_CUSTOM_THUMBNAIL")
+                    putJsonObject("addedCustomThumbnail") {
+                        putJsonObject("imageKey") {
+                            put("name", "studio_square_thumbnail")
+                            put("type", "PLAYLIST_IMAGE_TYPE_CUSTOM_THUMBNAIL")
+                        }
+                        put("playlistScottyEncryptedBlobId", blob)
+                    }
+                }
+            }
+        }
+        val status = (edited["status"] as? JsonPrimitive)?.contentOrNull
+        // Metrolist's EditPlaylistResponse also supports a returned newHeader.
+        val acknowledgedArtwork = edited["newHeader"]?.let {
+            InnertubeParser.parseBrowseHeader(it)?.thumbnailUrl?.takeIf(String::isNotBlank)
+        }
+        check(status == "STATUS_SUCCEEDED" || (status == null && acknowledgedArtwork != null)) {
+            "YouTube Music did not confirm the playlist cover edit"
+        }
+        if (acknowledgedArtwork != null) return acknowledgedArtwork
+
+        fun String.coverKey() = substringBefore('#').artworkAt(HEADER_ART_PX)
+        // A browse can still serve the old cover. Keep the accepted result,
+        // but don't report a refresh based on the same pre-upload URL alone.
+        return runCatching {
+            InnertubeParser.parseBrowseHeader(playlistHeader())?.thumbnailUrl
+                ?.takeIf { it.isNotBlank() && it.coverKey() != previous?.coverKey() }
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+    }
+
     /** A fresh client-playback-nonce, identifying one play of one track. */
     fun newCpn(): String = (1..16).map { CPN_ALPHABET.random() }.joinToString("")
 
@@ -1205,6 +1407,8 @@ object Innertube {
         region: String? = currentRegion,
         /** The `hl` to ask in; the app's own language when null. */
         language: String? = null,
+        retry: Boolean = true,
+        coverSession: CoverRequestSession? = null,
         bodyExtras: JsonObjectBuilder.() -> Unit,
     ): JsonObject {
         val hl = language ?: currentLanguage
@@ -1212,12 +1416,15 @@ object Innertube {
         // likes, playlists, account menus and all their continuations pass
         // through it. Waiting here makes restoration process-wide rather than
         // a special case implemented by whichever screen happened to open.
-        if (cookie != null) ensureSessionScope()
+        if (coverSession == null && cookie != null) ensureSessionScope()
         val session = scope
-        val clientVersion = webRemixVersion
-        val response = withRetry {
-            client.post("$MUSIC_BASE/$endpoint") {
+        val clientVersion = coverSession?.clientVersion ?: webRemixVersion
+        val request: suspend () -> JsonObject = {
+            val transport = if (coverSession == null) client else coverUploadClient
+            transport.post("$MUSIC_BASE/$endpoint") {
+                coverSession?.checkIdentity?.invoke()
                 contentType(ContentType.Application.Json)
+                if (!retry) header("X-Goog-Api-Format-Version", "1")
                 parameter("prettyPrint", "false")
                 parameter("hl", hl)
                 header("Accept-Language", language ?: acceptLanguageHeader)
@@ -1230,14 +1437,16 @@ object Innertube {
                 // id is minted on the first call and reused for the session.
                 header("X-YouTube-Client-Name", WEB_REMIX_CLIENT_ID)
                 header("X-YouTube-Client-Version", clientVersion)
-                visitorData?.let { header("X-Goog-Visitor-Id", it) }
-                cookie?.let { c ->
+                val visitor = if (coverSession != null) coverSession.visitor else visitorData
+                visitor?.let { header("X-Goog-Visitor-Id", it) }
+                (coverSession?.login ?: cookie)?.let { c ->
                     header("Cookie", c)
                     // Which account in the jar, and which brand channel of it.
                     // Both were fixed at "the first one" before — see
                     // [SessionScope].
-                    header("X-Goog-AuthUser", authUserFor(session))
-                    pageIdFor(session)?.let { header("X-Goog-PageId", it) }
+                    header("X-Goog-AuthUser", coverSession?.authUser ?: authUserFor(session))
+                    val pageId = if (coverSession != null) coverSession.pageId else pageIdFor(session)
+                    pageId?.let { header("X-Goog-PageId", it) }
                     sapisidFrom(c)?.let { header("Authorization", sapisidHash(it)) }
                 }
                 setBody(
@@ -1248,7 +1457,7 @@ object Innertube {
                                 put("clientVersion", clientVersion)
                                 put("hl", hl)
                                 region?.let { put("gl", it) }
-                                visitorData?.let { put("visitorData", it) }
+                                (if (coverSession != null) visitor else visitorData)?.let { put("visitorData", it) }
                             }
                             putJsonObject("user") {
                                 put("lockedSafetyMode", false)
@@ -1257,7 +1466,8 @@ object Innertube {
                                 // `onBehalfOfUser` it cannot tie to the cookie
                                 // with 401, so a guess here would take the
                                 // whole app down rather than just history.
-                                dataSyncIdFor(session)?.let { put("onBehalfOfUser", it) }
+                                val dataSyncId = if (coverSession != null) coverSession.dataSyncId else dataSyncIdFor(session)
+                                dataSyncId?.let { put("onBehalfOfUser", it) }
                             }
                             putJsonObject("request") { put("useSsl", true) }
                         }
@@ -1267,7 +1477,8 @@ object Innertube {
             }.body<JsonObject>()
         }
 
-        if (visitorData == null) {
+        val response = if (retry) withRetry(block = request) else request()
+        if (coverSession == null && visitorData == null) {
             visitorData = response["responseContext"]?.jsonObject
                 ?.get("visitorData")?.jsonPrimitive?.content
         }

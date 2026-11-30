@@ -3,6 +3,11 @@ package com.music.bitchord.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import coil3.SingletonImageLoader
+import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.ROW_ART_PX
+import com.music.bitchord.data.model.CARD_ART_PX
+import com.music.bitchord.data.model.HEADER_ART_PX
 import com.music.bitchord.R
 import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.auth.SignedIn
@@ -946,6 +951,198 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _playlistsLoading = MutableStateFlow(false)
     val playlistsLoading: StateFlow<Boolean> = _playlistsLoading.asStateFlow()
+
+    private val _coverArtUploading = MutableStateFlow(false)
+    val coverArtUploading: StateFlow<Boolean> = _coverArtUploading.asStateFlow()
+    private val _coverArtOutcome = MutableStateFlow<Result<Boolean>?>(null)
+    val coverArtOutcome: StateFlow<Result<Boolean>?> = _coverArtOutcome.asStateFlow()
+    private val coverArtGeneration = AtomicLong(0L)
+    private val coverArtListenerEpoch = AtomicLong(0L)
+    private var coverArtJob: Job? = null
+    private val _coverArtSessionValidations = MutableStateFlow(0)
+    val coverArtSessionValidations = _coverArtSessionValidations.asStateFlow()
+    private val _coverEditable = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val coverEditable = _coverEditable.asStateFlow()
+    private val coverEligibilityRequests = mutableMapOf<String, Any>()
+
+    internal class PlaylistCoverRevision(val version: Long, val thumbnail: String?) {
+        private val revision = java.util.UUID.randomUUID().toString()
+
+        fun artwork(previous: String?): String? = (thumbnail ?: previous)
+            ?.takeIf { it.isNotBlank() }?.substringBefore('#')
+            ?.let { "$it#bitchord-cover=$revision" }
+    }
+
+    private val _playlistCoverRevisions = MutableStateFlow<Map<String, PlaylistCoverRevision>>(emptyMap())
+    internal val playlistCoverRevisions = _playlistCoverRevisions.asStateFlow()
+    internal var playlistCoverRevisionVersion = 0L
+        private set
+
+    fun clearCoverArtOutcome() {
+        _coverArtOutcome.value = null
+    }
+
+    private fun invalidateCoverArtUpload() {
+        // Switching away and back must not revive an older request or result.
+        coverArtGeneration.incrementAndGet()
+        coverArtListenerEpoch.incrementAndGet()
+        coverArtJob?.cancel()
+        coverArtJob = null
+        _coverArtUploading.value = false
+        _coverArtOutcome.value = null
+        coverEligibilityRequests.clear()
+        _coverEditable.value = emptyMap()
+    }
+
+    fun coverAccountMatches(accountId: String?, profileId: String?): Boolean =
+        accountId != null && profileId != null && _signedIn.value &&
+            !_accountSwitching.value && _coverArtSessionValidations.value == 0 &&
+            accountId == _activeAccountId.value && profileId == _activeProfileId.value
+
+    private fun coverAccount(accountId: String?, profileId: String?): Pair<String, Innertube.ChannelSelection>? {
+        if (!coverAccountMatches(accountId, profileId)) return null
+        val account = _googleAccounts.value.firstOrNull { it.accountId == accountId } ?: return null
+        val profile = account.profiles.firstOrNull { it.profileId == profileId } ?: return null
+        return account.cookie to Innertube.ChannelSelection(profile.pageId, profile.dataSyncId, profile.authUser)
+    }
+
+    fun resolveCoverEditability(browseId: String, accountId: String?, profileId: String?) {
+        if (browseId in _coverEditable.value || browseId in coverEligibilityRequests ||
+            _playlists.value.none { it.browseId == browseId }) return
+        val (login, channel) = coverAccount(accountId, profileId) ?: return
+        val request = Any()
+        val epoch = coverArtListenerEpoch.get()
+        coverEligibilityRequests[browseId] = request
+        fun isCurrent() = epoch == coverArtListenerEpoch.get() && coverAccountMatches(accountId, profileId)
+        viewModelScope.launch {
+            try {
+                YtMusicRepository.playlistCoverEditable(browseId, login, channel, ::isCurrent).onSuccess { editable ->
+                    if (coverEligibilityRequests[browseId] === request && isCurrent()) {
+                        _coverEditable.value = _coverEditable.value + (browseId to editable)
+                    }
+                }
+            } finally {
+                if (coverEligibilityRequests[browseId] === request) coverEligibilityRequests.remove(browseId)
+            }
+        }
+    }
+
+    /**
+     * A successful result means the mutation was accepted. Its Boolean reports
+     * whether the subsequent header refresh worked, NOT whether the upload did.
+     * Duplicate submissions are ignored synchronously; state survives UI recreation.
+     * An account/profile switch invalidates the operation and its result.
+     */
+    fun changePlaylistCover(
+        playlist: UserPlaylist,
+        image: ByteArray,
+        accountId: String?,
+        profileId: String?,
+    ) {
+        if (_coverArtOutcome.value != null || _coverEditable.value[playlist.browseId] != true) return
+        val (login, channel) = coverAccount(accountId, profileId) ?: return
+        if (!_coverArtUploading.compareAndSet(false, true)) return
+        val generation = coverArtGeneration.incrementAndGet()
+        fun isCurrent() = generation == coverArtGeneration.get() && coverAccountMatches(accountId, profileId)
+        coverArtJob = viewModelScope.launch {
+            var accepted = false
+            try {
+                val result = try {
+                    if (!isCurrent()) return@launch
+                    val thumbnail = YtMusicRepository.setPlaylistCover(playlist.playlistId, image, login, channel, ::isCurrent)
+                        .getOrThrow()
+                    if (!isCurrent()) return@launch
+                    accepted = true
+                    libraryStale = true
+                    // Artwork only: leave songs, continuation and the playlist's
+                    // in-flight pagination untouched.
+                    try {
+                        evictPlaylistCover(playlist, thumbnail)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // The unique URI revision still bypasses old entries.
+                    }
+                    if (!isCurrent()) return@launch
+                    setPlaylistCoverArtwork(playlist, thumbnail)
+                    Result.success(thumbnail != null)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Once accepted, a refresh/cache failure must not invite the
+                    // user to retry an upload that already succeeded remotely.
+                    if (accepted) Result.success(false) else Result.failure<Boolean>(e)
+                }
+                if (!isCurrent()) return@launch
+                _coverArtOutcome.value = result
+            } finally {
+                if (generation == coverArtGeneration.get()) _coverArtUploading.value = false
+            }
+        }
+    }
+
+    private suspend fun evictPlaylistCover(playlist: UserPlaylist, thumbnail: String?) {
+        val urls = buildSet {
+            fun include(url: String?) {
+                if (url.isNullOrBlank()) return
+                // Include both the last displayed revision and the actual URL.
+                for (source in listOf(url, url.substringBefore('#'))) {
+                    add(source)
+                    add(source.artworkAt(ROW_ART_PX)!!)
+                    add(source.artworkAt(CARD_ART_PX)!!)
+                    add(source.artworkAt(HEADER_ART_PX)!!)
+                }
+            }
+            include(playlist.thumbnailUrl)
+            include(thumbnail)
+            (_home.value as? UiState.Success)?.data
+                ?.flatMap { it.items }?.filter { it.browseId == playlist.browseId }
+                ?.forEach { include(it.thumbnailUrl) }
+            _playlists.value.filter { it.playlistId == playlist.playlistId }.forEach { include(it.thumbnailUrl) }
+            _detailStack.value.filter { it.browseId == playlist.browseId }.forEach { include(it.thumbnailUrl) }
+            (_library.value as? UiState.Success)?.data?.shelves
+                ?.flatMap { it.items }?.filter { it.browseId == playlist.browseId }
+                ?.forEach { include(it.thumbnailUrl) }
+        }
+        withContext(Dispatchers.IO) {
+            val loader = SingletonImageLoader.get(getApplication<Application>())
+            loader.memoryCache?.let { cache ->
+                // Match the URL, not Key extras: decoded sizes share this URL
+                // but have distinct keys, all of which must be removed.
+                cache.keys.filter { it.key in urls }.forEach { cache.remove(it) }
+            }
+            urls.forEach { loader.diskCache?.remove(it) }
+        }
+    }
+
+    private fun setPlaylistCoverArtwork(playlist: UserPlaylist, thumbnail: String?) {
+        val cover = PlaylistCoverRevision(
+            version = ++playlistCoverRevisionVersion,
+            thumbnail = thumbnail ?: _playlistCoverRevisions.value[playlist.browseId]?.thumbnail,
+        )
+        // Coil keys the full URI, while HTTP never sends its fragment. Changing
+        // the model restarts an already displayed painter even if YouTube reuses
+        // the URL. artworkAt preserves the fragment for row/card/header variants.
+        _detailStack.value = _detailStack.value.map {
+            if (it.browseId == playlist.browseId) it.copy(thumbnailUrl = cover.artwork(it.thumbnailUrl)) else it
+        }
+        _playlists.value = _playlists.value.map {
+            if (it.playlistId == playlist.playlistId) it.copy(thumbnailUrl = cover.artwork(it.thumbnailUrl)) else it
+        }
+        (_home.value as? UiState.Success)?.let { home ->
+            _home.value = UiState.Success(home.data.map { shelf ->
+                shelf.copy(items = shelf.items.map {
+                    if (it.browseId == playlist.browseId) it.copy(thumbnailUrl = cover.artwork(it.thumbnailUrl)) else it
+                })
+            })
+        }
+        editPlaylistShelf { items ->
+            items.map {
+                if (it.browseId == playlist.browseId) it.copy(thumbnailUrl = cover.artwork(it.thumbnailUrl)) else it
+            }
+        }
+        _playlistCoverRevisions.value = _playlistCoverRevisions.value + (playlist.browseId to cover)
+    }
 
     /** Re-fetched rather than cached for the session: playlists are edited here. */
     fun loadPlaylists() {
@@ -3521,6 +3718,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val oldAccountId = _activeAccountId.value
         val oldProfileId = _activeProfileId.value
+        // A captured cookie/channel is provisional until the account query
+        // succeeds. Don't let a cover request start (or continue) under it.
+        _coverArtSessionValidations.update { it + 1 }
+        invalidateCoverArtUpload()
         viewModelScope.launch {
             // Validate the exact cookie/profile pair before writing any of it.
             // The old implementation persisted first and unconditionally set
@@ -3612,13 +3813,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             reloadForAccount()
             loadChannels(force = true)
             onComplete(true)
-        }
+        }.invokeOnCompletion { _coverArtSessionValidations.update { it - 1 } }
     }
 
     /** Put request signing back exactly as it was after a rejected candidate. */
     private fun restoreActiveSession(accountId: String?, selectedProfileId: String?) {
         val account = authStore.sessions.firstOrNull { it.accountId == accountId }
         val profile = account?.profiles?.firstOrNull { it.profileId == selectedProfileId }
+        Innertube.discardAdoptedSessionScope()
         Innertube.cookie = account?.cookie
         Innertube.selectChannel(profile?.pageId, profile?.dataSyncId, profile?.authUser)
     }
@@ -3690,6 +3892,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (target.profiles.isEmpty()) return
         viewModelScope.launch {
             _accountSwitching.value = true
+            invalidateCoverArtUpload()
             val from = _activeAccountId.value
             authStore.beginTransition(from, targetAccountId)
             try {
@@ -3826,6 +4029,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun clearListenerState(restoreCached: Boolean = false) {
+        invalidateCoverArtUpload()
+        _playlistCoverRevisions.value = emptyMap()
         _account.value = null
         likedSyncJob?.cancel()
         LikeState.clear()
@@ -3873,6 +4078,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             removeAccount(current)
             return
         }
+        invalidateCoverArtUpload()
+        _playlistCoverRevisions.value = emptyMap()
         viewModelScope.launch { runCatching { com.music.bitchord.data.listentogether.ListenTogether.leaveParty() } }
         authStore.signOut()
         listenerCache.clear()

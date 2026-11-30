@@ -247,6 +247,7 @@ import com.music.bitchord.download.MediaTagger
 import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.BrowseActionsMenu
+import com.music.bitchord.ui.components.PlaylistCoverArtDialog
 import com.music.bitchord.ui.components.BrowseTarget
 import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.components.InfoAlert
@@ -796,6 +797,13 @@ private fun BitChordApp(
     // three tabs, the search rows, the artist page's carousels, the release
     // page's own overflow — because only one of them can be held at a time.
     var browseActions by remember { mutableStateOf<BrowseTarget?>(null) }
+    var coverArtPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var coverArtPlaylistTitle by rememberSaveable { mutableStateOf("") }
+    var coverArtAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var coverArtProfileId by rememberSaveable { mutableStateOf<String?>(null) }
+    var coverArtUploadFailed by rememberSaveable { mutableStateOf(false) }
+    val coverArtUploading by viewModel.coverArtUploading.collectAsStateWithLifecycle()
+    val coverArtOutcome by viewModel.coverArtOutcome.collectAsStateWithLifecycle()
     /** The card held to open [browseActions] — see [songMenuOrigin]. */
     var browseMenuOrigin by remember { mutableStateOf<HeldItem?>(null) }
     /** The ⋯ [browseActions] was opened from — see [songMenuAnchor]. */
@@ -969,6 +977,9 @@ private fun BitChordApp(
     val googleAccounts by viewModel.googleAccounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
     val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
+    val coverArtAccountSwitching by viewModel.accountSwitching.collectAsStateWithLifecycle()
+    val coverArtSessionValidations by viewModel.coverArtSessionValidations.collectAsStateWithLifecycle()
+    val coverArtIdentityChanging = coverArtAccountSwitching || coverArtSessionValidations != 0
     val historyState by viewModel.history.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
@@ -3121,8 +3132,16 @@ private fun BitChordApp(
                             )
                         } else if (pageRoute is AppRoute.LibraryShowAll) {
                             pageRoute.shelf.let { shelf ->
+                                val coverRevisions by viewModel.playlistCoverRevisions.collectAsStateWithLifecycle()
+                                val currentCoverShelf = remember(pageRoute, coverRevisions) {
+                                    if (coverRevisions.isEmpty()) shelf else shelf.copy(items = shelf.items.map { item ->
+                                        val cover = item.browseId?.let(coverRevisions::get)
+                                            ?.takeIf { it.version > pageRoute.coverRevisionVersion }
+                                        if (cover == null) item else item.copy(thumbnailUrl = cover.artwork(item.thumbnailUrl))
+                                    })
+                                }
                                 LibraryGridPage(
-                                    shelf = shelf,
+                                    shelf = currentCoverShelf,
                                     gridState = libraryShowAllGridState,
                                     onItemClick = onLibraryItemClick,
                                     onItemLongPress = onBrowseLongPress,
@@ -3880,7 +3899,9 @@ private fun BitChordApp(
                                 onShelfItemLongPress = onBrowseLongPress,
                                 onNewPlaylist = { creatingPlaylist = true },
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
-                                onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
+                                onShowAll = { shelf ->
+                                    navigator.push(AppRoute.LibraryShowAll(shelf, viewModel.playlistCoverRevisionVersion))
+                                },
                                 replay = {
                                     LibraryReplayEntry(
                                         cards = replayCards,
@@ -5389,6 +5410,13 @@ private fun BitChordApp(
                 ?.takeIf { signedIn && ownedPlaylists[it] == true }
                 ?.let { id -> playlists.firstOrNull { it.browseId == id } }
             val remote = target.browseId?.startsWith("local:") == false
+            val coverCandidate = target.browseId
+                ?.takeIf { remote && signedIn && !coverArtIdentityChanging && target.type == BrowseType.PLAYLIST }
+                ?.let { id -> playlists.firstOrNull { it.browseId == id } }
+            val coverEditable by viewModel.coverEditable.collectAsStateWithLifecycle()
+            LaunchedEffect(coverCandidate?.browseId, activeAccountId, activeProfileId) {
+                coverCandidate?.let { viewModel.resolveCoverEditability(it.browseId, activeAccountId, activeProfileId) }
+            }
             // Spotify playlists saved on this device ("local:playlist:sp_local_…")
             // carry real YouTube video ids, so they download like a remote
             // playlist — but they have no YouTube Music page, so Share stays
@@ -5542,6 +5570,24 @@ private fun BitChordApp(
                         viewModel.retitleDetail(p.browseId, name.trim())
                     }
                 },
+                onChangeCover = coverCandidate?.takeIf {
+                    coverEditable[it.browseId] == true && !coverArtUploading
+                }?.let { p ->
+                    val accountId = activeAccountId
+                    val profileId = activeProfileId
+                    val openCover: () -> Unit = {
+                        if (viewModel.coverAccountMatches(accountId, profileId) && !viewModel.coverArtUploading.value &&
+                            viewModel.coverArtOutcome.value == null && viewModel.coverEditable.value[p.browseId] == true) {
+                            browseActions = null
+                            coverArtUploadFailed = false
+                            coverArtPlaylistTitle = p.title
+                            coverArtAccountId = accountId
+                            coverArtProfileId = profileId
+                            coverArtPlaylistId = p.playlistId
+                        }
+                    }
+                    openCover
+                },
                 onReorder = playlist?.let { p ->
                     {
                         browseActions = null
@@ -5598,6 +5644,59 @@ private fun BitChordApp(
         }
         // In a recompose scope of its own, as the track menu's is.
         Isolated {
+            // Observe ViewModel completion rather than an Activity callback: uploads survive rotation.
+            val coverArtDialogMatches = signedIn && !coverArtIdentityChanging &&
+                coverArtAccountId == activeAccountId && coverArtProfileId == activeProfileId
+            LaunchedEffect(coverArtDialogMatches, coverArtPlaylistId) {
+                if (coverArtPlaylistId != null && !coverArtDialogMatches) {
+                    coverArtPlaylistId = null
+                    coverArtUploadFailed = false
+                }
+            }
+            LaunchedEffect(coverArtOutcome) {
+                val outcome = coverArtOutcome ?: return@LaunchedEffect
+                if (viewModel.coverArtOutcome.value != outcome) return@LaunchedEffect
+                if (coverArtPlaylistId == null || !viewModel.coverAccountMatches(coverArtAccountId, coverArtProfileId)) {
+                    viewModel.clearCoverArtOutcome()
+                    return@LaunchedEffect
+                }
+                outcome.fold(
+                    onSuccess = { refreshed ->
+                        coverArtPlaylistId = null
+                        Toast.makeText(
+                            context,
+                            context.getString(if (refreshed) R.string.playlist_cover_updated
+                                else R.string.playlist_cover_refresh_failed),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    },
+                    onFailure = { coverArtUploadFailed = true },
+                )
+                viewModel.clearCoverArtOutcome()
+            }
+            coverArtPlaylistId?.takeIf { coverArtDialogMatches }?.let { id ->
+                PlaylistCoverArtDialog(
+                    playlistId = id,
+                    playlistTitle = coverArtPlaylistTitle,
+                    hazeState = hazeState,
+                    uploading = coverArtUploading,
+                    uploadFailed = coverArtUploadFailed,
+                    onSubmit = { image ->
+                        if (!viewModel.coverArtUploading.value && viewModel.coverArtOutcome.value == null) {
+                            coverArtUploadFailed = false
+                            val playlist = playlists.firstOrNull { it.playlistId == id }
+                                ?: UserPlaylist(id, coverArtPlaylistTitle, "", null)
+                            viewModel.changePlaylistCover(playlist, image, coverArtAccountId, coverArtProfileId)
+                        }
+                    },
+                    onDismiss = {
+                        if (!viewModel.coverArtUploading.value && viewModel.coverArtOutcome.value == null) {
+                            coverArtPlaylistId = null
+                            coverArtUploadFailed = false
+                        }
+                    },
+                )
+            }
             // Rename is a text field and a keyboard, which have no place on a menu
             // floating over the page: the menu hands it on, and the form comes up
             // here on a sheet of its own.

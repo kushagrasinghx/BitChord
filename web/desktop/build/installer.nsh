@@ -7,10 +7,9 @@
 ; exactly; nothing else matches. Left in place it would stay in Apps and the
 ; Start menu next to this one.
 ;
-; It's removed once the user has chosen to install and the files are unpacked,
-; before the shortcuts are made: its uninstall deletes its desktop shortcut,
-; which has the same name as this app's. If Windows asks for permission to
-; remove it and that's declined, the old app stays and this install carries on.
+; It's removed once the user has chosen to install, before this app's files and
+; shortcuts are written. If Windows asks for permission to remove it and that's
+; declined, the old app stays and this install carries on.
 
 !define OLD_DESKTOP_UPGRADE_CODE "{8F3C1D24-6A2B-4F5E-9C17-2B8D54E0A913}"
 
@@ -40,11 +39,13 @@
   Pop $0
 !macroend
 
-; Run right after the app's files are unpacked (extractAppPackage.nsh), for each architecture built.
-!macro customFiles_x64
-  !insertmacro removeOldDesktopApp
-!macroend
-
-!macro customFiles_arm64
-  !insertmacro removeOldDesktopApp
-!macroend
+; A section declared here comes before electron-builder's own "install" section, so it
+; runs once the user has chosen to install and before any file is written. That
+; order matters if this app is installed into the old app's folder
+; (%LOCALAPPDATA%\BitChord): the old uninstall deletes that whole folder.
+!ifndef BUILD_UNINSTALLER
+  !include LogicLib.nsh
+  Section "-removeOldDesktopApp"
+    !insertmacro removeOldDesktopApp
+  SectionEnd
+!endif

@@ -317,8 +317,8 @@ export function FullScreenPlayer() {
                 />
               </>
             )}
-            {/* Apple's motion artwork, over the cover once it's playing. */}
-            {motion && (
+            {/* Apple's motion artwork, over the cover once it's playing; not under a music video, which covers it. */}
+            {motion && !video && (
               <MotionArtwork
                 key={motion.url}
                 motion={motion}

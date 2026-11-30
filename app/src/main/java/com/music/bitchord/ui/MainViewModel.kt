@@ -1614,10 +1614,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
-            com.music.bitchord.data.offlinebackup.OfflineBackupRepository.globalVersion.drop(1).collect {
-                val backupId = com.music.bitchord.data.offlinebackup.OfflineBackupRepository.BROWSE_ID
-                if (_detailStack.value.any { page -> page.browseId == backupId }) {
-                    reloadLocalDetail(backupId)
+            com.music.bitchord.data.NetworkConnectivityMonitor.isOffline.drop(1).collect {
+                if (_detailStack.value.any { page -> page.browseId == CACHE_FOLDER_BROWSE_ID }) {
+                    reloadLocalDetail(CACHE_FOLDER_BROWSE_ID)
                 }
             }
         }
@@ -3214,7 +3213,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             browseId == "local:downloads" ->
                 nonEmpty(Downloads.getDownloadedSongs(context)) { "No downloaded tracks" }
             browseId == CACHE_FOLDER_BROWSE_ID -> cachedSongsState()
-            browseId == com.music.bitchord.data.offlinebackup.OfflineBackupRepository.BROWSE_ID -> offlineBackupSongsState()
             browseId == "local:all" -> if (!LocalMediaRepository.hasStoragePermission(context)) {
                 UiState.Error(text(R.string.storage_required_read))
             } else {
@@ -3255,22 +3253,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * The Cached songs folder: the YouTube and JioSaavn tracks the song cache
-     * is holding, most recently played first. See [AudioCache.cachedSongs].
+     * is holding, most recently played first. When offline, returns only
+     * complete tracks on disk so every row plays cleanly without a network.
      */
     private suspend fun cachedSongsState(): UiState<List<Song>> {
-        val songs = AudioCache.cachedSongs().map { it.song }
+        val offline = com.music.bitchord.data.NetworkConnectivityMonitor.isCurrentlyOffline()
+        val songs = (if (offline) AudioCache.offlinePlayableSongs() else AudioCache.cachedSongs())
+            .map { it.song }
         return if (songs.isEmpty()) UiState.Error(text(R.string.cached_songs_empty)) else UiState.Success(songs)
-    }
-
-    /**
-     * The dynamic Offline Backup playlist: recently and frequently played tracks
-     * held in the rolling LRU audio cache.
-     */
-    private suspend fun offlineBackupSongsState(): UiState<List<Song>> = withContext(Dispatchers.IO) {
-        val songs = com.music.bitchord.data.offlinebackup.OfflineBackupRepository.getOrNull()
-            ?.getOfflineBackupPlaylist()
-            .orEmpty()
-        if (songs.isEmpty()) UiState.Error(text(R.string.cached_songs_empty)) else UiState.Success(songs)
     }
 
     /**

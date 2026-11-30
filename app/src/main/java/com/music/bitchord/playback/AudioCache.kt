@@ -655,6 +655,8 @@ object AudioCache {
          * straight from the cache, both need. See [completeCopyOf].
          */
         val complete: Boolean,
+        /** Number of times this track has been played from cache/stream. */
+        val playCount: Int = 1,
     )
 
     private val _contentsChanged = MutableStateFlow(0)
@@ -729,21 +731,21 @@ object AudioCache {
         if (playedIds.size > MAX_NOTED_SONGS) playedIds.clear()
         playedIds += song.videoId
         noteSongs(listOf(song))
-        scope.launch {
-            com.music.bitchord.data.offlinebackup.OfflineBackupRepository.getOrNull()
-                ?.onTrackStreamedOnline(song, remoteUrl = null)
-        }
         if (!::cache.isInitialized || uri?.scheme != "bitchord") return
         scope.launch {
             val key = keyFactory.buildCacheKey(DataSpec(uri))
             runCatching {
                 val meta = cache.getContentMetadata(key)
                 if (meta.get(META_ORIGIN, null as String?) == null) return@runCatching
-                if (meta.get(META_PLAYED, null as String?) != null) return@runCatching
+                val currentCount = meta.get(META_PLAY_COUNT, null as String?)?.toIntOrNull()
+                    ?: if (meta.get(META_PLAYED, null as String?) != null) 1 else 0
                 cache.applyContentMetadataMutations(
                     key,
-                    ContentMetadataMutations().set(META_PLAYED, "1"),
+                    ContentMetadataMutations()
+                        .set(META_PLAYED, "1")
+                        .set(META_PLAY_COUNT, (currentCount + 1).toString()),
                 )
+                _contentsChanged.value++
             }
         }
     }
@@ -792,10 +794,14 @@ object AudioCache {
                     mutations.set(META_ORIGIN, origin.name)
                     mutations.set(META_MEDIA_ID, mediaId)
                     if (usedByPlayback) mutations.set(META_PLAYBACK, "1") else mutations.set(META_ANALYSIS, "1")
-                    if (played) mutations.set(META_PLAYED, "1")
+                    if (played) {
+                        mutations.set(META_PLAYED, "1")
+                        if (!has(META_PLAY_COUNT)) mutations.set(META_PLAY_COUNT, "1")
+                    }
                     describe(mutations, song, spec.uri)
                 },
             )
+            if (played) _contentsChanged.value++
         }.onFailure {
             TrackLog.d(TAG, "could not tag cache entry $key: ${it.message}", about = mediaId)
         }
@@ -881,6 +887,9 @@ object AudioCache {
             val lastUsed = entries.maxOf { it.touched }
             val origin = entries.maxBy { it.bytes }.origin
             val complete = entries.any { it.complete }
+            val playCount = entries.maxOf {
+                it.meta.get(META_PLAY_COUNT, null as String?)?.toIntOrNull() ?: 1
+            }
             val noted = notedSongs[mediaId]
             val art = field(META_ART) ?: noted?.thumbnailUrl
                 ?: mediaId.takeIf { SourceRegistry.parseTrackKey(it) == null }
@@ -907,9 +916,23 @@ object AudioCache {
                 bytes = bytes,
                 lastUsedMs = lastUsed,
                 complete = complete,
+                playCount = playCount,
             )
-        }.sortedByDescending { it.lastUsedMs }
+        }.let(::sortCachedSongsForOffline)
     }
+
+    /**
+     * Tracks in the Cached songs folder that are completely stored on disk and
+     * playable with no network connection, ordered by recency and play count.
+     */
+    suspend fun offlinePlayableSongs(): List<CachedSong> =
+        cachedSongs().filter { it.complete }
+
+    /**
+     * Media IDs of tracks completely stored in the Cached songs folder on disk.
+     */
+    suspend fun offlinePlayableMediaIds(): Set<String> =
+        offlinePlayableSongs().mapTo(HashSet()) { it.song.videoId }
 
     /** Every cache key holding a rendition of [mediaId]; see [keyFactory]. */
     private fun keysOf(mediaId: String): List<String> {
@@ -1164,6 +1187,9 @@ object AudioCache {
 
     /** Set once the player has played the track from this entry. */
     private const val META_PLAYED = "bc_played"
+
+    /** Number of times playback has started this entry. */
+    private const val META_PLAY_COUNT = "bc_play_count"
     private const val MAX_NOTED_SONGS = 256
     private const val COPY_BUFFER_BYTES = 64 * 1024
 
@@ -1200,23 +1226,6 @@ object AudioCache {
 
             override fun open(dataSpec: DataSpec): Long {
                 val scheme = dataSpec.uri.scheme
-                val localBackupFile = if (scheme == "bitchord") {
-                    mediaIdIn(dataSpec.uri)
-                        ?.let { com.music.bitchord.data.offlinebackup.OfflineBackupRepository.getOrNull()?.getValidLocalCachePath(it) }
-                        ?.let(::File)
-                        ?.takeIf { it.isFile && it.length() > 0L }
-                } else {
-                    null
-                }
-                if (localBackupFile != null) {
-                    activeDs = upstreamDs
-                    return activeDs.open(
-                        dataSpec.buildUpon()
-                            .setUri(Uri.fromFile(localBackupFile))
-                            .setKey(null)
-                            .build(),
-                    )
-                }
                 activeDs = if (scheme == "file" || scheme == "content") {
                     upstreamDs
                 } else {
@@ -2491,3 +2500,13 @@ internal fun cachedContainerOf(magic: ByteArray): Pair<String, String>? {
         else -> null
     }
 }
+
+/**
+ * Orders cached songs by most recently played first, breaking ties by highest play count.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun sortCachedSongsForOffline(songs: List<AudioCache.CachedSong>): List<AudioCache.CachedSong> =
+    songs.sortedWith(
+        compareByDescending<AudioCache.CachedSong> { it.lastUsedMs }
+            .thenByDescending { it.playCount },
+    )

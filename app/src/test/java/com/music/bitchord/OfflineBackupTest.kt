@@ -1,262 +1,190 @@
 package com.music.bitchord
 
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.CacheSpan
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.database.StandaloneDatabaseProvider
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.offlinebackup.OfflineBackupDao
-import com.music.bitchord.data.offlinebackup.OfflineBackupRepository
-import com.music.bitchord.data.offlinebackup.OfflineBackupTrack
-import com.music.bitchord.playback.offlinebackup.OfflineBackupCacheManager
+import com.music.bitchord.playback.AudioCache
+import com.music.bitchord.playback.DynamicLruCacheEvictor
+import com.music.bitchord.playback.sortCachedSongsForOffline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.io.IOException
+import java.util.NavigableSet
+import java.util.TreeSet
 
+@UnstableApi
 class OfflineBackupTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
 
     /**
-     * In-memory [OfflineBackupDao] mirroring the SQLite queries and ordering
-     * in [com.music.bitchord.data.offlinebackup.OfflineBackupDatabase].
+     * Minimal in-memory [Cache] double for exercising [DynamicLruCacheEvictor]
+     * on the JVM without requiring Android framework SQLite.
      */
-    private class FakeOfflineBackupDao : OfflineBackupDao {
-        private val rows = linkedMapOf<String, OfflineBackupTrack>()
+    private class FakeCache(private val evictor: DynamicLruCacheEvictor) : Cache {
+        private val spansByKey = linkedMapOf<String, TreeSet<CacheSpan>>()
+        private var currentBytes = 0L
 
-        override fun recordPlay(
-            songId: String,
-            title: String,
-            artist: String,
-            remoteUrl: String?,
-            timestampMs: Long,
-            thumbnailUrl: String?,
-            durationText: String?,
-            albumName: String?,
-        ) {
-            val existing = rows[songId]
-            rows[songId] = if (existing == null) {
-                OfflineBackupTrack(
-                    songId = songId,
-                    title = title,
-                    artist = artist,
-                    remoteUrl = remoteUrl,
-                    localCachePath = null,
-                    lastPlayedTimestamp = timestampMs,
-                    playCount = 1,
-                    fileSizeBytes = 0L,
-                    thumbnailUrl = thumbnailUrl,
-                    durationText = durationText,
-                    albumName = albumName,
-                )
-            } else {
-                existing.copy(
-                    title = title.ifBlank { existing.title },
-                    artist = artist.ifBlank { existing.artist },
-                    remoteUrl = remoteUrl?.takeIf { it.isNotBlank() } ?: existing.remoteUrl,
-                    lastPlayedTimestamp = maxOf(existing.lastPlayedTimestamp, timestampMs),
-                    playCount = existing.playCount + 1,
-                )
+        fun putSpan(key: String, position: Long, length: Long, timestamp: Long): CacheSpan {
+            val span = CacheSpan(key, position, length, timestamp, File("/tmp/$key-$position"))
+            evictor.onStartFile(this, key, position, length)
+            spansByKey.getOrPut(key) { TreeSet() }.add(span)
+            currentBytes += length
+            evictor.onSpanAdded(this, span)
+            return span
+        }
+
+        fun touchSpan(oldSpan: CacheSpan, newTimestamp: Long): CacheSpan {
+            val updated = CacheSpan(oldSpan.key, oldSpan.position, oldSpan.length, newTimestamp, oldSpan.file)
+            spansByKey[oldSpan.key]?.apply {
+                remove(oldSpan)
+                add(updated)
+            }
+            evictor.onSpanTouched(this, oldSpan, updated)
+            return updated
+        }
+
+        override fun removeSpan(span: CacheSpan) {
+            val removed = spansByKey[span.key]?.remove(span) == true
+            if (removed) {
+                currentBytes -= span.length
+                if (spansByKey[span.key]?.isEmpty() == true) {
+                    spansByKey.remove(span.key)
+                }
+                evictor.onSpanRemoved(this, span)
             }
         }
 
-        override fun markCached(songId: String, localCachePath: String, fileSizeBytes: Long) {
-            val existing = rows[songId] ?: return
-            rows[songId] = existing.copy(
-                localCachePath = localCachePath,
-                fileSizeBytes = fileSizeBytes,
-            )
+        override fun getCachedSpans(key: String): NavigableSet<CacheSpan> =
+            TreeSet(spansByKey[key].orEmpty())
+
+        override fun getKeys(): MutableSet<String> = spansByKey.keys.toMutableSet()
+        override fun getCacheSpace(): Long = currentBytes
+        override fun getUid(): Long = 1L
+        override fun release() = Unit
+        override fun addListener(key: String, listener: Cache.Listener): NavigableSet<CacheSpan> = getCachedSpans(key)
+        override fun removeListener(key: String, listener: Cache.Listener) = Unit
+        override fun startReadWrite(key: String, position: Long, length: Long): CacheSpan =
+            throw UnsupportedOperationException()
+        override fun startReadWriteNonBlocking(key: String, position: Long, length: Long): CacheSpan? = null
+        override fun startFile(key: String, position: Long, length: Long): File = File("/tmp/$key")
+        override fun commitFile(file: File, length: Long) = Unit
+        override fun releaseHoleSpan(holeSpan: CacheSpan) = Unit
+        override fun removeResource(key: String) {
+            spansByKey[key]?.toList()?.forEach(::removeSpan)
         }
-
-        override fun clearCachePaths(songIds: Collection<String>) {
-            for (id in songIds) {
-                val existing = rows[id] ?: continue
-                rows[id] = existing.copy(localCachePath = null, fileSizeBytes = 0L)
-            }
-        }
-
-        override fun getOfflineBackupTracks(): List<OfflineBackupTrack> =
-            rows.values
-                .filter { !it.localCachePath.isNullOrBlank() }
-                .sortedWith(
-                    compareByDescending<OfflineBackupTrack> { it.lastPlayedTimestamp }
-                        .thenByDescending { it.playCount },
-                )
-
-        override fun getCachedTracksLeastRecentlyUsed(): List<OfflineBackupTrack> =
-            rows.values
-                .filter { !it.localCachePath.isNullOrBlank() }
-                .sortedWith(
-                    compareBy<OfflineBackupTrack> { it.lastPlayedTimestamp }
-                        .thenBy { it.playCount }
-                        .thenBy { it.songId },
-                )
-
-        override fun getTrack(songId: String): OfflineBackupTrack? = rows[songId]
+        override fun isCached(key: String, position: Long, length: Long): Boolean =
+            spansByKey[key]?.any { it.position <= position && it.position + it.length >= position + length } == true
+        override fun getCachedLength(key: String, position: Long, length: Long): Long = 0L
+        override fun getCachedBytes(key: String, position: Long, length: Long): Long = 0L
+        override fun applyContentMetadataMutations(key: String, mutations: ContentMetadataMutations) = Unit
+        override fun getContentMetadata(key: String): ContentMetadata =
+            androidx.media3.datasource.cache.DefaultContentMetadata.EMPTY
     }
 
     @Test
-    fun `recordPlay increments play_count and updates timestamp`() {
-        var now = 1_000L
-        val dao = FakeOfflineBackupDao()
-        val repo = OfflineBackupRepository(dao, cacheManager = null, clock = { now })
-        val song = Song(
-            videoId = "v1",
-            title = "Song One",
-            artist = "Artist A",
+    fun `dynamic lru evictor evicts oldest spans when byte cap is exceeded`() {
+        val evictor = DynamicLruCacheEvictor(
+            maxBytes = 250L,
+            headBytes = 0L, // disable head protection to test pure LRU ordering
+            headBudgetBytes = 0L,
+        )
+        val cache = FakeCache(evictor)
+
+        cache.putSpan("track1", position = 0L, length = 100L, timestamp = 100L)
+        cache.putSpan("track2", position = 0L, length = 100L, timestamp = 200L)
+        // Touch track1 so track2 becomes the least recently used.
+        val t1 = cache.getCachedSpans("track1").first()
+        cache.touchSpan(t1, newTimestamp = 300L)
+
+        // Adding 120 bytes exceeds 250 -> track2 (timestamp 200) must be evicted.
+        cache.putSpan("track3", position = 0L, length = 120L, timestamp = 400L)
+
+        assertTrue(cache.keys.contains("track1"))
+        assertFalse(cache.keys.contains("track2"))
+        assertTrue(cache.keys.contains("track3"))
+        assertEquals(220L, cache.cacheSpace)
+    }
+
+    @Test
+    fun `dynamic lru evictor protects heads until budget then releases oldest under pressure`() {
+        val evictor = DynamicLruCacheEvictor(
+            maxBytes = 250L,
+            headBytes = 50L,
+            headBudgetBytes = 100L,
+        )
+        val cache = FakeCache(evictor)
+
+        // Head span for track1 (100 bytes, protected) and tail span for track1 (100 bytes, LRU).
+        cache.putSpan("track1", position = 0L, length = 100L, timestamp = 100L)
+        cache.putSpan("track1", position = 100L, length = 100L, timestamp = 200L)
+
+        // New tail span for track2 (100 bytes) pushes total to 300 > 250.
+        // Track1's tail (100 bytes) is evicted while its protected head remains.
+        cache.putSpan("track2", position = 100L, length = 100L, timestamp = 300L)
+        assertEquals(200L, cache.cacheSpace)
+        assertTrue(cache.isCached("track1", 0L, 100L))
+        assertFalse(cache.isCached("track1", 100L, 100L))
+
+        // Lowering maxBytes to 100L evicts non-head track2 first while keeping track1's protected head.
+        evictor.maxBytes = 100L
+        evictor.applyNow(cache)
+        assertEquals(100L, cache.cacheSpace)
+        assertTrue(cache.isCached("track1", 0L, 100L))
+        assertFalse(cache.isCached("track2", 100L, 100L))
+
+        // Lowering maxBytes below the protected head size releases and evicts the protected head too.
+        evictor.maxBytes = 50L
+        evictor.applyNow(cache)
+        assertEquals(0L, cache.cacheSpace)
+        assertFalse(cache.isCached("track1", 0L, 100L))
+    }
+
+    @Test
+    fun `sortCachedSongsForOffline orders by lastUsedMs descending then playCount descending`() {
+        fun song(id: String) = Song(
+            videoId = id,
+            title = id,
+            artist = "Artist",
             thumbnailUrl = null,
             fromAutoplay = false,
         )
-
-        repo.onTrackStreamedOnline(song, "https://example.com/v1.m4a")
-        val first = dao.getTrack("v1")
-        assertNotNull(first)
-        assertEquals(1, first!!.playCount)
-        assertEquals(1_000L, first.lastPlayedTimestamp)
-        assertEquals("https://example.com/v1.m4a", first.remoteUrl)
-
-        now = 5_000L
-        repo.onTrackStreamedOnline(song, null)
-        val second = dao.getTrack("v1")
-        assertNotNull(second)
-        assertEquals(2, second!!.playCount)
-        assertEquals(5_000L, second.lastPlayedTimestamp)
-        assertEquals("https://example.com/v1.m4a", second.remoteUrl)
-    }
-
-    @Test
-    fun `getOfflineBackupPlaylist orders by timestamp and play_count and prunes missing files`() {
-        val cacheDir = tempFolder.newFolder("playlist_cache")
-        val dao = FakeOfflineBackupDao()
-        val repo = OfflineBackupRepository(dao, cacheManager = null)
-
-        val fileA = File(cacheDir, "a.audio").apply { writeBytes(ByteArray(32)) }
-        val fileB = File(cacheDir, "b.audio").apply { writeBytes(ByteArray(32)) }
-        val fileC = File(cacheDir, "c.audio").apply { writeBytes(ByteArray(32)) }
-        val missingFile = File(cacheDir, "missing.audio") // Never created on disk
-
-        dao.recordPlay("a", "A", "Artist", null, timestampMs = 100L)
-        dao.markCached("a", fileA.absolutePath, 32L)
-
-        // Same timestamp as C, but fewer plays.
-        dao.recordPlay("b", "B", "Artist", null, timestampMs = 200L)
-        dao.markCached("b", fileB.absolutePath, 32L)
-
-        dao.recordPlay("c", "C", "Artist", null, timestampMs = 200L)
-        dao.recordPlay("c", "C", "Artist", null, timestampMs = 200L)
-        dao.markCached("c", fileC.absolutePath, 32L)
-
-        dao.recordPlay("missing", "Missing", "Artist", null, timestampMs = 300L)
-        dao.markCached("missing", missingFile.absolutePath, 32L)
-
-        val playlist = repo.getOfflineBackupPlaylist()
-        assertEquals(listOf("c", "b", "a"), playlist.map { it.videoId })
-        assertNull(dao.getTrack("missing")?.localCachePath)
-        assertEquals(fileC.absolutePath, repo.getValidLocalCachePath("c"))
-        assertNull(repo.getValidLocalCachePath("missing"))
-    }
-
-    @Test
-    fun `lru cache enforces maxTracks cap and clears evicted db records`() {
-        val cacheDir = tempFolder.newFolder("lru_count_cache")
-        val dao = FakeOfflineBackupDao()
-        val manager = OfflineBackupCacheManager(
-            cacheDir = cacheDir,
-            dao = dao,
-            maxBytes = 10L * 1024L * 1024L,
-            maxTracks = 2,
+        val a = AudioCache.CachedSong(
+            song = song("a"),
+            origin = AudioCache.Origin.YOUTUBE,
+            bytes = 1024L,
+            lastUsedMs = 1_000L,
+            complete = true,
+            playCount = 10,
+        )
+        val b = AudioCache.CachedSong(
+            song = song("b"),
+            origin = AudioCache.Origin.YOUTUBE,
+            bytes = 1024L,
+            lastUsedMs = 2_000L,
+            complete = true,
+            playCount = 1,
+        )
+        val c = AudioCache.CachedSong(
+            song = song("c"),
+            origin = AudioCache.Origin.JIOSAAVN,
+            bytes = 2048L,
+            lastUsedMs = 2_000L,
+            complete = true,
+            playCount = 5,
         )
 
-        dao.recordPlay("t1", "Track 1", "Artist", "https://example.com/1", timestampMs = 100L)
-        val f1 = manager.cacheNow("t1", "https://example.com/1") { _, _, sink ->
-            sink.write(ByteArray(64) { 1 })
-        }
-        assertNotNull(f1)
-
-        dao.recordPlay("t2", "Track 2", "Artist", "https://example.com/2", timestampMs = 200L)
-        val f2 = manager.cacheNow("t2", "https://example.com/2") { _, _, sink ->
-            sink.write(ByteArray(64) { 2 })
-        }
-        assertNotNull(f2)
-
-        dao.recordPlay("t3", "Track 3", "Artist", "https://example.com/3", timestampMs = 300L)
-        val f3 = manager.cacheNow("t3", "https://example.com/3") { _, _, sink ->
-            sink.write(ByteArray(64) { 3 })
-        }
-        assertNotNull(f3)
-
-        // Oldest track t1 must be evicted on disk and cleared in DB.
-        assertFalse(f1!!.exists())
-        assertTrue(f2!!.exists())
-        assertTrue(f3!!.exists())
-        assertNull(dao.getTrack("t1")?.localCachePath)
-        assertEquals(0L, dao.getTrack("t1")?.fileSizeBytes)
-        assertNotNull(dao.getTrack("t2")?.localCachePath)
-        assertNotNull(dao.getTrack("t3")?.localCachePath)
-    }
-
-    @Test
-    fun `lru cache enforces maxBytes cap`() {
-        val cacheDir = tempFolder.newFolder("lru_bytes_cache")
-        val dao = FakeOfflineBackupDao()
-        val manager = OfflineBackupCacheManager(
-            cacheDir = cacheDir,
-            dao = dao,
-            maxBytes = 250L,
-            maxTracks = 50,
-        )
-
-        dao.recordPlay("s1", "S1", "Artist", "https://example.com/1", timestampMs = 10L)
-        val f1 = manager.cacheNow("s1", "https://example.com/1") { _, _, sink ->
-            sink.write(ByteArray(100))
-        }!!
-
-        dao.recordPlay("s2", "S2", "Artist", "https://example.com/2", timestampMs = 20L)
-        val f2 = manager.cacheNow("s2", "https://example.com/2") { _, _, sink ->
-            sink.write(ByteArray(100))
-        }!!
-
-        // Adding 120 bytes pushes total to 320 > 250 -> s1 (oldest) evicted -> 220 <= 250.
-        dao.recordPlay("s3", "S3", "Artist", "https://example.com/3", timestampMs = 30L)
-        val f3 = manager.cacheNow("s3", "https://example.com/3") { _, _, sink ->
-            sink.write(ByteArray(120))
-        }!!
-
-        assertFalse(f1.exists())
-        assertTrue(f2.exists())
-        assertTrue(f3.exists())
-        assertNull(dao.getTrack("s1")?.localCachePath)
-        assertNotNull(dao.getTrack("s2")?.localCachePath)
-        assertNotNull(dao.getTrack("s3")?.localCachePath)
-    }
-
-    @Test
-    fun `interrupted or failed download cleans up partial temp file`() {
-        val cacheDir = tempFolder.newFolder("partial_cleanup_cache")
-        val staleTmp = File(cacheDir, "stale.123.tmp").apply { writeBytes(ByteArray(16)) }
-        val dao = FakeOfflineBackupDao()
-        val manager = OfflineBackupCacheManager(
-            cacheDir = cacheDir,
-            dao = dao,
-            maxBytes = 1024L * 1024L,
-            maxTracks = 10,
-        )
-
-        // Init sweeps stale .tmp files.
-        assertFalse(staleTmp.exists())
-
-        dao.recordPlay("bad", "Bad", "Artist", "https://example.com/bad", timestampMs = 500L)
-        val result = manager.cacheNow("bad", "https://example.com/bad") { _, _, sink ->
-            sink.write(ByteArray(40))
-            throw IOException("Network dropped mid-stream")
-        }
-
-        assertNull(result)
-        assertNull(dao.getTrack("bad")?.localCachePath)
-        assertEquals(0, cacheDir.listFiles()?.size ?: 0)
+        val sorted = sortCachedSongsForOffline(listOf(a, b, c))
+        assertEquals(listOf("c", "b", "a"), sorted.map { it.song.videoId })
     }
 }

@@ -491,19 +491,15 @@ fun DetailScreen(
     val downloadedTint = palette.accent.takeUnless { page.browseId.startsWith("local:") }
 
     val isOffline by com.music.bitchord.data.NetworkConnectivityMonitor.isOffline.collectAsStateWithLifecycle()
-    val offlineBackupVersion by com.music.bitchord.data.offlinebackup.OfflineBackupRepository.globalVersion.collectAsStateWithLifecycle()
+    val cacheVersion by com.music.bitchord.playback.AudioCache.contentsChanged.collectAsStateWithLifecycle()
     val downloadedSongs by com.music.bitchord.download.Downloads.saved.collectAsStateWithLifecycle()
-    val offlineBackupIds by produceState(
+    val offlineCachedIds by produceState(
         initialValue = emptySet<String>(),
         key1 = isOffline,
-        key2 = offlineBackupVersion,
+        key2 = cacheVersion,
     ) {
         value = if (isOffline) {
-            withContext(Dispatchers.IO) {
-                com.music.bitchord.data.offlinebackup.OfflineBackupRepository.getOrNull()
-                    ?.getCachedSongIds()
-                    .orEmpty()
-            }
+            com.music.bitchord.playback.AudioCache.offlinePlayableMediaIds()
         } else {
             emptySet()
         }
@@ -805,9 +801,10 @@ fun DetailScreen(
                         val song = entry.value
                         val isCurrent = isCurrentRow(song)
                         val isRowAvailable = !isOffline ||
+                            page.browseId.startsWith("local:") ||
                             song.localUri != null ||
                             song.videoId in downloadedSongs ||
-                            song.videoId in offlineBackupIds
+                            song.videoId in offlineCachedIds
                         SongRow(
                             song = if (numbered) {
                                 song

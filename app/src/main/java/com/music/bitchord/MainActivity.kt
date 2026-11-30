@@ -880,34 +880,35 @@ private fun BitChordApp(
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
     val isOffline by com.music.bitchord.data.NetworkConnectivityMonitor.isOffline.collectAsStateWithLifecycle()
-    val offlineBackupVersion by com.music.bitchord.data.offlinebackup.OfflineBackupRepository.globalVersion.collectAsStateWithLifecycle()
-    val offlineBackupSongs by produceState(
+    val cacheVersion by AudioCache.contentsChanged.collectAsStateWithLifecycle()
+    val offlineCachedSongs by produceState(
         initialValue = emptyList<Song>(),
         key1 = isOffline,
-        key2 = offlineBackupVersion,
+        key2 = cacheVersion,
     ) {
-        value = withContext(Dispatchers.IO) {
-            com.music.bitchord.data.offlinebackup.OfflineBackupRepository.getOrNull()
-                ?.getOfflineBackupPlaylist()
-                .orEmpty()
+        value = if (isOffline) {
+            AudioCache.offlinePlayableSongs().map { it.song }
+        } else {
+            emptyList()
         }
     }
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val cachedSongsLabel = stringResource(R.string.cached_songs)
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
-    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, isOffline, offlineBackupSongs) {
-        val offlineShelf = if (isOffline && offlineBackupSongs.isNotEmpty()) {
+    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, isOffline, offlineCachedSongs, cachedSongsLabel) {
+        val offlineShelf = if (isOffline && offlineCachedSongs.isNotEmpty()) {
             HomeShelf(
-                title = "Offline Backup",
+                title = cachedSongsLabel,
                 items = listOf(
                     ShelfItem(
-                        title = "Offline Backup",
-                        subtitle = "${offlineBackupSongs.size} cached tracks",
-                        thumbnailUrl = offlineBackupSongs.firstOrNull()?.thumbnailUrl,
+                        title = cachedSongsLabel,
+                        subtitle = "${offlineCachedSongs.size} cached tracks",
+                        thumbnailUrl = offlineCachedSongs.firstOrNull()?.thumbnailUrl,
                         videoId = null,
-                        browseId = com.music.bitchord.data.offlinebackup.OfflineBackupRepository.BROWSE_ID,
+                        browseId = CACHE_FOLDER_BROWSE_ID,
                     ),
                 ),
             )

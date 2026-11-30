@@ -36,6 +36,32 @@ class UpdateAssetSelectionTest {
     }
 
     @Test
+    fun `ABI priority follows the device rather than asset order`() {
+        val asset = AppUpdateChecker.selectUpdateApk(release, listOf("armeabi-v7a", "arm64-v8a"), "BitChord-")
+        assertEquals("BitChord-v1.9.1_armeabi-v7a.apk", asset?.name)
+    }
+
+    @Test
+    fun `a release with only the universal APK remains usable`() {
+        val universalOnly = Json.parseToJsonElement(
+            """{"assets":[{"name":"BitChord-v1.9.1.apk","browser_download_url":"https://x/universal","state":"uploaded"}]}""",
+        ).jsonObject
+        assertEquals("https://x/universal", AppUpdateChecker.selectUpdateApk(universalOnly, listOf("arm64-v8a"), "BitChord-")?.url)
+    }
+
+    @Test
+    fun `incompatible or non-uploaded APKs fall back to the release page`() {
+        val noSuitableApk = Json.parseToJsonElement(
+            """{"assets":[
+                {"name":"BitChord-v1.9.1_x86.apk","browser_download_url":"https://x/x86","state":"uploaded"},
+                {"name":"BitChord-v1.9.1_arm64-v8a.apk","browser_download_url":"https://x/arm64","state":"draft"},
+                {"name":"BitChordTV-v1.9.1.apk","browser_download_url":"https://x/tv","state":"uploaded"}
+            ]}""",
+        ).jsonObject
+        assertNull(AppUpdateChecker.selectUpdateApk(noSuitableApk, listOf("arm64-v8a"), "BitChord-"))
+    }
+
+    @Test
     fun `the TV APK is never selected by the phone prefix`() {
         val asset = AppUpdateChecker.selectUpdateApk(release, listOf("arm64-v8a"), "BitChord-")
         assertEquals("BitChord-v1.9.1_arm64-v8a.apk", asset?.name)

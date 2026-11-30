@@ -121,13 +121,10 @@ object AppUpdateChecker {
      * so this app's APKs are the ones named with its own
      * [BuildConfig.UPDATE_APK_PREFIX] — "BitChord-" never matches a TV file,
      * since the prefix ends at the hyphen. The universal build (no `_ABI`
-     * suffix) is taken first, as it installs anywhere; failing that, the split
-     * for this device's ABI. A release with neither leaves
-     * [UpdateInfo.apkUrl] null and the UI falls back to opening the releases
-     * page.
-     */
-    /**
-     * Pick this device's APK: its own ABI split first, then the universal file.
+     * suffix) is used only if no split matches this device's ABI. A release
+     * with neither leaves [UpdateInfo.apkUrl] null and the UI falls back to
+     * the releases page.
+     *
      * Every asset's published digest and size travel with it so the download
      * can be verified before the installer sees it.
      */

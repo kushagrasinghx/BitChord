@@ -4,7 +4,7 @@
  * launch reads less of it. Run it on an API 33+ emulator, never on a phone you
  * use, since it installs and uninstalls the app under test:
  *
- *   ANDROID_SERIAL=emulator-5554 ./gradlew :app:generateDevReleaseBaselineProfile
+ *   ANDROID_SERIAL=emulator-5554 ./gradlew :app:generateBaselineProfile
  *
  * The result lands in app/src/main/generated/baselineProfiles and is committed.
  */

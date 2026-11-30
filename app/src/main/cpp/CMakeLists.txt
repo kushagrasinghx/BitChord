@@ -88,8 +88,8 @@ target_link_options(bitchord_dst PRIVATE "-Wl,-z,max-page-size=16384")
 include(FetchContent)
 set(OBOE_DISABLE_CONVERSION ON CACHE BOOL "" FORCE)
 FetchContent_Declare(oboe
-    URL https://github.com/google/oboe/archive/refs/tags/1.11.0.tar.gz
-    URL_HASH SHA256=0ccf2110640a2b4489f1c93a404f2978656b434d8c5dc9cb6258f9cc95c79b15)
+    URL https://github.com/google/oboe/archive/refs/tags/1.11.2.tar.gz
+    URL_HASH SHA256=fcd94c23221770dd720c458c0f49794c4adbb94568ccdf5aaa05a3bcb1e46bf6)
 FetchContent_MakeAvailable(oboe)
 
 add_library(bitchord_exclusive SHARED bitperfect/exclusive_output.cpp)
@@ -113,9 +113,9 @@ set_property(TARGET bitchord_exclusive APPEND PROPERTY LINK_DEPENDS
 # against the hash. GitHub's release downloads intermittently refuse CI runners
 # (HTTP 618), and a failed fetch fails the whole build.
 FetchContent_Declare(libusb
-    URL https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27.tar.bz2
-        https://downloads.sourceforge.net/project/libusb/libusb-1.0/libusb-1.0.27/libusb-1.0.27.tar.bz2
-    URL_HASH SHA256=ffaa41d741a8a3bee244ac8e54a72ea05bf2879663c098c82fc5757853441575)
+    URL https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2
+        https://downloads.sourceforge.net/project/libusb/libusb-1.0/libusb-1.0.30/libusb-1.0.30.tar.bz2
+    URL_HASH SHA256=fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf)
 FetchContent_MakeAvailable(libusb)
 add_library(bitchord_libusb STATIC
     ${libusb_SOURCE_DIR}/libusb/core.c

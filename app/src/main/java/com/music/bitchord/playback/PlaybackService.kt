@@ -31,6 +31,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.core.net.toUri
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
@@ -1982,6 +1983,14 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
         }
+        // In a car or not, from the platform: see inCar.
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            carConnectionReceiver,
+            android.content.IntentFilter(CAR_CONNECTION_UPDATED),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
+        refreshCarConnection()
         scope.launch {
             var wasInParty = ListenTogether.state.value.inParty
             ListenTogether.state
@@ -2009,8 +2018,9 @@ class PlaybackService : MediaLibraryService() {
         controller.start()
 
         val initialSessionPlayer = newSessionPlayer(exoPlayer, controller)
-        val facade = StableSessionPlayer(initialSessionPlayer)
+        val facade = StableSessionPlayer(initialSessionPlayer, shownParameters = ::carSpeed, reportOwnJumps = { !inCar })
         sessionFacade = facade
+        StableSessionPlayer.running = facade
         mediaSession = MediaLibrarySession.Builder(
             this,
             facade,
@@ -2019,6 +2029,11 @@ class PlaybackService : MediaLibraryService() {
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
+            // Media3 otherwise republishes the platform playback state every 3 s while playing,
+            // and Android Auto redraws its queue list from the top on each one: a driver who
+            // scrolled to see what's next was thrown back up. Controllers extrapolate position
+            // themselves, and seeks, track changes and pauses still send a fresh one.
+            .setPeriodicPositionUpdateEnabled(false)
             .build()
         refreshCustomLayouts()
 
@@ -2070,8 +2085,9 @@ class PlaybackService : MediaLibraryService() {
         if (facade != null) {
             facade.switchTo(next)
         } else {
-            val replacement = StableSessionPlayer(next)
+            val replacement = StableSessionPlayer(next, shownParameters = ::carSpeed, reportOwnJumps = { !inCar })
             sessionFacade = replacement
+            StableSessionPlayer.running = replacement
             mediaSession?.player = replacement
         }
     }
@@ -2360,8 +2376,35 @@ class PlaybackService : MediaLibraryService() {
         return notificationButtons() + listOfNotNull(station, revert)
     }
 
-    /** Android Auto / Automotive controllers currently connected to the session. */
-    private val carControllers = mutableSetOf<MediaSession.ControllerInfo>()
+    /**
+     * Whether this phone is in a car: projecting to Android Auto, or itself an Android
+     * Automotive head unit. The platform's own answer (the car-connection provider and its
+     * update broadcast, what androidx.car.app's CarConnection reads), not the session's
+     * controllers: Android Auto browses through a legacy connection that never reports
+     * connecting, and its controller is dropped after five idle minutes mid-drive.
+     */
+    @Volatile private var inCar = false
+
+    private val carConnectionReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = refreshCarConnection()
+    }
+
+    private fun refreshCarConnection() {
+        scope.launch(Dispatchers.IO) {
+            val connected = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUTOMOTIVE) ||
+                runCatching {
+                    contentResolver.query(CAR_CONNECTION_URI, arrayOf(CAR_CONNECTION_STATE), null, null, null)
+                        ?.use { it.moveToFirst() && it.getInt(0) != CAR_CONNECTION_NONE }
+                }.getOrNull() == true
+            withContext(Dispatchers.Main) {
+                if (connected == inCar) return@withContext
+                inCar = connected
+                // The car's buttons, and the plain artist line in place of lyrics; see updateLyricSubtitle.
+                refreshCustomLayouts()
+                updateLyricSubtitle()
+            }
+        }
+    }
 
     /**
      * Pushes the current button state to every surface: Favorite/Shuffle on
@@ -2377,13 +2420,37 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun refreshCustomLayouts() {
         val session = mediaSession ?: return
-        val buttons = if (carControllers.isEmpty()) notificationButtons() else carButtons()
+        val buttons = if (!inCar) notificationButtons() else carButtons()
+        // Media3 republishes the platform playback state on every call, changed or not, and
+        // Android Auto redraws its queue from the top on each one. This runs on every timeline
+        // change and like-state lookup, several times around a song change, a mix's finish
+        // among them, so a driver who had scrolled the queue was thrown back up again.
+        val controller = session.getMediaNotificationControllerInfo()
+        if (buttons == publishedButtons && session === publishedButtonsSession && controller === publishedButtonsController) return
+        publishedButtons = buttons
+        publishedButtonsSession = session
+        publishedButtonsController = controller
         session.setCustomLayout(buttons)
         // The broadcast reaches the notification controller and the platform
         // session too, but only this per-controller call republishes the
         // platform playback state straight away.
-        session.getMediaNotificationControllerInfo()?.let { session.setCustomLayout(it, buttons) }
+        controller?.let { session.setCustomLayout(it, buttons) }
     }
+
+    /** What [refreshCustomLayouts] last published, and to which session and notification controller. */
+    private var publishedButtons: List<CommandButton>? = null
+    private var publishedButtonsSession: MediaSession? = null
+    private var publishedButtonsController: MediaSession.ControllerInfo? = null
+
+    /**
+     * The speed the session shows: in a car, the listener's own, not the tempo match's.
+     * After a mixed song change CrossfadeController eases the new song's speed back a step
+     * a beat, each step a fresh playback state, and Android Auto redraws its queue from the
+     * top on every one: a driver scrolling it was thrown back up for the length of the ease.
+     * The car's progress bar runs up to about a second behind until the next skip or seek.
+     */
+    private fun carSpeed(parameters: PlaybackParameters): PlaybackParameters =
+        if (inCar) parameters.withSpeed(AppSettings.playbackSpeed.value) else parameters
 
     /**
      * Replaces everything around the current track with its YouTube Music
@@ -8656,6 +8723,7 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(carConnectionReceiver) }
         crossfade?.cancelAutoMixVisual()
         invalidateQueueUndo()
         queueUndoRestoreBatch = null
@@ -8745,6 +8813,7 @@ class PlaybackService : MediaLibraryService() {
         crossfade = null
         mediaSession?.release()
         mediaSession = null
+        if (StableSessionPlayer.running === sessionFacade) StableSessionPlayer.running = null
         player?.removeListener(playbackListener)
         player?.removeAnalyticsListener(formatListener)
         player?.release()
@@ -8826,7 +8895,13 @@ class PlaybackService : MediaLibraryService() {
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
         val lines = serviceLyrics
         val pos = crossfade?.loopPositionMs() ?: exoPlayer.currentPosition
-        val subtitleText = if (lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
+        // Not while a car is connected. Each line is a fresh now-playing update, every
+        // couple of seconds, and Android Auto redraws Now Playing and its queue on each
+        // one: a driver scrolling the queue was thrown back to the top. Lyrics streaming
+        // on a car screen is the distraction its guidelines ask apps to avoid anyway.
+        // The lock screen and notification read the same session, so they show the artist
+        // too while a car is connected, and the lyric line again once it's gone.
+        val subtitleText = if (!inCar && lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
             val idx = lines.indexOfLast { it.timeMs <= pos }
             val currentLine = lines.getOrNull(idx)
             if (currentLine != null && !currentLine.isGap && currentLine.text.isNotBlank()) {
@@ -9553,17 +9628,6 @@ class PlaybackService : MediaLibraryService() {
                 .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
                 .setAvailableSessionCommands(sessionCommands)
                 .build()
-        }
-
-        override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            if (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)) {
-                carControllers += controller
-                refreshCustomLayouts()
-            }
-        }
-
-        override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            if (carControllers.remove(controller)) refreshCustomLayouts()
         }
 
         override fun onCustomCommand(
@@ -10518,6 +10582,11 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_PLAYLISTS_ID = "playlists"
         const val MEDIA_MORE_ID = "more"
         const val MEDIA_LIKED_ID = "liked"
+        /** androidx.car.app's car-connection contract: provider, column, "not connected", and its broadcast. */
+        val CAR_CONNECTION_URI: Uri = Uri.parse("content://androidx.car.app.connection")
+        const val CAR_CONNECTION_STATE = "CarConnectionState"
+        const val CAR_CONNECTION_NONE = 0
+        const val CAR_CONNECTION_UPDATED = "androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"
         /** See [scheduleForeignCachePurge]: comfortably past the longest crossfade. */
         const val FOREIGN_CACHE_PURGE_DELAY_MS = 30_000L
         /** How many upcoming tracks [scheduleForeignCachePurge] leaves alone for read-ahead and Automix. */

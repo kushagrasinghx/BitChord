@@ -259,6 +259,7 @@ fun SettingsScreen(
     val liquidGlassSupported = isGlassSupported()
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
+    val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val signatureApiEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
     val signatureApiUrl by AppSettings.signatureApiUrl.collectAsStateWithLifecycle()
@@ -1312,6 +1313,21 @@ fun SettingsScreen(
                     onClick = { AppSettings.setAnimatedCanvas(!animatedCanvas) },
                 )
             }
+            val disableArtistVideoTitle = stringResource(R.string.disable_artist_video)
+            row(disableArtistVideoTitle, "artist", "video", "motion") {
+                SettingsRow(
+                    icon = SfIcons.Video,
+                    title = disableArtistVideoTitle,
+                    subtitle = stringResource(R.string.disable_artist_video_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = disableArtistVideo,
+                            onCheckedChange = AppSettings::setDisableArtistVideo,
+                        )
+                    },
+                    onClick = { AppSettings.setDisableArtistVideo(!disableArtistVideo) },
+                )
+            }
             // Reads as part of the Animated cover art option above it, not
             // as a separate setting. Nothing to narrow while the clip itself
             // is off. Defaults to off: a clip loops for as long as its track
@@ -1326,6 +1342,8 @@ fun SettingsScreen(
                         onCheckedChange = AppSettings::setCanvasOverCellular,
                     )
                 }
+            }
+            if (animatedCanvas) {
                 val spotifyCanvasTitle = stringResource(R.string.integrate_spotify_canvas)
                 row(spotifyCanvasTitle, "spotify", "canvas", divided = false) {
                     Row(

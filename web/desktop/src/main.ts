@@ -11,6 +11,7 @@ import { createCookieWatcher, createDispatcher } from '../../extension/lib/dispa
 import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
+import { releaseMemoryWhileHidden } from './memory';
 import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
 
@@ -245,6 +246,8 @@ function createMainWindow(): void {
   mainWindow.on('close', (event) => mainWindow && closeToTray(mainWindow, event));
   // Windows: logging off or shutting down closes it for real.
   mainWindow.on('session-end', onSessionEnd);
+  // Minimised or in the tray: the page goes to the background and lets go of memory.
+  releaseMemoryWhileHidden(mainWindow);
 
   mainWindow.on('closed', () => {
     mainWindow = null;

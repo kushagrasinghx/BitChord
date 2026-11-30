@@ -11,6 +11,11 @@
 # to that same tree without duplicating this module.
 
 cmake_minimum_required(VERSION 3.22.1)
+# Fetched archives (Oboe, libusb) take the time they were extracted, so a new
+# pinned URL rebuilds what depends on it. 3.24+; the build pins 3.31.5.
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
 project(bitchord_analysis LANGUAGES C CXX)
 
 get_filename_component(BITCHORD_NATIVE_DIR

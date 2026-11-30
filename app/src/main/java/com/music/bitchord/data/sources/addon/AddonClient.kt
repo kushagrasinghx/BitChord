@@ -69,6 +69,17 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
     @Volatile
     private var quietUntilMs = 0L
 
+    /**
+     * Whether this addon only answers the genuine app, so every request has to
+     * carry [AddonAuth]'s token and proof.
+     *
+     * Learned rather than configured: the manifest declares `bitchordAuth`, or
+     * a request comes back `401` with `WWW-Authenticate: BitChord`. Until then
+     * nothing is sent, so an addon that never asked never sees a credential.
+     */
+    @Volatile
+    private var authRequired = false
+
     // ── Manifest ──────────────────────────────────────────────────────────
 
     /**
@@ -94,6 +105,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                 val declared = manifest.resources.joinToString(", ")
                 throw AddonException("This addon declares $declared — BitChord needs search")
             }
+            if (manifest.requiresBitChordAuth) authRequired = true
             manifest
         }.recoverCatching { failure ->
             // A manifest 404 is not "no such track", it is "no addon here" —
@@ -132,11 +144,23 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      * so trimming the list is the caller's job. Nothing else here is negotiable
      * either: the spec fixes the path, the parameter name and the shape coming
      * back.
+     *
+     * [title] and [artist], when known, go along as their own parameters
+     * beside `q`. `q` mixes the two into one string, so an addon cannot tell
+     * which words name the singer; given them apart it can keep the right
+     * recording of a title several artists have sung. An addon that does not
+     * read them ignores them, as it does any unknown parameter.
      */
-    suspend fun search(query: String, tier: String): Result<List<AddonTrack>> {
+    suspend fun search(
+        query: String,
+        tier: String,
+        title: String = "",
+        artist: String = "",
+    ): Result<List<AddonTrack>> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return Result.success(emptyList())
-        val params = settingsFor(tier)
+        val params = settingsFor(tier) +
+            listOf("title" to title.trim(), "artist" to artist.trim()).filter { it.second.isNotEmpty() }
         return searches.get(
             // The parameters are in the key because they are in the request:
             // the same query at a different quality is a different question,
@@ -344,43 +368,109 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      * protocol's way of saying this addon does not hold that recording, which
      * is precisely the miss the caller is equipped to handle and not something
      * to log as a fault.
+     *
+     * A `401` carrying `WWW-Authenticate: BitChord` is the addon asking for
+     * [AddonAuth]. The request is sent again at once with credentials. If an
+     * addon reports the token `expired` or `invalid_token`, one fresh token is
+     * fetched and the request tried once more. Any other refusal is final and
+     * says why. None of these retries count against the 429 budget.
      */
     private suspend fun body(url: String): String = withContext(Dispatchers.IO) {
         var attempt = 0
+        var authRetries = 0
+        var redirects = 0
+        var currentUrl = url
+        var authAllowed = true
+        var rejectedToken: String? = null
         while (true) {
             (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
 
-            val request = Request.Builder().url(url)
+            val auth = if (authRequired && authAllowed) authHeaders(currentUrl, rejectedToken) else emptyMap()
+            val request = Request.Builder().url(currentUrl)
                 .header("Accept", "application/json")
                 .header("User-Agent", USER_AGENT)
+                .apply { auth.forEach { (name, value) -> header(name, value) } }
                 .build()
 
+            var redirect: String? = null
             val wait = client.newCall(request).execute().use { response ->
-                when {
-                    response.isSuccessful ->
-                        return@withContext response.body?.string()?.takeIf { it.isNotBlank() }
-                            ?: throw AddonException("Empty response")
-                    response.code == 404 -> throw AddonNotFound()
-                    // A 5xx is a server having a bad minute and will be tried
-                    // again on the next track; a 4xx is this app asking for
-                    // something it will never be given — a wrong URL, a token
-                    // that has expired — and no amount of retrying fixes it.
-                    // The sources screen renders the two differently, and
-                    // painting a transient outage as a configuration error
-                    // sends people to re-paste a URL that was always correct.
-                    response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
-                    response.code != 429 -> throw AddonException("HTTP ${response.code}")
-                    attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting BitChord")
-                    else -> retryAfterMs(response.header("Retry-After"), attempt)
+                if (response.code in 300..399) {
+                    // Followed by hand because OkHttp strips only Authorization;
+                    // the addon's token and proof are custom headers and would
+                    // otherwise be replayed to whatever host a redirect names.
+                    redirect = response.header("Location")
+                        ?.let { addonRedirectTarget(currentUrl, it) }
+                        ?: throw AddonException("Addon redirect without a usable Location")
+                    RETRY_NOW
+                } else {
+                    val authChallenge = response.takeIf { it.code == 401 }
+                        ?.header("WWW-Authenticate")
+                        ?.takeIf { it.trimStart().startsWith("BitChord", ignoreCase = true) }
+                    when {
+                        response.isSuccessful ->
+                            return@withContext response.body?.string()?.takeIf { it.isNotBlank() }
+                                ?: throw AddonException("Empty response")
+                        authChallenge != null -> {
+                            if (!authAllowed) {
+                                throw AddonException("Addon redirected to another host and asked for credentials")
+                            }
+                            val code = AUTH_ERROR.find(authChallenge)?.groupValues?.get(1)
+                            when {
+                                authRetries >= 2 -> throw AddonException(AddonAuth.rejectionMessage(code))
+                                auth.isEmpty() -> authRequired = true
+                                code == "expired" || code == "invalid_token" -> rejectedToken = auth[AddonAuth.TOKEN_HEADER]
+                                else -> throw AddonException(AddonAuth.rejectionMessage(code))
+                            }
+                            authRetries++
+                            RETRY_NOW
+                        }
+                        response.code == 404 -> throw AddonNotFound()
+                        response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
+                        response.code != 429 -> throw AddonException("HTTP ${response.code}")
+                        attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting BitChord")
+                        else -> retryAfterMs(response.header("Retry-After"), attempt)
+                    }
                 }
             }
+            redirect?.let { next ->
+                redirects++
+                if (redirects > MAX_REDIRECTS) throw AddonException("Addon redirected too many times")
+                authAllowed = authAllowed && addonAuthStillAllowed(currentUrl, next)
+                currentUrl = next
+                continue
+            }
+            if (wait == RETRY_NOW) continue
             quietUntilMs = System.currentTimeMillis() + wait
             attempt++
         }
-        // Unreachable: every path out of the loop returns or throws.
         @Suppress("UNREACHABLE_CODE")
         throw AddonException("unreachable")
     }
+
+    /**
+     * [AddonAuth]'s headers for [url]'s host. HTTPS only: over plain HTTP anyone
+     * on the network could lift the token and a proof and replay them to this
+     * addon within the proof's lifetime. The one exception is loopback, which
+     * never leaves the machine, so an addon developer can test locally.
+     */
+    private suspend fun authHeaders(url: String, rejectedToken: String?): Map<String, String> {
+        val parsed = url.toHttpUrlOrNull() ?: throw AddonException("Invalid addon URL")
+        val loopback = parsed.host == "localhost" || parsed.host == "127.0.0.1" || parsed.host == "::1"
+        if (!parsed.isHttps && !loopback) {
+            throw AddonException("This addon asks for BitChord verification but isn't using HTTPS")
+        }
+        return AddonAuth.headersFor(parsed.host, rejectedToken)
+    }
+
+    /**
+     * Whether this device can get [AddonAuth]'s credentials for this addon,
+     * without asking the addon anything. What the sources screen shows when it
+     * can't: a well-formed manifest says nothing about whether the auth service
+     * will let this phone in (an unlocked bootloader, a revoked keybox).
+     */
+    suspend fun checkAuth(): Result<Unit> =
+        runCatching { authHeaders(baseUrl, rejectedToken = null); Unit }
+            .onFailure { if (it is CancellationException) throw it }
 
     /** How long to wait after a 429, from the header when it sent one. */
     private fun retryAfterMs(header: String?, attempt: Int): Long {
@@ -402,6 +492,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         searches.clear()
         streams.clear()
         quietUntilMs = 0L
+        authRequired = false
     }
 
     /**
@@ -508,6 +599,13 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         const val STREAM_TTL_MS = 5 * 60 * 1000L
 
         private const val MAX_RETRIES = 2
+        private const val MAX_REDIRECTS = 3
+
+        /** [body]'s "send again now": an auth handshake, not back-pressure. */
+        private const val RETRY_NOW = -1L
+
+        /** The `error="..."` parameter of a `WWW-Authenticate: BitChord` challenge. */
+        private val AUTH_ERROR = Regex("""error="([^"]*)"""")
         private const val BACKOFF_BASE_MS = 500L
         private const val BACKOFF_CAP_MS = 8_000L
 
@@ -522,30 +620,47 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         private const val PROBE_QUERY = "music"
 
         /**
-         * The shared client, with a ceiling on the whole call.
+         * The shared transport, with a ceiling on the whole call.
          *
-         * Derived from [Http.client] rather than built beside it, so the
-         * connection pool, dispatcher and DNS stay shared with the rest of the
-         * app. What is added is [OkHttpClient.Builder.callTimeout]: the base
-         * client bounds each *read*, which a server dribbling a byte at a time
-         * never trips, and an addon doing that would otherwise hold a
-         * source-resolution slot indefinitely. The spec asks addons to answer
-         * search in under five seconds and streams in under three; the ceiling
-         * is wider than that because a TorBox-backed addon cold-caching a long
-         * FLAC spends twenty to thirty seconds before it can answer at all —
-         * thirty-two was the worst a real Nebula addon took, and 35 s left no
-         * room once the call itself is added to the wait. The read timeout is
-         * lifted above the ceiling for the same reason: that wait is silence,
-         * not a slow trickle, so an inherited read timeout would fire first and
-         * the ceiling here would never be reached.
+         * Derived from [Http.transportClient] rather than [Http.client]: an
+         * addon server must never receive the saved WebDAV credential, even
+         * when its hostname happens to match the configured WebDAV server.
+         * The transport still shares the connection pool, dispatcher and DNS
+         * with the rest of the app. What is added is [OkHttpClient.Builder.callTimeout]:
+         * the base client bounds each *read*, which a server dribbling a byte
+         * at a time never trips, and an addon doing that would otherwise hold
+         * a source-resolution slot indefinitely. The spec asks addons to
+         * answer search in under five seconds and streams in under three; the
+         * ceiling is wider than that because a TorBox-backed addon cold-caching
+         * a long FLAC spends twenty to thirty seconds before it can answer at
+         * all — thirty-two was the worst a real Nebula addon took, and 35 s
+         * left no room once the call itself is added to the wait. The read
+         * timeout is lifted above the ceiling for the same reason: that wait
+         * is silence, not a slow trickle, so an inherited read timeout would
+         * fire first and the ceiling here would never be reached.
          */
-        private val client: OkHttpClient by lazy {
-            Http.client.newBuilder()
+        internal val client: OkHttpClient by lazy {
+            Http.transportClient.newBuilder()
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .readTimeout(60, TimeUnit.SECONDS)
                 .callTimeout(45, TimeUnit.SECONDS)
                 .build()
         }
     }
+}
+
+/** Resolve a redirect against the URL that produced it; null when unusable. */
+internal fun addonRedirectTarget(currentUrl: String, location: String): String? =
+    currentUrl.toHttpUrlOrNull()?.resolve(location)?.toString()
+
+/** Credentials may only follow a redirect that stays on the same host. */
+internal fun addonAuthStillAllowed(currentUrl: String, nextUrl: String): Boolean {
+    val current = currentUrl.toHttpUrlOrNull() ?: return false
+    val next = nextUrl.toHttpUrlOrNull() ?: return false
+    return current.scheme.equals(next.scheme, ignoreCase = true) &&
+        current.host.equals(next.host, ignoreCase = true) &&
+        current.port == next.port
 }
 
 /**

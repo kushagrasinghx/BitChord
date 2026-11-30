@@ -6,9 +6,9 @@
     <string name="audio_output">오디오 출력</string>
     <string name="audio_output_playing">여기서 재생</string>
     <string name="audio_pipeline">오디오 파이프라인</string>
-    <string name="automix_analysis_status">자동 믹스 · 이번 곡: %1$s · 다음: %2$s</string>
-    <string name="automix_not_supported_video">비디오 음악은 자동 믹스를 지원하지 않습니다</string>
-    <string name="automix_stopped_in_party">자동 믹스: 함께 듣기에서 중지됨</string>
+    <string name="automix_analysis_status">AutoMix · 이번 곡: %1$s · 다음: %2$s</string>
+    <string name="automix_not_supported_video">비디오 음악은 AutoMix를 지원하지 않습니다</string>
+    <string name="automix_stopped_in_party">AutoMix: 함께 듣기에서 중지됨</string>
     <string name="autoplay">자동 재생</string>
     <string name="autoplay_empty_description">비슷한 음악이 계속 재생됩니다</string>
     <string name="autoplay_off">자동 재생 끔</string>
@@ -291,5 +291,5 @@
     <string name="queue_add_all_to_playlist">모두 재생목록에 추가</string>
     <string name="best_part">베스트 파트</string>
     <string name="best_part_description">베스트 파트로 건너뛰기</string>
-    <string name="automix_overview_unavailable">예정된 자동 믹스 전환 없음</string>
+    <string name="automix_overview_unavailable">예정된 AutoMix 전환 없음</string>
 </resources>

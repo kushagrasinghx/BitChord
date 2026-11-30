@@ -1625,4 +1625,6 @@
     <string name="replay_year_summary_minutes">Minutes écoutées</string>
     <string name="replay_year_mute">Couper le son de la story</string>
     <string name="replay_year_unmute">Réactiver le son de la story</string>
+    <string name="haptic_feedback">Retour haptique</string>
+    <string name="haptic_feedback_subtitle">Vibre avec les commandes et lorsque la lecture est mise en pause, reprend ou change de piste, sur ce téléphone et une montre associée.</string>
 </resources>

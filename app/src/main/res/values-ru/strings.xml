@@ -1663,4 +1663,6 @@
     <string name="replay_year_summary_minutes">Минут прослушано</string>
     <string name="replay_year_mute">Выключить звук истории</string>
     <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="haptic_feedback">Тактильная отдача</string>
+    <string name="haptic_feedback_subtitle">Вибрация при использовании элементов управления и при паузе, возобновлении или смене трека — на этом телефоне и подключённых часах.</string>
 </resources>

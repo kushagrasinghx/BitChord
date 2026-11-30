@@ -1596,4 +1596,6 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="haptic_feedback">การตอบสนองแบบสั่น</string>
+    <string name="haptic_feedback_subtitle">สั่นเมื่อใช้ตัวควบคุมและเมื่อการเล่นหยุดชั่วคราว เล่นต่อ หรือเปลี่ยนเพลง บนโทรศัพท์เครื่องนี้และนาฬิกาที่เชื่อมต่อ</string>
 </resources>

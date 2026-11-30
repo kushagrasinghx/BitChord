@@ -46,7 +46,7 @@
     <string name="shuffle">셔플</string>
     <string name="more">더보기</string>
     <string name="lyrics_offset">가사 오프셋</string>
-    <string name="auto_quick_picks">빠른 추천</string>
+    <string name="auto_quick_picks">빠른 선곡</string>
     <string name="auto_recents">최근</string>
     <string name="auto_liked">좋아요 표시한 음악</string>
     <string name="auto_login_title">휴대전화에서 YouTube에 로그인하세요</string>
@@ -192,7 +192,7 @@
     <string name="download_quality">다운로드 품질</string>
     <string name="download_wifi_only">Wi-Fi에서만 다운로드</string>
     <string name="convert_to_audio">오디오로 변환</string>
-    <string name="convert_to_video">동영상로 변환</string>
+    <string name="convert_to_video">동영상으로 변환</string>
     <string name="converting_to_audio">오디오로 변환 중…</string>
     <string name="revert_to_original">원본으로 되돌리기</string>
     <string name="upgrade_quality">품질 향상</string>
@@ -259,7 +259,7 @@
     <string name="automix_overview">Automix 개요</string>
     <string name="automix_performance">Automix 성능</string>
     <string name="automix_performance_subtitle">백그라운드 분석에 사용할 CPU 자원을 설정합니다</string>
-    <string name="automix_performance_warning">성능이 높을수록 곡을 빠르게 분석하지만, 배터리를 더 사용하고 휴대전화이 뜨거워질 수 있습니다.</string>
+    <string name="automix_performance_warning">성능이 높을수록 곡을 빠르게 분석하지만, 배터리를 더 사용하고 휴대전화가 뜨거워질 수 있습니다.</string>
     <string name="automix_mode_efficient">효율</string>
     <string name="automix_mode_efficient_subtitle">스레드 1개 · 발열 및 배터리 소모 최소화 · 분석이 오래 걸릴 수 있음</string>
     <string name="automix_mode_balanced">균형</string>
@@ -376,7 +376,7 @@
     <string name="play_next_on_swipe">밀어서 다음에 재생</string>
     <string name="dont_repeat_songs">현재 세션에서는 다시 재생하지 않기</string>
     <string name="stop_music_on_close">최근 앱에서 닫으면 음악 중지</string>
-    <string name="stop_music_on_close_subtitle">최근 앱 화면에서 민 경우 재생을 중지합니다</string>
+    <string name="stop_music_on_close_subtitle">최근 앱 화면에서 앱을 밀어 닫으면 재생을 중지합니다</string>
     <string name="hide_volume_bar">음량 막대 숨김</string>
     <string name="hide_volume_bar_subtitle">메인 플레이어에서 음량 슬라이더를 제거합니다</string>
     <string name="hide_status_bar_in_player">플레이어에서 상태 표시줄 숨기기</string>
@@ -479,7 +479,7 @@
     <string name="cast_dialog_title">캐스트</string>
     <string name="cast_dialog_subtitle">Chromecast나 Google Cast 스피커에서 재생</string>
     <string name="cast_searching">기기 찾는 중…</string>
-    <string name="cast_searching_hint">휴대전화과 수신기가 같은 Wi-Fi 네트워크에 있어야 합니다.</string>
+    <string name="cast_searching_hint">휴대전화와 수신기가 같은 Wi-Fi 네트워크에 있어야 합니다.</string>
     <string name="cast_device_connecting">연결 중…</string>
     <string name="cast_device_connected">캐스팅 중</string>
     <string name="cast_stop">캐스팅 중단</string>
@@ -674,7 +674,7 @@
     <string name="sources_no_lossless">켜진 소스 중 무손실 오디오를 지원하는 소스가 없습니다. 트랜스코딩 없이 무손실 파일을 재생하려면 애드온을 추가하세요.</string>
     <string name="sources_order_footer">해당 소스에 음악이 없거나 연결할 수 없으면, BitChord에서 다음 소스 연결을 시도합니다. YouTube보다 상위에 있는 소스에서 더 나은 버전을 제공하는 경우 기존 음원을 교체할 수 있습니다.</string>
     <string name="sources_order_header">소스 연결 우선순위</string>
-    <string name="sources_quality_capped">이 연결에서는 음질이 고음질 미만으로 설정되어 있어, 설정된 음질에 맞춰 스트림을 트랜스코딩합니다. 다운로드에는 영향을 주지 않습니다.</string>
+    <string name="sources_quality_capped">이 연결의 음질 설정이 고음질보다 낮아, 설정된 음질에 맞춰 스트림을 트랜스코딩합니다. 다운로드에는 영향을 주지 않습니다.</string>
     <string name="jiosaavn_mismatch_warning">틀린 버전의 음악을 찾을 수도 있습니다. 위험을 감수할 수 있는 경우에만 켜세요.</string>
     <string name="enable_jiosaavn">JioSaavn을 켜시겠습니까?</string>
     <string name="enable_anyway">그래도 켜기</string>
@@ -870,7 +870,7 @@
     <string name="version_cut_fetching">가져오는 중</string>
     <string name="version_cut_measuring">분석하는 중</string>
     <string name="version_cut_aligned">정렬됨</string>
-    <string name="automix_enabled_subtitle">모든 음악 간의 전환을 타이밍에 맞춰 자연스럽게 연결합니다. 휴대전화이 뜨거워지거나 재생이 끊기면 설정을 끄세요.</string>
+    <string name="automix_enabled_subtitle">모든 음악 간의 전환을 타이밍에 맞춰 자연스럽게 연결합니다. 휴대전화가 뜨거워지거나 재생이 끊기면 설정을 끄세요.</string>
     <string name="automix_disabled_subtitle">슬라이더 없이 자연스러운 타이밍에 전환을 시도합니다. 저사양 기기에서는 성능이 떨어질 수 있습니다.</string>
     <string name="automix_models_downloading">Automix 다운로드 중(%1$d MB)… %2$d%%. 완료될 때까지 곡은 일반 크로스페이드로 넘어갑니다.</string>
     <string name="automix_model">Automix 모델</string>
@@ -1085,7 +1085,7 @@
 
     <string name="shelf_featured_playlists_for_you">나를 위한 추천 재생목록</string>
 
-    <string name="shelf_quick_picks">빠른 추천</string>
+    <string name="shelf_quick_picks">빠른 선곡</string>
 
     <string name="shelf_listen_again">다시 듣기</string>
 
@@ -1186,7 +1186,7 @@
     <string name="import_spotify">Spotify 가져오기</string>
     <string name="import_spotify_subtitle">재생목록 링크에서 가져오기</string>
     <string name="spotify_import_title">Spotify 재생목록 가져오기</string>
-    <string name="spotify_import_description">공개 재생목록 링크를 붙여넣으세요. 곡은 YouTube Music에 매칭합니다.</string>
+    <string name="spotify_import_description">공개 재생목록 링크를 붙여넣으세요. YouTube Music에서 일치하는 곡을 찾습니다.</string>
     <string name="spotify_import_description_local">공개 재생목록 링크를 붙여넣으세요. YouTube Music에서 일치하는 곡을 찾아 이 기기에 저장합니다.</string>
     <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
     <string name="spotify_import_invalid">Spotify 재생목록 링크가 아닙니다.</string>
@@ -1220,7 +1220,7 @@
     <string name="wear_os_value_up_to_date">최신 버전</string>
     <string name="wear_os_looking">워치 찾는 중…</string>
     <string name="wear_os_no_watch">연결된 워치 없음</string>
-    <string name="wear_os_no_watch_subtitle">먼저 컴패니언 앱에서 이 휴대전화과 Wear OS 워치를 페어링하세요.</string>
+    <string name="wear_os_no_watch_subtitle">먼저 컴패니언 앱에서 이 휴대전화와 Wear OS 워치를 페어링하세요.</string>
     <string name="wear_os_checking">확인 중…</string>
     <string name="wear_os_not_installed">BitChord가 이 시계에 없습니다</string>
     <string name="wear_os_up_to_date">최신 버전 · %1$s</string>
@@ -1232,7 +1232,7 @@
     <string name="wear_os_install">설치</string>
     <string name="wear_os_update">업데이트</string>
     <string name="wear_os_install_title">내 워치에 설치</string>
-    <string name="wear_os_step_wifi">워치를 휴대전화과 동일한 Wi-Fi에 연결하세요.</string>
+    <string name="wear_os_step_wifi">워치를 휴대전화와 동일한 Wi-Fi에 연결하세요.</string>
     <string name="wear_os_step_developer">워치에서 개발자 옵션을 켜세요. Galaxy Watch: 설정 → 워치 정보 → 소프트웨어 정보 → 소프트웨어 버전 5회 연타하기. Pixel Watch: 설정 → 시스템 → 정보 → 빌드 번호 7번 연타하기.</string>
     <string name="wear_os_step_debugging">개발자 설정에서 ADB 디버깅과 무선 디버깅을 켜세요.</string>
     <string name="wear_os_step_pair">새 기기 페어링을 누르고, 워치에 표시된 6자리 코드를 입력하세요.</string>
@@ -1284,7 +1284,7 @@
     <string name="version_switch_in_party">함께 듣기에서는 모두가 같은 버전을 듣습니다</string>
     <string name="addon_blocked_title">이 노래를 재생할 수 없음</string>
     <string name="addon_blocked_quality">%1$s의 오디오 품질이 %2$s(으)로 설정되어 있습니다. %3$s의 노래는 무손실로만 재생됩니다. 이 노래를 재생하려면 설정 → 오디오 품질에서 변경하세요.</string>
-    <string name="addon_blocked_watch">음악이 워치를 통해 재생 중이며, 워치는 오디오를 무손실 미만으로 제한합니다. 휴대전화가 음악 재생을 다시 맡으면 %1$s의 노래가 다시 재생됩니다.</string>
+    <string name="addon_blocked_watch">음악이 워치를 통해 재생 중이며, 워치는 오디오를 무손실 미만으로 제한합니다. 휴대전화에서 다시 음악을 재생하면 %1$s의 노래가 다시 재생됩니다.</string>
     <string name="download_addon_left_out_title">%1$s 없이 다운로드 중</string>
     <string name="download_addon_not_allowed">%1$s에서 다운로드를 허용하지 않아 다른 소스에서 노래를 저장합니다.</string>
     <string name="download_addon_needs_lossless_output">%1$s은(는) 유선, USB 또는 LDAC급 헤드폰이 연결된 경우에만 음악을 제공합니다. 연결될 때까지 다운로드에서 제외되므로 다른 소스에서 노래를 저장합니다.</string>

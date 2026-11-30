@@ -239,6 +239,7 @@ import com.music.bitchord.ui.components.BrowseTarget
 import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.components.DownloadDeletion
 import com.music.bitchord.ui.components.DownloadDeletionAlert
+import com.music.bitchord.ui.components.downloadDeletionInOwnWindow
 import com.music.bitchord.ui.components.InfoAlert
 import com.music.bitchord.ui.components.DownloadManagerPage
 import com.music.bitchord.ui.components.PlaylistPickerSheet
@@ -6205,6 +6206,14 @@ private fun BitChordApp(
             DownloadDeletionAlert(
                 hazeState = hazeState,
                 deletion = deletion,
+                // The player's own window would hide the confirmation drawn
+                // here, which is where a Delete tap from its menu would look
+                // like it did nothing.
+                inOwnWindow = downloadDeletionInOwnWindow(
+                    playerRaised = playerRaised,
+                    songMenuOpen = songActions != null,
+                    browseMenuOpen = browseActions != null,
+                ),
                 onConfirm = {
                     // Dismiss first: the delete runs off the main thread and
                     // the dialog has no progress to show. Only this row

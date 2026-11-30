@@ -47,6 +47,23 @@ internal fun downloadDeletionLines(songs: List<Song>, limit: Int = 3): String {
 }
 
 /**
+ * Whether the deletion confirmation has to be drawn in a window of its own.
+ *
+ * The full player is a bottom-sheet dialog, and the menu it opens is composed
+ * inside that window. An alert drawn in the activity's window — where the host
+ * below draws this one — opens behind the player, so the Delete row looks like
+ * it did nothing until the player is closed. The page's own menus are closed
+ * before the request is made, which is why the player is the case that matters;
+ * the menu flags are kept for the same reason [InfoAlert] carries them, and for
+ * any future menu that stays up while it asks.
+ */
+internal fun downloadDeletionInOwnWindow(
+    playerRaised: Boolean,
+    songMenuOpen: Boolean,
+    browseMenuOpen: Boolean,
+): Boolean = playerRaised || songMenuOpen || browseMenuOpen
+
+/**
  * Confirmation for deleting downloaded audio.
  *
  * The file is the thing being destroyed, so the dialog names it and says so
@@ -60,6 +77,11 @@ fun DownloadDeletionAlert(
     deletion: DownloadDeletion,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    /**
+     * Opens the confirmation above the player when that is where the request
+     * came from — see [downloadDeletionInOwnWindow].
+     */
+    inOwnWindow: Boolean = false,
 ) {
     val title = when {
         deletion.isCollection -> deletion.collectionTitle?.takeIf { it.isNotBlank() }
@@ -87,5 +109,6 @@ fun DownloadDeletionAlert(
         onConfirm = onConfirm,
         onDismiss = onDismiss,
         destructive = true,
+        inOwnWindow = inOwnWindow,
     )
 }

@@ -90,4 +90,44 @@ class DownloadDeletionTest {
         assertEquals("A", downloadDeletionLines(listOf(song("a", "A", ""))))
         assertEquals("Artist A", downloadDeletionLines(listOf(song("a", "", "Artist A"))))
     }
+
+    @Test
+    fun `a request from the player opens the confirmation above it`() {
+        assertTrue(
+            downloadDeletionInOwnWindow(
+                playerRaised = true,
+                songMenuOpen = false,
+                browseMenuOpen = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a request from a page keeps the activity-window confirmation`() {
+        assertFalse(
+            downloadDeletionInOwnWindow(
+                playerRaised = false,
+                songMenuOpen = false,
+                browseMenuOpen = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a menu that stays on screen gets a window of its own`() {
+        assertTrue(
+            downloadDeletionInOwnWindow(
+                playerRaised = false,
+                songMenuOpen = true,
+                browseMenuOpen = false,
+            ),
+        )
+        assertTrue(
+            downloadDeletionInOwnWindow(
+                playerRaised = false,
+                songMenuOpen = false,
+                browseMenuOpen = true,
+            ),
+        )
+    }
 }

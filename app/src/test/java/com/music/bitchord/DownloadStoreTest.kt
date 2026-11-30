@@ -331,4 +331,17 @@ class DownloadStoreTest {
         val dummyContext = object : android.content.ContextWrapper(null) {}
         assertTrue(DownloadStore.isFolderAccessible(dummyContext, ""))
     }
+
+    /**
+     * A delete the provider refuses must keep the record, so the row can be
+     * tried again; dropping it would hide a file that is still on the device.
+     * A file that was already gone before the attempt is settled either way.
+     */
+    @Test
+    fun `a refused delete keeps the record until the file is gone`() {
+        assertFalse(Downloads.deletionSettled(deleted = false, stillExists = true))
+        assertTrue(Downloads.deletionSettled(deleted = false, stillExists = false))
+        assertTrue(Downloads.deletionSettled(deleted = true, stillExists = true))
+        assertTrue(Downloads.deletionSettled(deleted = true, stillExists = false))
+    }
 }

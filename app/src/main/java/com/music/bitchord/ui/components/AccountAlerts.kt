@@ -678,8 +678,61 @@ fun ConfirmationAlert(
      * reads as the dangerous choice.
      */
     destructive: Boolean = false,
+    /**
+     * Opens the alert in a window of its own, above every other window.
+     *
+     * Needed whenever what prompted it can be on screen in another window: the
+     * full player and the track menu are both bottom-sheet dialogs, and an
+     * alert drawn in the activity's window opens *behind* them — found only
+     * once the player was closed, long after the tap it was answering.
+     */
+    inOwnWindow: Boolean = false,
 ) {
-    AlertScaffold(hazeState = hazeState, onDismiss = onDismiss) {
+    if (inOwnWindow) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+            // The scaffold draws its own flat scrim; the platform's would double it.
+            SideEffect { window?.setDimAmount(0f) }
+            ConfirmationAlertFrame(
+                hazeState = hazeState,
+                title = title,
+                description = description,
+                confirmLabel = confirmLabel,
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+                destructive = destructive,
+                frosted = false,
+            )
+        }
+    } else {
+        ConfirmationAlertFrame(
+            hazeState = hazeState,
+            title = title,
+            description = description,
+            confirmLabel = confirmLabel,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+            destructive = destructive,
+            frosted = true,
+        )
+    }
+}
+
+@Composable
+private fun ConfirmationAlertFrame(
+    hazeState: HazeState,
+    title: String,
+    description: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    destructive: Boolean,
+    frosted: Boolean,
+) {
+    AlertScaffold(hazeState = hazeState, onDismiss = onDismiss, frosted = frosted) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

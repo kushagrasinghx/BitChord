@@ -408,15 +408,22 @@ object Downloads {
         return null
     }
 
+    /**
+     * Whether a delete attempt has settled the record for a file.
+     *
+     * A provider can refuse a delete and leave the file in place. Keeping the
+     * record then is what lets the row be tried again; dropping it would hide
+     * a file that is still on the device. A file that was already gone before
+     * the attempt is just as settled as one the provider removed.
+     */
+    internal fun deletionSettled(deleted: Boolean, stillExists: Boolean): Boolean =
+        deleted || !stillExists
+
     /** Delete the file saved for [videoId] and forget it. */
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(Dispatchers.IO) {
         val uri = _saved.value[videoId]?.toUri() ?: return@withContext false
         val deleted = DownloadStore.delete(context, uri)
-        // A provider can refuse a delete and leave the file in place. Keeping
-        // the record then is what lets the row be tried again; dropping it
-        // would hide a file that is still on the device. A file that was
-        // already gone before the attempt is just as settled as a deleted one.
-        val gone = deleted || !DownloadStore.exists(context, uri)
+        val gone = deletionSettled(deleted, DownloadStore.exists(context, uri))
         if (gone) forget(videoId)
         gone
     }

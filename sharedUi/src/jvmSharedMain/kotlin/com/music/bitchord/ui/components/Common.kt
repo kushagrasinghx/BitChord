@@ -36,8 +36,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
@@ -74,9 +74,20 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -90,8 +101,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -382,6 +391,9 @@ fun SwipeToQueueBox(
 
     val currentOnSwipeToQueue by rememberUpdatedState(onSwipeToQueue)
 
+    // confirmValueChange is deprecated with no replacement for "act on the swipe, then snap back":
+    // the suggested anchor-only state would slide the row off before it came back.
+    @Suppress("DEPRECATION")
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             if (value != SwipeToDismissBoxValue.Settled && currentOnSwipeToQueue != null) {
@@ -464,7 +476,7 @@ private fun QueueSwipeBackground(swipeState: SwipeToDismissBoxState) {
 private fun QueueSwipeLabel(playNext: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            if (playNext) Icons.Rounded.PlaylistPlay else Icons.Rounded.PlaylistAdd,
+            if (playNext) Icons.AutoMirrored.Rounded.PlaylistPlay else Icons.AutoMirrored.Rounded.PlaylistAdd,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp),
@@ -973,7 +985,37 @@ fun PillTextField(
     container: Color = MaterialTheme.colorScheme.surfaceVariant,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    /** What autofill should offer here — a username, a password, an email address. */
+    contentType: ContentType? = null,
 ) {
+    val state = rememberHoistedTextFieldState(value, onValueChange)
+    // The state-based fields take one handler: run the caller's action for the
+    // key the IME is showing, or the default (Next moves focus on) without one.
+    val onKeyboardAction = KeyboardActionHandler { performDefaultAction ->
+        val action = when (keyboardOptions.imeAction) {
+            ImeAction.Go -> keyboardActions.onGo
+            ImeAction.Next -> keyboardActions.onNext
+            ImeAction.Previous -> keyboardActions.onPrevious
+            ImeAction.Search -> keyboardActions.onSearch
+            ImeAction.Send -> keyboardActions.onSend
+            else -> keyboardActions.onDone // Done, and what a single line's Default resolves to
+        }
+        if (action == null) {
+            performDefaultAction()
+        } else {
+            object : KeyboardActionScope {
+                override fun defaultKeyboardAction(imeAction: ImeAction) = performDefaultAction()
+            }.action()
+        }
+    }
+    val textStyle = MaterialTheme.typography.bodyMedium.copy(
+        fontSize = 15.sp,
+        color = MaterialTheme.colorScheme.onBackground,
+    )
+    val cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
+    val fieldModifier = Modifier
+        .fillMaxWidth()
+        .then(if (contentType != null) Modifier.semantics { this.contentType = contentType } else Modifier)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -991,20 +1033,61 @@ fun PillTextField(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            enabled = enabled,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-            ),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (isPassword) {
+            BasicSecureTextField(
+                state = state,
+                enabled = enabled,
+                textStyle = textStyle,
+                cursorBrush = cursorBrush,
+                // Every character hidden, as the old password transformation had
+                // it, rather than flashing the one just typed.
+                textObfuscationMode = TextObfuscationMode.Hidden,
+                keyboardOptions = keyboardOptions,
+                onKeyboardAction = onKeyboardAction,
+                modifier = fieldModifier,
+            )
+        } else {
+            BasicTextField(
+                state = state,
+                enabled = enabled,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = textStyle,
+                cursorBrush = cursorBrush,
+                keyboardOptions = keyboardOptions,
+                onKeyboardAction = onKeyboardAction,
+                modifier = fieldModifier,
+            )
+        }
     }
+}
+
+/**
+ * A [TextFieldState] for a field whose text is still hoisted as [value] and
+ * [onValueChange], kept to what the String overload of `BasicTextField` did:
+ * every edit is reported, and the field then shows what the owner kept — the
+ * edit, a trimmed copy of it, or the old text if it refused it.
+ */
+@Composable
+fun rememberHoistedTextFieldState(value: String, onValueChange: (String) -> Unit): TextFieldState {
+    val state = remember { TextFieldState(value) }
+    // The last text both sides agreed on, or the last edit reported. A state, so
+    // a report the owner turns down (its value unchanged) still comes back here.
+    var reported by remember { mutableStateOf(value) }
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { typed ->
+            if (typed != reported) {
+                reported = typed
+                currentOnValueChange(typed)
+            }
+        }
+    }
+    LaunchedEffect(value, reported) {
+        // Only over text already reported: an edit still on its way out wins.
+        if (value != reported && state.text.toString() == reported) {
+            reported = value
+            state.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    return state
 }

@@ -22,8 +22,8 @@ When contributing:
 ## Development Setup
 The project requires the following tools:
 - **JDK**: Java Development Kit 17 (Eclipse Temurin 17 recommended).
-- **Android SDK**: `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`.
-- **C/C++ NDK & CMake**: CMake 3.22.1+ and Android NDK (for native audio DSP components configured under `app/src/main/cpp`).
+- **Android SDK**: `compileSdk = 37.1` (platform `android-37.1`; `shared` and `wearos` use 37), `targetSdk = 36`, `minSdk = 26` (`wearos`: 30).
+- **C/C++ NDK & CMake**: CMake 3.31.5 (the build pins it; `sdkmanager "cmake;3.31.5"`) and Android NDK (for native audio DSP components configured under `app/src/main/cpp`).
 - **Listen Together Backend (Optional)**: Go 1.22+ if developing or testing the party server (`backend/`).
 
 ## Build and Test Commands

@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.music.bitchord.data.DebugLog as Log
@@ -18,6 +19,8 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.download.DownloadStore
 import com.music.bitchord.download.Downloads
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -185,13 +188,13 @@ object LocalMediaRepository {
      * A way for a build to look beyond MediaStore — the Android TV app reads USB
      * drives MediaStore does not index. Handed what MediaStore found (nothing,
      * without the storage permission) and returns the list to use. Null on the
-     * phone, where MediaStore is the whole story.
+     * phone.
      */
     @Volatile
     var extraLocalMusic: (suspend (Context, List<Song>) -> List<Song>)? = null
 
     /**
-     * Queries MediaStore for all audio files available on the device.
+     * Queries MediaStore and scans the selected document tree, if any.
      */
     suspend fun getLocalMusic(context: Context): List<Song> = withContext(Dispatchers.IO) {
         if (!hasStoragePermission(context)) {
@@ -211,6 +214,8 @@ object LocalMediaRepository {
         val videoIdByUri = Downloads.saved.value.entries.associate { (id, uri) -> uri to id }
 
         val filterNonMusic = AppSettings.filterNonMusicAudio.value
+        val treeUri = AppSettings.localMusicFolderUri.value
+        val chosen = if (treeUri.isBlank()) null else selectedFolder(treeUri)
         val selection = if (filterNonMusic) {
             buildString {
                 append("${MediaStore.Audio.Media.IS_MUSIC} != 0")
@@ -250,9 +255,6 @@ object LocalMediaRepository {
                 sortOrder,
             )?.use { cursor ->
                 val columns = AudioColumns(cursor)
-                // Parsed once for the scan rather than once per row.
-                val treeUri = AppSettings.localMusicFolderUri.value
-                val chosen = if (treeUri.isBlank()) null else selectedFolder(treeUri)
                 while (cursor.moveToNext()) {
                     val displayName = cursor.getString(columns.displayName).orEmpty()
                     val durationMs = cursor.getLong(columns.duration)
@@ -266,8 +268,61 @@ object LocalMediaRepository {
             }
         }.onFailure { Log.w(TAG, "Failed scanning device local music: ${it.message}") }
 
+        if (treeUri.isNotBlank()) {
+            scanSelectedFolder(context, Uri.parse(treeUri), chosen?.absolutePath, filterNonMusic, songs)
+            songs.sortBy { it.title }
+        }
         extraLocalMusic?.invoke(context, songs) ?: songs
     }
+
+    private suspend fun scanSelectedFolder(
+        context: Context,
+        tree: Uri,
+        rootPath: String?,
+        filterNonMusic: Boolean,
+        songs: MutableList<Song>,
+    ) {
+        val rootId = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return
+        val indexedPaths = songs.mapNotNullTo(mutableSetOf()) { it.localPath?.normalizedPath() }
+        val seen = mutableSetOf(rootId)
+        val folders = ArrayDeque(listOf(rootId to rootPath.orEmpty()))
+        val columns = arrayOf(
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_MIME_TYPE, Document.COLUMN_LAST_MODIFIED,
+        )
+        val coroutine = currentCoroutineContext()
+        while (folders.isNotEmpty()) {
+            val (folderId, folderPath) = folders.removeFirst()
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)
+            val cursor = runCatching { context.contentResolver.query(children, columns, null, null, null) }
+                .onFailure { Log.w(TAG, "Failed listing selected music folder: ${it.message}") }
+                .getOrNull() ?: continue
+            cursor.use {
+                while (it.moveToNext()) {
+                    coroutine.ensureActive()
+                    val id = it.getString(0) ?: continue
+                    val name = it.getString(1) ?: continue
+                    if (name.startsWith('.') || !seen.add(id)) continue
+                    val path = "$folderPath/$name"
+                    if (it.getString(2) == Document.MIME_TYPE_DIR) {
+                        folders.addLast(id to path)
+                        continue
+                    }
+                    if (!isSelectedFolderAudio(name, path, filterNonMusic) || path.normalizedPath() in indexedPaths) continue
+
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()
+                    val modified = it.getLong(3).takeIf { millis -> millis > 0 }?.div(1_000)
+                    readSongFromUri(context, uri, name, ScannedTags(null, null, modified, modified)) { duration, hasVideo ->
+                        !hasVideo && (!filterNonMusic || isEligibleLocalMusic(duration, name, path))
+                    }?.let(songs::add)
+                }
+            }
+        }
+    }
+
+    internal fun isSelectedFolderAudio(name: String, path: String, filterNonMusic: Boolean): Boolean =
+        if (filterNonMusic) isEligibleLocalMusic(0, name, path)
+        else name.substringAfterLast('.', "").lowercase(Locale.ROOT) in localMusicExtensions || isAudioFileName(name)
 
     private val AUDIO_PROJECTION = arrayOf(
         MediaStore.Audio.Media._ID,
@@ -519,7 +574,15 @@ object LocalMediaRepository {
         uriStr: String,
         fileName: String,
         scanned: ScannedTags? = null,
-    ): Song {
+    ): Song = checkNotNull(readSongFromUri(context, uriStr, fileName, scanned))
+
+    private fun readSongFromUri(
+        context: Context,
+        uriStr: String,
+        fileName: String,
+        scanned: ScannedTags?,
+        accept: ((durationMs: Long, hasVideo: Boolean) -> Boolean)? = null,
+    ): Song? {
         var title = fileName.substringBeforeLast(".")
         var artist = "Unknown Artist"
         var albumName: String? = null
@@ -535,6 +598,10 @@ object LocalMediaRepository {
                 val metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                 val metaAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
                 val metaDur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                if (accept != null) {
+                    val hasVideo = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes"
+                    if (!accept(metaDur ?: 0, hasVideo)) return null
+                }
                 val metaTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
 
                 if (!metaTitle.isNullOrBlank()) title = metaTitle

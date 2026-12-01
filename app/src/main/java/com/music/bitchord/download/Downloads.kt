@@ -550,14 +550,23 @@ object Downloads {
 
     /** Delete the file saved for [videoId] and forget it. */
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(Dispatchers.IO) {
-        val uri = _saved.value[videoId]?.toUri() ?: return@withContext false
+        val recorded = _saved.value[videoId] ?: return@withContext false
+        val uri = recorded.toUri()
         val deleted = DownloadStore.delete(context, uri)
-        forget(videoId)
+        if (deleted || !DownloadStore.exists(context, uri)) forgetFile(recorded)
         deleted
     }
 
     private fun forget(videoId: String) {
         record(saved = { it - videoId }, meta = { it - videoId })
+    }
+
+    /** A file can be recorded under both the requested and downloaded track IDs. */
+    private fun forgetFile(uri: String) {
+        record(
+            saved = { entries -> entries.filterValues { it != uri } },
+            meta = { entries -> entries.filterValues { it.uri != uri } },
+        )
     }
 
     /**
@@ -605,14 +614,21 @@ object Downloads {
      * [saved]: this is a record of what was *asked* for, and which of those
      * tracks is actually on disk is answered where it is read — see
      * [collectionsAmong].
+     *
+     * @param playlistOrder The known running order, even when only a subset was downloaded.
      */
-    fun rememberCollection(target: DownloadTarget, songs: List<Song>) {
+    fun rememberCollection(target: DownloadTarget, songs: List<Song>, playlistOrder: List<Song> = songs) {
         if (songs.isEmpty()) return
         val ids = songs.map { it.videoId }.distinct()
         recordCollections { current ->
-            val existing = current[target.id]
+            val id = if (target.playlist) collectionIdFor(target.id, current) ?: target.id else target.id
+            val existing = current[id]
+            val requested = (ids + existing?.videoIds.orEmpty()).distinct()
+            val offline = if (target.playlist) {
+                (playlistOrder.map { it.videoId } + existing?.offlineOrder.orEmpty() + ids).distinct()
+            } else requested
             val record = SavedCollection(
-                id = target.id,
+                id = id,
                 title = target.title,
                 subtitle = target.subtitle,
                 // Once the remote cover has been cached, do not replace it with
@@ -625,18 +641,53 @@ object Downloads {
                 // different depths of the same page, so the two asks are merged
                 // rather than the second replacing the first — but the new order
                 // leads, since it is the one just seen on screen.
-                videoIds = (ids + (existing?.videoIds ?: emptyList())).distinct(),
+                videoIds = requested,
+                observedVideoIds = if (offline == requested) emptyList() else offline,
             )
-            current + (target.id to record)
+            current + (id to record)
+        }
+    }
+
+    /** Match YouTube's two spellings without changing the already persisted identity. */
+    internal fun collectionIdFor(
+        browseId: String,
+        records: Map<String, SavedCollection> = _collections.value,
+    ): String? = browseId.takeIf { it in records }
+        ?: playlistRecordIds(browseId).firstOrNull { records[it]?.playlist == true }
+
+    private fun playlistRecordIds(browseId: String): List<String> {
+        if (':' in browseId) return listOf(browseId)
+        val bareId = browseId.removePrefix("VL")
+        return listOf(bareId, "VL$bareId")
+    }
+
+    /**
+     * Record membership already learned from a playlist's own page or a confirmed add.
+     * A listing may be a prefix: keep unseen IDs, including previously saved tracks.
+     * Keep this separate from download requests so PlaylistSync can still fetch new tracks.
+     */
+    internal fun observePlaylistSongs(browseId: String, songs: List<Song>, append: Boolean = false) {
+        if (songs.isEmpty() || _collections.value.isEmpty()) return
+        recordCollections { current ->
+            val records = playlistRecordIds(browseId).mapNotNull { current[it]?.takeIf { it.playlist } }
+            if (records.isEmpty()) return@recordCollections current
+            val ids = songs.map { it.videoId }
+            records.fold(current) { updated, existing ->
+                val previous = existing.offlineOrder
+                val ordered = (if (append) previous + ids else ids + previous).distinct()
+                if (ordered == previous) updated
+                else updated + (existing.id to existing.copy(observedVideoIds = ordered))
+            }
         }
     }
 
     /** Replace a collection's remote artwork URL with its durable local copy. */
     fun rememberCollectionArtwork(id: String, thumbnailUrl: String) {
         recordCollections { current ->
-            val existing = current[id] ?: return@recordCollections current
+            val key = collectionIdFor(id, current) ?: return@recordCollections current
+            val existing = current[key] ?: return@recordCollections current
             if (existing.thumbnailUrl == thumbnailUrl) current
-            else current + (id to existing.copy(thumbnailUrl = thumbnailUrl))
+            else current + (key to existing.copy(thumbnailUrl = thumbnailUrl))
         }
     }
 
@@ -664,7 +715,9 @@ object Downloads {
         // Deleting the liked songs while they are kept downloaded would have
         // the next check fetch every one of them again. Taking them off the
         // device says the listener no longer wants that, so it ends here.
-        if (id == com.music.bitchord.data.YtMusicRepository.LIKED_MUSIC) AppSettings.setDownloadLikedSongs(false)
+        if (id in playlistRecordIds(com.music.bitchord.data.YtMusicRepository.LIKED_MUSIC)) {
+            AppSettings.setDownloadLikedSongs(false)
+        }
         var any = false
         tracksOnlyIn(id, _collections.value, _saved.value)
             .forEach { videoId -> if (delete(context, videoId)) any = true }
@@ -673,7 +726,8 @@ object Downloads {
     }
 
     /**
-     * The tracks of release [id] whose file no other release lists.
+     * The tracks requested with release [id] whose file no other release lists.
+     * Observation alone does not make a separately downloaded file this release's to delete.
      *
      * Compared by file as well as by id, because one file answers to two ids
      * when a music video was swapped for its catalogue track — see [remember].
@@ -684,7 +738,7 @@ object Downloads {
         saved: Map<String, String>,
     ): List<String> {
         val record = collections[id] ?: return emptyList()
-        val others = collections.values.filter { it.id != id }.flatMapTo(HashSet()) { it.videoIds }
+        val others = collections.values.filter { it.id != id }.flatMapTo(HashSet()) { it.offlineOrder }
         val otherFiles = others.mapNotNullTo(HashSet()) { saved[it] }
         return record.videoIds.filter { it !in others && saved[it] !in otherFiles }
     }
@@ -731,14 +785,16 @@ object Downloads {
      * it and the first track landing: [rememberCollection] writes the record at
      * the tap, and a playlist with nothing downloaded yet is not on the device.
      *
-     * [onDisk] is a parameter for the same reason [collectionsAmong] takes its
-     * songs: the rule is worth stating on a known folder rather than only on
-     * whatever this process happens to have recorded.
+     * Each result carries just the available track IDs, skipping aliases of the same file.
      */
     fun savedReleases(onDisk: Map<String, String> = _saved.value): List<SavedCollection> {
         if (_collections.value.isEmpty()) return emptyList()
         return _collections.value.values
-            .filter { record -> record.videoIds.any { it in onDisk } }
+            .mapNotNull { record ->
+                val seenUris = HashSet<String>()
+                val ids = record.offlineOrder.filter { id -> onDisk[id]?.let(seenUris::add) == true }
+                if (ids.isEmpty()) null else record.copy(videoIds = ids, observedVideoIds = emptyList())
+            }
             .sortedBy { it.title.lowercase(Locale.ROOT) }
     }
 
@@ -765,7 +821,7 @@ object Downloads {
         val uris = _saved.value
         return _collections.value.values
             .mapNotNull { record ->
-                val tracks = record.videoIds
+                val tracks = record.offlineOrder
                     .mapNotNull { id -> byId[id] ?: uris[id]?.let(byUri::get) }
                     .distinctBy { it.localUri ?: it.videoId }
                 if (tracks.isEmpty()) {
@@ -786,7 +842,9 @@ object Downloads {
 
     private fun recordCollections(update: (Map<String, SavedCollection>) -> Map<String, SavedCollection>) {
         synchronized(collectionLock) {
-            val map = update(_collections.value)
+            val before = _collections.value
+            val map = update(before)
+            if (map === before) return
             _collections.value = map
             if (::prefs.isInitialized) {
                 prefs.edit()
@@ -876,19 +934,17 @@ object Downloads {
      *
      * Takes transforms rather than finished maps because several downloads
      * finish at once now, and "read the map, add my track, store it back" run
-     * from two threads loses one of the two tracks — silently, and permanently,
-     * since this is the only record that a file was written. Both flows are
-     * updated compare-and-set, and the persist is serialised so the copy that
-     * reaches disk is never older than one already written.
+     * from two threads loses one of the two tracks. Serialize the transforms
+     * with the write so an older snapshot cannot overwrite a newer one on disk.
      */
     private fun record(
         saved: (Map<String, String>) -> Map<String, String>,
         meta: (Map<String, SavedSongMetadata>) -> Map<String, SavedSongMetadata>,
     ) {
-        val savedMap = _saved.updateAndGet(saved)
-        val metaMap = _savedMetadata.updateAndGet(meta)
-        if (!::prefs.isInitialized) return
         synchronized(recordLock) {
+            val metaMap = _savedMetadata.updateAndGet(meta)
+            val savedMap = _saved.updateAndGet(saved)
+            if (!::prefs.isInitialized) return
             prefs.edit()
                 .putString(KEY_SAVED, json.encodeToString(serializer, savedMap))
                 .putString(KEY_SAVED_METADATA, json.encodeToString(metadataSerializer, metaMap))
@@ -987,7 +1043,7 @@ object Downloads {
             val metadataByUri = metadata.values.associateBy { it.uri }
             val seenUris = HashSet<String>()
 
-            record.videoIds.mapNotNull { videoId ->
+            record.offlineOrder.mapNotNull { videoId ->
                 val uriString = saved[videoId] ?: metadata[videoId]?.uri ?: return@mapNotNull null
                 if (!seenUris.add(uriString)) return@mapNotNull null
                 val uri = uriString.toUri()
@@ -995,7 +1051,7 @@ object Downloads {
                     // Both a video id and its catalogue replacement can name
                     // this file. Prune every alias now that the one disk check
                     // has established that the shared file is gone.
-                    saved.filterValues { it == uriString }.keys.forEach(::forget)
+                    forgetFile(uriString)
                     return@mapNotNull null
                 }
 
@@ -2017,7 +2073,12 @@ data class SavedCollection(
     val playlist: Boolean = false,
     /** In the order the page listed them, which is the order to play them in. */
     val videoIds: List<String> = emptyList(),
-)
+    /** Newer known playlist order, including [videoIds]; empty in older records. */
+    val observedVideoIds: List<String> = emptyList(),
+) {
+    internal val offlineOrder: List<String>
+        get() = observedVideoIds.ifEmpty { videoIds }
+}
 
 /** A [SavedCollection] with its surviving tracks attached, ready to draw. */
 data class DownloadedCollection(

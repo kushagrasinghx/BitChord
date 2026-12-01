@@ -16,7 +16,12 @@ The web player (`web/app`) as an app for Windows, macOS and Linux, built with El
 
 ### Addons
 
-The page side is `web/app/src/addons/`, ported from the Android app (`AddonClient`, `AddonSource`, `SourceResolver`). A queued YouTube Music track is looked up on the enabled addons first, held to the phone's "Direct Source Stream" bar (same runtime within 5 s, a shared artist, a stream not far shorter than the recording), and plays from YouTube when no addon has it within 20 s. Settings → Addons adds, tests, orders and switches them; Search has an Addons scope for playing an addon's rows directly.
+The page side is `web/app/src/addons/`, ported from the Android app (`AddonClient`, `AddonSource`, `SourceResolver`, `QualityUpgrade`, `DirectSourceGate`). A queued YouTube Music track is looked up on the enabled addons, held to the phone's bar for a substitute (runtime within the Track Length Tolerance, 5 s by default; a shared artist; a stream not far shorter than the recording).
+
+- **Direct Source Stream off** (the default, as on the phone): the track starts on whichever answers first, YouTube or an addon. If YouTube wins, the lookup runs on and the addon's copy is swapped in mid-song when it's the same recording and clearly better (lossless, or 96 kbps more), with one more pass for lossless after a lossy upgrade.
+- **On:** the track waits up to 15 s for the addons and plays from one from the first note; YouTube is the fallback, and a late answer still swaps in. Off during a Listen Together party.
+
+The song's menu has Upgrade Quality and Revert to Original (a revert is remembered). A substitute that breaks goes back to YouTube for the rest of the launch. Settings → Addons adds, tests, orders and switches addons; Search has an Addons scope for playing an addon's rows directly.
 
 **Addon auth.** The phone proves it's the genuine app with hardware key attestation; a computer can't. The desktop checks in at the auth service's `POST /v1/attest-desktop` (bitchordAddonAuth) on its own, the first time an addon asks for auth: a fresh P-256 key and the service's challenge signed with it. The service admits any desktop, so the token proves nothing about the app; its `sl` claim is `desktop`, and an addon that wants the phone only refuses those. The token is bound to that key, and every request to an addon that asks for auth carries it and a fresh proof, exactly as on the phone, so addon verifiers need no change. `BITCHORD_ADDON_AUTH_URL` points the app at a staging service.
 

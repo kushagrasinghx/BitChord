@@ -5,13 +5,17 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
 import { config } from '@/config';
+import { useParty } from '@/party/listenTogether';
 import {
   addonName,
   addonsEditor,
   checkHealth,
+  DEFAULT_LENGTH_SLACK_SEC,
   duplicateOf,
   ensureAddonsLoaded,
   identifyAddon,
+  MAX_LENGTH_SLACK_SEC,
+  MIN_LENGTH_SLACK_SEC,
   useAddons,
   type AddonConfig,
   type AddonHealth,
@@ -19,12 +23,23 @@ import {
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
+/** The phone's "Track length tolerance" slider, as a menu: 0 to 10 seconds. */
+const SLACK_CHOICES = Array.from({ length: MAX_LENGTH_SLACK_SEC - MIN_LENGTH_SLACK_SEC + 1 }, (_, i) => {
+  const sec = MIN_LENGTH_SLACK_SEC + i;
+  return { value: sec, label: `${sec} s${sec === DEFAULT_LENGTH_SLACK_SEC ? ' (default)' : ''}` };
+});
+
 /** Addons (the phone's Sources screen, for addons): add, test, order, switch off, pick a quality. */
 export default function AddonsPage() {
   const loaded = useAddons((s) => s.loaded);
   const sources = useAddons((s) => s.sources);
   const playFromAddons = useAddons((s) => s.playFromAddons);
   const setPlayFromAddons = useAddons((s) => s.setPlayFromAddons);
+  const directSourceStream = useAddons((s) => s.directSourceStream);
+  const setDirectSourceStream = useAddons((s) => s.setDirectSourceStream);
+  const lengthSlackSec = useAddons((s) => s.lengthSlackSec);
+  const setLengthSlackSec = useAddons((s) => s.setLengthSlackSec);
+  const inParty = useParty((s) => !!s.code);
   useEffect(() => void ensureAddonsLoaded(), []);
 
   if (!config.desktop) {
@@ -47,7 +62,34 @@ export default function AddonsPage() {
             checked={playFromAddons}
             onChange={setPlayFromAddons}
           />
+          {/* Off for the length of a party, as on the phone: a sync must never wait on an addon. */}
+          <Toggle
+            label="Direct Source Stream"
+            detail={
+              inParty
+                ? 'Off while you’re in a Listen Together party.'
+                : 'Wait for your addons before a song starts, so it plays from one from the first note. Off, a song starts on whichever answers first, and a better copy takes over mid-song.'
+            }
+            checked={directSourceStream && !inParty}
+            onChange={setDirectSourceStream}
+            disabled={inParty}
+          />
+          <div className={settingsUi.integrationPlain}>
+            <span className={settingsUi.integrationName}>Track Length Tolerance</span>
+            <Select<number>
+              value={lengthSlackSec}
+              options={SLACK_CHOICES}
+              onChange={setLengthSlackSec}
+              label="Track length tolerance"
+            />
+          </div>
         </section>
+        <p className={settingsUi.footer}>
+          How far an addon’s copy may run from the song’s length and still count as the same recording. Larger accepts more
+          matches; smaller is stricter. The default is {DEFAULT_LENGTH_SLACK_SEC} seconds. When a song plays from YouTube, the
+          addons keep looking, and a lossless copy, or one clearly better than YouTube’s, takes over. Upgrade Quality and Revert to
+          Original in the song’s menu do it by hand.
+        </p>
 
         <h2 className={settingsUi.sectionHeader}>Your Addons</h2>
         <section className={settingsUi.group}>

@@ -38,27 +38,60 @@ interface AddonsState {
   sources: AddonConfig[];
   /** Play a YouTube Music track from an addon when one has it, before trying YouTube. */
   playFromAddons: boolean;
+  /**
+   * The phone's Direct Source Stream: a track waits for the addons and plays
+   * from one from its first note, with YouTube only the fallback. Off, a track
+   * starts on whichever answers first and a better copy is swapped in mid-song.
+   */
+  directSourceStream: boolean;
+  /** The phone's "Track length tolerance": how far a substitute's runtime may sit from the recording's. */
+  lengthSlackSec: number;
   setPlayFromAddons: (on: boolean) => void;
+  setDirectSourceStream: (on: boolean) => void;
+  setLengthSlackSec: (sec: number) => void;
 }
 
-function loadSettings(): Pick<AddonsState, 'playFromAddons'> {
+/** The phone's bounds and default (AppSettings.*_UPGRADE_LENGTH_SLACK_SECONDS). */
+export const MIN_LENGTH_SLACK_SEC = 0;
+export const MAX_LENGTH_SLACK_SEC = 10;
+export const DEFAULT_LENGTH_SLACK_SEC = 5;
+
+type Settings = Pick<AddonsState, 'playFromAddons' | 'directSourceStream' | 'lengthSlackSec'>;
+
+const clampSlack = (sec: number) => Math.min(MAX_LENGTH_SLACK_SEC, Math.max(MIN_LENGTH_SLACK_SEC, Math.round(sec)));
+
+function loadSettings(): Settings {
+  const defaults: Settings = { playFromAddons: true, directSourceStream: false, lengthSlackSec: DEFAULT_LENGTH_SLACK_SEC };
   try {
-    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as { playFromAddons?: boolean };
-    return { playFromAddons: saved.playFromAddons ?? true };
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
+    return {
+      playFromAddons: saved.playFromAddons ?? defaults.playFromAddons,
+      directSourceStream: saved.directSourceStream ?? defaults.directSourceStream,
+      lengthSlackSec: typeof saved.lengthSlackSec === 'number' ? clampSlack(saved.lengthSlackSec) : defaults.lengthSlackSec,
+    };
   } catch {
-    return { playFromAddons: true };
+    return defaults;
   }
 }
 
-export const useAddons = create<AddonsState>()((set, get) => ({
-  loaded: !config.desktop,
-  sources: [],
-  ...loadSettings(),
-  setPlayFromAddons(playFromAddons) {
-    set({ playFromAddons });
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ playFromAddons: get().playFromAddons }));
-  },
-}));
+export const useAddons = create<AddonsState>()((set, get) => {
+  const save = (patch: Partial<Settings>) => {
+    set(patch);
+    const { playFromAddons, directSourceStream, lengthSlackSec } = get();
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ playFromAddons, directSourceStream, lengthSlackSec }));
+  };
+  return {
+    loaded: !config.desktop,
+    sources: [],
+    ...loadSettings(),
+    setPlayFromAddons: (playFromAddons) => save({ playFromAddons }),
+    setDirectSourceStream: (directSourceStream) => save({ directSourceStream }),
+    setLengthSlackSec: (sec) => save({ lengthSlackSec: clampSlack(sec) }),
+  };
+});
+
+/** The listener's length tolerance, in seconds. */
+export const lengthSlackSec = () => useAddons.getState().lengthSlackSec;
 
 // ── Clients: one per source, kept while its address and pick are unchanged ──────
 

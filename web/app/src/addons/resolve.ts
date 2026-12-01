@@ -3,7 +3,7 @@ import { trackLog } from '@/playback/trackLog';
 import { AddonNotFound } from './client';
 import { formatOf, isBetter, isLossless, qualityTier, statesNothingLossy, summary, unplayable, type StreamFormat } from './format';
 import type { AddonStream, AddonTrack } from './models';
-import { activeAddons, addonById, addonName, clientFor, ensureAddonsLoaded, recordPolicy, useAddons, type AddonConfig } from './store';
+import { activeAddons, addonById, addonName, clientFor, ensureAddonsLoaded, lengthSlackSec, recordPolicy, useAddons, type AddonConfig } from './store';
 
 /**
  * From a queued track to an addon's copy of it (SourceResolver.kt). The
@@ -31,8 +31,6 @@ export interface ResolvedAddonStream {
 /** Search rows asked for per query (MATCH_CANDIDATES), rows opened per source (STREAM_ATTEMPTS). */
 const MATCH_CANDIDATES = 15;
 const STREAM_ATTEMPTS = 3;
-/** The phone's "Track length tolerance" default (DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS). */
-export const LENGTH_SLACK_SEC = 5;
 /** Runtimes this close are one recording (SAME_RECORDING_SEC). */
 const SAME_RECORDING_SEC = 3;
 
@@ -181,17 +179,18 @@ async function matchAndStream(source: AddonConfig, target: MatchTarget, signal?:
     if (target.artist) matches = matches.filter((m) => sharesArtist(target.artist!, m.artist));
     // The bar for standing in for one recording: the same runtime, to the second or so.
     const strict = target.durationSec != null;
+    const slack = lengthSlackSec();
     if (strict) {
-      const outside = matches.filter((m) => !withinSeconds(candidate(m), target, LENGTH_SLACK_SEC));
+      const outside = matches.filter((m) => !withinSeconds(candidate(m), target, slack));
       if (outside.length) {
-        trackLog.d(`${name}: ${outside.length} match(es) for '${target.title}' outside ±${LENGTH_SLACK_SEC}s of ${target.durationSec}s`);
+        trackLog.d(`${name}: ${outside.length} match(es) for '${target.title}' outside ±${slack}s of ${target.durationSec}s`);
       }
-      matches = matches.filter((m) => withinSeconds(candidate(m), target, LENGTH_SLACK_SEC));
+      matches = matches.filter((m) => withinSeconds(candidate(m), target, slack));
     }
     if (!matches.length) continue;
 
     let floor: ResolvedAddonStream | null = null;
-    for (const match of preferred(matches, target, strict ? Math.max(SAME_RECORDING_SEC, LENGTH_SLACK_SEC) : SAME_RECORDING_SEC).slice(0, STREAM_ATTEMPTS)) {
+    for (const match of preferred(matches, target, strict ? Math.max(SAME_RECORDING_SEC, slack) : SAME_RECORDING_SEC).slice(0, STREAM_ATTEMPTS)) {
       if (signal?.aborted) return null;
       const stream = await streamOf(source, match.id);
       if (!stream) continue;
@@ -212,11 +211,18 @@ async function matchAndStream(source: AddonConfig, target: MatchTarget, signal?:
  * The addon copy of [target], or null when no enabled addon has it. Every
  * addon is asked at once; the first acceptable answer in list order wins, so
  * two addons cost the quicker one's time when the first has nothing.
+ *
+ * [exclude] leaves one addon out: a quality upgrade doesn't ask the addon
+ * already serving the track the question it has answered (SourceResolver.upgradeFor's servedBy).
  */
-export async function addonStreamFor(target: MatchTarget, signal?: AbortSignal): Promise<ResolvedAddonStream | null> {
+export async function addonStreamFor(
+  target: MatchTarget,
+  signal?: AbortSignal,
+  { exclude = null }: { exclude?: string | null } = {},
+): Promise<ResolvedAddonStream | null> {
   await ensureAddonsLoaded();
   if (!useAddons.getState().playFromAddons || !target.title.trim() || target.isVideo) return null;
-  const sources = activeAddons();
+  const sources = activeAddons().filter((source) => source.id !== exclude);
   if (!sources.length) return null;
   const runs = sources.map((source) => matchAndStream(source, target, signal).catch(() => null));
   const answers: (ResolvedAddonStream | null | undefined)[] = sources.map(() => undefined);

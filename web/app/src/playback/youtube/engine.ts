@@ -6,9 +6,25 @@ import { timed, trackLog } from '../trackLog';
 import { botguard } from './botguard';
 import { config } from '@/config';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
-import { summary } from '@/addons/format';
+import { isLossless, summary } from '@/addons/format';
 import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
-import { addonStreamFor, isAddonKey, LENGTH_SLACK_SEC, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
+import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
+import { activeAddons, ensureAddonsLoaded, lengthSlackSec, useAddons } from '@/addons/store';
+import {
+  allowUpgrades,
+  beginUpgrade,
+  endUpgrade,
+  isPinned,
+  noteNothingBetter,
+  pin,
+  refuseUpgrades,
+  sameRecording,
+  targetDuration,
+  unpin,
+  upgradesRefused,
+  useUpgrades,
+  worthSwapping,
+} from '@/addons/upgrade';
 import { getInnertube, getSignedInnertube } from './innertube';
 import {
   CLIENT_ATTEMPTS,
@@ -64,8 +80,34 @@ export interface TrackMeta {
   artworkUrl: string | null;
 }
 
-/** How long a track waits for the addons before YouTube plays it instead. */
-const ADDON_BUDGET_MS = 20_000;
+/**
+ * With Direct Source Stream on, how long a track waits for the addons before
+ * it starts on YouTube (DirectSourceGate.LOOKUP_TIMEOUT_MS). A limit on the
+ * wait, not the lookup: it runs on, and swaps in if it lands later.
+ */
+const LOOKUP_TIMEOUT_MS = 15_000;
+
+export interface LoadOptions {
+  startSec?: number;
+  autoplay?: boolean;
+  /** The queue's metadata for a YouTube Music track: what its addon copy is looked for with. */
+  meta?: TrackMeta | null;
+  /** In a Listen Together party: Direct Source Stream stays off, as on the phone, so a sync never waits on an addon. */
+  inParty?: boolean;
+  /** YouTube's own copy only: a revert, or a substitute that broke. */
+  youtubeOnly?: boolean;
+  /** A music video, heard for its own audio: no addon stands in for it, then or later. */
+  isVideo?: boolean;
+}
+
+/** One track's addon lookup, shared between the start of playback and its second look. */
+interface Lookup {
+  promise: Promise<ResolvedAddonStream | null>;
+  settled: boolean;
+  value: ResolvedAddonStream | null;
+}
+
+const targetOf = (meta: TrackMeta) => ({ title: meta.title, artist: meta.artist, album: meta.album, durationSec: meta.durationSec });
 
 /** A music video's picture: a video-only DASH manifest over the same response's direct URLs. */
 export interface VideoStream {
@@ -117,6 +159,10 @@ export class YouTubeEngine {
   private proxyMedia = false;
   /** The addon stream playing, for recovering from its failure. */
   private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
+  /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
+  private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
+  /** Stops the loaded track's addon lookup and second look; a new load, a stop, or a revert ends them. */
+  private trackAbort: AbortController | null = null;
   private preferredCodecs: string[];
 
   /** Raised when a track can't be played at all, after every fallback. */
@@ -187,10 +233,11 @@ export class YouTubeEngine {
    */
   async load(
     videoId: string,
-    { startSec = 0, autoplay = true, meta = null }: { startSec?: number; autoplay?: boolean; meta?: TrackMeta | null } = {},
+    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false }: LoadOptions = {},
   ): Promise<LoadedTrack> {
     const generation = ++this.generation;
     this.loading = true;
+    this.abandonTrack();
     const started = performance.now();
     trackLog.i(`loading at ${startSec.toFixed(1)}s`, videoId);
     try {
@@ -202,12 +249,21 @@ export class YouTubeEngine {
         if (!resolved) throw new UnplayableError('The addon has no stream for this track');
         return await this.startAddonStream(player, videoId, resolved, meta, startSec, autoplay, generation);
       }
-      // A YouTube Music track an addon holds: played from the addon (the phone's Direct Source Stream).
-      if (meta && config.desktop) {
-        const fromAddon = await this.tryAddon(player, videoId, meta, startSec, autoplay, generation);
-        if (fromAddon) {
-          trackLog.i(`playing from ${fromAddon.client}, ${fromAddon.format}, first audio after ${Math.round(performance.now() - started)}ms`, videoId);
-          return fromAddon;
+      // A YouTube Music track: its addon copy is looked for from the start
+      // (SourceResolver). A track put back on YouTube's own copy isn't.
+      const lookup = meta && config.desktop && !youtubeOnly && !isVideo && !isPinned(videoId) ? this.lookUp(meta) : null;
+      const direct = useAddons.getState().directSourceStream && !inParty;
+      let addonFailed = false;
+      if (lookup && meta && direct) {
+        // Direct Source Stream: the addons are waited for, and YouTube is the fallback.
+        const resolved = await Promise.race([lookup.promise, sleep(LOOKUP_TIMEOUT_MS).then(() => null)]);
+        this.checkCurrent(generation);
+        if (resolved) {
+          const fromAddon = await this.playAddon(player, videoId, resolved, meta, startSec, autoplay, generation, started);
+          if (fromAddon) return fromAddon;
+          addonFailed = true;
+        } else if (!lookup.settled) {
+          trackLog.w(`no addon answered within ${LOOKUP_TIMEOUT_MS / 1000}s; starting on YouTube, still looking`, videoId);
         }
       }
       this.proxyMedia = false;
@@ -235,12 +291,24 @@ export class YouTubeEngine {
           continue;
         }
         this.checkCurrent(generation);
+        // Direct Source Stream off: whichever answered first plays. An addon
+        // that already has the track beats YouTube to the first note.
+        if (lookup && meta && !direct && !addonFailed && lookup.value) {
+          const fromAddon = await this.playAddon(player, videoId, lookup.value, meta, startSec, autoplay, generation, started);
+          if (fromAddon) return fromAddon;
+          addonFailed = true;
+        }
         try {
           const track = await this.startStream(player, resolved, startSec, autoplay, generation);
           trackLog.i(
             `playing via ${track.client}, ${track.format}, first audio after ${Math.round(performance.now() - started)}ms`,
             videoId,
           );
+          if (meta && config.desktop && !isVideo) {
+            this.onYouTube = { videoId, meta, kbps: track.stream.bitrateKbps };
+            // Started on less than an addon may have: the second look, with the lookup still running handed over.
+            if (lookup && !addonFailed) void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
+          }
           return track;
         } catch (error) {
           if (error instanceof SupersededError) throw error;
@@ -264,40 +332,209 @@ export class YouTubeEngine {
     if (generation !== this.generation) throw new SupersededError('Replaced by a newer load');
   }
 
-  /** The addons' copy of [videoId], played; null when none has it, or it wouldn't play, so YouTube does. */
-  private async tryAddon(
+  /** Starts the track's addon lookup. It runs to an answer, whether or not playback waits for it. */
+  private lookUp(meta: TrackMeta): Lookup {
+    const abort = new AbortController();
+    this.trackAbort = abort;
+    const lookup: Lookup = { promise: Promise.resolve(null), settled: false, value: null };
+    lookup.promise = addonStreamFor(targetOf(meta), abort.signal)
+      .catch((error: unknown) => {
+        trackLog.w(`addon lookup failed: ${describe(error)}`);
+        return null;
+      })
+      .then((value) => {
+        lookup.settled = true;
+        lookup.value = abort.signal.aborted ? null : value;
+        return lookup.value;
+      });
+    return lookup;
+  }
+
+  /** Ends whatever the last track was still looking for. */
+  private abandonTrack() {
+    this.trackAbort?.abort();
+    this.trackAbort = null;
+    if (this.onYouTube) endUpgrade(this.onYouTube.videoId);
+    this.onYouTube = null;
+  }
+
+  /** The addon's copy, played; null when it wouldn't play, so YouTube does (and no second look tries it again). */
+  private async playAddon(
     player: shaka.Player,
     videoId: string,
+    resolved: ResolvedAddonStream,
     meta: TrackMeta,
     startSec: number,
     autoplay: boolean,
     generation: number,
+    started: number,
   ): Promise<LoadedTrack | null> {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), ADDON_BUDGET_MS);
-    let resolved: ResolvedAddonStream | null;
     try {
-      resolved = await Promise.race([
-        addonStreamFor({ title: meta.title, artist: meta.artist, album: meta.album, durationSec: meta.durationSec }, abort.signal),
-        new Promise<null>((resolve) => abort.signal.addEventListener('abort', () => resolve(null))),
-      ]);
-      if (!resolved && abort.signal.aborted) trackLog.w(`no addon answered within ${ADDON_BUDGET_MS / 1000}s; playing from YouTube`, videoId);
-    } catch (error) {
-      trackLog.w(`addon lookup failed: ${describe(error)}`, videoId);
-      resolved = null;
-    } finally {
-      clearTimeout(timer);
-      abort.abort();
-    }
-    this.checkCurrent(generation);
-    if (!resolved) return null;
-    try {
-      return await this.startAddonStream(player, videoId, resolved, meta, startSec, autoplay, generation);
+      const track = await this.startAddonStream(player, videoId, resolved, meta, startSec, autoplay, generation);
+      trackLog.i(`playing from ${track.client}, ${track.format}, first audio after ${Math.round(performance.now() - started)}ms`, videoId);
+      return track;
     } catch (error) {
       if (error instanceof SupersededError) throw error;
       trackLog.w(`${resolved.sourceName} wouldn't play (${describe(error)}); playing from YouTube`, videoId);
+      refuseUpgrades(videoId);
       return null;
     }
+  }
+
+  /**
+   * The second look (QualityUpgrade): a track playing YouTube's own copy is
+   * looked for again, and an addon's copy swapped in mid-song when it is the
+   * same recording (runtime within the length tolerance of what's playing)
+   * and clearly better (worthSwapping). A lossy first upgrade gets one more
+   * pass for lossless, with itself as the floor. Each swap is a short break
+   * in the audio, so every doubt is a no.
+   *
+   * [inFlight] is the lookup that lost the race: what it returns is what would
+   * have played had it been quicker, so it is waited on rather than repeated.
+   *
+   * @returns whether a better copy was swapped in.
+   */
+  private async secondLook(
+    videoId: string,
+    meta: TrackMeta,
+    playingKbps: number | null,
+    inFlight: Promise<ResolvedAddonStream | null> | null,
+    byHand: boolean,
+  ): Promise<boolean> {
+    if (!byHand && upgradesRefused(videoId)) return false;
+    await ensureAddonsLoaded();
+    if (!useAddons.getState().playFromAddons || !activeAddons().length) return false;
+    const abort = (this.trackAbort ??= new AbortController());
+    let generation = this.generation;
+    beginUpgrade(videoId);
+    let floor: { kbps: number | null; servedBy: string | null } = { kbps: playingKbps, servedBy: null };
+    let swapped = false;
+    try {
+      for (let pass = 0; pass < 2; pass++) {
+        const found = await this.findBetter(videoId, meta, floor, pass === 0 ? inFlight : null, abort.signal);
+        if (!found || abort.signal.aborted || generation !== this.generation) return swapped;
+        if (!(await this.swapIn(videoId, meta, found))) return swapped;
+        swapped = true;
+        generation = this.generation;
+        if (isLossless(found.format) === true) return true;
+        floor = { kbps: found.format.kbps, servedBy: found.configId };
+      }
+      return swapped;
+    } catch (error) {
+      trackLog.w(`second look failed: ${describe(error)}`, videoId);
+      return swapped;
+    } finally {
+      endUpgrade(videoId);
+    }
+  }
+
+  /** A copy that clears the bar against what's playing, or null (QualityUpgrade.lookAgain). */
+  private async findBetter(
+    videoId: string,
+    meta: TrackMeta,
+    floor: { kbps: number | null; servedBy: string | null },
+    inFlight: Promise<ResolvedAddonStream | null> | null,
+    signal: AbortSignal,
+  ): Promise<ResolvedAddonStream | null> {
+    const playingSec = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? Math.round(this.audio.duration) : null;
+    const durationSec = targetDuration(meta.durationSec, playingSec);
+    const slack = lengthSlackSec();
+    const refusal = (candidate: ResolvedAddonStream): string | null => {
+      if (!sameRecording(candidate.durationSec, durationSec, slack)) {
+        return `runs ${candidate.durationSec ?? '?'}s against ${durationSec ?? '?'}s playing, outside ±${slack}s`;
+      }
+      if (!worthSwapping(candidate.format, floor.kbps)) return `isn't enough better than ${floor.kbps ?? '?'} kbps`;
+      return null;
+    };
+    let exclude = floor.servedBy;
+    if (inFlight) {
+      const late = await inFlight;
+      if (signal.aborted) return null;
+      // It ran to an answer with no time limit: nothing there means nothing to find.
+      if (!late) return null;
+      const why = refusal(late);
+      if (!why) return late;
+      trackLog.d(`${late.sourceName}'s ${summary(late.format)} ${why}; asking the others`, videoId);
+      exclude = late.configId;
+    }
+    const fresh = await addonStreamFor({ ...targetOf(meta), durationSec }, signal, { exclude });
+    if (signal.aborted) return null;
+    if (!fresh) {
+      trackLog.d(`no better copy of '${meta.title}' on the addons`, videoId);
+      return null;
+    }
+    const why = refusal(fresh);
+    if (why) {
+      trackLog.d(`${fresh.sourceName}'s ${summary(fresh.format)} ${why}; keeping what's playing`, videoId);
+      return null;
+    }
+    return fresh;
+  }
+
+  /** Cuts over to [stream] where the track is. Back to YouTube, for good this launch, if it won't play. */
+  private async swapIn(videoId: string, meta: TrackMeta, stream: ResolvedAddonStream): Promise<boolean> {
+    const at = this.audio.currentTime;
+    const wasPlaying = !this.audio.paused;
+    const generation = ++this.generation;
+    this.loading = true;
+    trackLog.i(`upgrading to ${summary(stream.format)} from ${stream.sourceName} at ${at.toFixed(1)}s`, videoId);
+    try {
+      const track = await this.startAddonStream(await this.ensurePlayer(), videoId, stream, meta, at, wasPlaying, generation);
+      this.onRecovered(track);
+      return true;
+    } catch (error) {
+      if (error instanceof SupersededError) return false;
+      trackLog.w(`the upgrade to ${stream.sourceName} wouldn't play (${describe(error)}); back to YouTube`, videoId);
+      refuseUpgrades(videoId);
+      this.resumeOnYouTube(videoId, meta, at, wasPlaying);
+      return false;
+    } finally {
+      if (generation === this.generation) this.loading = false;
+    }
+  }
+
+  /** The same track from YouTube's own copy, where it was. */
+  private resumeOnYouTube(videoId: string, meta: TrackMeta | null, at: number, wasPlaying: boolean) {
+    this.load(videoId, { startSec: at, autoplay: wasPlaying, meta, youtubeOnly: true })
+      .then((track) => this.onRecovered(track))
+      .catch((failure: unknown) => {
+        if (failure instanceof SupersededError) return;
+        void this.stop();
+        this.onFatal(videoId, describe(failure), failure instanceof UnplayableError);
+      });
+  }
+
+  /**
+   * "Upgrade quality" (PlaybackService.upgradeQualityNow): the playing track,
+   * on YouTube's own copy, looked for again now. Clears a revert and a broken
+   * upgrade, and asks the addons afresh rather than replaying cached answers.
+   *
+   * @returns whether a better copy was swapped in; null when there's nothing to look for.
+   */
+  async upgradeNow(): Promise<boolean | null> {
+    const on = this.onYouTube;
+    if (!on || this.loading || useUpgrades.getState().upgrading.includes(on.videoId)) return null;
+    unpin(on.videoId);
+    allowUpgrades(on.videoId);
+    clearAddonLookups();
+    trackLog.i('upgrade asked for by hand', on.videoId);
+    const swapped = await this.secondLook(on.videoId, on.meta, on.kbps, null, true);
+    if (!swapped) noteNothingBetter(on.videoId);
+    return swapped;
+  }
+
+  /**
+   * "Revert to original": the playing substitute back to YouTube's own
+   * upload, where it is, and kept there (no lookup or second look) until the
+   * listener asks for an upgrade.
+   */
+  revertToOriginal(): boolean {
+    const playing = this.addonPlaying;
+    if (!playing || isAddonKey(playing.key) || this.loading) return false;
+    pin(playing.key);
+    trackLog.i('reverted to the original by hand', playing.key);
+    this.resumeOnYouTube(playing.key, playing.meta, this.audio.currentTime, !this.audio.paused);
+    return true;
   }
 
   /**
@@ -325,6 +562,7 @@ export class YouTubeEngine {
       shaka.net.NetworkingEngine.registerScheme(scheme, shaka.net.HttpFetchPlugin.parse, shaka.net.NetworkingEngine.PluginPriority.FALLBACK);
     }
     this.proxyMedia = true;
+    this.onYouTube = null;
     this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
 
     await timed(`${resolved.sourceName} load`, key, () =>
@@ -334,7 +572,7 @@ export class YouTubeEngine {
 
     const length = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : player.seekRange().end;
     const expected = meta?.durationSec ?? resolved.durationSec;
-    if (expected && length > 0 && length < expected - LENGTH_SLACK_SEC) {
+    if (expected && length > 0 && length < expected - lengthSlackSec()) {
       await player.unload();
       throw new Error(`the stream is ${Math.round(length)}s, too short for a ${expected}s recording (a preview?)`);
     }
@@ -396,13 +634,15 @@ export class YouTubeEngine {
       return;
     }
     this.addonPlaying = picked ? { ...playing, retried: true } : null;
+    // A substitute that broke isn't offered again this launch (refuseUpgrades).
+    if (!picked) refuseUpgrades(playing.key);
     const reload: Promise<LoadedTrack> = picked
       ? streamForKey(playing.key, { fresh: true }).then(async (resolved) => {
           if (!resolved) throw new UnplayableError('The addon has no stream for this track');
           const generation = ++this.generation;
           return this.startAddonStream(await this.ensurePlayer(), playing.key, resolved, playing.meta, resumeAt, wasPlaying, generation);
         })
-      : this.load(playing.key, { startSec: resumeAt, autoplay: wasPlaying });
+      : this.load(playing.key, { startSec: resumeAt, autoplay: wasPlaying, meta: playing.meta, youtubeOnly: true });
     reload
       .then((track) => this.onRecovered(track))
       .catch((failure: unknown) => {
@@ -667,6 +907,7 @@ export class YouTubeEngine {
 
   async stop(): Promise<void> {
     this.generation++;
+    this.abandonTrack();
     this.current = null;
     this.direct = null;
     this.addonPlaying = null;
@@ -698,6 +939,8 @@ function isRefusal(error: shaka.util.Error): boolean {
   // The adapter's "Server streaming error": stream protection status 3, a token is required.
   return error.code === shaka.util.Error.Code.HTTP_ERROR && error.data?.[0] === 'Server streaming error';
 }
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function describe(error: unknown): string {
   if (error instanceof shaka.util.Error) {

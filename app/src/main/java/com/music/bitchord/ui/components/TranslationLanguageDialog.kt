@@ -20,6 +20,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
@@ -28,9 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,7 +82,8 @@ fun TranslationLanguageDialog(
     val selected by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val shape = RoundedCornerShape(ALERT_CORNER)
     val appLocale = AppCompatDelegate.getApplicationLocales().get(0) ?: Locale.getDefault()
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
 
     // Names are resolved once per locale rather than per row per frame: the
     // list is long, the platform lookup is not free, and the filter below reads
@@ -162,7 +164,7 @@ fun TranslationLanguageDialog(
             }
 
             AlertRule()
-            SearchField(query = query, onQueryChange = { query = it })
+            SearchField(queryState)
             AlertRule()
 
             LazyColumn(modifier = Modifier.heightIn(max = LIST_MAX_HEIGHT)) {
@@ -227,7 +229,8 @@ fun TranslationLanguageDialog(
 }
 
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+private fun SearchField(state: TextFieldState) {
+    val query = state.text
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -251,9 +254,8 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
                 )
             }
             BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
+                state = state,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurface,

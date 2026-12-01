@@ -91,6 +91,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.SliderDefaults
 import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
@@ -101,6 +102,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -2988,11 +2990,13 @@ internal fun SliderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // A custom track needs the state-based Slider since Material 3 1.5; the
+        // caller's value still drives it.
+        val sliderState = remember(steps, valueRange) { SliderState(sliderValue, steps, valueRange) }
+        SideEffect { sliderState.value = sliderValue }
         Slider(
-            value = sliderValue,
+            state = sliderState,
             onValueChange = onSliderValue,
-            valueRange = valueRange,
-            steps = steps,
             colors = colors,
             // Bare track: the step ticks and the end-stop dot are noise when the
             // value is already spelled out on the line above.

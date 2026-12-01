@@ -39,8 +39,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,7 +51,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -104,7 +106,8 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     var page by rememberSaveable { mutableIntStateOf(PAGE_NAME) }
-    var name by rememberSaveable { mutableStateOf(initialName) }
+    val nameState = rememberTextFieldState(initialName)
+    val name = nameState.text.toString()
     val focusManager = LocalFocusManager.current
 
     BackHandler(enabled = page == PAGE_CONNECT) { page = PAGE_NAME }
@@ -167,8 +170,7 @@ fun OnboardingScreen(
             OnboardingPage {
                 when (shown) {
                     PAGE_NAME -> NamePage(
-                        name = name,
-                        onNameChange = { name = it.take(NAME_LIMIT) },
+                        nameState = nameState,
                         onNext = next@{
                             val chosen = name.trim()
                             if (chosen.isEmpty()) return@next
@@ -205,8 +207,7 @@ private fun OnboardingPage(content: @Composable ColumnScope.() -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.NamePage(
-    name: String,
-    onNameChange: (String) -> Unit,
+    nameState: TextFieldState,
     onNext: () -> Unit,
 ) {
     // With the keyboard up there is room for the title or the logo, not both;
@@ -239,7 +240,7 @@ private fun ColumnScope.NamePage(
         modifier = Modifier.padding(start = 4.dp),
     )
     Spacer(Modifier.height(12.dp))
-    NameField(value = name, onValueChange = onNameChange, onDone = onNext)
+    NameField(state = nameState, onDone = onNext)
     Spacer(Modifier.height(10.dp))
     Text(
         text = stringResource(R.string.onboarding_name_footer),
@@ -251,7 +252,7 @@ private fun ColumnScope.NamePage(
     PillButton(
         label = stringResource(R.string.onboarding_next),
         onClick = onNext,
-        enabled = name.isNotBlank(),
+        enabled = nameState.text.isNotBlank(),
         primary = true,
     )
     Spacer(Modifier.height(16.dp))
@@ -318,7 +319,7 @@ private fun Title(text: String) {
  * as part of the page rather than a form on top of it.
  */
 @Composable
-private fun NameField(value: String, onValueChange: (String) -> Unit, onDone: () -> Unit) {
+private fun NameField(state: TextFieldState, onDone: () -> Unit) {
     val style = MaterialTheme.typography.displayLarge.copy(
         fontSize = 26.sp,
         lineHeight = 30.sp,
@@ -334,7 +335,7 @@ private fun NameField(value: String, onValueChange: (String) -> Unit, onDone: ()
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        if (value.isEmpty()) {
+        if (state.text.isEmpty()) {
             Text(
                 text = stringResource(R.string.onboarding_name_hint),
                 style = style,
@@ -343,9 +344,10 @@ private fun NameField(value: String, onValueChange: (String) -> Unit, onDone: ()
             )
         }
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
+            state = state,
+            // Truncates rather than rejects, as take() did: a long paste keeps its first NAME_LIMIT.
+            inputTransformation = InputTransformation { if (length > NAME_LIMIT) replace(NAME_LIMIT, length, "") },
+            lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = style,
             cursorBrush = SolidColor(Color.White),
             keyboardOptions = KeyboardOptions(
@@ -353,7 +355,7 @@ private fun NameField(value: String, onValueChange: (String) -> Unit, onDone: ()
                 autoCorrectEnabled = false,
                 imeAction = ImeAction.Next,
             ),
-            keyboardActions = KeyboardActions(onNext = { onDone() }),
+            onKeyboardAction = { onDone() },
             modifier = Modifier.fillMaxWidth(),
         )
     }

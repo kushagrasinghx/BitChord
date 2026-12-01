@@ -34,6 +34,7 @@ class PlayerClientRangeTest {
         val client = PlayerClient.forStreamUrl(gv("VISIONOS", "1.02"))
         assertEquals("VISIONOS", client.clientName)
         val agent = client.mediaHeaders().getValue("User-Agent")
-        assertTrue(agent, agent.startsWith("com.google.visionos.youtube/1.02"))
+        // The app version in the agent is NewPipe's (1.04 from v0.27), not the URL's.
+        assertTrue(agent, agent.startsWith("com.google.visionos.youtube/"))
     }
 }

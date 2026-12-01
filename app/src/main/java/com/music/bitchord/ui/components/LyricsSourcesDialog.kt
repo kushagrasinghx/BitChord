@@ -58,8 +58,7 @@ import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.player.edgeScrollSpeed
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 
 /**
  * Which lyric databases the player is allowed to ask.
@@ -76,7 +75,6 @@ import dev.chrisbanes.haze.materials.HazeMaterials
  * whether the row is ticked — priority and participation are different
  * questions, and this is the one dialog for both.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun LyricsSourcesDialog(
     hazeState: HazeState,

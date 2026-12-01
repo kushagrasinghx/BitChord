@@ -658,7 +658,7 @@ export function FullScreenPlayer() {
               </div>
               <span className="truncate type-title-3 text-secondary">
                 {artist && <Credits videoId={videoId} line={artist} artists={track?.artists ?? []} className={pageLink} />}
-                {artist && album?.name && ' ΓÇö '}
+                {artist && album?.name && ' · '}
                 {album?.name && (
                   <PageLink
                     className={pageLink}

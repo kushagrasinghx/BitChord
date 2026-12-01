@@ -56,6 +56,7 @@ export function AppShell() {
   const fullScreen = useUi((s) => s.fullScreen);
   const [fullScreenMounted, setFullScreenMounted] = useState(fullScreen);
   if (fullScreen && !fullScreenMounted) setFullScreenMounted(true);
+  useEffect(() => { if (!fullScreen) setFullScreenMounted(false); }, [fullScreen]);
 
 
   // Scale and dim the underlying page imperatively while the full-screen player or a modal is open.
@@ -144,7 +145,7 @@ export function AppShell() {
               <Outlet />
             </div>
           </main>
-          <SidePanel suppressed={fullScreenMounted} />
+          <SidePanel />
         </div>
         <PlayerBar />
       </div>
@@ -153,6 +154,8 @@ export function AppShell() {
     </div>
   );
 }
+
+
 
 
 

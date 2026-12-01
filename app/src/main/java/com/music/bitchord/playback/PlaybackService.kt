@@ -70,6 +70,7 @@ import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
@@ -9513,19 +9514,47 @@ class PlaybackService : MediaLibraryService() {
      */
     private inner class MediaLibraryCallback : MediaLibrarySession.Callback {
 
+        /** Full-access controllers: this app, system surfaces, automotive/assistant. */
+        private fun isAllowed(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): Boolean = isControllerAllowed(
+            packageName = controller.packageName,
+            ownPackage = packageName,
+            trusted = controller.isTrusted,
+            automotive = session.isAutomotiveController(controller),
+            autoCompanion = session.isAutoCompanionController(controller),
+        )
+
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
-            if (!isControllerAllowed(
-                    packageName = controller.packageName,
-                    ownPackage = packageName,
-                    trusted = controller.isTrusted,
-                    automotive = session.isAutomotiveController(controller),
-                    autoCompanion = session.isAutoCompanionController(controller),
-                )
-            ) {
-                return MediaSession.ConnectionResult.reject()
+            if (!isAllowed(session, controller)) {
+                // Third-party media surfaces (dynamic-island overlays, widgets,
+                // other players' controllers) may drive basic transport —
+                // play/pause/skip/seek — but get no session commands at all:
+                // no library browsing and none of the custom commands below.
+                // Rejecting the connection outright left those surfaces able
+                // to read metadata and state yet silently unable to control
+                // playback, which reads as broken buttons rather than as a
+                // deliberate restriction.
+                //
+                // DEFAULT_PLAYER_COMMANDS is every player command, including
+                // set-media-item, queue changes and release, so transport-only
+                // controllers get an explicit command set instead: the
+                // read-only commands plus basic transport, and no custom
+                // buttons whose commands they could never run.
+                val playerCommands = Player.Commands.Builder()
+                    .addAllReadOnlyCommands()
+                    .addAll(*TRANSPORT_ONLY_PLAYER_COMMANDS.toIntArray())
+                    .build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                    .setAvailablePlayerCommands(playerCommands)
+                    .setAvailableSessionCommands(SessionCommands.EMPTY)
+                    .setCustomLayout(emptyList())
+                    .setMediaButtonPreferences(emptyList())
+                    .build()
             }
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                 .buildUpon()
@@ -9572,6 +9601,12 @@ class PlaybackService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
+            // Transport-only controllers were granted no session commands, so
+            // Media3 should never deliver a custom command from one; refuse
+            // anyway rather than trusting that alone.
+            if (!isAllowed(session, controller)) {
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            }
             when (customCommand.customAction) {
                 ACTION_QUEUE_REMOVE_WITH_UNDO, ACTION_QUEUE_REMOVE_ENTRIES_WITH_UNDO,
                 ACTION_QUEUE_CLEAR_WITH_UNDO, ACTION_QUEUE_UNDO -> {
@@ -9671,6 +9706,13 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
+            // Transport-only controllers may control playback but must not
+            // browse the library.
+            if (!isAllowed(session, browser)) {
+                return Futures.immediateFuture(
+                    LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, "Transport-only controllers cannot browse the library")),
+                )
+            }
             val isRecent = params?.isRecent == true ||
                 params?.extras?.getBoolean("android.service.media.extra.RECENT") == true ||
                 params?.extras?.getBoolean("androidx.media.MediaBrowserCompat.EXTRA_RECENT") == true
@@ -9712,6 +9754,11 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
+            // Transport-only controllers hold no library commands; refuse
+            // here too rather than trusting command gating alone.
+            if (!isAllowed(session, browser)) {
+                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, "Transport-only controllers cannot browse the library"))
+            }
             val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID
             val items: List<MediaItem> = when (parentId) {
                 MEDIA_ROOT_ID -> listOf(
@@ -9901,6 +9948,9 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.IO) {
+            if (!isAllowed(session, browser)) {
+                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, "Transport-only controllers cannot browse the library"))
+            }
             if (mediaId.startsWith("auto-browse:")) {
                 val selection = runCatching { autoBrowseSelection(mediaId) }.getOrNull()
                 if (selection != null) {
@@ -10040,6 +10090,9 @@ class PlaybackService : MediaLibraryService() {
             query: String,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<Void>> = scope.future(Dispatchers.IO) {
+            if (!isAllowed(session, browser)) {
+                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, "Transport-only controllers cannot browse the library"))
+            }
             val (songs, browses) = searchAll(query)
             storeSearchResults(query, songs, browses)
             session.notifySearchResultChanged(browser, query, songs.size + browses.size, params)
@@ -10054,6 +10107,9 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
+            if (!isAllowed(session, browser)) {
+                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, "Transport-only controllers cannot browse the library"))
+            }
             val cachedSongs = searchResults[query]
             val cachedBrowses = searchBrowseResults[query]
             val (songs, browses) = if (cachedSongs != null || cachedBrowses != null) {
@@ -10073,6 +10129,12 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
+            // Transport-only controllers cannot replace the queue. Failing
+            // the future rejects the request before it can touch playback;
+            // returning an empty list would clear the queue instead.
+            if (!isAllowed(mediaSession, controller)) {
+                throw UnsupportedOperationException("Transport-only controllers cannot set media items")
+            }
             val selected = (if (startIndex in mediaItems.indices) mediaItems[startIndex] else null)
                 ?: mediaItems.singleOrNull()
                 ?: mediaItems.firstOrNull { it.mediaId.startsWith("auto-browse:") }
@@ -10140,6 +10202,11 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
         ): ListenableFuture<List<MediaItem>> = scope.future(Dispatchers.IO) {
+            // Transport-only controllers cannot add to the queue either;
+            // resolving their items would run searches and browsing for them.
+            if (!isAllowed(mediaSession, controller)) {
+                return@future emptyList()
+            }
             resolveMediaItems(mediaItems)
         }
 
@@ -10967,6 +11034,29 @@ internal fun retireThenStart(oldActive: ExoPlayer, oldSpare: ExoPlayer, newActiv
     newActive.playWhenReady = playWhenReady
 }
 
+/**
+ * Player commands a transport-only controller may use, on top of the
+ * read-only commands: play/pause, stop, and seeking within the current
+ * queue. Deliberately absent: setting or changing media items (queue
+ * replacement), shuffle/repeat/speed/track-selection changes, volume
+ * changes, and release — a media surface needs none of those to show
+ * working play/pause/skip buttons.
+ */
+internal val TRANSPORT_ONLY_PLAYER_COMMANDS: Set<Int> = setOf(
+    Player.COMMAND_PLAY_PAUSE,
+    Player.COMMAND_PREPARE,
+    Player.COMMAND_STOP,
+    Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+    Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+    Player.COMMAND_SEEK_TO_PREVIOUS,
+    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+    Player.COMMAND_SEEK_TO_NEXT,
+    Player.COMMAND_SEEK_TO_MEDIA_ITEM,
+    Player.COMMAND_SEEK_BACK,
+    Player.COMMAND_SEEK_FORWARD,
+)
+
 /** System/companion controllers that legitimately drive the media session. */
 private val TRUSTED_CONTROLLER_PACKAGES = setOf(
     "android",
@@ -10979,9 +11069,12 @@ private val TRUSTED_CONTROLLER_PACKAGES = setOf(
 )
 
 /**
- * Only this app, its system media surfaces, and the automotive/assistant
- * controllers may connect. A random installed app must not be able to browse
- * the library or send transport/custom commands.
+ * Full-access controllers: this app, its system media surfaces, and the
+ * automotive/assistant controllers. Everyone else connects transport-only
+ * (see onConnect): basic player commands, but no library browsing and no
+ * custom commands — a random installed app must not be able to browse the
+ * library or drive queue edits, while ordinary media surfaces such as
+ * dynamic-island overlays still need working play/pause/skip.
  */
 internal fun isControllerAllowed(
     packageName: String,

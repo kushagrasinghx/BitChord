@@ -3,6 +3,7 @@ import {
   EQ_BANDS_HZ,
   EQ_PRESETS,
   EQ_RANGE_DB,
+  initEqFilters,
   matchPreset,
   useEqualizer,
   type EqBands,
@@ -70,5 +71,69 @@ describe('equalizer state and presets', () => {
     store.reset();
     expect(useEqualizer.getState().bands).toEqual([0, 0, 0, 0, 0, 0, 0]);
     expect(useEqualizer.getState().presetLabel).toBe('Flat');
+  });
+
+  it('clamps band gains within ±EQ_RANGE_DB and ignores invalid indices', () => {
+    const store = useEqualizer.getState();
+    store.setBand(0, 99);
+    store.setBand(1, -99);
+    store.setBand(-1, 5);
+    store.setBand(99, 5);
+
+    expect(useEqualizer.getState().bands[0]).toBe(EQ_RANGE_DB);
+    expect(useEqualizer.getState().bands[1]).toBe(-EQ_RANGE_DB);
+    expect(useEqualizer.getState().bands).toHaveLength(7);
+  });
+
+  it('splices 7 BiquadFilterNodes between master and destination and updates smoothly', () => {
+    const created: Array<{
+      type: BiquadFilterType;
+      frequency: { value: number };
+      Q: { value: number };
+      gain: { value: number; setTargetAtTime: (v: number, t: number, tc: number) => void };
+      connect: (dest: unknown) => void;
+    }> = [];
+    const calls: Array<{ idx: number; v: number }> = [];
+    const mockCtx = {
+      currentTime: 10,
+      destination: { id: 'dest' },
+      createBiquadFilter: () => {
+        const idx = created.length;
+        const node = {
+          type: 'peaking' as BiquadFilterType,
+          frequency: { value: 0 },
+          Q: { value: 0 },
+          gain: {
+            value: 0,
+            setTargetAtTime: (v: number) => calls.push({ idx, v }),
+          },
+          connect: () => {},
+        };
+        created.push(node);
+        return node;
+      },
+    } as unknown as AudioContext;
+
+    const disconnected: unknown[] = [];
+    const connected: unknown[] = [];
+    const mockMaster = {
+      disconnect: (d: unknown) => disconnected.push(d),
+      connect: (d: unknown) => connected.push(d),
+    } as unknown as GainNode;
+
+    useEqualizer.getState().setEnabled(true);
+    useEqualizer.getState().setBand(0, 4.5);
+    initEqFilters(mockCtx, mockMaster);
+
+    expect(created).toHaveLength(7);
+    expect(created[0]!.type).toBe('lowshelf');
+    expect(created[3]!.type).toBe('peaking');
+    expect(created[6]!.type).toBe('highshelf');
+    expect(created[0]!.gain.value).toBe(4.5);
+    expect(disconnected).toContain(mockCtx.destination);
+    expect(connected[0]).toBe(created[0]);
+
+    useEqualizer.getState().setBand(2, -3);
+    expect(calls.some((c) => c.idx === 2 && c.v === -3)).toBe(true);
   });
 });

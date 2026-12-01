@@ -100,7 +100,7 @@ export function EqualizerPanel({ onClose }: Props) {
                     <span className="type-caption-2 text-primary tabular-nums">
                       {db > 0 ? `+${db.toFixed(1)}` : db.toFixed(1)}
                     </span>
-                    <div className="relative flex h-32 items-center justify-center">
+                    <div className="relative flex h-32 w-8 items-center justify-center">
                       <input
                         type="range"
                         min={-EQ_RANGE_DB}
@@ -110,15 +110,8 @@ export function EqualizerPanel({ onClose }: Props) {
                         disabled={!enabled}
                         aria-label={`${BAND_LABELS[i]} band gain`}
                         onChange={(e) => setBand(i, parseFloat(e.target.value))}
-                        className="slider-vertical disabled:opacity-40"
+                        className="h-4 w-32 -rotate-90 cursor-pointer appearance-none bg-transparent disabled:cursor-not-allowed disabled:opacity-40 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:shadow-[0_0_2px_#0006] [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-quaternary [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-quaternary [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-[0_0_2px_#0006]"
                         style={{
-                          writingMode: 'vertical-lr' as React.CSSProperties['writingMode'],
-                          direction: 'rtl',
-                          width: '32px',
-                          height: '128px',
-                          appearance: 'slider-vertical' as React.CSSProperties['appearance'],
-                          WebkitAppearance: 'slider-vertical' as React.CSSProperties['WebkitAppearance'],
-                          cursor: enabled ? 'pointer' : 'not-allowed',
                           accentColor: pct > 50 ? '#ff453a' : pct < 50 ? '#30d158' : '#8e8e93',
                         }}
                       />

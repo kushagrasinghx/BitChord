@@ -54,13 +54,25 @@ export function matchPreset(bands: EqBands): string {
 
 /** BiquadFilterNodes wired into the graph, one per band. Created once. */
 let eqFilters: BiquadFilterNode[] | null = null;
-/** The master GainNode we spliced into, kept so we can re-wire if needed. */
-let masterNode: GainNode | null = null;
+/** AudioContext owning the EQ filter nodes, used for smooth gain automation. */
+let eqCtx: AudioContext | null = null;
+
+function clampGain(db: number): number {
+  if (!Number.isFinite(db)) return 0;
+  return Math.max(-EQ_RANGE_DB, Math.min(EQ_RANGE_DB, db));
+}
 
 function applyBands(bands: EqBands) {
   if (!eqFilters) return;
+  const now = eqCtx?.currentTime;
   bands.forEach((db, i) => {
-    if (eqFilters![i]) eqFilters![i]!.gain.value = db;
+    const filter = eqFilters![i];
+    if (!filter) return;
+    if (now !== undefined) {
+      filter.gain.setTargetAtTime(db, now, 0.015);
+    } else {
+      filter.gain.value = db;
+    }
   });
 }
 
@@ -83,10 +95,14 @@ interface EqState {
 function loadEq(): { enabled: boolean; bands: EqBands } {
   try {
     if (typeof localStorage === 'undefined') return { enabled: false, bands: [0, 0, 0, 0, 0, 0, 0] };
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<{ enabled: boolean; bands: EqBands }>;
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<{ enabled: boolean; bands: unknown }>;
+    const validBands =
+      Array.isArray(raw.bands) && raw.bands.length === EQ_BANDS_HZ.length
+        ? (raw.bands.map((v) => clampGain(Number(v))) as EqBands)
+        : ([0, 0, 0, 0, 0, 0, 0] as EqBands);
     return {
-      enabled: raw.enabled ?? false,
-      bands: (raw.bands ?? [0, 0, 0, 0, 0, 0, 0]) as EqBands,
+      enabled: raw.enabled === true,
+      bands: validBands,
     };
   } catch {
     return { enabled: false, bands: [0, 0, 0, 0, 0, 0, 0] };
@@ -119,8 +135,9 @@ export const useEqualizer = create<EqState>()((set, get) => ({
   },
 
   setBand(index, db) {
+    if (index < 0 || index >= EQ_BANDS_HZ.length) return;
     const bands = [...get().bands] as EqBands;
-    bands[index] = db;
+    bands[index] = clampGain(db);
     const presetLabel = matchPreset(bands);
     set({ bands, presetLabel });
     saveEq(get().enabled, bands);
@@ -173,9 +190,12 @@ export function initEqFilters(ctx: AudioContext, master: GainNode): void {
   filters[filters.length - 1]!.connect(ctx.destination);
 
   eqFilters = filters;
-  masterNode = master;
+  eqCtx = ctx;
 
-  // Apply saved state immediately
+  // Apply saved state immediately without a click on graph startup.
   const { enabled, bands } = useEqualizer.getState();
-  applyBands(enabled ? bands : [0, 0, 0, 0, 0, 0, 0]);
+  const target = enabled ? bands : ([0, 0, 0, 0, 0, 0, 0] as EqBands);
+  target.forEach((db, i) => {
+    if (filters[i]) filters[i]!.gain.value = db;
+  });
 }

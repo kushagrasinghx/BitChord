@@ -23,6 +23,7 @@ import {
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+import { initEqFilters, useEqualizer } from '@/state/equalizer';
 
 export interface NowPlaying {
   videoId: string;
@@ -204,6 +205,12 @@ function getDecks(): Promise<Deck[]> {
       return deck;
     });
     applyVolumes();
+    // Subscribe once so enabling the Equalizer mid-session immediately wires the Web Audio graph.
+    useEqualizer.subscribe((state, prev) => {
+      if (state.enabled && !prev.enabled) {
+        void ensureAutomix().then((g) => g && void g.ctx.resume());
+      }
+    });
     // For browser-driven tests: the elements aren't in the DOM.
     if (import.meta.env.DEV) Object.defineProperty(window, '__bcAudio', { get: getAudio, configurable: true });
     return decks;
@@ -289,11 +296,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
       (snap) => usePlayer.setState({ automixState: snap }),
     );
     graph = built;
+    initEqFilters(built.ctx, built.master);
     applyVolumes();
-    // Wire the 7-band equalizer into the master output chain.
-    void import('@/state/equalizer').then(({ initEqFilters }) => {
-      initEqFilters(built.ctx, built.master);
-    });
     if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
     return built;
   });
@@ -356,15 +360,19 @@ function automixHandoff() {
   intent();
 }
 
-/** Starts or stops the mix loop to match the setting; the first start builds the graph. */
+/** Starts or stops the mix loop to match the setting; builds the graph when AutoMix or EQ is active. */
 function syncAutomix() {
-  if (!usePlayer.getState().automix) {
+  const { automix } = usePlayer.getState();
+  if (!automix) {
     graph?.dj.stop();
+    if (useEqualizer.getState().enabled) {
+      void ensureAutomix().then((g) => g && void g.ctx.resume());
+    }
     return;
   }
   void ensureAutomix().then((g) => {
-    const { automix, automixBars } = usePlayer.getState();
-    if (!g || !automix) return;
+    const { automix: on, automixBars } = usePlayer.getState();
+    if (!g || !on) return;
     void g.ctx.resume();
     g.dj.transitionBars = automixBars;
     g.dj.start();

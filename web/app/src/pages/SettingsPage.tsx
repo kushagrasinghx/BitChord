@@ -58,9 +58,7 @@ export default function SettingsPage() {
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
 
-  const [directSource, setDirectSource] = useState(true);
   const [wifiQuality, setWifiQuality] = useState('Auto');
-  const [cellularQuality, setCellularQuality] = useState('Auto');
   const [atmos, setAtmos] = useState(false);
 
   return (
@@ -93,19 +91,10 @@ export default function SettingsPage() {
           <>
             <h2 className={settingsUi.sectionHeader}>Audio Quality</h2>
             <Card>
-              {match('Sources') && (
-                <LinkRow to="/settings/audio-quality" icon={<Volume2 size={20} />} title="Sources" value="Addons and streams" />
-              )}
-              {match('Direct Source Stream') && (
-                <label className={settingsUi.controlRow}>
-                  <span className={settingsUi.rowLabel}>Direct Source Stream</span>
-                  <input type="checkbox" className={settingsUi.switch} checked={directSource} onChange={(e) => setDirectSource(e.currentTarget.checked)} />
-                </label>
-              )}
-              {match('On Wi-Fi') && (
+              {match('Quality') && (
                 <label className={settingsUi.controlRow}>
                   <span className={settingsUi.rowIcon} aria-hidden="true"><Volume2 size={18} /></span>
-                  <span className={settingsUi.rowLabel}>On Wi-Fi</span>
+                  <span className={settingsUi.rowLabel}>Quality</span>
                   <select className={settingsUi.input} value={wifiQuality} onChange={(e) => setWifiQuality(e.currentTarget.value)}>
                     <option>Auto</option>
                     <option>High</option>
@@ -113,19 +102,8 @@ export default function SettingsPage() {
                   </select>
                 </label>
               )}
-              {match('On mobile data') && (
-                <label className={settingsUi.controlRow}>
-                  <span className={settingsUi.rowIcon} aria-hidden="true"><Volume2 size={18} /></span>
-                  <span className={settingsUi.rowLabel}>On mobile data</span>
-                  <select className={settingsUi.input} value={cellularQuality} onChange={(e) => setCellularQuality(e.currentTarget.value)}>
-                    <option>Auto</option>
-                    <option>High</option>
-                    <option>Lossless</option>
-                  </select>
-                </label>
-              )}
               {match('Dolby Atmos') && (
-                <label className={settingsUi.controlRow}>
+                <label className={settingsUi.controlRow} style={{ marginBottom: 8 }}>
                   <span className={settingsUi.rowLabel}>Dolby Atmos</span>
                   <input type="checkbox" className={settingsUi.switch} checked={atmos} onChange={(e) => setAtmos(e.currentTarget.checked)} />
                 </label>
@@ -182,25 +160,7 @@ export default function SettingsPage() {
           </Card>
         )}
 
-        {/* Wear OS */}
-        {match('BitChord for Wear OS') && (
-          <Card>
-            <div className={settingsUi.integration}>
-              <span className={settingsUi.integrationName}>BitChord for Wear OS</span>
-              <span className={settingsUi.value}>Not connected</span>
-            </div>
-          </Card>
-        )}
 
-        {/* Footer */}
-        <p className={settingsUi.footer} style={{ marginTop: 16 }}>
-          BitChord v1.10.0
-        </p>
-        <p className={settingsUi.footer}>
-          <a className={settingsUi.inlineLink} href="https://bitchord.in" target="_blank" rel="noreferrer">Website</a>
-          {' · '}
-          <a className={settingsUi.inlineLink} href="https://github.com/kushagrasinghx/BitChord" target="_blank" rel="noreferrer">GitHub</a>
-        </p>
       </div>
     </div>
   );

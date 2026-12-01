@@ -128,7 +128,7 @@ object CarArtwork {
     /**
      * [load]'s result for [key], loaded once however many ask while it runs: the head unit asks
      * for each cover about 15 times at once, and each request held a binder thread through its
-     * own fetch, decode and encode. Nothing is kept after; Coil's caches serve a later request.
+     * own fetch, decode and encode. A later request is served from [coverBytes]' encoded cache.
      */
     suspend fun loadOnce(key: String, load: suspend () -> ByteArray?): ByteArray? {
         val mine = CompletableDeferred<ByteArray?>()

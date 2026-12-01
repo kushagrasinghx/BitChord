@@ -10989,10 +10989,6 @@ class PlaybackService : MediaLibraryService() {
             .onEach { songCache[it.videoId] = it }
     }
 
-    /**
-     * A browse folder's first page of songs, plus the artist's name when [id] is
-     * an artist; a null page when it didn't load in time.
-     */
     private val browsePages = ShortLivedCache<String, Pair<YtMusicRepository.SongPage, String?>>(
         ttlMs = 60_000L,
         maxEntries = 8,
@@ -11001,14 +10997,22 @@ class PlaybackService : MediaLibraryService() {
 
     /** [fetchBrowsePage], served again for a minute: the car often goes back and reopens a list. */
     private suspend fun browsePage(id: String, browseId: String = id): Pair<YtMusicRepository.SongPage?, String?> {
-        // Keyed by account too, so a switch never shows the last account's list.
-        val key = "${com.music.bitchord.data.innertube.Innertube.identity.hashCode()}|$id|$browseId"
+        // Keyed by account too, so a switch never shows the last account's list (VLLM, private
+        // playlists); and only kept if the account didn't change during the fetch.
+        val identity = com.music.bitchord.data.innertube.Innertube.identity
+        val key = "$identity|$id|$browseId"
         browsePages.get(key)?.let { return it }
         val (page, artistName) = fetchBrowsePage(id, browseId)
-        if (page != null) browsePages.put(key, page to artistName)
+        if (page != null && identity == com.music.bitchord.data.innertube.Innertube.identity) {
+            browsePages.put(key, page to artistName)
+        }
         return page to artistName
     }
 
+    /**
+     * A browse folder's first page of songs, plus the artist's name when [id] is
+     * an artist; a null page when it didn't load in time.
+     */
     private suspend fun fetchBrowsePage(id: String, browseId: String): Pair<YtMusicRepository.SongPage?, String?> {
         var artistName: String? = null
         val page = withTimeoutOrNull(2500L) {

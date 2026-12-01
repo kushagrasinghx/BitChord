@@ -9710,7 +9710,7 @@ class PlaybackService : MediaLibraryService() {
             // browse the library.
             if (!isAllowed(session, browser)) {
                 return Futures.immediateFuture(
-                    LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED)),
+                    LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, "Transport-only controllers cannot browse the library")),
                 )
             }
             val isRecent = params?.isRecent == true ||
@@ -9757,7 +9757,7 @@ class PlaybackService : MediaLibraryService() {
             // Transport-only controllers hold no library commands; refuse
             // here too rather than trusting command gating alone.
             if (!isAllowed(session, browser)) {
-                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED))
+                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, "Transport-only controllers cannot browse the library"))
             }
             val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID
             val items: List<MediaItem> = when (parentId) {
@@ -9949,7 +9949,7 @@ class PlaybackService : MediaLibraryService() {
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.IO) {
             if (!isAllowed(session, browser)) {
-                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED))
+                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, "Transport-only controllers cannot browse the library"))
             }
             if (mediaId.startsWith("auto-browse:")) {
                 val selection = runCatching { autoBrowseSelection(mediaId) }.getOrNull()
@@ -10091,7 +10091,7 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<Void>> = scope.future(Dispatchers.IO) {
             if (!isAllowed(session, browser)) {
-                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED))
+                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, "Transport-only controllers cannot browse the library"))
             }
             val (songs, browses) = searchAll(query)
             storeSearchResults(query, songs, browses)
@@ -10108,7 +10108,7 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
             if (!isAllowed(session, browser)) {
-                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED))
+                return@future LibraryResult.ofError(SessionError(SessionError.ERROR_NOT_SUPPORTED, "Transport-only controllers cannot browse the library"))
             }
             val cachedSongs = searchResults[query]
             val cachedBrowses = searchBrowseResults[query]

@@ -90,6 +90,23 @@ object CarArtwork {
      * Through Coil, so the phone's cached covers and its YouTube/WebDAV handling are reused.
      */
     suspend fun coverBytes(context: android.content.Context, url: String, px: Int = sizePx): ByteArray? {
+        val key = "$px|$url"
+        encoded[key]?.let { return it }
+        return encodeCover(context, url, px)?.also { encoded.put(key, it) }
+    }
+
+    /**
+     * Covers already encoded, by size and URL. Coil keeps the decoded image, but every browse
+     * (inline covers) and every provider request re-encoded it as a JPEG.
+     * shortcut: a cover is assumed not to change behind its URL; bounded, so a stale one ages out.
+     */
+    private val encoded = object : android.util.LruCache<String, ByteArray>(ENCODED_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ByteArray) = value.size
+    }
+
+    private const val ENCODED_CACHE_BYTES = 4 * 1024 * 1024
+
+    private suspend fun encodeCover(context: android.content.Context, url: String, px: Int): ByteArray? {
         // The car's own size: a download's cover is full-size otherwise, and a still the
         // session handed over is the queue's own small rendition. A video still always asks
         // for the 16:9 rendition (480 and up): the smaller ones are 4:3 with bars of their own,

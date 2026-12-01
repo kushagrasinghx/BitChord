@@ -35,7 +35,7 @@ sealed interface AppRoute {
     data object DriveDevices : AppRoute
 
     /** A Library shelf's "Show all" — its own cards laid out again as a grid. */
-    data class LibraryShowAll(val shelf: HomeShelf) : AppRoute
+    data class LibraryShowAll(val shelf: HomeShelf, val onDevice: Boolean = false) : AppRoute
 
     /**
      * An artist page's "Show all" for one shelf. Not a page of its own: the

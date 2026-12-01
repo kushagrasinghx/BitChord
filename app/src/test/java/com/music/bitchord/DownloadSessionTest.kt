@@ -310,6 +310,67 @@ class DownloadSessionTest {
     }
 
     @Test
+    fun `saved playlist follows later downloads in playlist order without counting aliases twice`() {
+        Downloads.rememberCollection(
+            DownloadTarget(id = "PL1", title = "Late night drive", playlist = true),
+            listOf(onDisk("a"), onDisk("b")),
+        )
+        val initial = onDiskMap("a", "b", "unrelated")
+        Downloads.observePlaylistSongs("VLPL1", listOf(song("c"), song("a")))
+        Downloads.observePlaylistSongs("VLPL1", listOf(song("d")), append = true)
+        assertEquals(listOf("a", "b"), Downloads.savedReleases(initial).single().videoIds)
+
+        val completed = initial + onDiskMap("c", "d")
+        val release = Downloads.savedReleases(completed).single()
+        assertEquals("PL1", release.id)
+        assertEquals(listOf("c", "a", "b", "d"), release.videoIds)
+        assertEquals(listOf("a", "b"), Downloads.collections.value.getValue("PL1").videoIds)
+
+        Downloads.observePlaylistSongs("VLPL1", listOf(song("c")), append = true)
+        val aliased = (completed - "b") + ("d" to completed.getValue("c"))
+        assertEquals(listOf("c", "a"), Downloads.savedReleases(aliased).single().videoIds)
+    }
+
+    @Test
+    fun `observing a playlist does not create a download or change an album`() {
+        Downloads.rememberCollection(DownloadTarget(id = "MPREb1", title = "Motion"), listOf(onDisk("a")))
+        Downloads.observePlaylistSongs("MPREb1", listOf(song("b")))
+        Downloads.observePlaylistSongs("VLPL1", listOf(song("b")))
+        assertEquals(setOf("MPREb1"), Downloads.collections.value.keys)
+        assertTrue(Downloads.savedReleases(onDiskMap("b")).isEmpty())
+    }
+
+    @Test
+    fun `partial sync keeps the full known order and reuses the saved playlist id`() {
+        Downloads.rememberCollection(
+            DownloadTarget(id = "PL1", title = "Late night drive", playlist = true),
+            listOf(onDisk("a")),
+        )
+        val listing = listOf(song("a"), song("b"), song("c"))
+        Downloads.observePlaylistSongs("VLPL1", listing)
+        Downloads.rememberCollection(
+            DownloadTarget(id = "VLPL1", title = "Late night drive", playlist = true),
+            listOf(onDisk("a"), onDisk("c")),
+            playlistOrder = listing,
+        )
+        assertEquals(setOf("PL1"), Downloads.collections.value.keys)
+        assertEquals(listOf("a", "c"), Downloads.savedReleases(onDiskMap("a", "c")).single().videoIds)
+        assertEquals(listOf("a", "b", "c"), Downloads.savedReleases(onDiskMap("a", "b", "c")).single().videoIds)
+    }
+
+    @Test
+    fun `removing a playlist download does not delete a file it only observed`() {
+        Downloads.rememberCollection(
+            DownloadTarget(id = "VLPL1", title = "Late night drive", playlist = true),
+            listOf(onDisk("a")),
+        )
+        Downloads.observePlaylistSongs("VLPL1", listOf(song("a"), song("b")))
+        val saved = onDiskMap("a", "b")
+        assertEquals(listOf("a", "b"), Downloads.savedReleases(saved).single().videoIds)
+        assertEquals(listOf("a"), Downloads.tracksOnlyIn("VLPL1", Downloads.collections.value, saved))
+    }
+
+    @Test
     fun `cards are in name order, whatever order they were downloaded in`() {
         listOf("Zephyr", "anthems", "Morning").forEach { title ->
             Downloads.rememberCollection(

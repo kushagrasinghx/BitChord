@@ -1086,7 +1086,7 @@ private fun BitChordApp(
     // release was downloaded whole, and what is on disk is what says it still
     // has anything left to open.
     val downloadedReleases = remember(savedCollections, savedDownloads) {
-        Downloads.savedReleases()
+        Downloads.savedReleases(savedDownloads)
     }
     // Playlists imported without (or instead of) a YouTube Music account live
     // in the app's own store, and sit on the same shelf as the downloaded ones.
@@ -1106,9 +1106,12 @@ private fun BitChordApp(
     // `local:playlist:` prefix; a release still reachable by its real id (an
     // album's own page, a search hit) is looked up directly under that instead.
     val downloadIdFor: (String?) -> String? = { id ->
-        id?.let { Downloads.recordIdOf(it) ?: it }?.takeIf { it in savedCollections }
+        id?.let { Downloads.collectionIdFor(Downloads.recordIdOf(it) ?: it, savedCollections) }
     }
-    LaunchedEffect(savedDownloads, savedCollections, topDetail?.browseId) {
+    val openingDownload = topDetail?.let {
+        Downloads.recordIdOf(it.browseId) != null && it.songs is UiState.Loading
+    } == true
+    LaunchedEffect(savedDownloads, savedCollections, topDetail?.browseId, openingDownload) {
         val openPage = topDetail ?: return@LaunchedEffect
         val open = openPage.browseId
         // A downloaded playlist's page is a snapshot of the same folder and goes
@@ -1117,11 +1120,12 @@ private fun BitChordApp(
         // that play nothing.
         // An album or artist out of one of those folders goes stale with it.
         val folder = LocalGroups.folderOf(open) ?: open
+        val isDownloadedRelease = Downloads.recordIdOf(open) != null
         if (openPage.songs !is UiState.Loading &&
-            (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
+            (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || isDownloadedRelease ||
                 com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(open) != null)
         ) {
-            viewModel.reloadLocalDetail(open)
+            if (isDownloadedRelease) viewModel.refreshLocalDetail(open) else viewModel.reloadLocalDetail(open)
         }
     }
     // An offline playlist's page is the store's, and follows it: a track
@@ -3155,7 +3159,9 @@ private fun BitChordApp(
                         } else if (pageRoute is AppRoute.LibraryShowAll) {
                             pageRoute.shelf.let { shelf ->
                                 LibraryGridPage(
-                                    shelf = shelf,
+                                    shelf = if (pageRoute.onDevice) {
+                                        shelf.copy(items = libraryDeviceItems(downloadedReleases) + localPlaylistItems)
+                                    } else shelf,
                                     gridState = libraryShowAllGridState,
                                     onItemClick = onLibraryItemClick,
                                     onItemLongPress = onBrowseLongPress,
@@ -3927,6 +3933,7 @@ private fun BitChordApp(
                                 onNewPlaylist = { creatingPlaylist = true },
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
                                 onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
+                                onShowAllDevice = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf, onDevice = true)) },
                                 replay = {
                                     LibraryReplayEntry(
                                         cards = replayCards,

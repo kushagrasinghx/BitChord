@@ -174,4 +174,36 @@ class NerdStatsRegressionTest {
             assertEquals("$rate Hz", rate > 48_000, s.isHiRes)
         }
     }
+
+    // ── Bitrate on the stats line ────────────────────────────────────────────
+
+    private fun stats(mime: String, kbps: Int?, pcmKbps: Int?) = NerdStats.Snapshot(
+        mimeType = mime,
+        bitrateKbps = kbps,
+        sampleRateHz = 44_100,
+        channels = 2,
+        bitDepth = 16,
+        pcmDataRateKbps = pcmKbps,
+    )
+
+    @Test
+    fun losslessWithoutAStatedBitrate_showsItsPcmRate() {
+        assertEquals(1411, stats("audio/flac", kbps = null, pcmKbps = 1411).displayBitrateKbps)
+    }
+
+    @Test
+    fun losslessWithACompressedBitrate_showsItsPcmRate() {
+        assertEquals(1411, stats("audio/flac", kbps = 785, pcmKbps = 1411).displayBitrateKbps)
+    }
+
+    @Test
+    fun dsd_keepsItsOwnStreamBitrate() {
+        // Its PCM rate is the decimated copy's, not the DSD stream's.
+        assertEquals(5645, stats("audio/dsd64", kbps = 5645, pcmKbps = 8467).displayBitrateKbps)
+    }
+
+    @Test
+    fun lossy_showsItsStreamBitrate() {
+        assertEquals(160, stats("audio/opus", kbps = 160, pcmKbps = null).displayBitrateKbps)
+    }
 }

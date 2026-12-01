@@ -10,7 +10,7 @@ import { playList } from './play';
 
 // Arrow buttons (report §2): 28×52 glass pills, only ≥1000px, shown on shelf hover.
 const arrow =
-  'absolute top-1/2 z-3 hidden h-13 w-7 -translate-y-1/2 place-items-center rounded-pill bg-thin-material text-secondary opacity-0 transition-[opacity,background-color,color] duration-(--duration-arrow) ease-linear [backdrop-filter:saturate(180%)_blur(60px)] hover:text-primary disabled:pointer-events-none lg:grid lg:enabled:group-hover/shelf:opacity-100';
+  'absolute top-1/2 z-3 hidden h-13 w-7 -translate-y-1/2 place-items-center rounded-pill bg-thin-material text-secondary opacity-0 transition-[opacity,background-color,color] duration-(--duration-arrow) ease-linear hover:text-primary disabled:pointer-events-none lg:grid lg:enabled:group-hover/shelf:opacity-100 lg:enabled:group-hover/shelf:[backdrop-filter:saturate(180%)_blur(16px)]';
 
 function renderItem(shelf: Shelf, item: MusicItem): ReactNode {
   switch (shelf.layout) {
@@ -31,13 +31,24 @@ function renderItem(shelf: Shelf, item: MusicItem): ReactNode {
  */
 export function ShelfScroller({ kind, children }: { kind: ShelfKind; children: ReactNode }) {
   const list = useRef<HTMLUListElement>(null);
+  const rafRef = useRef<number>(0);
   const [edges, setEdges] = useState({ start: true, end: true });
 
   const measure = useCallback(() => {
     const el = list.current;
     if (!el) return;
-    setEdges({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
+    const start = el.scrollLeft <= 2;
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
   }, []);
+
+  const onScroll = useCallback(() => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      measure();
+    });
+  }, [measure]);
 
   useEffect(() => {
     measure();
@@ -45,7 +56,11 @@ export function ShelfScroller({ kind, children }: { kind: ShelfKind; children: R
     if (!el) return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    };
   }, [measure]);
 
   /** Pages by one viewport of columns, as Apple's arrows do. */
@@ -66,7 +81,7 @@ export function ShelfScroller({ kind, children }: { kind: ShelfKind; children: R
       >
         <ChevronLeft size={20} strokeWidth={2.4} />
       </button>
-      <ul ref={list} className={`${shelfList} ${shelfKinds[kind]}`} onScroll={measure}>
+      <ul ref={list} className={`${shelfList} ${shelfKinds[kind]}`} onScroll={onScroll}>
         {children}
       </ul>
       <button

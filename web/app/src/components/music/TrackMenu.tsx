@@ -52,13 +52,23 @@ function PlaylistChoices({ videoId, onDone, onBack }: { videoId: string; onDone:
 }
 
 /** Favorite and Add to Playlist: the account's actions, signed in only. */
-function AccountItems({ track, onClose, onPlaylists }: { track: Track; onClose: () => void; onPlaylists: () => void }) {
+function AccountItems({
+  track,
+  onClose,
+  onPlaylists,
+  separator = true,
+}: {
+  track: Track;
+  onClose: () => void;
+  onPlaylists: () => void;
+  separator?: boolean;
+}) {
   const status = useLikeStatus(track.videoId);
   const setLiked = useSetLiked();
   const liked = status.data === 'LIKE';
   return (
     <>
-      <MenuSeparator />
+      {separator && <MenuSeparator />}
       <MenuItem
         icon={<Star size={15} fill={liked ? 'currentColor' : 'none'} />}
         disabled={status.isPending}
@@ -76,7 +86,7 @@ function AccountItems({ track, onClose, onPlaylists }: { track: Track; onClose: 
   );
 }
 
-function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void }) {
+function TrackMenuItems({ track, hideQueue, onClose }: { track: Track; hideQueue: boolean; onClose: () => void }) {
   const [view, setView] = useState<'main' | 'playlists'>('main');
   const signedIn = useSignedIn();
   if (view === 'playlists') {
@@ -85,13 +95,17 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
   const { playNext, addToQueue } = usePlayer.getState();
   return (
     <>
-      <MenuItem icon={<ListStart size={15} />} onSelect={() => (onClose(), playNext([track]))}>
-        Play Next
-      </MenuItem>
-      <MenuItem icon={<ListEnd size={15} />} onSelect={() => (onClose(), addToQueue([track]))}>
-        Add to Queue
-      </MenuItem>
-      {signedIn && <AccountItems track={track} onClose={onClose} onPlaylists={() => setView('playlists')} />}
+      {!hideQueue && (
+        <>
+          <MenuItem icon={<ListStart size={15} />} onSelect={() => (onClose(), playNext([track]))}>
+            Play Next
+          </MenuItem>
+          <MenuItem icon={<ListEnd size={15} />} onSelect={() => (onClose(), addToQueue([track]))}>
+            Add to Queue
+          </MenuItem>
+        </>
+      )}
+      {signedIn && <AccountItems track={track} onClose={onClose} onPlaylists={() => setView('playlists')} separator={!hideQueue} />}
     </>
   );
 }
@@ -104,20 +118,25 @@ export function TrackMenu({
   track,
   className,
   placement,
+  hideQueue = false,
   onOpenChange,
 }: {
   track: Track;
   className?: string;
   /** Where the menu opens from the button; the player's sit at the bottom of the window. */
   placement?: MenuPlacement;
+  /** Omit Play Next / Add to Queue (used for the currently playing track). */
+  hideQueue?: boolean;
   /** Told when the menu opens and closes; most mounts don't need to know. */
   onOpenChange?: (open: boolean) => void;
 }) {
+  const signedIn = useSignedIn();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
   useEffect(() => {
     onOpenChange?.(anchor !== null);
   }, [anchor, onOpenChange]);
+  if (hideQueue && !signedIn) return null;
   return (
     <>
       <button
@@ -136,7 +155,7 @@ export function TrackMenu({
       </button>
       {anchor && (
         <Menu anchor={anchor} placement={placement} onClose={close} label={track.title}>
-          <TrackMenuItems track={track} onClose={close} />
+          <TrackMenuItems track={track} hideQueue={hideQueue} onClose={close} />
         </Menu>
       )}
     </>

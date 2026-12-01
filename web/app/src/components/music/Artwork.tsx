@@ -13,7 +13,7 @@ interface ArtworkProps {
   eager?: boolean;
 }
 
-const frame = 'relative isolate w-full overflow-hidden bg-joe artwork-stroke';
+const frame = 'relative isolate w-full overflow-hidden bg-joe artwork-stroke [contain:layout_style_paint]';
 
 /**
  * Fixed-aspect artwork: a neutral placeholder until the image decodes, then a
@@ -21,7 +21,6 @@ const frame = 'relative isolate w-full overflow-hidden bg-joe artwork-stroke';
  * treatment (report §1).
  */
 export function Artwork({ src, displayWidth, aspect = 1, radius, className, eager }: ArtworkProps) {
-  const [loaded, setLoaded] = useState(false);
   // googleusercontent answers bursts with 429 (lib/artwork.ts). A failed load
   // is retried once after a pause, then falls back to YouTube's own URL.
   const [attempt, setAttempt] = useState(0);
@@ -35,8 +34,10 @@ export function Artwork({ src, displayWidth, aspect = 1, radius, className, eage
       {url && (
         <img
           key={`${url}#${attempt}`}
+          ref={(img) => {
+            if (img && img.complete && img.naturalWidth > 0) img.setAttribute('data-loaded', '');
+          }}
           className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-250 ease-in data-loaded:opacity-100"
-          data-loaded={loaded || undefined}
           src={url}
           alt=""
           // googleusercontent throttles hotlinked images (429) by Referer;
@@ -45,7 +46,7 @@ export function Artwork({ src, displayWidth, aspect = 1, radius, className, eage
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
           draggable={false}
-          onLoad={() => setLoaded(true)}
+          onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
           onError={() => {
             if (attempt === 0) setTimeout(() => setAttempt(1), 1500);
             else if (attempt === 1 && url !== src) setAttempt(2);

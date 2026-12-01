@@ -10,7 +10,7 @@ import { TrackMenu } from './TrackMenu';
 const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video';
 
 /* Lockups (report §2). */
-const lockup = 'flex min-w-0 flex-col';
+const lockup = 'flex min-w-0 flex-col [contain:layout_style]';
 const caption = 'mt-2 flex min-w-0 flex-col gap-px';
 const title = 'flex min-w-0 items-center type-callout [&>:first-child]:truncate';
 const subtitle = 'truncate type-callout text-secondary';
@@ -44,7 +44,7 @@ function Byline({ item }: { item: MusicItem }) {
 function PlayPlatter({ item }: { item: MusicItem }) {
   return (
     <button
-      className="pointer-events-auto absolute bottom-2.5 left-2.5 grid size-[30px] place-items-center rounded-full bg-thin-material text-white [backdrop-filter:saturate(180%)_blur(60px)] hover:bg-key-bg"
+      className="pointer-events-auto absolute bottom-2.5 left-2.5 grid size-[30px] place-items-center rounded-full bg-thin-material text-white group-hover/art:[backdrop-filter:saturate(180%)_blur(16px)] group-focus-visible/art:[backdrop-filter:saturate(180%)_blur(16px)] hover:bg-key-bg"
       aria-label={`Play ${item.title}`}
       onClick={(e) => {
         e.preventDefault();
@@ -76,7 +76,7 @@ function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number
       {isPlayable(item) && (
         <TrackMenu
           track={toTrack(item)}
-          className="absolute top-2 right-2 z-3 grid size-7 place-items-center rounded-full bg-thin-material text-white opacity-0 transition-opacity duration-100 ease-in [backdrop-filter:saturate(180%)_blur(60px)] group-hover/art:opacity-100 focus-visible:opacity-100 hover:bg-key-bg data-open:opacity-100"
+          className="absolute top-2 right-2 z-3 grid size-7 place-items-center rounded-full bg-thin-material text-white opacity-0 transition-opacity duration-100 ease-in group-hover/art:opacity-100 group-hover/art:[backdrop-filter:saturate(180%)_blur(16px)] focus-visible:opacity-100 focus-visible:[backdrop-filter:saturate(180%)_blur(16px)] hover:bg-key-bg data-open:opacity-100 data-open:[backdrop-filter:saturate(180%)_blur(16px)]"
         />
       )}
     </div>
@@ -127,7 +127,7 @@ export function VideoLockup({ item, width = 300 }: { item: MusicItem; width?: nu
 /** Circular artist lockup (report §2, type H). */
 export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: number }) {
   return (
-    <PrefetchLink to={hrefFor(item) ?? '#'} className="group/circle flex min-w-0 flex-col items-center gap-2.5">
+    <PrefetchLink to={hrefFor(item) ?? '#'} className="group/circle flex min-w-0 flex-col items-center gap-2.5 [contain:layout_style]">
       <Artwork src={item.thumbnail} displayWidth={width} radius="50%" />
       <span className="max-w-full truncate text-center type-body group-hover/circle:underline">{item.title}</span>
     </PrefetchLink>
@@ -139,7 +139,7 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
   const play = onPlay ?? (() => playTrack(item));
   return (
     // 52px art column (40 + 12 gap), content, menu; 55px tall.
-    <div className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0">
+    <div className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0 [contain:layout_style]">
       <button className="group/art relative w-10 rounded-artwork-sm" aria-label={`Play ${item.title}`} onClick={play}>
         <Artwork src={item.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
         <span

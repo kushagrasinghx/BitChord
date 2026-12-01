@@ -46,15 +46,15 @@ const link = 'text-inherit hover:underline group-data-current/row:text-primary';
  * a fill on hover, a stronger one for the playing row.
  */
 const row = [
-  'group/row relative grid items-center bg-transparent hover:bg-tracklist-hover data-unavailable:cursor-default',
+  'group/row relative grid items-center bg-transparent [contain:layout_style] hover:bg-tracklist-hover data-unavailable:cursor-default',
   'data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)]',
   'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider',
   'hover:before:border-t-transparent data-current:before:border-t-transparent [&:hover+&]:before:border-t-transparent [&[data-current]+&]:before:border-t-transparent',
 ].join(' ');
 
 const rowVariant: Record<Variant, string> = {
-  album: 'h-[46px] grid-cols-[minmax(0,1fr)_auto] rounded-row',
-  playlist: `h-[54px] ${playlistColumns} rounded-[12px] max-md:grid-cols-[minmax(0,1fr)_auto]`,
+  album: 'h-[46px] grid-cols-[minmax(0,1fr)_auto] rounded-row [content-visibility:auto] [contain-intrinsic-size:auto_46px]',
+  playlist: `h-[54px] ${playlistColumns} rounded-[12px] [content-visibility:auto] [contain-intrinsic-size:auto_54px] max-md:grid-cols-[minmax(0,1fr)_auto]`,
 };
 
 function Artists({ artists }: { artists: ArtistRef[] }) {
@@ -256,7 +256,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
                   top: 0,
                   left: 0,
                   right: 0,
-                  transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
+                  transform: `translate3d(0, ${item.start - virtualizer.options.scrollMargin}px, 0)`,
                 }}
               >
                 <Row

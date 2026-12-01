@@ -19,6 +19,7 @@ type AmLyricsElement = HTMLElement & {
   ttml?: string;
   interpolate: boolean;
   autoScroll: boolean;
+  noBlur: boolean;
   highlightColor: string;
   fontFamily?: string;
   updateComplete?: Promise<unknown>;
@@ -37,6 +38,18 @@ const LYRIC_FONT = "'BitChord SF Pro Display', 'DM Sans', system-ui, sans-serif"
 
 let lyricFont: Promise<void> | null = null;
 let lyricFontLoaded = false;
+let sharedLyricSheet: CSSStyleSheet | null = null;
+
+/** Suppresses every residual line blur (including .scroll-exiting) while `no-blur` is active during transitions. */
+const NO_BLUR = ':host([no-blur]) .lyrics-line { filter: none !important; }';
+
+function getLyricSheet(): CSSStyleSheet {
+  if (!sharedLyricSheet) {
+    sharedLyricSheet = new CSSStyleSheet();
+    sharedLyricSheet.replaceSync(HIDE_FOOTER + FAR_LINES + FULL_SIZE + NO_BLUR);
+  }
+  return sharedLyricSheet;
+}
 
 /**
  * Both weights, fetched once. am-lyrics measures its lines for the scroll and
@@ -44,7 +57,7 @@ let lyricFontLoaded = false;
  * out in the fallback and then jumped when the font arrived. A slow network
  * gives up after 1.5 s and lets the fallback show.
  */
-function loadLyricFont(): Promise<void> {
+export function preloadLyricFont(): Promise<void> {
   lyricFont ??= Promise.race([
     Promise.all([document.fonts.load(`700 28px ${LYRIC_FONT}`), document.fonts.load(`400 28px ${LYRIC_FONT}`)]),
     new Promise((resolve) => setTimeout(resolve, 1500)),
@@ -59,7 +72,7 @@ function loadLyricFont(): Promise<void> {
 function useLyricFont(): boolean {
   const [ready, setReady] = useState(lyricFontLoaded);
   useEffect(() => {
-    if (!ready) void loadLyricFont().then(() => setReady(true));
+    if (!ready) void preloadLyricFont().then(() => setReady(true));
   }, [ready]);
   return ready;
 }
@@ -93,7 +106,17 @@ const FULL_SIZE =
  * dates readings by sample time" lesson. No React state per frame: the time is
  * written straight onto the element.
  */
-function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
+function LyricsView({
+  ttml,
+  full,
+  paused = false,
+  noBlur = false,
+}: {
+  ttml: string;
+  full: boolean;
+  paused?: boolean;
+  noBlur?: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const element = useRef<AmLyricsElement | null>(null);
   const deck = usePlayer((s) => s.deck);
@@ -106,13 +129,22 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
   // and finished after ours, wiping it.
   useEffect(() => {
     const el = document.createElement('am-lyrics') as AmLyricsElement;
+    // Set live playhead before attaching so am-lyrics starts on the active line instead of jumping from line 0.
+    const initialSec = getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0;
+    el.currentTime = Math.trunc(initialSec * 1000);
     el.ttml = ttml;
     el.interpolate = true;
     el.autoScroll = true;
+    el.noBlur = noBlur;
     el.highlightColor = '#ffffff';
     el.fontFamily = LYRIC_FONT;
     el.className = 'block min-h-0 flex-1 overflow-hidden [--am-lyrics-highlight-color:#fff]';
     el.toggleAttribute('data-full', full);
+    // Reveal after Lit's first render and sheet injection so the font size doesn't jump.
+    if (full) {
+      el.style.opacity = '0';
+      el.style.transform = 'translate3d(18px, 0, 0)';
+    }
     const onLineClick = (event: Event) => {
       const timestamp = (event as CustomEvent<{ timestamp: number }>).detail?.timestamp;
       if (typeof timestamp === 'number') usePlayer.getState().seek(timestamp / 1000);
@@ -121,25 +153,45 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
     host.current?.append(el);
     element.current = el;
     const unmounted = new AbortController();
+    let revealRaf = 0;
     void Promise.resolve(el.updateComplete).then(() => {
+      if (unmounted.signal.aborted) return;
       const root = el.shadowRoot;
-      if (!root) return;
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(HIDE_FOOTER + FAR_LINES + FULL_SIZE);
-      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-      // The full-screen column fades its top edge, but am-lyrics' toolbar
-      // (romanize, translate, download) sits at the top of the same scroller
-      // until the lines push it away. The fade grows with the scroll instead,
-      // so the toolbar is never under it.
-      const scroller = root.querySelector('.lyrics-container');
-      const target = host.current;
-      if (!full || !scroller || !target) return;
-      const fade = () => target.style.setProperty('--lyrics-top-fade', `${Math.min(scroller.scrollTop, 80)}px`);
-      fade();
-      scroller.addEventListener('scroll', fade, { passive: true, signal: unmounted.signal });
+      if (root) {
+        const sheet = getLyricSheet();
+        if (!root.adoptedStyleSheets.includes(sheet)) {
+          root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+        }
+        // The full-screen column fades its top edge, but am-lyrics' toolbar
+        // (romanize, translate, download) sits at the top of the same scroller
+        // until the lines push it away. The fade grows with the scroll instead,
+        // so the toolbar is never under it.
+        const scroller = root.querySelector('.lyrics-container');
+        const target = host.current;
+        if (full && scroller && target) {
+          let lastFade = -1;
+          const fade = () => {
+            const px = Math.min(Math.round(scroller.scrollTop), 80);
+            if (px === lastFade) return;
+            lastFade = px;
+            target.style.setProperty('--lyrics-top-fade', `${px}px`);
+          };
+          fade();
+          scroller.addEventListener('scroll', fade, { passive: true, signal: unmounted.signal });
+        }
+      }
+      if (full) {
+        revealRaf = requestAnimationFrame(() => {
+          if (unmounted.signal.aborted) return;
+          el.style.transition = 'opacity 0.24s ease-out, transform 0.36s var(--spring-soft)';
+          el.style.opacity = '1';
+          el.style.transform = 'translate3d(0px, 0px, 0px)';
+        });
+      }
     });
     return () => {
       unmounted.abort();
+      cancelAnimationFrame(revealRaf);
       el.removeEventListener('line-click', onLineClick);
       el.remove();
       element.current = null;
@@ -153,9 +205,13 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
   }, [ttml]);
 
   useEffect(() => {
+    if (element.current) element.current.noBlur = noBlur;
+  }, [noBlur]);
+
+  useEffect(() => {
     const audio = getAudio();
     const el = element.current;
-    if (!audio || !el) return;
+    if (paused || !audio || !el) return;
     if (mixing) {
       // A loop mix plays the song from a deck while its element sits paused:
       // follow the mix's playhead, which loops and moves at the ramped tempo.
@@ -213,7 +269,7 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
       audio.removeEventListener('pause', hold);
       audio.removeEventListener('play', resume);
     };
-  }, [deck, videoId, ttml, mixing]);
+  }, [deck, videoId, ttml, mixing, paused]);
 
   // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
   return (
@@ -272,7 +328,7 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
         <Settings2 size={16} />
       </button>
       {anchor && (
-        <Menu anchor={anchor} placement="below-end" onClose={close} label="Lyrics provider">
+        <Menu anchor={anchor} placement="below-start" onClose={close} label="Lyrics provider">
           <MenuItem checked={!picked} onSelect={() => (close(), pick(videoId, null))}>
             Best available
           </MenuItem>
@@ -375,7 +431,17 @@ const fullSizes =
  * (report §7), and the right-hand column of the full-screen player, where the
  * lines are larger and the player's mesh stands in for the Canvas.
  */
-export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' }) {
+export function LyricsPanel({
+  variant = 'panel',
+  deferMs = 0,
+  paused = false,
+  noBlur = false,
+}: {
+  variant?: 'panel' | 'full';
+  deferMs?: number;
+  paused?: boolean;
+  noBlur?: boolean;
+}) {
   const lyrics = useLyrics();
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
@@ -385,6 +451,12 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
   const ungranted = useUngranted();
   const canvas = useCanvas();
   const fontReady = useLyricFont();
+  const [mountReady, setMountReady] = useState(deferMs === 0);
+  useEffect(() => {
+    if (mountReady) return;
+    const t = setTimeout(() => setMountReady(true), deferMs);
+    return () => clearTimeout(t);
+  }, [mountReady, deferMs]);
   const result = lyrics.data;
   const full = variant === 'full';
   const empty = full
@@ -393,7 +465,7 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
   const emptyTitle = full ? 'type-title-1-emphasized text-primary' : 'type-[600_12px/16px]';
 
   return (
-    <div className={full ? `${panel} ${fullSizes}` : panel}>
+    <div className={full ? `${panel} ${fullSizes}` : panel} style={full ? { contain: 'layout style' } : undefined}>
       {canvas && variant === 'panel' && <CanvasBackdrop url={canvas} />}
       <ProviderPicker current={result?.source ?? null} full={full} />
       {/* Only worth raising when nothing was found: then the hosts behind the extension might have it. */}
@@ -408,7 +480,7 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
           <Loader2 size={20} className="animate-spin" />
         </div>
       ) : result ? (
-        <LyricsView ttml={result.ttml} full={full} />
+        mountReady ? <LyricsView ttml={result.ttml} full={full} paused={paused} noBlur={noBlur} /> : <div className="min-h-0 flex-1" />
       ) : picked ? (
         <div className={empty}>
           <p className={emptyTitle}>Not on {sourceById(picked)?.label ?? 'this provider'}</p>

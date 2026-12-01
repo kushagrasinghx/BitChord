@@ -8,7 +8,7 @@
 /** What a shelf holds, named after it (Apple's letters in the comments). */
 export type ShelfKind = 'editorial' | 'square' | 'tracks' | 'horizontal' | 'video' | 'circle';
 
-export const shelfSection = 'pt-9';
+export const shelfSection = 'pt-9 [content-visibility:auto] [contain-intrinsic-size:auto_280px]';
 
 export const shelfHeader = 'mx-(--body-gutter) mb-3.5 flex min-h-[22px] items-center type-title-2-emphasized';
 

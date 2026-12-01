@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import {
   BackwardIcon,
   ForwardIcon,
@@ -13,9 +13,13 @@ import {
 } from '@/components/icons/Transport';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
+import { sizedArtwork } from '@/lib/artwork';
+import { meshPalette } from '@/lib/meshPalette';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
+import { preloadFullScreenPlayer } from './fullScreenLoader';
 import { Lcd } from './Lcd';
+import { warmMeshBackdrop } from './MeshBackdrop';
 import { fadeForVolume, VolumeControl } from './VolumeControl';
 
 const control = 'grid place-items-center rounded-[6px] disabled:opacity-40';
@@ -26,12 +30,15 @@ const action = 'grid h-7 w-6 place-items-center rounded-[4px] text-primary aria-
 // The actions the volume level slides in over: they fade out while it's open.
 const fading = `${action} ${fadeForVolume}`;
 
-/** The floating glass player pill (report §1). */
+/** The floating glass player pill (report ┬º1). */
 export function PlayerBar() {
   const sidePanel = useUi((s) => s.sidePanel);
   const toggleSidePanel = useUi((s) => s.toggleSidePanel);
+  const fullScreenPhase = useUi((s) => s.fullScreenPhase);
+  const setFullScreen = useUi((s) => s.setFullScreen);
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
+  const artworkUrl = usePlayer((s) => s.nowPlaying?.artworkUrl ?? null);
   // The queue's entry for what's playing: the track menu needs the full track.
   const track = usePlayer((s) => {
     const entry = s.queue[s.index]?.track;
@@ -43,26 +50,113 @@ export function PlayerBar() {
   const repeat = usePlayer((s) => s.repeat);
   const { togglePlay, next, previous, toggleShuffle, cycleRepeat } = usePlayer.getState();
   const [volumeOpen, setVolumeOpen] = useState(false);
+  const [catching, setCatching] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [contentHidden, setContentHidden] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const revealRafRef = useRef<number>(0);
 
-  // Preload the full-screen player chunk once a track is loaded so the very
-  // first expand animation starts immediately without waiting on Suspense.
+  // Preload the full-screen chunk, WebGL mesh, palette, and 600px artwork once a track is loaded.
   useEffect(() => {
-    if (hasTrack) void import('./FullScreenPlayer');
+    if (hasTrack) {
+      void preloadFullScreenPlayer();
+      warmMeshBackdrop(artworkUrl);
+    }
   }, [hasTrack]);
 
+  useEffect(() => {
+    if (!artworkUrl) return;
+    void meshPalette(artworkUrl)
+      .then(() => warmMeshBackdrop(artworkUrl))
+      .catch(() => undefined);
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    img.decoding = 'async';
+    img.src = sizedArtwork(artworkUrl, 600);
+    void img.decode().catch(() => undefined);
+  }, [artworkUrl]);
+
+  // Hide the pill while the full-screen overlay covers it, then reveal it as the close morph lands.
+  useEffect(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    cancelAnimationFrame(revealRafRef.current);
+
+    if (fullScreenPhase === 'opening') {
+      setCatching(false);
+      setContentHidden(true);
+    } else if (fullScreenPhase === 'open') {
+      setCatching(false);
+      setContentHidden(true);
+      setHidden(true);
+    } else if (fullScreenPhase === 'closing') {
+      setContentHidden(true);
+      timerRef.current = setTimeout(() => {
+        setHidden(false);
+        setCatching(true);
+        revealRafRef.current = requestAnimationFrame(() => {
+          setContentHidden(false);
+        });
+      }, 280);
+    } else if (fullScreenPhase === 'closed') {
+      setHidden(false);
+      setContentHidden(false);
+    }
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      cancelAnimationFrame(revealRafRef.current);
+    };
+  }, [fullScreenPhase]);
+
   return (
-    // The side panel overlays the page; the pill re-centres in what's left.
+    // The side panel overlays the page; shift the pill left via transform on wide screens.
     <div
-      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 transition-[padding-inline-end] duration-(--duration-panel) ease-panel data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] max-sm:hidden"
+      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 duration-(--duration-panel) ease-panel min-[1280px]:transition-transform min-[1280px]:will-change-transform min-[1280px]:data-[panel-open=true]:-translate-x-[calc(var(--side-panel-width)/2)] max-[1279px]:transition-[padding-inline-end] max-[1279px]:data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] max-sm:hidden"
       data-panel-open={sidePanel !== null}
     >
-      <div
-        data-mini-pill
-        className="glass-pill group/pill pointer-events-auto relative grid h-(--player-pill-height) w-[min(668px,100%)] grid-cols-[184px_minmax(180px,427px)_minmax(57px,auto)] items-center rounded-pill px-4"
-        role="region"
-        aria-label="Player"
-      >
-        <div data-mini-transport className="flex items-center justify-between pr-2">
+      {/* Untransformed wrapper so FullScreenPlayer always measures the resting pill bounds. */}
+      <div data-player-pill className="relative h-(--player-pill-height) w-[min(668px,100%)] rounded-pill">
+        <div
+          data-pill-catching={catching || undefined}
+          onAnimationEnd={() => setCatching(false)}
+          className={`glass-pill group/pill relative size-full rounded-pill px-4 ${
+            hidden ? 'pointer-events-none invisible' : 'pointer-events-auto visible'
+          } ${hasTrack ? 'cursor-pointer' : ''}`}
+          style={{
+            transform: pressed && !hidden && !catching ? 'scale(0.986)' : undefined,
+            transition: 'transform 0.24s var(--spring-soft)',
+          }}
+          role="region"
+          aria-label="Player"
+          onPointerEnter={() => {
+            if (hasTrack) void preloadFullScreenPlayer();
+          }}
+          onPointerDown={(e) => {
+            if (!hasTrack) return;
+            if ((e.target as HTMLElement).closest('button, a, input, [data-scrubber]')) return;
+            setPressed(true);
+          }}
+          onPointerUp={() => setPressed(false)}
+          onPointerCancel={() => setPressed(false)}
+          onPointerLeave={() => setPressed(false)}
+          onClick={(e) => {
+            if (!hasTrack) return;
+            if ((e.target as HTMLElement).closest('button, a, input, [data-scrubber]')) return;
+            setPressed(false);
+            setFullScreen(true);
+          }}
+        >
+          <div
+            className="grid size-full grid-cols-[184px_minmax(180px,427px)_minmax(57px,auto)] items-center"
+            style={{
+              opacity: contentHidden ? 0 : 1,
+              transition: contentHidden ? 'opacity 0.08s ease-out' : 'opacity 0.2s ease-out',
+            }}
+          >
+        <div data-pill-transport className="mr-2 flex items-center justify-between">
           <button className={toggle} aria-label="Shuffle" aria-pressed={shuffle} onClick={toggleShuffle}>
             <ShuffleIcon size={28} />
           </button>
@@ -87,7 +181,7 @@ export function PlayerBar() {
           </button>
         </div>
 
-        <div data-mini-info className="h-full min-w-0 px-4">
+        <div className="h-full min-w-0 px-4">
           <Lcd />
         </div>
 
@@ -100,7 +194,7 @@ export function PlayerBar() {
           }}
         >
           <FavoriteButton videoId={videoId} className={fading} />
-          {track && <TrackMenu track={track} className={fading} placement="above-end" />}
+          {track && <TrackMenu track={track} className={fading} placement="above-end" hideQueue />}
           {/* Always here: the panel itself says whether this track has lyrics, and from where. */}
           <button className={fading} aria-label="Lyrics" aria-pressed={sidePanel === 'lyrics'} onClick={() => toggleSidePanel('lyrics')}>
             {sidePanel === 'lyrics' ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
@@ -114,6 +208,8 @@ export function PlayerBar() {
             <UpNextIcon size={18} />
           </button>
           <VolumeControl open={volumeOpen} onOpen={() => setVolumeOpen(true)} className={action} />
+        </div>
+          </div>
         </div>
       </div>
     </div>

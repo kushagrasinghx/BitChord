@@ -63,12 +63,11 @@ function stepPulse(p: Pulse, now: number, beat: { phase: number | null } | null,
 }
 
 /**
- * A seek line drawn from the media clock every frame while playing, by writing
- * `--progress` on the bar and the times into their spans: no React state, so
- * nothing re-renders. Pressing or dragging on the scrubber seeks on release.
- * Shared by the LCD and the full-screen player.
+ * A seek line drawn from the media clock each frame while playing, scaling the
+ * fill bar directly and updating the time spans once per second: no React state
+ * per frame. Shared by the LCD and the full-screen player.
  */
-export function useScrubber() {
+export function useScrubber(pausedByHost = false) {
   const bar = useRef<HTMLDivElement>(null);
   const elapsed = useRef<HTMLSpanElement>(null);
   const remaining = useRef<HTMLSpanElement>(null);
@@ -78,41 +77,64 @@ export function useScrubber() {
   const status = usePlayer((s) => s.status);
   const deck = usePlayer((s) => s.deck);
   const mixing = usePlayer((s) => s.mixing);
+  const nowPlaying = usePlayer((s) => s.nowPlaying);
   const seek = usePlayer((s) => s.seek);
   const [dragging, setDragging] = useState<number | null>(null);
 
   useEffect(() => {
     const audio = getAudio();
     const element = bar.current;
-    if (!audio || !element) return;
+    if (!element || (!audio && !nowPlaying)) return;
     let frame = 0;
+    let lastElapsed = '';
+    let lastRemaining = '';
+    let lastMixActive = false;
     const draw = () => {
-      const duration = audio.duration;
+      const duration =
+        audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (nowPlaying?.durationSec ?? 0);
       // during a loop mix the element is paused under the decks: the mix's own playhead
       const head = getPlayhead();
-      const paused = head?.paused ?? audio.paused;
-      const time = dragging !== null && Number.isFinite(duration) ? dragging * duration : (head?.sec ?? audio.currentTime);
+      const paused = head?.paused ?? audio?.paused ?? true;
+      const time = dragging !== null && duration > 0 ? dragging * duration : (head?.sec ?? audio?.currentTime ?? 0);
       const base = Math.min(1, Math.max(0, duration > 0 ? time / duration : 0));
       const beat = dragging === null ? getMixBeat() : null;
       const mix = stepPulse(pulse.current, performance.now(), beat, paused);
-      element.style.setProperty('--progress', String(base + (1 - base) * mix.cover));
-      element.style.opacity = mix.active ? String(mix.alpha) : '';
-      if (elapsed.current) elapsed.current.textContent = clock(time);
-      if (remaining.current) remaining.current.textContent = `-${clock((duration || 0) - time)}`;
-      for (const span of [elapsed.current, remaining.current]) {
-        if (span) span.style.opacity = mix.active ? String(1 - mix.cover) : '';
+      const progress = base + (1 - base) * mix.cover;
+      element.style.transform = `scaleX(${progress})`;
+      if (mix.active || lastMixActive) {
+        element.style.opacity = mix.active ? String(mix.alpha) : '';
+        for (const span of [elapsed.current, remaining.current]) {
+          if (span) span.style.opacity = mix.active ? String(1 - mix.cover) : '';
+        }
+        if (mixLabel.current) mixLabel.current.style.opacity = mix.active ? String(mix.cover * (0.35 + 0.65 * mix.alpha)) : '0';
+        lastMixActive = mix.active;
       }
-      if (mixLabel.current) mixLabel.current.style.opacity = mix.active ? String(mix.cover * (0.35 + 0.65 * mix.alpha)) : '0';
-      if (!paused || dragging !== null || mix.active || beat) frame = requestAnimationFrame(draw);
+      const nextElapsed = clock(time);
+      if (elapsed.current && nextElapsed !== lastElapsed) {
+        lastElapsed = nextElapsed;
+        elapsed.current.textContent = nextElapsed;
+      }
+      const nextRemaining = `-${clock((duration || 0) - time)}`;
+      if (remaining.current && nextRemaining !== lastRemaining) {
+        lastRemaining = nextRemaining;
+        remaining.current.textContent = nextRemaining;
+      }
+      if (!pausedByHost && audio && (!paused || dragging !== null || mix.active || beat)) {
+        frame = requestAnimationFrame(draw);
+      }
     };
     draw();
-    const onSeeked = () => draw();
+    if (pausedByHost || !audio) return () => cancelAnimationFrame(frame);
+    const onSeeked = () => {
+      cancelAnimationFrame(frame);
+      draw();
+    };
     audio.addEventListener('seeked', onSeeked);
     return () => {
       cancelAnimationFrame(frame);
       audio.removeEventListener('seeked', onSeeked);
     };
-  }, [status, deck, dragging, mixing]);
+  }, [status, deck, dragging, mixing, pausedByHost, nowPlaying?.videoId, nowPlaying?.durationSec]);
 
   const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -121,7 +143,7 @@ export function useScrubber() {
 
   const handlers = {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-      if (!getAudio()) return;
+      if (!getAudio() && !usePlayer.getState().nowPlaying?.durationSec) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       setDragging(fractionAt(e));
     },
@@ -131,7 +153,11 @@ export function useScrubber() {
     onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
       if (dragging === null) return;
       const audio = getAudio();
-      if (audio && Number.isFinite(audio.duration)) seek(fractionAt(e) * audio.duration);
+      const duration =
+        audio && Number.isFinite(audio.duration) && audio.duration > 0
+          ? audio.duration
+          : (usePlayer.getState().nowPlaying?.durationSec ?? 0);
+      if (duration > 0) seek(fractionAt(e) * duration);
       setDragging(null);
     },
     onPointerCancel: () => setDragging(null),

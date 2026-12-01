@@ -122,15 +122,23 @@ internal fun PlaylistDragHost(
                     val change = event.changes.firstOrNull { it.id == hold.id } ?: break
                     if (change.isConsumed) break
                     change.consume()
-                    drag.touch = change.position
-                    drag.topLeft = current.bounds.topLeft + (drag.touch - drag.touchOrigin)
-                    val layout = viewport.measure()
-                    updateTarget(drag, session, layout)
+                    // The carousel has one lane. Project before updating the overlay or hit tests.
+                    val position = if (viewport.horizontal) {
+                        Offset(change.position.x, drag.touchOrigin.y)
+                    } else change.position
+                    if (!viewport.horizontal || position != drag.touch) {
+                        drag.touch = position
+                        drag.topLeft = current.bounds.topLeft + (position - drag.touchOrigin)
+                        val layout = viewport.measure()
+                        updateTarget(drag, session, layout)
+                        if (change.pressed) {
+                            edgeSpeed = viewport.edgeVelocity(position, layout.size, edgeZone, maxSpeed)
+                        }
+                    }
                     if (!change.pressed) {
                         dropped = true
                         break
                     }
-                    edgeSpeed = viewport.edgeVelocity(drag.touch, layout.size, edgeZone, maxSpeed)
                 }
             } finally {
                 edgeSpeed = 0f

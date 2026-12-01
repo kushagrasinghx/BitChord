@@ -6,7 +6,8 @@
 # picked up; that way nothing here needs editing each release cycle.
 #
 # Minor and patch updates are grouped, one PR per library family each week.
-# Major updates come one per PR, as they usually need code changes.
+# Major updates come one per PR, as they usually need code changes, except
+# where a group below says otherwise.
 # `cooldown` waits until a release is a few days old, so a broken or compromised
 # release is usually pulled before Dependabot proposes it. Security updates
 # skip the wait.
@@ -27,14 +28,13 @@ updates:
       prefix: build
       include: scope
     groups:
-      # Kotlin, its Compose compiler plugin and Compose Multiplatform have to
-      # move together.
+      # These two groups take majors too: their plugins only build in lockstep
+      # (Kotlin with its Compose compiler plugin and Compose Multiplatform; the
+      # application and library AGP plugins), so split PRs could never pass.
       kotlin:
         patterns: ["org.jetbrains.kotlin.*", "org.jetbrains.kotlin:*", "org.jetbrains.compose*"]
-        update-types: [minor, patch]
       android-gradle-plugin:
         patterns: ["com.android*"]
-        update-types: [minor, patch]
       androidx:
         patterns: ["androidx.*"]
         update-types: [minor, patch]
@@ -115,9 +115,10 @@ updates:
     commit-message:
       prefix: ci
     groups:
+      # Majors too, in the same PR: an action's major bump is usually only a
+      # runtime change, and the PR's own CI runs the workflows that use it.
       actions:
         patterns: ["*"]
-        update-types: [minor, patch]
     ignore:
       # v6 moved its caching into a library that is no longer open source, and
       # dropped configuration-cache support. v5 is the newest open-source major.

@@ -188,6 +188,8 @@ import com.music.bitchord.ui.screens.DiscordScreen
 import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.HistoryScreen
 import com.music.bitchord.ui.screens.LibraryPlaylistAction
+import com.music.bitchord.ui.screens.LibraryPlaylistSurface
+import com.music.bitchord.ui.screens.LibraryPlaylistsGrid
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.libraryPlaylistKey
@@ -251,6 +253,8 @@ import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.BrowseActionsMenu
 import com.music.bitchord.ui.components.BrowseTarget
 import com.music.bitchord.ui.components.LibraryPlaylistVisibilityRow
+import com.music.bitchord.ui.components.LibraryPlaylistEditControls
+import com.music.bitchord.ui.components.rememberLibraryPlaylistEditor
 import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.components.InfoAlert
 import com.music.bitchord.ui.components.DownloadManagerPage
@@ -1060,6 +1064,20 @@ private fun BitChordApp(
     val webdavUrl by AppSettings.webdavUrl.collectAsStateWithLifecycle()
     val smbHost by AppSettings.smbHost.collectAsStateWithLifecycle()
     val librarySort by AppSettings.librarySort.collectAsStateWithLifecycle()
+    val isPlaylistGrid = (route as? AppRoute.LibraryShowAll)?.shelf?.title == YtMusicRepository.PLAYLISTS_SHELF
+    val playlistSurface = when {
+        showNowPlaying || showAccountSelector -> null
+        isPlaylistGrid -> LibraryPlaylistSurface.GRID
+        route == null && detail == null && selectedMoodGenre == null && selectedTab == TAB_LIBRARY ->
+            LibraryPlaylistSurface.PREVIEW
+        else -> null
+    }
+    val playlistEditor = rememberLibraryPlaylistEditor(
+        viewModel, libraryState, signedIn, librarySort, playlistSurface, visibleEntry?.id,
+        activeAccountId, activeProfileId,
+    )
+    val previewReorder = playlistEditor.session?.takeIf { it.surface == LibraryPlaylistSurface.PREVIEW }
+    val gridReorder = playlistEditor.session?.takeIf { it.surface == LibraryPlaylistSurface.GRID }
     // The releases those files were asked for as — read here rather than in the
     // page so the Downloads folder recomposes when one is added, the same way it
     // does when a file is.
@@ -2137,7 +2155,7 @@ private fun BitChordApp(
      * than a running order, and "add Radiohead to the queue" has no answer that
      * isn't a guess — so holding an artist card does nothing, as it did before.
      */
-    val openShelfBrowseMenu: (ShelfItem, Boolean) -> Unit = { item, fromLibraryPlaylists ->
+    val openShelfBrowseMenu: (ShelfItem, LibraryPlaylistSurface?) -> Unit = { item, libraryOrigin ->
         val id = item.browseId
         val type = id?.let { viewModel.browseTypeOf(it) }
         if (id != null && type != BrowseType.ARTIST) {
@@ -2149,13 +2167,12 @@ private fun BitChordApp(
                     thumbnailUrl = item.thumbnailUrl,
                     type = type ?: BrowseType.OTHER,
                     downloadId = downloadIdFor(id),
-                    libraryPlaylistKey = if (fromLibraryPlaylists) libraryPlaylistKey(id) else null,
+                    libraryPlaylistSurface = libraryOrigin,
                 ),
             )
         }
     }
-    val onBrowseLongPress: (ShelfItem) -> Unit = { openShelfBrowseMenu(it, false) }
-    val onLibraryPlaylistLongPress: (ShelfItem) -> Unit = { openShelfBrowseMenu(it, true) }
+    val onBrowseLongPress: (ShelfItem) -> Unit = { openShelfBrowseMenu(it, null) }
 
     /**
      * The track a song card stands for, or null if the card is a collection.
@@ -2957,7 +2974,8 @@ private fun BitChordApp(
     val canGoBack = navigator.entries.isNotEmpty() || detailStack.isNotEmpty() ||
         selectedMoodGenre != null || selectedTab != TAB_HOME
     val goBack: () -> Unit = {
-        if (!navigator.pop() && !viewModel.closeMoodGenre()) selectedTab = TAB_HOME
+        if (playlistEditor.session != null) playlistEditor.cancel()
+        else if (!navigator.pop() && !viewModel.closeMoodGenre()) selectedTab = TAB_HOME
     }
 
     Box(
@@ -3079,7 +3097,7 @@ private fun BitChordApp(
                                     // Every page's scroll passes through here, so
                                     // the glass bar collapses on all of them
                                     // without each one having to know about it.
-                                    .nestedScroll(navBarScroll)
+                                    .then(if (playlistEditor.session == null) Modifier.nestedScroll(navBarScroll) else Modifier)
                             } else {
                                 Modifier
                             },
@@ -3130,32 +3148,26 @@ private fun BitChordApp(
                                 contentPadding = listPadding,
                             )
                         } else if (pageRoute is AppRoute.LibraryShowAll) {
-                            pageRoute.shelf.let { shelf ->
-                                val playlistsPage = shelf.title == YtMusicRepository.PLAYLISTS_SHELF
-                                val shownShelf = if (playlistsPage) {
-                                    // Never show a stale route snapshot after a listener switch.
-                                    val library = (libraryState as? UiState.Success)?.data.takeIf { signedIn }
-                                    library?.shelves?.firstOrNull { it.title == shelf.title }
-                                        ?: shelf.copy(items = emptyList())
-                                } else {
-                                    shelf
-                                }
+                            if (pageRoute.shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
+                                LibraryPlaylistsGrid(
+                                    layout = playlistEditor.layout,
+                                    state = libraryShowAllGridState,
+                                    session = gridReorder.takeIf {
+                                        destination is AppDestination.Route && destination.entry.id == visibleEntry?.id
+                                    },
+                                    onItemClick = onLibraryItemClick,
+                                    onItemLongPress = { openShelfBrowseMenu(it, LibraryPlaylistSurface.GRID) },
+                                    onNewPlaylist = { creatingPlaylist = true },
+                                    onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
+                                    onActionLongPress = onPlaylistActionLongPress,
+                                    contentPadding = listPadding,
+                                )
+                            } else {
                                 LibraryGridPage(
-                                    shelf = shownShelf,
+                                    shelf = pageRoute.shelf,
                                     gridState = libraryShowAllGridState,
                                     onItemClick = onLibraryItemClick,
-                                    onItemLongPress = if (playlistsPage) onLibraryPlaylistLongPress else onBrowseLongPress,
-                                    // Only the Playlists shelf can grow one — see
-                                    // [PlaylistShelf].
-                                    onNewPlaylist = if (playlistsPage) {
-                                        { creatingPlaylist = true }
-                                    } else {
-                                        null
-                                    },
-                                    onImportSpotifyPlaylist = if (playlistsPage) {
-                                        { showSpotifyImportDialog = true }
-                                    } else null,
-                                    onPlaylistActionLongPress = onPlaylistActionLongPress,
+                                    onItemLongPress = onBrowseLongPress,
                                     contentPadding = listPadding,
                                 )
                             }
@@ -3901,8 +3913,11 @@ private fun BitChordApp(
                                 // album or a Liked Music card gets. Holding an artist still
                                 // does nothing; see [onBrowseLongPress].
                                 onShelfItemLongPress = onBrowseLongPress,
-                                onPlaylistLongPress = onLibraryPlaylistLongPress,
+                                onPlaylistLongPress = { openShelfBrowseMenu(it, LibraryPlaylistSurface.PREVIEW) },
                                 onPlaylistActionLongPress = onPlaylistActionLongPress,
+                                playlistLayout = playlistEditor.layout,
+                                playlistReorder = previewReorder,
+                                playlistEditControls = { LibraryPlaylistEditControls(playlistEditor, compact = true) },
                                 onNewPlaylist = { creatingPlaylist = true },
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
                                 onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
@@ -4068,6 +4083,7 @@ private fun BitChordApp(
                     // The same step the back gesture takes — see [goBack] —
                     // offered on anything pushed over a tab.
                     onBack = when {
+                        gridReorder != null -> null
                         route != null || detail != null || selectedMoodGenre != null -> goBack
                         else -> null
                     },
@@ -4105,7 +4121,11 @@ private fun BitChordApp(
                             )
                         }
                     } else null,
-                    actions = {
+                    actions = actions@{
+                        if (gridReorder != null) {
+                            LibraryPlaylistEditControls(playlistEditor)
+                            return@actions
+                        }
                         // This is intentionally scoped to Listen together: the
                         // round-trip time is meaningful while coordinating a
                         // party, but would be noise in the rest of the app.
@@ -4221,14 +4241,28 @@ private fun BitChordApp(
                                         expanded = librarySortMenuOpen,
                                         onDismissRequest = { librarySortMenuOpen = false },
                                     ) {
+                                        val customActive = isPlaylistGrid && playlistEditor.order.active
                                         LibrarySort.entries.forEach { option ->
                                             DropdownMenuItem(
                                                 text = { Text(option.localizedLabel()) },
-                                                trailingIcon = if (option == librarySort) {
+                                                trailingIcon = if (!customActive && option == librarySort) {
                                                     { Icon(Icons.Rounded.Check, contentDescription = null) }
                                                 } else null,
                                                 onClick = {
                                                     AppSettings.setLibrarySort(option)
+                                                    if (isPlaylistGrid) AppSettings.setLibraryPlaylistCustomActive(false)
+                                                    librarySortMenuOpen = false
+                                                },
+                                            )
+                                        }
+                                        if (isPlaylistGrid && playlistEditor.order.keys.isNotEmpty()) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.sort_library_custom_order)) },
+                                                trailingIcon = if (customActive) {
+                                                    { Icon(Icons.Rounded.Check, contentDescription = null) }
+                                                } else null,
+                                                onClick = {
+                                                    AppSettings.setLibraryPlaylistCustomActive(true)
                                                     librarySortMenuOpen = false
                                                 },
                                             )
@@ -4383,6 +4417,7 @@ private fun BitChordApp(
                 // A tab is a fresh start: everything pushed over the old one —
                 // routes and release pages alike — goes with it.
                 val onTabSelected: (Int) -> Unit = { index ->
+                    playlistEditor.cancel()
                     navigator.clear()
                     viewModel.closeMoodGenre()
                     selectedTab = index
@@ -4398,9 +4433,13 @@ private fun BitChordApp(
                 val haptics = rememberHaptics()
                 val scrollScope = rememberCoroutineScope()
                 var scrollJob by remember { mutableStateOf<Job?>(null) }
+                LaunchedEffect(previewReorder) {
+                    if (previewReorder != null) scrollJob?.cancel()
+                }
                 /** Scroll the current tab's list back to top when the active tab is tapped (excludes Search). */
                 val onActiveTabTap: () -> Unit = fun() {
                     // Capture overlay state at tap time, before any navigation handler clears it.
+                    if (playlistEditor.session != null) return
                     if (route != null || detail != null || selectedMoodGenre != null) return
                     if (selectedTab == TAB_SEARCH) return
                     haptics.play(Haptic.Select)
@@ -5423,7 +5462,9 @@ private fun BitChordApp(
                 target.browseId?.startsWith("local:playlist:sp_local_") == true
             val pinnedPlaylists by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
             val hiddenLibraryEntries by AppSettings.hiddenLibraryPlaylistEntries.collectAsStateWithLifecycle()
-            val libraryKey = target.libraryPlaylistKey.takeUnless { browseRenameInSheet }
+            val libraryOrigin = target.libraryPlaylistSurface.takeUnless { browseRenameInSheet }
+            val libraryKey = target.browseId?.takeIf { libraryOrigin != null && it.isNotBlank() }
+                ?.let(::libraryPlaylistKey)
             // Device playlists and directories have nowhere on the Library
             // page to be pinned to that would still mean anything off-device.
             val pinnableId = target.browseId?.takeIf {
@@ -5558,6 +5599,15 @@ private fun BitChordApp(
                         AppSettings.setLibraryPlaylistEntryHidden(key, key !in hiddenLibraryEntries)
                     }
                 },
+                onReorderLibraryPlaylists = if (libraryOrigin != null && libraryKey != null &&
+                    playlistEditor.canStart(libraryOrigin, libraryKey)
+                ) {
+                    {
+                        browseActions = null
+                        librarySortMenuOpen = false
+                        playlistEditor.begin(libraryOrigin, libraryKey)
+                    }
+                } else null,
                 onRename = playlist?.let { p ->
                     { name: String ->
                         browseActions = null

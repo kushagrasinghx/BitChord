@@ -510,7 +510,12 @@ private const val LOGO_ASPECT = 730f / 484f
  * Home and Explore never pass it, so their heading is unchanged.
  */
 @Composable
-internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() -> Unit)? = null) {
+internal fun SectionHeader(
+    title: String,
+    subtitle: String = "",
+    onShowAll: (() -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
+) {
     val displayTitle = localizeShelfTitle(title)
     val displaySubtitle = localizeShelfSubtitle(subtitle)
     Row(
@@ -537,7 +542,9 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
                 )
             }
         }
-        if (onShowAll != null) {
+        if (actions != null) {
+            actions()
+        } else if (onShowAll != null) {
             Text(
                 text = stringResource(Res.string.show_all),
                 style = MaterialTheme.typography.titleSmall,
@@ -847,14 +854,15 @@ internal fun NewShelfCard(
     /** A full-colour mark drawn in place of [icon], for a card that stands for a brand. */
     logo: DrawableResource? = null,
     onLongPress: (() -> Unit)? = null,
+    interactive: Boolean = true,
 ) {
-    val interactive = if (onLongPress == null) {
-        modifier.clickable(onClick = onClick)
-    } else {
-        modifier.longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+    val cardModifier = when {
+        !interactive -> modifier
+        onLongPress == null -> modifier.clickable(onClick = onClick)
+        else -> modifier.longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
     }
     Column(
-        modifier = interactive,
+        modifier = cardModifier,
     ) {
         Box(
             modifier = Modifier
@@ -941,11 +949,13 @@ internal fun ShelfCard(
     isPinned: Boolean = false,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    interactive: Boolean = true,
 ) {
+    val cardModifier = if (interactive) {
+        modifier.longPressMenuClickable(onClick = onClick, onLongClick = onLongPress).contextClick(onLongPress)
+    } else modifier
     Column(
-        modifier = modifier
-            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
-            .contextClick(onLongPress),
+        modifier = cardModifier,
     ) {
         when (item.browseId) {
             "local:downloads" -> {

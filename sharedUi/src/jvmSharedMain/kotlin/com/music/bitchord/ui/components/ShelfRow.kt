@@ -45,6 +45,7 @@ fun ShelfRow(
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     flingBehavior: FlingBehavior = rememberSnapFlingBehavior(lazyListState = state),
+    userScrollEnabled: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     LocalShelfRowChrome.current.Wrap(state) {
@@ -54,6 +55,7 @@ fun ShelfRow(
             contentPadding = contentPadding,
             horizontalArrangement = horizontalArrangement,
             flingBehavior = flingBehavior,
+            userScrollEnabled = userScrollEnabled,
             content = content,
         )
     }

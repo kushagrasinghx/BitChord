@@ -1,0 +1,136 @@
+package com.music.bitchord.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.R
+import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.LibraryPage
+import com.music.bitchord.data.model.UiState
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.LibraryPlaylistOrder
+import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.ui.AppUi
+import com.music.bitchord.ui.MainViewModel
+import com.music.bitchord.ui.screens.LibraryPlaylistLayout
+import com.music.bitchord.ui.screens.LibraryPlaylistReorderSession
+import com.music.bitchord.ui.screens.LibraryPlaylistSurface
+
+internal class LibraryPlaylistEditor(
+    val layout: LibraryPlaylistLayout,
+    val order: LibraryPlaylistOrder,
+    val session: LibraryPlaylistReorderSession?,
+    val canStart: (LibraryPlaylistSurface, String) -> Boolean,
+    val begin: (LibraryPlaylistSurface, String) -> Unit,
+    val save: () -> Unit,
+    val cancel: () -> Unit,
+)
+
+/** The draft belongs to an exact screen visit and listener, not to the saved collection. */
+@Composable
+internal fun rememberLibraryPlaylistEditor(
+    viewModel: MainViewModel,
+    state: UiState<LibraryPage>,
+    signedIn: Boolean,
+    sort: LibrarySort,
+    surface: LibraryPlaylistSurface?,
+    routeId: Long?,
+    accountId: String?,
+    profileId: String?,
+): LibraryPlaylistEditor {
+    val pinned by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
+    val hidden by AppUi.host.hiddenLibraryPlaylistEntries.collectAsStateWithLifecycle()
+    val order by AppSettings.libraryPlaylistOrder.collectAsStateWithLifecycle()
+    val shelf = playlistShelf(state, signedIn)
+    val layout = remember(shelf, pinned, hidden, sort, order) {
+        LibraryPlaylistLayout(shelf, pinned, hidden, sort, order)
+    }
+    var draft by remember(surface, routeId, accountId, profileId) {
+        mutableStateOf<LibraryPlaylistReorderSession?>(null)
+    }
+    val ready = signedIn && state is UiState.Success && surface != null
+    val session = draft?.takeIf { ready && it.matches(layout) }
+    LaunchedEffect(draft, session) {
+        if (draft != null && session == null) draft = null
+    }
+    val canStart: (LibraryPlaylistSurface, String) -> Boolean = { origin, key ->
+        ready && surface == origin && draft == null && layout.canStart(origin, key)
+    }
+    return LibraryPlaylistEditor(
+        layout = layout,
+        order = order,
+        session = session,
+        canStart = canStart,
+        begin = { origin, key ->
+            if (canStart(origin, key)) draft = LibraryPlaylistReorderSession(layout, origin)
+        },
+        save = {
+            val pending = draft
+            val latest = viewModel.library.value
+            // A feed or an account/navigation update can precede the next composition.
+            if (pending != null && latest is UiState.Success && viewModel.signedIn.value &&
+                viewModel.activeAccountId.value == accountId && viewModel.activeProfileId.value == profileId &&
+                viewModel.navigator.visibleEntry()?.id == routeId &&
+                (routeId != null || viewModel.detailStack.value.isEmpty())
+            ) {
+                val current = LibraryPlaylistLayout(
+                    shelf = playlistShelf(latest, signedIn = true),
+                    pins = AppSettings.pinnedPlaylists.value,
+                    hidden = AppSettings.hiddenLibraryPlaylistEntries.value,
+                    sort = AppSettings.librarySort.value,
+                    saved = AppSettings.libraryPlaylistOrder.value,
+                )
+                pending.result(current)?.let(AppSettings::saveLibraryPlaylistOrder)
+            }
+            draft = null
+        },
+        cancel = { draft = null },
+    )
+}
+
+private fun playlistShelf(state: UiState<LibraryPage>, signedIn: Boolean): HomeShelf {
+    val label = YtMusicRepository.PLAYLISTS_SHELF
+    return (state as? UiState.Success)?.data?.shelves?.firstOrNull { signedIn && it.title == label }
+        ?: HomeShelf(label, emptyList())
+}
+
+@Composable
+internal fun LibraryPlaylistEditControls(editor: LibraryPlaylistEditor, compact: Boolean = false) {
+    val session = editor.session ?: return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PlaylistEditControl(stringResource(R.string.cancel), compact, enabled = true, onClick = editor.cancel)
+        PlaylistEditControl(stringResource(R.string.save), compact, enabled = session.canSave, onClick = editor.save)
+    }
+}
+
+@Composable
+private fun PlaylistEditControl(label: String, compact: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = if (compact) 0.dp else 44.dp)
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}

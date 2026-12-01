@@ -921,6 +921,8 @@
     <string name="unpin">Unpin</string>
     <string name="hide_library_playlist">Hide</string>
     <string name="unhide_library_playlist">Unhide</string>
+    <string name="reorder_library_playlists">Reorder</string>
+    <string name="sort_library_custom_order">Custom order</string>
     <string name="rename">Rename</string>
     <string name="downloading">Downloading</string>
     <string name="delete_playlist">Delete playlist</string>

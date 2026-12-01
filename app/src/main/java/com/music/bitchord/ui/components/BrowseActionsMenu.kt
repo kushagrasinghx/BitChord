@@ -21,6 +21,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.ui.screens.LibraryPlaylistSurface
 
 /**
  * The album or playlist a long-press is acting on.
@@ -80,7 +81,7 @@ data class BrowseTarget(
      */
     val downloadId: String? = null,
     /** Set only when this card was held inside the Library's Playlists shelf or grid. */
-    val libraryPlaylistKey: String? = null,
+    val libraryPlaylistSurface: LibraryPlaylistSurface? = null,
 )
 
 /**
@@ -132,6 +133,7 @@ fun BrowseActionsMenu(
     onTogglePin: (() -> Unit)? = null,
     isHiddenFromLibraryPreview: Boolean = false,
     onToggleLibraryVisibility: (() -> Unit)? = null,
+    onReorderLibraryPlaylists: (() -> Unit)? = null,
     onRename: ((String) -> Unit)? = null,
     /**
      * Opens the reorder page for one of the account's own playlists — set
@@ -267,6 +269,9 @@ fun BrowseActionsMenu(
             }
             onToggleLibraryVisibility?.let { toggle ->
                 LibraryPlaylistVisibilityRow(isHiddenFromLibraryPreview, toggle)
+            }
+            onReorderLibraryPlaylists?.let { reorder ->
+                ActionRow(SfIcons.Reorder, stringResource(R.string.reorder_library_playlists), onClick = reorder)
             }
             if (onRename != null) {
                 ActionRow(SfIcons.Pencil, stringResource(R.string.rename)) {

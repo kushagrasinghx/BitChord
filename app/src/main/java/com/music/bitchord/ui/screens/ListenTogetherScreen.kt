@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.icons.SfIcons
+import android.content.ClipData
 import android.content.Intent
 import android.text.format.DateFormat
 import android.widget.Toast
@@ -29,8 +30,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDone
@@ -50,9 +52,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.components.rememberHoistedTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,16 +75,15 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -143,10 +147,14 @@ fun ListenTogetherScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
 
     val state by ListenTogether.state.collectAsStateWithLifecycle()
+    fun copyCode() {
+        val code = state.code.orEmpty()
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(code, code))) }
+    }
     val customServer by ListenTogether.customServerUrl.collectAsStateWithLifecycle()
     val connectionState by ListenTogether.serverConnectionState.collectAsStateWithLifecycle()
     val activity by ListenTogether.activity.collectAsStateWithLifecycle()
@@ -162,7 +170,7 @@ fun ListenTogetherScreen(
     // Hoisted so a sheet can be *animated* away rather than dropped out of the
     // composition, which is the only way one sheet can hand over to another:
     // see the invite that follows a create.
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden)
 
     /**
      * Hands the create sheet over to the invite sheet, with the party page
@@ -458,7 +466,7 @@ fun ListenTogetherScreen(
                         shareInvite()
                     },
                     onCopyCode = {
-                        clipboard.setText(AnnotatedString(state.code.orEmpty()))
+                        copyCode()
                         Toast.makeText(
                             context,
                             context.getString(R.string.copy_code),
@@ -506,7 +514,7 @@ fun ListenTogetherScreen(
         } else {
             InAParty(
                 state = state,
-                onCopy = { clipboard.setText(AnnotatedString(state.code.orEmpty())) },
+                onCopy = { copyCode() },
                 onShare = { sheet = PartySheet.Invite },
                 onShareLink = shareInvite,
                 onLeave = { scope.launch { ListenTogether.leaveParty() } },
@@ -714,11 +722,16 @@ internal fun PartyCodeField(
     onSubmit: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    // Rebuilt on every change so the selection is pinned back to the end. The
+    val state = rememberHoistedTextFieldState(code, onCodeChange)
+    // Pinned back to the end on every change of selection. The
     // field spans the whole row and shows nothing, so without this a tap
     // anywhere along it would drop the caret into the middle of the code and
     // the next character would appear in a cell that isn't the lit one.
-    val field = remember(code) { TextFieldValue(code, TextRange(code.length)) }
+    LaunchedEffect(state) {
+        snapshotFlow { state.selection }.collect {
+            if (it != TextRange(state.text.length)) state.edit { placeCursorAtEnd() }
+        }
+    }
 
     Box(Modifier.fillMaxWidth()) {
         Row(
@@ -738,10 +751,9 @@ internal fun PartyCodeField(
             }
         }
         BasicTextField(
-            value = field,
-            onValueChange = { onCodeChange(it.text) },
+            state = state,
             enabled = enabled,
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             // Both invisible: the cells are where the typing shows up, and a
             // second caret drifting along behind them would be the giveaway
             // that this is one field wearing a costume.
@@ -751,9 +763,7 @@ internal fun PartyCodeField(
                 capitalization = KeyboardCapitalization.Characters,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(
-                onDone = { if (code.length == ListenTogether.CODE_LENGTH) onSubmit() },
-            ),
+            onKeyboardAction = { if (code.length == ListenTogether.CODE_LENGTH) onSubmit() },
             modifier = Modifier
                 .matchParentSize()
                 .onFocusChanged { focused = it.isFocused },

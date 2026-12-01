@@ -26,8 +26,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import com.music.bitchord.ui.icons.SfIcons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -47,7 +50,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,14 +129,15 @@ fun PlaylistPickerSheet(
     var selected by remember { mutableStateOf(emptySet<String>()) }
     // Find a playlist: narrows the list as it's typed. Ticks on playlists it
     // hides are kept, so a search can't quietly drop one already chosen.
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     // A keyed list holds on to the row it was showing, so narrowing or clearing
     // the search left the list wherever that row now sits — mid-way down the
     // full list after a clear. Each new query starts the list from its top.
     val listState = rememberLazyListState()
     LaunchedEffect(query) { listState.scrollToItem(0) }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
     // Once only: the sheet is still up, and tappable, while it slides away, and
     // a second tap on the tick would file the track a second time.
@@ -236,7 +241,7 @@ fun PlaylistPickerSheet(
                     )
 
                     else -> {
-                        PlaylistSearchField(query = query, onQueryChange = { query = it })
+                        PlaylistSearchField(queryState)
                         val shown = remember(playlists, query) { filterPlaylists(playlists, query) { it.title } }
                         if (shown.isEmpty()) {
                             Text(
@@ -271,7 +276,8 @@ fun PlaylistPickerSheet(
 
 /** Find a playlist: the search box over the picker's list. */
 @Composable
-private fun PlaylistSearchField(query: String, onQueryChange: (String) -> Unit) {
+private fun PlaylistSearchField(state: TextFieldState) {
+    val query = state.text
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -296,9 +302,8 @@ private fun PlaylistSearchField(query: String, onQueryChange: (String) -> Unit) 
                 )
             }
             BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
+                state = state,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onBackground),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -306,7 +311,7 @@ private fun PlaylistSearchField(query: String, onQueryChange: (String) -> Unit) 
             )
         }
         if (query.isNotEmpty()) {
-            IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(24.dp)) {
+            IconButton(onClick = { state.clearText() }, modifier = Modifier.size(24.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.clear),
@@ -419,7 +424,8 @@ private fun NewPlaylistForm(
     onCreate: (String, PlaylistPrivacy) -> Unit,
     offline: Boolean,
 ) {
-    var name by remember { mutableStateOf("") }
+    val nameState = rememberTextFieldState()
+    val name = nameState.text.toString()
     var privacy by remember { mutableStateOf(PlaylistPrivacy.PRIVATE) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -482,15 +488,14 @@ private fun NewPlaylistForm(
                     )
                 }
                 BasicTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
+                    state = nameState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onBackground,
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    onKeyboardAction = { submit() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
@@ -501,7 +506,7 @@ private fun NewPlaylistForm(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .clickable { name = "" },
+                        .clickable { nameState.clearText() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -550,7 +555,8 @@ internal fun RenamePlaylistForm(
     onRename: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var name by remember { mutableStateOf(playlist.title) }
+    val nameState = rememberTextFieldState(playlist.title)
+    val name = nameState.text.toString()
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
 
@@ -601,15 +607,14 @@ internal fun RenamePlaylistForm(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
+                state = nameState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = MaterialTheme.colorScheme.onBackground,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
+                onKeyboardAction = { submit() },
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focusRequester),

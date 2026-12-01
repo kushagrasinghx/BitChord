@@ -2,6 +2,8 @@ package com.music.bitchord.ui.components
 
 import com.music.bitchord.R
 
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -144,6 +147,7 @@ fun LastfmLoginAlert(
                 placeholder = stringResource(R.string.username),
                 enabled = !loading,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                contentType = androidx.compose.ui.autofill.ContentType.Username,
             )
             Spacer(Modifier.height(8.dp))
             PillTextField(
@@ -156,6 +160,7 @@ fun LastfmLoginAlert(
                 keyboardActions = KeyboardActions(
                     onDone = { if (usernameInput.isNotBlank() && passwordInput.isNotBlank()) onSignIn() },
                 ),
+                contentType = androidx.compose.ui.autofill.ContentType.Password,
             )
         }
         AlertRule()
@@ -724,52 +729,36 @@ fun InfoAlert(
     inOwnWindow: Boolean = false,
 ) {
     if (inOwnWindow) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) {
-            val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-            // The scaffold draws its own flat scrim; the platform's would double it.
-            SideEffect { window?.setDimAmount(0f) }
-            InfoAlertFrame(hazeState, title, description, onDismiss, frosted = false)
-        }
+        OwnWindowAlert(onDismiss) { InfoAlertContent(title, description, onDismiss) }
     } else {
-        InfoAlertFrame(hazeState, title, description, onDismiss, frosted = true)
+        AlertScaffold(hazeState = hazeState, onDismiss = onDismiss) { InfoAlertContent(title, description, onDismiss) }
     }
 }
 
 @Composable
-private fun InfoAlertFrame(
-    hazeState: HazeState,
-    title: String,
-    description: String,
-    onDismiss: () -> Unit,
-    frosted: Boolean,
-) {
-    AlertScaffold(hazeState = hazeState, onDismiss = onDismiss, frosted = frosted) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 19.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = description,
-                modifier = Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-        }
-        AlertRule()
-        AlertAction(label = stringResource(android.R.string.ok), emphasised = true, onClick = onDismiss)
+private fun InfoAlertContent(title: String, description: String, onDismiss: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 19.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = description,
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
     }
+    AlertRule()
+    AlertAction(label = stringResource(android.R.string.ok), emphasised = true, onClick = onDismiss)
 }
 
 /**
@@ -896,7 +885,6 @@ internal fun AlertScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val shape = RoundedCornerShape(ALERT_CORNER)
 
     Box(
         modifier = Modifier
@@ -909,26 +897,66 @@ internal fun AlertScaffold(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
-                .width(ALERT_WIDTH)
-                .clip(shape)
-                .then(
-                    if (reduceDynamicBlur || !frosted) {
-                        Modifier.background(MaterialTheme.colorScheme.surface)
-                    } else {
-                        Modifier.optimizedHazeEffect(
-                            state = hazeState,
-                            style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
-                        )
-                    },
+        AlertCard(
+            material = if (reduceDynamicBlur || !frosted) {
+                Modifier.background(MaterialTheme.colorScheme.surface)
+            } else {
+                Modifier.optimizedHazeEffect(
+                    state = hazeState,
+                    style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
                 )
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = {},
-                ),
+            },
             content = content,
         )
+    }
+}
+
+/** The alert's card alone, filled by [material]. */
+@Composable
+private fun AlertCard(material: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(ALERT_WIDTH)
+            .clip(RoundedCornerShape(ALERT_CORNER))
+            .then(material)
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = {},
+            ),
+        content = content,
+    )
+}
+
+/**
+ * An alert in a window of its own, needed whenever what prompted it can be in
+ * another window (the player and the track menu are bottom-sheet dialogs).
+ * Haze reads only its own window, so here the window is just the card, and the
+ * platform dims and frosts what's behind it. Frosting needs API 31+, a device
+ * that allows blur across windows, and "reduce dynamic blur" off; otherwise the
+ * card is the plain surface.
+ */
+@Composable
+internal fun OwnWindowAlert(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val frost = !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        context.getSystemService(WindowManager::class.java).isCrossWindowBlurEnabled
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            scrimAlpha = SCRIM_COLOR.alpha,
+            windowShape = RoundedCornerShape(ALERT_CORNER),
+            backgroundBlurRadius = if (frost) 24.dp else 0.dp,
+        ),
+    ) {
+        // Without platform width the window spans the screen, and the blur and
+        // shape are the window's: hold it to the card so only the card frosts.
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val cardWidth = with(LocalDensity.current) { ALERT_WIDTH.roundToPx() }
+        SideEffect { window?.setLayout(cardWidth, WindowManager.LayoutParams.WRAP_CONTENT) }
+        val surface = MaterialTheme.colorScheme.surface
+        AlertCard(material = Modifier.background(if (frost) surface.copy(alpha = 0.72f) else surface), content = content)
     }
 }

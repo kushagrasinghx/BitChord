@@ -41,9 +41,15 @@ jobs:
     - name: Build Debug APK
       run: ./gradlew assembleProdDebug
 
+    - name: Siapkan APK
+      run: |
+        APK=$(find app/build/outputs/apk -name '*arm64-v8a-debug.apk' | head -1)
+        echo "APK: $APK"
+        cp "$APK" Azmusic.apk
+
     - name: Upload APK
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
-        name: azmusic-debug
-        path: app/build/outputs/apk/prod/debug/app-prod-arm64-v8a-debug.apk
+        path: Azmusic.apk
+        archive: false
         if-no-files-found: error

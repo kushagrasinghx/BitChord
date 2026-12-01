@@ -211,16 +211,23 @@ class AndroidAutoMediaLibraryTest {
 
     @Test
     fun aShuffleRowFromAnEarlierRunStillShufflesItsList() = runBlocking {
-        val liked = withContext(Dispatchers.Main) { mediaBrowser.getChildren("liked", 0, 500, null).get(15, TimeUnit.SECONDS) }.value.orEmpty()
-            .mapNotNull { com.music.bitchord.playback.parseAutoBrowseRowId(it.mediaId)?.videoId }.toSet()
+        // The car gets 50 rows a page, so read every page the list has.
+        val liked = mutableSetOf<String>()
+        for (page in 0 until 20) {
+            val rows = withContext(Dispatchers.Main) { mediaBrowser.getChildren("liked", page, 50, null).get(15, TimeUnit.SECONDS) }.value.orEmpty()
+                .mapNotNull { com.music.bitchord.playback.parseAutoBrowseRowId(it.mediaId)?.videoId }
+            if (!liked.addAll(rows)) break
+        }
         assertTrue("Liked songs has too few songs to test with", liked.size >= 2)
         val before = withContext(Dispatchers.Main) { (0 until mediaBrowser.mediaItemCount).map { mediaBrowser.getMediaItemAt(it).mediaId } }
         val stale = com.music.bitchord.playback.autoShuffleId("from-an-earlier-run", "liked")
         val queue = playFromId(stale)
         // A failed request leaves the queue as it was; a played one is Liked songs, shuffled.
         assertTrue("a stale Shuffle row left the queue unchanged: $queue", queue != before)
-        // Drawn from the list's first page, then topped up from later pages.
-        assertTrue("a stale Shuffle row should queue Liked songs, queue was $queue", queue.size >= 2 && queue.count { it in liked } * 2 >= queue.size)
+        // It starts on a song from the list; the rest of the queue can be topped up from
+        // further on in Liked songs than the car's pages show, so only the start is checked.
+        val playing = withContext(Dispatchers.Main) { mediaBrowser.currentMediaItem?.mediaId }
+        assertTrue("a stale Shuffle row should start on a Liked song, played $playing from $queue", queue.size >= 2 && playing in liked)
         assertTrue("a Shuffle row plays with shuffle on", withContext(Dispatchers.Main) { mediaBrowser.shuffleModeEnabled })
     }
 

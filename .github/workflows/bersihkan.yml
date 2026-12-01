@@ -1,0 +1,38 @@
+name: Bersihkan fitur tidak penting
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bersihkan:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Keluarkan modul Android TV dan Wear OS dari build
+      run: |
+        sed -i '/include(":tv")/d; /include(":wearos")/d' settings.gradle.kts
+        grep -n 'include(' settings.gradle.kts
+
+    - name: Sembunyikan menu Listen Together, Drive Backup, dan Wear OS
+      run: |
+        F=$(find app -name SettingsSheet.kt | head -1)
+        python3 - "$F" <<'PY'
+        import sys
+        p = sys.argv[1]
+        s = open(p, encoding="utf-8").read()
+        anchor = "        if (search.matches(header, *keywords)) entries += Entry(divided, content)"
+        assert s.count(anchor) == 1, "titik sisip tidak ditemukan"
+        s = s.replace(anchor, "        if (keywords.any { it in HIDDEN_ROW_KEYWORDS }) return\n" + anchor, 1)
+        s += '\n\n/** Baris pengaturan yang disembunyikan (Listen Together, Drive Backup, Wear OS). */\nprivate val HIDDEN_ROW_KEYWORDS = setOf<String?>("party", "drive", "wear os")\n'
+        open(p, "w", encoding="utf-8").write(s)
+        print("OK:", p)
+        PY
+
+    - name: Commit changes
+      run: |
+        git config user.name "GitHub Actions"
+        git config user.email "actions@github.com"
+        git add -A
+        git commit -m "Bersihkan fitur tidak penting" || echo "Nothing to commit"
+        git push

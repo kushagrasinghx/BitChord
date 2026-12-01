@@ -10988,7 +10988,23 @@ class PlaybackService : MediaLibraryService() {
      * A browse folder's first page of songs, plus the artist's name when [id] is
      * an artist; a null page when it didn't load in time.
      */
+    private val browsePages = ShortLivedCache<String, Pair<YtMusicRepository.SongPage, String?>>(
+        ttlMs = 60_000L,
+        maxEntries = 8,
+        now = SystemClock::elapsedRealtime,
+    )
+
+    /** [fetchBrowsePage], served again for a minute: the car often goes back and reopens a list. */
     private suspend fun browsePage(id: String, browseId: String = id): Pair<YtMusicRepository.SongPage?, String?> {
+        // Keyed by account too, so a switch never shows the last account's list.
+        val key = "${com.music.bitchord.data.innertube.Innertube.identity.hashCode()}|$id|$browseId"
+        browsePages.get(key)?.let { return it }
+        val (page, artistName) = fetchBrowsePage(id, browseId)
+        if (page != null) browsePages.put(key, page to artistName)
+        return page to artistName
+    }
+
+    private suspend fun fetchBrowsePage(id: String, browseId: String): Pair<YtMusicRepository.SongPage?, String?> {
         var artistName: String? = null
         val page = withTimeoutOrNull(2500L) {
             // An artist has no track list of its own: its landing page links one,

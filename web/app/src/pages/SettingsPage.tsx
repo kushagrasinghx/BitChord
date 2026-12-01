@@ -21,6 +21,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { desktop } from '@/desktop';
 import { useParty } from '@/party/useParty';
+import { Select } from '@/components/Select';
 import { settingsUi } from './settingsStyles';
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
@@ -87,7 +88,7 @@ export default function SettingsPage() {
         )}
 
         {/* Audio Quality section */}
-        {(match('Audio Quality') || match('Sources') || match('Direct Source Stream') || match('On Wi-Fi') || match('On mobile data') || match('Dolby Atmos')) && (
+        {(match('Audio Quality') || match('Quality') || match('Dolby Atmos')) && (
           <>
             <h2 className={settingsUi.sectionHeader}>Audio Quality</h2>
             <Card>
@@ -95,12 +96,16 @@ export default function SettingsPage() {
                 <label className={settingsUi.controlRow}>
                   <span className={settingsUi.rowIcon} aria-hidden="true"><Volume2 size={18} /></span>
                   <span className={settingsUi.rowLabel}>Quality</span>
-                  <select className={settingsUi.input} value={wifiQuality} onChange={(e) => setWifiQuality(e.currentTarget.value)}>
-                    <option>Low</option>
-                    <option>Medium</option>
-                    <option>High</option>
-                    <option>Lossless</option>
-                  </select>
+                  <Select<string>
+                    label="Quality"
+                    value={wifiQuality}
+                    options={[
+                      { value: 'Auto', label: 'Auto' },
+                      { value: 'High', label: 'High' },
+                      { value: 'Low', label: 'Low' },
+                    ]}
+                    onChange={setWifiQuality}
+                  />
                 </label>
               )}
               {match('Dolby Atmos') && (

@@ -6,10 +6,9 @@ import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
 const QUALITIES = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
+  { value: 'auto', label: 'Auto' },
   { value: 'high', label: 'High' },
-  { value: 'lossless', label: 'Lossless' },
+  { value: 'low', label: 'Low' },
 ];
 
 /** Audio quality: sources, streaming ceilings and Dolby Atmos. */

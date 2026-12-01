@@ -4,9 +4,9 @@ import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("androidx.baselineprofile")
 }
 
 /**
@@ -70,8 +70,11 @@ val betaSuffix = rootProject.extra["bitchordBetaSuffix"] as String
 
 android {
     namespace = "com.music.bitchord"
-    // InnerTubeX's AAR requires compiling against 37; targetSdk (runtime behaviour) stays 36.
-    compileSdk = 37
+    // InnerTubeX's AAR requires compiling against 37, and Compose 1.13 against 37.1;
+    // targetSdk (runtime behaviour) stays 36.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     // Automix's models stay in src/main/assets (the desktop build and the
     // release that hosts them read them from there) but are not packaged: the
@@ -123,7 +126,7 @@ android {
     // The phone <-> watch protocol, one file shared with the watch app so the
     // two cannot drift. See wearos/protocol/.../WearProtocol.kt.
     sourceSets {
-        getByName("main") { java.srcDir("../wearos/protocol") }
+        getByName("main") { kotlin.directories.add("../wearos/protocol") }
     }
 
     externalNativeBuild {
@@ -237,6 +240,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // AGP 9 turns resValue off by default; the flavours name the app with it.
+        resValues = true
         buildConfig = true
     }
     testOptions {
@@ -272,17 +277,17 @@ kotlin {
  * the transitive dependencies it would otherwise have carried are declared by
  * hand in the dependencies block below, since dropping the module drops them too.
  */
-val newPipeExtractorRaw: Configuration by configurations.creating {
+val newPipeExtractorRaw: Configuration = configurations.create("newPipeExtractorRaw") {
     isTransitive = false
     isCanBeConsumed = false
 }
 dependencies {
-    newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
+    newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
 }
 val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>(
     "stripNewPipeExtractorUtils"
 ) {
-    archiveFileName.set("NewPipeExtractor-v0.26.3-noutils.jar")
+    archiveFileName.set("NewPipeExtractor-v0.27.1-noutils.jar")
     destinationDirectory.set(layout.buildDirectory.dir("stripped-libs"))
     from(provider { newPipeExtractorRaw.map { zipTree(it) } }) {
         // The class itself, plus any nested or synthetic siblings the upstream
@@ -296,8 +301,12 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":sharedUi"))
 
+    // ---- Startup: recorded baseline and startup profiles, see :baselineprofile ----
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    baselineProfile(project(":baselineprofile"))
+
     // ---- Compose (Material 3) ----
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
     // Pinned above the BOM's 1.7.6: [IosOverscroll] uses OverscrollFactory,
     // which that version doesn't have. Newer foundation alongside the BOM's
@@ -305,35 +314,34 @@ dependencies {
     // foundation depends on ui, not the reverse — and this exact pairing was
     // already in effect (foundation was reaching 1.10.0 transitively through
     // the liquid-glass library before that dependency was removed).
-    implementation("androidx.compose.foundation:foundation:1.10.0")
+    implementation("androidx.compose.foundation:foundation:1.13.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.navigation:navigation-compose:2.8.5")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     // ProcessLifecycleOwner: whether the app is on screen, for the open-app count.
-    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-process:2.11.1")
     // The scheduled check behind "Keep playlists updated"; see PlaylistSync.
-    implementation("androidx.work:work-runtime-ktx:2.10.1")
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.appcompat:appcompat:1.8.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // ---- Media playback: Media3 / ExoPlayer ----
-    implementation("androidx.media3:media3-exoplayer:1.11.0")
-    implementation("androidx.media3:media3-session:1.11.0")
-    implementation("androidx.media3:media3-common:1.11.0")
-    implementation("androidx.media3:media3-datasource-okhttp:1.11.0")
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-session:1.11.1")
+    implementation("androidx.media3:media3-common:1.11.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
     // The lyrics share's video: a canvas clip, blurred, with the card laid over it.
-    implementation("androidx.media3:media3-transformer:1.11.0")
-    implementation("androidx.media3:media3-effect:1.11.0")
+    implementation("androidx.media3:media3-transformer:1.11.1")
+    implementation("androidx.media3:media3-effect:1.11.1")
     // Audio is progressive, but Apple serves its motion artwork as HLS — this
     // is what lets the animated sleeve play it. See CanvasArtworkPlayer.
-    implementation("androidx.media3:media3-exoplayer-hls:1.11.0")
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     // Source modules hand back manifests rather than files, and which kind is
     // the backend's choice, not ours: the Tidal one served `.m3u8` until
     // September 2026 and `.mpd` after it, for the same track and the same
@@ -341,7 +349,7 @@ dependencies {
     // DefaultMediaSourceFactory cannot build a source for it, falls back to
     // progressive, and the extractors try to sniff XML as audio
     // (ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED). See withResolvedStreamType.
-    implementation("androidx.media3:media3-exoplayer-dash:1.11.0")
+    implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
     // FFmpeg audio decoding for what the phone has no decoder of its own for:
     // ALAC on every phone, and AC-4, E-AC-3 / AC-3 (Dolby Atmos music),
     // TrueHD and DTS on phones without Dolby or DTS licensed in. Added as the
@@ -351,7 +359,7 @@ dependencies {
     // libffmpegJNI.so under src/main/jniLibs is built from librempeg (the only
     // FFmpeg line with an AC-4 decoder) by native/ffmpeg/build.sh. It needs
     // media3-decoder, which media3-exoplayer already brings.
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.11.0")
 
     // ---- Images: Coil 3 + Palette (dominant colors for the mesh gradient) ----
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
@@ -366,7 +374,7 @@ dependencies {
     implementation("com.github.cosmictaserdev-creator.Jetpack_SF_Symbols:sfsymbols-android:1.1.1") {
         isTransitive = false
     }
-    implementation("androidx.palette:palette-ktx:1.0.0")
+    implementation("androidx.palette:palette-ktx:1.1.0")
 
     // ---- Frosted glass / progressive blur (Telegram-style bars) ----
     implementation("dev.chrisbanes.haze:haze:1.3.1")
@@ -388,26 +396,24 @@ dependencies {
     implementation("com.halilibo.compose-richtext:richtext-commonmark:0.20.0")
 
     // ---- Innertube (YouTube Music) client: Ktor + kotlinx.serialization ----
-    // Ktor and serialization are held at InnerTubeX's versions (below) so the
+    // Ktor and serialization are kept at or above InnerTubeX's versions (below) so the
     // upgrade it forces is explicit rather than resolved behind our backs.
-    implementation("io.ktor:ktor-client-core:3.5.2")
-    implementation("io.ktor:ktor-client-okhttp:3.5.2")
-    implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("io.ktor:ktor-client-core:3.6.2")
+    implementation("io.ktor:ktor-client-okhttp:3.6.2")
+    implementation("io.ktor:ktor-client-content-negotiation:3.6.2")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:3.6.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     // ---- Discord Rich Presence: the gateway is a WebSocket, so Ktor needs the plugin ----
-    implementation("io.ktor:ktor-client-websockets:3.5.2")
+    implementation("io.ktor:ktor-client-websockets:3.6.2")
 
     // ---- YouTube stream extraction: live-benchmarked client catalog + cipher tiers ----
-    implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.7.0")
+    implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.13.2")
 
     // ---- Stream resolution: NewPipe solves YouTube's signature + `n` throttling ----
-    // Pinned to v0.26.3, not the newer v0.26.4: v0.26.4's player-JS parser fails with
-    // "Could not parse deobfuscation function" on the current player build, which blocks
-    // WEB_REMIX's ciphered formats entirely. v0.26.3 solves the same signatures cleanly
-    // against the same player JS — confirmed side by side against PixelMusic-ref, which
-    // pins v0.26.3 and doesn't hit the parse failure.
+    // v0.27 rewrote the signature and `n` parsers (TeamNewPipe/NewPipeExtractor#1545,
+    // #1556). The v0.26.4 "Could not parse deobfuscation function" failure that once held
+    // this at v0.26.3 doesn't occur; when bumping, check WEB_REMIX's ciphered formats again.
     //
     // Consumed as a stripped jar rather than as the module, so its own
     // Utils.class does not reach dexing. See newPipeExtractorStripped above; the
@@ -417,18 +423,21 @@ dependencies {
     //   ./gradlew :app:dependencies --configuration prodReleaseRuntimeClasspath
     implementation(files(newPipeExtractorStripped))
     implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
-    implementation("org.jsoup:jsoup:1.22.2")
+    implementation("org.jsoup:jsoup:1.24.1")
     implementation("com.google.code.findbugs:jsr305:3.0.2")
-    implementation("com.google.protobuf:protobuf-javalite:4.35.0")
+    implementation("com.google.protobuf:protobuf-javalite:4.36.2")
+    // Held at NewPipe's own 1.8.1. Rhino 1.9 resolves services reflectively, so R8
+    // keeps every META-INF/services implementation, BouncyCastle's JCA providers
+    // with all their algorithms (~0.6 MB per APK), for an engine NewPipe doesn't test.
     implementation("org.mozilla:rhino:1.8.1")
     implementation("org.mozilla:rhino-engine:1.8.1")
 
     // ---- Auth/session storage ----
-    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.security:security-crypto:1.1.0")
 
     // ---- JS module execution: QuickJS VM for style source plugins ----
-    // Held at InnerTubeX's version; the same VM runs QuickJsExecutor's module sources.
-    implementation("io.github.dokar3:quickjs-kt-android:1.0.14")
+    // Runs QuickJsExecutor's module sources; InnerTubeX no longer uses QuickJS (0.11+).
+    implementation("io.github.dokar3:quickjs-kt-android:1.1.0")
 
     // ---- SMB file shares: pure-Java SMB2/3 client (listing + streaming) ----
     implementation("com.hierynomus:smbj:0.15.0")
@@ -447,7 +456,7 @@ dependencies {
     // ours are `bitchord://` addresses that only the service's resolver can
     // turn into a real stream — see [com.music.bitchord.playback.cast.CastPlayback].
     implementation("com.google.android.gms:play-services-cast-framework:22.2.0")
-    implementation("androidx.mediarouter:mediarouter:1.8.1")
+    implementation("androidx.mediarouter:mediarouter:1.9.0")
 
     // ---- The watch app (wearos/): Data Layer state out, commands in ----
     // See com.music.bitchord.wear.WearBridge. Rides on the Play services base
@@ -460,7 +469,7 @@ dependencies {
     // lighter than the google-api-services-drive client and its HTTP stack.
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     // Opens the watch app after an update, so its install prompt is on screen.
-    implementation("androidx.wear:wear-remote-interactions:1.1.0")
+    implementation("androidx.wear:wear-remote-interactions:1.2.0")
 
     // ---- "BitChord for Wear OS": the first install onto a watch ----
     // Without the Play Store only ADB can install on a watch, so this phone is
@@ -479,8 +488,8 @@ dependencies {
     // "what does this app send, and what does it do with what comes back", and
     // a hand-rolled fake of the client would be a test of the fake. Pinned to
     // the OkHttp version already on the runtime classpath.
-    testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }
@@ -574,4 +583,13 @@ if (providers.gradleProperty("bitchord.bundleWear").orNull != "false" && findPro
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleWearApk::outputDir)
     }
+}
+
+baselineProfile {
+    // One profile for both flavors: they run the same code.
+    mergeIntoMain = true
+    // Lay out the startup classes first in the DEX, from the recorded startup profile.
+    dexLayoutOptimization = true
+    // Recorded on demand, not on every release build.
+    automaticGenerationDuringBuild = false
 }

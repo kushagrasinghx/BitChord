@@ -154,6 +154,20 @@ object NerdStats {
          */
         val isLowQuality: Boolean
             get() = !isLossless && (bitrateKbps ?: 0) in 1..LOW_QUALITY_MAX_KBPS
+
+        /**
+         * The bitrate the Now Playing stats line shows. A lossless stream gets
+         * the rate its samples decode to, [pcmDataRateKbps], while
+         * [bitrateKbps] keeps the encoded rate for the Audio Pipeline dialog.
+         * DSD keeps its own stream's rate, since its PCM rate is the one of the
+         * copy it was decimated to.
+         */
+        val displayBitrateKbps: Int?
+            get() = if (isLossless && mimeType?.startsWith("audio/dsd") != true) {
+                pcmDataRateKbps ?: bitrateKbps
+            } else {
+                bitrateKbps
+            }
     }
 
     /**

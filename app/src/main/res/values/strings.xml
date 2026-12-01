@@ -919,6 +919,8 @@
     <string name="open_playlist">Open playlist</string>
     <string name="pin">Pin</string>
     <string name="unpin">Unpin</string>
+    <string name="hide_library_playlist">Hide</string>
+    <string name="unhide_library_playlist">Unhide</string>
     <string name="rename">Rename</string>
     <string name="downloading">Downloading</string>
     <string name="delete_playlist">Delete playlist</string>

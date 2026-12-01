@@ -118,8 +118,10 @@ fun LibraryScreen(
     deviceItems: List<ShelfItem>,
     /** The big "Library" heading; the desktop's pages carry none. */
     showTitle: Boolean = true,
+    onPlaylistLongPress: (ShelfItem) -> Unit = onShelfItemLongPress,
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
+    val hiddenPlaylistEntries by AppUi.host.hiddenLibraryPlaylistEntries.collectAsStateWithLifecycle()
     val onDevice = stringResource(Res.string.on_device)
     PullToRefresh(
         refreshing = refreshing,
@@ -209,11 +211,12 @@ fun LibraryScreen(
                                 PlaylistShelf(
                                     shelf = pinnedFirst,
                                     onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
+                                    onItemLongPress = onPlaylistLongPress,
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                                     onShowAll = { onShowAll(pinnedFirst) },
                                     pinnedPlaylists = pinnedPlaylists,
+                                    hiddenEntries = hiddenPlaylistEntries,
                                 )
                             } else {
                                 LibraryGridShelf(
@@ -313,6 +316,7 @@ private fun PlaylistShelf(
     onImportSpotifyPlaylist: (() -> Unit)? = null,
     onShowAll: () -> Unit,
     pinnedPlaylists: List<String> = emptyList(),
+    hiddenEntries: Set<String> = emptySet(),
 ) {
     val creationCards: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING)) {
@@ -335,15 +339,19 @@ private fun PlaylistShelf(
     }
 
     val hasPlaylists = shelf.items.isNotEmpty()
+    val eligible = shelf.items.filterNot { item ->
+        item.browseId?.let { libraryPlaylistKey(it) in hiddenEntries } == true
+    }
 
     LibraryGridShelf(
-        shelf = shelf,
+        shelf = shelf.copy(items = eligible),
         onItemClick = onItemClick,
         onItemLongPress = onItemLongPress,
         onShowAll = onShowAll,
         pinnedPlaylists = pinnedPlaylists,
         leadingCard = if (!hasPlaylists) creationCards else null,
         trailingCard = if (hasPlaylists) creationCards else null,
+        forceShowAll = eligible.size != shelf.items.size,
     )
 }
 
@@ -369,6 +377,7 @@ internal fun LibraryGridShelf(
     leadingCard: (@Composable () -> Unit)? = null,
     trailingCard: (@Composable () -> Unit)? = null,
     pinnedPlaylists: List<String> = emptyList(),
+    forceShowAll: Boolean = false,
 ) {
     val extraCount = (if (leadingCard != null) 1 else 0) + (if (trailingCard != null) 1 else 0)
     val visibleItems = shelf.items.take((LIBRARY_ROW_MAX_ITEMS - extraCount).coerceAtLeast(0))
@@ -377,7 +386,7 @@ internal fun LibraryGridShelf(
         SectionHeader(
             title = shelf.title,
             subtitle = shelf.subtitle,
-            onShowAll = onShowAll.takeIf { shelf.items.size + extraCount > LIBRARY_ROW_MAX_ITEMS },
+            onShowAll = onShowAll.takeIf { forceShowAll || shelf.items.size + extraCount > LIBRARY_ROW_MAX_ITEMS },
         )
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -429,10 +438,7 @@ fun LibraryGridPage(
     modifier: Modifier = Modifier,
     onNewPlaylist: (() -> Unit)? = null,
 ) {
-    // Re-read live rather than trusting [shelf] to already be sorted: this page
-    // is opened from a snapshot (see `AppRoute.LibraryShowAll`), and a
-    // pin toggled from this page's own long-press menu must move the card
-    // immediately rather than waiting for the row underneath to be revisited.
+    // Pins and sort are live even when the caller supplies a shelf snapshot.
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
     // Pinning wins over the default order, but an explicit sort is a stronger,
@@ -504,3 +510,6 @@ private fun HomeShelf.sortedForLibrary(sort: LibrarySort): HomeShelf = when (sor
 
 /** The library feed whose cards are the account's own — see [PlaylistShelf]. */
 private const val PLAYLISTS = YtMusicRepository.PLAYLISTS_SHELF
+
+/** Namespace regular playlists separately from the shelf's action cards. */
+fun libraryPlaylistKey(browseId: String): String = "playlist:$browseId"

@@ -189,6 +189,7 @@ import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.HistoryScreen
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.libraryDeviceItems
+import com.music.bitchord.ui.screens.libraryPlaylistKey
 import com.music.bitchord.ui.screens.SPOTIFY_BROWSE_ID
 import com.music.bitchord.ui.screens.libraryLinks
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
@@ -2130,7 +2131,7 @@ private fun BitChordApp(
      * than a running order, and "add Radiohead to the queue" has no answer that
      * isn't a guess — so holding an artist card does nothing, as it did before.
      */
-    val onBrowseLongPress: (ShelfItem) -> Unit = { item ->
+    val openShelfBrowseMenu: (ShelfItem, Boolean) -> Unit = { item, fromLibraryPlaylists ->
         val id = item.browseId
         val type = id?.let { viewModel.browseTypeOf(it) }
         if (id != null && type != BrowseType.ARTIST) {
@@ -2142,10 +2143,13 @@ private fun BitChordApp(
                     thumbnailUrl = item.thumbnailUrl,
                     type = type ?: BrowseType.OTHER,
                     downloadId = downloadIdFor(id),
+                    libraryPlaylistKey = if (fromLibraryPlaylists) libraryPlaylistKey(id) else null,
                 ),
             )
         }
     }
+    val onBrowseLongPress: (ShelfItem) -> Unit = { openShelfBrowseMenu(it, false) }
+    val onLibraryPlaylistLongPress: (ShelfItem) -> Unit = { openShelfBrowseMenu(it, true) }
 
     /**
      * The track a song card stands for, or null if the card is a collection.
@@ -3121,14 +3125,23 @@ private fun BitChordApp(
                             )
                         } else if (pageRoute is AppRoute.LibraryShowAll) {
                             pageRoute.shelf.let { shelf ->
+                                val playlistsPage = shelf.title == YtMusicRepository.PLAYLISTS_SHELF
+                                val shownShelf = if (playlistsPage) {
+                                    // Never show a stale route snapshot after a listener switch.
+                                    val library = (libraryState as? UiState.Success)?.data.takeIf { signedIn }
+                                    library?.shelves?.firstOrNull { it.title == shelf.title }
+                                        ?: shelf.copy(items = emptyList())
+                                } else {
+                                    shelf
+                                }
                                 LibraryGridPage(
-                                    shelf = shelf,
+                                    shelf = shownShelf,
                                     gridState = libraryShowAllGridState,
                                     onItemClick = onLibraryItemClick,
-                                    onItemLongPress = onBrowseLongPress,
+                                    onItemLongPress = if (playlistsPage) onLibraryPlaylistLongPress else onBrowseLongPress,
                                     // Only the Playlists shelf can grow one — see
                                     // [PlaylistShelf].
-                                    onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
+                                    onNewPlaylist = if (playlistsPage) {
                                         { creatingPlaylist = true }
                                     } else {
                                         null
@@ -3878,6 +3891,7 @@ private fun BitChordApp(
                                 // album or a Liked Music card gets. Holding an artist still
                                 // does nothing; see [onBrowseLongPress].
                                 onShelfItemLongPress = onBrowseLongPress,
+                                onPlaylistLongPress = onLibraryPlaylistLongPress,
                                 onNewPlaylist = { creatingPlaylist = true },
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
                                 onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
@@ -5397,6 +5411,8 @@ private fun BitChordApp(
             val downloadable = remote ||
                 target.browseId?.startsWith("local:playlist:sp_local_") == true
             val pinnedPlaylists by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
+            val hiddenLibraryEntries by AppSettings.hiddenLibraryPlaylistEntries.collectAsStateWithLifecycle()
+            val libraryKey = target.libraryPlaylistKey.takeUnless { browseRenameInSheet }
             // Device playlists and directories have nowhere on the Library
             // page to be pinned to that would still mean anything off-device.
             val pinnableId = target.browseId?.takeIf {
@@ -5522,6 +5538,13 @@ private fun BitChordApp(
                             ).show()
                         }
                         browseActions = null
+                    }
+                },
+                isHiddenFromLibraryPreview = libraryKey != null && libraryKey in hiddenLibraryEntries,
+                onToggleLibraryVisibility = libraryKey?.let { key ->
+                    {
+                        browseActions = null
+                        AppSettings.setLibraryPlaylistEntryHidden(key, key !in hiddenLibraryEntries)
                     }
                 },
                 onRename = playlist?.let { p ->

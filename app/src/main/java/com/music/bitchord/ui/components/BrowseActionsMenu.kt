@@ -79,6 +79,8 @@ data class BrowseTarget(
      * questions about the download record, not about what this menu is.
      */
     val downloadId: String? = null,
+    /** Set only when this card was held inside the Library's Playlists shelf or grid. */
+    val libraryPlaylistKey: String? = null,
 )
 
 /**
@@ -128,6 +130,8 @@ fun BrowseActionsMenu(
      */
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
+    isHiddenFromLibraryPreview: Boolean = false,
+    onToggleLibraryVisibility: (() -> Unit)? = null,
     onRename: ((String) -> Unit)? = null,
     /**
      * Opens the reorder page for one of the account's own playlists — set
@@ -261,6 +265,9 @@ fun BrowseActionsMenu(
                     onClick = it,
                 )
             }
+            onToggleLibraryVisibility?.let { toggle ->
+                LibraryPlaylistVisibilityRow(isHiddenFromLibraryPreview, toggle)
+            }
             if (onRename != null) {
                 ActionRow(SfIcons.Pencil, stringResource(R.string.rename)) {
                     if (onRenameInSheet != null) {
@@ -301,6 +308,15 @@ fun BrowseActionsMenu(
             }
         }
     }
+}
+
+@Composable
+internal fun LibraryPlaylistVisibilityRow(hidden: Boolean, onClick: () -> Unit) {
+    ActionRow(
+        icon = if (hidden) SfIcons.Visibility else SfIcons.VisibilityOff,
+        label = stringResource(if (hidden) R.string.unhide_library_playlist else R.string.hide_library_playlist),
+        onClick = onClick,
+    )
 }
 
 @Composable

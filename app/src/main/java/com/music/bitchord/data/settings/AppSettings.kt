@@ -789,6 +789,9 @@ object AppSettings {
      */
     val pinnedPlaylists = MutableStateFlow<List<String>>(emptyList())
 
+    /** Stable Library entry keys omitted from this device's Playlists preview. */
+    val hiddenLibraryPlaylistEntries = MutableStateFlow<Set<String>>(emptySet())
+
     /** How many playlists [pinnedPlaylists] can hold at once. */
     const val MAX_PINNED_PLAYLISTS = 5
 
@@ -1220,6 +1223,8 @@ object AppSettings {
             webdavPassword.value,
         )
         pinnedPlaylists.value = readPinnedPlaylists()
+        hiddenLibraryPlaylistEntries.value = prefs.getStringSet(KEY_HIDDEN_LIBRARY_PLAYLIST_ENTRIES, null)
+            .orEmpty().toSet()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
@@ -2276,6 +2281,14 @@ object AppSettings {
         return browseId in updated
     }
 
+    fun setLibraryPlaylistEntryHidden(key: String, hidden: Boolean) {
+        val current = hiddenLibraryPlaylistEntries.value
+        val updated = if (hidden) current + key else current - key
+        if (updated == current) return
+        prefs.edit().putStringSet(KEY_HIDDEN_LIBRARY_PLAYLIST_ENTRIES, updated).apply()
+        hiddenLibraryPlaylistEntries.value = updated
+    }
+
     private fun readDetailSongSorts(): Map<String, SongSort> =
         prefs.getString(KEY_DETAIL_SONG_SORTS, null)
             ?.split(",")
@@ -2382,6 +2395,7 @@ object AppSettings {
         KEY_LOCAL_MUSIC_FOLDER_URI,
         KEY_LAST_VERSION_CODE,
         KEY_ONBOARDING_COMPLETE,
+        KEY_HIDDEN_LIBRARY_PLAYLIST_ENTRIES,
     )
 
     const val DEFAULT_CACHE_LIMIT_BYTES = 512L * 1024 * 1024
@@ -2512,6 +2526,7 @@ object AppSettings {
     private const val KEY_SMB_BASE_PATH = "smb_base_path"
     private const val KEY_SMB_USERNAME = "smb_username"
     private const val KEY_PINNED_PLAYLISTS = "pinned_playlists"
+    private const val KEY_HIDDEN_LIBRARY_PLAYLIST_ENTRIES = "hidden_library_playlist_entries"
 
     private const val KEY_LASTFM_ENABLED = "lastfm_enabled"
     private const val KEY_LASTFM_USERNAME = "lastfm_username"

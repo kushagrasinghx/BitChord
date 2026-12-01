@@ -142,9 +142,7 @@ internal fun PlaylistDragHost(
                 }
             } finally {
                 edgeSpeed = 0f
-                if (dropped) {
-                    if (session.finishDrop(original)) viewport.keepScrollAnchor(original.indices)
-                } else if (session.keys != original) {
+                if (!dropped && session.keys != original) {
                     session.restore(original)
                     viewport.keepScrollAnchor(original.indices)
                 }

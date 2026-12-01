@@ -201,7 +201,6 @@ private fun LibraryPlaylistCard(
             onClick = { onClick(entry.item) },
             onLongPress = { onLongPress(entry.item) },
             modifier = modifier,
-            isPinned = entry.pinned,
             interactive = interactive,
         )
         is LibraryPlaylistEntry.Action -> {

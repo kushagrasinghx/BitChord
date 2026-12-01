@@ -5468,10 +5468,9 @@ private fun BitChordApp(
             val libraryOrigin = target.libraryPlaylistSurface.takeUnless { browseRenameInSheet }
             val libraryKey = target.browseId?.takeIf { libraryOrigin != null && it.isNotBlank() }
                 ?.let(::libraryPlaylistKey)
-            // Device playlists and directories have nowhere on the Library
-            // page to be pinned to that would still mean anything off-device.
+            // Library Playlists uses manual order. Preserve the legacy action on other menu origins.
             val pinnableId = target.browseId?.takeIf {
-                target.type == BrowseType.PLAYLIST &&
+                target.libraryPlaylistSurface == null && target.type == BrowseType.PLAYLIST &&
                     !it.startsWith(OfflinePlaylists.PREFIX) && !it.startsWith(LocalGroups.PREFIX)
             }
             // One of the offline player's own playlists, which are the user's

@@ -66,47 +66,58 @@ class LibraryPlaylistLayoutTest {
     }
 
     @Test
-    fun `grid can move a hidden playlist and both actions without crossing the pin boundary`() {
-        val hidden = setOf(id("U2"))
-        val pins = listOf("P1", "P2")
-        val collection = layout("U1 U2 P2 P1", pins = pins, hidden = hidden)
+    fun `grid can move a hidden playlist and both actions without unhiding anything`() {
+        val hidden = setOf(id("B"))
+        val collection = layout("A B C D", hidden = hidden)
         val draft = LibraryPlaylistReorderSession(collection, grid)
-        assertFalse(draft.move(id("P2"), id("U1")))
-        assertTrue(draft.move(id("P2"), id("P1")))
-        assertTrue(draft.move(id("U2"), id("U1")))
+        assertTrue(draft.move(id("B"), id("D")))
         assertTrue(draft.move(spotify, create))
-        assertTrue(draft.move(create, id("U2")))
+        assertTrue(draft.move(create, id("C")))
         val saved = LibraryPlaylistOrder(requireNotNull(draft.result(collection)), active = true)
-        val persisted = layout("U1 U2 P2 P1", pins = pins, hidden = hidden, saved = saved)
-        assertEquals(listOf(spotify) + keys("P2 P1 U2") + listOf(create, id("U1")), persisted.keys(grid))
-        assertFalse(id("U2") in persisted.keys(preview))
+        val persisted = layout("A B C D", hidden = hidden, saved = saved)
+        assertEquals(listOf(spotify) + keys("A C") + listOf(create) + keys("D B"), persisted.keys(grid))
+        assertFalse(id("B") in persisted.keys(preview))
     }
 
     @Test
-    fun `sort round trip keeps the custom order and default keeps the legacy pin priority`() {
+    fun `sort round trip restores the exact saved order and preview defaults to feed order`() {
         val saved = LibraryPlaylistOrder(keys("B C A"), active = true)
-        val title = layout("A C B", pins = listOf("C"), sort = LibrarySort.TITLE_ASC, saved = saved.copy(active = false))
+        val title = layout("A C B", sort = LibrarySort.TITLE_ASC, saved = saved.copy(active = false))
         assertEquals(listOf(create) + keys("A B C") + spotify, title.keys(grid))
-        assertEquals(keys("C A B") + listOf(create, spotify), title.keys(preview))
-        val custom = layout("A C B", pins = listOf("C"), sort = LibrarySort.TITLE_ASC, saved = saved)
-        assertEquals(keys("C B A") + listOf(create, spotify), custom.keys(grid))
+        assertEquals(keys("A C B") + listOf(create, spotify), title.keys(preview))
+        val custom = layout("A C B", sort = LibrarySort.TITLE_ASC, saved = saved)
+        assertEquals(keys("B C A") + listOf(create, spotify), custom.keys(grid))
         assertEquals(custom.keys(grid), custom.keys(preview))
     }
 
     @Test
-    fun `alphabetical draft starts unchanged and shows pin grouping after the first real drop`() {
-        val collection = layout("Z B A", pins = listOf("Z"), sort = LibrarySort.TITLE_ASC)
+    fun `alphabetical draft starts unchanged and saves the displayed edit without regrouping`() {
+        val collection = layout("Z B A", sort = LibrarySort.TITLE_ASC)
         val draft = LibraryPlaylistReorderSession(collection, grid)
-        val beforePickup = draft.keys
-        assertEquals(listOf(create) + keys("A B Z") + spotify, beforePickup)
+        assertEquals(listOf(create) + keys("A B Z") + spotify, draft.keys)
         assertFalse(draft.canSave)
         assertNull(draft.result(collection))
-        assertFalse(draft.finishDrop(beforePickup))
-        assertFalse(draft.move(id("A"), id("Z")))
-        assertTrue(draft.move(id("B"), id("A")))
-        assertTrue(draft.finishDrop(beforePickup))
-        assertEquals(listOf(create) + keys("Z B A") + spotify, draft.keys)
+        assertTrue(draft.move(id("A"), id("Z")))
+        assertEquals(listOf(create) + keys("B Z A") + spotify, draft.keys)
         assertEquals(draft.keys, draft.result(collection))
+    }
+
+    @Test
+    fun `both surfaces can move entries in either direction across a formerly pinned prefix`() {
+        val legacy = LibraryPlaylistOrder(keys("PinnedA PinnedB C D") + listOf(create, spotify), active = true)
+        val collection = layout("D C PinnedB PinnedA", saved = legacy)
+        for (surface in listOf(preview, grid)) {
+            val moveFormerPin = LibraryPlaylistReorderSession(collection, surface)
+            assertTrue(moveFormerPin.move(id("PinnedB"), id("C")))
+            val saved = requireNotNull(moveFormerPin.result(collection))
+            val refreshed = layout("C D PinnedA PinnedB", saved = LibraryPlaylistOrder(saved, active = true))
+            assertEquals(keys("PinnedA C PinnedB D") + listOf(create, spotify), refreshed.keys(grid))
+            assertEquals(refreshed.keys(grid), refreshed.keys(preview))
+
+            val moveBeforeFormerPin = LibraryPlaylistReorderSession(collection, surface)
+            assertTrue(moveBeforeFormerPin.move(id("D"), id("PinnedA")))
+            assertEquals(keys("D PinnedA PinnedB C") + listOf(create, spotify), moveBeforeFormerPin.result(collection))
+        }
     }
 
     @Test
@@ -116,7 +127,7 @@ class LibraryPlaylistLayoutTest {
         assertTrue(draft.move(id("A"), id("B")))
         assertNull(draft.result(layout("A B C D")))
         assertNull(draft.result(layout("A B")))
-        assertNull(draft.result(layout("A B C", pins = listOf("C"))))
+        assertNull(draft.result(layout("A B C", hidden = setOf(id("C")))))
         assertNull(draft.result(layout("A B C", includeImport = false)))
         assertEquals(draft.result(collection), draft.result(layout("A B C", titlePrefix = "Renamed ")))
     }
@@ -148,7 +159,6 @@ class LibraryPlaylistLayoutTest {
 
     private fun layout(
         ids: String,
-        pins: List<String> = emptyList(),
         hidden: Set<String> = emptySet(),
         sort: LibrarySort = LibrarySort.DEFAULT,
         saved: LibraryPlaylistOrder = LibraryPlaylistOrder(),
@@ -158,7 +168,6 @@ class LibraryPlaylistLayoutTest {
         shelf = HomeShelf("Playlists", ids.split(' ').map { key ->
             ShelfItem(titlePrefix + key, "Playlist", thumbnailUrl = null, videoId = null, browseId = key)
         }),
-        pins = pins,
         hidden = hidden,
         sort = sort,
         saved = saved,

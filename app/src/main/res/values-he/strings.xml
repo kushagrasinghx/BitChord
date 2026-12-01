@@ -64,6 +64,7 @@
         <item quantity="other">%1$d אלבומים</item>
     </plurals>
     <string name="songs">שירים</string>
+    <string name="episodes">פרקים</string>
     <string name="artists">אמנים</string>
     <string name="albums">אלבומים</string>
     <string name="no_album_metadata">אף אחת מהרצועות האלה לא מציינת מאיזה אלבום היא.</string>
@@ -773,6 +774,10 @@
     <string name="listen_together_host_only_subtitle">כל השאר מאזינים יחד ויכולים להשהות במכשיר שלהם</string>
     <string name="listen_together_host_only_notice">רק המארח/ת יכול/ה לשלוט במוזיקה</string>
     <string name="listen_together_leave">יציאה מהמסיבה</string>
+    <string name="auto_party_leave_confirm">יש להקיש שוב כדי לצאת</string>
+    <string name="auto_local_permission_title">יש לאפשר גישה למוזיקה בטלפון</string>
+    <string name="auto_local_permission_subtitle">פתחו את BitChord בטלפון כדי לאפשר זאת</string>
+    <string name="auto_party_ended">המסיבה הסתיימה</string>
     <string name="listen_together_leave_subtitle">האחרים ממשיכים להאזין</string>
     <string name="listen_together_reconnecting">מתחבר מחדש…</string>
     <string name="listen_together_syncing_clock">מודד את השעון…</string>
@@ -1066,39 +1071,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">שירים שאהבת</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">התחברות ל-YouTube בטלפון</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">יש לפתוח את BitChord בטלפון כדי להתחבר</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">אין שירים אחרונים</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">שירים שהושמעו יופיעו כאן</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">אין פלייליסטים זמינים</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">יש לבדוק את החיבור ולנסות שוב</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">אין שירים שאהבת</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">שירים שסימנת כאהובים יופיעו כאן</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">אין שירים אופליין</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">אפשר להוריד שירים בטלפון כדי להאזין להם כאן</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">התוכן לא זמין</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">יש לפתוח מחדש את התיקייה ולנסות שוב</string>
 
     <string name="settings_search_hint">Search settings</string>
 

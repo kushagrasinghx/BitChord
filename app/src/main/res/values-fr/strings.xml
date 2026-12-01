@@ -63,6 +63,7 @@
         <item quantity="other">%1$d albums</item>
     </plurals>
     <string name="songs">Chansons</string>
+    <string name="episodes">Épisodes</string>
     <string name="artists">Artistes</string>
     <string name="albums">Albums</string>
     <string name="no_album_metadata">Aucun de ces titres n\'indique son album.</string>
@@ -765,6 +766,10 @@
     <string name="listen_together_host_only_subtitle">Les autres écoutent avec vous et peuvent mettre en pause sur leur propre appareil</string>
     <string name="listen_together_host_only_notice">Seul l\'hôte peut contrôler la musique</string>
     <string name="listen_together_leave">Quitter la session</string>
+    <string name="auto_party_leave_confirm">Appuyez à nouveau pour quitter</string>
+    <string name="auto_local_permission_title">Autorisez l’accès à la musique de votre téléphone</string>
+    <string name="auto_local_permission_subtitle">Ouvrez BitChord sur votre téléphone pour l’autoriser</string>
+    <string name="auto_party_ended">La session est terminée</string>
     <string name="listen_together_leave_subtitle">Les autres continuent d\'écouter</string>
     <string name="listen_together_reconnecting">Reconnexion…</string>
     <string name="listen_together_syncing_clock">Mesure de l\'horloge…</string>
@@ -1058,9 +1063,7 @@
 
 
 
-    <string name="auto_quick_picks">Sélection rapide</string>
 
-    <string name="auto_recents">Récents</string>
 
     <string name="auto_liked">Chansons aimées</string>
 
@@ -1072,9 +1075,7 @@
 
     <string name="auto_empty_recents_subtitle">Les chansons que vous écoutez apparaîtront ici</string>
 
-    <string name="auto_empty_quick_picks_title">Aucune suggestion</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Vérifiez votre connexion et réessayez</string>
 
     <string name="auto_empty_playlists_title">Aucune playlist disponible</string>
 
@@ -1082,7 +1083,7 @@
 
     <string name="auto_empty_liked_title">Aucune chanson aimée</string>
 
-    <string name="auto_empty_liked_subtitle">Appuyez sur le cœur d\'une chanson pour l\'enregistrer ici</string>
+    <string name="auto_empty_liked_subtitle">Les chansons que vous aimez apparaîtront ici</string>
 
     <string name="auto_empty_offline_title">Aucune chanson hors ligne</string>
 

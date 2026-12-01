@@ -62,6 +62,7 @@
         <item quantity="other">%1$d Alben</item>
     </plurals>
     <string name="songs">Songs</string>
+    <string name="episodes">Folgen</string>
     <string name="artists">Künstler</string>
     <string name="albums">Alben</string>
     <string name="no_album_metadata">Keiner dieser Titel gibt an, zu welchem Album er gehört.</string>
@@ -764,6 +765,10 @@
     <string name="listen_together_host_only_subtitle">Alle anderen hören mit und können auf ihrem eigenen Gerät pausieren</string>
     <string name="listen_together_host_only_notice">Nur der Host kann die Musik steuern</string>
     <string name="listen_together_leave">Party verlassen</string>
+    <string name="auto_party_leave_confirm">Zum Verlassen erneut tippen</string>
+    <string name="auto_local_permission_title">Zugriff auf Musik auf deinem Handy erlauben</string>
+    <string name="auto_local_permission_subtitle">Öffne BitChord auf deinem Handy, um ihn zu erlauben</string>
+    <string name="auto_party_ended">Die Party ist vorbei</string>
     <string name="listen_together_leave_subtitle">Die anderen hören weiter</string>
     <string name="listen_together_reconnecting">Neu verbinden…</string>
     <string name="listen_together_syncing_clock">Uhr wird abgeglichen…</string>
@@ -1057,39 +1062,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">Lieblingssongs</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Auf dem Smartphone bei YouTube anmelden</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Öffne BitChord auf deinem Smartphone, um dich anzumelden</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">Keine kürzlich gespielten Songs</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">Songs, die du hörst, erscheinen hier</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">Keine Playlists verfügbar</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">Prüfe deine Verbindung und versuche es erneut</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">Keine Lieblingssongs</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Songs, die dir gefallen, erscheinen hier</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">Keine Offline-Songs</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">Lade Songs auf deinem Smartphone herunter, um sie hier zu hören</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">Inhalt nicht verfügbar</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Öffne den Ordner erneut und versuche es noch einmal</string>
 
     <string name="settings_search_hint">Search settings</string>
 

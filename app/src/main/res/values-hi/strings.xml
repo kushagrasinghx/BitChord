@@ -62,6 +62,7 @@
         <item quantity="other">%1$d एल्बम</item>
     </plurals>
     <string name="songs">गाने</string>
+    <string name="episodes">एपिसोड</string>
     <string name="artists">कलाकार</string>
     <string name="albums">एल्बम</string>
     <string name="no_album_metadata">इनमें से कोई भी ट्रैक यह नहीं बताता कि वह किस एल्बम का है।</string>
@@ -764,6 +765,10 @@
     <string name="listen_together_host_only_subtitle">बाकी सब साथ सुनते हैं और अपने डिवाइस पर रोक सकते हैं</string>
     <string name="listen_together_host_only_notice">सिर्फ़ होस्ट संगीत कंट्रोल कर सकता है</string>
     <string name="listen_together_leave">पार्टी छोड़ें</string>
+    <string name="auto_party_leave_confirm">छोड़ने के लिए फिर से टैप करें</string>
+    <string name="auto_local_permission_title">अपने फ़ोन के संगीत तक पहुँच दें</string>
+    <string name="auto_local_permission_subtitle">अनुमति देने के लिए फ़ोन पर BitChord खोलें</string>
+    <string name="auto_party_ended">पार्टी खत्म हो गई है</string>
     <string name="listen_together_leave_subtitle">बाकी लोग सुनते रहेंगे</string>
     <string name="listen_together_reconnecting">दोबारा जुड़ रहे हैं…</string>
     <string name="listen_together_syncing_clock">घड़ी मिलाई जा रही है…</string>
@@ -1057,39 +1062,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">पसंद किए गए गाने</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">अपने फ़ोन पर YouTube में साइन इन करें</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">साइन इन करने के लिए अपने फ़ोन पर BitChord खोलें</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">हाल में चलाए गए कोई गाने नहीं</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">आप जो गाने चलाएंगे वे यहां दिखेंगे</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">कोई प्लेलिस्ट उपलब्ध नहीं</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">अपना कनेक्शन जांचें और फिर से कोशिश करें</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">पसंद किए गए कोई गाने नहीं</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">आपके पसंद किए गए गाने यहां दिखेंगे</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">कोई ऑफ़लाइन गाने नहीं</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">यहां सुनने के लिए अपने फ़ोन पर गाने डाउनलोड करें</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">सामग्री उपलब्ध नहीं</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">फ़ोल्डर फिर से खोलें और दोबारा कोशिश करें</string>
 
     <string name="settings_search_hint">Search settings</string>
 

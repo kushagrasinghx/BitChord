@@ -46,19 +46,15 @@
     <string name="shuffle">셔플</string>
     <string name="more">더보기</string>
     <string name="lyrics_offset">가사 오프셋</string>
-    <string name="auto_quick_picks">빠른 선곡</string>
-    <string name="auto_recents">최근</string>
     <string name="auto_liked">좋아요 표시한 음악</string>
     <string name="auto_login_title">휴대전화에서 YouTube에 로그인하세요</string>
     <string name="auto_login_subtitle">로그인하려면 휴대전화에서 BitChord를 여세요</string>
     <string name="auto_empty_recents_title">최근 곡 없음</string>
     <string name="auto_empty_recents_subtitle">재생한 곡이 여기에 나타납니다</string>
-    <string name="auto_empty_quick_picks_title">추천 없음</string>
-    <string name="auto_empty_quick_picks_subtitle">연결을 확인하고 다시 시도하세요</string>
     <string name="auto_empty_playlists_title">사용할 수 있는 재생목록 없음</string>
     <string name="auto_empty_playlists_subtitle">연결을 확인하고 다시 시도하세요</string>
     <string name="auto_empty_liked_title">좋아요 표시한 음악 없음</string>
-    <string name="auto_empty_liked_subtitle">곡에 하트를 눌러주면 여기에 저장됩니다</string>
+    <string name="auto_empty_liked_subtitle">좋아요 표시한 음악이 여기에 나타납니다</string>
     <string name="auto_empty_offline_title">오프라인 저장 음악 없음</string>
     <string name="auto_empty_offline_subtitle">휴대전화에 다운로드한 음악을 여기에서 들을 수 있습니다</string>
     <string name="auto_unavailable_title">콘텐츠 이용 불가</string>
@@ -89,6 +85,7 @@
         <item quantity="other">앨범 %1$d개</item>
     </plurals>
     <string name="songs">음악</string>
+    <string name="episodes">에피소드</string>
     <string name="artists">아티스트</string>
     <string name="albums">앨범</string>
     <string name="no_album_metadata">앨범 정보가 있는 곡이 없습니다.</string>
@@ -1002,6 +999,10 @@
     <string name="listen_together_host_only_subtitle">다른 이들은 음악을 함께 감상하며 스스로의 기기에서만 일시정지할 수 있습니다</string>
     <string name="listen_together_host_only_notice">호스트만 음악을 제어할 수 있습니다</string>
     <string name="listen_together_leave">파티 나가기</string>
+    <string name="auto_party_leave_confirm">나가려면 다시 탭하세요</string>
+    <string name="auto_local_permission_title">휴대전화의 음악에 대한 액세스를 허용하세요</string>
+    <string name="auto_local_permission_subtitle">휴대전화에서 BitChord를 열어 허용하세요</string>
+    <string name="auto_party_ended">파티가 끝났습니다</string>
     <string name="listen_together_leave_subtitle">다른 이들은 계속해서 듣습니다</string>
     <string name="listen_together_reconnecting">다시 연결 중…</string>
     <string name="listen_together_syncing_clock">시간 재는 중…</string>

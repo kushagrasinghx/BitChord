@@ -43,19 +43,15 @@
     <string name="retry">Riprova</string>
     <string name="shuffle">Casuale</string>
     <string name="more">Altro</string>
-    <string name="auto_quick_picks">Scelte rapide</string>
-    <string name="auto_recents">Recenti</string>
     <string name="auto_liked">Brani che ti piacciono</string>
     <string name="auto_login_title">Accedi a YouTube sullo smartphone</string>
     <string name="auto_login_subtitle">Apri BitChord sul telefono per accedere</string>
     <string name="auto_empty_recents_title">Nessun brano recente</string>
     <string name="auto_empty_recents_subtitle">I brani ascoltati appariranno qui</string>
-    <string name="auto_empty_quick_picks_title">Nessun suggerimento</string>
-    <string name="auto_empty_quick_picks_subtitle">Controlla la connessione e riprova</string>
     <string name="auto_empty_playlists_title">Nessuna playlist disponibile</string>
     <string name="auto_empty_playlists_subtitle">Controlla la connessione e riprova</string>
     <string name="auto_empty_liked_title">Nessun brano piaciuto</string>
-    <string name="auto_empty_liked_subtitle">Tocca il cuore su un brano per salvarlo qui</string>
+    <string name="auto_empty_liked_subtitle">I brani che ti piacciono appariranno qui</string>
     <string name="auto_empty_offline_title">Nessun brano offline</string>
     <string name="auto_empty_offline_subtitle">Scarica brani sul telefono per ascoltarli qui</string>
     <string name="auto_unavailable_title">Contenuto non disponibile</string>
@@ -84,6 +80,7 @@
         <item quantity="other">%1$d album</item>
     </plurals>
     <string name="songs">Brani</string>
+    <string name="episodes">Episodi</string>
     <string name="artists">Artisti</string>
     <string name="albums">Album</string>
     <string name="no_album_metadata">Nessuno di questi brani indica da quale album proviene.</string>
@@ -829,6 +826,10 @@
     <string name="listen_together_host_only_subtitle">Gli altri ascoltano con te e possono mettere in pausa sul proprio dispositivo</string>
     <string name="listen_together_host_only_notice">Solo l\'host può controllare la musica</string>
     <string name="listen_together_leave">Esci dal party</string>
+    <string name="auto_party_leave_confirm">Tocca di nuovo per uscire</string>
+    <string name="auto_local_permission_title">Consenti l’accesso alla musica del telefono</string>
+    <string name="auto_local_permission_subtitle">Apri BitChord sul telefono per consentirlo</string>
+    <string name="auto_party_ended">Il party è finito</string>
     <string name="listen_together_leave_subtitle">Gli altri continuano ad ascoltare</string>
     <string name="listen_together_reconnecting">Riconnessione…</string>
     <string name="listen_together_syncing_clock">Misurazione dell’orologio…</string>

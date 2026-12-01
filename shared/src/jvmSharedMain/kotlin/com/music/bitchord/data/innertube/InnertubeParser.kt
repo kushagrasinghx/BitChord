@@ -786,6 +786,7 @@ object InnertubeParser {
             // episode, whose art is a widescreen still too: it is listened to,
             // and a "video" is dropped from the All tab's results.
             isVideo = !episode && (rowType == "video" || thumbnails.isNotSquare()),
+            isEpisode = episode,
             isExplicit = renderer.hasExplicitBadge(),
             // Extract the "Remove from history" feedback token from the row's menu, if present.
             feedbackToken = extractFeedbackToken(renderer),
@@ -829,6 +830,7 @@ object InnertubeParser {
                     .o("durationText").runs(),
             ),
             isExplicit = renderer.hasExplicitBadge(),
+            isEpisode = true,
         )
     }
 

@@ -29,7 +29,7 @@
     <string name="listen_now">Listen Now</string>
     <string name="downloads">Downloads</string>
     <string name="downloaded_songs">Downloaded songs</string>
-    <string name="local_music">Local Music</string>
+    <string name="local_music">Local music</string>
     <string name="search_source_youtube" translatable="false">YouTube</string>
     <string name="search_source_addons">Addons</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
@@ -53,19 +53,15 @@
     <string name="more">More</string>
     <string name="lyrics_offset">Lyrics offset</string>
     <string name="automix_overview">Automix overview</string>
-    <string name="auto_quick_picks">Quick picks</string>
-    <string name="auto_recents">Recent</string>
     <string name="auto_liked">Liked songs</string>
     <string name="auto_login_title">Sign in to YouTube on your phone</string>
     <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
     <string name="auto_empty_recents_title">No recent songs</string>
     <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
     <string name="auto_empty_playlists_title">No playlists available</string>
     <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
     <string name="auto_empty_liked_title">No liked songs</string>
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Songs you like will appear here</string>
     <string name="auto_empty_offline_title">No offline songs</string>
     <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
     <string name="auto_unavailable_title">Content unavailable</string>
@@ -96,6 +92,7 @@
         <item quantity="other">%1$d albums</item>
     </plurals>
     <string name="songs">Songs</string>
+    <string name="episodes">Episodes</string>
     <string name="artists">Artists</string>
     <string name="albums">Albums</string>
     <string name="no_album_metadata">None of these tracks say what album they are from.</string>
@@ -1067,6 +1064,10 @@
     <string name="listen_together_host_only_subtitle">Everyone else listens along and can pause on their own device</string>
     <string name="listen_together_host_only_notice">Only the host can control the music</string>
     <string name="listen_together_leave">Leave the party</string>
+    <string name="auto_party_leave_confirm">Tap again to leave</string>
+    <string name="auto_local_permission_title">Allow access to music on your phone</string>
+    <string name="auto_local_permission_subtitle">Open BitChord on your phone to allow it</string>
+    <string name="auto_party_ended">The party has ended</string>
     <string name="listen_together_leave_subtitle">The others carry on listening</string>
     <string name="listen_together_reconnecting">Reconnecting…</string>
     <string name="listen_together_syncing_clock">Measuring the clock…</string>

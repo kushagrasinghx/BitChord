@@ -64,6 +64,7 @@
         <item quantity="other">%1$d album</item>
     </plurals>
     <string name="songs">Bài hát</string>
+    <string name="episodes">Tập</string>
     <string name="artists">Nghệ sĩ</string>
     <string name="albums">Album</string>
     <string name="no_album_metadata">Không có thông tin album cho các bản nhạc này.</string>
@@ -806,39 +807,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">Bài hát đã thích</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Đăng nhập YouTube trên điện thoại</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Mở BitChord trên điện thoại để đăng nhập</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">Không có bài hát gần đây</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">Các bài hát bạn phát sẽ xuất hiện ở đây</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">Không có danh sách phát</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">Kiểm tra kết nối rồi thử lại</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">Không có bài hát đã thích</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Các bài hát bạn thích sẽ xuất hiện ở đây</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">Không có bài hát ngoại tuyến</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">Tải bài hát xuống điện thoại để nghe ở đây</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">Nội dung không khả dụng</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Mở lại thư mục rồi thử lại</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1042,7 +1039,7 @@
 
 
 
-    <string name="listen_together">Listen together</string>
+    <string name="listen_together">Nghe cùng nhau</string>
 
     <string name="listen_together_subtitle">Share a code and play the same music, in time</string>
 
@@ -1069,7 +1066,7 @@
     <string name="listen_together_switched_to_default">Đã chuyển sang máy chủ mặc định</string>
     <string name="listen_together_custom_server_saved">Đã lưu máy chủ tùy chỉnh</string>
 
-    <string name="listen_together_create">Create a party</string>
+    <string name="listen_together_create">Tạo bữa tiệc</string>
 
     <string name="listen_together_create_subtitle">Get a code to share with friends</string>
 
@@ -1093,15 +1090,15 @@
 
     <string name="listen_together_nothing_playing">Nothing playing yet</string>
 
-    <string name="listen_together_listening">Listening · %1$d of %2$d</string>
+    <string name="listen_together_listening">Đang nghe · %1$d/%2$d</string>
 
     <string name="listen_together_members_footer">A party holds %1$d devices. Anyone in it can control the music.</string>
 
-    <string name="listen_together_you">You</string>
+    <string name="listen_together_you">Bạn</string>
 
-    <string name="listen_together_host">Host</string>
+    <string name="listen_together_host">Chủ phòng</string>
 
-    <string name="listen_together_away">Away — their slot is held</string>
+    <string name="listen_together_away">Vắng mặt — vẫn giữ chỗ</string>
 
     <string name="listen_together_create_action">Tạo bữa tiệc</string>
     <string name="listen_together_create_sheet_subtitle">Chọn cách bạn xuất hiện và số người có thể tham gia.</string>
@@ -1124,11 +1121,15 @@
     <string name="listen_together_host_only_subtitle">Những người khác cùng nghe và có thể tạm dừng trên thiết bị của họ</string>
     <string name="listen_together_host_only_notice">Chỉ chủ phòng mới có thể điều khiển nhạc</string>
 
-    <string name="listen_together_leave">Leave the party</string>
+    <string name="listen_together_leave">Rời bữa tiệc</string>
+    <string name="auto_party_leave_confirm">Nhấn lại để rời đi</string>
+    <string name="auto_local_permission_title">Cho phép truy cập nhạc trên điện thoại</string>
+    <string name="auto_local_permission_subtitle">Mở BitChord trên điện thoại để cho phép</string>
+    <string name="auto_party_ended">Bữa tiệc đã kết thúc</string>
 
     <string name="listen_together_leave_subtitle">The others carry on listening</string>
 
-    <string name="listen_together_reconnecting">Reconnecting…</string>
+    <string name="listen_together_reconnecting">Đang kết nối lại…</string>
 
     <string name="listen_together_syncing_clock">Measuring the clock…</string>
 

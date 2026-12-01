@@ -58,6 +58,7 @@
         <item quantity="other">%1$d 张专辑</item>
     </plurals>
     <string name="songs">歌曲</string>
+    <string name="episodes">单集</string>
     <string name="artists">艺人</string>
     <string name="albums">专辑</string>
     <string name="no_album_metadata">这些曲目均未标明所属专辑。</string>
@@ -744,6 +745,10 @@
     <string name="listen_together_host_only_subtitle">其他人一起收听，并可在自己的设备上暂停</string>
     <string name="listen_together_host_only_notice">只有主持人可以控制音乐</string>
     <string name="listen_together_leave">离开派对</string>
+    <string name="auto_party_leave_confirm">再次点按即可退出</string>
+    <string name="auto_local_permission_title">允许访问手机上的音乐</string>
+    <string name="auto_local_permission_subtitle">在手机上打开 BitChord 以允许访问</string>
+    <string name="auto_party_ended">派对已结束</string>
     <string name="listen_together_leave_subtitle">其他人继续收听</string>
     <string name="listen_together_reconnecting">正在重新连接…</string>
     <string name="listen_together_syncing_clock">正在校准时钟…</string>
@@ -1036,39 +1041,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">喜欢的歌曲</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">在手机上登录 YouTube</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">在手机上打开 BitChord 以登录</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">没有最近播放的歌曲</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">你播放的歌曲将显示在这里</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">没有可用的播放列表</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">请检查网络连接后重试</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">没有喜欢的歌曲</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">你喜欢的歌曲将显示在这里</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">没有离线歌曲</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">在手机上下载歌曲，即可在这里收听</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">内容不可用</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">请重新打开文件夹后重试</string>
 
     <string name="settings_search_hint">Search settings</string>
 

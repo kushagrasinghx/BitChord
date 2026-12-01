@@ -28,7 +28,7 @@
     <string name="listen_now">Dengarkan Sekarang</string>
     <string name="downloads">Unduhan</string>
     <string name="downloaded_songs">Lagu yang diunduh</string>
-    <string name="local_music">Musik Lokal</string>
+    <string name="local_music">Musik lokal</string>
     <string name="audio_files_on_device">File audio di perangkat</string>
     <string name="on_device">Di Perangkat</string>
     <string name="playlists">Playlist</string>
@@ -58,6 +58,7 @@
         <item quantity="other">%1$d album</item>
     </plurals>
     <string name="songs">Lagu</string>
+    <string name="episodes">Episode</string>
     <string name="artists">Artis</string>
     <string name="albums">Album</string>
     <string name="no_album_metadata">Tidak ada trek ini yang menunjukkan asal albumnya.</string>
@@ -744,6 +745,10 @@
     <string name="listen_together_host_only_subtitle">Yang lain ikut mendengarkan dan bisa menjeda di perangkat masing-masing</string>
     <string name="listen_together_host_only_notice">Hanya host yang bisa mengatur musik</string>
     <string name="listen_together_leave">Keluar dari pesta</string>
+    <string name="auto_party_leave_confirm">Ketuk lagi untuk keluar</string>
+    <string name="auto_local_permission_title">Izinkan akses ke musik di ponsel</string>
+    <string name="auto_local_permission_subtitle">Buka BitChord di ponsel untuk mengizinkannya</string>
+    <string name="auto_party_ended">Pesta telah berakhir</string>
     <string name="listen_together_leave_subtitle">Yang lain tetap mendengarkan</string>
     <string name="listen_together_reconnecting">Menyambung ulang…</string>
     <string name="listen_together_syncing_clock">Mengukur jam…</string>
@@ -1036,39 +1041,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">Lagu yang disukai</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Masuk ke YouTube di ponsel Anda</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Buka BitChord di ponsel Anda untuk masuk</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">Tidak ada lagu terbaru</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">Lagu yang Anda putar akan muncul di sini</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">Tidak ada playlist</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">Periksa koneksi Anda dan coba lagi</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">Tidak ada lagu yang disukai</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Lagu yang Anda sukai akan muncul di sini</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">Tidak ada lagu offline</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">Unduh lagu di ponsel Anda untuk mendengarkannya di sini</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">Konten tidak tersedia</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Buka kembali folder dan coba lagi</string>
 
     <string name="settings_search_hint">Search settings</string>
 

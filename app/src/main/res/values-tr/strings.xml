@@ -29,7 +29,7 @@
     <string name="listen_now">Şimdi Dinle</string>
     <string name="downloads">İndirmeler</string>
     <string name="downloaded_songs">İndirilen şarkılar</string>
-    <string name="local_music">Yerel Müzik</string>
+    <string name="local_music">Yerel müzik</string>
     <string name="audio_files_on_device">Cihazdaki ses dosyaları</string>
     <string name="on_device">Cihazda</string>
     <string name="playlists">Çalma listeleri</string>
@@ -66,6 +66,7 @@
         <item quantity="other">%1$d albüm</item>
     </plurals>
     <string name="songs">Şarkılar</string>
+    <string name="episodes">Bölümler</string>
     <string name="artists">Sanatçılar</string>
     <string name="albums">Albümler</string>
     <string name="no_album_metadata">Bu parçaların hiçbiri hangi albümden geldiğini belirtmiyor.</string>
@@ -811,6 +812,10 @@
     <string name="listen_together_host_only_subtitle">Diğerleri birlikte dinler ve kendi cihazlarında duraklatabilir</string>
     <string name="listen_together_host_only_notice">Müziği yalnızca kurucu kontrol edebilir</string>
     <string name="listen_together_leave">Partiden ayrıl</string>
+    <string name="auto_party_leave_confirm">Ayrılmak için tekrar dokunun</string>
+    <string name="auto_local_permission_title">Telefonundaki müziklere erişime izin ver</string>
+    <string name="auto_local_permission_subtitle">İzin vermek için telefonunda BitChord’u aç</string>
+    <string name="auto_party_ended">Parti sona erdi</string>
     <string name="listen_together_leave_subtitle">Diğerleri dinlemeye devam eder</string>
     <string name="listen_together_reconnecting">Yeniden bağlanılıyor…</string>
     <string name="listen_together_syncing_clock">Saat ölçülüyor…</string>
@@ -1012,9 +1017,7 @@
 
 
 
-    <string name="auto_quick_picks">Hızlı seçimler</string>
 
-    <string name="auto_recents">Son dinlenenler</string>
 
     <string name="auto_liked">Beğenilen şarkılar</string>
 
@@ -1026,9 +1029,7 @@
 
     <string name="auto_empty_recents_subtitle">Çaldığınız şarkılar burada görünür</string>
 
-    <string name="auto_empty_quick_picks_title">Öneri yok</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Bağlantınızı kontrol edip tekrar deneyin</string>
 
     <string name="auto_empty_playlists_title">Kullanılabilir çalma listesi yok</string>
 
@@ -1036,7 +1037,7 @@
 
     <string name="auto_empty_liked_title">Beğenilen şarkı yok</string>
 
-    <string name="auto_empty_liked_subtitle">Bir şarkıyı buraya kaydetmek için kalbe dokunun</string>
+    <string name="auto_empty_liked_subtitle">Beğendiğiniz şarkılar burada görünür</string>
 
     <string name="auto_empty_offline_title">Çevrimdışı şarkı yok</string>
 

@@ -1,0 +1,102 @@
+name: Ganti ikon Azmusic
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ikon:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Pastikan gambar ikon sudah diupload
+      run: |
+        if [ ! -f azmusic-icon.png ]; then
+          echo "File azmusic-icon.png belum ada di halaman utama repo."
+          echo "Upload dulu lewat: Add file > Upload files"
+          exit 1
+        fi
+
+    - name: Buat file ikon dari gambar
+      run: |
+        pip install pillow numpy
+        cat > gen_icon.py <<'PY'
+        import sys
+        import numpy as np
+        from PIL import Image
+
+        src, res_dir, playstore = sys.argv[1], sys.argv[2], sys.argv[3]
+        im = Image.open(src).convert("RGB")
+        a = np.asarray(im).astype(np.float32)
+        h, w, _ = a.shape
+        bg = a[int(h*.45):int(h*.55), int(w*.14):int(w*.18)].reshape(-1, 3).mean(0)
+        bg_hex = "#%02X%02X%02X" % tuple(int(round(v)) for v in bg)
+        print("warna latar:", bg_hex)
+
+        def smooth(d, lo, hi):
+            t = np.clip((d - lo) / (hi - lo), 0, 1)
+            return t * t * (3 - 2 * t)
+
+        # 1) temukan kotak logo (bagian yang jelas berbeda dari warna latar)
+        diff = np.abs(a - bg).max(axis=2)
+        ys, xs = np.where(diff > 60)
+        x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+        pad = int(0.02 * w)
+        x0, y0, x1, y1 = max(0, x0-pad), max(0, y0-pad), min(w, x1+pad+1), min(h, y1+pad+1)
+        crop = a[y0:y1, x0:x1]
+        d = np.abs(crop - bg).max(axis=2)
+
+        # 2) lapisan depan: warna asli + alpha halus
+        alpha = smooth(d, 6, 30)
+        fg = np.dstack([crop, alpha * 255]).astype(np.uint8)
+        # 3) monokrom: putih dengan bentuk logo
+        mono = np.dstack([np.full_like(crop, 255), smooth(d, 6, 40) * 255]).astype(np.uint8)
+
+        def place(rgba, frac, size=432):
+            img = Image.fromarray(rgba, "RGBA")
+            nw = int(size * frac); nh = int(img.height * nw / img.width)
+            img = img.resize((nw, nh), Image.LANCZOS)
+            canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+            canvas.paste(img, ((size-nw)//2, (size-nh)//2), img)
+            return canvas
+
+        import os
+        out = os.path.join(res_dir, "drawable-nodpi"); os.makedirs(out, exist_ok=True)
+        place(fg, 0.52).save(os.path.join(out, "ic_azmusic_foreground.png"))
+        place(mono, 0.52).save(os.path.join(out, "ic_azmusic_monochrome.png"))
+
+        # 4) latar & definisi ikon adaptif
+        os.makedirs(os.path.join(res_dir, "drawable"), exist_ok=True)
+        open(os.path.join(res_dir, "drawable", "ic_azmusic_background.xml"), "w").write(f'''<?xml version="1.0" encoding="utf-8"?>
+        <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+            <solid android:color="{bg_hex}" />
+        </shape>
+        ''')
+        adaptive = '''<?xml version="1.0" encoding="utf-8"?>
+        <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@drawable/ic_azmusic_background" />
+            <foreground android:drawable="@drawable/ic_azmusic_foreground" />
+            <monochrome android:drawable="@drawable/ic_azmusic_monochrome" />
+        </adaptive-icon>
+        '''
+        for n in ("ic_launcher.xml", "ic_launcher_round.xml"):
+            open(os.path.join(res_dir, "mipmap-anydpi", n), "w").write(adaptive)
+
+        # 5) ikon untuk Play Store / arsip (kotak membulat tanpa tepi hitam)
+        m = a.max(axis=2) > 2
+        ys, xs = np.where(m)
+        sq = im.crop((xs.min(), ys.min(), xs.max()+1, ys.max()+1)).resize((512, 512), Image.LANCZOS)
+        sq.save(playstore)
+        print("selesai")
+        PY
+        python3 gen_icon.py azmusic-icon.png app/src/main/res app/src/main/ic_launcher-playstore.png
+        rm gen_icon.py
+        ls -la app/src/main/res/drawable-nodpi/ic_azmusic_*
+
+    - name: Commit changes
+      run: |
+        git config user.name "GitHub Actions"
+        git config user.email "actions@github.com"
+        git add -A
+        git commit -m "Ganti ikon aplikasi" || echo "Nothing to commit"
+        git push

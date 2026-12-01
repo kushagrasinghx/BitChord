@@ -37,6 +37,7 @@ if (androidSdk != null && file(androidSdk).isDirectory) {
     include(":app")
     include(":tv")
     include(":wearos")
+    include(":baselineprofile")
 } else {
     logger.lifecycle("No Android SDK found — building the desktop targets only.")
 }

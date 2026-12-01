@@ -6,7 +6,8 @@ import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
 const QUALITIES = [
-  { value: 'auto', label: 'Auto' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
   { value: 'lossless', label: 'Lossless' },
 ];

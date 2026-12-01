@@ -96,7 +96,8 @@ export default function SettingsPage() {
                   <span className={settingsUi.rowIcon} aria-hidden="true"><Volume2 size={18} /></span>
                   <span className={settingsUi.rowLabel}>Quality</span>
                   <select className={settingsUi.input} value={wifiQuality} onChange={(e) => setWifiQuality(e.currentTarget.value)}>
-                    <option>Auto</option>
+                    <option>Low</option>
+                    <option>Medium</option>
                     <option>High</option>
                     <option>Lossless</option>
                   </select>

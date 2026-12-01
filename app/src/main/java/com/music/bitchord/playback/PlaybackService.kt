@@ -11002,8 +11002,11 @@ class PlaybackService : MediaLibraryService() {
         val identity = com.music.bitchord.data.innertube.Innertube.identity
         val key = "$identity|$id|$browseId"
         browsePages.get(key)?.let { return it }
-        val (page, artistName) = fetchBrowsePage(id, browseId)
-        if (page != null && identity == com.music.bitchord.data.innertube.Innertube.identity) {
+        val (page, artistName, complete) = fetchBrowsePage(id, browseId)
+        // A blip's empty page or an artist's top-songs fallback is worth retrying on the next open.
+        if (complete && page != null && page.songs.isNotEmpty() &&
+            identity == com.music.bitchord.data.innertube.Innertube.identity
+        ) {
             browsePages.put(key, page to artistName)
         }
         return page to artistName
@@ -11013,8 +11016,10 @@ class PlaybackService : MediaLibraryService() {
      * A browse folder's first page of songs, plus the artist's name when [id] is
      * an artist; a null page when it didn't load in time.
      */
-    private suspend fun fetchBrowsePage(id: String, browseId: String): Pair<YtMusicRepository.SongPage?, String?> {
+    /** The page, the artist's name for an artist, and false when the page is only a fallback. */
+    private suspend fun fetchBrowsePage(id: String, browseId: String): Triple<YtMusicRepository.SongPage?, String?, Boolean> {
         var artistName: String? = null
+        var complete = true
         val page = withTimeoutOrNull(2500L) {
             // An artist has no track list of its own: its landing page links one,
             // and carries its top songs meanwhile.
@@ -11024,13 +11029,13 @@ class PlaybackService : MediaLibraryService() {
                 landing.moreSongsBrowseId
                     ?.let { withTimeoutOrNull(1500L) { YtMusicRepository.browseSongs(it).getOrNull() } }
                     ?.takeIf { it.songs.isNotEmpty() }
-                    ?: YtMusicRepository.SongPage(landing.songs, null)
+                    ?: YtMusicRepository.SongPage(landing.songs, null).also { complete = false }
             } else {
                 YtMusicRepository.browseSongs(browseId).getOrNull()
                     ?: if (browseId != id) YtMusicRepository.browseSongs(id).getOrNull() else null
             }
         }
-        return page to artistName
+        return Triple(page, artistName, complete)
     }
 
     private fun browseItemToGridItem(item: BrowseItem): MediaItem = createGridPlaylistItem(

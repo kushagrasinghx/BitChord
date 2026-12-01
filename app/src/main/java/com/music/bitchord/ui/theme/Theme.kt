@@ -142,10 +142,11 @@ private fun Typography.withFamily(family: FontFamily) = Typography(
 fun AzmusicTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     font: AppFont = AppFont.DEFAULT,
+    accent: Color? = null,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = themedColors(if (darkTheme) DarkColors else LightColors, accent, darkTheme),
         typography = when (font) {
             AppFont.DEFAULT -> AzmusicTypography
             AppFont.LEGACY -> LegacyTypography

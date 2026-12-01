@@ -543,6 +543,15 @@ object AppSettings {
     /** Real backdrop-sampled glass (blur, lens refraction) on the floating nav bar, Android 12+ only. */
     val liquidGlass = MutableStateFlow(false)
 
+    /** Warna aksen tema pilihan pengguna (ARGB). 0 berarti bawaan. */
+    val accentColor = MutableStateFlow(0)
+
+    /** Tema mengikuti warna sampul lagu yang sedang diputar. */
+    val adaptiveTheme = MutableStateFlow(false)
+
+    /** Sampul lagu yang sedang diputar. Tidak disimpan; hanya untuk tema adaptif. */
+    val nowPlayingArtwork = MutableStateFlow<String?>(null)
+
     /**
      * Frosts the glass instead of refracting it, for phones the lens shader is too
      * much for: the bar's rim, shadow, tint and motion all stay. A Liquid Glass
@@ -1134,6 +1143,8 @@ object AppSettings {
         reduceDynamicBlur.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
+        accentColor.value = prefs.getInt("accent_color", 0)
+        adaptiveTheme.value = prefs.getBoolean("adaptive_theme", false)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
@@ -1656,6 +1667,20 @@ object AppSettings {
         val editor = prefs.edit().putBoolean(KEY_REDUCE_BLUR, value)
         if (value) editor.putBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
         editor.apply()
+    }
+
+    fun setAccentColor(value: Int) {
+        accentColor.value = value
+        prefs.edit().putInt("accent_color", value).apply()
+    }
+
+    fun setAdaptiveTheme(value: Boolean) {
+        adaptiveTheme.value = value
+        prefs.edit().putBoolean("adaptive_theme", value).apply()
+    }
+
+    fun setNowPlayingArtwork(url: String?) {
+        nowPlayingArtwork.value = url
     }
 
     fun setLiquidGlass(value: Boolean) {

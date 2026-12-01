@@ -1498,4 +1498,8 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="adaptive_theme">Adaptive theme</string>
+    <string name="adaptive_theme_subtitle">App colors follow the cover of the song now playing</string>
+    <string name="accent_color">Accent color</string>
+    <string name="accent_color_subtitle">Pick a color, or tap here to go back to default</string>
 </resources>

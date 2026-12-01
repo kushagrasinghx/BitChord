@@ -441,6 +441,9 @@ class MainActivity : AppCompatActivity() {
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
             val highPerformance by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
             val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+            val adaptiveTheme by AppSettings.adaptiveTheme.collectAsStateWithLifecycle()
+            val customAccent by AppSettings.accentColor.collectAsStateWithLifecycle()
+            val nowPlayingCover by AppSettings.nowPlayingArtwork.collectAsStateWithLifecycle()
             val iosOverscrollFactory = rememberIosOverscrollFactory()
             val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
             val composeView = LocalView.current
@@ -452,7 +455,13 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            AzmusicTheme(darkTheme = darkTheme, font = appFont) {
+            val coverPalette = rememberArtworkPalette(if (adaptiveTheme) nowPlayingCover else null, dark = darkTheme)
+            val themeAccent: androidx.compose.ui.graphics.Color? = when {
+                adaptiveTheme && nowPlayingCover != null -> coverPalette.accent
+                customAccent != 0 -> androidx.compose.ui.graphics.Color(customAccent)
+                else -> null
+            }
+            AzmusicTheme(darkTheme = darkTheme, font = appFont, accent = themeAccent) {
                 // The glass surfaces sample this layer, and a layer records only
                 // what is drawn into it — which, for Azmusic, is a page that
                 // paints no background of its own. Everywhere a page is not
@@ -1127,6 +1136,8 @@ private fun AzmusicApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
+    val coverUrl = player.song?.thumbnailUrl
+    LaunchedEffect(coverUrl) { AppSettings.setNowPlayingArtwork(coverUrl) }
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
     DisposableEffect(controller) {

@@ -254,6 +254,8 @@ fun SettingsScreen(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val adaptiveTheme by AppSettings.adaptiveTheme.collectAsStateWithLifecycle()
+    val accentColor by AppSettings.accentColor.collectAsStateWithLifecycle()
     val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
     val progressiveBlur by AppSettings.progressiveBlur.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
@@ -1180,6 +1182,36 @@ fun SettingsScreen(
                     },
                     onClick = { AppSettings.setDisableBlendEffects(!disableBlendEffects) },
                 )
+            }
+            val adaptiveThemeTitle = stringResource(R.string.adaptive_theme)
+            row(adaptiveThemeTitle, "adaptive", "cover", "artwork", "color", "colour", "dynamic", "theme") {
+                SettingsRow(
+                    icon = SfIcons.Gradient,
+                    title = adaptiveThemeTitle,
+                    subtitle = stringResource(R.string.adaptive_theme_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = adaptiveTheme,
+                            onCheckedChange = AppSettings::setAdaptiveTheme,
+                        )
+                    },
+                    onClick = { AppSettings.setAdaptiveTheme(!adaptiveTheme) },
+                )
+            }
+            val accentTitle = stringResource(R.string.accent_color)
+            row(accentTitle, "accent", "color", "colour", "palette", "theme") {
+                Column {
+                    SettingsRow(
+                        icon = SfIcons.Gradient,
+                        title = accentTitle,
+                        subtitle = stringResource(R.string.accent_color_subtitle),
+                        enabled = !adaptiveTheme,
+                        onClick = { AppSettings.setAccentColor(0) },
+                    )
+                    if (!adaptiveTheme) {
+                        AccentColorPicker(selected = accentColor, onSelect = AppSettings::setAccentColor)
+                    }
+                }
             }
             val liquidGlassTitle = stringResource(R.string.liquid_glass)
             row(liquidGlassTitle, "glass", "blur") {

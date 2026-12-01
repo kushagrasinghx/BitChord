@@ -1590,4 +1590,8 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="adaptive_theme">Tema adaptif</string>
+    <string name="adaptive_theme_subtitle">Warna aplikasi mengikuti sampul lagu yang sedang diputar</string>
+    <string name="accent_color">Warna aksen</string>
+    <string name="accent_color_subtitle">Pilih warna, atau ketuk di sini untuk kembali ke bawaan</string>
 </resources>

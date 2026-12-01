@@ -2271,8 +2271,13 @@ class PlaybackService : MediaLibraryService() {
 
     private fun prefetchAutoMixIncoming(item: MediaItem) {
         autoMixArtworkJob?.cancel()
+        // The incoming song's Canvas and cover are only for the phone's transition animation.
+        // With no BitChord screen showing (in a car, the phone in a pocket) nobody sees them,
+        // and the Canvas lookup searches Apple Music and the community manifest every transition.
+        val uiVisible = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+            .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         val coverGeneration = AutoMixVisualFeed.state.value?.takeIf {
-            it.phase == AutoMixVisualPhase.ARMED && allowsAnyAutoMixArtwork(it.generation)
+            uiVisible && it.phase == AutoMixVisualPhase.ARMED && allowsAnyAutoMixArtwork(it.generation)
         }?.generation
         autoMixArtworkGeneration = coverGeneration
         if (coverGeneration == null) return

@@ -1,0 +1,130 @@
+# Dependabot version updates.
+# Options: https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+#
+# Dependabot reads this file from the default branch (main) only, and opens its
+# pull requests against `target-branch`. CONTRIBUTING has work land on the
+# active release branch, so when a new release cycle starts, move every
+# `target-branch` below to it.
+#
+# Minor and patch updates are grouped, one PR per library family each week.
+# Major updates come one per PR, as they usually need code changes.
+# `cooldown` waits until a release is a few days old, so a broken or compromised
+# release is usually pulled before Dependabot proposes it. Security updates
+# skip the wait.
+
+version: 2
+updates:
+  # Android, TV, Wear OS and the shared Kotlin modules. Covers the plugins in
+  # build.gradle.kts, every module's dependencies, and the Gradle wrapper.
+  - package-ecosystem: gradle
+    directory: /
+    target-branch: v1.10.2
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      # Kotlin, its Compose compiler plugin and Compose Multiplatform have to
+      # move together.
+      kotlin:
+        patterns: ["org.jetbrains.kotlin.*", "org.jetbrains.kotlin:*", "org.jetbrains.compose*"]
+        update-types: [minor, patch]
+      android-gradle-plugin:
+        patterns: ["com.android*"]
+        update-types: [minor, patch]
+      androidx:
+        patterns: ["androidx.*"]
+        update-types: [minor, patch]
+      kotlinx-ktor:
+        patterns: ["org.jetbrains.kotlinx:*", "io.ktor:*"]
+        update-types: [minor, patch]
+      # InnerTubeX, NewPipeExtractor and the libraries they parse YouTube with.
+      youtube-extractors:
+        patterns:
+          - "com.github.MetrolistGroup.innertubex:*"
+          - "com.github.TeamNewPipe:*"
+          - "org.jsoup:*"
+          - "com.google.protobuf:*"
+          - "org.mozilla:*"
+          - "io.github.dokar3:*"
+        update-types: [minor, patch]
+      google-play-services:
+        patterns: ["com.google.android.gms:*"]
+        update-types: [minor, patch]
+      gradle-other:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # The R8 pin works around an AGP 8.10 dexing bug and has to stay on 8.x
+      # while AGP is on 8.x. It goes away with the move to AGP 9.
+      - dependency-name: "com.android.tools:r8"
+        update-types: ["version-update:semver-major"]
+
+  # The web player and the browser extension (one pnpm workspace).
+  - package-ecosystem: npm
+    directory: /web
+    target-branch: v1.10.2
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: build
+      prefix-development: build
+      include: scope
+    groups:
+      web:
+        dependency-type: production
+        update-types: [minor, patch]
+      web-dev:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Tracks the Node version web/package.json's engines and CI use (22).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # The Listen Together party server.
+  - package-ecosystem: gomod
+    directory: /backend
+    target-branch: v1.10.2
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      backend:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # The actions the CI workflows use.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: v1.10.2
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # v6 moved its caching into a library that is no longer open source, and
+      # dropped configuration-cache support. v5 is the newest open-source major.
+      - dependency-name: "gradle/actions*"
+        versions: [">= 6"]

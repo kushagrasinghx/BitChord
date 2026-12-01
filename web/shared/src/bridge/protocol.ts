@@ -158,6 +158,30 @@ export interface DiscordNowPlaying {
   playbackRate: number;
 }
 
+/** An addon request (desktop only). `auth` sends BitChord's token and proof (addon auth). */
+export interface AddonFetchParams extends HttpRequest {
+  auth?: boolean;
+}
+
+/** The addon's answer; `authed` is whether it went with credentials (it may have asked for them with a 401). */
+export interface AddonFetchResult extends HttpResponse {
+  authed: boolean;
+}
+
+/**
+ * Addon auth on the desktop app. Names and states only: the token, the key
+ * and the access code itself never leave the main process.
+ */
+export interface AddonAuthState {
+  /** A desktop access code is saved (it is never read back). */
+  hasAccessCode: boolean;
+  /** A token is held and not about to expire. */
+  verified: boolean;
+  expiresAt: number | null;
+  /** Why verification is refused right now, while its backoff runs. */
+  problem: string | null;
+}
+
 /** Pushed by the extension over the event channel (`Bridge.subscribe`). */
 export type BridgeEvent =
   | { event: 'yt.authState'; data: YtAuthState }
@@ -191,7 +215,21 @@ export interface BridgeMethods {
   'yt.authState': { params: { refresh?: boolean }; result: YtAuthState };
   'yt.selectChannel': { params: { channelId: string }; result: YtAuthState };
   'yt.setConnected': { params: { connected: boolean }; result: YtAuthState };
-  'addon.fetch': { params: HttpRequest; result: HttpResponse };
+  /**
+   * An addon request, made by the desktop app's main process: no CORS, no
+   * cookies, and BitChord's auth headers when `auth` is set or the addon asks
+   * with `401 WWW-Authenticate: BitChord`. Refused `unauthenticated` when this
+   * computer can't be verified, `network` when verification is briefly down.
+   */
+  'addon.fetch': { params: AddonFetchParams; result: AddonFetchResult };
+  'addon.authState': { params: Record<string, never>; result: AddonAuthState };
+  /** Saves (or with null, removes) the desktop access code, and verifies again with it. */
+  'addon.setAccessCode': { params: { code: string | null }; result: AddonAuthState };
+  /** Whether this computer can get credentials for the addon at [url], without asking the addon. */
+  'addon.checkAuth': { params: { url: string }; result: AddonAuthState };
+  /** The configured addons, kept encrypted by the app (their URLs can hold private tokens). */
+  'addon.loadSources': { params: Record<string, never>; result: { sources: unknown[] | null } };
+  'addon.saveSources': { params: { sources: unknown[] }; result: Record<string, never> };
   /** A lyric provider the page can't reach itself; refused with `permission` until its host is granted. */
   'lyrics.fetch': { params: HttpRequest; result: HttpResponse };
   /** Which of these lyric origins the user has granted. */

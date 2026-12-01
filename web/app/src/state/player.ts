@@ -21,7 +21,7 @@ import {
   type QueueSource,
 } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
-import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
+import type { LoadedTrack, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
 
 export interface NowPlaying {
@@ -265,8 +265,9 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           const back = all[1 - active]!;
           back.gain = 1;
           applyVolumes();
+          const entry = usePlayer.getState().queue.find((e) => e.track.videoId === videoId);
           try {
-            const track = await back.engine.load(videoId, { autoplay: false });
+            const track = await back.engine.load(videoId, { autoplay: false, meta: entry ? metaOf(entry.track) : null });
             mixLoaded = { videoId, track };
             return true;
           } catch (error) {
@@ -373,6 +374,17 @@ function extensionReady(): boolean {
 }
 
 const artistNames = (track: Track) => track.artists.map((a) => a.name).join(', ');
+
+/** What the engine needs to find a queued track on an addon. */
+function metaOf(track: Track): TrackMeta {
+  return {
+    title: track.title,
+    artist: artistNames(track),
+    album: track.album?.name ?? null,
+    durationSec: track.durationSec,
+    artworkUrl: track.thumbnail,
+  };
+}
 
 function hintOf(track: Track): NowPlaying {
   return {
@@ -692,7 +704,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
     applyVolumes();
-    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay });
+    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track) });
     if (token !== loadToken) return;
     applyTrack(track, entry.track);
     if (!autoplay) usePlayer.setState({ status: 'paused' });
@@ -766,6 +778,15 @@ function afterTrackStarted() {
     });
   }
   void refillAutoplay();
+  warmNextAddonSearch();
+}
+
+/** Asks the addons about the next track ahead of time, so it starts without waiting on their search. */
+function warmNextAddonSearch() {
+  const { queue, index } = usePlayer.getState();
+  const next = queue[index + 1]?.track;
+  if (!next || !next.title) return;
+  void import('@/addons/resolve').then(({ warmAddonSearch }) => warmAddonSearch(metaOf(next)));
 }
 
 // ---- AutoPlay ---------------------------------------------------------------------
@@ -797,12 +818,14 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
   if (needed <= 0) return Promise.resolve();
   // Seeded from the playing track (loadAutoplayForCurrentTrack), not the queue's tail.
   const playing = queue[index]?.track;
+  // An addon's row (src:…) has no YouTube radio: the latest YouTube track before it seeds instead.
+  const seedable = (id: string) => !exhaustedSeeds.has(id) && !id.startsWith('src:');
   let seed = playing;
-  if (seed && exhaustedSeeds.has(seed.videoId) && anySeed) {
+  if (seed && !seedable(seed.videoId) && (anySeed || seed.videoId.startsWith('src:'))) {
     seed = queue
       .slice(0, index)
       .reverse()
-      .find((e) => !exhaustedSeeds.has(e.track.videoId))?.track;
+      .find((e) => seedable(e.track.videoId))?.track;
   }
   if (!playing || !seed || exhaustedSeeds.has(seed.videoId)) return Promise.resolve();
   if (!force && autoplaySeed === seed.videoId) return Promise.resolve();
@@ -855,6 +878,8 @@ function ensureAutoplay() {
   const { autoplay, repeat, queue, index, status } = usePlayer.getState();
   if (!autoplay || repeat !== 'off' || index < 0 || status !== 'playing' || partyHooks?.inParty()) return;
   if (index + 1 < queue.length || refilling) return;
+  // Only addon rows so far: no YouTube radio to ask for (refillAutoplay's seed).
+  if (queue.slice(0, index + 1).every((e) => e.track.videoId.startsWith('src:'))) return;
   const now = Date.now();
   if (now - lastEmptyRetry < EMPTY_RETRY_MS) return;
   lastEmptyRetry = now;
@@ -914,7 +939,7 @@ function maybeCrossfade() {
   trackLog.i(`crossfading into the next track over ${Math.round(remaining)}s`, entry.track.videoId);
 
   back.engine
-    .load(entry.track.videoId, { autoplay: true })
+    .load(entry.track.videoId, { autoplay: true, meta: metaOf(entry.track) })
     .then((track) => {
       if (!fade || fade.token !== token || !decks) return;
       fade.pending = false;

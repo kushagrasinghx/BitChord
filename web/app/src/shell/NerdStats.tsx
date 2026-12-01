@@ -30,11 +30,13 @@ function describeStream(np: NowPlaying): string | null {
   if (!s) return null;
   const parts = [
     s.codec,
+    s.bitDepth ? `${s.bitDepth}-bit` : null,
     s.sampleRateHz ? `${+(s.sampleRateHz / 1000).toFixed(1)} kHz` : null,
     s.bitrateKbps ? `${s.bitrateKbps} kbps` : null,
     s.channels ? ({ 1: 'Mono', 2: 'Stereo' } as Record<number, string>)[s.channels] ?? `${s.channels} channels` : null,
     s.itag ? `itag ${s.itag}` : null,
-    `${s.client} ${s.mode}`,
+    // An addon by name ("Unified addon"); YouTube by client and mode ("VISIONOS direct").
+    s.mode === 'addon' ? `${s.client} addon` : `${s.client} ${s.mode}`,
   ];
   return parts.filter(Boolean).join(' · ');
 }

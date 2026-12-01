@@ -1,5 +1,6 @@
-import { ChevronRight, Users } from 'lucide-react';
-import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
+import { ChevronRight, Puzzle, Users } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { MdOutlineExtension } from 'react-icons/md';
 import { SiApplemusic, SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
 import { config } from '@/config';
@@ -65,6 +66,16 @@ function LinkRow({ to, icon, title, value }: { to: string; icon?: ReactNode; tit
       </span>
     </PrefetchLink>
   );
+}
+
+/** Settings → Addons, with how many are on. */
+function AddonsLinkRow() {
+  const sources = useAddons((s) => s.sources);
+  const loaded = useAddons((s) => s.loaded);
+  useEffect(() => void ensureAddonsLoaded(), []);
+  const on = sources.filter((s) => s.enabled).length;
+  const value = !loaded ? null : sources.length === 0 ? 'None' : on === 1 ? '1 on' : `${on} on`;
+  return <LinkRow to="/settings/addons" icon={<Glyph Icon={Puzzle} color="#5e5ce6" />} title="Addons" value={value} />;
 }
 
 function youtubeText(auth: ReturnType<typeof useYtAuth>): string {
@@ -169,6 +180,15 @@ export default function SettingsPage() {
             value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'}
           />
         </section>
+
+        {config.desktop && (
+          <>
+            <h2 className={settingsUi.sectionHeader}>Sources</h2>
+            <section className={settingsUi.group}>
+              <AddonsLinkRow />
+            </section>
+          </>
+        )}
 
         <h2 className={settingsUi.sectionHeader}>Playback</h2>
         <section className={settingsUi.group}>

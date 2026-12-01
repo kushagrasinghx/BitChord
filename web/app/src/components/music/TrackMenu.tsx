@@ -91,7 +91,10 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
       <MenuItem icon={<ListEnd size={15} />} onSelect={() => (onClose(), addToQueue([track]))}>
         Add to Queue
       </MenuItem>
-      {signedIn && <AccountItems track={track} onClose={onClose} onPlaylists={() => setView('playlists')} />}
+      {/* An addon's row (src:…) isn't a YouTube Music song: nothing to favourite or add to a playlist. */}
+      {signedIn && !track.videoId.startsWith('src:') && (
+        <AccountItems track={track} onClose={onClose} onPlaylists={() => setView('playlists')} />
+      )}
     </>
   );
 }

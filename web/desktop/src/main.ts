@@ -6,6 +6,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { errorResponse, isBridgeRequest, type BridgeEvent, type Capability } from '@bitchord/shared/bridge';
+import { handleAddonRequest, isAddonRequest, mediaScheme, serveAddonMedia } from './addons';
 import * as discord from '../../extension/lib/discord';
 import { createCookieWatcher, createDispatcher } from '../../extension/lib/dispatch';
 import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
@@ -37,6 +38,8 @@ protocol.registerSchemesAsPrivileged([
     scheme: APP_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true },
   },
+  // Addon audio, fetched without an Origin (addons.ts).
+  mediaScheme,
 ]);
 
 // Sites see Chrome; Google's sign-in windows keep Electron's own agent (windows.ts).
@@ -150,7 +153,15 @@ function installHeaderRules(): void {
 
 // ---- The bridge ------------------------------------------------------------------
 
-const CAPABILITIES: Capability[] = ['yt', 'yt.auth', 'yt.stats', 'lyrics', 'spotify', ...(discord.AVAILABLE ? (['discord'] as const) : [])];
+const CAPABILITIES: Capability[] = [
+  'yt',
+  'yt.auth',
+  'yt.stats',
+  'addon',
+  'lyrics',
+  'spotify',
+  ...(discord.AVAILABLE ? (['discord'] as const) : []),
+];
 
 function broadcast(event: BridgeEvent): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-bridge:event', event);
@@ -173,7 +184,7 @@ function serveBridge(): void {
   ipcMain.handle('bitchord-bridge:call', async (event, message: unknown) => {
     if (!isBridgeRequest(message)) return null;
     if (!fromPage(event)) return errorResponse(message.id, 'forbidden', 'Only the BitChord page may use the bridge.');
-    return dispatch(message).catch((error: unknown) => errorResponse(message.id, 'internal', String(error)));
+    return (isAddonRequest(message) ? handleAddonRequest(message) : dispatch(message)).catch((error: unknown) => errorResponse(message.id, 'internal', String(error)));
   });
 
   const onCookie = createCookieWatcher(broadcast);
@@ -281,6 +292,7 @@ async function serveDesktopSettings(): Promise<void> {
 
 app.whenReady().then(async () => {
   serveRenderer();
+  serveAddonMedia(PAGE_ORIGIN);
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();

@@ -12,6 +12,14 @@ The web player (`web/app`) as an app for Windows, macOS and Linux, built with El
 | `src/dnr.ts` | The extension's `declarativeNetRequest` header rules (`lib/rules.ts`), applied with `session.webRequest`. |
 | `src/windows.ts` | The built-in browser. Google, Spotify and Discord sign-ins open in app windows that share the app's session, so the cookies they set are the ones the bridge uses. A window closes once its sign-in finishes. Other links open in the system browser. |
 
+| `src/addons.ts` | Addons (desktop only). The page's `addon.*` bridge calls: addon requests made here (no CORS, no cookies), the addon list kept encrypted with the OS keychain (`safeStorage`, since an addon URL can hold a private token), and addon auth. Addon audio is fetched through `bitchord-media://host/path`, which this file serves by fetching `https://host/path` without an `Origin`: Tidal's CDN answers 403 to any request carrying one. |
+
+### Addons
+
+The page side is `web/app/src/addons/`, ported from the Android app (`AddonClient`, `AddonSource`, `SourceResolver`). A queued YouTube Music track is looked up on the enabled addons first, held to the phone's "Direct Source Stream" bar (same runtime within 5 s, a shared artist, a stream not far shorter than the recording), and plays from YouTube when no addon has it within 20 s. Settings → Addons adds, tests, orders and switches them; Search has an Addons scope for playing an addon's rows directly.
+
+**Addon auth.** The phone proves it's the genuine app with hardware key attestation; a computer can't. The desktop checks in at the auth service's `POST /v1/attest-desktop` (bitchordAddonAuth) with a **desktop access code**, a fresh P-256 key and the service's challenge signed with it. The token it gets is bound to that key, and every request to an addon that asks for auth carries it and a fresh proof, exactly as on the phone, so addon verifiers need no change. The token's `sl` claim is `desktop`. Codes are issued with `npm run tester-code -- --desktop` in bitchordAddonAuth and entered in Settings → Addons. `BITCHORD_ADDON_AUTH_URL` points the app at a staging service.
+
 Listen Together: the party server accepts native clients, which send no `Origin`. The app removes `Origin` from requests to the party API, as the Android app does.
 
 ## Develop

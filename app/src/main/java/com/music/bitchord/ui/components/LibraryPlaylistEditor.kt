@@ -35,11 +35,19 @@ internal class LibraryPlaylistEditor(
     val layout: LibraryPlaylistLayout,
     val order: LibraryPlaylistOrder,
     val session: LibraryPlaylistReorderSession?,
+    val hasDraft: Boolean,
+    val previewPositioning: LibraryPlaylistReorderSession?,
     val canStart: (LibraryPlaylistSurface, String) -> Boolean,
-    val begin: (LibraryPlaylistSurface, String) -> Unit,
+    val begin: (LibraryPlaylistSurface, String, Boolean) -> Unit,
+    val onPreviewMenuExited: () -> Unit,
+    val onPreviewPositioned: (LibraryPlaylistReorderSession, Boolean) -> Unit,
     val save: () -> Unit,
     val cancel: () -> Unit,
 )
+
+private enum class ReorderEntry { MENU_EXIT, POSITION_PREVIEW, ACTIVE }
+
+private data class PlaylistDraft(val session: LibraryPlaylistReorderSession, val entry: ReorderEntry)
 
 /** The draft belongs to an exact screen visit and listener, not to the saved collection. */
 @Composable
@@ -61,12 +69,13 @@ internal fun rememberLibraryPlaylistEditor(
         LibraryPlaylistLayout(shelf, pinned, hidden, sort, order)
     }
     var draft by remember(surface, routeId, accountId, profileId) {
-        mutableStateOf<LibraryPlaylistReorderSession?>(null)
+        mutableStateOf<PlaylistDraft?>(null)
     }
     val ready = signedIn && state is UiState.Success && surface != null
-    val session = draft?.takeIf { ready && it.matches(layout) }
-    LaunchedEffect(draft, session) {
-        if (draft != null && session == null) draft = null
+    val current = draft
+    val valid = current?.takeIf { ready && it.session.matches(layout) }
+    LaunchedEffect(current, valid) {
+        if (current != null && valid == null && draft === current) draft = null
     }
     val canStart: (LibraryPlaylistSurface, String) -> Boolean = { origin, key ->
         ready && surface == origin && draft == null && layout.canStart(origin, key)
@@ -74,13 +83,34 @@ internal fun rememberLibraryPlaylistEditor(
     return LibraryPlaylistEditor(
         layout = layout,
         order = order,
-        session = session,
+        session = valid?.takeIf { it.entry == ReorderEntry.ACTIVE }?.session,
+        hasDraft = valid != null,
+        previewPositioning = valid?.takeIf { it.entry == ReorderEntry.POSITION_PREVIEW }?.session,
         canStart = canStart,
-        begin = { origin, key ->
-            if (canStart(origin, key)) draft = LibraryPlaylistReorderSession(layout, origin)
+        begin = { origin, key, waitForHeldMenu ->
+            if (canStart(origin, key)) {
+                val entry = when {
+                    origin == LibraryPlaylistSurface.GRID -> ReorderEntry.ACTIVE
+                    waitForHeldMenu -> ReorderEntry.MENU_EXIT
+                    else -> ReorderEntry.POSITION_PREVIEW
+                }
+                draft = PlaylistDraft(LibraryPlaylistReorderSession(layout, origin), entry)
+            }
+        },
+        onPreviewMenuExited = {
+            val waiting = draft
+            if (waiting?.entry == ReorderEntry.MENU_EXIT) {
+                draft = waiting.copy(entry = ReorderEntry.POSITION_PREVIEW)
+            }
+        },
+        onPreviewPositioned = { request, found ->
+            val positioning = draft
+            if (positioning?.entry == ReorderEntry.POSITION_PREVIEW && positioning.session === request) {
+                draft = if (found) positioning.copy(entry = ReorderEntry.ACTIVE) else null
+            }
         },
         save = {
-            val pending = draft
+            val pending = draft?.takeIf { it.entry == ReorderEntry.ACTIVE }?.session
             val latest = viewModel.library.value
             // A feed or an account/navigation update can precede the next composition.
             if (pending != null && latest is UiState.Success && viewModel.signedIn.value &&

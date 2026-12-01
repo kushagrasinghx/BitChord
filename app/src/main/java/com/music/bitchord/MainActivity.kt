@@ -1068,7 +1068,7 @@ private fun BitChordApp(
     val playlistSurface = when {
         showNowPlaying || showAccountSelector -> null
         isPlaylistGrid -> LibraryPlaylistSurface.GRID
-        route == null && detail == null && selectedMoodGenre == null && selectedTab == TAB_LIBRARY ->
+        appForeground && route == null && detail == null && selectedMoodGenre == null && selectedTab == TAB_LIBRARY ->
             LibraryPlaylistSurface.PREVIEW
         else -> null
     }
@@ -2974,7 +2974,7 @@ private fun BitChordApp(
     val canGoBack = navigator.entries.isNotEmpty() || detailStack.isNotEmpty() ||
         selectedMoodGenre != null || selectedTab != TAB_HOME
     val goBack: () -> Unit = {
-        if (playlistEditor.session != null) playlistEditor.cancel()
+        if (playlistEditor.hasDraft) playlistEditor.cancel()
         else if (!navigator.pop() && !viewModel.closeMoodGenre()) selectedTab = TAB_HOME
     }
 
@@ -3917,6 +3917,8 @@ private fun BitChordApp(
                                 onPlaylistActionLongPress = onPlaylistActionLongPress,
                                 playlistLayout = playlistEditor.layout,
                                 playlistReorder = previewReorder,
+                                playlistPositioning = playlistEditor.previewPositioning,
+                                onPlaylistPositioned = playlistEditor.onPreviewPositioned,
                                 playlistEditControls = { LibraryPlaylistEditControls(playlistEditor, compact = true) },
                                 onNewPlaylist = { creatingPlaylist = true },
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
@@ -4433,13 +4435,14 @@ private fun BitChordApp(
                 val haptics = rememberHaptics()
                 val scrollScope = rememberCoroutineScope()
                 var scrollJob by remember { mutableStateOf<Job?>(null) }
-                LaunchedEffect(previewReorder) {
-                    if (previewReorder != null) scrollJob?.cancel()
+                val previewHasDraft = playlistEditor.hasDraft && playlistSurface == LibraryPlaylistSurface.PREVIEW
+                LaunchedEffect(previewHasDraft) {
+                    if (previewHasDraft) scrollJob?.cancel()
                 }
                 /** Scroll the current tab's list back to top when the active tab is tapped (excludes Search). */
                 val onActiveTabTap: () -> Unit = fun() {
                     // Capture overlay state at tap time, before any navigation handler clears it.
-                    if (playlistEditor.session != null) return
+                    if (playlistEditor.hasDraft) return
                     if (route != null || detail != null || selectedMoodGenre != null) return
                     if (selectedTab == TAB_SEARCH) return
                     haptics.play(Haptic.Select)
@@ -5603,9 +5606,10 @@ private fun BitChordApp(
                     playlistEditor.canStart(libraryOrigin, libraryKey)
                 ) {
                     {
+                        val waitForHeldMenu = browseMenuOrigin != null
                         browseActions = null
                         librarySortMenuOpen = false
-                        playlistEditor.begin(libraryOrigin, libraryKey)
+                        playlistEditor.begin(libraryOrigin, libraryKey, waitForHeldMenu)
                     }
                 } else null,
                 onRename = playlist?.let { p ->
@@ -5698,6 +5702,11 @@ private fun BitChordApp(
                 held = browseMenuOrigin,
                 hazeState = hazeState,
                 onDismiss = { browseActions = null },
+                onExitComplete = { target ->
+                    if (target.libraryPlaylistSurface == LibraryPlaylistSurface.PREVIEW) {
+                        playlistEditor.onPreviewMenuExited()
+                    }
+                },
                 // Tapping the lifted card opens it, as a tap on it in the list
                 // would have. Not for a Local Music grouping, which has no page.
                 onPreviewClick = { target ->

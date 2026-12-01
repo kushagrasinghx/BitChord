@@ -12,6 +12,7 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,9 +42,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +66,7 @@ import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.components.librarySkeleton
+import kotlin.math.abs
 
 /**
  * The signed-in library: the saved collections, as shelves of cards.
@@ -121,9 +126,23 @@ fun LibraryScreen(
     onPlaylistActionLongPress: ((LibraryPlaylistAction) -> Unit)? = null,
     playlistLayout: LibraryPlaylistLayout,
     playlistReorder: LibraryPlaylistReorderSession? = null,
+    playlistPositioning: LibraryPlaylistReorderSession? = null,
+    onPlaylistPositioned: (LibraryPlaylistReorderSession, Boolean) -> Unit = { _, _ -> },
     playlistEditControls: (@Composable () -> Unit)? = null,
 ) {
     val onDevice = stringResource(Res.string.on_device)
+    val finishPositioning by rememberUpdatedState(onPlaylistPositioned)
+    val centeringTolerance = with(LocalDensity.current) { 4.dp.toPx() }
+    LaunchedEffect(playlistPositioning, listState) {
+        val request = playlistPositioning ?: return@LaunchedEffect
+        var positioned = false
+        try {
+            withFrameNanos { }
+            positioned = listState.centerPlaylistSection(centeringTolerance)
+        } finally {
+            finishPositioning(request, positioned)
+        }
+    }
     LaunchedEffect(playlistReorder) {
         if (playlistReorder != null) listState.stopScroll(MutatePriority.PreventUserInput)
     }
@@ -433,6 +452,20 @@ private fun HomeShelf.sortedForLibrary(sort: LibrarySort): HomeShelf = when (sor
 
 /** The library feed whose playlist cards can be managed. */
 private const val PLAYLISTS = YtMusicRepository.PLAYLISTS_SHELF
+
+/** Offsets are relative to the content start, after the top bar's inset. */
+private suspend fun LazyListState.centerPlaylistSection(tolerancePx: Float): Boolean {
+    val info = layoutInfo
+    val section = info.visibleItemsInfo.firstOrNull { it.key == "shelf:$PLAYLISTS" } ?: return false
+    // The Library already reserves the top bar and bottom chrome in its content padding.
+    val usableHeight = info.viewportEndOffset - info.afterContentPadding
+    if (usableHeight <= 0) return false
+    val desiredTop = (usableHeight - section.size).coerceAtLeast(0) / 2f
+    val distance = section.offset - desiredTop
+    // LazyListState consumes only the distance available at either scroll boundary.
+    if (abs(distance) > tolerancePx) animateScrollBy(distance)
+    return true
+}
 
 /** Namespace regular playlists separately from the shelf's action cards. */
 fun libraryPlaylistKey(browseId: String): String = "playlist:$browseId"

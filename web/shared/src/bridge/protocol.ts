@@ -169,12 +169,10 @@ export interface AddonFetchResult extends HttpResponse {
 }
 
 /**
- * Addon auth on the desktop app. Names and states only: the token, the key
- * and the access code itself never leave the main process.
+ * Addon auth on the desktop app. States only: the token and its key never
+ * leave the main process.
  */
 export interface AddonAuthState {
-  /** A desktop access code is saved (it is never read back). */
-  hasAccessCode: boolean;
   /** A token is held and not about to expire. */
   verified: boolean;
   expiresAt: number | null;
@@ -222,9 +220,6 @@ export interface BridgeMethods {
    * computer can't be verified, `network` when verification is briefly down.
    */
   'addon.fetch': { params: AddonFetchParams; result: AddonFetchResult };
-  'addon.authState': { params: Record<string, never>; result: AddonAuthState };
-  /** Saves (or with null, removes) the desktop access code, and verifies again with it. */
-  'addon.setAccessCode': { params: { code: string | null }; result: AddonAuthState };
   /** Whether this computer can get credentials for the addon at [url], without asking the addon. */
   'addon.checkAuth': { params: { url: string }; result: AddonAuthState };
   /** The configured addons, kept encrypted by the app (their URLs can hold private tokens). */

@@ -1,14 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import type { AddonAuthState } from '@bitchord/shared/bridge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
 import { config } from '@/config';
-import { getBridge } from '@/extension/bridge';
-import { queryClient } from '@/lib/queryClient';
-import { clearAddonLookups } from '@/addons/resolve';
 import {
   addonName,
   addonsEditor,
@@ -22,17 +18,6 @@ import {
 } from '@/addons/store';
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
-
-const authKey = ['addons', 'auth'] as const;
-
-function useAddonAuth() {
-  return useQuery({
-    queryKey: authKey,
-    queryFn: () => getBridge()!.call('addon.authState', {}),
-    enabled: !!getBridge(),
-    refetchInterval: 60_000,
-  });
-}
 
 /** Addons (the phone's Sources screen, for addons): add, test, order, switch off, pick a quality. */
 export default function AddonsPage() {
@@ -73,9 +58,6 @@ export default function AddonsPage() {
           An addon is a server you host or were given a link to. BitChord asks it for songs over plain HTTP; no code is downloaded or run.
           Addons are asked in this order, before YouTube Music.
         </p>
-
-        <h2 className={settingsUi.sectionHeader}>Addon Verification</h2>
-        <AccessCode />
       </div>
     </div>
   );
@@ -215,76 +197,5 @@ function AddAddon() {
       </div>
       {add.error && <span className={`${settingsUi.rowDetail} text-red`}>{add.error.message}</span>}
     </form>
-  );
-}
-
-function authLine(state: AddonAuthState | undefined): string {
-  if (!state) return 'Checking…';
-  if (state.verified && state.expiresAt) return 'Verified';
-  if (state.problem) return state.problem;
-  return state.hasAccessCode ? 'Saved; verifies on the next addon that asks' : 'Not set';
-}
-
-/**
- * The desktop access code: what admits this computer to addons that ask for
- * BitChord verification (the phone proves itself with its secure hardware,
- * which a computer can't). Write-only: a saved code is never shown again.
- */
-function AccessCode() {
-  const auth = useAddonAuth();
-  const [code, setCode] = useState('');
-  const save = useMutation({
-    mutationFn: (value: string | null) => getBridge()!.call('addon.setAccessCode', { code: value }, { timeoutMs: 45_000 }),
-    onSuccess: (state) => {
-      queryClient.setQueryData(authKey, state);
-      setCode('');
-      clearAddonLookups();
-      void queryClient.invalidateQueries({ queryKey: ['addons', 'health'] });
-    },
-  });
-  const state = auth.data;
-  return (
-    <>
-      <section className={settingsUi.group}>
-        <div className={settingsUi.integrationPlain}>
-          <span className={settingsUi.integrationName}>Desktop Access Code</span>
-          <span className={`${settingsUi.value} ${state?.problem && !state.verified ? 'text-red' : ''}`}>
-            {state?.verified && <span className={settingsUi.dot} aria-hidden />}
-            {authLine(state)}
-            {state?.hasAccessCode && (
-              <button className={settingsUi.inlineButton} disabled={save.isPending} onClick={() => save.mutate(null)}>
-                Remove
-              </button>
-            )}
-          </span>
-        </div>
-        <form
-          className={`${settingsUi.row} gap-3`}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (code.trim()) save.mutate(code.trim());
-          }}
-        >
-          <input
-            className={wideField}
-            type="password"
-            placeholder={state?.hasAccessCode ? 'Replace the saved code' : 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'}
-            value={code}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setCode(e.currentTarget.value)}
-            aria-label="Desktop access code"
-          />
-          <button type="submit" className={settingsUi.inlineButton} disabled={!code.trim() || save.isPending}>
-            {save.isPending ? 'Verifying…' : 'Save'}
-          </button>
-        </form>
-      </section>
-      {save.error && <p className={`${settingsUi.footer} text-red`}>{save.error.message}</p>}
-      <p className={settingsUi.footer}>
-        Some addons only answer the official BitChord app. The phone proves that with its secure hardware; a computer can’t, so the
-        desktop app needs an access code from BitChord. Addons that don’t ask for verification work without one.
-      </p>
-    </>
   );
 }

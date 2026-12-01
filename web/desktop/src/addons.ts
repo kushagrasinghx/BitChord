@@ -21,8 +21,8 @@ import {
  *
  * - **CORS.** Addons answer the Android app, which sends no Origin. Many don't
  *   allow cross-site requests at all, and none allows the auth headers.
- * - **Credentials stay here.** Addon auth's token, its key and the access code
- *   never reach the page, as the extension keeps cookies (bridge protocol).
+ * - **Credentials stay here.** Addon auth's token and its key never reach the
+ *   page, as the extension keeps cookies (bridge protocol).
  * - **Media hosts refuse an Origin.** Tidal's CDN answers 403 to any request
  *   carrying one, so audio is fetched through `bitchord-media://`, below.
  */
@@ -91,7 +91,6 @@ interface Sealed {
 
 interface Stored {
   sources?: Sealed;
-  accessCode?: Sealed;
   session?: { token: string; expiresAt: number; key: Sealed };
   clockOffset?: number;
 }
@@ -158,15 +157,6 @@ function restoreSession(): void {
   }
 }
 
-/** Same rule as the auth service and the phone: case, spaces and dashes don't matter. */
-function normalizeAccessCode(raw: string | null): string {
-  return (raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
-
-function accessCode(): string | null {
-  return unseal(readStore().accessCode) || null;
-}
-
 function usable(s: Session | null, rejectedToken: string | null): Session | null {
   return s && s.token !== rejectedToken && s.expiresAtMs - REFRESH_BEFORE_MS > Date.now() ? s : null;
 }
@@ -221,12 +211,6 @@ async function currentSession(rejectedToken: string | null): Promise<Session> {
   return attesting;
 }
 
-function dropSession(): void {
-  session = null;
-  proofs.clear();
-  writeStore({ session: undefined });
-}
-
 /** One call to the auth service. Its refusals are AttestRefused; anything else is transient. */
 async function service(path: string, init?: RequestInit): Promise<unknown> {
   const response = await net.fetch(`${AUTH_URL}${path}`, {
@@ -255,15 +239,12 @@ async function service(path: string, init?: RequestInit): Promise<unknown> {
 
 /**
  * The desktop check-in (POST /v1/attest-desktop): a fresh P-256 key, the
- * service's challenge signed with it, and the access code. A desktop has no
- * hardware attestation, so the code is what admits it; the key binds the token
- * to this install, and the proofs below are made with it, as on the phone.
+ * service's challenge signed with it. A desktop has no hardware attestation,
+ * so the service admits any desktop and marks its token `sl: "desktop"`; the
+ * key binds the token to this install, and the proofs below are made with it,
+ * as on the phone.
  */
 async function attest(): Promise<Session> {
-  const code = accessCode();
-  if (!code) {
-    throw new AttestRefused('Enter a desktop access code in Settings → Addons to use addons that ask for BitChord verification', 24 * 60 * 60_000);
-  }
   const started = Date.now();
   const challenge = (await service('/v1/challenge')) as { challenge: string; serverTime: number };
   // NTP-style midpoint: proofs are timed against the addon's clock, and PCs drift too.
@@ -281,7 +262,6 @@ async function attest(): Promise<Session> {
       challenge: challenge.challenge,
       publicKey: { kty, crv, x, y },
       signature: b64url(signature),
-      accessCode: code,
       platform: process.platform,
       version: app.getVersion(),
     }),
@@ -332,7 +312,6 @@ function rejectionMessage(code: string | null): string {
 function authState(): AddonAuthState {
   const held = usable(session, null);
   return {
-    hasAccessCode: !!accessCode(),
     verified: !!held,
     expiresAt: held?.expiresAtMs ?? null,
     problem: standingRefusal()?.message ?? null,
@@ -410,17 +389,6 @@ export async function handleAddonRequest(request: BridgeRequest): Promise<Bridge
     switch (request.method) {
       case 'addon.fetch':
         return okResponse<'addon.fetch'>(request.id, await addonFetch((request as BridgeRequest<'addon.fetch'>).params));
-      case 'addon.authState':
-        return okResponse<'addon.authState'>(request.id, authState());
-      case 'addon.setAccessCode': {
-        const code = normalizeAccessCode((request as BridgeRequest<'addon.setAccessCode'>).params.code);
-        writeStore({ accessCode: code ? seal(code) : undefined });
-        // The old token was issued for the old code; the next request checks in again.
-        refusal = null;
-        dropSession();
-        if (code) await currentSession(null).catch(() => {});
-        return okResponse<'addon.setAccessCode'>(request.id, authState());
-      }
       case 'addon.checkAuth':
         await authHeaders(new URL((request as BridgeRequest<'addon.checkAuth'>).params.url), null);
         return okResponse<'addon.checkAuth'>(request.id, authState());

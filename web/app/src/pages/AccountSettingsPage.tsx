@@ -40,7 +40,7 @@ export default function AccountSettingsPage() {
 
   return (
     <div className={settingsUi.centered}>
-      <PageHeader title="Account Management" back fallback="/settings" />
+      <PageHeader title="Account & Integrations" back fallback="/settings" />
       <div className={settingsUi.body}>
         <section className={settingsUi.group}>
           <div className={settingsUi.integration}>

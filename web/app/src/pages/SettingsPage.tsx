@@ -1,56 +1,31 @@
 import {
-  AudioLines,
-  AudioWaveform,
+  Archive,
   ChevronRight,
-  Gauge,
+  Download,
+  Globe,
+  HardDrive,
+  Library,
   ListMusic,
   Mic,
   Monitor,
+  MoreHorizontal,
   Music,
+  Palette,
   ShieldCheck,
   Users,
+  Volume2,
 } from 'lucide-react';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { SiApplemusic, SiYoutubemusic } from 'react-icons/si';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
-import { desktop, useDesktopSettings, useSetDesktopSettings } from '@/desktop';
-import { useDiscord } from '@/extension/useDiscord';
+import { desktop } from '@/desktop';
 import { useExtension } from '@/extension/useExtension';
-import { useYtAuth } from '@/extension/useYtAuth';
 import { useParty } from '@/party/useParty';
-import { Select } from '@/components/Select';
-import { AUTOMIX_BARS } from '@/playback/automix/choices';
-import { useTurnOnAutomix } from '@/shell/AutomixWarning';
-import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
-import { AppleMusicIntegration, AppleMusicToggles, CanvasToggle, DiscordIntegration, LyricSourcesAccess, SpotifyIntegration, Toggle } from './IntegrationSettings';
-import { settingsUi } from './settingsStyles';
 
-/** The desktop app's window behaviour (web/desktop). */
-function DesktopSection() {
-  const settings = useDesktopSettings();
-  const set = useSetDesktopSettings();
-  const mac = desktop?.platform === 'darwin';
-  return (
-    <>
-      <h2 className={settingsUi.sectionHeader}>Desktop</h2>
-      <section className={settingsUi.group}>
-        <Toggle
-          label={mac ? 'Keep in Menu Bar When Closed' : 'Keep in System Tray When Closed'}
-          detail={
-            mac
-              ? 'Closing the window keeps the music playing. Quit from the menu bar icon or with ⌘Q.'
-              : 'Closing the window keeps the music playing. Quit from the tray icon.'
-          }
-          icon={<Monitor size={18} />}
-          checked={settings.data?.closeToTray ?? true}
-          onChange={(on) => set.mutate({ closeToTray: on })}
-        />
-      </section>
-    </>
-  );
-}
+import { LyricSourcesAccess } from './IntegrationSettings';
+import { settingsUi } from './settingsStyles';
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
 
@@ -86,15 +61,6 @@ function RowIcon({ children }: { children: ReactNode }) {
   );
 }
 
-function youtubeText(auth: ReturnType<typeof useYtAuth>): string {
-  if (auth.state === 'checking') return 'Checking…';
-  if (auth.state === 'unavailable') return 'Needs the extension';
-  const { browserSignedIn, connected, active } = auth.auth;
-  if (!browserSignedIn) return 'Not signed in';
-  if (!connected) return 'Disconnected';
-  return active ? active.name : 'Signed in';
-}
-
 /**
  * Settings (SettingsSheet on the phone): the account and its integrations,
  * Listen Together, playback and lyrics, in the same grouped rows.
@@ -109,17 +75,15 @@ export default function SettingsPage() {
     <div className={settingsUi.centered}>
       <PageHeader title="Settings" />
       <div className={settingsUi.body}>
-        <h2 className={settingsUi.sectionHeader}>Account Management</h2>
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/account"
             icon={<Glyph Icon={SiYoutubemusic} color="#ffffff" ink="#ff0033" />}
-            title="Account Management"
+            title="Account & Integrations"
             value="YouTube Music, Spotify, Discord and more"
           />
         </section>
 
-        <h2 className={settingsUi.sectionHeader}>Listen Together</h2>
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/listen-together"
@@ -129,27 +93,51 @@ export default function SettingsPage() {
           />
         </section>
 
-        <h2 className={settingsUi.sectionHeader}>Playback</h2>
+        <section className={settingsUi.group}>
+          <LinkRow
+            to="/settings/audio-quality"
+            icon={<Glyph Icon={Volume2} color="#34c759" />}
+            title="Audio Quality"
+            value="Streaming and Dolby Atmos"
+          />
+        </section>
+
+        <section className={settingsUi.group}>
+          <LinkRow
+            to="/settings/downloads"
+            icon={<Glyph Icon={Download} color="#007aff" />}
+            title="Downloads"
+            value="Offline playback"
+          />
+        </section>
+
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/playback"
-            icon={<Glyph Icon={ListMusic} color="#636366" />}
+            icon={<Glyph Icon={ListMusic} color="#ff9500" />}
             title="Playback"
             value="Autoplay, crossfade, Automix"
           />
         </section>
 
-        <h2 className={settingsUi.sectionHeader}>Content Preference</h2>
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/content"
-            icon={<Glyph Icon={Music} color="#636366" />}
+            icon={<Glyph Icon={Music} color="#af52de" />}
             title="Content Preference"
             value="Music-only playback"
           />
         </section>
 
-        <h2 className={settingsUi.sectionHeader}>Apple Music</h2>
+        <section className={settingsUi.group}>
+          <LinkRow
+            to="/settings/appearance"
+            icon={<Glyph Icon={Palette} color="#ff2d55" />}
+            title="Appearance"
+            value="Theme and artwork"
+          />
+        </section>
+
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/apple-music"
@@ -159,7 +147,51 @@ export default function SettingsPage() {
           />
         </section>
 
-        <h2 className={settingsUi.sectionHeader}>Lyrics</h2>
+        <section className={settingsUi.group}>
+          <LinkRow
+            to="/settings/local-music"
+            icon={<Glyph Icon={Library} color="#ff3b30" />}
+            title="Local Music"
+            value="Files on this device"
+          />
+        </section>
+
+        <section className={settingsUi.group}>
+          <LinkRow
+            to="/settings/storage"
+            icon={<Glyph Icon={HardDrive} color="#8e8e93" />}
+            title="Storage"
+            value="Cache and data"
+          />
+        </section>
+
+        <section className={settingsUi.group}>
+          <LinkRow
+            to="/settings/backup-restore"
+            icon={<Glyph Icon={Archive} color="#007aff" />}
+            title="Backup and Restore"
+            value="Export and import data"
+          />
+        </section>
+
+        <section className={settingsUi.group}>
+          <LinkRow
+            to="/settings/miscellaneous"
+            icon={<Glyph Icon={MoreHorizontal} color="#8e8e93" />}
+            title="Miscellaneous"
+            value="Other options"
+          />
+        </section>
+
+        <section className={settingsUi.group}>
+          <LinkRow
+            to="/settings/language"
+            icon={<Glyph Icon={Globe} color="#007aff" />}
+            title="Language"
+            value="App language"
+          />
+        </section>
+
         <section className={settingsUi.group}>
           <button
             className={`${settingsUi.integration} ${settingsUi.linkRow}`}
@@ -183,7 +215,6 @@ export default function SettingsPage() {
 
         {config.desktop && desktop && (
           <>
-            <h2 className={settingsUi.sectionHeader}>Desktop</h2>
             <section className={settingsUi.group}>
               <LinkRow
                 to="/settings/desktop"

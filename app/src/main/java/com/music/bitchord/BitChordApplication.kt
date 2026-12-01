@@ -2,10 +2,10 @@ package com.music.bitchord
 
 import android.app.Application
 import androidx.annotation.OptIn
-import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.media3.common.util.UnstableApi
 import coil3.ImageLoader
+import coil3.memoryCacheMaxSizePercentWhileInBackground
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
@@ -93,13 +93,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             java.util.logging.LogManager.getLogManager().reset()
             java.util.logging.Logger.getLogger("").level = java.util.logging.Level.OFF
         }
-        // Compose re-votes the window's frame rate from dispatchDraw on every
-        // frame (API 35+), and Samsung's View logs each vote together with a
-        // stack walk of its caller: measured on an S22, 8,000 lines in two
-        // minutes, two stack traces built on the main thread per frame. The app
-        // asks for its refresh rate itself (MainActivity.applyPerformanceMode),
-        // so those votes buy nothing — and they kept resetting that request.
-        ComposeUiFlags.isAdaptiveRefreshRateEnabled = false
         // The Spotify library and import live in the shared module; the tokens are the WebView's.
         SpotifyLibrary.auth = SpotifyLibrary.Auth {
             SpotifyToken.accessToken()?.let { SpotifyLibrary.Tokens(it, SpotifyToken.clientToken()) }
@@ -308,6 +301,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
                     .maxSizePercent(context, 0.20)
                     .build()
             }
+            // Half while backgrounded, not none: the car, widgets and the
+            // notification still draw covers then, and a playing app is
+            // backgrounded most of the time.
+            .memoryCacheMaxSizePercentWhileInBackground(0.5)
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))

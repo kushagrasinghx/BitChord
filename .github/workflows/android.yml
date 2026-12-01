@@ -20,11 +20,20 @@ jobs:
         distribution: 'temurin'
         cache: gradle
 
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+
+    - name: Install NDK and CMake
+      run: |
+        echo "y" | sdkmanager "ndk;27.0.12077973"
+        echo "y" | sdkmanager "cmake;3.22.1"
+
     - name: Create local.properties
       run: |
         echo "LASTFM_API_KEY=" > local.properties
         echo "LASTFM_SECRET=" >> local.properties
         echo "LISTEN_TOGETHER_SERVER=" >> local.properties
+        echo "sdk.dir=$ANDROID_HOME" >> local.properties
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
@@ -37,3 +46,4 @@ jobs:
       with:
         name: bitchord-debug
         path: app/build/outputs/apk/prod/debug/*.apk
+        if-no-files-found: error

@@ -48,7 +48,7 @@ export function LinkRow({ to, icon, title, value }: { to: string; icon?: ReactNo
 
 /** A grouped card of navigation rows. */
 function Card({ children }: { children: ReactNode }) {
-  return <section className={settingsUi.group}>{children}</section>;
+  return <section className={`${settingsUi.group} mb-4`}>{children}</section>;
 }
 
 /** Main settings page, mirroring the Android SettingsSheet layout. */

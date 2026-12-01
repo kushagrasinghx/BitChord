@@ -2599,6 +2599,7 @@ private class SettingsGroupScope(
     ) {
         // The header counts for every row beneath it: searching "playback"
         // should turn up the playback group entire, not nothing at all.
+        if (keywords.any { it in HIDDEN_ROW_KEYWORDS }) return
         if (search.matches(header, *keywords)) entries += Entry(divided, content)
     }
 }
@@ -3296,3 +3297,7 @@ internal fun <T> ChoiceGroup(
         }
     }
 }
+
+
+/** Baris pengaturan yang disembunyikan (Listen Together, Drive Backup, Wear OS). */
+private val HIDDEN_ROW_KEYWORDS = setOf<String?>("party", "drive", "wear os")

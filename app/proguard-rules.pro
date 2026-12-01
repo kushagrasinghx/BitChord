@@ -28,14 +28,12 @@
 
 # ---- Script engines and extractors ------------------------------------------
 # Rhino compiles and runs YouTube's player JavaScript and binds Java classes into
-# it reflectively; NewPipe and InnerTubeX drive it and parse with nanojson/jsoup.
+# it reflectively; NewPipe and InnerTubeX drive it. The nanojson and jsoup they
+# parse with are called directly, so R8 traces what they use.
 -keep class org.mozilla.javascript.** { *; }
 -keep class org.mozilla.classfile.** { *; }
 -keep class org.schabi.newpipe.** { *; }
--keep class com.grack.nanojson.** { *; }
--keep class org.jsoup.** { *; }
 -keep class com.metrolist.** { *; }
--keep class com.dokar.quickjs.** { *; }
 
 # ---- Native and crypto --------------------------------------------------------
 # ONNX Runtime and QuickJS are called from JNI, which R8 cannot see. SMBJ picks
@@ -60,8 +58,8 @@
 # ---- Serialization --------------------------------------------------------------
 # protobuf-lite reads its generated messages' fields reflectively.
 -keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
-# Ktor resolves serializers and engine pieces by type at runtime.
--keep class io.ktor.** { *; }
+# Ktor and QuickJS ship their own consumer rules for what they reach by name
+# (Ktor's engine ServiceLoader, QuickJS's JNI bindings), so no blanket keep.
 # Our own @Serializable models, whole: kotlinx.serialization's bundled rules
 # cover the generated serializers, and keeping the classes too costs little.
 -keep @kotlinx.serialization.Serializable class com.music.bitchord.** { *; }

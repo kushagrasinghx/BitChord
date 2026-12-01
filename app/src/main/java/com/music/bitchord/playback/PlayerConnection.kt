@@ -16,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
-import androidx.core.os.bundleOf
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -174,7 +173,7 @@ suspend fun MediaController.playBoundedContext(
             SessionCommand(ACTION_START_BOUNDED_CONTEXT, Bundle.EMPTY),
             // Keep the existing key until the service-side command rename. The
             // value is now a process-local request token, never a Song list.
-            bundleOf(EXTRA_BOUNDED_CONTEXT_SONGS to token),
+            Bundle().apply { putString(EXTRA_BOUNDED_CONTEXT_SONGS, token) },
         ).await()
     } catch (error: Throwable) {
         BoundedContextRequests.discard(token)
@@ -222,7 +221,7 @@ fun MediaController.revertToOriginal() {
 fun MediaController.swapToVersion(targetSong: Song) {
     sendCustomCommand(
         SessionCommand(ACTION_SWAP_VERSION, Bundle.EMPTY),
-        bundleOf(EXTRA_SWAP_MEDIA_ITEM to targetSong.toSongBundle()),
+        Bundle().apply { putBundle(EXTRA_SWAP_MEDIA_ITEM, targetSong.toSongBundle()) },
     )
 }
 
@@ -251,33 +250,30 @@ private fun Bundle.artistsFromBundle(): List<ArtistRef> {
 private const val ARTISTS_NAMES = "artistNames"
 private const val ARTISTS_IDS = "artistIds"
 
-fun Song.toSongBundle(): Bundle = bundleOf(
-    "videoId" to videoId,
-    "title" to title,
-    "artist" to artist,
-    "thumbnailUrl" to thumbnailUrl,
-    "durationText" to durationText,
-    "artistId" to artistId,
-    "albumId" to albumId,
-    "albumName" to albumName,
-    "isVideo" to isVideo,
-    "isVideoOrigin" to isVideoOrigin,
-    "setVideoId" to setVideoId,
-    "fromAutoplay" to fromAutoplay,
-    "radioName" to radioName,
-    "localUri" to localUri,
-    "downloadFormat" to downloadFormat,
-    "localPath" to localPath,
-    "sourceQuality" to sourceQuality,
-    "playbackSource" to playbackSource,
-    "playbackSourceType" to playbackSourceType?.name,
-    "playbackSourceId" to playbackSourceId,
-    "isExplicit" to (isExplicit ?: false),
-    "queueTier" to queueTier.name,
-    "queueEntryId" to queueEntryId,
-    // `bundleOf` has no overload for a list of strings, so the two halves of
-    // the credits go in afterwards.
-).apply {
+fun Song.toSongBundle(): Bundle = Bundle().apply {
+    putString("videoId", videoId)
+    putString("title", title)
+    putString("artist", artist)
+    putString("thumbnailUrl", thumbnailUrl)
+    putString("durationText", durationText)
+    putString("artistId", artistId)
+    putString("albumId", albumId)
+    putString("albumName", albumName)
+    putBoolean("isVideo", isVideo)
+    putBoolean("isVideoOrigin", isVideoOrigin)
+    putString("setVideoId", setVideoId)
+    putBoolean("fromAutoplay", fromAutoplay)
+    putString("radioName", radioName)
+    putString("localUri", localUri)
+    putString("downloadFormat", downloadFormat)
+    putString("localPath", localPath)
+    putString("sourceQuality", sourceQuality)
+    putString("playbackSource", playbackSource)
+    putString("playbackSourceType", playbackSourceType?.name)
+    putString("playbackSourceId", playbackSourceId)
+    putBoolean("isExplicit", isExplicit ?: false)
+    putString("queueTier", queueTier.name)
+    putString("queueEntryId", queueEntryId)
     putStringArrayList(ARTISTS_NAMES, ArrayList(artists.map { it.name }))
     putStringArrayList(ARTISTS_IDS, ArrayList(artists.map { it.browseId.orEmpty() }))
 }
@@ -332,7 +328,7 @@ suspend fun MediaController.commitRadioQueue() {
 fun MediaController.setQueueDragActive(active: Boolean) {
     sendCustomCommand(
         SessionCommand(ACTION_QUEUE_DRAG, Bundle.EMPTY),
-        bundleOf(EXTRA_QUEUE_DRAG_ACTIVE to active),
+        Bundle().apply { putBoolean(EXTRA_QUEUE_DRAG_ACTIVE, active) },
     )
 }
 
@@ -341,11 +337,11 @@ suspend fun MediaController.moveQueueEntryToUser(index: Int, song: Song): Boolea
     try {
         sendCustomCommand(
             SessionCommand(ACTION_QUEUE_MOVE_TO_USER, Bundle.EMPTY),
-            bundleOf(
-                EXTRA_QUEUE_MOVE_INDEX to index,
-                EXTRA_QUEUE_MOVE_ENTRY to song.queueEntryId,
-                EXTRA_QUEUE_MOVE_MEDIA to song.videoId,
-            ),
+            Bundle().apply {
+                putInt(EXTRA_QUEUE_MOVE_INDEX, index)
+                putString(EXTRA_QUEUE_MOVE_ENTRY, song.queueEntryId)
+                putString(EXTRA_QUEUE_MOVE_MEDIA, song.videoId)
+            },
         ).await().resultCode == SessionResult.RESULT_SUCCESS
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
@@ -362,11 +358,11 @@ suspend fun MediaController.replayFromHistory(index: Int, song: Song): Boolean =
     try {
         sendCustomCommand(
             SessionCommand(ACTION_QUEUE_REPLAY_HISTORY, Bundle.EMPTY),
-            bundleOf(
-                EXTRA_QUEUE_MOVE_INDEX to index,
-                EXTRA_QUEUE_MOVE_ENTRY to song.queueEntryId,
-                EXTRA_QUEUE_MOVE_MEDIA to song.videoId,
-            ),
+            Bundle().apply {
+                putInt(EXTRA_QUEUE_MOVE_INDEX, index)
+                putString(EXTRA_QUEUE_MOVE_ENTRY, song.queueEntryId)
+                putString(EXTRA_QUEUE_MOVE_MEDIA, song.videoId)
+            },
         ).await().resultCode == SessionResult.RESULT_SUCCESS
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
@@ -378,11 +374,11 @@ suspend fun MediaController.replayFromHistory(index: Int, song: Song): Boolean =
 suspend fun MediaController.removeQueueItemWithUndo(index: Int, song: Song): Boolean =
     acknowledgedQueueEdit(
         ACTION_QUEUE_REMOVE_WITH_UNDO,
-        bundleOf(
-            EXTRA_QUEUE_MOVE_INDEX to index,
-            EXTRA_QUEUE_MOVE_ENTRY to song.queueEntryId,
-            EXTRA_QUEUE_MOVE_MEDIA to song.videoId,
-        ),
+        Bundle().apply {
+            putInt(EXTRA_QUEUE_MOVE_INDEX, index)
+            putString(EXTRA_QUEUE_MOVE_ENTRY, song.queueEntryId)
+            putString(EXTRA_QUEUE_MOVE_MEDIA, song.videoId)
+        },
     )
 
 suspend fun MediaController.removeQueueEntriesWithUndo(entries: List<QueueEntryIdentity>): Boolean {
@@ -400,7 +396,7 @@ suspend fun MediaController.clearUserQueueWithUndo(): Boolean =
     acknowledgedQueueEdit(ACTION_QUEUE_CLEAR_WITH_UNDO, Bundle.EMPTY)
 
 suspend fun MediaController.undoQueueEdit(token: String): Boolean =
-    acknowledgedQueueEdit(ACTION_QUEUE_UNDO, bundleOf(EXTRA_QUEUE_UNDO_TOKEN to token))
+    acknowledgedQueueEdit(ACTION_QUEUE_UNDO, Bundle().apply { putString(EXTRA_QUEUE_UNDO_TOKEN, token) })
 
 private suspend fun MediaController.acknowledgedQueueEdit(action: String, args: Bundle): Boolean =
     try {
@@ -884,26 +880,26 @@ fun Song.toMediaItem(): MediaItem {
                     playbackSource != null || playbackSourceType != null || playbackSourceId != null
                 ) {
                     setExtras(
-                        bundleOf(
-                            EXTRA_QUEUE_TIER to queueTier.name,
-                            EXTRA_QUEUE_ENTRY_ID to queueEntryId,
-                            EXTRA_FROM_AUTOPLAY to fromAutoplay,
-                            EXTRA_RADIO_NAME to radioName,
-                            EXTRA_PLAYBACK_SOURCE to playbackSource,
-                            EXTRA_PLAYBACK_SOURCE_TYPE to playbackSourceType?.name,
-                            EXTRA_PLAYBACK_SOURCE_ID to playbackSourceId,
-                            EXTRA_LOCAL_URI to offlineUri,
-                            EXTRA_LOCAL_PATH to localPath,
-                            EXTRA_DURATION to durationText,
-                            EXTRA_ARTIST_ID to artistId,
-                            EXTRA_ALBUM_ID to albumId,
-                            EXTRA_SET_VIDEO_ID to setVideoId,
-                            EXTRA_EXPLICIT to isExplicit,
-                            EXTRA_IS_VIDEO to isVideo,
-                            EXTRA_VIDEO_ORIGIN to isVideoOrigin,
-                            EXTRA_SOURCE_QUALITY to sourceQuality,
-                            EXTRA_SOURCE_HI_RES to sourceHiRes,
-                        ),
+                        Bundle().apply {
+                            putString(EXTRA_QUEUE_TIER, queueTier.name)
+                            putString(EXTRA_QUEUE_ENTRY_ID, queueEntryId)
+                            putBoolean(EXTRA_FROM_AUTOPLAY, fromAutoplay)
+                            putString(EXTRA_RADIO_NAME, radioName)
+                            putString(EXTRA_PLAYBACK_SOURCE, playbackSource)
+                            putString(EXTRA_PLAYBACK_SOURCE_TYPE, playbackSourceType?.name)
+                            putString(EXTRA_PLAYBACK_SOURCE_ID, playbackSourceId)
+                            putString(EXTRA_LOCAL_URI, offlineUri)
+                            putString(EXTRA_LOCAL_PATH, localPath)
+                            putString(EXTRA_DURATION, durationText)
+                            putString(EXTRA_ARTIST_ID, artistId)
+                            putString(EXTRA_ALBUM_ID, albumId)
+                            putString(EXTRA_SET_VIDEO_ID, setVideoId)
+                            putBoolean(EXTRA_EXPLICIT, isExplicit ?: false)
+                            putBoolean(EXTRA_IS_VIDEO, isVideo)
+                            putBoolean(EXTRA_VIDEO_ORIGIN, isVideoOrigin)
+                            putString(EXTRA_SOURCE_QUALITY, sourceQuality)
+                            putBoolean(EXTRA_SOURCE_HI_RES, sourceHiRes)
+                        },
                     )
                 }
             }

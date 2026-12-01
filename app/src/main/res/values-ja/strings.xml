@@ -425,6 +425,16 @@
     <string name="playlist_reordered">プレイリストの順序を保存しました</string>
     <string name="save_order">保存</string>
     <string name="reset_to_default">デフォルトに戻す</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">スクロブリングを有効にするには、Resonanceサーバー、ユーザー名、APIキーを入力してください。何も事前入力されていません — 先にサーバーでAPIキーを作成してから、それぞれ入力してください。</string>
+    <string name="resonance_server">サーバー</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">APIキー</string>
+    <string name="resonance_enter_details">サーバーとAPIキーを入力</string>
+    <string name="resonance_invalid">そのサーバー、ユーザー名、APIキーは拒否されました。それぞれ確認してもう一度お試しください。</string>
+    <string name="resonance_threshold">スクロブルしきい値</string>
+    <string name="resonance_threshold_subtitle">曲のここまで再生したらスクロブルする</string>
     <string name="rich_presence_footer">Discordのプロフィールに再生中の曲を表示します。</string>
     <string name="save_name">名前を保存</string>
     <string name="saved_to_downloads">ダウンロードに保存済み</string>
@@ -434,7 +444,7 @@
     <string name="scrobble_timing">スクロブルのタイミング</string>
     <string name="scrobble_tracks">トラックをスクロブル</string>
     <string name="scrobble_tracks_subtitle">再生をLast.fmのタイムラインに記録します</string>
-    <string name="scrobbling_footer">再生した曲をLast.fmとListenBrainzにスクロブルします。</string>
+    <string name="scrobbling_footer">再生した曲をLast.fm、ListenBrainz、Resonanceにスクロブルします。</string>
     <string name="scrobbling_paused_footer">Last.fmとListenBrainzは今回のリリースでは一時停止しており、後日再開されます。既存の連携は保存されたままです。</string>
     <string name="search_this_folder">このフォルダ内を検索</string>
     <string name="search_this_list">このリスト内を検索</string>

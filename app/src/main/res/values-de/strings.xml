@@ -439,6 +439,16 @@
     <string name="playlist_reordered">Reihenfolge der Playlist gespeichert</string>
     <string name="save_order">Speichern</string>
     <string name="reset_to_default">Auf Standard zurücksetzen</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Gib deinen Resonance-Server, deinen Benutzernamen und deinen API-Schlüssel ein, um Scrobbling zu aktivieren. Nichts ist vorausgefüllt — erstelle den API-Schlüssel zuerst auf deinem Server und tippe dann alles ein.</string>
+    <string name="resonance_server">Server</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API-Schlüssel</string>
+    <string name="resonance_enter_details">Gib Server und API-Schlüssel ein</string>
+    <string name="resonance_invalid">Dieser Server, Benutzername oder API-Schlüssel wurde abgelehnt. Prüfe alle Angaben und versuche es erneut.</string>
+    <string name="resonance_threshold">Scrobble-Schwelle</string>
+    <string name="resonance_threshold_subtitle">Scrobbeln, sobald so viel des Titels gespielt wurde</string>
     <string name="rich_presence_footer">Zeige, was du gerade hörst, auf deinem Discord-Profil.</string>
     <string name="save_name">Namen speichern</string>
     <string name="saved_to_downloads">In Downloads gespeichert</string>
@@ -448,7 +458,7 @@
     <string name="scrobble_timing">Scrobble-Zeitpunkt</string>
     <string name="scrobble_tracks">Titel scrobbeln</string>
     <string name="scrobble_tracks_subtitle">Zeichnet Wiedergaben in deiner Last.fm-Timeline auf</string>
-    <string name="scrobbling_footer">Scrobble deine Wiedergaben zu Last.fm und ListenBrainz.</string>
+    <string name="scrobbling_footer">Scrobble deine Wiedergaben zu Last.fm, ListenBrainz und Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm und ListenBrainz sind für diese Version pausiert und kehren später zurück. Bestehende Verbindungen bleiben gespeichert.</string>
     <string name="search_this_folder">Diesen Ordner durchsuchen</string>
     <string name="search_this_list">Diese Liste durchsuchen</string>

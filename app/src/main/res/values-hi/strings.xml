@@ -439,6 +439,16 @@
     <string name="playlist_reordered">प्लेलिस्ट का क्रम सेव हो गया</string>
     <string name="save_order">सेव करें</string>
     <string name="reset_to_default">डिफ़ॉल्ट पर रीसेट करें</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">स्क्रॉबलिंग चालू करने के लिए अपना Resonance सर्वर, यूज़रनेम और API कुंजी दर्ज करें। कुछ भी पहले से भरा नहीं है — पहले अपने सर्वर पर API कुंजी बनाएं, फिर हर चीज़ टाइप करें।</string>
+    <string name="resonance_server">सर्वर</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API कुंजी</string>
+    <string name="resonance_enter_details">अपना सर्वर और API कुंजी दर्ज करें</string>
+    <string name="resonance_invalid">वह सर्वर, यूज़रनेम या API कुंजी अस्वीकृत हो गई। हर चीज़ जांचें और फिर से कोशिश करें।</string>
+    <string name="resonance_threshold">स्क्रॉबल सीमा</string>
+    <string name="resonance_threshold_subtitle">ट्रैक का इतना हिस्सा बजते ही स्क्रॉबल करें</string>
     <string name="rich_presence_footer">अपनी Discord प्रोफ़ाइल पर दिखाएं कि आप क्या चला रहे हैं।</string>
     <string name="save_name">नाम सेव करें</string>
     <string name="saved_to_downloads">डाउनलोड्स में सेव किया गया</string>
@@ -448,7 +458,7 @@
     <string name="scrobble_timing">स्क्रॉबल टाइमिंग</string>
     <string name="scrobble_tracks">ट्रैक स्क्रॉबल करें</string>
     <string name="scrobble_tracks_subtitle">अपनी Last.fm टाइमलाइन पर प्ले लॉग करें</string>
-    <string name="scrobbling_footer">अपनी सुनी चीज़ों को Last.fm और ListenBrainz पर स्क्रॉबल करें।</string>
+    <string name="scrobbling_footer">अपनी सुनी चीज़ों को Last.fm, ListenBrainz और Resonance पर स्क्रॉबल करें।</string>
     <string name="scrobbling_paused_footer">इस रिलीज़ के लिए Last.fm और ListenBrainz को रोक दिया गया है और वे बाद में वापस आएंगे। मौजूदा कनेक्शन सेव रहेंगे।</string>
     <string name="search_this_folder">इस फ़ोल्डर में खोजें</string>
     <string name="search_this_list">इस लिस्ट में खोजें</string>

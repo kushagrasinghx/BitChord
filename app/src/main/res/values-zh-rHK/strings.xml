@@ -425,6 +425,16 @@
     <string name="playlist_reordered">已儲存播放列表順序</string>
     <string name="save_order">儲存</string>
     <string name="reset_to_default">恢復預設設定</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">輸入你的 Resonance 伺服器、使用者名稱和 API 金鑰以啟用 Scrobbling。沒有任何預填內容 — 請先在你的伺服器上建立 API 金鑰，然後逐項輸入。</string>
+    <string name="resonance_server">伺服器</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API 金鑰</string>
+    <string name="resonance_enter_details">輸入你的伺服器和 API 金鑰</string>
+    <string name="resonance_invalid">該伺服器、使用者名稱或 API 金鑰被拒絕。請逐項檢查後重試。</string>
+    <string name="resonance_threshold">Scrobble 閾值</string>
+    <string name="resonance_threshold_subtitle">播放到該進度時 Scrobble</string>
     <string name="rich_presence_footer">在你的 Discord 個人資料中顯示正在播放的內容。</string>
     <string name="save_name">儲存名稱</string>
     <string name="saved_to_downloads">已儲存到 Downloads</string>
@@ -434,7 +444,7 @@
     <string name="scrobble_timing">Scrobble 時機</string>
     <string name="scrobble_tracks">Scrobble 曲目</string>
     <string name="scrobble_tracks_subtitle">將播放記錄同步到你的 Last.fm 時間線</string>
-    <string name="scrobbling_footer">將你的收聽記錄 Scrobble 到 Last.fm 和 ListenBrainz。</string>
+    <string name="scrobbling_footer">將你的收聽記錄 Scrobble 到 Last.fm、ListenBrainz 和 Resonance。</string>
     <string name="scrobbling_paused_footer">Last.fm 和 ListenBrainz 在此版本中已暫停，稍後會恢復。已有的連線仍會保留。</string>
     <string name="search_this_folder">搜尋此資料夾</string>
     <string name="search_this_list">搜尋此列表</string>

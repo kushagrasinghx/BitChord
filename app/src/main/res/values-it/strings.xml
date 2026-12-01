@@ -486,6 +486,16 @@
     <string name="playlist_reordered">Ordine della playlist salvato</string>
     <string name="save_order">Salva</string>
     <string name="reset_to_default">Ripristina predefiniti</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Inserisci il tuo server Resonance, il nome utente e la chiave API per attivare lo scrobbling. Niente è precompilato — crea prima la chiave API sul tuo server, poi digita ogni voce.</string>
+    <string name="resonance_server">Server</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">Chiave API</string>
+    <string name="resonance_enter_details">Inserisci il server e la chiave API</string>
+    <string name="resonance_invalid">Server, nome utente o chiave API rifiutati. Controlla ogni voce e riprova.</string>
+    <string name="resonance_threshold">Soglia di scrobbling</string>
+    <string name="resonance_threshold_subtitle">Fai lo scrobble quando questa parte del brano è stata riprodotta</string>
     <string name="rich_presence_footer">Mostra cosa stai ascoltando sul tuo profilo Discord.</string>
     <string name="save_name">Salva nome</string>
     <string name="saved_to_downloads">Salvato in Download</string>
@@ -495,7 +505,7 @@
     <string name="scrobble_timing">Tempistica scrobble</string>
     <string name="scrobble_tracks">Registra i brani (scrobble)</string>
     <string name="scrobble_tracks_subtitle">Registra gli ascolti nella tua timeline Last.fm</string>
-    <string name="scrobbling_footer">Registra i tuoi ascolti su Last.fm e ListenBrainz.</string>
+    <string name="scrobbling_footer">Registra i tuoi ascolti su Last.fm, ListenBrainz e Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm e ListenBrainz sono in pausa per questa versione e torneranno più avanti. Le connessioni esistenti restano salvate.</string>
     <string name="search_this_folder">Cerca in questa cartella</string>
     <string name="search_this_list">Cerca in questo elenco</string>

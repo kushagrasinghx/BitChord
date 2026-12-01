@@ -474,6 +474,16 @@
     <string name="playlist_reordered">Đã lưu thứ tự danh sách phát</string>
     <string name="save_order">Lưu</string>
     <string name="reset_to_default">Đặt lại về mặc định</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Nhập máy chủ Resonance, tên người dùng và khóa API của bạn để bật tính năng scrobbling. Không có gì được điền sẵn — hãy tạo khóa API trên máy chủ của bạn trước, rồi nhập từng mục.</string>
+    <string name="resonance_server">Máy chủ</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">Khóa API</string>
+    <string name="resonance_enter_details">Nhập máy chủ và khóa API của bạn</string>
+    <string name="resonance_invalid">Máy chủ, tên người dùng hoặc khóa API đó đã bị từ chối. Hãy kiểm tra từng mục rồi thử lại.</string>
+    <string name="resonance_threshold">Ngưỡng scrobble</string>
+    <string name="resonance_threshold_subtitle">Scrobble khi đã phát đến mức này của bài hát</string>
     <string name="rich_presence_footer">Hiển thị những gì bạn đang nghe trên hồ sơ Discord của bạn.</string>
     <string name="save_name">Lưu tên</string>
     <string name="saved_to_downloads">Đã lưu vào mục Tải xuống</string>
@@ -483,7 +493,7 @@
     <string name="scrobble_timing">Thời điểm scrobble</string>
     <string name="scrobble_tracks">Scrobble các bản nhạc</string>
     <string name="scrobble_tracks_subtitle">Ghi lại lượt phát vào dòng thời gian Last.fm của bạn</string>
-    <string name="scrobbling_footer">Scrobble các lượt nghe của bạn lên Last.fm và ListenBrainz.</string>
+    <string name="scrobbling_footer">Scrobble các lượt nghe của bạn lên Last.fm, ListenBrainz và Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm và ListenBrainz tạm dừng trong bản phát hành này và sẽ trở lại sau. Các kết nối hiện tại vẫn được lưu.</string>
     <string name="search_this_folder">Tìm kiếm thư mục này</string>
     <string name="search_this_list">Tìm kiếm danh sách này</string>

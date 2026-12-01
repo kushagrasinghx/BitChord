@@ -187,6 +187,7 @@ import com.music.bitchord.ui.screens.DiscordDialogHost
 import com.music.bitchord.ui.screens.DiscordScreen
 import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.HistoryScreen
+import com.music.bitchord.ui.screens.LibraryPlaylistAction
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.libraryPlaylistKey
@@ -249,6 +250,7 @@ import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.BrowseActionsMenu
 import com.music.bitchord.ui.components.BrowseTarget
+import com.music.bitchord.ui.components.LibraryPlaylistVisibilityRow
 import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.components.InfoAlert
 import com.music.bitchord.ui.components.DownloadManagerPage
@@ -792,6 +794,10 @@ private fun BitChordApp(
     var offlinePlaylistTarget by remember { mutableStateOf<Song?>(null) }
     var creatingOfflinePlaylist by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
+    var playlistActionMenu by remember { mutableStateOf<Pair<LibraryPlaylistAction, HeldItem>?>(null) }
+    val onPlaylistActionLongPress: (LibraryPlaylistAction) -> Unit = { action ->
+        LongPressOrigin.consume()?.let { held -> playlistActionMenu = action to held }
+    }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it — the shelves on
     // three tabs, the search rows, the artist page's carousels, the release
@@ -3146,6 +3152,10 @@ private fun BitChordApp(
                                     } else {
                                         null
                                     },
+                                    onImportSpotifyPlaylist = if (playlistsPage) {
+                                        { showSpotifyImportDialog = true }
+                                    } else null,
+                                    onPlaylistActionLongPress = onPlaylistActionLongPress,
                                     contentPadding = listPadding,
                                 )
                             }
@@ -3892,6 +3902,7 @@ private fun BitChordApp(
                                 // does nothing; see [onBrowseLongPress].
                                 onShelfItemLongPress = onBrowseLongPress,
                                 onPlaylistLongPress = onLibraryPlaylistLongPress,
+                                onPlaylistActionLongPress = onPlaylistActionLongPress,
                                 onNewPlaylist = { creatingPlaylist = true },
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
                                 onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
@@ -5663,6 +5674,21 @@ private fun BitChordApp(
                 hazeState = hazeState,
             ) { target ->
                 browseMenuBody(target)
+            }
+            val actionMenu = playlistActionMenu
+            HeldContextMenu(
+                item = actionMenu?.first,
+                held = actionMenu?.second,
+                hazeState = hazeState,
+                onDismiss = { playlistActionMenu = null },
+                onPreviewClick = null,
+            ) { action ->
+                val hiddenEntries by AppSettings.hiddenLibraryPlaylistEntries.collectAsStateWithLifecycle()
+                val hidden = action.key in hiddenEntries
+                LibraryPlaylistVisibilityRow(hidden) {
+                    playlistActionMenu = null
+                    AppSettings.setLibraryPlaylistEntryHidden(action.key, !hidden)
+                }
             }
             LaunchedEffect(browseActions == null) {
                 if (browseActions == null) {

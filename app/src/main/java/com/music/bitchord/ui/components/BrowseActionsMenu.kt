@@ -312,7 +312,7 @@ fun BrowseActionsMenu(
 
 @Composable
 internal fun LibraryPlaylistVisibilityRow(hidden: Boolean, onClick: () -> Unit) {
-    ActionRow(
+    IosMenuRow(
         icon = if (hidden) SfIcons.Visibility else SfIcons.VisibilityOff,
         label = stringResource(if (hidden) R.string.unhide_library_playlist else R.string.hide_library_playlist),
         onClick = onClick,

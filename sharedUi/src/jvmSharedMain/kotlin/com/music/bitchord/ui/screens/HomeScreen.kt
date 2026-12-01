@@ -846,9 +846,15 @@ internal fun NewShelfCard(
     modifier: Modifier = Modifier.width(SHELF_CARD_WIDTH),
     /** A full-colour mark drawn in place of [icon], for a card that stands for a brand. */
     logo: DrawableResource? = null,
+    onLongPress: (() -> Unit)? = null,
 ) {
+    val interactive = if (onLongPress == null) {
+        modifier.clickable(onClick = onClick)
+    } else {
+        modifier.longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+    }
     Column(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = interactive,
     ) {
         Box(
             modifier = Modifier

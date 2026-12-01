@@ -29,8 +29,6 @@ import com.music.bitchord.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -119,6 +117,7 @@ fun LibraryScreen(
     /** The big "Library" heading; the desktop's pages carry none. */
     showTitle: Boolean = true,
     onPlaylistLongPress: (ShelfItem) -> Unit = onShelfItemLongPress,
+    onPlaylistActionLongPress: ((LibraryPlaylistAction) -> Unit)? = null,
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val hiddenPlaylistEntries by AppUi.host.hiddenLibraryPlaylistEntries.collectAsStateWithLifecycle()
@@ -169,6 +168,8 @@ fun LibraryScreen(
                         onNewPlaylist = onNewPlaylist,
                         onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                         onShowAll = { onShowAll(emptyPlaylists) },
+                        hiddenEntries = hiddenPlaylistEntries,
+                        onActionLongPress = onPlaylistActionLongPress,
                     )
                 }
                 item {
@@ -201,6 +202,8 @@ fun LibraryScreen(
                                 onNewPlaylist = onNewPlaylist,
                                 onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                                 onShowAll = { onShowAll(emptyPlaylists) },
+                                hiddenEntries = hiddenPlaylistEntries,
+                                onActionLongPress = onPlaylistActionLongPress,
                             )
                         }
                     }
@@ -217,6 +220,7 @@ fun LibraryScreen(
                                     onShowAll = { onShowAll(pinnedFirst) },
                                     pinnedPlaylists = pinnedPlaylists,
                                     hiddenEntries = hiddenPlaylistEntries,
+                                    onActionLongPress = onPlaylistActionLongPress,
                                 )
                             } else {
                                 LibraryGridShelf(
@@ -317,26 +321,22 @@ private fun PlaylistShelf(
     onShowAll: () -> Unit,
     pinnedPlaylists: List<String> = emptyList(),
     hiddenEntries: Set<String> = emptySet(),
+    onActionLongPress: ((LibraryPlaylistAction) -> Unit)? = null,
 ) {
-    val creationCards: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING)) {
-            NewShelfCard(
-                icon = BitChordIcons.Plus,
-                label = stringResource(Res.string.new_playlist),
-                subtitle = stringResource(Res.string.saved_to_youtube_music),
-                onClick = onNewPlaylist,
-            )
-            if (onImportSpotifyPlaylist != null) {
-                NewShelfCard(
-                    icon = BitChordIcons.Download,
-                    label = stringResource(Res.string.import_spotify),
-                    subtitle = stringResource(Res.string.import_spotify_subtitle),
-                    onClick = onImportSpotifyPlaylist,
-                    logo = Res.drawable.spotify_logo,
-                )
+    val showNew = LibraryPlaylistAction.NEW.key !in hiddenEntries
+    val visibleImport = onImportSpotifyPlaylist?.takeIf { LibraryPlaylistAction.IMPORT_SPOTIFY.key !in hiddenEntries }
+    val creationCards: (@Composable () -> Unit)? = if (showNew || visibleImport != null) {
+        {
+            Row(horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING)) {
+                if (showNew) {
+                    PlaylistActionCard(LibraryPlaylistAction.NEW, onNewPlaylist, onActionLongPress)
+                }
+                if (visibleImport != null) {
+                    PlaylistActionCard(LibraryPlaylistAction.IMPORT_SPOTIFY, visibleImport, onActionLongPress)
+                }
             }
         }
-    }
+    } else null
 
     val hasPlaylists = shelf.items.isNotEmpty()
     val eligible = shelf.items.filterNot { item ->
@@ -351,8 +351,44 @@ private fun PlaylistShelf(
         pinnedPlaylists = pinnedPlaylists,
         leadingCard = if (!hasPlaylists) creationCards else null,
         trailingCard = if (hasPlaylists) creationCards else null,
-        forceShowAll = eligible.size != shelf.items.size,
+        forceShowAll = eligible.size != shelf.items.size || !showNew ||
+            (onImportSpotifyPlaylist != null && visibleImport == null),
     )
+}
+
+/** The `action:` namespace is disjoint from [libraryPlaylistKey]. */
+enum class LibraryPlaylistAction(val key: String) {
+    NEW("action:new-playlist"),
+    IMPORT_SPOTIFY("action:import-spotify"),
+}
+
+@Composable
+private fun PlaylistActionCard(
+    action: LibraryPlaylistAction,
+    onClick: () -> Unit,
+    onLongPress: ((LibraryPlaylistAction) -> Unit)?,
+    modifier: Modifier = Modifier.width(SHELF_CARD_WIDTH),
+) {
+    val hold = onLongPress?.let { callback -> { callback(action) } }
+    when (action) {
+        LibraryPlaylistAction.NEW -> NewShelfCard(
+            icon = BitChordIcons.Plus,
+            label = stringResource(Res.string.new_playlist),
+            subtitle = stringResource(Res.string.saved_to_youtube_music),
+            onClick = onClick,
+            modifier = modifier,
+            onLongPress = hold,
+        )
+        LibraryPlaylistAction.IMPORT_SPOTIFY -> NewShelfCard(
+            icon = BitChordIcons.Download,
+            label = stringResource(Res.string.import_spotify),
+            subtitle = stringResource(Res.string.import_spotify_subtitle),
+            onClick = onClick,
+            modifier = modifier,
+            logo = Res.drawable.spotify_logo,
+            onLongPress = hold,
+        )
+    }
 }
 
 /** A Library shelf's preview row never swipes past this many cards. */
@@ -437,6 +473,8 @@ fun LibraryGridPage(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     onNewPlaylist: (() -> Unit)? = null,
+    onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onPlaylistActionLongPress: ((LibraryPlaylistAction) -> Unit)? = null,
 ) {
     // Pins and sort are live even when the caller supplies a shelf snapshot.
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
@@ -445,6 +483,9 @@ fun LibraryGridPage(
     // more deliberate signal than a pin and is left to reorder the whole grid,
     // pinned cards included.
     val sortedShelf = shelf.pinnedFirst(pinnedPlaylists).sortedForLibrary(librarySort)
+    val playlistCardKeys = if (shelf.title == PLAYLISTS) {
+        remember(sortedShelf.items) { shelfCardKeys(sortedShelf.items) }
+    } else null
     BoxWithConstraints(modifier.fillMaxSize()) {
         val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
         LazyVerticalGrid(
@@ -456,17 +497,20 @@ fun LibraryGridPage(
             modifier = Modifier.padding(horizontal = PAGE_GUTTER),
         ) {
             if (onNewPlaylist != null) {
-                item(key = "leading") {
-                    NewShelfCard(
-                        icon = BitChordIcons.Plus,
-                        label = stringResource(Res.string.new_playlist),
-                        subtitle = stringResource(Res.string.saved_to_youtube_music),
+                item(key = LibraryPlaylistAction.NEW.key) {
+                    PlaylistActionCard(
+                        action = LibraryPlaylistAction.NEW,
                         onClick = onNewPlaylist,
+                        onLongPress = onPlaylistActionLongPress,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-            items(sortedShelf.items, key = { it.browseId ?: it.title }) { item ->
+            items(sortedShelf.items.size, key = { index ->
+                val item = sortedShelf.items[index]
+                playlistCardKeys?.get(index) ?: item.browseId ?: item.title
+            }) { index ->
+                val item = sortedShelf.items[index]
                 ShelfCard(
                     item = item,
                     onClick = { onItemClick(item) },
@@ -474,6 +518,16 @@ fun LibraryGridPage(
                     modifier = Modifier.fillMaxWidth(),
                     isPinned = item.browseId != null && item.browseId in pinnedPlaylists,
                 )
+            }
+            if (onImportSpotifyPlaylist != null) {
+                item(key = LibraryPlaylistAction.IMPORT_SPOTIFY.key) {
+                    PlaylistActionCard(
+                        action = LibraryPlaylistAction.IMPORT_SPOTIFY,
+                        onClick = onImportSpotifyPlaylist,
+                        onLongPress = onPlaylistActionLongPress,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

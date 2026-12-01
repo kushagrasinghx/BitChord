@@ -702,6 +702,16 @@
     <string name="reorder_failed">Couldn\'t save the new order</string>
     <string name="playlist_reordered">Playlist order saved</string>
     <string name="reset_to_default">Reset to default</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Enter your Resonance server, username and API key to enable scrobbling. Nothing is filled in for you — create the API key on your server first, then type each one in.</string>
+    <string name="resonance_server">Server</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API key</string>
+    <string name="resonance_enter_details">Enter your server and API key</string>
+    <string name="resonance_invalid">That server, username or API key was rejected. Check each one and try again.</string>
+    <string name="resonance_threshold">Scrobble threshold</string>
+    <string name="resonance_threshold_subtitle">Scrobble once this much of the track has played</string>
     <string name="rich_presence_footer">Show what you are playing on your Discord profile.</string>
     <string name="save_name">Save name</string>
     <string name="save_order">Save</string>
@@ -712,7 +722,7 @@
     <string name="scrobble_timing">Scrobble timing</string>
     <string name="scrobble_tracks">Scrobble tracks</string>
     <string name="scrobble_tracks_subtitle">Log plays to your Last.fm timeline</string>
-    <string name="scrobbling_footer">Scrobble your listens to Last.fm and ListenBrainz.</string>
+    <string name="scrobbling_footer">Scrobble your listens to Last.fm, ListenBrainz and Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm and ListenBrainz are paused for this release and will return later. Existing connections remain saved.</string>
     <string name="search_this_folder">Search this folder</string>
     <string name="search_this_list">Search this list</string>

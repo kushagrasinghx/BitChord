@@ -649,6 +649,16 @@
     <string name="reorder_failed">새 순서를 저장할 수 없음</string>
     <string name="playlist_reordered">재생목록 순서 저장함</string>
     <string name="reset_to_default">기본값으로 초기화</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">스크로블을 켜려면 Resonance 서버, 사용자 이름, API 키를 입력하세요. 미리 입력된 값은 없습니다 — 먼저 서버에서 API 키를 만든 뒤 각 항목을 입력하세요.</string>
+    <string name="resonance_server">서버</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API 키</string>
+    <string name="resonance_enter_details">서버와 API 키 입력</string>
+    <string name="resonance_invalid">해당 서버, 사용자 이름 또는 API 키가 거부되었습니다. 각 항목을 확인하고 다시 시도하세요.</string>
+    <string name="resonance_threshold">스크로블 기준</string>
+    <string name="resonance_threshold_subtitle">트랙의 이만큼이 재생되면 스크로블</string>
     <string name="rich_presence_footer">Discord 프로필에 무엇을 재생하고 있는지 표시합니다.</string>
     <string name="save_name">이름 저장</string>
     <string name="save_order">저장</string>
@@ -659,7 +669,7 @@
     <string name="scrobble_timing">스크로블 타이밍</string>
     <string name="scrobble_tracks">음악 스크로블</string>
     <string name="scrobble_tracks_subtitle">Last.fm 타임라인에 재생한 음악을 기록합니다</string>
-    <string name="scrobbling_footer">Last.fm 및 ListenBrainz에 재생 기록을 스크로블합니다.</string>
+    <string name="scrobbling_footer">Last.fm, ListenBrainz, Resonance에 재생 기록을 스크로블합니다.</string>
     <string name="scrobbling_paused_footer">이 버전에서는 Last.fm 및 ListenBrainz 연동이 잠시 중단되며 나중에 다시 지원할 예정입니다. 기존 연결은 유지됩니다.</string>
     <string name="search_this_folder">이 폴더 검색</string>
     <string name="search_this_list">이 목록 검색</string>

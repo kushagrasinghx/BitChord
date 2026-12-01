@@ -452,6 +452,16 @@
     <string name="playlist_reordered">Orden de la playlist guardado</string>
     <string name="save_order">Guardar</string>
     <string name="reset_to_default">Restablecer valores predeterminados</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Introduce tu servidor de Resonance, tu nombre de usuario y tu clave de API para activar el scrobbling. Nada viene rellenado — crea primero la clave de API en tu servidor y luego escríbelo todo.</string>
+    <string name="resonance_server">Servidor</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">Clave de API</string>
+    <string name="resonance_enter_details">Introduce tu servidor y tu clave de API</string>
+    <string name="resonance_invalid">Ese servidor, nombre de usuario o clave de API fue rechazado. Revísalos e inténtalo de nuevo.</string>
+    <string name="resonance_threshold">Umbral de scrobble</string>
+    <string name="resonance_threshold_subtitle">Haz scrobble cuando se haya reproducido esta parte de la canción</string>
     <string name="rich_presence_footer">Muestra lo que estás escuchando en tu perfil de Discord.</string>
     <string name="save_name">Guardar nombre</string>
     <string name="saved_to_downloads">Guardada en Descargas</string>
@@ -461,7 +471,7 @@
     <string name="scrobble_timing">Tiempos del scrobbling</string>
     <string name="scrobble_tracks">Registrar canciones</string>
     <string name="scrobble_tracks_subtitle">Registra las reproducciones en tu historial de Last.fm</string>
-    <string name="scrobbling_footer">Registra tus reproducciones en Last.fm y ListenBrainz.</string>
+    <string name="scrobbling_footer">Registra tus reproducciones en Last.fm, ListenBrainz y Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm y ListenBrainz están pausados en esta versión y volverán más adelante. Las conexiones existentes seguirán guardadas.</string>
     <string name="search_this_folder">Buscar en esta carpeta</string>
     <string name="search_this_list">Buscar en esta lista</string>

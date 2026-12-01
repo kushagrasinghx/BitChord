@@ -440,6 +440,16 @@
     <string name="playlist_reordered">Ordre de la playlist enregistré</string>
     <string name="save_order">Enregistrer</string>
     <string name="reset_to_default">Réinitialiser par défaut</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Saisissez votre serveur Resonance, votre nom d’utilisateur et votre clé API pour activer le scrobbling. Rien n’est pré-rempli — créez d’abord la clé API sur votre serveur, puis saisissez chaque élément.</string>
+    <string name="resonance_server">Serveur</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">Clé API</string>
+    <string name="resonance_enter_details">Saisissez votre serveur et votre clé API</string>
+    <string name="resonance_invalid">Ce serveur, ce nom d’utilisateur ou cette clé API a été refusé. Vérifiez chaque élément et réessayez.</string>
+    <string name="resonance_threshold">Seuil de scrobble</string>
+    <string name="resonance_threshold_subtitle">Scrobblez une fois cette portion du morceau jouée</string>
     <string name="rich_presence_footer">Affiche ce que vous écoutez sur votre profil Discord.</string>
     <string name="save_name">Enregistrer le nom</string>
     <string name="saved_to_downloads">Enregistrée dans Téléchargements</string>
@@ -449,7 +459,7 @@
     <string name="scrobble_timing">Moment du scrobbling</string>
     <string name="scrobble_tracks">Scrobbler les titres</string>
     <string name="scrobble_tracks_subtitle">Enregistre les écoutes sur votre chronologie Last.fm</string>
-    <string name="scrobbling_footer">Scrobblez vos écoutes sur Last.fm et ListenBrainz.</string>
+    <string name="scrobbling_footer">Scrobblez vos écoutes sur Last.fm, ListenBrainz et Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm et ListenBrainz sont en pause pour cette version et reviendront plus tard. Les connexions existantes restent enregistrées.</string>
     <string name="search_this_folder">Rechercher dans ce dossier</string>
     <string name="search_this_list">Rechercher dans cette liste</string>

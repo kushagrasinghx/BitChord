@@ -404,6 +404,16 @@
     <string name="playlist_reordered">סדר הפלייליסט נשמר</string>
     <string name="save_order">שמור</string>
     <string name="reset_to_default">אפס לברירת מחדל</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">הזן את שרת ה-Resonance, את שם המשתמש ואת מפתח ה-API כדי להפעיל scrobbling. שום דבר לא ממולא מראש — צור קודם את מפתח ה-API בשרת שלך, ואז הקלד כל פרט.</string>
+    <string name="resonance_server">שרת</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">מפתח API</string>
+    <string name="resonance_enter_details">הזן את השרת ואת מפתח ה-API</string>
+    <string name="resonance_invalid">השרת, שם המשתמש או מפתח ה-API נדחו. בדוק כל פרט ונסה שוב.</string>
+    <string name="resonance_threshold">סף scrobbling</string>
+    <string name="resonance_threshold_subtitle">בצע scrobble לאחר השמעת חלק זה מהרצועה</string>
     <string name="rich_presence_footer">הראה במה אתה משחק בפרופיל דיסקורד שלך.</string>
     <string name="save_name">שמור שם</string>
     <string name="saved_to_downloads">נשמר בהורדות</string>
@@ -413,7 +423,7 @@
     <string name="scrobble_timing">תזמון scrobble</string>
     <string name="scrobble_tracks">תיעוד רצועות</string>
     <string name="scrobble_tracks_subtitle">רשום הפעלות לציר הזמן של Last.fm שלך</string>
-    <string name="scrobbling_footer">תעד את ההאזנות שלך ל-Last.fm ו-ListenBrainz.</string>
+    <string name="scrobbling_footer">תעד את ההאזנות שלך ל-Last.fm, ListenBrainz ו-Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm ו-ListenBrainz מושהים בגרסה זו ויחזרו מאוחר יותר. חיבורים קיימים נשארים שמורים.</string>
     <string name="search_this_folder">חפש בתיקייה זו</string>
     <string name="search_this_list">חפש ברשימה זו</string>

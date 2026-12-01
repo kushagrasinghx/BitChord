@@ -458,6 +458,16 @@
     <string name="playlist_reordered">Порядок плейлиста сохранён</string>
     <string name="save_order">Сохранить</string>
     <string name="reset_to_default">Сбросить по умолчанию</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Введите свой сервер Resonance, имя пользователя и API-ключ, чтобы включить скробблинг. Ничего не заполнено заранее — сначала создайте API-ключ на своём сервере, а затем введите всё.</string>
+    <string name="resonance_server">Сервер</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API-ключ</string>
+    <string name="resonance_enter_details">Введите сервер и API-ключ</string>
+    <string name="resonance_invalid">Этот сервер, имя пользователя или API-ключ отклонены. Проверьте всё и попробуйте снова.</string>
+    <string name="resonance_threshold">Порог скробблинга</string>
+    <string name="resonance_threshold_subtitle">Скробблить, когда проиграна такая часть трека</string>
     <string name="rich_presence_footer">Показывать, что вы слушаете, в вашем профиле Discord.</string>
     <string name="save_name">Сохранить название</string>
     <string name="saved_to_downloads">Сохранено в Загрузки</string>
@@ -467,7 +477,7 @@
     <string name="scrobble_timing">Время скробблинга</string>
     <string name="scrobble_tracks">Скробблить треки</string>
     <string name="scrobble_tracks_subtitle">Записывать прослушивания в вашу ленту Last.fm</string>
-    <string name="scrobbling_footer">Отправляйте свои прослушивания в Last.fm и ListenBrainz.</string>
+    <string name="scrobbling_footer">Отправляйте свои прослушивания в Last.fm, ListenBrainz и Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm и ListenBrainz приостановлены для этого релиза и вернутся позже. Существующие подключения остаются сохранёнными.</string>
     <string name="search_this_folder">Искать в этой папке</string>
     <string name="search_this_list">Искать в этом списке</string>

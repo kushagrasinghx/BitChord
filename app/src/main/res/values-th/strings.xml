@@ -453,6 +453,16 @@
     <string name="playlist_reordered">บันทึกลำดับเพลย์ลิสต์แล้ว</string>
     <string name="save_order">บันทึก</string>
     <string name="reset_to_default">รีเซ็ตเป็นค่าเริ่มต้น</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">ป้อนเซิร์ฟเวอร์ Resonance ชื่อผู้ใช้ และคีย์ API ของคุณเพื่อเปิดใช้งานการสโครบเบิล ไม่มีการกรอกไว้ล่วงหน้า — สร้างคีย์ API บนเซิร์ฟเวอร์ของคุณก่อน แล้วจึงพิมพ์แต่ละรายการ</string>
+    <string name="resonance_server">เซิร์ฟเวอร์</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">คีย์ API</string>
+    <string name="resonance_enter_details">ป้อนเซิร์ฟเวอร์และคีย์ API ของคุณ</string>
+    <string name="resonance_invalid">เซิร์ฟเวอร์ ชื่อผู้ใช้ หรือคีย์ API นั้นถูกปฏิเสธ โปรดตรวจสอบแต่ละรายการแล้วลองอีกครั้ง</string>
+    <string name="resonance_threshold">เกณฑ์การสโครบเบิล</string>
+    <string name="resonance_threshold_subtitle">สโครบเบิลเมื่อเล่นเพลงถึงส่วนนี้แล้ว</string>
     <string name="rich_presence_footer">แสดงสิ่งที่คุณกำลังเล่นบนโปรไฟล์ Discord ของคุณ</string>
     <string name="save_name">บันทึกชื่อ</string>
     <string name="saved_to_downloads">บันทึกลงการดาวน์โหลดแล้ว</string>
@@ -462,7 +472,7 @@
     <string name="scrobble_timing">จังหวะเวลาสโครบเบิล</string>
     <string name="scrobble_tracks">สโครบเบิลแทร็ก</string>
     <string name="scrobble_tracks_subtitle">บันทึกการเล่นลงไทม์ไลน์ Last.fm ของคุณ</string>
-    <string name="scrobbling_footer">สโครบเบิลสิ่งที่คุณฟังไปยัง Last.fm และ ListenBrainz</string>
+    <string name="scrobbling_footer">สโครบเบิลสิ่งที่คุณฟังไปยัง Last.fm, ListenBrainz และ Resonance</string>
     <string name="scrobbling_paused_footer">Last.fm และ ListenBrainz ถูกหยุดไว้ชั่วคราวสำหรับเวอร์ชันนี้ และจะกลับมาในภายหลัง การเชื่อมต่อที่มีอยู่ยังคงถูกบันทึกไว้</string>
     <string name="search_this_folder">ค้นหาในโฟลเดอร์นี้</string>
     <string name="search_this_list">ค้นหาในรายการนี้</string>

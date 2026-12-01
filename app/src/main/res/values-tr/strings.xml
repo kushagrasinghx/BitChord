@@ -468,6 +468,16 @@
     <string name="playlist_reordered">Çalma listesi sıralaması kaydedildi</string>
     <string name="save_order">Kaydet</string>
     <string name="reset_to_default">Varsayılana sıfırla</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Scrobbling\'i etkinleştirmek için Resonance sunucunu, kullanıcı adını ve API anahtarını gir. Hiçbiri önceden doldurulmaz — önce sunucunda API anahtarını oluştur, sonra her birini yaz.</string>
+    <string name="resonance_server">Sunucu</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API anahtarı</string>
+    <string name="resonance_enter_details">Sunucunu ve API anahtarını gir</string>
+    <string name="resonance_invalid">Bu sunucu, kullanıcı adı veya API anahtarı reddedildi. Her birini kontrol edip tekrar dene.</string>
+    <string name="resonance_threshold">Scrobble eşiği</string>
+    <string name="resonance_threshold_subtitle">Parçanın bu kadarı çalınınca scrobble et</string>
     <string name="rich_presence_footer">Discord profilinde ne çaldığını göster.</string>
     <string name="save_name">Adı kaydet</string>
     <string name="saved_to_downloads">İndirilenlere kaydedildi</string>
@@ -477,7 +487,7 @@
     <string name="scrobble_timing">Scrobble zamanlaması</string>
     <string name="scrobble_tracks">Parçaları scrobble et</string>
     <string name="scrobble_tracks_subtitle">Çalmaları Last.fm zaman çizelgenize kaydet</string>
-    <string name="scrobbling_footer">Dinlediklerini Last.fm ve ListenBrainz\'e scrobble et.</string>
+    <string name="scrobbling_footer">Dinlediklerini Last.fm, ListenBrainz ve Resonance\'e scrobble et.</string>
     <string name="scrobbling_paused_footer">Last.fm ve ListenBrainz bu sürüm için duraklatıldı ve daha sonra geri dönecek. Mevcut bağlantılar kayıtlı kalır.</string>
     <string name="search_this_folder">Bu klasörde ara</string>
     <string name="search_this_list">Bu listede ara</string>

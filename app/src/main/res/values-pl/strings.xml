@@ -401,6 +401,16 @@
     <string name="playlist_reordered">Zapisano kolejność playlisty</string>
     <string name="save_order">Zapisz</string>
     <string name="reset_to_default">Przywróć domyślne</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Wpisz swój serwer Resonance, nazwę użytkownika i klucz API, aby włączyć scrobbling. Nic nie jest wypełnione z góry — najpierw utwórz klucz API na swoim serwerze, a potem wpisz wszystko.</string>
+    <string name="resonance_server">Serwer</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">Klucz API</string>
+    <string name="resonance_enter_details">Wpisz serwer i klucz API</string>
+    <string name="resonance_invalid">Ten serwer, nazwa użytkownika lub klucz API zostały odrzucone. Sprawdź wszystko i spróbuj ponownie.</string>
+    <string name="resonance_threshold">Próg scrobblowania</string>
+    <string name="resonance_threshold_subtitle">Scrobbluj, gdy odtworzona zostanie taka część utworu</string>
     <string name="rich_presence_footer">Pokaż w co grasz na swoim profilu na Discordzie.</string>
     <string name="save_name">Zapisz nazwę</string>
     <string name="saved_to_downloads">Zapisano w Pobranych</string>
@@ -410,7 +420,7 @@
     <string name="scrobble_timing">Czasowanie scrobblingu</string>
     <string name="scrobble_tracks">Scrobbluj utwory</string>
     <string name="scrobble_tracks_subtitle">Zapisuj odtworzenia na swojej osi czasu Last.fm</string>
-    <string name="scrobbling_footer">Scrobbluj to, czego słuchasz, do Last.fm i ListenBrainz.</string>
+    <string name="scrobbling_footer">Scrobbluj to, czego słuchasz, do Last.fm, ListenBrainz i Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm i ListenBrainz są wstrzymane w tej wersji i powrócą później. Istniejące połączenia pozostają zapisane.</string>
     <string name="search_this_folder">Przeszukaj ten folder</string>
     <string name="search_this_list">Przeszukaj tę listę</string>

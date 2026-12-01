@@ -425,6 +425,16 @@
     <string name="playlist_reordered">Urutan playlist disimpan</string>
     <string name="save_order">Simpan</string>
     <string name="reset_to_default">Setel ulang ke default</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Masukkan server Resonance, nama pengguna, dan kunci API Anda untuk mengaktifkan scrobbling. Tidak ada yang terisi otomatis — buat kunci API di server Anda terlebih dahulu, lalu ketik semuanya.</string>
+    <string name="resonance_server">Server</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">Kunci API</string>
+    <string name="resonance_enter_details">Masukkan server dan kunci API Anda</string>
+    <string name="resonance_invalid">Server, nama pengguna, atau kunci API tersebut ditolak. Periksa semuanya lalu coba lagi.</string>
+    <string name="resonance_threshold">Ambang scrobble</string>
+    <string name="resonance_threshold_subtitle">Scrobble setelah bagian lagu ini diputar</string>
     <string name="rich_presence_footer">Tampilkan apa yang sedang Anda putar di profil Discord Anda.</string>
     <string name="save_name">Simpan nama</string>
     <string name="saved_to_downloads">Disimpan ke Unduhan</string>
@@ -434,7 +444,7 @@
     <string name="scrobble_timing">Waktu scrobble</string>
     <string name="scrobble_tracks">Scrobble trek</string>
     <string name="scrobble_tracks_subtitle">Catat putaran ke linimasa Last.fm Anda</string>
-    <string name="scrobbling_footer">Scrobble apa yang Anda dengarkan ke Last.fm dan ListenBrainz.</string>
+    <string name="scrobbling_footer">Scrobble apa yang Anda dengarkan ke Last.fm, ListenBrainz, dan Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm dan ListenBrainz dijeda untuk rilisan ini dan akan kembali nanti. Koneksi yang ada tetap tersimpan.</string>
     <string name="search_this_folder">Cari di folder ini</string>
     <string name="search_this_list">Cari di daftar ini</string>

@@ -405,6 +405,16 @@
     <string name="playlist_reordered">Ordem da playlist salva</string>
     <string name="save_order">Salvar</string>
     <string name="reset_to_default">Redefinir para o padrão</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Informe seu servidor Resonance, nome de usuário e chave da API para ativar o scrobbling. Nada vem preenchido — crie primeiro a chave da API no seu servidor e depois digite cada item.</string>
+    <string name="resonance_server">Servidor</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">Chave da API</string>
+    <string name="resonance_enter_details">Informe o servidor e a chave da API</string>
+    <string name="resonance_invalid">Esse servidor, nome de usuário ou chave da API foi rejeitado. Verifique cada item e tente novamente.</string>
+    <string name="resonance_threshold">Limite de scrobble</string>
+    <string name="resonance_threshold_subtitle">Faça scrobble quando esta parte da faixa tiver tocado</string>
     <string name="rich_presence_footer">Mostre o que você está jogando em seu perfil do Discord.</string>
     <string name="save_name">Salvar nome</string>
     <string name="saved_to_downloads">Salvo em Downloads</string>
@@ -414,7 +424,7 @@
     <string name="scrobble_timing">Tempo de scrobble</string>
     <string name="scrobble_tracks">Fazer scrobble das faixas</string>
     <string name="scrobble_tracks_subtitle">Registrar reproduções em sua linha do tempo do Last.fm</string>
-    <string name="scrobbling_footer">Faça scrobble das suas reproduções para o Last.fm e ListenBrainz.</string>
+    <string name="scrobbling_footer">Faça scrobble das suas reproduções para o Last.fm, ListenBrainz e Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm e ListenBrainz estão pausados para esta versão e retornarão mais tarde. As conexões existentes permanecem salvas.</string>
     <string name="search_this_folder">Pesquisar nesta pasta</string>
     <string name="search_this_list">Pesquisar nesta lista</string>

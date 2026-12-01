@@ -21,12 +21,12 @@ jobs:
         cache: gradle
 
     - name: Setup Android SDK
-      uses: android-actions/setup-android@v3
-
-    - name: Install NDK and CMake
-      run: |
-        echo "y" | sdkmanager "ndk;27.0.12077973"
-        echo "y" | sdkmanager "cmake;3.22.1"
+      uses: actions/setup-android@v1
+      with:
+        api-level: 37
+        build-tools: 35.0.0
+        ndk-version: 27.0.12077973
+        cmake-version: 3.22.1
 
     - name: Create local.properties
       run: |
@@ -39,7 +39,7 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build Debug APK
-      run: ./gradlew assembleProdDebug
+      run: ./gradlew assembleProdDebug --stacktrace
 
     - name: Upload APK
       uses: actions/upload-artifact@v4

@@ -15,11 +15,11 @@ jobs:
           -name "*.xml" -o \
           -name "*.kt" -o \
           -name "*.gradle.kts" -o \
-          -name "*.md" -o \
-          -name "*.yml" \
+          -name "*.md" \
         \) \
         ! -path "./.git/*" \
         ! -path "*/build/*" \
+        ! -path "./.github/*" \
         | xargs sed -i \
           -e 's/BitChord/Azmusic/g' \
           -e 's/bitchord/azmusic/g'

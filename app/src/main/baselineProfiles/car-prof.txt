@@ -1,7 +1,7 @@
-# Android Auto's start-up path. Today the hand-written baseline-prof.txt covers it with a
-# blanket wildcard, but #2053 replaces that with recorded profiles that drive the phone UI and
-# can't reach the car path (only a trusted controller such as Android Auto may bind the library
-# session). These rules keep it covered either way.
+# Android Auto's start-up path. Profiles recorded from the phone UI (#2053) can't reach it:
+# only a trusted controller such as Android Auto may bind the library session, so the generator
+# can't record it. Without these rules the car path is only precompiled while a blanket
+# wildcard profile is in place.
 HSPLcom/music/bitchord/playback/PlaybackService$MediaLibraryCallback;->**(**)**
 HSPLcom/music/bitchord/playback/PlaybackService$MediaLibraryCallback$*;->**(**)**
 HSPLcom/music/bitchord/playback/CarArtwork;->**(**)**

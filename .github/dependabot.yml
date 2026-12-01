@@ -1,10 +1,9 @@
 # Dependabot version updates.
 # Options: https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 #
-# Dependabot reads this file from the default branch (main) only, and opens its
-# pull requests against `target-branch`. CONTRIBUTING has work land on the
-# active release branch, so when a new release cycle starts, move every
-# `target-branch` below to it.
+# Dependabot reads this file from main and opens its pull requests against main.
+# Retarget one to the active release branch (as CONTRIBUTING asks) when it is
+# picked up; that way nothing here needs editing each release cycle.
 #
 # Minor and patch updates are grouped, one PR per library family each week.
 # Major updates come one per PR, as they usually need code changes.
@@ -18,7 +17,6 @@ updates:
   # build.gradle.kts, every module's dependencies, and the Gradle wrapper.
   - package-ecosystem: gradle
     directory: /
-    target-branch: v1.10.2
     schedule:
       interval: weekly
       day: monday
@@ -68,7 +66,6 @@ updates:
   # The web player and the browser extension (one pnpm workspace).
   - package-ecosystem: npm
     directory: /web
-    target-branch: v1.10.2
     schedule:
       interval: weekly
       day: monday
@@ -94,7 +91,6 @@ updates:
   # The Listen Together party server.
   - package-ecosystem: gomod
     directory: /backend
-    target-branch: v1.10.2
     schedule:
       interval: weekly
       day: monday
@@ -111,7 +107,6 @@ updates:
   # The actions the CI workflows use.
   - package-ecosystem: github-actions
     directory: /
-    target-branch: v1.10.2
     schedule:
       interval: weekly
       day: monday

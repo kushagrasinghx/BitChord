@@ -1,4 +1,4 @@
-name: Android Debug APK
+name: Azmusic Debug APK
 
 on:
   push:
@@ -39,11 +39,11 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build Debug APK
-      run: ./gradlew assembleProdDebug --stacktrace
+      run: ./gradlew assembleProdDebug
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: bitchord-debug
-        path: app/build/outputs/apk/prod/debug/*.apk
+        name: azmusic-debug
+        path: app/build/outputs/apk/prod/debug/app-prod-arm64-v8a-debug.apk
         if-no-files-found: error

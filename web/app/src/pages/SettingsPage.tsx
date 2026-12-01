@@ -47,8 +47,8 @@ export function LinkRow({ to, icon, title, value }: { to: string; icon?: ReactNo
 }
 
 /** A grouped card of navigation rows. */
-function Card({ children }: { children: ReactNode }) {
-  return <section className={`${settingsUi.group} mb-4`}>{children}</section>;
+function Card({ children, className = 'mb-4' }: { children: ReactNode; className?: string }) {
+  return <section className={`${settingsUi.group} ${className}`.trim()}>{children}</section>;
 }
 
 /** Main settings page, mirroring the Android SettingsSheet layout. */
@@ -114,7 +114,7 @@ export default function SettingsPage() {
 
         {/* Downloads & Playback */}
         {(match('Downloads') || match('Playback')) && (
-          <Card>
+          <Card className="">
             {match('Downloads') && (
               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
             )}
@@ -126,7 +126,7 @@ export default function SettingsPage() {
 
         {/* Preferences */}
         {(match('Content Preference') || match('Appearance') || match('Performance')) && (
-          <Card>
+          <Card className="">
             {match('Content Preference') && (
               <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value="Music-only playback" />
             )}

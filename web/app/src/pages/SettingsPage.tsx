@@ -12,8 +12,11 @@ import {
   MoreHorizontal,
   Music,
   Palette,
+  PlayCircle,
   ShieldCheck,
+  User,
   Users,
+  Video,
   Volume2,
 } from 'lucide-react';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
@@ -74,7 +77,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/account"
-            icon={<Glyph Icon={SiYoutubemusic} color="#ffffff" ink="#ff0033" />}
+            icon={<User size={20} />}
             title="Account & Integrations"
             value="YouTube Music, Spotify, Discord and more"
           />
@@ -83,7 +86,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/listen-together"
-            icon={<Glyph Icon={Users} color="#fa2d48" />}
+            icon={<Users size={20} />}
             title="Listen Together"
             value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'}
           />
@@ -92,7 +95,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/audio-quality"
-            icon={<Glyph Icon={Volume2} color="#34c759" />}
+            icon={<Volume2 size={20} />}
             title="Audio Quality"
             value="Streaming and Dolby Atmos"
           />
@@ -101,7 +104,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/downloads"
-            icon={<Glyph Icon={Download} color="#007aff" />}
+            icon={<Download size={20} />}
             title="Downloads"
             value="Offline playback"
           />
@@ -110,7 +113,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/playback"
-            icon={<Glyph Icon={ListMusic} color="#ff9500" />}
+            icon={<PlayCircle size={20} />}
             title="Playback"
             value="Autoplay, crossfade, Automix"
           />
@@ -119,7 +122,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/content"
-            icon={<Glyph Icon={Music} color="#af52de" />}
+            icon={<Video size={20} />}
             title="Content Preference"
             value="Music-only playback"
           />
@@ -128,7 +131,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/appearance"
-            icon={<Glyph Icon={Palette} color="#ff2d55" />}
+            icon={<Palette size={20} />}
             title="Appearance"
             value="Theme and artwork"
           />
@@ -137,7 +140,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/performance"
-            icon={<Glyph Icon={Gauge} color="#ff9500" />}
+            icon={<Gauge size={20} />}
             title="Performance"
             value="Frame rate and battery"
           />
@@ -146,7 +149,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/local-music"
-            icon={<Glyph Icon={Library} color="#ff3b30" />}
+            icon={<Music size={20} />}
             title="Local Music"
             value="Files on this device"
           />
@@ -155,7 +158,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/storage"
-            icon={<Glyph Icon={HardDrive} color="#8e8e93" />}
+            icon={<HardDrive size={20} />}
             title="Storage"
             value="Cache and data"
           />
@@ -164,7 +167,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/backup-restore"
-            icon={<Glyph Icon={Archive} color="#007aff" />}
+            icon={<Archive size={20} />}
             title="Backup and Restore"
             value="Export and import data"
           />
@@ -173,7 +176,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/miscellaneous"
-            icon={<Glyph Icon={MoreHorizontal} color="#8e8e93" />}
+            icon={<MoreHorizontal size={20} />}
             title="Miscellaneous"
             value="Other options"
           />
@@ -182,7 +185,7 @@ export default function SettingsPage() {
         <section className={settingsUi.group}>
           <LinkRow
             to="/settings/language"
-            icon={<Glyph Icon={Globe} color="#007aff" />}
+            icon={<Globe size={20} />}
             title="Language"
             value="App language"
           />
@@ -193,7 +196,7 @@ export default function SettingsPage() {
             <section className={settingsUi.group}>
               <LinkRow
                 to="/settings/desktop"
-                icon={<Glyph Icon={Monitor} color="#636366" />}
+                icon={<Monitor size={20} />}
                 title="Desktop"
                 value="Window and tray behaviour"
               />

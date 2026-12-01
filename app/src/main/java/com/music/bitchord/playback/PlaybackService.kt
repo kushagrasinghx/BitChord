@@ -9829,7 +9829,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(queueClearUndoCommand)
                 .add(queueUndoCommand)
                 .build()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
                 .setAvailableSessionCommands(sessionCommands)
                 .build()

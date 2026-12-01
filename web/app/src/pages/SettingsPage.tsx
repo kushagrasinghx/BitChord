@@ -2,6 +2,7 @@ import {
   Archive,
   ChevronRight,
   Download,
+  Gauge,
   Globe,
   HardDrive,
   Library,
@@ -21,13 +22,11 @@ import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { desktop } from '@/desktop';
-import { useExtension } from '@/extension/useExtension';
+
 import { useParty } from '@/party/useParty';
 
-import { LyricSourcesAccess } from './IntegrationSettings';
-import { settingsUi } from './settingsStyles';
 
-const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
+import { settingsUi } from './settingsStyles';
 
 /** An integration's coloured glyph, as on the Extension page. */
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
@@ -66,10 +65,7 @@ function RowIcon({ children }: { children: ReactNode }) {
  * Listen Together, playback and lyrics, in the same grouped rows.
  */
 export default function SettingsPage() {
-  const extension = useExtension();
   const party = useParty();
-  const [lyrics, setLyrics] = useState(false);
-  const present = extension.state === 'present';
 
   return (
     <div className={settingsUi.centered}>
@@ -140,10 +136,10 @@ export default function SettingsPage() {
 
         <section className={settingsUi.group}>
           <LinkRow
-            to="/settings/apple-music"
-            icon={<Glyph Icon={SiApplemusic} color="#fa2d48" />}
-            title="Apple Music"
-            value="Artwork and animated covers"
+            to="/settings/performance"
+            icon={<Glyph Icon={Gauge} color="#ff9500" />}
+            title="Performance"
+            value="Frame rate and battery"
           />
         </section>
 
@@ -192,27 +188,6 @@ export default function SettingsPage() {
           />
         </section>
 
-        <section className={settingsUi.group}>
-          <button
-            className={`${settingsUi.integration} ${settingsUi.linkRow}`}
-            onClick={() => setLyrics(true)}
-          >
-            <Glyph Icon={Mic} color="#636366" />
-            <span className={settingsUi.integrationName}>Lyric Sources</span>
-            <span className={settingsUi.value}>
-              Order, sources, syllable timing
-              <ChevronRight size={16} />
-            </span>
-          </button>
-          {!config.desktop && (
-            <div className={settingsUi.integration}>
-              <Glyph Icon={ShieldCheck} color="#636366" />
-              <span className={settingsUi.integrationName}>Lyric Sources Access</span>
-              {present ? <LyricSourcesAccess /> : <span className={settingsUi.value}>Needs the extension</span>}
-            </div>
-          )}
-        </section>
-
         {config.desktop && desktop && (
           <>
             <section className={settingsUi.group}>
@@ -226,11 +201,6 @@ export default function SettingsPage() {
           </>
         )}
       </div>
-      {lyrics && (
-        <Suspense fallback={null}>
-          <LyricsSettings onClose={() => setLyrics(false)} />
-        </Suspense>
-      )}
     </div>
   );
 }

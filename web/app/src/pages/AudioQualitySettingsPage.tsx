@@ -1,4 +1,4 @@
-import { Volume2 } from 'lucide-react';
+import { Smartphone, Wifi } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
@@ -11,9 +11,11 @@ const QUALITIES = [
   { value: 'lossless', label: 'Lossless' },
 ];
 
-/** Audio quality: streaming ceilings and Dolby Atmos. */
+/** Audio quality: sources, streaming ceilings and Dolby Atmos. */
 export default function AudioQualitySettingsPage() {
-  const [quality, setQuality] = useState('auto');
+  const [wifiQuality, setWifiQuality] = useState('auto');
+  const [cellularQuality, setCellularQuality] = useState('auto');
+  const [directSource, setDirectSource] = useState(true);
   const [atmos, setAtmos] = useState(false);
 
   return (
@@ -21,12 +23,29 @@ export default function AudioQualitySettingsPage() {
       <PageHeader title="Audio Quality" back fallback="/settings" />
       <div className={settingsUi.body}>
         <section className={settingsUi.group}>
+          <div className={settingsUi.integrationPlain}>
+            <span className={settingsUi.integrationName}>Sources</span>
+            <span className={settingsUi.value}>Addons and streams</span>
+          </div>
+          <label className={settingsUi.controlRow}>
+            <span className={settingsUi.rowLabel}>Direct source stream</span>
+            <input type="checkbox" className={settingsUi.switch} checked={directSource} onChange={(e) => setDirectSource(e.currentTarget.checked)} />
+          </label>
+        </section>
+        <section className={`${settingsUi.group} mt-3`}>
           <label className={settingsUi.controlRow}>
             <span className={settingsUi.rowIcon} aria-hidden="true">
-              <Volume2 size={18} />
+              <Wifi size={18} />
             </span>
-            <span className={settingsUi.rowLabel}>Audio Quality</span>
-            <Select label="Audio Quality" value={quality} options={QUALITIES} onChange={setQuality} />
+            <span className={settingsUi.rowLabel}>On Wi-Fi</span>
+            <Select label="On Wi-Fi" value={wifiQuality} options={QUALITIES} onChange={setWifiQuality} />
+          </label>
+          <label className={settingsUi.controlRow}>
+            <span className={settingsUi.rowIcon} aria-hidden="true">
+              <Smartphone size={18} />
+            </span>
+            <span className={settingsUi.rowLabel}>On mobile data</span>
+            <Select label="On mobile data" value={cellularQuality} options={QUALITIES} onChange={setCellularQuality} />
           </label>
           <Toggle
             label="Dolby Atmos"
@@ -35,7 +54,6 @@ export default function AudioQualitySettingsPage() {
             onChange={setAtmos}
           />
         </section>
-        <p className={settingsUi.footer}>Streaming quality depends on the source and your connection.</p>
       </div>
     </div>
   );

@@ -1033,8 +1033,11 @@ class PlaybackService : MediaLibraryService() {
             savePlaybackState(exoPlayer)
             // Not strictly needed for the glyph — onPlayWhenReadyChanged has
             // already flipped that — but this is where hasNext/hasPrevious and
-            // the artwork are known to be settled.
-            publishWidgetState()
+            // the artwork are known to be settled. Posted: the session player
+            // catches up with this change only in its own onEvents, after this
+            // callback, and read now it would hand the widget and the watch the
+            // state from before the play or pause.
+            publishWidgetStateWhenSettled()
 
             val song = exoPlayer.currentMediaItem?.toSong()
             val durationMs = exoPlayer.duration.takeIf { it > 0 }
@@ -7030,6 +7033,7 @@ class PlaybackService : MediaLibraryService() {
      * play right up to the moment it is released.
      */
     private fun publishWidgetState(playing: Boolean? = null) {
+        widgetPublishes.now()
         val exoPlayer = player
         val song = exoPlayer?.currentMediaItem?.toSong()
         if (song == null) {
@@ -7066,6 +7070,13 @@ class PlaybackService : MediaLibraryService() {
         MediaWidget.refresh(this)
         // The watch app follows the widget — same moments, same snapshot.
         WearBridge.publish(this, snapshot, reported, playing)
+    }
+
+    private val widgetPublishes by lazy { LatestPublish { Handler(mainLooper).post(it) } }
+
+    /** [publishWidgetState] once the session player has caught up. See [LatestPublish]. */
+    private fun publishWidgetStateWhenSettled() {
+        widgetPublishes.later { publishWidgetState() }
     }
 
     private var foreignCachePurgeJob: Job? = null

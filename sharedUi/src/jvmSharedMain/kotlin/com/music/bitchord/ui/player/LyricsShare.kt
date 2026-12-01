@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,15 +34,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.cancel
-import com.music.bitchord.sharedui.resources.lyrics_share_pick_limit
-import com.music.bitchord.sharedui.resources.share
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.ui.haptics.Haptics
-import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.sharedui.resources.Res
+import com.music.azmusic.sharedui.resources.cancel
+import com.music.azmusic.sharedui.resources.lyrics_share_pick_limit
+import com.music.azmusic.sharedui.resources.share
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.ui.haptics.Haptics
+import com.music.azmusic.ui.haptics.rememberHaptics
 import org.jetbrains.compose.resources.stringResource
 
 /**

@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.graphics
+package com.music.azmusic.ui.graphics
 
 import androidx.compose.ui.graphics.ImageBitmap
 import java.util.PriorityQueue

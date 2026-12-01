@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 BitChord Project
+ * Copyright (C) 2026 Azmusic Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -8,13 +8,13 @@
  *      http://www.apache.org/licenses/LICENSE-2.0
  */
 
-package com.music.bitchord.playback.audio
+package com.music.azmusic.playback.audio
 
 import android.media.AudioFormat
-import com.music.bitchord.data.NerdStats
-import com.music.bitchord.data.TelemetryProvenance
-import com.music.bitchord.playback.AudioOutputStatus
-import com.music.bitchord.playback.AudioRouting
+import com.music.azmusic.data.NerdStats
+import com.music.azmusic.data.TelemetryProvenance
+import com.music.azmusic.playback.AudioOutputStatus
+import com.music.azmusic.playback.AudioRouting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -345,7 +345,7 @@ class AudioPipelineTelemetryTest {
             deviceName = "Speaker",
             advertisedEncodings = listOf(AudioFormat.ENCODING_PCM_16BIT),
             advertisedSampleRates = listOf(48000),
-            requestedMode = com.music.bitchord.data.settings.OutputPcmMode.PCM_16,
+            requestedMode = com.music.azmusic.data.settings.OutputPcmMode.PCM_16,
         )
 
         AudioOutputStatus.publishNegotiation(phoneNegotiation)

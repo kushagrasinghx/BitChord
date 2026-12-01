@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.sources.module.ModuleSandboxPolicy
-import com.music.bitchord.data.sources.module.SandboxDns
+import com.music.azmusic.data.sources.module.ModuleSandboxPolicy
+import com.music.azmusic.data.sources.module.SandboxDns
 import okhttp3.Dns
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

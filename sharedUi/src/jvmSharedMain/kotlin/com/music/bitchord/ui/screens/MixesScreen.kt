@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.screens
+package com.music.azmusic.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -37,27 +37,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.music.bitchord.data.model.HEADER_ART_PX
-import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.KeyedMix
-import com.music.bitchord.data.model.ShelfItem
-import com.music.bitchord.data.model.UiState
-import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.ic_logo
-import com.music.bitchord.sharedui.resources.mixes_none
-import com.music.bitchord.sharedui.resources.mixes_yours
-import com.music.bitchord.sharedui.resources.retry
-import com.music.bitchord.ui.components.MessageState
-import com.music.bitchord.ui.components.PAGE_GUTTER
-import com.music.bitchord.ui.components.PullToRefresh
-import com.music.bitchord.ui.components.ShelfRow
-import com.music.bitchord.ui.components.SignInBanner
-import com.music.bitchord.ui.components.contextClick
-import com.music.bitchord.ui.components.feedSkeleton
-import com.music.bitchord.ui.components.longPressMenuClickable
-import com.music.bitchord.ui.components.thumbnailBorder
-import com.music.bitchord.ui.theme.rememberArtworkPalette
+import com.music.azmusic.data.model.HEADER_ART_PX
+import com.music.azmusic.data.model.HomeShelf
+import com.music.azmusic.data.model.KeyedMix
+import com.music.azmusic.data.model.ShelfItem
+import com.music.azmusic.data.model.UiState
+import com.music.azmusic.data.model.artworkAt
+import com.music.azmusic.sharedui.resources.Res
+import com.music.azmusic.sharedui.resources.ic_logo
+import com.music.azmusic.sharedui.resources.mixes_none
+import com.music.azmusic.sharedui.resources.mixes_yours
+import com.music.azmusic.sharedui.resources.retry
+import com.music.azmusic.ui.components.MessageState
+import com.music.azmusic.ui.components.PAGE_GUTTER
+import com.music.azmusic.ui.components.PullToRefresh
+import com.music.azmusic.ui.components.ShelfRow
+import com.music.azmusic.ui.components.SignInBanner
+import com.music.azmusic.ui.components.contextClick
+import com.music.azmusic.ui.components.feedSkeleton
+import com.music.azmusic.ui.components.longPressMenuClickable
+import com.music.azmusic.ui.components.thumbnailBorder
+import com.music.azmusic.ui.theme.rememberArtworkPalette
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -205,7 +205,7 @@ private fun StationGrid(
 
 /**
  * One named mix, as a station: its artwork blurred down to colour alone, the
- * BitChord mark in the middle, and its name along the foot.
+ * Azmusic mark in the middle, and its name along the foot.
  *
  * The blur is had twice over. The artwork is loaded tiny, so stretching it to
  * the tile already loses every edge — which is the whole effect on Android

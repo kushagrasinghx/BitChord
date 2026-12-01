@@ -1,26 +1,26 @@
-package com.music.bitchord.ui
+package com.music.azmusic.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.music.bitchord.R
-import com.music.bitchord.auth.AuthStore
-import com.music.bitchord.auth.SignedIn
-import com.music.bitchord.auth.GoogleAccountSession
-import com.music.bitchord.auth.YouTubeProfile
-import com.music.bitchord.auth.profileId
-import com.music.bitchord.auth.sessionId
-import com.music.bitchord.auth.adjacentProfile
-import com.music.bitchord.data.AppUpdateChecker
-import com.music.bitchord.data.LocalMediaRepository
-import com.music.bitchord.data.LikeState
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.TopPicks
-import com.music.bitchord.data.AppleArtistPhotos
-import com.music.bitchord.data.model.ArtistRef
-import com.music.bitchord.data.model.TopPick
-import com.music.bitchord.data.stats.ListeningStats
-import com.music.bitchord.data.stats.ReplayPeriod
+import com.music.azmusic.R
+import com.music.azmusic.auth.AuthStore
+import com.music.azmusic.auth.SignedIn
+import com.music.azmusic.auth.GoogleAccountSession
+import com.music.azmusic.auth.YouTubeProfile
+import com.music.azmusic.auth.profileId
+import com.music.azmusic.auth.sessionId
+import com.music.azmusic.auth.adjacentProfile
+import com.music.azmusic.data.AppUpdateChecker
+import com.music.azmusic.data.LocalMediaRepository
+import com.music.azmusic.data.LikeState
+import com.music.azmusic.data.YtMusicRepository
+import com.music.azmusic.data.TopPicks
+import com.music.azmusic.data.AppleArtistPhotos
+import com.music.azmusic.data.model.ArtistRef
+import com.music.azmusic.data.model.TopPick
+import com.music.azmusic.data.stats.ListeningStats
+import com.music.azmusic.data.stats.ReplayPeriod
 import android.util.Log
 import java.io.File
 import java.time.LocalDate
@@ -28,49 +28,49 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
-import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
-import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
-import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
-import com.music.bitchord.data.spotify.SpotifyImporter
-import com.music.bitchord.data.spotify.SpotifyLibrary
-import com.music.bitchord.data.spotify.SpotifyTrack
-import com.music.bitchord.data.lyrics.EmbeddedLyrics
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricsRepository
-import com.music.bitchord.data.lyrics.LyricsSource
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.ui.navigation.AppNavigator
-import com.music.bitchord.data.innertube.Innertube
-import com.music.bitchord.data.innertube.PlaybackTracker
-import com.music.bitchord.data.innertube.StreamResolver
-import com.music.bitchord.auth.CapturedSession
-import com.music.bitchord.auth.WebSessionMode
-import com.music.bitchord.auth.BrowserSession
-import com.music.bitchord.data.model.Account
-import com.music.bitchord.data.model.AccountChannel
-import com.music.bitchord.data.model.BrowseType
-import com.music.bitchord.data.model.DetailPage
-import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.withoutRepeatsOf
-import com.music.bitchord.data.model.LibraryPage
-import com.music.bitchord.data.model.LibraryState
-import com.music.bitchord.data.model.LikeStatus
-import com.music.bitchord.data.model.MoodGenre
-import com.music.bitchord.data.model.MoodGenreSection
-import com.music.bitchord.data.model.PlaylistPrivacy
-import com.music.bitchord.data.model.SearchFilter
-import com.music.bitchord.data.model.SearchResult
-import com.music.bitchord.data.model.ShelfItem
-import com.music.bitchord.data.model.KeyedMix
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.SongMenu
-import com.music.bitchord.data.model.SubscriptionState
-import com.music.bitchord.data.model.UiState
-import com.music.bitchord.data.model.UserPlaylist
-import com.music.bitchord.data.model.SearchHistoryEntity
-import com.music.bitchord.data.model.EntityType
-import com.music.bitchord.data.settings.SearchHistory
-import com.music.bitchord.download.Downloads
+import com.music.azmusic.data.model.SPOTIFY_MISSING_PREFIX
+import com.music.azmusic.data.model.SPOTIFY_PENDING_PREFIX
+import com.music.azmusic.data.spotify.SPOTIFY_PAGE_PREFIX
+import com.music.azmusic.data.spotify.SpotifyImporter
+import com.music.azmusic.data.spotify.SpotifyLibrary
+import com.music.azmusic.data.spotify.SpotifyTrack
+import com.music.azmusic.data.lyrics.EmbeddedLyrics
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.data.lyrics.LyricsRepository
+import com.music.azmusic.data.lyrics.LyricsSource
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.ui.navigation.AppNavigator
+import com.music.azmusic.data.innertube.Innertube
+import com.music.azmusic.data.innertube.PlaybackTracker
+import com.music.azmusic.data.innertube.StreamResolver
+import com.music.azmusic.auth.CapturedSession
+import com.music.azmusic.auth.WebSessionMode
+import com.music.azmusic.auth.BrowserSession
+import com.music.azmusic.data.model.Account
+import com.music.azmusic.data.model.AccountChannel
+import com.music.azmusic.data.model.BrowseType
+import com.music.azmusic.data.model.DetailPage
+import com.music.azmusic.data.model.HomeShelf
+import com.music.azmusic.data.model.withoutRepeatsOf
+import com.music.azmusic.data.model.LibraryPage
+import com.music.azmusic.data.model.LibraryState
+import com.music.azmusic.data.model.LikeStatus
+import com.music.azmusic.data.model.MoodGenre
+import com.music.azmusic.data.model.MoodGenreSection
+import com.music.azmusic.data.model.PlaylistPrivacy
+import com.music.azmusic.data.model.SearchFilter
+import com.music.azmusic.data.model.SearchResult
+import com.music.azmusic.data.model.ShelfItem
+import com.music.azmusic.data.model.KeyedMix
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.SongMenu
+import com.music.azmusic.data.model.SubscriptionState
+import com.music.azmusic.data.model.UiState
+import com.music.azmusic.data.model.UserPlaylist
+import com.music.azmusic.data.model.SearchHistoryEntity
+import com.music.azmusic.data.model.EntityType
+import com.music.azmusic.data.settings.SearchHistory
+import com.music.azmusic.download.Downloads
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -98,21 +98,21 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import com.music.bitchord.data.sources.AddonSource
-import com.music.bitchord.data.sources.SourceKind
-import com.music.bitchord.data.sources.SourceRegistry
-import com.music.bitchord.data.sources.SourceResolver
-import com.music.bitchord.data.sources.TrackMatcher
-import com.music.bitchord.playback.AudioCache
-import com.music.bitchord.playback.BoundedContextRequests
-import com.music.bitchord.playback.DirectSourceGate
-import com.music.bitchord.playback.contextEntryKey
-import com.music.bitchord.playback.StreamChoice
-import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
-import com.music.bitchord.data.LocalGroup
-import com.music.bitchord.data.LocalGroups
-import com.music.bitchord.data.OfflinePlaylists
-import com.music.bitchord.data.matchesSearch
+import com.music.azmusic.data.sources.AddonSource
+import com.music.azmusic.data.sources.SourceKind
+import com.music.azmusic.data.sources.SourceRegistry
+import com.music.azmusic.data.sources.SourceResolver
+import com.music.azmusic.data.sources.TrackMatcher
+import com.music.azmusic.playback.AudioCache
+import com.music.azmusic.playback.BoundedContextRequests
+import com.music.azmusic.playback.DirectSourceGate
+import com.music.azmusic.playback.contextEntryKey
+import com.music.azmusic.playback.StreamChoice
+import com.music.azmusic.ui.screens.CACHE_FOLDER_BROWSE_ID
+import com.music.azmusic.data.LocalGroup
+import com.music.azmusic.data.LocalGroups
+import com.music.azmusic.data.OfflinePlaylists
+import com.music.azmusic.data.matchesSearch
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -1271,12 +1271,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         onResult?.invoke(created.browseId, created.title, false)
                     },
                     onFailure = {
-                        val local = com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
+                        val local = com.music.azmusic.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
                         onResult?.invoke(local.browseId, local.title, true)
                     },
                 )
             } else {
-                val local = com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
+                val local = com.music.azmusic.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
                 onResult?.invoke(local.browseId, local.title, true)
             }
         }
@@ -1510,7 +1510,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Which playlists in this account's library the account actually made, by
      * browse id — see
-     * [com.music.bitchord.data.innertube.InnertubeParser.parsePlaylistOwned].
+     * [com.music.azmusic.data.innertube.InnertubeParser.parsePlaylistOwned].
      * An id absent from the map is one nothing has asked about yet, which is not
      * the same as a no.
      *
@@ -1622,7 +1622,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             AppSettings.webdavUrl.drop(1).collect {
-                reloadRemoteDetail(com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID)
+                reloadRemoteDetail(com.music.azmusic.data.webdav.WebDavConfig.BROWSE_ID)
             }
         }
         viewModelScope.launch {
@@ -1635,7 +1635,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ) { fields -> fields.toList() }
                 .drop(1)
                 .debounce(300)
-                .collect { reloadRemoteDetail(com.music.bitchord.data.smb.SmbConfig.BROWSE_ID) }
+                .collect { reloadRemoteDetail(com.music.azmusic.data.smb.SmbConfig.BROWSE_ID) }
         }
         viewModelScope.launch {
             // A leftover APK only means "Install Now" for the session that
@@ -1990,7 +1990,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("BitChord", "topPicks failed: ${e.message}")
+            Log.w("Azmusic", "topPicks failed: ${e.message}")
             null
         }
     }
@@ -2168,7 +2168,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 onSuccess()
             }.onFailure {
                 // Keep the existing history list untouched — do NOT replace it with an error
-                Log.w("BitChord", "removeFromHistory failed: ${it.message}")
+                Log.w("Azmusic", "removeFromHistory failed: ${it.message}")
                 onFailure(it)
             }
         }
@@ -2846,21 +2846,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private fun remoteLibrary(browseId: String): RemoteLibrary? = when (browseId) {
-        com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID ->
+        com.music.azmusic.data.webdav.WebDavConfig.BROWSE_ID ->
             RemoteLibrary(
                 R.string.webdav_empty,
-                com.music.bitchord.data.webdav.WebDavRepository::getSongs,
+                com.music.azmusic.data.webdav.WebDavRepository::getSongs,
             )
-        com.music.bitchord.data.smb.SmbConfig.BROWSE_ID ->
+        com.music.azmusic.data.smb.SmbConfig.BROWSE_ID ->
             RemoteLibrary(
                 R.string.smb_empty,
-                com.music.bitchord.data.smb.SmbRepository::getSongs,
+                com.music.azmusic.data.smb.SmbRepository::getSongs,
             )
         else -> null
     }
 
     private suspend fun remoteSongsState(remote: RemoteLibrary): UiState<List<Song>> =
-        com.music.bitchord.data.remote.RemoteListing.state(runCatching { remote.songs() }, text(remote.emptyRes))
+        com.music.azmusic.data.remote.RemoteListing.state(runCatching { remote.songs() }, text(remote.emptyRes))
 
     /**
      * Re-reads an open remote-library page after its server settings change.
@@ -2913,7 +2913,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
              * The credit line, when the page had to supply its own.
              *
              * Only a link tapped outside the app arrives with neither — see
-             * [com.music.bitchord.playback.MusicLink]. Every other caller was
+             * [com.music.azmusic.playback.MusicLink]. Every other caller was
              * looking at a card that already said this.
              */
             var credit: String? = null
@@ -2930,7 +2930,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var monthlyListenerCount: String? = null
             /** Whether this artist is subscribed to — see [DetailPage.subscription]. */
             var subscription: SubscriptionState? = null
-            val localPlaylist = com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
+            val localPlaylist = com.music.azmusic.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
             val remote = remoteLibrary(browseId)
             // A release downloaded whole and opened by its YouTube id — the
             // Playlists shelf, a search hit — used to wait on the network for
@@ -3193,7 +3193,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 text(if (playlist.isLiked) R.string.offline_liked_empty else R.string.offline_playlist_empty)
             }
         }
-        com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)?.let { playlist ->
+        com.music.azmusic.data.spotify.LocalPlaylistStore.getPlaylist(browseId)?.let { playlist ->
             return nonEmpty(playlist.songs) { text(R.string.spotify_import_empty_playlist) }
         }
         remoteLibrary(browseId)?.let { return remoteSongsState(it) }
@@ -3696,7 +3696,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // Detach the account being left. Party membership is released
                 // first so a switch cannot carry A's party into B's session.
                 if (from != null) {
-                    runCatching { com.music.bitchord.data.listentogether.ListenTogether.leaveParty() }
+                    runCatching { com.music.azmusic.data.listentogether.ListenTogether.leaveParty() }
                     // Preserve A's cache under A's key so it restores on return;
                     // B cannot read it (different key) and the screen is cleared below.
                     cacheCurrentListener()
@@ -3729,7 +3729,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 authStore.clearTransition()
             } catch (e: Throwable) {
                 // Transition stays recorded; recovery will resume or roll back.
-                android.util.Log.e("BitChord", "account switch to $targetAccountId failed: ${e.message}")
+                android.util.Log.e("Azmusic", "account switch to $targetAccountId failed: ${e.message}")
             } finally {
                 _accountSwitching.value = false
             }
@@ -3741,18 +3741,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Died after the target was activated but before the journal was
         // cleared: the switch is done. Without this, switchAccount(target)
         // returns early (already active) and the journal replays every launch.
-        if (com.music.bitchord.auth.AccountTransitionRules.shouldClear(transition, _activeAccountId.value)) {
+        if (com.music.azmusic.auth.AccountTransitionRules.shouldClear(transition, _activeAccountId.value)) {
             authStore.clearTransition()
             return
         }
         val available = authStore.sessions.map { it.accountId }.toSet()
         viewModelScope.launch {
             when {
-                com.music.bitchord.auth.AccountTransitionRules.isRecoverable(transition, available) -> {
+                com.music.azmusic.auth.AccountTransitionRules.isRecoverable(transition, available) -> {
                     // Resume activating the target; detach state was already cleared.
                     switchAccount(transition.to)
                 }
-                com.music.bitchord.auth.AccountTransitionRules.rollbackTarget(transition, available) != null -> {
+                com.music.azmusic.auth.AccountTransitionRules.rollbackTarget(transition, available) != null -> {
                     val source = transition.from
                     authStore.clearTransition()
                     if (source != null && source in available) switchAccount(source)
@@ -3873,7 +3873,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             removeAccount(current)
             return
         }
-        viewModelScope.launch { runCatching { com.music.bitchord.data.listentogether.ListenTogether.leaveParty() } }
+        viewModelScope.launch { runCatching { com.music.azmusic.data.listentogether.ListenTogether.leaveParty() } }
         authStore.signOut()
         listenerCache.clear()
         Innertube.cookie = null

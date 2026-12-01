@@ -1,6 +1,6 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.download.DrainSupervisor
+import com.music.azmusic.download.DrainSupervisor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob

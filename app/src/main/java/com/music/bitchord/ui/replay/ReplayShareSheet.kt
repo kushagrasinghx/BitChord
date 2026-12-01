@@ -1,6 +1,6 @@
-package com.music.bitchord.ui.replay
+package com.music.azmusic.ui.replay
 
-import com.music.bitchord.R
+import com.music.azmusic.R
 
 import android.content.ContentValues
 import android.content.Context
@@ -56,7 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import com.music.bitchord.data.stats.ReplaySummary
+import com.music.azmusic.data.stats.ReplaySummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -346,7 +346,7 @@ internal suspend fun saveToGallery(
     context: Context,
     bitmap: Bitmap,
     label: String,
-    prefix: String = "bitchord-replay",
+    prefix: String = "azmusic-replay",
 ): Boolean = withContext(Dispatchers.IO) {
     val name = "$prefix-${label.replace(' ', '-').lowercase(Locale.ROOT)}.png"
     runCatching {
@@ -356,7 +356,7 @@ internal suspend fun saveToGallery(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(
                     MediaStore.Images.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_PICTURES}/BitChord",
+                    "${Environment.DIRECTORY_PICTURES}/Azmusic",
                 )
             }
         }

@@ -1,13 +1,13 @@
-package com.music.bitchord.data.scrobbling
+package com.music.azmusic.data.scrobbling
 
-import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.model.Song
+import com.music.azmusic.data.DebugLog as Log
+import com.music.azmusic.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import com.music.bitchord.data.Http
+import com.music.azmusic.data.Http
 
 /**
  * ListenBrainz's submit endpoint.
@@ -117,7 +117,7 @@ object ListenBrainzManager {
                 .orEmpty()
         return "\"track_metadata\":{\"artist_name\":\"${escapeJson(artist)}\"," +
             "\"track_name\":\"${escapeJson(track)}\",$releasePart\"additional_info\":{" +
-            "$durationPart$extra\"submission_client\":\"BitChord\"}}"
+            "$durationPart$extra\"submission_client\":\"Azmusic\"}}"
     }
 
     private suspend fun post(

@@ -1,4 +1,4 @@
-package com.music.bitchord.data
+package com.music.azmusic.data
 
 /**
  * Debug logging for code both applications run.

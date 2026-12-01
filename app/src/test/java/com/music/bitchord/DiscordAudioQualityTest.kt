@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.NerdStats
-import com.music.bitchord.data.discord.discordAudioQualityLine
+import com.music.azmusic.data.NerdStats
+import com.music.azmusic.data.discord.discordAudioQualityLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

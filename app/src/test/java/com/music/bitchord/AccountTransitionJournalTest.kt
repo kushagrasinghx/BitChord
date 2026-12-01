@@ -1,6 +1,6 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.auth.AccountTransitionJournal
+import com.music.azmusic.auth.AccountTransitionJournal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

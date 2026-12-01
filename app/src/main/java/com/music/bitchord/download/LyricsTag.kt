@@ -1,12 +1,12 @@
-package com.music.bitchord.download
+package com.music.azmusic.download
 
-import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.lyrics.LyricsRepository
-import com.music.bitchord.data.lyrics.toEnhancedLrc
-import com.music.bitchord.data.lyrics.toLrc
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.durationMillis
-import com.music.bitchord.data.settings.AppSettings
+import com.music.azmusic.data.DebugLog as Log
+import com.music.azmusic.data.lyrics.LyricsRepository
+import com.music.azmusic.data.lyrics.toEnhancedLrc
+import com.music.azmusic.data.lyrics.toLrc
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.durationMillis
+import com.music.azmusic.data.settings.AppSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -34,7 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 internal object LyricsTag {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "Azmusic"
 
     /**
      * An LRC document for [track], or null when there is nothing worth writing.
@@ -50,7 +50,7 @@ internal object LyricsTag {
      * other player looks. [enhanced] is the same lines with their word timings
      * kept, in a field only this app reads — null when the source was
      * line-synced and there was nothing extra to say. See
-     * [toEnhancedLrc][com.music.bitchord.data.lyrics.toEnhancedLrc] for why
+     * [toEnhancedLrc][com.music.azmusic.data.lyrics.toEnhancedLrc] for why
      * they are two fields rather than one.
      */
     internal class Embeddable(val plain: String, val enhanced: String?)

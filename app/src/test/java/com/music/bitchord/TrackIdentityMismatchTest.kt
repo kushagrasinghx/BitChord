@@ -1,9 +1,9 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.sources.SourceResolver
-import com.music.bitchord.data.sources.TrackMatcher
-import com.music.bitchord.playback.QualityUpgrade
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.sources.SourceResolver
+import com.music.azmusic.data.sources.TrackMatcher
+import com.music.azmusic.playback.QualityUpgrade
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

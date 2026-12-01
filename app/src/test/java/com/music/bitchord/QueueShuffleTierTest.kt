@@ -1,15 +1,15 @@
-package com.music.bitchord
+package com.music.azmusic
 
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import com.music.bitchord.data.model.PlaybackSourceType
-import com.music.bitchord.data.model.QueueTier
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.playback.QueueShuffle
-import com.music.bitchord.playback.canonicalIndex
-import com.music.bitchord.playback.queueEntryId
-import com.music.bitchord.playback.queueTier
-import com.music.bitchord.playback.toMediaItem
+import com.music.azmusic.data.model.PlaybackSourceType
+import com.music.azmusic.data.model.QueueTier
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.playback.QueueShuffle
+import com.music.azmusic.playback.canonicalIndex
+import com.music.azmusic.playback.queueEntryId
+import com.music.azmusic.playback.queueTier
+import com.music.azmusic.playback.toMediaItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -121,9 +121,9 @@ class QueueShuffleTierTest {
         ) { _, method, _ ->
             if (method.name == "edit") editor else null
         } as android.content.SharedPreferences
-        val field = com.music.bitchord.data.settings.AppSettings::class.java.getDeclaredField("prefs")
+        val field = com.music.azmusic.data.settings.AppSettings::class.java.getDeclaredField("prefs")
         field.isAccessible = true
-        field.set(com.music.bitchord.data.settings.AppSettings, prefs)
+        field.set(com.music.azmusic.data.settings.AppSettings, prefs)
 
         QueueShuffle.setEnabled(false)
         QueueShuffle.clearCanonicalContext()
@@ -661,7 +661,7 @@ class QueueShuffleTierTest {
         assertEquals(true, QueueShuffle.enabled.value)
 
         // Simulate playing 28 tracks.
-        // In BitChord's QueueCoordinator / PlaybackService, history trims when exceeding 25 tracks:
+        // In Azmusic's QueueCoordinator / PlaybackService, history trims when exceeding 25 tracks:
         // Older tracks are removed from the head so at most 25 history items remain.
         repeat(28) {
             state.currentIndex++

@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.tv.display
+package com.music.azmusic.ui.tv.display
 
 import androidx.compose.runtime.Immutable
 

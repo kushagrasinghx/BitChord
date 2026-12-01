@@ -1,6 +1,6 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.ui.components.filterPlaylists
+import com.music.azmusic.ui.components.filterPlaylists
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

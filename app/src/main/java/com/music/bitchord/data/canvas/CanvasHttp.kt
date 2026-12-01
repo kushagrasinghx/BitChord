@@ -1,6 +1,6 @@
-package com.music.bitchord.data.canvas
+package com.music.azmusic.data.canvas
 
-import com.music.bitchord.data.Http
+import com.music.azmusic.data.Http
 import okhttp3.Request
 
 /**

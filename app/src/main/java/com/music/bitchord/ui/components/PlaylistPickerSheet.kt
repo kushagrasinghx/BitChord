@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.components
+package com.music.azmusic.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -29,7 +29,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import com.music.bitchord.ui.icons.SfIcons
+import com.music.azmusic.ui.icons.SfIcons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -70,14 +70,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.music.bitchord.R
-import com.music.bitchord.data.model.PlaylistPrivacy
-import com.music.bitchord.data.model.ROW_ART_PX
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.UserPlaylist
-import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.ui.components.thumbnailBorder
-import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.azmusic.R
+import com.music.azmusic.data.model.PlaylistPrivacy
+import com.music.azmusic.data.model.ROW_ART_PX
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.UserPlaylist
+import com.music.azmusic.data.model.artworkAt
+import com.music.azmusic.ui.components.thumbnailBorder
+import com.music.azmusic.ui.icons.AzmusicIcons
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -207,7 +207,7 @@ fun PlaylistPickerSheet(
                 )
 
                 ActionRow(
-                    icon = BitChordIcons.Plus,
+                    icon = AzmusicIcons.Plus,
                     label = stringResource(R.string.new_playlist),
                     onClick = { creating = true },
                 )

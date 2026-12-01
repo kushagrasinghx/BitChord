@@ -1,4 +1,4 @@
-package com.music.bitchord.playback.smart
+package com.music.azmusic.playback.smart
 
 /**
  * Keeps Automix analysis on the canonical YouTube Opus rendition.
@@ -23,7 +23,7 @@ package com.music.bitchord.playback.smart
      * Automix: its independently cached copy must always be YouTube Opus,
      * even while playback is JioSaavn or a lossless upgrade.
      */
-    fun opusUri(videoId: String): String = "bitchord://watch?v=$videoId&$OPUS_QUERY_PARAMETER=1"
+    fun opusUri(videoId: String): String = "azmusic://watch?v=$videoId&$OPUS_QUERY_PARAMETER=1"
 
     fun requestsYouTubeOpus(marker: String?): Boolean = marker == "1"
 }

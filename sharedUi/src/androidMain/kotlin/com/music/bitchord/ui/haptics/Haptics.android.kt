@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.haptics
+package com.music.azmusic.ui.haptics
 
 import android.content.Context
 import android.database.ContentObserver

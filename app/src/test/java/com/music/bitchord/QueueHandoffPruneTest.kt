@@ -1,11 +1,11 @@
-package com.music.bitchord
+package com.music.azmusic
 
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import com.music.bitchord.data.model.QueueTier
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.playback.QueueCoordinator
-import com.music.bitchord.playback.toMediaItem
+import com.music.azmusic.data.model.QueueTier
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.playback.QueueCoordinator
+import com.music.azmusic.playback.toMediaItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.lang.reflect.Proxy

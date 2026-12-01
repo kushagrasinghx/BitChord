@@ -1,4 +1,4 @@
-package com.music.bitchord.data.sources
+package com.music.azmusic.data.sources
 
 import android.security.NetworkSecurityPolicy
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull

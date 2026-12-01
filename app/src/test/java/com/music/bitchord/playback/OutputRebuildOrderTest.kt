@@ -1,4 +1,4 @@
-package com.music.bitchord.playback
+package com.music.azmusic.playback
 
 import androidx.media3.exoplayer.ExoPlayer
 import org.junit.Assert.assertEquals

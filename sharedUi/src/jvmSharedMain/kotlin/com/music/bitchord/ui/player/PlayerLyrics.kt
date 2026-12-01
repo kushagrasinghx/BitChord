@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -126,21 +126,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.playback.PlaybackPosition
-import com.music.bitchord.sharedui.resources.*
-import com.music.bitchord.data.LocaleTags
-import com.music.bitchord.data.lyrics.CharGrowth
-import com.music.bitchord.data.lyrics.isGeniusSectionHeader
-import com.music.bitchord.data.lyrics.GrowingWord
-import com.music.bitchord.data.lyrics.LyricAlignment
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricsSource
-import com.music.bitchord.data.lyrics.translationLanguageName
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.ui.haptics.Haptics
-import com.music.bitchord.ui.haptics.rememberHaptics
-import com.music.bitchord.ui.icons.BitChordIcons
-import com.music.bitchord.ui.rememberIsForeground
+import com.music.azmusic.playback.PlaybackPosition
+import com.music.azmusic.sharedui.resources.*
+import com.music.azmusic.data.LocaleTags
+import com.music.azmusic.data.lyrics.CharGrowth
+import com.music.azmusic.data.lyrics.isGeniusSectionHeader
+import com.music.azmusic.data.lyrics.GrowingWord
+import com.music.azmusic.data.lyrics.LyricAlignment
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.data.lyrics.LyricsSource
+import com.music.azmusic.data.lyrics.translationLanguageName
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.ui.haptics.Haptics
+import com.music.azmusic.ui.haptics.rememberHaptics
+import com.music.azmusic.ui.icons.AzmusicIcons
+import com.music.azmusic.ui.rememberIsForeground
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -225,7 +225,7 @@ private const val UNSUNG_ALPHA_STRIP = 0.55f
  * every line, which is a lamp being dragged along under the words: a shape that
  * belongs to the highlight rather than to the singing, present on patter and
  * held notes alike. It is now attached to the letters of the held words
- * themselves — see [LyricLine.growingWords][com.music.bitchord.data.lyrics.LyricLine.growingWords]
+ * themselves — see [LyricLine.growingWords][com.music.azmusic.data.lyrics.LyricLine.growingWords]
  * — so a line of quick syllables has no glow at all and a carried note lights
  * up letter by letter, which is where the light was always meant to come from.
  */
@@ -2847,7 +2847,7 @@ private fun CurrentLyricLine(
                 .padding(vertical = 4.dp),
         ) {
             Icon(
-                imageVector = BitChordIcons.Instrumental,
+                imageVector = AzmusicIcons.Instrumental,
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(16.dp),
@@ -2863,7 +2863,7 @@ private fun CurrentLyricLine(
             )
             Spacer(Modifier.width(6.dp))
             Icon(
-                imageVector = BitChordIcons.ChevronRight,
+                imageVector = AzmusicIcons.ChevronRight,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.5f),
                 modifier = Modifier.size(14.dp),
@@ -2929,7 +2929,7 @@ private fun CurrentLyricLine(
     ) {
         if (instrumental) {
             Icon(
-                imageVector = BitChordIcons.Instrumental,
+                imageVector = AzmusicIcons.Instrumental,
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(16.dp),
@@ -3020,7 +3020,7 @@ private fun CurrentLyricLine(
             Spacer(Modifier.width(6.dp))
             // Disclosure hint: this strip opens the full lyrics screen.
             Icon(
-                imageVector = BitChordIcons.ChevronRight,
+                imageVector = AzmusicIcons.ChevronRight,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.5f),
                 modifier = Modifier.size(14.dp),
@@ -3028,7 +3028,7 @@ private fun CurrentLyricLine(
         } else {
             Spacer(Modifier.width(6.dp))
             Icon(
-                imageVector = BitChordIcons.ChevronRight,
+                imageVector = AzmusicIcons.ChevronRight,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.5f),
                 modifier = Modifier

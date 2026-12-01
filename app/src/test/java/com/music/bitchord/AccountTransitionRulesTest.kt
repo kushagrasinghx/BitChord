@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.auth.AccountTransition
-import com.music.bitchord.auth.AccountTransitionRules
+import com.music.azmusic.auth.AccountTransition
+import com.music.azmusic.auth.AccountTransitionRules
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

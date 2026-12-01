@@ -1,4 +1,4 @@
-package com.music.bitchord.data.model
+package com.music.azmusic.data.model
 
 /**
  * YouTube Music's own word on how a music video and the song it is a video of

@@ -1,4 +1,4 @@
-package com.music.bitchord.data.web
+package com.music.azmusic.data.web
 
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient

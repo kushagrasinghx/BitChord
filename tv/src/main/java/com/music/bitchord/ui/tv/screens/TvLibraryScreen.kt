@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.tv.screens
+package com.music.azmusic.ui.tv.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,24 +30,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
-import com.music.bitchord.data.model.BrowseType
-import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.UiState
-import com.music.bitchord.playback.PlayerState
-import com.music.bitchord.playback.playSongs
-import com.music.bitchord.ui.MainViewModel
-import com.music.bitchord.ui.tv.components.TvActivityIndicator
-import com.music.bitchord.ui.tv.components.TvButton
-import com.music.bitchord.ui.tv.components.TvChromePinned
-import com.music.bitchord.ui.tv.components.TvEmptyState
-import com.music.bitchord.ui.tv.components.TvErrorState
-import com.music.bitchord.ui.tv.components.TvListRow
-import com.music.bitchord.ui.tv.components.TvLockup
-import com.music.bitchord.ui.tv.components.TvSongRow
-import com.music.bitchord.ui.tv.dialogs.TvSongMenu
-import com.music.bitchord.ui.tv.theme.TvDimensions
-import com.music.bitchord.ui.tv.theme.TvGlass
+import com.music.azmusic.data.model.BrowseType
+import com.music.azmusic.data.model.HomeShelf
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.UiState
+import com.music.azmusic.playback.PlayerState
+import com.music.azmusic.playback.playSongs
+import com.music.azmusic.ui.MainViewModel
+import com.music.azmusic.ui.tv.components.TvActivityIndicator
+import com.music.azmusic.ui.tv.components.TvButton
+import com.music.azmusic.ui.tv.components.TvChromePinned
+import com.music.azmusic.ui.tv.components.TvEmptyState
+import com.music.azmusic.ui.tv.components.TvErrorState
+import com.music.azmusic.ui.tv.components.TvListRow
+import com.music.azmusic.ui.tv.components.TvLockup
+import com.music.azmusic.ui.tv.components.TvSongRow
+import com.music.azmusic.ui.tv.dialogs.TvSongMenu
+import com.music.azmusic.ui.tv.theme.TvDimensions
+import com.music.azmusic.ui.tv.theme.TvGlass
 import kotlinx.coroutines.launch
 
 /** One entry in Library's sidebar. [key] survives the library reloading under it. */
@@ -291,7 +291,7 @@ private fun TvLibraryBanner(message: String, onRetry: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             androidx.compose.material3.Text(
                 text = message,
-                style = com.music.bitchord.ui.tv.theme.TvType.Caption,
+                style = com.music.azmusic.ui.tv.theme.TvType.Caption,
                 color = TvGlass.TextSecondary,
                 maxLines = 1,
             )

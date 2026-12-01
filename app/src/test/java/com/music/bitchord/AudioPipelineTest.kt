@@ -1,9 +1,9 @@
-package com.music.bitchord
+package com.music.azmusic
 
 import android.media.AudioFormat
-import com.music.bitchord.data.NerdStats
-import com.music.bitchord.data.sources.StreamFormat
-import com.music.bitchord.playback.AudioOutputStatus
+import com.music.azmusic.data.NerdStats
+import com.music.azmusic.data.sources.StreamFormat
+import com.music.azmusic.playback.AudioOutputStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

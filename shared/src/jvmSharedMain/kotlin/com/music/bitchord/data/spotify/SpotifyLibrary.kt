@@ -1,6 +1,6 @@
-package com.music.bitchord.data.spotify
+package com.music.azmusic.data.spotify
 
-import com.music.bitchord.data.Http
+import com.music.azmusic.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json

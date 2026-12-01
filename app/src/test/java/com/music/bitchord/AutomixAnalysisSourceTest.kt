@@ -1,8 +1,8 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.playback.smart.AutomixAnalysisSource
-import com.music.bitchord.playback.QualityUpgrade
-import com.music.bitchord.data.sources.StreamFormat
+import com.music.azmusic.playback.smart.AutomixAnalysisSource
+import com.music.azmusic.playback.QualityUpgrade
+import com.music.azmusic.data.sources.StreamFormat
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -25,7 +25,7 @@ class AutomixAnalysisSourceTest {
 
     @Test
     fun `second quality upgrade gets a new rendition marker`() {
-        val jio = QualityUpgrade.upgradedUri("bitchord://watch?v=video")
+        val jio = QualityUpgrade.upgradedUri("azmusic://watch?v=video")
         val lossless = QualityUpgrade.upgradedUri(jio)
         assertTrue(jio.endsWith("q=hifi"))
         assertTrue(lossless.endsWith("q=hifi-2"))

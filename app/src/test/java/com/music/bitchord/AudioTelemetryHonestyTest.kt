@@ -1,10 +1,10 @@
-package com.music.bitchord
+package com.music.azmusic
 
 import android.media.AudioFormat
-import com.music.bitchord.playback.AudioOutputStatus
-import com.music.bitchord.playback.AudioRouting
-import com.music.bitchord.playback.audio.DirectAudioProbe
-import com.music.bitchord.playback.audio.TransportType
+import com.music.azmusic.playback.AudioOutputStatus
+import com.music.azmusic.playback.AudioRouting
+import com.music.azmusic.playback.audio.DirectAudioProbe
+import com.music.azmusic.playback.audio.TransportType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

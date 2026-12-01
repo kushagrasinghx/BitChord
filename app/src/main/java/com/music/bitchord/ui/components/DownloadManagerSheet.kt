@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.components
+package com.music.azmusic.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
@@ -56,14 +56,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import com.music.bitchord.R
-import com.music.bitchord.data.model.ROW_ART_PX
-import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.download.DownloadProgress
-import com.music.bitchord.download.DownloadSession
-import com.music.bitchord.download.Downloads
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.azmusic.R
+import com.music.azmusic.data.model.ROW_ART_PX
+import com.music.azmusic.data.model.artworkAt
+import com.music.azmusic.download.DownloadProgress
+import com.music.azmusic.download.DownloadSession
+import com.music.azmusic.download.Downloads
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.ui.haptics.rememberHaptics
 
 /**
  * The download indicator in the top bar, beside the account photo.
@@ -393,7 +393,7 @@ private fun DownloadManagerRow(
                         },
                     )
                 }
-                is DownloadProgress.Done -> RowStatus(stringResource(R.string.saved_to_bitchord_folder))
+                is DownloadProgress.Done -> RowStatus(stringResource(R.string.saved_to_azmusic_folder))
                 is DownloadProgress.Failed ->
                     RowStatus(progress.reason, MaterialTheme.colorScheme.error)
             }

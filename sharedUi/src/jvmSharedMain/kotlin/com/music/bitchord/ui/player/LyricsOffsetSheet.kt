@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -52,13 +52,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.sharedui.resources.*
-import com.music.bitchord.ui.utils.containSheetGestures
-import com.music.bitchord.ui.components.MENU_FROST_ALPHA
-import com.music.bitchord.ui.components.MenuFrostDark
-import com.music.bitchord.ui.components.liveMenuFrost
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.azmusic.sharedui.resources.*
+import com.music.azmusic.ui.utils.containSheetGestures
+import com.music.azmusic.ui.components.MENU_FROST_ALPHA
+import com.music.azmusic.ui.components.MenuFrostDark
+import com.music.azmusic.ui.components.liveMenuFrost
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
 import java.util.Locale
 import kotlin.math.roundToInt

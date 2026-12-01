@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.ui.graphics.ImageBitmap
 

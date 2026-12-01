@@ -1,9 +1,9 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.auth.GoogleAccountSession
-import com.music.bitchord.auth.YouTubeProfile
-import com.music.bitchord.auth.adjacentProfile
-import com.music.bitchord.auth.flattenedProfiles
+import com.music.azmusic.auth.GoogleAccountSession
+import com.music.azmusic.auth.YouTubeProfile
+import com.music.azmusic.auth.adjacentProfile
+import com.music.azmusic.auth.flattenedProfiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

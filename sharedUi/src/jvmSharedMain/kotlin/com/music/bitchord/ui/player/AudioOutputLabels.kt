@@ -1,7 +1,7 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.runtime.Composable
-import com.music.bitchord.sharedui.resources.*
+import com.music.azmusic.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

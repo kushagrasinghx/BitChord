@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.auth.isAllowedDiscordWebUrl
-import com.music.bitchord.auth.isDiscordTokenShape
+import com.music.azmusic.auth.isAllowedDiscordWebUrl
+import com.music.azmusic.auth.isDiscordTokenShape
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

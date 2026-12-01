@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
 import android.media.AudioDeviceInfo
-import com.music.bitchord.playback.audio.LosslessOutput
+import com.music.azmusic.playback.audio.LosslessOutput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

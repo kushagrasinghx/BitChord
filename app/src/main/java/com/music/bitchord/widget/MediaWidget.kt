@@ -1,4 +1,4 @@
-package com.music.bitchord.widget
+package com.music.azmusic.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -12,9 +12,9 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
-import com.music.bitchord.MainActivity
-import com.music.bitchord.R
-import com.music.bitchord.playback.PlayerDeepLink
+import com.music.azmusic.MainActivity
+import com.music.azmusic.R
+import com.music.azmusic.playback.PlayerDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -121,7 +121,7 @@ abstract class MediaWidget : AppWidgetProvider() {
          * Redraws every placed widget of any kind, the 4×1 included.
          *
          * Called by
-         * [PlaybackService][com.music.bitchord.playback.PlaybackService] whenever
+         * [PlaybackService][com.music.azmusic.playback.PlaybackService] whenever
          * what the widget shows has changed — which is on every play, pause and
          * track change, so it does nothing on the calling thread beyond handing
          * off. Even asking the system which widgets exist is a binder round trip,

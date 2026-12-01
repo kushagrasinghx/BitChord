@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -7,10 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.ImageBitmap
-import com.music.bitchord.data.model.QueueEntryIdentity
-import com.music.bitchord.playback.AutoMixArtworkTuning
-import com.music.bitchord.playback.AutoMixVisualPhase
-import com.music.bitchord.playback.AutoMixVisualState
+import com.music.azmusic.data.model.QueueEntryIdentity
+import com.music.azmusic.playback.AutoMixArtworkTuning
+import com.music.azmusic.playback.AutoMixVisualPhase
+import com.music.azmusic.playback.AutoMixVisualState
 
 /** Main-only: retain the actual prepared results, independently of Coil and the URL caches. */
 internal class PreparedAutoMixAmbient(val generation: Long, val resolvedUrl: String) {

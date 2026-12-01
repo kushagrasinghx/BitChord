@@ -1,13 +1,13 @@
-package com.music.bitchord.data.sources
+package com.music.azmusic.data.sources
 
 import android.net.Uri
 import android.util.Log
-import com.music.bitchord.data.TrackLog
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.AudioQuality
-import com.music.bitchord.data.settings.DownloadQuality
-import com.music.bitchord.playback.StreamContainer
+import com.music.azmusic.data.TrackLog
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.data.settings.AudioQuality
+import com.music.azmusic.data.settings.DownloadQuality
+import com.music.azmusic.playback.StreamContainer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -41,7 +41,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object SourceResolver {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "Azmusic"
 
     /**
      * What to ask a source for, right now, from the connection's ceiling alone
@@ -102,7 +102,7 @@ object SourceResolver {
     }
 
     /**
-     * @param uri a `bitchord://source?...` URI as built by [SourceRegistry.trackUri].
+     * @param uri a `azmusic://source?...` URI as built by [SourceRegistry.trackUri].
      * @return the stream, or null when nothing enabled could serve the track.
      */
     suspend fun resolve(uri: Uri): SourceStream? {
@@ -178,7 +178,7 @@ object SourceResolver {
      * Title, artist and runtime ride in the URI because they are what a
      * cross-source match is made on, and the resolver runs on ExoPlayer's
      * loader thread with nothing but a DataSpec in hand — see
-     * [toMediaItem][com.music.bitchord.playback.toMediaItem].
+     * [toMediaItem][com.music.azmusic.playback.toMediaItem].
      */
     fun targetIn(uri: Uri) = TrackMatcher.Target(
         title = uri.getQueryParameter("n").orEmpty(),
@@ -266,7 +266,7 @@ object SourceResolver {
      *
      * A YouTube track keeps its bare video id rather than a
      * [SourceRegistry.trackKey] — see [YouTubeSource] for why — so it reaches
-     * playback as `bitchord://watch?v=…` and never passes through [resolve].
+     * playback as `azmusic://watch?v=…` and never passes through [resolve].
      * Without this, ordering a source above YouTube did nothing for anything
      * *queued* from YouTube: the library, a playlist, radio, the home feed —
      * which is very nearly everything. The list said "prefer my server" and
@@ -312,7 +312,7 @@ object SourceResolver {
      * Ranked above, not merely enabled, because that is what keys a YouTube
      * id's cache entry apart from YouTube's own Opus (`#alt` — see
      * [canSubstituteForYouTube]). An addon below YouTube writing into the
-     * plain entry is the mixed-file corruption [StreamChoice][com.music.bitchord.playback.StreamChoice]
+     * plain entry is the mixed-file corruption [StreamChoice][com.music.azmusic.playback.StreamChoice]
      * exists to prevent.
      */
     fun directAddons(): List<MusicSource> {
@@ -434,7 +434,7 @@ object SourceResolver {
      *
      * Pin it. A returned stream is only useful if the *same* stream is what
      * playback goes on to open, and the caller is expected to record it with
-     * [StreamChoice][com.music.bitchord.playback.StreamChoice] before caching a
+     * [StreamChoice][com.music.azmusic.playback.StreamChoice] before caching a
      * byte of it. Without that, playback re-runs the race, may land on a
      * different source, and writes a second file into the cache entry the warm
      * one already half-filled — which is the exact corruption
@@ -489,7 +489,7 @@ object SourceResolver {
      *
      * The cost of that choice is real and worth naming: a slow source holding a
      * FLAC can lose to a fast one holding a 320kbps AAC, and the track then
-     * plays lossy for the rest of its length, because [QualityUpgrade][com.music.bitchord.playback.QualityUpgrade]
+     * plays lossy for the rest of its length, because [QualityUpgrade][com.music.azmusic.playback.QualityUpgrade]
      * marks a track asked once the answer is yes. It is the same trade the live
      * path makes, made for the same reason.
      *
@@ -581,7 +581,7 @@ object SourceResolver {
      *
      * The download path has never come through here. It resolves YouTube
      * directly — see
-     * [resolveForDownload][com.music.bitchord.data.innertube.StreamResolver.resolveForDownload]
+     * [resolveForDownload][com.music.azmusic.data.innertube.StreamResolver.resolveForDownload]
      * — so someone with a FLAC server ranked above YouTube was *streaming* the
      * FLAC and *downloading* a transcode of the same recording. This closes that
      * gap, and it is the only search in this class whose result becomes a file.
@@ -631,9 +631,9 @@ object SourceResolver {
      *
      * ### Which settings get this far
      *
-     * [DownloadQuality.LOSSLESS][com.music.bitchord.data.settings.DownloadQuality.LOSSLESS]
-     * and [DownloadQuality.HIGH][com.music.bitchord.data.settings.DownloadQuality.HIGH];
-     * not [DownloadQuality.STANDARD][com.music.bitchord.data.settings.DownloadQuality.STANDARD].
+     * [DownloadQuality.LOSSLESS][com.music.azmusic.data.settings.DownloadQuality.LOSSLESS]
+     * and [DownloadQuality.HIGH][com.music.azmusic.data.settings.DownloadQuality.HIGH];
+     * not [DownloadQuality.STANDARD][com.music.azmusic.data.settings.DownloadQuality.STANDARD].
      * Standard is a 128kbps ceiling chosen to fit more on the device, and a
      * source cannot be asked for *that* rung — only for the best it has, which
      * is a bigger file than the setting exists to avoid. YouTube's ladder is the
@@ -887,7 +887,7 @@ object SourceResolver {
      *
      * The same [UPGRADE_DRIFT_SEC] bar [matchAndStream] applies to the
      * candidates it finds itself, exposed for the one candidate it doesn't:
-     * the live lookup [QualityUpgrade][com.music.bitchord.playback.QualityUpgrade]
+     * the live lookup [QualityUpgrade][com.music.azmusic.playback.QualityUpgrade]
      * inherits when the fallback wins the race.
      *
      * Either side being unknown is a no. An unverifiable length is not a
@@ -923,7 +923,7 @@ object SourceResolver {
      *
      * Answerable from the source list alone, without a search, which is what
      * lets the cache and the read-ahead in
-     * [AudioCache][com.music.bitchord.playback.AudioCache] decide how to treat
+     * [AudioCache][com.music.azmusic.playback.AudioCache] decide how to treat
      * a YouTube id before anyone has asked a source for it.
      */
     fun canSubstituteForYouTube(): Boolean =
@@ -957,7 +957,7 @@ object SourceResolver {
      *
      * Queued behind the module, JioSaavn's answer arrives at ~14s. Nobody is
      * waiting that long for a song to start, so YouTube wins the race in
-     * [PlaybackService][com.music.bitchord.playback.PlaybackService]'s
+     * [PlaybackService][com.music.azmusic.playback.PlaybackService]'s
      * `resolveWithModulePriority` every single time and the listener gets
      * 160kbps Opus — while a 320kbps copy sat four tenths of a second away.
      * Raced, the same answer arrives before YouTube's own walk finishes and the

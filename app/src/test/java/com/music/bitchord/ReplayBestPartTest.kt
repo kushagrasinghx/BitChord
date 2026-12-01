@@ -1,9 +1,9 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.ui.replay.year.BestPart
-import com.music.bitchord.ui.replay.year.BestPartStart
-import com.music.bitchord.ui.replay.year.Heatmap
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.ui.replay.year.BestPart
+import com.music.azmusic.ui.replay.year.BestPartStart
+import com.music.azmusic.ui.replay.year.Heatmap
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject

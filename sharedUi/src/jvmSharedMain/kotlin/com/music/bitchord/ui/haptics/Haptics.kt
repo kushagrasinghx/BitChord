@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.haptics
+package com.music.azmusic.ui.haptics
 
 import androidx.compose.runtime.Composable
 

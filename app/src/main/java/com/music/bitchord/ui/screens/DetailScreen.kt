@@ -1,8 +1,8 @@
-package com.music.bitchord.ui.screens
+package com.music.azmusic.ui.screens
 
-import com.music.bitchord.ui.components.trackArtSize
+import com.music.azmusic.ui.components.trackArtSize
 import android.os.Build
-import com.music.bitchord.R
+import com.music.azmusic.R
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
@@ -14,10 +14,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import com.music.bitchord.ui.components.liquidGlassRim
-import com.music.bitchord.ui.components.continuous
-import com.music.bitchord.ui.components.FadingText
-import com.music.bitchord.ui.components.longPressMenuClickable
+import com.music.azmusic.ui.components.liquidGlassRim
+import com.music.azmusic.ui.components.continuous
+import com.music.azmusic.ui.components.FadingText
+import com.music.azmusic.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,7 +53,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import com.music.bitchord.data.model.LibraryState
+import com.music.azmusic.data.model.LibraryState
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -126,65 +126,65 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
-import com.music.bitchord.data.LocalGroups
-import com.music.bitchord.data.OfflinePlaylists
-import com.music.bitchord.data.matchesSearch
-import com.music.bitchord.data.sortedForLibrary
-import com.music.bitchord.data.useTrackTags
-import com.music.bitchord.ui.components.CoverPlaceholder
-import com.music.bitchord.data.canvas.AppleArtistArt
-import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.canvas.AppleArtistArtRepository
-import com.music.bitchord.data.canvas.appleCatalogue
-import com.music.bitchord.data.canvas.ArtistSignature
-import com.music.bitchord.data.canvas.ArtistSignatureRepository
-import com.music.bitchord.data.canvas.SignatureInkTransformation
-import com.music.bitchord.data.canvas.keyColors
+import com.music.azmusic.data.LocalGroups
+import com.music.azmusic.data.OfflinePlaylists
+import com.music.azmusic.data.matchesSearch
+import com.music.azmusic.data.sortedForLibrary
+import com.music.azmusic.data.useTrackTags
+import com.music.azmusic.ui.components.CoverPlaceholder
+import com.music.azmusic.data.canvas.AppleArtistArt
+import com.music.azmusic.data.DebugLog as Log
+import com.music.azmusic.data.canvas.AppleArtistArtRepository
+import com.music.azmusic.data.canvas.appleCatalogue
+import com.music.azmusic.data.canvas.ArtistSignature
+import com.music.azmusic.data.canvas.ArtistSignatureRepository
+import com.music.azmusic.data.canvas.SignatureInkTransformation
+import com.music.azmusic.data.canvas.keyColors
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
-import com.music.bitchord.data.canvas.CanvasArtwork
-import com.music.bitchord.data.canvas.CanvasSource
-import com.music.bitchord.data.canvas.CanvasRepository
-import com.music.bitchord.data.model.BrowseType
-import com.music.bitchord.data.model.DetailPage
-import com.music.bitchord.data.model.CARD_ART_PX
-import com.music.bitchord.data.model.HEADER_ART_PX
-import com.music.bitchord.data.model.ROW_ART_PX
-import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.ShelfItem
-import com.music.bitchord.data.settings.SongSort
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.SubscriptionState
-import com.music.bitchord.data.model.UiState
-import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.data.model.durationMillis
-import com.music.bitchord.data.model.playingRowMatcher
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.ui.components.DownloadedBadge
-import com.music.bitchord.ui.components.ExplicitSongTitle
-import com.music.bitchord.ui.components.LIBRARY_GRID_SPACING
-import com.music.bitchord.ui.components.MessageState
-import com.music.bitchord.ui.components.PAGE_GUTTER
-import com.music.bitchord.ui.components.NUMBERED_ROW_DIVIDER_INSET
-import com.music.bitchord.ui.components.RowMoreButton
-import com.music.bitchord.ui.components.ROW_DIVIDER_INSET
-import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
-import com.music.bitchord.ui.components.SongRow
-import com.music.bitchord.ui.components.SearchPlayingBars
-import com.music.bitchord.ui.components.libraryGrid
-import com.music.bitchord.ui.components.lightweightLiquidGlass
-import com.music.bitchord.ui.components.thumbnailBorder
-import com.music.bitchord.ui.components.detailSkeleton
-import com.music.bitchord.ui.components.topBarContentPadding
-import com.music.bitchord.ui.components.trackColumnWidth
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.ui.haptics.rememberHaptics
-import com.music.bitchord.ui.icons.BitChordIcons
-import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
-import com.music.bitchord.ui.graphics.smootherStep
-import com.music.bitchord.ui.player.CanvasArtworkPlayer
-import com.music.bitchord.ui.theme.ArtworkPalette
-import com.music.bitchord.ui.theme.rememberArtworkPalette
+import com.music.azmusic.data.canvas.CanvasArtwork
+import com.music.azmusic.data.canvas.CanvasSource
+import com.music.azmusic.data.canvas.CanvasRepository
+import com.music.azmusic.data.model.BrowseType
+import com.music.azmusic.data.model.DetailPage
+import com.music.azmusic.data.model.CARD_ART_PX
+import com.music.azmusic.data.model.HEADER_ART_PX
+import com.music.azmusic.data.model.ROW_ART_PX
+import com.music.azmusic.data.model.HomeShelf
+import com.music.azmusic.data.model.ShelfItem
+import com.music.azmusic.data.settings.SongSort
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.SubscriptionState
+import com.music.azmusic.data.model.UiState
+import com.music.azmusic.data.model.artworkAt
+import com.music.azmusic.data.model.durationMillis
+import com.music.azmusic.data.model.playingRowMatcher
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.ui.components.DownloadedBadge
+import com.music.azmusic.ui.components.ExplicitSongTitle
+import com.music.azmusic.ui.components.LIBRARY_GRID_SPACING
+import com.music.azmusic.ui.components.MessageState
+import com.music.azmusic.ui.components.PAGE_GUTTER
+import com.music.azmusic.ui.components.NUMBERED_ROW_DIVIDER_INSET
+import com.music.azmusic.ui.components.RowMoreButton
+import com.music.azmusic.ui.components.ROW_DIVIDER_INSET
+import com.music.azmusic.ui.components.SHELF_CARD_WIDTH
+import com.music.azmusic.ui.components.SongRow
+import com.music.azmusic.ui.components.SearchPlayingBars
+import com.music.azmusic.ui.components.libraryGrid
+import com.music.azmusic.ui.components.lightweightLiquidGlass
+import com.music.azmusic.ui.components.thumbnailBorder
+import com.music.azmusic.ui.components.detailSkeleton
+import com.music.azmusic.ui.components.topBarContentPadding
+import com.music.azmusic.ui.components.trackColumnWidth
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.ui.haptics.rememberHaptics
+import com.music.azmusic.ui.icons.AzmusicIcons
+import com.music.azmusic.ui.graphics.FADE_CURVE_STOPS
+import com.music.azmusic.ui.graphics.smootherStep
+import com.music.azmusic.ui.player.CanvasArtworkPlayer
+import com.music.azmusic.ui.theme.ArtworkPalette
+import com.music.azmusic.ui.theme.rememberArtworkPalette
 import kotlin.math.roundToInt
 import java.util.Locale
 
@@ -1120,7 +1120,7 @@ private fun ReleaseHeader(
                     // greyed-out plus would only promise one. Apple Music's
                     // own pair for that case: Play and Shuffle, side by side.
                     ActionPill(
-                        icon = BitChordIcons.Play,
+                        icon = AzmusicIcons.Play,
                         label = stringResource(R.string.play),
                         onClick = onPlay,
                         filled = true,
@@ -1128,7 +1128,7 @@ private fun ReleaseHeader(
                         modifier = Modifier.weight(1f),
                     )
                     ActionPill(
-                        icon = BitChordIcons.Shuffle,
+                        icon = AzmusicIcons.Shuffle,
                         label = stringResource(R.string.shuffle),
                         onClick = onShuffle,
                         filled = false,
@@ -1148,14 +1148,14 @@ private fun ReleaseHeader(
                     return@Row
                 }
                 CircleIconButton(
-                    icon = BitChordIcons.Shuffle,
+                    icon = AzmusicIcons.Shuffle,
                     contentDescription = stringResource(R.string.shuffle),
                     onClick = onShuffle,
                     haptic = Haptic.Resume,
                     size = RELEASE_SIDE_BUTTON,
                 )
                 ActionPill(
-                    icon = BitChordIcons.Play,
+                    icon = AzmusicIcons.Play,
                     label = stringResource(R.string.play),
                     onClick = onPlay,
                     filled = true,
@@ -1166,7 +1166,7 @@ private fun ReleaseHeader(
                     CircleIconButton(
                         // A tick, not a filled-in plus: the pair reads as
                         // "not yet / done", which is what the state is.
-                        icon = if (library.saved) BitChordIcons.Check else BitChordIcons.Plus,
+                        icon = if (library.saved) AzmusicIcons.Check else AzmusicIcons.Plus,
                         contentDescription = if (library.saved) {
                             stringResource(R.string.remove_from_library)
                         } else {
@@ -1180,7 +1180,7 @@ private fun ReleaseHeader(
                     // Shown but greyed out for a guest, rather than leaving a
                     // hole beside Play.
                     CircleIconButton(
-                        icon = BitChordIcons.Plus,
+                        icon = AzmusicIcons.Plus,
                         contentDescription = stringResource(R.string.add_to_library),
                         onClick = {},
                         size = RELEASE_SIDE_BUTTON,
@@ -1237,7 +1237,7 @@ private fun DetailSearchField(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = BitChordIcons.Search,
+            imageVector = AzmusicIcons.Search,
             contentDescription = null,
             tint = palette.onBackgroundVariant,
             modifier = Modifier.size(18.dp),
@@ -1630,7 +1630,7 @@ private fun ActionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleIconButton(
-            icon = BitChordIcons.Shuffle,
+            icon = AzmusicIcons.Shuffle,
             contentDescription = stringResource(R.string.shuffle),
             onClick = onShuffle,
             haptic = Haptic.Resume,
@@ -2497,7 +2497,7 @@ private fun DetailPage.placeholderIcon(): ImageVector = deviceFolderIcon(browseI
     LocalGroups.isDirectory(browseId) -> Icons.Rounded.Folder
     type == BrowseType.ALBUM -> Icons.Rounded.Album
     type == BrowseType.PLAYLIST -> Icons.AutoMirrored.Rounded.QueueMusic
-    else -> BitChordIcons.MusicNote
+    else -> AzmusicIcons.MusicNote
 }
 
 /** "10 tracks" → "10 Tracks", "playlist" → "Playlist". */

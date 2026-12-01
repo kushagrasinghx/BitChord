@@ -1,6 +1,6 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
-import com.music.bitchord.wear.WearBridge
+import com.music.azmusic.wear.WearBridge
 import android.content.Context
 import android.database.ContentObserver
 import android.media.AudioManager
@@ -15,26 +15,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.canvas.CanvasArtwork
-import com.music.bitchord.data.canvas.CanvasRepository
-import com.music.bitchord.data.listentogether.ListenTogether
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricsTranslation
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.LastPlayerScreen
-import com.music.bitchord.playback.MusicOnlyPlayback
-import com.music.bitchord.playback.AudioOutputStatus
-import com.music.bitchord.playback.AudioRouting
-import com.music.bitchord.playback.AutoMixVisualFeed
-import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
-import com.music.bitchord.playback.audio.bitperfect.DacVolume
-import com.music.bitchord.playback.cast.CastController
-import com.music.bitchord.ui.components.backdrop.backdrops.SnapshotBackdrop
-import com.music.bitchord.ui.components.backdrop.backdrops.rememberSnapshotBackdrop
-import com.music.bitchord.ui.components.backdrop.backdrops.snapshotBackdropSource
-import com.music.bitchord.ui.components.isGlassSupported
-import com.music.bitchord.ui.components.menuBackdropFrost
+import com.music.azmusic.data.canvas.CanvasArtwork
+import com.music.azmusic.data.canvas.CanvasRepository
+import com.music.azmusic.data.listentogether.ListenTogether
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.data.lyrics.LyricsTranslation
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.data.settings.LastPlayerScreen
+import com.music.azmusic.playback.MusicOnlyPlayback
+import com.music.azmusic.playback.AudioOutputStatus
+import com.music.azmusic.playback.AudioRouting
+import com.music.azmusic.playback.AutoMixVisualFeed
+import com.music.azmusic.playback.audio.bitperfect.BitPerfectOutput
+import com.music.azmusic.playback.audio.bitperfect.DacVolume
+import com.music.azmusic.playback.cast.CastController
+import com.music.azmusic.ui.components.backdrop.backdrops.SnapshotBackdrop
+import com.music.azmusic.ui.components.backdrop.backdrops.rememberSnapshotBackdrop
+import com.music.azmusic.ui.components.backdrop.backdrops.snapshotBackdropSource
+import com.music.azmusic.ui.components.isGlassSupported
+import com.music.azmusic.ui.components.menuBackdropFrost
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -130,8 +130,8 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     override suspend fun canvasFor(song: Song): CanvasArtwork? = CanvasRepository.canvasFor(song)
 
     override suspend fun bestPartMs(song: Song): Long? =
-        com.music.bitchord.ui.replay.year.BestParts.startFor(app, song)
-            .takeIf { it.source != com.music.bitchord.ui.replay.year.BestPartStart.Source.FALLBACK }
+        com.music.azmusic.ui.replay.year.BestParts.startFor(app, song)
+            .takeIf { it.source != com.music.azmusic.ui.replay.year.BestPartStart.Source.FALLBACK }
             ?.startMs
 
     @Composable
@@ -153,7 +153,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
     @Composable
     override fun rememberRemoteArtworkUrl(song: Song?): String? =
-        com.music.bitchord.ui.components.rememberRemoteArtworkUrl(song)
+        com.music.azmusic.ui.components.rememberRemoteArtworkUrl(song)
 
     // Lazy, all three: the player is not the first thing the process does, and
     // none of these objects should be woken for a launch that never opens it.
@@ -246,11 +246,11 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
     @Composable
     override fun CastDialog(hazeState: HazeState, onDismiss: () -> Unit) =
-        com.music.bitchord.ui.components.CastDialog(hazeState = hazeState, onDismiss = onDismiss)
+        com.music.azmusic.ui.components.CastDialog(hazeState = hazeState, onDismiss = onDismiss)
 
     @Composable
     override fun AudioPipelineDialog(hazeState: HazeState, isPlaying: Boolean, onDismiss: () -> Unit) =
-        com.music.bitchord.ui.components.AudioPipelineDialog(
+        com.music.azmusic.ui.components.AudioPipelineDialog(
             hazeState = hazeState,
             onDismiss = onDismiss,
             isPlaying = isPlaying,

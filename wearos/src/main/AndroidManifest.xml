@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- The watch as the speaker: WatchPlaybackService plays on with the screen off. -->
-    <!-- Updates sent from the phone's "BitChord for Wear OS" settings (SelfUpdate). -->
+    <!-- Updates sent from the phone's "Azmusic for Wear OS" settings (SelfUpdate). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -26,7 +26,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.BitChordWear">
+        android:theme="@style/Theme.AzmusicWear">
 
         <!-- A remote for the phone app; it does nothing on its own. -->
         <!-- AmbientLifecycleObserver drives always-on through the platform's wearable library. -->
@@ -60,12 +60,12 @@
                 <data
                     android:host="${applicationId}"
                     android:path="/update"
-                    android:scheme="bitchord-wear" />
+                    android:scheme="azmusic-wear" />
             </intent-filter>
         </activity>
 
         <!--
-          Puts BitChord's own ongoing icon on the watch face while the phone
+          Puts Azmusic's own ongoing icon on the watch face while the phone
           plays, so tapping it opens this app rather than the system's media
           controller. Woken only by the phone's now-playing writes.
         -->
@@ -76,7 +76,7 @@
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <data
                     android:host="*"
-                    android:path="/bitchord/now_playing"
+                    android:path="/azmusic/now_playing"
                     android:scheme="wear" />
             </intent-filter>
             <!-- The phone driving this watch as its speaker (Speaker). -->
@@ -84,7 +84,7 @@
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data
                     android:host="*"
-                    android:pathPrefix="/bitchord/speaker"
+                    android:pathPrefix="/azmusic/speaker"
                     android:scheme="wear" />
             </intent-filter>
             <!-- The phone's settings asking what is installed, and sending an update. -->
@@ -92,14 +92,14 @@
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data
                     android:host="*"
-                    android:pathPrefix="/bitchord/watch"
+                    android:pathPrefix="/azmusic/watch"
                     android:scheme="wear" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
                 <data
                     android:host="*"
-                    android:pathPrefix="/bitchord/watch/apk"
+                    android:pathPrefix="/azmusic/watch/apk"
                     android:scheme="wear" />
             </intent-filter>
         </service>

@@ -1,6 +1,6 @@
-package com.music.bitchord.ui.screens
+package com.music.azmusic.ui.screens
 
-import com.music.bitchord.ui.icons.SfIcons
+import com.music.azmusic.ui.icons.SfIcons
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -11,7 +11,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import com.music.bitchord.playback.audio.LosslessOutput
+import com.music.azmusic.playback.audio.LosslessOutput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Column
@@ -41,7 +41,7 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.music.bitchord.ui.components.IosSwitch
+import com.music.azmusic.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,18 +67,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.R
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.permits
-import com.music.bitchord.data.smb.SmbRepository
-import com.music.bitchord.data.webdav.WebDavRepository
-import com.music.bitchord.data.settings.AudioQuality
-import com.music.bitchord.data.sources.AddonSource
-import com.music.bitchord.data.sources.SourceConfig
-import com.music.bitchord.data.sources.SourceHealth
-import com.music.bitchord.data.sources.SourceKind
-import com.music.bitchord.data.sources.SourceRegistry
-import com.music.bitchord.ui.components.AddonEditorAlert
+import com.music.azmusic.R
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.data.settings.permits
+import com.music.azmusic.data.smb.SmbRepository
+import com.music.azmusic.data.webdav.WebDavRepository
+import com.music.azmusic.data.settings.AudioQuality
+import com.music.azmusic.data.sources.AddonSource
+import com.music.azmusic.data.sources.SourceConfig
+import com.music.azmusic.data.sources.SourceHealth
+import com.music.azmusic.data.sources.SourceKind
+import com.music.azmusic.data.sources.SourceRegistry
+import com.music.azmusic.ui.components.AddonEditorAlert
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -452,7 +452,7 @@ private fun RemoteLibrarySection(
 /**
  * The addon rows, draggable by their handles to set which is asked first.
  *
- * The mechanics are [LyricsSourcesDialog][com.music.bitchord.ui.components.LyricsSourcesDialog]'s,
+ * The mechanics are [LyricsSourcesDialog][com.music.azmusic.ui.components.LyricsSourcesDialog]'s,
  * because that list solved the same problem first and its notes are worth
  * reading: the gesture keeps only how far the finger has travelled and which
  * slot it started on, and both where the row is drawn and which slot it
@@ -626,7 +626,7 @@ private fun ReorderableAddons(
  * places, as a share of the height of the row being passed.
  *
  * Deliberately more than half, for the reason spelled out in
- * [LyricsSourcesDialog][com.music.bitchord.ui.components.LyricsSourcesDialog]:
+ * [LyricsSourcesDialog][com.music.azmusic.ui.components.LyricsSourcesDialog]:
  * at exactly half, a row that has just swapped lands precisely on the boundary
  * of swapping back, so the shake in any real finger flips it back and forth for
  * as long as it is held near a crossing.

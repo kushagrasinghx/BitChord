@@ -1,6 +1,6 @@
-package com.music.bitchord.data
+package com.music.azmusic.data
 
-import com.music.bitchord.data.model.Song
+import com.music.azmusic.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.withContext
@@ -24,7 +24,7 @@ import kotlin.coroutines.CoroutineContext
  *
  * The obvious implementation shells out to `logcat`, and it works. But from
  * Android 13 an app that does so trips a system consent dialog — *"Allow
- * BitChord to access all device logs?"* — which appears whenever the process
+ * Azmusic to access all device logs?"* — which appears whenever the process
  * happens to spawn, asks for far more than this needs, and puts every other
  * app's output within reach of a paste made from a music player. None of that
  * is a reasonable price for a debug button.
@@ -53,7 +53,7 @@ import kotlin.coroutines.CoroutineContext
  * song's log almost every time.
  *
  * Call [d], [w] and [e] exactly where `Log.d`/`w`/`e` would go; they forward
- * to logcat as well, so `adb logcat -s BitChord` is unchanged.
+ * to logcat as well, so `adb logcat -s Azmusic` is unchanged.
  */
 /**
  * Copy Log is shared, pasted into issue reports and sent to maintainers.
@@ -74,7 +74,7 @@ private val REDACTIONS = listOf(
         """(?i)([?&](?:access_token|token|sig|lsig|signature|api_?key|key|auth|proof|cookie|pot|session|secret|code|password)=)[^&\s]+""",
     ),
     Regex("""(?i)(authorization:\s*(?:bearer|token|basic)\s+)[^\s,]+"""),
-    Regex("""(?i)(x-bitchord-(?:token|proof):\s*)[^\s,]+"""),
+    Regex("""(?i)(x-azmusic-(?:token|proof):\s*)[^\s,]+"""),
     Regex("""(?i)((?:set-)?cookie:\s*)[^\r\n]+"""),
 )
 
@@ -266,7 +266,7 @@ object TrackLog {
         count: Int,
         elsewhere: Int,
     ) = buildString {
-        appendLine("BitChord log — ${song.title} — ${song.artist}")
+        appendLine("Azmusic log — ${song.title} — ${song.artist}")
         appendLine("id=${song.videoId} duration=${song.durationText ?: "?"} album=${song.albumName ?: "?"}")
         appendLine("playing: ${stats.describe()}")
         sourcesLine()?.let(::appendLine)

@@ -1,4 +1,4 @@
-package com.music.bitchord.data
+package com.music.azmusic.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,8 +22,8 @@ class TrackLogRedactionTest {
             redactSensitive("Authorization: Bearer abc.def"),
         )
         assertEquals(
-            "X-BitChord-Token: <redacted>",
-            redactSensitive("X-BitChord-Token: durable-token"),
+            "X-Azmusic-Token: <redacted>",
+            redactSensitive("X-Azmusic-Token: durable-token"),
         )
     }
 

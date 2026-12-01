@@ -1,8 +1,8 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.stats.DayStats
-import com.music.bitchord.data.stats.ListeningStats
-import com.music.bitchord.data.stats.NameEntry
+import com.music.azmusic.data.stats.DayStats
+import com.music.azmusic.data.stats.ListeningStats
+import com.music.azmusic.data.stats.NameEntry
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

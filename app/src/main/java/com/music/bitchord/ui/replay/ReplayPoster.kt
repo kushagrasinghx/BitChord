@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.replay
+package com.music.azmusic.ui.replay
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -19,10 +19,10 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
-import com.music.bitchord.R
-import com.music.bitchord.data.model.CARD_ART_PX
-import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.data.stats.ReplaySummary
+import com.music.azmusic.R
+import com.music.azmusic.data.model.CARD_ART_PX
+import com.music.azmusic.data.model.artworkAt
+import com.music.azmusic.data.stats.ReplaySummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -406,11 +406,11 @@ private fun drawHeader(
     val brand = type.heading(46f, 0xE6FFFFFF.toInt()).apply {
         textAlign = Paint.Align.RIGHT
     }
-    canvas.drawText("BitChord", POSTER_W - MARGIN, 132f, brand)
+    canvas.drawText("Azmusic", POSTER_W - MARGIN, 132f, brand)
     // The mark, to the left of the word, exactly as the story header and the
     // card carry it. Without it the one artefact of this app that ends up in
     // somebody else's chat was the only place the logo didn't appear.
-    val wordWidth = brand.measureText("BitChord")
+    val wordWidth = brand.measureText("Azmusic")
     drawLogo(canvas, context, POSTER_W - MARGIN - wordWidth - LOGO_GAP, 132f)
 
     val credit = listOfNotNull(
@@ -586,7 +586,7 @@ private fun drawGenres(canvas: Canvas, context: Context, type: Fonts, summary: R
 
 private fun drawFooter(canvas: Canvas, context: Context, type: Fonts) {
     canvas.drawText(
-        context.getString(R.string.counted_on_device_with_bitchord),
+        context.getString(R.string.counted_on_device_with_azmusic),
         MARGIN,
         POSTER_H - 64f,
         type.label(24f, 0x73FFFFFF, tracking = 0.08f),
@@ -692,7 +692,7 @@ private fun drawRuns(
 }
 
 /**
- * The BitChord mark, baseline-aligned with the word beside it.
+ * The Azmusic mark, baseline-aligned with the word beside it.
  *
  * The same vector the app draws everywhere, tinted and given bounds rather than
  * rasterised to a PNG first — a vector drawable renders into an ordinary canvas

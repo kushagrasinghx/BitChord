@@ -1,4 +1,4 @@
-package com.music.bitchord.playback.audio
+package com.music.azmusic.playback.audio
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

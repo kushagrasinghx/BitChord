@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,11 +36,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.sharedui.resources.*
-import com.music.bitchord.data.lyrics.LyricsSource
-import com.music.bitchord.ui.LyricsProviderState
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.azmusic.sharedui.resources.*
+import com.music.azmusic.data.lyrics.LyricsSource
+import com.music.azmusic.ui.LyricsProviderState
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
 
 /**

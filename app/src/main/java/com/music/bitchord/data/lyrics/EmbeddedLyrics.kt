@@ -1,8 +1,8 @@
-package com.music.bitchord.data.lyrics
+package com.music.azmusic.data.lyrics
 
 import android.content.Context
 import android.net.Uri
-import com.music.bitchord.data.DebugLog as Log
+import com.music.azmusic.data.DebugLog as Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -46,7 +46,7 @@ import java.io.InputStream
  */
 object EmbeddedLyrics {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "Azmusic"
 
     /**
      * Most bytes worth pulling to find a tag.

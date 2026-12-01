@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

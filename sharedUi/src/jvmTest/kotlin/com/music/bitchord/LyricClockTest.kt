@@ -1,11 +1,11 @@
-package com.music.bitchord
+package com.music.azmusic
 
 import androidx.compose.runtime.mutableStateOf
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricWord
-import com.music.bitchord.playback.PlaybackPosition
-import com.music.bitchord.ui.player.LyricClock
-import com.music.bitchord.ui.player.LyricPlayhead
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.data.lyrics.LyricWord
+import com.music.azmusic.playback.PlaybackPosition
+import com.music.azmusic.ui.player.LyricClock
+import com.music.azmusic.ui.player.LyricPlayhead
 import kotlin.math.abs
 import kotlin.random.Random
 import org.junit.Assert.assertEquals

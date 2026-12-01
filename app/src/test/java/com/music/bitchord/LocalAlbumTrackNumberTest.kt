@@ -1,9 +1,9 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.LocalMediaRepository
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.sortedForAlbum
-import com.music.bitchord.data.useTrackTags
+import com.music.azmusic.data.LocalMediaRepository
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.sortedForAlbum
+import com.music.azmusic.data.useTrackTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

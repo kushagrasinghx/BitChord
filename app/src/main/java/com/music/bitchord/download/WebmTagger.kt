@@ -1,6 +1,6 @@
-package com.music.bitchord.download
+package com.music.azmusic.download
 
-import com.music.bitchord.data.lyrics.WORD_LYRICS_FIELD
+import com.music.azmusic.data.lyrics.WORD_LYRICS_FIELD
 
 /**
  * Appends Matroska `Tags` and `Attachments` elements — title, artist, album,

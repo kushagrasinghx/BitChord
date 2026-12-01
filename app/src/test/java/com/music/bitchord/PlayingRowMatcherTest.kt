@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.playingRowMatcher
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.playingRowMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

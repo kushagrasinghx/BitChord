@@ -1,10 +1,10 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.download.DownloadStore
-import com.music.bitchord.download.Downloads
-import com.music.bitchord.download.MediaTagger
-import com.music.bitchord.download.SavedCollection
-import com.music.bitchord.download.SavedSongMetadata
+import com.music.azmusic.download.DownloadStore
+import com.music.azmusic.download.Downloads
+import com.music.azmusic.download.MediaTagger
+import com.music.azmusic.download.SavedCollection
+import com.music.azmusic.download.SavedSongMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

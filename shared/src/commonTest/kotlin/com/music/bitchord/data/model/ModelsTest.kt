@@ -1,4 +1,4 @@
-package com.music.bitchord.data.model
+package com.music.azmusic.data.model
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

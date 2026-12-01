@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.tv.theme
+package com.music.azmusic.ui.tv.theme
 
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing

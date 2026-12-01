@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 BitChord Project
+ * Copyright (C) 2026 Azmusic Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -8,13 +8,13 @@
  *      http://www.apache.org/licenses/LICENSE-2.0
  */
 
-package com.music.bitchord.playback.audio
+package com.music.azmusic.playback.audio
 
 import android.media.AudioFormat
-import com.music.bitchord.data.settings.OutputPcmMode
-import com.music.bitchord.playback.AudioOutputPolicy
-import com.music.bitchord.playback.AudioRouting
-import com.music.bitchord.playback.audio.bluetooth.BluetoothTelemetry
+import com.music.azmusic.data.settings.OutputPcmMode
+import com.music.azmusic.playback.AudioOutputPolicy
+import com.music.azmusic.playback.AudioRouting
+import com.music.azmusic.playback.audio.bluetooth.BluetoothTelemetry
 
 /**
  * Output transport mechanism selected by the universal best-path engine.
@@ -103,9 +103,9 @@ data class OutputNegotiationResult(
  * 4. Safe fallback.
  *
  * This describes the ordinary sink only. A track on the bit-perfect output
- * ([com.music.bitchord.playback.audio.bitperfect.BitPerfectRoutingSink])
+ * ([com.music.azmusic.playback.audio.bitperfect.BitPerfectRoutingSink])
  * never reaches it, and reports through
- * [com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput.status].
+ * [com.music.azmusic.playback.audio.bitperfect.BitPerfectOutput.status].
  *
  * Core Rules:
  * - Internal DSP is ALWAYS canonical Float32.

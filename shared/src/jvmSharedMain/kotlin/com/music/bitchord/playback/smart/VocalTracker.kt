@@ -2,11 +2,11 @@
  * Ported from Orchard (https://github.com/SFG5453/Orchard).
  *
  * Copyright (C) 2026 SFG545 (original Orchard implementation)
- * Copyright (C) 2026 Kushagra Singh (BitChord adaptation)
+ * Copyright (C) 2026 Kushagra Singh (Azmusic adaptation)
  *
  * Orchard's original source is licensed under the GNU Affero General Public
  * License, version 3 or later. Per AGPLv3 section 13, this file is combined
- * here into BitChord -- a work licensed under the GNU General Public
+ * here into Azmusic -- a work licensed under the GNU General Public
  * License, version 3 or later -- and remains itself governed by the AGPLv3
  * as part of that combination.
  *
@@ -19,7 +19,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package com.music.bitchord.playback.smart
+package com.music.azmusic.playback.smart
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
@@ -86,7 +86,7 @@ object VocalSpectrogram {
  * CC-BY-NC-4.0, which a distributed application cannot ship, and its ONNX export additionally has
  * unresolved blockers around complex-valued STFT ops.
  *
- * Only the vocals target is used. open-unmix trains four independent checkpoints; BitChord needs to
+ * Only the vocals target is used. open-unmix trains four independent checkpoints; Azmusic needs to
  * know how much vocal content is present at an instant, not to reconstruct four stems.
  */
 class VocalTracker(
@@ -277,7 +277,7 @@ class VocalTracker(
     }
 
     companion object {
-        private const val TAG = "BitChordVocalTracker"
+        private const val TAG = "AzmusicVocalTracker"
         /** The weights this tracker needs, named once for every build that ships them. */
         const val MODEL_ASSET = "vocals_umxhq_int8.onnx"
         /** The model's fixed input width, ~22.8 s, chosen upstream to cover a transition overlap. */

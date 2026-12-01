@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.ui.player.SHARE_CARD_CHAR_BUDGET
-import com.music.bitchord.ui.player.fitsOnCard
+import com.music.azmusic.ui.player.SHARE_CARD_CHAR_BUDGET
+import com.music.azmusic.ui.player.fitsOnCard
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

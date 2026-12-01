@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.theme
+package com.music.azmusic.ui.theme
 
 import android.app.Activity
 import android.content.Context

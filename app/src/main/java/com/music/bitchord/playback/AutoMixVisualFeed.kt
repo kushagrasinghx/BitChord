@@ -1,4 +1,4 @@
-package com.music.bitchord.playback
+package com.music.azmusic.playback
 
 import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow

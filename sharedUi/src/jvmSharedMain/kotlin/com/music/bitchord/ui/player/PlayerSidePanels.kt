@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,13 +9,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricsSource
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.playback.PlaybackPosition
-import com.music.bitchord.sharedui.resources.*
-import com.music.bitchord.ui.LyricsProviderState
-import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.data.lyrics.LyricsSource
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.playback.PlaybackPosition
+import com.music.azmusic.sharedui.resources.*
+import com.music.azmusic.ui.LyricsProviderState
+import com.music.azmusic.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import org.jetbrains.compose.resources.stringArrayResource

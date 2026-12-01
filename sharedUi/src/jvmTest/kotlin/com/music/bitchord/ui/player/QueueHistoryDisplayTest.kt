@@ -1,7 +1,7 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
-import com.music.bitchord.data.model.QueueTier
-import com.music.bitchord.data.model.Song
+import com.music.azmusic.data.model.QueueTier
+import com.music.azmusic.data.model.Song
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,10 +1,10 @@
-package com.music.bitchord
+package com.music.azmusic
 
 import android.media.AudioDeviceInfo
-import com.music.bitchord.data.sources.SourceConfig
-import com.music.bitchord.data.sources.addon.AddonManifest
-import com.music.bitchord.data.sources.addon.AddonQualityOption
-import com.music.bitchord.playback.audio.LosslessOutput
+import com.music.azmusic.data.sources.SourceConfig
+import com.music.azmusic.data.sources.addon.AddonManifest
+import com.music.azmusic.data.sources.addon.AddonQualityOption
+import com.music.azmusic.playback.audio.LosslessOutput
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -1,6 +1,6 @@
-package com.music.bitchord.ui.screens
+package com.music.azmusic.ui.screens
 
-import com.music.bitchord.R
+import com.music.azmusic.R
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,13 +13,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.UiState
-import com.music.bitchord.data.model.playingRowMatcher
-import com.music.bitchord.ui.components.MessageState
-import com.music.bitchord.ui.components.ROW_DIVIDER_INSET
-import com.music.bitchord.ui.components.SongRow
-import com.music.bitchord.ui.components.songListSkeleton
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.UiState
+import com.music.azmusic.data.model.playingRowMatcher
+import com.music.azmusic.ui.components.MessageState
+import com.music.azmusic.ui.components.ROW_DIVIDER_INSET
+import com.music.azmusic.ui.components.SongRow
+import com.music.azmusic.ui.components.songListSkeleton
 
 /**
  * What the account has been listening to, most recent first.

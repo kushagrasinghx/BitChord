@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.replay.year
+package com.music.azmusic.ui.replay.year
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -59,22 +59,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
-import com.music.bitchord.R
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.data.model.CARD_ART_PX
-import com.music.bitchord.data.model.HEADER_ART_PX
-import com.music.bitchord.data.model.ROW_ART_PX
-import com.music.bitchord.ui.player.MeshPalette
-import com.music.bitchord.ui.replay.CHROME_HEIGHT
-import com.music.bitchord.ui.replay.Cover
-import com.music.bitchord.ui.replay.HeadlineRun
-import com.music.bitchord.ui.replay.ReplayRow
-import com.music.bitchord.ui.replay.albumRows
-import com.music.bitchord.ui.replay.artistRows
-import com.music.bitchord.ui.replay.formatDay
-import com.music.bitchord.ui.replay.formatHour
-import com.music.bitchord.ui.replay.grouped
-import com.music.bitchord.ui.replay.songRows
+import com.music.azmusic.R
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.data.model.CARD_ART_PX
+import com.music.azmusic.data.model.HEADER_ART_PX
+import com.music.azmusic.data.model.ROW_ART_PX
+import com.music.azmusic.ui.player.MeshPalette
+import com.music.azmusic.ui.replay.CHROME_HEIGHT
+import com.music.azmusic.ui.replay.Cover
+import com.music.azmusic.ui.replay.HeadlineRun
+import com.music.azmusic.ui.replay.ReplayRow
+import com.music.azmusic.ui.replay.albumRows
+import com.music.azmusic.ui.replay.artistRows
+import com.music.azmusic.ui.replay.formatDay
+import com.music.azmusic.ui.replay.formatHour
+import com.music.azmusic.ui.replay.grouped
+import com.music.azmusic.ui.replay.songRows
 import java.time.LocalDate
 import java.time.format.TextStyle as DateTextStyle
 import kotlin.math.PI

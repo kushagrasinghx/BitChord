@@ -1,8 +1,8 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.model.BrowseType
-import com.music.bitchord.download.Downloads
-import com.music.bitchord.ui.MainViewModel
+import com.music.azmusic.data.model.BrowseType
+import com.music.azmusic.download.Downloads
+import com.music.azmusic.ui.MainViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

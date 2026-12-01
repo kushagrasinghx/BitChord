@@ -20,8 +20,8 @@
  *   animation morphs around the center instead of the start edge.
  *
  * Taken from EchoMusicApp/Echo-Music, which carries the three modifications
- * listed above; BitChord's own use of it is in
- * [com.music.bitchord.ui.components.GlassNavBar]. One further change here:
+ * listed above; Azmusic's own use of it is in
+ * [com.music.azmusic.ui.components.GlassNavBar]. One further change here:
  *
  * - `tabBarContentModifier` is a `@Composable () -> Modifier` factory rather
  *   than a single Modifier value. It is applied to three surfaces of three
@@ -40,7 +40,7 @@
  *   resist at the ends, tick across tab boundaries, and settle on release.
  */
 
-package com.music.bitchord.ui.components.floatingtabbar
+package com.music.azmusic.ui.components.floatingtabbar
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -115,14 +115,14 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.ui.components.GlassSpring
-import com.music.bitchord.ui.components.LocalGlassExport
-import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
-import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
-import com.music.bitchord.ui.components.isGlassSupported
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.ui.components.GlassSpring
+import com.music.azmusic.ui.components.LocalGlassExport
+import com.music.azmusic.ui.components.backdrop.backdrops.layerBackdrop
+import com.music.azmusic.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.music.azmusic.ui.components.isGlassSupported
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.ui.haptics.rememberHaptics
 import kotlin.math.roundToInt
 
 /** Hoisted so the default is one stable lambda rather than a new one per call. */

@@ -1,6 +1,6 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.download.offlinePackageBadge
+import com.music.azmusic.download.offlinePackageBadge
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

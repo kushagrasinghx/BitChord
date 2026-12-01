@@ -1,6 +1,6 @@
-package com.music.bitchord.data.lyrics
+package com.music.azmusic.data.lyrics
 
-import com.music.bitchord.data.Http
+import com.music.azmusic.data.Http
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -357,7 +357,7 @@ object LyricsTranslation {
             .build()
         val request = Request.Builder()
             .url(ENDPOINT)
-            .header("User-Agent", "BitChord/1.7.1")
+            .header("User-Agent", "Azmusic/1.7.1")
             .header("Accept", "application/json")
             .post(body)
             .build()
@@ -390,7 +390,7 @@ object LyricsTranslation {
             .build()
         val request = Request.Builder()
             .url(ENDPOINT)
-            .header("User-Agent", "BitChord/1.7.1")
+            .header("User-Agent", "Azmusic/1.7.1")
             .header("Accept", "application/json")
             .post(body)
             .build()
@@ -445,7 +445,7 @@ object LyricsTranslation {
             .build()
         val request = Request.Builder()
             .url(INPUT_TOOLS_ENDPOINT)
-            .header("User-Agent", "BitChord/1.7.1")
+            .header("User-Agent", "Azmusic/1.7.1")
             .header("Accept", "application/json")
             .post(body)
             .build()

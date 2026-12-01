@@ -1,8 +1,8 @@
-package com.music.bitchord.playback
+package com.music.azmusic.playback
 
-import com.music.bitchord.data.listentogether.ListenTogether
-import com.music.bitchord.data.listentogether.PartyMember
-import com.music.bitchord.data.listentogether.PartyPlayback
+import com.music.azmusic.data.listentogether.ListenTogether
+import com.music.azmusic.data.listentogether.PartyMember
+import com.music.azmusic.data.listentogether.PartyPlayback
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

@@ -1,11 +1,11 @@
-package com.music.bitchord.playback.audio
+package com.music.azmusic.playback.audio
 
-import com.music.bitchord.playback.EqCurve
-import com.music.bitchord.playback.EqLayout
-import com.music.bitchord.playback.EqualizerProcessor
-import com.music.bitchord.playback.PeakLimiter
-import com.music.bitchord.playback.SpatialAudioProcessor
-import com.music.bitchord.playback.TransitionFilterProcessor
+import com.music.azmusic.playback.EqCurve
+import com.music.azmusic.playback.EqLayout
+import com.music.azmusic.playback.EqualizerProcessor
+import com.music.azmusic.playback.PeakLimiter
+import com.music.azmusic.playback.SpatialAudioProcessor
+import com.music.azmusic.playback.TransitionFilterProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

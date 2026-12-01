@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.ui.player.adjustedLyricsPosition
-import com.music.bitchord.ui.player.adjustedLyricsSeekTarget
+import com.music.azmusic.ui.player.adjustedLyricsPosition
+import com.music.azmusic.ui.player.adjustedLyricsSeekTarget
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

@@ -1,4 +1,4 @@
-package com.music.bitchord.data.smb
+package com.music.azmusic.data.smb
 
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes

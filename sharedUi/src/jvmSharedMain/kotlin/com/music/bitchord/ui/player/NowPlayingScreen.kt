@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.constrainHeight
@@ -6,10 +6,10 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.constrain
 import androidx.compose.ui.unit.Constraints
-import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
-import com.music.bitchord.ui.graphics.smootherStep
-import com.music.bitchord.playback.PlaybackPosition
-import com.music.bitchord.sharedui.resources.*
+import com.music.azmusic.ui.graphics.FADE_CURVE_STOPS
+import com.music.azmusic.ui.graphics.smootherStep
+import com.music.azmusic.playback.PlaybackPosition
+import com.music.azmusic.sharedui.resources.*
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.animation.Crossfade
@@ -148,37 +148,37 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
-import com.music.bitchord.ui.components.ExplicitBadge
-import com.music.bitchord.ui.components.VideoThumbnails
-import com.music.bitchord.ui.components.menuAnchor
-import com.music.bitchord.ui.theme.HideStatusBar
-import com.music.bitchord.ui.theme.rememberScreenOrientation
-import com.music.bitchord.ui.theme.StatusBarIcons
-import com.music.bitchord.ui.theme.stableStatusBarInsets
-import com.music.bitchord.ui.theme.rememberArtworkTopBandLuminance
-import com.music.bitchord.ui.theme.topBandScrimAlpha
-import com.music.bitchord.ui.LyricsProviderState
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.ui.haptics.rememberHaptics
-import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.azmusic.ui.components.ExplicitBadge
+import com.music.azmusic.ui.components.VideoThumbnails
+import com.music.azmusic.ui.components.menuAnchor
+import com.music.azmusic.ui.theme.HideStatusBar
+import com.music.azmusic.ui.theme.rememberScreenOrientation
+import com.music.azmusic.ui.theme.StatusBarIcons
+import com.music.azmusic.ui.theme.stableStatusBarInsets
+import com.music.azmusic.ui.theme.rememberArtworkTopBandLuminance
+import com.music.azmusic.ui.theme.topBandScrimAlpha
+import com.music.azmusic.ui.LyricsProviderState
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.ui.haptics.rememberHaptics
+import com.music.azmusic.ui.icons.AzmusicIcons
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.canvas.CanvasArtwork
-import com.music.bitchord.data.canvas.CanvasSource
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricsSource
-import com.music.bitchord.data.settings.LastPlayerScreen
-import com.music.bitchord.data.settings.PlayerTheme
-import com.music.bitchord.data.model.LikeStatus
-import com.music.bitchord.data.model.PlaybackSourceType
-import com.music.bitchord.data.model.PLAYER_ART_PX
-import com.music.bitchord.data.model.QueueEntryIdentity
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.playback.BACK_RESTARTS_AFTER_MS
+import com.music.azmusic.data.canvas.CanvasArtwork
+import com.music.azmusic.data.canvas.CanvasSource
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.data.lyrics.LyricsSource
+import com.music.azmusic.data.settings.LastPlayerScreen
+import com.music.azmusic.data.settings.PlayerTheme
+import com.music.azmusic.data.model.LikeStatus
+import com.music.azmusic.data.model.PlaybackSourceType
+import com.music.azmusic.data.model.PLAYER_ART_PX
+import com.music.azmusic.data.model.QueueEntryIdentity
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.playback.BACK_RESTARTS_AFTER_MS
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
-import com.music.bitchord.ui.components.optimizedHazeEffect
+import com.music.azmusic.ui.components.optimizedHazeEffect
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -3838,7 +3838,7 @@ fun NowPlayingScreen(
                             ) {
                                 if (!coverLoaded() && (!canvasRendered || gesturePair != null)) {
                                     Icon(
-                                        imageVector = BitChordIcons.MusicNote,
+                                        imageVector = AzmusicIcons.MusicNote,
                                         contentDescription = null,
                                         tint = Color.White.copy(alpha = 0.35f),
                                         modifier = Modifier
@@ -4262,7 +4262,7 @@ fun NowPlayingScreen(
                                 if (signedIn || song.localUri != null) {
                                     val liked = likeStatus == LikeStatus.LIKE
                                     CircleGlyph(
-                                        icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,
+                                        icon = if (liked) AzmusicIcons.StarFilled else AzmusicIcons.Star,
                                         contentDescription = stringResource(
                                             if (liked) Res.string.remove_from_liked else Res.string.like,
                                         ),

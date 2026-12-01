@@ -1,4 +1,4 @@
-package com.music.bitchord.playback
+package com.music.azmusic.playback
 
 import android.content.ComponentName
 import android.net.Uri
@@ -25,20 +25,20 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
-import com.music.bitchord.data.model.ArtistRef
-import com.music.bitchord.data.model.NOTIFICATION_ART_PX
-import com.music.bitchord.data.model.PlaybackSourceType
-import com.music.bitchord.data.model.QueueEntryIdentity
-import com.music.bitchord.data.model.QueueTier
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.data.model.youTubeThumbnailFallback
-import com.music.bitchord.data.sources.SourceKind
-import com.music.bitchord.data.sources.SourceRegistry
-import com.music.bitchord.data.sources.SourceResolver
-import com.music.bitchord.data.sources.TrackMatcher
-import com.music.bitchord.download.Downloads
-import com.music.bitchord.ui.rememberIsForeground
+import com.music.azmusic.data.model.ArtistRef
+import com.music.azmusic.data.model.NOTIFICATION_ART_PX
+import com.music.azmusic.data.model.PlaybackSourceType
+import com.music.azmusic.data.model.QueueEntryIdentity
+import com.music.azmusic.data.model.QueueTier
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.artworkAt
+import com.music.azmusic.data.model.youTubeThumbnailFallback
+import com.music.azmusic.data.sources.SourceKind
+import com.music.azmusic.data.sources.SourceRegistry
+import com.music.azmusic.data.sources.SourceResolver
+import com.music.azmusic.data.sources.TrackMatcher
+import com.music.azmusic.download.Downloads
+import com.music.azmusic.ui.rememberIsForeground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
@@ -305,7 +305,7 @@ fun songFromBundle(b: Bundle): Song {
         localPath = b.getString("localPath"),
         sourceQuality = b.getString("sourceQuality"),
         playbackSource = b.getString("playbackSource"),
-        playbackSourceType = b.getString("playbackSourceType")?.let { runCatching { com.music.bitchord.data.model.PlaybackSourceType.valueOf(it) }.getOrNull() },
+        playbackSourceType = b.getString("playbackSourceType")?.let { runCatching { com.music.azmusic.data.model.PlaybackSourceType.valueOf(it) }.getOrNull() },
         playbackSourceId = b.getString("playbackSourceId"),
         isExplicit = if (b.containsKey("isExplicit")) b.getBoolean("isExplicit") else null,
         queueTier = queueTier,
@@ -625,13 +625,13 @@ val MediaItem.queueEntryId: String?
     get() = mediaMetadata.extras?.getString(EXTRA_QUEUE_ENTRY_ID) ?: mediaItemEntryIds[this]
 
 /** Public metadata keys for queue categorization and immutable queue entry identity. */
-const val EXTRA_QUEUE_TIER = "bitchord.queueTier"
-const val EXTRA_QUEUE_ENTRY_ID = "bitchord.queueEntryId"
-const val EXTRA_CANONICAL_INDEX = "bitchord.canonicalIndex"
-const val EXTRA_QUEUE_REFRESH_REVISION = "bitchord.queueRefresh.revision"
-const val EXTRA_QUEUE_REFRESH_ENTRY_ID = "bitchord.queueRefresh.entryId"
-const val EXTRA_QUEUE_REFRESH_MEDIA_ID = "bitchord.queueRefresh.mediaId"
-const val EXTRA_QUEUE_REFRESH_TIER = "bitchord.queueRefresh.tier"
+const val EXTRA_QUEUE_TIER = "azmusic.queueTier"
+const val EXTRA_QUEUE_ENTRY_ID = "azmusic.queueEntryId"
+const val EXTRA_CANONICAL_INDEX = "azmusic.canonicalIndex"
+const val EXTRA_QUEUE_REFRESH_REVISION = "azmusic.queueRefresh.revision"
+const val EXTRA_QUEUE_REFRESH_ENTRY_ID = "azmusic.queueRefresh.entryId"
+const val EXTRA_QUEUE_REFRESH_MEDIA_ID = "azmusic.queueRefresh.mediaId"
+const val EXTRA_QUEUE_REFRESH_TIER = "azmusic.queueRefresh.tier"
 
 /** Provenance index within the canonical collection (0-based). */
 val MediaItem.canonicalIndex: Int?
@@ -649,15 +649,15 @@ val MediaItem.canonicalIndex: Int?
  * MediaItem so it survives the trip through the session — the queue belongs to
  * the player, and the UI only ever sees it back through a MediaController.
  */
-private const val EXTRA_FROM_AUTOPLAY = "bitchord.fromAutoplay"
+private const val EXTRA_FROM_AUTOPLAY = "azmusic.fromAutoplay"
 
 /** @see Song.radioName */
-private const val EXTRA_RADIO_NAME = "bitchord.radioName"
+private const val EXTRA_RADIO_NAME = "azmusic.radioName"
 
 /** @see Song.playbackSource */
-private const val EXTRA_PLAYBACK_SOURCE = "bitchord.playbackSource"
-private const val EXTRA_PLAYBACK_SOURCE_TYPE = "bitchord.playbackSourceType"
-private const val EXTRA_PLAYBACK_SOURCE_ID = "bitchord.playbackSourceId"
+private const val EXTRA_PLAYBACK_SOURCE = "azmusic.playbackSource"
+private const val EXTRA_PLAYBACK_SOURCE_TYPE = "azmusic.playbackSourceType"
+private const val EXTRA_PLAYBACK_SOURCE_ID = "azmusic.playbackSourceId"
 
 /**
  * The artist and album pages this track hangs under, when they are known.
@@ -667,17 +667,17 @@ private const val EXTRA_PLAYBACK_SOURCE_ID = "bitchord.playbackSourceId"
  * `links`), but a queue restored after a restart, or a track read back by the
  * service, has only what the item carries.
  */
-private const val EXTRA_ARTIST_ID = "bitchord.artistId"
-private const val EXTRA_ALBUM_ID = "bitchord.albumId"
+private const val EXTRA_ARTIST_ID = "azmusic.artistId"
+private const val EXTRA_ALBUM_ID = "azmusic.albumId"
 
 /** @see Song.setVideoId */
-private const val EXTRA_SET_VIDEO_ID = "bitchord.setVideoId"
+private const val EXTRA_SET_VIDEO_ID = "azmusic.setVideoId"
 
 /** @see Song.localUri */
-internal const val EXTRA_LOCAL_URI = "bitchord.localUri"
+internal const val EXTRA_LOCAL_URI = "azmusic.localUri"
 
 /** @see Song.localPath */
-internal const val EXTRA_LOCAL_PATH = "bitchord.localPath"
+internal const val EXTRA_LOCAL_PATH = "azmusic.localPath"
 
 /**
  * How long the track runs, as the row that queued it said.
@@ -689,21 +689,21 @@ internal const val EXTRA_LOCAL_PATH = "bitchord.localPath"
  * with the other loses information. Carried so that [toSong] can give it back
  * to the live queue and matching code.
  */
-private const val EXTRA_DURATION = "bitchord.durationText"
-private const val EXTRA_EXPLICIT = "bitchord.explicit"
+private const val EXTRA_DURATION = "azmusic.durationText"
+private const val EXTRA_EXPLICIT = "azmusic.explicit"
 
 /**
  * @see Song.sourceQuality — carried so an addon row rebuilt from the queue
  * (a restore, a reorder) keeps the `&mix=` its first item had; see
  * [SourceResolver.MIX_PARAM].
  */
-private const val EXTRA_SOURCE_QUALITY = "bitchord.sourceQuality"
-private const val EXTRA_SOURCE_HI_RES = "bitchord.sourceHiRes"
-private const val EXTRA_IS_VIDEO = "bitchord.isVideo"
-private const val EXTRA_VIDEO_ORIGIN = "bitchord.isVideoOrigin"
+private const val EXTRA_SOURCE_QUALITY = "azmusic.sourceQuality"
+private const val EXTRA_SOURCE_HI_RES = "azmusic.sourceHiRes"
+private const val EXTRA_IS_VIDEO = "azmusic.isVideo"
+private const val EXTRA_VIDEO_ORIGIN = "azmusic.isVideoOrigin"
 
 /** Set only on the replacement item produced by [QualityUpgrade]. */
-const val EXTRA_QUALITY_UPGRADED = "bitchord.qualityUpgraded"
+const val EXTRA_QUALITY_UPGRADED = "azmusic.qualityUpgraded"
 
 /** Whether this item was selected from a music-video row, even after conversion. */
 val MediaItem.isVideoOrigin: Boolean
@@ -747,7 +747,7 @@ private fun resolvePlaybackUri(uriString: String, localPath: String?): String {
 
 /**
  * The `&n=&a=&d=` tail every playback URI carries: what this track is, in the
- * terms [com.music.bitchord.data.sources.TrackMatcher] compares recordings on.
+ * terms [com.music.azmusic.data.sources.TrackMatcher] compares recordings on.
  *
  * The runtime is the one of the three that can rule a candidate *out* on its
  * own, and it is only ever a hint here — a row that never carried a duration
@@ -826,7 +826,7 @@ fun Song.toMediaItem(): MediaItem {
         // resolves it — see [SourceResolver.substituteForYouTube] — and that
         // match is made on them, which the loader thread has no other way to
         // reach.
-        else -> "bitchord://watch?v=$videoId${matchQuery()}"
+        else -> "azmusic://watch?v=$videoId${matchQuery()}"
     }
     return MediaItem.Builder()
         .setMediaId(videoId)
@@ -928,7 +928,7 @@ fun Song.toDirectYouTubeMediaItem(): MediaItem =
         .build()
 
 private fun Song.directYouTubeUri(): String =
-    "bitchord://watch?v=$videoId${matchQuery()}&$DIRECT_YOUTUBE_PARAMETER=1&q=original"
+    "azmusic://watch?v=$videoId${matchQuery()}&$DIRECT_YOUTUBE_PARAMETER=1&q=original"
 
 /**
  * Whether there is a YouTube upload behind this song to go back *to* — the
@@ -975,7 +975,7 @@ const val DIRECT_YOUTUBE_PARAMETER = "direct_youtube"
  * has only the URI: the resolver runs on ExoPlayer's loader thread with a
  * DataSpec in hand, and read-ahead means the track being fetched is usually not
  * the one playing. That is what makes it the answer to "whose log line is this"
- * — see [com.music.bitchord.data.TrackLog.about].
+ * — see [com.music.azmusic.data.TrackLog.about].
  *
  * Deliberately not the cache key, which looks similar and is not the same
  * thing: that one splits a track's renditions apart on purpose and spells a

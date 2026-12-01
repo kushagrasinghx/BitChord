@@ -1,21 +1,21 @@
-package com.music.bitchord.data
+package com.music.azmusic.data
 
-import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.model.ArtistPage
-import com.music.bitchord.data.model.ArtistRef
-import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.ShelfItem
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.TopPick
-import com.music.bitchord.data.model.TopPickKind
-import com.music.bitchord.data.model.TopPickMood
-import com.music.bitchord.data.model.WatchTarget
+import com.music.azmusic.data.DebugLog as Log
+import com.music.azmusic.data.model.ArtistPage
+import com.music.azmusic.data.model.ArtistRef
+import com.music.azmusic.data.model.HomeShelf
+import com.music.azmusic.data.model.ShelfItem
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.TopPick
+import com.music.azmusic.data.model.TopPickKind
+import com.music.azmusic.data.model.TopPickMood
+import com.music.azmusic.data.model.WatchTarget
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import com.music.bitchord.data.model.normalizedArtistName
+import com.music.azmusic.data.model.normalizedArtistName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.LocalDateTime
@@ -42,7 +42,7 @@ import kotlin.random.Random
  */
 object TopPicks {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "Azmusic"
 
     /** How many artists get a page fetched — and so a card. */
     private const val ARTISTS = 3

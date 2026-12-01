@@ -1,6 +1,6 @@
-package com.music.bitchord.playback
+package com.music.azmusic.playback
 
-import com.music.bitchord.data.model.QueueEntryIdentity
+import com.music.azmusic.data.model.QueueEntryIdentity
 
 object AutoMixArtworkTuning {
     const val START_LAG_AFTER_SWAP = 0.6

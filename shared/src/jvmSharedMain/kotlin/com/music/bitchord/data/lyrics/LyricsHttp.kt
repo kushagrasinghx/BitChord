@@ -1,6 +1,6 @@
-package com.music.bitchord.data.lyrics
+package com.music.azmusic.data.lyrics
 
-import com.music.bitchord.data.Http
+import com.music.azmusic.data.Http
 import kotlinx.serialization.json.Json
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
  */
 private const val LYRICS_TIMEOUT_SECONDS = 6L
 
-internal const val LYRICS_AGENT = "BitChord (https://github.com/bitchord)"
+internal const val LYRICS_AGENT = "Azmusic (https://github.com/azmusic)"
 
 val lyricsJson = Json { ignoreUnknownKeys = true; isLenient = true }
 

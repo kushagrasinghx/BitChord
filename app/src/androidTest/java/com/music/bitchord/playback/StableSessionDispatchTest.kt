@@ -1,4 +1,4 @@
-package com.music.bitchord.playback
+package com.music.azmusic.playback
 
 import android.os.Looper
 import androidx.media3.common.ForwardingPlayer

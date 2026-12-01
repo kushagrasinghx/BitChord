@@ -1,10 +1,10 @@
-package com.music.bitchord.data.sources.addon
+package com.music.azmusic.data.sources.addon
 
-import com.music.bitchord.data.Http
-import com.music.bitchord.data.TrackLog
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.sources.DeviceCodecs
-import com.music.bitchord.data.sources.module.SharedCalls
+import com.music.azmusic.data.Http
+import com.music.azmusic.data.TrackLog
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.data.sources.DeviceCodecs
+import com.music.azmusic.data.sources.module.SharedCalls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
  * One addon server, and every question this app knows how to ask it.
  *
  * Three endpoints, all GETs returning JSON, none of them executing anything on
- * this side. Compare [ModuleManager][com.music.bitchord.data.sources.module.ModuleManager],
+ * this side. Compare [ModuleManager][com.music.azmusic.data.sources.module.ModuleManager],
  * which has to fetch an index, download a JavaScript file per entry and stand
  * up a QuickJS interpreter to ask the same two questions — the whole of that
  * apparatus is what this protocol replaces with a URL.
@@ -73,8 +73,8 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      * Whether this addon only answers the genuine app, so every request has to
      * carry [AddonAuth]'s token and proof.
      *
-     * Learned rather than configured: the manifest declares `bitchordAuth`, or
-     * a request comes back `401` with `WWW-Authenticate: BitChord`. Until then
+     * Learned rather than configured: the manifest declares `azmusicAuth`, or
+     * a request comes back `401` with `WWW-Authenticate: Azmusic`. Until then
      * nothing is sent, so an addon that never asked never sees a credential.
      */
     @Volatile
@@ -103,9 +103,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
             }
             if (!manifest.isPlayable) {
                 val declared = manifest.resources.joinToString(", ")
-                throw AddonException("This addon declares $declared — BitChord needs search")
+                throw AddonException("This addon declares $declared — Azmusic needs search")
             }
-            if (manifest.requiresBitChordAuth) authRequired = true
+            if (manifest.requiresAzmusicAuth) authRequired = true
             manifest
         }.recoverCatching { failure ->
             // A manifest 404 is not "no such track", it is "no addon here" —
@@ -283,7 +283,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      *
      * Without it an addon holding an Atmos mix has no way to know it may serve
      * one, so it takes its default branch and sends stereo. That is the whole
-     * of why BitChord never heard Atmos from an addon: not a detection bug —
+     * of why Azmusic never heard Atmos from an addon: not a detection bug —
      * [AddonStream.isDolbyAtmos] reads every spelling an addon sends — but a
      * question that was never asked.
      *
@@ -295,7 +295,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      *    Atmos-capable addon into a miss. `auto` is try-Atmos-then-stereo.
      *  - **It is asked for, not asserted.** Both gates are the same two the
      *    playback side enforces in
-     *    [ModuleSource.unplayable][com.music.bitchord.data.sources.ModuleSource.unplayable],
+     *    [ModuleSource.unplayable][com.music.azmusic.data.sources.ModuleSource.unplayable],
      *    so an addon is only ever offered Atmos when an Atmos answer would
      *    actually be accepted. With either gate shut the parameter is absent
      *    entirely and the addon's own default — stereo — stands.
@@ -369,7 +369,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      * is precisely the miss the caller is equipped to handle and not something
      * to log as a fault.
      *
-     * A `401` carrying `WWW-Authenticate: BitChord` is the addon asking for
+     * A `401` carrying `WWW-Authenticate: Azmusic` is the addon asking for
      * [AddonAuth]. The request is sent again at once with credentials. If an
      * addon reports the token `expired` or `invalid_token`, one fresh token is
      * fetched and the request tried once more. Any other refusal is final and
@@ -405,7 +405,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                 } else {
                     val authChallenge = response.takeIf { it.code == 401 }
                         ?.header("WWW-Authenticate")
-                        ?.takeIf { it.trimStart().startsWith("BitChord", ignoreCase = true) }
+                        ?.takeIf { it.trimStart().startsWith("Azmusic", ignoreCase = true) }
                     when {
                         response.isSuccessful ->
                             return@withContext response.body?.string()?.takeIf { it.isNotBlank() }
@@ -427,7 +427,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                         response.code == 404 -> throw AddonNotFound()
                         response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
                         response.code != 429 -> throw AddonException("HTTP ${response.code}")
-                        attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting BitChord")
+                        attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting Azmusic")
                         else -> retryAfterMs(response.header("Retry-After"), attempt)
                     }
                 }
@@ -457,7 +457,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         val parsed = url.toHttpUrlOrNull() ?: throw AddonException("Invalid addon URL")
         val loopback = parsed.host == "localhost" || parsed.host == "127.0.0.1" || parsed.host == "::1"
         if (!parsed.isHttps && !loopback) {
-            throw AddonException("This addon asks for BitChord verification but isn't using HTTPS")
+            throw AddonException("This addon asks for Azmusic verification but isn't using HTTPS")
         }
         return AddonAuth.headersFor(parsed.host, rejectedToken)
     }
@@ -513,9 +513,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
     private fun keyOf(vararg parts: String) = parts.joinToString("|") { "${it.length}:$it" }
 
     companion object {
-        private const val TAG = "BitChord"
+        private const val TAG = "Azmusic"
 
-        /** The tiers [AddonSource][com.music.bitchord.data.sources.AddonSource] asks in. */
+        /** The tiers [AddonSource][com.music.azmusic.data.sources.AddonSource] asks in. */
         const val TIER_LOSSLESS = "LOSSLESS"
         const val TIER_HIGH = "HIGH"
         const val TIER_LOW = "LOW"
@@ -604,12 +604,12 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         /** [body]'s "send again now": an auth handshake, not back-pressure. */
         private const val RETRY_NOW = -1L
 
-        /** The `error="..."` parameter of a `WWW-Authenticate: BitChord` challenge. */
+        /** The `error="..."` parameter of a `WWW-Authenticate: Azmusic` challenge. */
         private val AUTH_ERROR = Regex("""error="([^"]*)"""")
         private const val BACKOFF_BASE_MS = 500L
         private const val BACKOFF_CAP_MS = 8_000L
 
-        private val USER_AGENT = "BitChord/v${com.music.bitchord.BuildConfig.VERSION_NAME}"
+        private val USER_AGENT = "Azmusic/v${com.music.azmusic.BuildConfig.VERSION_NAME}"
 
         /**
          * What [probeSearch] asks for. Deliberately an ordinary word rather
@@ -667,7 +667,7 @@ internal fun addonAuthStillAllowed(currentUrl: String, nextUrl: String): Boolean
  * Something about this addon or its URL that trying again will not fix — a
  * document that is not a manifest, an addon that cannot stream, a token that
  * is no longer accepted. Surfaced as
- * [SourceHealth.Rejected][com.music.bitchord.data.sources.SourceHealth.Rejected],
+ * [SourceHealth.Rejected][com.music.azmusic.data.sources.SourceHealth.Rejected],
  * with a line fit to show a user.
  */
 class AddonException(message: String) : Exception(message)
@@ -676,7 +676,7 @@ class AddonException(message: String) : Exception(message)
  * The addon is momentarily not answering — down, overloaded, rate limiting.
  * Worth keeping switched on and worth asking again on the next track, which is
  * the whole distinction
- * [SourceHealth][com.music.bitchord.data.sources.SourceHealth] draws.
+ * [SourceHealth][com.music.azmusic.data.sources.SourceHealth] draws.
  */
 class AddonUnavailable(message: String) : Exception(message)
 

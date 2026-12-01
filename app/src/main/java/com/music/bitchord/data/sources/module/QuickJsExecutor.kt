@@ -1,8 +1,8 @@
-package com.music.bitchord.data.sources.module
+package com.music.azmusic.data.sources.module
 
 import android.util.Log
-import com.music.bitchord.data.TrackLog
-import com.music.bitchord.data.sources.readBounded
+import com.music.azmusic.data.TrackLog
+import com.music.azmusic.data.sources.readBounded
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.AsyncFunctionBinding
 import com.dokar.quickjs.binding.FunctionBinding
@@ -56,7 +56,7 @@ import java.util.Locale
  */
 internal object QuickJsExecutor {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "Azmusic"
 
     /**
      * How many modules stay resident.

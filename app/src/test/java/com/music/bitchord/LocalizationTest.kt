@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.ui.components.SUPPORTED_LANGUAGES
-import com.music.bitchord.ui.components.languageDisplayNameRes
+import com.music.azmusic.ui.components.SUPPORTED_LANGUAGES
+import com.music.azmusic.ui.components.languageDisplayNameRes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue

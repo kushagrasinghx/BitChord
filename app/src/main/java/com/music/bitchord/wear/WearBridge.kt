@@ -1,4 +1,4 @@
-package com.music.bitchord.wear
+package com.music.azmusic.wear
 
 import android.content.ComponentName
 import android.content.Context
@@ -31,31 +31,31 @@ import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import com.google.common.util.concurrent.ListenableFuture
-import com.music.bitchord.data.model.NOTIFICATION_ART_PX
-import com.music.bitchord.data.model.ROW_ART_PX
-import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
-import com.music.bitchord.playback.ACTION_TOGGLE_SHUFFLE
-import com.music.bitchord.playback.PlaybackService
-import com.music.bitchord.ui.player.artworkMeshColors
-import com.music.bitchord.widget.MediaWidgetSnapshot
+import com.music.azmusic.data.model.NOTIFICATION_ART_PX
+import com.music.azmusic.data.model.ROW_ART_PX
+import com.music.azmusic.data.model.artworkAt
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.playback.ACTION_TOGGLE_FAVORITE
+import com.music.azmusic.playback.ACTION_TOGGLE_SHUFFLE
+import com.music.azmusic.playback.PlaybackService
+import com.music.azmusic.ui.player.artworkMeshColors
+import com.music.azmusic.widget.MediaWidgetSnapshot
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import com.google.android.gms.wearable.ChannelClient
-import com.music.bitchord.data.settings.AudioQuality
-import com.music.bitchord.playback.AudioCache
-import com.music.bitchord.playback.AudioRouting
-import com.music.bitchord.playback.DirectSourceGate
-import com.music.bitchord.playback.toMediaItem
-import com.music.bitchord.playback.toSong
+import com.music.azmusic.data.settings.AudioQuality
+import com.music.azmusic.playback.AudioCache
+import com.music.azmusic.playback.AudioRouting
+import com.music.azmusic.playback.DirectSourceGate
+import com.music.azmusic.playback.toMediaItem
+import com.music.azmusic.playback.toSong
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
-import com.music.bitchord.playback.cast.CastSink
-import com.music.bitchord.playback.cast.RemoteSpeaker
+import com.music.azmusic.playback.cast.CastSink
+import com.music.azmusic.playback.cast.RemoteSpeaker
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,7 +74,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import com.music.bitchord.wear.WearProtocol as P
+import com.music.azmusic.wear.WearProtocol as P
 
 /**
  * Tells the watch app what is playing.
@@ -86,7 +86,7 @@ import com.music.bitchord.wear.WearProtocol as P
  *
  * Costs nothing on a phone without a watch. State is always remembered, but it
  * is only encoded, given artwork and handed to Play services once a watch with
- * the BitChord app on it is known to be reachable — and a phone with no Wear OS
+ * the Azmusic app on it is known to be reachable — and a phone with no Wear OS
  * app at all answers that with an error, once, and is left alone after it.
  *
  * TV builds from these sources too, and carries a no-op file at this same path
@@ -95,7 +95,7 @@ import com.music.bitchord.wear.WearProtocol as P
  */
 object WearBridge {
 
-    private const val TAG = "BitChordWear"
+    private const val TAG = "AzmusicWear"
 
     /** Coalesces the bursts the player reports in — play is two or three callbacks in a row. */
     private const val COALESCE_MS = 120L
@@ -416,7 +416,7 @@ object WearBridge {
                                     // only those: the tag is in the address, so
                                     // it also misses the resolver's own cache.
                                     Uri.parse(uri).let { parsed ->
-                                        if (parsed.scheme != "bitchord" || parsed.authority != "source") parsed else parsed.buildUpon()
+                                        if (parsed.scheme != "azmusic" || parsed.authority != "source") parsed else parsed.buildUpon()
                                             .appendQueryParameter(AudioCache.WATCH_READ_PARAM, "1")
                                             .build()
                                     },
@@ -654,7 +654,7 @@ class WearCommandService : WearableListenerService() {
         val done = CountDownLatch(1)
         Controllers.use(applicationContext, onMissing = { done.countDown() }) { controller ->
             runCatching { execute(controller, command, arg) }
-                .onFailure { Log.w("BitChordWear", "command $command failed", it) }
+                .onFailure { Log.w("AzmusicWear", "command $command failed", it) }
             done.countDown()
         }
         done.await(8, TimeUnit.SECONDS)
@@ -794,7 +794,7 @@ class WearCommandService : WearableListenerService() {
 }
 
 /**
- * The watch as the speaker — [CastPlayback][com.music.bitchord.playback.cast.CastPlayback]'s
+ * The watch as the speaker — [CastPlayback][com.music.azmusic.playback.cast.CastPlayback]'s
  * model with the watch app as the receiver.
  *
  * The phone's player keeps the queue and is held paused; the watch plays the

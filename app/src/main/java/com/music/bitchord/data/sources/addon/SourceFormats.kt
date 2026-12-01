@@ -1,9 +1,9 @@
-package com.music.bitchord.data.sources.addon
+package com.music.azmusic.data.sources.addon
 
-import com.music.bitchord.BuildConfig
-import com.music.bitchord.data.Http
-import com.music.bitchord.data.TrackLog
-import com.music.bitchord.data.sources.readBounded
+import com.music.azmusic.BuildConfig
+import com.music.azmusic.data.Http
+import com.music.azmusic.data.TrackLog
+import com.music.azmusic.data.sources.readBounded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -40,7 +40,7 @@ sealed interface DetectedFormat {
 
     /**
      * A module index: JS plugins listed under `category:*` keys, run in the
-     * QuickJS sandbox. See [ModuleIndex][com.music.bitchord.data.sources.module.ModuleIndex].
+     * QuickJS sandbox. See [ModuleIndex][com.music.azmusic.data.sources.module.ModuleIndex].
      */
     data class ModuleIndex(val moduleCount: Int, val url: String) : DetectedFormat
 
@@ -56,7 +56,7 @@ sealed interface DetectedFormat {
 internal fun cleartextAddonRefusal(url: String, cleartextAllowed: Boolean): String? {
     val parsed = url.toHttpUrlOrNull() ?: return null
     if (!cleartextAllowed && parsed.scheme == "http") {
-        return "BitChord requires an HTTPS addon address; plain HTTP is blocked by this build's network policy"
+        return "Azmusic requires an HTTPS addon address; plain HTTP is blocked by this build's network policy"
     }
     return null
 }
@@ -65,7 +65,7 @@ private const val MAX_INDEX_BYTES = 4L * 1024 * 1024
 
 object SourceFormats {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "Azmusic"
 
     private val json = Json {
         isLenient = true
@@ -96,10 +96,10 @@ object SourceFormats {
         val url = rawUrl.trim().trimEnd('/')
         if (url.toHttpUrlOrNull() == null) {
             return@withContext Result.success(
-                DetectedFormat.Unsupported("That is not a web address BitChord can open"),
+                DetectedFormat.Unsupported("That is not a web address Azmusic can open"),
             )
         }
-        cleartextAddonRefusal(url, cleartextAllowed = com.music.bitchord.data.sources.cleartextPermitted(url))?.let { refusal ->
+        cleartextAddonRefusal(url, cleartextAllowed = com.music.azmusic.data.sources.cleartextPermitted(url))?.let { refusal ->
             return@withContext Result.success(DetectedFormat.Unsupported(refusal))
         }
 
@@ -155,14 +155,14 @@ object SourceFormats {
 
         val obj = root as? JsonObject
             ?: return DetectedFormat.Unsupported(
-                "That JSON is a list, and every format BitChord reads is an object",
+                "That JSON is a list, and every format Azmusic reads is an object",
             )
 
         // 1. A module index: JS plugins filed under "category:*" keys. First
         //    because its marker is unmistakable and belongs to no other format.
         if (obj.keys.any { it.startsWith("category:") }) {
             val modules = runCatching {
-                com.music.bitchord.data.sources.module.ModuleIndex.parseModules(json, body)
+                com.music.azmusic.data.sources.module.ModuleIndex.parseModules(json, body)
             }.getOrDefault(emptyList())
             return if (modules.isEmpty()) {
                 DetectedFormat.Unsupported("That module index listed no modules")
@@ -191,7 +191,7 @@ object SourceFormats {
             if (manifest.resources.isNotEmpty() && !manifest.declares("search")) {
                 val declared = manifest.resources.joinToString(", ")
                 return DetectedFormat.Unsupported(
-                    "This addon declares $declared — BitChord needs search",
+                    "This addon declares $declared — Azmusic needs search",
                 )
             }
             return DetectedFormat.Addon(manifest, AddonClient.normalizeBase(url))
@@ -205,7 +205,7 @@ object SourceFormats {
             .firstOrNull { it.value is JsonArray && (it.value as JsonArray).isNotEmpty() }?.key
         if (listKey != null) {
             return DetectedFormat.Unsupported(
-                "That JSON lists \"$listKey\", which is not a format BitChord reads",
+                "That JSON lists \"$listKey\", which is not a format Azmusic reads",
             )
         }
 
@@ -230,7 +230,7 @@ object SourceFormats {
     private suspend fun fetch(url: String): Result<String> = runCatching {
         val request = Request.Builder().url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "BitChord/v${com.music.bitchord.BuildConfig.VERSION_NAME}")
+            .header("User-Agent", "Azmusic/v${com.music.azmusic.BuildConfig.VERSION_NAME}")
             .build()
         Http.transportClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {

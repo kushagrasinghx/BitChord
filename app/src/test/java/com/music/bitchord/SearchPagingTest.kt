@@ -1,10 +1,10 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.innertube.InnertubeParser
-import com.music.bitchord.data.model.ArtistNameIndex
-import com.music.bitchord.data.model.BrowseType
-import com.music.bitchord.data.model.SearchResult
-import com.music.bitchord.data.model.ShelfItem
+import com.music.azmusic.data.innertube.InnertubeParser
+import com.music.azmusic.data.model.ArtistNameIndex
+import com.music.azmusic.data.model.BrowseType
+import com.music.azmusic.data.model.SearchResult
+import com.music.azmusic.data.model.ShelfItem
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals

@@ -1,7 +1,7 @@
-package com.music.bitchord.data.canvas
+package com.music.azmusic.data.canvas
 
-import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.Http
+import com.music.azmusic.data.DebugLog as Log
+import com.music.azmusic.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

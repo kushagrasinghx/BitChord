@@ -1,9 +1,9 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.model.EntityType
-import com.music.bitchord.data.model.SearchHistoryEntity
-import com.music.bitchord.data.model.toSong
-import com.music.bitchord.data.model.withCorrectedType
+import com.music.azmusic.data.model.EntityType
+import com.music.azmusic.data.model.SearchHistoryEntity
+import com.music.azmusic.data.model.toSong
+import com.music.azmusic.data.model.withCorrectedType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

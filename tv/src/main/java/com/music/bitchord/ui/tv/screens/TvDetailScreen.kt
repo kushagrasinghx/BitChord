@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.tv.screens
+package com.music.azmusic.ui.tv.screens
 
 import android.Manifest
 import android.os.Build
@@ -43,29 +43,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.session.MediaController
-import com.music.bitchord.data.model.BrowseType
-import com.music.bitchord.data.model.DetailPage
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.UiState
-import com.music.bitchord.playback.PlayerState
-import com.music.bitchord.playback.playSongs
-import com.music.bitchord.ui.MainViewModel
-import com.music.bitchord.ui.tv.components.ProvideTvComfortScrolling
-import com.music.bitchord.ui.tv.components.TvActivityIndicator
-import com.music.bitchord.ui.tv.components.TvArtwork
-import com.music.bitchord.ui.tv.components.TvButton
-import com.music.bitchord.ui.tv.components.TvChromeScrollEffect
-import com.music.bitchord.ui.tv.components.TvEmptyState
-import com.music.bitchord.ui.tv.components.TvErrorState
-import com.music.bitchord.ui.tv.components.TvLockup
-import com.music.bitchord.ui.tv.components.TvShelf
-import com.music.bitchord.ui.tv.components.TvShelfTitle
-import com.music.bitchord.ui.tv.components.TvSongRow
-import com.music.bitchord.ui.tv.components.rememberDominantCardColor
-import com.music.bitchord.ui.tv.dialogs.TvSongMenu
-import com.music.bitchord.ui.tv.theme.TvDimensions
-import com.music.bitchord.ui.tv.theme.TvGlass
-import com.music.bitchord.ui.tv.theme.TvType
+import com.music.azmusic.data.model.BrowseType
+import com.music.azmusic.data.model.DetailPage
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.UiState
+import com.music.azmusic.playback.PlayerState
+import com.music.azmusic.playback.playSongs
+import com.music.azmusic.ui.MainViewModel
+import com.music.azmusic.ui.tv.components.ProvideTvComfortScrolling
+import com.music.azmusic.ui.tv.components.TvActivityIndicator
+import com.music.azmusic.ui.tv.components.TvArtwork
+import com.music.azmusic.ui.tv.components.TvButton
+import com.music.azmusic.ui.tv.components.TvChromeScrollEffect
+import com.music.azmusic.ui.tv.components.TvEmptyState
+import com.music.azmusic.ui.tv.components.TvErrorState
+import com.music.azmusic.ui.tv.components.TvLockup
+import com.music.azmusic.ui.tv.components.TvShelf
+import com.music.azmusic.ui.tv.components.TvShelfTitle
+import com.music.azmusic.ui.tv.components.TvSongRow
+import com.music.azmusic.ui.tv.components.rememberDominantCardColor
+import com.music.azmusic.ui.tv.dialogs.TvSongMenu
+import com.music.azmusic.ui.tv.theme.TvDimensions
+import com.music.azmusic.ui.tv.theme.TvGlass
+import com.music.azmusic.ui.tv.theme.TvType
 import kotlinx.coroutines.launch
 
 @Composable
@@ -229,7 +229,7 @@ private fun TvReleaseContent(
                     if (songsState.message.contains("permission", ignoreCase = true)) {
                         TvEmptyState(
                             title = "Allow Access to Music",
-                            message = "BitChord needs permission to read music on this TV and on connected USB drives.",
+                            message = "Azmusic needs permission to read music on this TV and on connected USB drives.",
                             modifier = Modifier.height(224.dp),
                             action = { TvButton(text = "Allow Access", onClick = onRequestPermission) },
                         )

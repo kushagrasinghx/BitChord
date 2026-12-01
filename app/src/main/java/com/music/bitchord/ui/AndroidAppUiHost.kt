@@ -1,15 +1,15 @@
-package com.music.bitchord.ui
+package com.music.azmusic.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.data.AppleCatalogue
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.canvas.AppleArtistArtRepository
-import com.music.bitchord.data.canvas.CanvasArtwork
-import com.music.bitchord.data.canvas.CanvasRepository
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.download.Downloads
+import com.music.azmusic.data.AppleCatalogue
+import com.music.azmusic.data.YtMusicRepository
+import com.music.azmusic.data.canvas.AppleArtistArtRepository
+import com.music.azmusic.data.canvas.CanvasArtwork
+import com.music.azmusic.data.canvas.CanvasRepository
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.download.Downloads
 
 /** The shared pages' settings and downloads, answered from the phone's own stores. */
 object AndroidAppUiHost : AppUiHost {

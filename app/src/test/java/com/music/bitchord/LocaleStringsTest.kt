@@ -1,6 +1,6 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.ui.components.SUPPORTED_LANGUAGES
+import com.music.azmusic.ui.components.SUPPORTED_LANGUAGES
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith

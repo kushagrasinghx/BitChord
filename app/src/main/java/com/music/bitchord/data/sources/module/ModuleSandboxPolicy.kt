@@ -1,4 +1,4 @@
-package com.music.bitchord.data.sources.module
+package com.music.azmusic.data.sources.module
 
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull

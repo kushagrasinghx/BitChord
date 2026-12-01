@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.ShelfItem
+import com.music.azmusic.data.model.HomeShelf
+import com.music.azmusic.data.model.ShelfItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

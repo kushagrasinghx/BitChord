@@ -1,6 +1,6 @@
-package com.music.bitchord.ui.components
+package com.music.azmusic.ui.components
 
-import com.music.bitchord.R
+import com.music.azmusic.R
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,21 +52,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import com.music.bitchord.data.model.ROW_ART_PX
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.ui.components.thumbnailBorder
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.ui.haptics.rememberHaptics
-import com.music.bitchord.playback.MusicOnlyPlayback
-import com.music.bitchord.ui.player.PlayerDock
-import com.music.bitchord.ui.player.PlayerSkipGlyph
-import com.music.bitchord.ui.player.PlayerSkipMotion
-import com.music.bitchord.ui.player.rememberPlayerSkipMotion
-import com.music.bitchord.ui.player.PlayerPlayPauseGlyph
-import com.music.bitchord.ui.player.rememberPlayerPlayPauseMotion
-import com.music.bitchord.ui.player.AndroidMusicVideo
+import com.music.azmusic.data.model.ROW_ART_PX
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.artworkAt
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.ui.components.thumbnailBorder
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.ui.haptics.rememberHaptics
+import com.music.azmusic.playback.MusicOnlyPlayback
+import com.music.azmusic.ui.player.PlayerDock
+import com.music.azmusic.ui.player.PlayerSkipGlyph
+import com.music.azmusic.ui.player.PlayerSkipMotion
+import com.music.azmusic.ui.player.rememberPlayerSkipMotion
+import com.music.azmusic.ui.player.PlayerPlayPauseGlyph
+import com.music.azmusic.ui.player.rememberPlayerPlayPauseMotion
+import com.music.azmusic.ui.player.AndroidMusicVideo
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.animateDpAsState
@@ -359,7 +359,7 @@ fun MiniPlayer(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onExpand: () -> Unit,
-    /** @see com.music.bitchord.data.listentogether.ListenTogether.State.controlsLocked */
+    /** @see com.music.azmusic.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
     onBlockedControl: () -> Unit = {},
     /** Where the player's artwork lands when it closes into this bar. */

@@ -1,10 +1,10 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.remote.RemoteArtwork
-import com.music.bitchord.data.smb.SmbAuth
-import com.music.bitchord.data.smb.SmbConfig
-import com.music.bitchord.data.smb.SmbConnection
-import com.music.bitchord.playback.SmbDataSource
+import com.music.azmusic.data.remote.RemoteArtwork
+import com.music.azmusic.data.smb.SmbAuth
+import com.music.azmusic.data.smb.SmbConfig
+import com.music.azmusic.data.smb.SmbConnection
+import com.music.azmusic.playback.SmbDataSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

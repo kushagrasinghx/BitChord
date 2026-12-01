@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.tv.screens
+package com.music.azmusic.ui.tv.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,24 +23,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
-import com.music.bitchord.data.model.BrowseType
-import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.ShelfItem
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.UiState
-import com.music.bitchord.playback.playSongs
-import com.music.bitchord.ui.MainViewModel
-import com.music.bitchord.ui.tv.components.TvActivityIndicator
-import com.music.bitchord.ui.tv.components.TvCard
-import com.music.bitchord.ui.tv.components.TvChromeScrollEffect
-import com.music.bitchord.ui.tv.components.TvEmptyState
-import com.music.bitchord.ui.tv.components.TvErrorState
-import com.music.bitchord.ui.tv.components.ProvideTvFeedScrolling
-import com.music.bitchord.ui.tv.components.TvLockup
-import com.music.bitchord.ui.tv.components.TvShelf
-import com.music.bitchord.ui.tv.components.TvShelfPlaceholder
-import com.music.bitchord.ui.tv.dialogs.TvSongMenu
-import com.music.bitchord.ui.tv.theme.TvDimensions
+import com.music.azmusic.data.model.BrowseType
+import com.music.azmusic.data.model.HomeShelf
+import com.music.azmusic.data.model.ShelfItem
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.UiState
+import com.music.azmusic.playback.playSongs
+import com.music.azmusic.ui.MainViewModel
+import com.music.azmusic.ui.tv.components.TvActivityIndicator
+import com.music.azmusic.ui.tv.components.TvCard
+import com.music.azmusic.ui.tv.components.TvChromeScrollEffect
+import com.music.azmusic.ui.tv.components.TvEmptyState
+import com.music.azmusic.ui.tv.components.TvErrorState
+import com.music.azmusic.ui.tv.components.ProvideTvFeedScrolling
+import com.music.azmusic.ui.tv.components.TvLockup
+import com.music.azmusic.ui.tv.components.TvShelf
+import com.music.azmusic.ui.tv.components.TvShelfPlaceholder
+import com.music.azmusic.ui.tv.dialogs.TvSongMenu
+import com.music.azmusic.ui.tv.theme.TvDimensions
 import kotlinx.coroutines.launch
 
 @Composable

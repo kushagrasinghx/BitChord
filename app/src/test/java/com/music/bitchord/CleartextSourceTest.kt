@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.sources.addon.cleartextAddonRefusal
-import com.music.bitchord.data.webdav.WebDavConfig
+import com.music.azmusic.data.sources.addon.cleartextAddonRefusal
+import com.music.azmusic.data.webdav.WebDavConfig
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test

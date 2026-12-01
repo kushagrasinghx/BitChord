@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Favorite, unset, on the media notification. The same star BitChordIcons.Star
+  Favorite, unset, on the media notification. The same star AzmusicIcons.Star
   draws in the player; Media3's own ICON_STAR is Material's sharp-tipped one.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"

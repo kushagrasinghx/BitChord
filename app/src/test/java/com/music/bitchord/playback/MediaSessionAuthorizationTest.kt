@@ -1,4 +1,4 @@
-package com.music.bitchord.playback
+package com.music.azmusic.playback
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,20 +8,20 @@ class MediaSessionAuthorizationTest {
 
     @Test
     fun `own app and system media controllers are allowed`() {
-        assertTrue(isControllerAllowed("com.music.bitchord", "com.music.bitchord", false, false, false))
-        assertTrue(isControllerAllowed("com.android.systemui", "com.music.bitchord", false, false, false))
-        assertTrue(isControllerAllowed("com.google.android.projection.gearhead", "com.music.bitchord", false, false, false))
+        assertTrue(isControllerAllowed("com.music.azmusic", "com.music.azmusic", false, false, false))
+        assertTrue(isControllerAllowed("com.android.systemui", "com.music.azmusic", false, false, false))
+        assertTrue(isControllerAllowed("com.google.android.projection.gearhead", "com.music.azmusic", false, false, false))
     }
 
     @Test
     fun `automotive and trusted controllers keep working`() {
-        assertTrue(isControllerAllowed("vendor.car", "com.music.bitchord", false, true, false))
-        assertTrue(isControllerAllowed("vendor.companion", "com.music.bitchord", false, false, true))
-        assertTrue(isControllerAllowed("vendor.trusted", "com.music.bitchord", true, false, false))
+        assertTrue(isControllerAllowed("vendor.car", "com.music.azmusic", false, true, false))
+        assertTrue(isControllerAllowed("vendor.companion", "com.music.azmusic", false, false, true))
+        assertTrue(isControllerAllowed("vendor.trusted", "com.music.azmusic", true, false, false))
     }
 
     @Test
     fun `an unknown third-party app is rejected`() {
-        assertFalse(isControllerAllowed("com.example.malware", "com.music.bitchord", false, false, false))
+        assertFalse(isControllerAllowed("com.example.malware", "com.music.azmusic", false, false, false))
     }
 }

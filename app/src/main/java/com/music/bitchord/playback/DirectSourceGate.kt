@@ -1,14 +1,14 @@
-package com.music.bitchord.playback
+package com.music.azmusic.playback
 
-import com.music.bitchord.data.NerdStats
-import com.music.bitchord.data.TrackLog
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.listentogether.ListenTogether
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.sources.SourceResolver
-import com.music.bitchord.data.sources.SourceStream
-import com.music.bitchord.data.sources.StreamFormat
-import com.music.bitchord.data.sources.TrackMatcher
+import com.music.azmusic.data.NerdStats
+import com.music.azmusic.data.TrackLog
+import com.music.azmusic.data.YtMusicRepository
+import com.music.azmusic.data.listentogether.ListenTogether
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.data.sources.SourceResolver
+import com.music.azmusic.data.sources.SourceStream
+import com.music.azmusic.data.sources.StreamFormat
+import com.music.azmusic.data.sources.TrackMatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -56,7 +56,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object DirectSourceGate {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "Azmusic"
 
     /** How far ahead of a transition the next track may be resolved and read ahead. */
     const val WINDOW_MS = 25_000L
@@ -155,7 +155,7 @@ object DirectSourceGate {
      */
     fun isStreamReady(item: androidx.media3.common.MediaItem): Boolean {
         val uri = item.localConfiguration?.uri ?: return true
-        if (uri.scheme != "bitchord") return true
+        if (uri.scheme != "azmusic") return true
         val now = android.os.SystemClock.elapsedRealtime()
         readyCheck?.let { (id, ready, at) ->
             if (id == item.mediaId && (ready || now - at < READY_RECHECK_MS)) return ready

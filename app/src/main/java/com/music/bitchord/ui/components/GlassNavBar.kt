@@ -1,13 +1,13 @@
 /*
  * The bar's structure and its inline/expanded behaviour are
  * EchoMusicApp/Echo-Music's AppFloatingNavBar + FloatingMiniPlayer (GPL-3.0),
- * over the FloatingTabBar vendored in [com.music.bitchord.ui.components.floatingtabbar].
- * BitChord's own tabs, song model, transport and haptics are wired through it in
+ * over the FloatingTabBar vendored in [com.music.azmusic.ui.components.floatingtabbar].
+ * Azmusic's own tabs, song model, transport and haptics are wired through it in
  * place of Echo's Screens routing and PlayerConnection.
  */
 @file:OptIn(ExperimentalSharedTransitionApi::class)
 
-package com.music.bitchord.ui.components
+package com.music.azmusic.ui.components
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -54,20 +54,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.R
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBar
-import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarDefaults
-import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConnection
-import com.music.bitchord.ui.haptics.Haptic
-import com.music.bitchord.ui.haptics.rememberHaptics
-import com.music.bitchord.playback.MusicOnlyPlayback
-import com.music.bitchord.ui.player.PlayerDock
-import com.music.bitchord.ui.player.rememberPlayerSkipMotion
-import com.music.bitchord.ui.player.PlayerPlayPauseGlyph
-import com.music.bitchord.ui.player.rememberPlayerPlayPauseMotion
-import com.music.bitchord.ui.player.AndroidMusicVideo
+import com.music.azmusic.R
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.ui.components.floatingtabbar.FloatingTabBar
+import com.music.azmusic.ui.components.floatingtabbar.FloatingTabBarDefaults
+import com.music.azmusic.ui.components.floatingtabbar.FloatingTabBarScrollConnection
+import com.music.azmusic.ui.haptics.Haptic
+import com.music.azmusic.ui.haptics.rememberHaptics
+import com.music.azmusic.playback.MusicOnlyPlayback
+import com.music.azmusic.ui.player.PlayerDock
+import com.music.azmusic.ui.player.rememberPlayerSkipMotion
+import com.music.azmusic.ui.player.PlayerPlayPauseGlyph
+import com.music.azmusic.ui.player.rememberPlayerPlayPauseMotion
+import com.music.azmusic.ui.player.AndroidMusicVideo
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.fillMaxSize
 
@@ -103,7 +103,7 @@ fun GlassNavBar(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onExpand: () -> Unit,
-    /** @see com.music.bitchord.data.listentogether.ListenTogether.State.controlsLocked */
+    /** @see com.music.azmusic.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
     onBlockedControl: () -> Unit = {},
     /** Where the player's artwork lands when it closes into this bar. */
@@ -134,7 +134,7 @@ fun GlassNavBar(
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
 
     // Search is the odd one out when collapsed: a circle of its own at the end
-    // of the row. It is the last tab in BitChord's order, which is where the
+    // of the row. It is the last tab in Azmusic's order, which is where the
     // shape wants it anyway. Expanded, it is folded back into the pill.
     val standaloneIndex = tabs.lastIndex
 

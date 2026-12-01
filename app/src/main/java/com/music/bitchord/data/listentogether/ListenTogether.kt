@@ -1,15 +1,15 @@
-package com.music.bitchord.data.listentogether
+package com.music.azmusic.data.listentogether
 
 import android.content.Context
 import android.os.SystemClock
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.Network
-import com.music.bitchord.BitChordApplication
-import com.music.bitchord.BuildConfig
-import com.music.bitchord.auth.EncryptedPrefs
-import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.settings.AppSettings
+import com.music.azmusic.AzmusicApplication
+import com.music.azmusic.BuildConfig
+import com.music.azmusic.auth.EncryptedPrefs
+import com.music.azmusic.data.DebugLog as Log
+import com.music.azmusic.data.settings.AppSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
@@ -116,7 +116,7 @@ val ServerConnectionState.health: ListenTogether.Health
  * the clock, and the controls any member may send. It does **not** touch the
  * player. What it publishes instead is [partyPositionMs]: where this device
  * ought to be, right now, on its own clock.
- * [PartySync][com.music.bitchord.playback.PartySync] is what binds that to
+ * [PartySync][com.music.azmusic.playback.PartySync] is what binds that to
  * Media3, and it lives in the playback service rather than here, because
  * everything above that line is testable and everything below it is not.
  *
@@ -1485,7 +1485,7 @@ object ListenTogether {
     /**
      * Who this device is jamming as, or null if it cannot.
      *
-     * [AuthStore.isSignedIn][com.music.bitchord.auth.AuthStore.isSignedIn]
+     * [AuthStore.isSignedIn][com.music.azmusic.auth.AuthStore.isSignedIn]
      * rather than "is there a cookie": a jar with no signable secret in it is a
      * session the app is already treating as signed out everywhere else, and a
      * party is not the place to start disagreeing with that.
@@ -1499,7 +1499,7 @@ object ListenTogether {
         nickname: String = nickname(),
         serverBase: String = activePartyServerBase ?: resolveHttpBase(effectiveIdleServerBase()),
     ): Identity? {
-        val store = BitChordApplication.authStore
+        val store = AzmusicApplication.authStore
         if (!store.isSignedIn) return null
         val account = store.activeSession ?: return null
         val profile = account.profiles.firstOrNull { it.profileId == account.activeProfileId }
@@ -1785,7 +1785,7 @@ object ListenTogether {
     const val CODE_LENGTH = 6
 
     private const val TAG = "ListenTogether"
-    private const val PREFS = "bitchord_listen_together"
+    private const val PREFS = "azmusic_listen_together"
     private const val KEY_SERVER = "server_url"
 
     /** What a redacted address reads as. Not a hostname, so it cannot be resolved back. */
@@ -1798,7 +1798,7 @@ object ListenTogether {
     private const val KEY_TOKEN = "party_token"
     private const val KEY_DEVICE = "device_id"
     private const val KEY_PSEUDONYM_SECRET = "pseudonym_secret"
-    private const val SECRET_PREFS = "bitchord_party_secret"
+    private const val SECRET_PREFS = "azmusic_party_secret"
     private const val KEY_NICKNAME = "party_nickname"
     private const val KEY_KICKED = "party_kicked_until"
 

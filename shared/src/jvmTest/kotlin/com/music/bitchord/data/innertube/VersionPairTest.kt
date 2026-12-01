@@ -1,6 +1,6 @@
-package com.music.bitchord.data.innertube
+package com.music.azmusic.data.innertube
 
-import com.music.bitchord.data.model.VersionTimeMap
+import com.music.azmusic.data.model.VersionTimeMap
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals

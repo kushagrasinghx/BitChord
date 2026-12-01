@@ -1,6 +1,6 @@
-package com.music.bitchord.ui.components
+package com.music.azmusic.ui.components
 
-import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
+import com.music.azmusic.playback.audio.bitperfect.BitPerfectOutput
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

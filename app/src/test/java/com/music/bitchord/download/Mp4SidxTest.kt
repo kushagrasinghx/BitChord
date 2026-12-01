@@ -1,4 +1,4 @@
-package com.music.bitchord.download
+package com.music.azmusic.download
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame

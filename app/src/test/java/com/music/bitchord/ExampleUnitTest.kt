@@ -1,4 +1,4 @@
-package com.music.bitchord
+package com.music.azmusic
 
 import org.junit.Test
 

@@ -1,4 +1,4 @@
-package com.music.bitchord.download
+package com.music.azmusic.download
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,8 +7,8 @@ import android.net.Uri
 import android.os.Process
 import android.provider.MediaStore
 import androidx.work.WorkManager
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.settings.AppSettings
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -204,13 +204,13 @@ class DownloadTestReceiver : BroadcastReceiver() {
     private fun testSong() = Song(
         videoId = VIDEO_ID,
         title = "Process Death Fixture",
-        artist = "BitChord Test",
+        artist = "Azmusic Test",
         thumbnailUrl = null,
         durationText = "0:01",
     )
 
     private fun clearJournal(context: Context) {
-        val prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("azmusic_settings", Context.MODE_PRIVATE)
         val current = DownloadJobCodec.decode(prefs.getString(KEY_PENDING, null))
         prefs.edit()
             .putString(KEY_PENDING, DownloadJobCodec.encode(current.filterNot { it.videoId == VIDEO_ID }))
@@ -218,7 +218,7 @@ class DownloadTestReceiver : BroadcastReceiver() {
     }
 
     private fun pendingJournal(context: Context) = DownloadJobCodec.decode(
-        context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        context.getSharedPreferences("azmusic_settings", Context.MODE_PRIVATE)
             .getString(KEY_PENDING, null),
     )
 
@@ -299,9 +299,9 @@ class DownloadTestReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_SEED = "com.music.bitchord.debug.SEED_DOWNLOAD_DEATH_TEST"
-        const val ACTION_VERIFY = "com.music.bitchord.debug.VERIFY_DOWNLOAD_DEATH_TEST"
-        const val ACTION_CLEAN = "com.music.bitchord.debug.CLEAN_DOWNLOAD_DEATH_TEST"
+        const val ACTION_SEED = "com.music.azmusic.debug.SEED_DOWNLOAD_DEATH_TEST"
+        const val ACTION_VERIFY = "com.music.azmusic.debug.VERIFY_DOWNLOAD_DEATH_TEST"
+        const val ACTION_CLEAN = "com.music.azmusic.debug.CLEAN_DOWNLOAD_DEATH_TEST"
 
         private const val VIDEO_ID = "bc-process-death-fixture"
         private const val EXTENSION = "wav"

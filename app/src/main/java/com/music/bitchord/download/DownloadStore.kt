@@ -1,4 +1,4 @@
-package com.music.bitchord.download
+package com.music.azmusic.download
 
 import android.content.ContentValues
 import android.content.Context
@@ -8,10 +8,10 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.MediaStore
-import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.settings.AppSettings
+import com.music.azmusic.data.DebugLog as Log
+import com.music.azmusic.data.settings.AppSettings
 import androidx.annotation.RequiresApi
-import com.music.bitchord.data.model.Song
+import com.music.azmusic.data.model.Song
 import java.io.File
 import java.io.OutputStream
 import java.util.Locale
@@ -19,7 +19,7 @@ import java.util.Locale
 /**
  * Where a downloaded track goes, and how it gets there.
  *
- * The destination is the device's own Music folder, in a `BitChord`
+ * The destination is the device's own Music folder, in a `Azmusic`
  * subfolder — somewhere the file manager lists, other players can open, and a
  * user can back up or delete without going through this app. That choice is
  * what makes this class necessary at all: an app-private directory would be
@@ -54,10 +54,10 @@ import java.util.Locale
  */
 object DownloadStore {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "Azmusic"
 
     /** The subfolder of Music that everything lands in. */
-    const val FOLDER = "BitChord"
+    const val FOLDER = "Azmusic"
 
     private val relativePath = "${Environment.DIRECTORY_MUSIC}/$FOLDER"
 

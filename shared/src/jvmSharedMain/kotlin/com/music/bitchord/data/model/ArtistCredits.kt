@@ -1,4 +1,4 @@
-package com.music.bitchord.data.model
+package com.music.azmusic.data.model
 
 import java.text.Normalizer
 import java.util.Locale
@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Folds a name to the form two spellings of one artist have in common.
  *
- * ## Why this is not [com.music.bitchord.data.canvas.normalizeForMatch]
+ * ## Why this is not [com.music.azmusic.data.canvas.normalizeForMatch]
  *
  * That one is right for the Spotify-canvas matcher and wrong here, because it
  * reduces to `[^a-z0-9\s]` before comparing — every character that is not a

@@ -1,10 +1,10 @@
-package com.music.bitchord.playback.smart
+package com.music.azmusic.playback.smart
 
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import com.music.bitchord.data.Http
-import com.music.bitchord.data.settings.AppSettings
+import com.music.azmusic.data.Http
+import com.music.azmusic.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,7 +47,7 @@ object AutomixModels {
      * disk they keep the plain names.
      */
     private const val RELEASE_URL =
-        "https://github.com/kushagrasinghx/BitChord/releases/latest/download/model_"
+        "https://github.com/kushagrasinghx/Azmusic/releases/latest/download/model_"
 
     val BEAT = Model(
         BeatTracker.MODEL_ASSET,

@@ -1,8 +1,8 @@
-package com.music.bitchord.data.stats
+package com.music.azmusic.data.stats
 
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.durationMillis
+import com.music.azmusic.data.YtMusicRepository
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.model.durationMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

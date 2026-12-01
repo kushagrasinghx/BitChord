@@ -1,11 +1,11 @@
-package com.music.bitchord.data.sources
+package com.music.azmusic.data.sources
 
-import com.music.bitchord.data.TrackLog
-import com.music.bitchord.data.jiosaavn.JioSaavnService
-import com.music.bitchord.data.jiosaavn.prioritizeExplicit
-import com.music.bitchord.data.model.Song
+import com.music.azmusic.data.TrackLog
+import com.music.azmusic.data.jiosaavn.JioSaavnService
+import com.music.azmusic.data.jiosaavn.prioritizeExplicit
+import com.music.azmusic.data.model.Song
 
-private const val TAG = "BitChord"
+private const val TAG = "Azmusic"
 
 class JioSaavnSource(
     override val config: SourceConfig,
@@ -54,7 +54,7 @@ class JioSaavnSource(
                 thumbnailUrl = thumbnail,
                 // JioSaavn provides duration in seconds, but Song expects durationText ("M:SS")
                 // Alternatively, Song.durationMillis() will parse durationText. Let's just 
-                // format it since BitChord uses string duration.
+                // format it since Azmusic uses string duration.
                 durationText = raw.moreInfo.duration.toIntOrNull()?.let { seconds ->
                     val m = seconds / 60
                     val s = seconds % 60

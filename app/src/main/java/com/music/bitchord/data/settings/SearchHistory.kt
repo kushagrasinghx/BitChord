@@ -1,4 +1,4 @@
-package com.music.bitchord.data.settings
+package com.music.azmusic.data.settings
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
-import com.music.bitchord.data.model.SearchHistoryEntity
-import com.music.bitchord.data.model.withCorrectedType
+import com.music.azmusic.data.model.SearchHistoryEntity
+import com.music.azmusic.data.model.withCorrectedType
 
 /**
  * What's been searched for lately, kept on this device only.
@@ -62,7 +62,7 @@ object SearchHistory {
     }
 
     fun init(context: Context) {
-        prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        prefs = context.getSharedPreferences("azmusic_settings", Context.MODE_PRIVATE)
         reload()
     }
 

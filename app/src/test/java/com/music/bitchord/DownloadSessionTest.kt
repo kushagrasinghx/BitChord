@@ -1,10 +1,10 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.download.DownloadProgress
-import com.music.bitchord.download.DownloadSession
-import com.music.bitchord.download.DownloadTarget
-import com.music.bitchord.download.Downloads
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.download.DownloadProgress
+import com.music.azmusic.download.DownloadSession
+import com.music.azmusic.download.DownloadTarget
+import com.music.azmusic.download.Downloads
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

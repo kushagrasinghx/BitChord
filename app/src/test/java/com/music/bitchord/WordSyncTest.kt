@@ -1,17 +1,17 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.lyrics.CharGrowth
-import com.music.bitchord.data.lyrics.EnhancedLrc
-import com.music.bitchord.data.lyrics.GrowingWord
-import com.music.bitchord.data.lyrics.LyricAlignment
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricSyllable
-import com.music.bitchord.data.lyrics.LyricWord
-import com.music.bitchord.data.lyrics.LyricsPlus
+import com.music.azmusic.data.lyrics.CharGrowth
+import com.music.azmusic.data.lyrics.EnhancedLrc
+import com.music.azmusic.data.lyrics.GrowingWord
+import com.music.azmusic.data.lyrics.LyricAlignment
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.data.lyrics.LyricSyllable
+import com.music.azmusic.data.lyrics.LyricWord
+import com.music.azmusic.data.lyrics.LyricsPlus
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import com.music.bitchord.data.lyrics.TtmlLyrics
+import com.music.azmusic.data.lyrics.TtmlLyrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

@@ -11,9 +11,9 @@
             android:exported="true"
             android:permission="android.permission.DUMP">
             <intent-filter>
-                <action android:name="com.music.bitchord.debug.SEED_DOWNLOAD_DEATH_TEST" />
-                <action android:name="com.music.bitchord.debug.VERIFY_DOWNLOAD_DEATH_TEST" />
-                <action android:name="com.music.bitchord.debug.CLEAN_DOWNLOAD_DEATH_TEST" />
+                <action android:name="com.music.azmusic.debug.SEED_DOWNLOAD_DEATH_TEST" />
+                <action android:name="com.music.azmusic.debug.VERIFY_DOWNLOAD_DEATH_TEST" />
+                <action android:name="com.music.azmusic.debug.CLEAN_DOWNLOAD_DEATH_TEST" />
             </intent-filter>
         </receiver>
     </application>

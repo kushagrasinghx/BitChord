@@ -1,4 +1,4 @@
-package com.music.bitchord.data.lyrics
+package com.music.azmusic.data.lyrics
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

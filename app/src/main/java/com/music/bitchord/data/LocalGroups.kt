@@ -1,10 +1,10 @@
-package com.music.bitchord.data
+package com.music.azmusic.data
 
-import com.music.bitchord.data.model.BrowseType
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.settings.LocalMusicSort
-import com.music.bitchord.download.DownloadedCollection
-import com.music.bitchord.download.Downloads
+import com.music.azmusic.data.model.BrowseType
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.settings.LocalMusicSort
+import com.music.azmusic.download.DownloadedCollection
+import com.music.azmusic.download.Downloads
 import java.util.Locale
 
 /**

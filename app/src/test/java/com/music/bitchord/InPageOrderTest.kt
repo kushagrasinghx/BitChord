@@ -1,10 +1,10 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.settings.SongSort
-import com.music.bitchord.playback.contextEntryKey
-import com.music.bitchord.ui.screens.matching
-import com.music.bitchord.ui.screens.sortedForDetail
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.settings.SongSort
+import com.music.azmusic.playback.contextEntryKey
+import com.music.azmusic.ui.screens.matching
+import com.music.azmusic.ui.screens.sortedForDetail
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

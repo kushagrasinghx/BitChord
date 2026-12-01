@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 BitChord Project
+ * Copyright (C) 2026 Azmusic Project
  *
  * Adapted from Mornye (https://github.com/mornyeapp/Mornye),
  * rust_backend/crates/mobile/src/usb_audio/descriptors.rs,
@@ -7,9 +7,9 @@
  *
  * SPDX-License-Identifier: LGPL-3.0-only
  */
-package com.music.bitchord.playback.audio.bitperfect.usb
+package com.music.azmusic.playback.audio.bitperfect.usb
 
-import com.music.bitchord.playback.audio.bitperfect.BitPerfectPcm
+import com.music.azmusic.playback.audio.bitperfect.BitPerfectPcm
 
 /**
  * USB Audio Class descriptor parsing and format selection for the direct USB

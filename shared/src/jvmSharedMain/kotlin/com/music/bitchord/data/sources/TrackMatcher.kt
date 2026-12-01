@@ -1,6 +1,6 @@
-package com.music.bitchord.data.sources
+package com.music.azmusic.data.sources
 
-import com.music.bitchord.data.model.Song
+import com.music.azmusic.data.model.Song
 import kotlin.math.abs
 import java.text.Normalizer
 import java.util.Locale

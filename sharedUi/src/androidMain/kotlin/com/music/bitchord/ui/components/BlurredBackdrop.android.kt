@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.components
+package com.music.azmusic.ui.components
 
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable

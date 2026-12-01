@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.screens
+package com.music.azmusic.ui.screens
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -49,11 +49,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import com.music.bitchord.R
-import com.music.bitchord.data.listentogether.ListenTogether
-import com.music.bitchord.data.listentogether.PartyPreview
-import com.music.bitchord.ui.components.PillTextField
-import com.music.bitchord.ui.components.QrCode
+import com.music.azmusic.R
+import com.music.azmusic.data.listentogether.ListenTogether
+import com.music.azmusic.data.listentogether.PartyPreview
+import com.music.azmusic.ui.components.PillTextField
+import com.music.azmusic.ui.components.QrCode
 
 /**
  * Which of the party sheets is up, if any.

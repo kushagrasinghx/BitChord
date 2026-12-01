@@ -1,9 +1,9 @@
-package com.music.bitchord.ui
+package com.music.azmusic.ui
 
 import android.annotation.SuppressLint
 import android.webkit.WebView
-import com.music.bitchord.auth.CapturedSession
-import com.music.bitchord.auth.WebSessionMode
+import com.music.azmusic.auth.CapturedSession
+import com.music.azmusic.auth.WebSessionMode
 
 /**
  * Sign in from a bare cookie — what TV pairing hands over, where there is no

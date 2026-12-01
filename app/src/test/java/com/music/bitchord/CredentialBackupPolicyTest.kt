@@ -1,4 +1,4 @@
-package com.music.bitchord
+package com.music.azmusic
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,13 +11,13 @@ class CredentialBackupPolicyTest {
 
     /** Every credential or Keystore-bound store, and the party identity. */
     private val excluded = listOf(
-        "bitchord_tester.xml",
-        "bitchord_tester_secure.xml",
-        "bitchord_addon_auth.xml",
-        "bitchord_addon_auth_secure.xml",
-        "bitchord_listen_together.xml",
-        "bitchord_party_secret.xml",
-        "bitchord_party_secret_plain.xml",
+        "azmusic_tester.xml",
+        "azmusic_tester_secure.xml",
+        "azmusic_addon_auth.xml",
+        "azmusic_addon_auth_secure.xml",
+        "azmusic_listen_together.xml",
+        "azmusic_party_secret.xml",
+        "azmusic_party_secret_plain.xml",
     )
 
     @Test
@@ -39,7 +39,7 @@ class CredentialBackupPolicyTest {
         // back up — excluding it would cost every user their settings on a
         // device transfer.
         listOf("backup_rules.xml", "data_extraction_rules.xml").forEach { file ->
-            assertFalse("bitchord_settings.xml must stay in $file", rules(file).contains("bitchord_settings.xml"))
+            assertFalse("azmusic_settings.xml must stay in $file", rules(file).contains("azmusic_settings.xml"))
         }
     }
 }

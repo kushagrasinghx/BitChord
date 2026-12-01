@@ -1,8 +1,8 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.lyrics.KuGou
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.ProviderLyrics
+import com.music.azmusic.data.lyrics.KuGou
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.data.lyrics.ProviderLyrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

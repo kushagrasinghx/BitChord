@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.replay
+package com.music.azmusic.ui.replay
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,11 +35,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import com.music.bitchord.sharedui.resources.*
+import com.music.azmusic.sharedui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import com.music.bitchord.ui.player.MeshGradientBackground
-import com.music.bitchord.ui.player.rememberArtworkColors
+import com.music.azmusic.ui.player.MeshGradientBackground
+import com.music.azmusic.ui.player.rememberArtworkColors
 import java.util.Locale
 
 /**

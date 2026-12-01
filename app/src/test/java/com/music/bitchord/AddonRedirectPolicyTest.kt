@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.sources.addon.addonAuthStillAllowed
-import com.music.bitchord.data.sources.addon.addonRedirectTarget
+import com.music.azmusic.data.sources.addon.addonAuthStillAllowed
+import com.music.azmusic.data.sources.addon.addonRedirectTarget
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals

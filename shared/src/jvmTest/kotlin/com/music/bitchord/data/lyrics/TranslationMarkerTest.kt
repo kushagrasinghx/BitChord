@@ -1,4 +1,4 @@
-package com.music.bitchord.data.lyrics
+package com.music.azmusic.data.lyrics
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

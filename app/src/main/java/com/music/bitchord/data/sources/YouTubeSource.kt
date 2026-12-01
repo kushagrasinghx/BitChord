@@ -1,10 +1,10 @@
-package com.music.bitchord.data.sources
+package com.music.azmusic.data.sources
 
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.innertube.StreamResolver
-import com.music.bitchord.data.model.SearchFilter
-import com.music.bitchord.data.model.SearchResult
-import com.music.bitchord.data.model.Song
+import com.music.azmusic.data.YtMusicRepository
+import com.music.azmusic.data.innertube.StreamResolver
+import com.music.azmusic.data.model.SearchFilter
+import com.music.azmusic.data.model.SearchResult
+import com.music.azmusic.data.model.Song
 
 /**
  * YouTube Music, wrapped so it can be ordered alongside everything else.

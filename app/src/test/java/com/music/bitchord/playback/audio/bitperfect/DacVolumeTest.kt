@@ -1,6 +1,6 @@
-package com.music.bitchord.playback.audio.bitperfect
+package com.music.azmusic.playback.audio.bitperfect
 
-import com.music.bitchord.playback.audio.bitperfect.usb.UsbVolume
+import com.music.azmusic.playback.audio.bitperfect.usb.UsbVolume
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

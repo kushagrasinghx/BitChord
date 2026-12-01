@@ -1,4 +1,4 @@
-package com.music.bitchord.data.remote
+package com.music.azmusic.data.remote
 
 /**
  * Cover pictures embedded in audio files, read through bounded ranged

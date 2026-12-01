@@ -1,6 +1,6 @@
-package com.music.bitchord.ui.screens
+package com.music.azmusic.ui.screens
 
-import com.music.bitchord.sharedui.resources.*
+import com.music.azmusic.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,16 +43,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.MoodGenre
-import com.music.bitchord.data.model.MoodGenreSection
-import com.music.bitchord.data.model.ShelfItem
-import com.music.bitchord.data.model.UiState
-import com.music.bitchord.ui.components.MessageState
-import com.music.bitchord.ui.components.PAGE_GUTTER
-import com.music.bitchord.ui.components.PullToRefresh
-import com.music.bitchord.ui.components.ShimmerBox
-import com.music.bitchord.ui.components.feedSkeleton
+import com.music.azmusic.data.model.HomeShelf
+import com.music.azmusic.data.model.MoodGenre
+import com.music.azmusic.data.model.MoodGenreSection
+import com.music.azmusic.data.model.ShelfItem
+import com.music.azmusic.data.model.UiState
+import com.music.azmusic.ui.components.MessageState
+import com.music.azmusic.ui.components.PAGE_GUTTER
+import com.music.azmusic.ui.components.PullToRefresh
+import com.music.azmusic.ui.components.ShimmerBox
+import com.music.azmusic.ui.components.feedSkeleton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

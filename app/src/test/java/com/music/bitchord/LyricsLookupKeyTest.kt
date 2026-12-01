@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.lyrics.LyricsSource
-import com.music.bitchord.ui.lyricsLookupKey
+import com.music.azmusic.data.lyrics.LyricsSource
+import com.music.azmusic.ui.lyricsLookupKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test

@@ -1,4 +1,4 @@
-package com.music.bitchord.wear
+package com.music.azmusic.wear
 
 import android.content.Context
 import android.net.Uri
@@ -40,10 +40,10 @@ import java.security.cert.CertificateFactory
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Date
 import java.util.concurrent.TimeUnit
-import com.music.bitchord.wear.WearProtocol as P
+import com.music.azmusic.wear.WearProtocol as P
 
 /**
- * Settings → "BitChord for Wear OS": which watches have BitChord, whether it is
+ * Settings → "Azmusic for Wear OS": which watches have Azmusic, whether it is
  * this phone's build, and putting it there without a computer.
  *
  * The phone APK carries the watch APK of the same flavor and signing key
@@ -61,9 +61,9 @@ import com.music.bitchord.wear.WearProtocol as P
  */
 object WatchInstaller {
 
-    private const val TAG = "BitChordWear"
-    private const val APK_ASSET = "wear/BitChordWear.apk"
-    private const val SHA_ASSET = "wear/BitChordWear.sha256"
+    private const val TAG = "AzmusicWear"
+    private const val APK_ASSET = "wear/AzmusicWear.apk"
+    private const val SHA_ASSET = "wear/AzmusicWear.sha256"
     private const val PAIRING_SERVICE = "_adb-tls-pairing._tcp"
     private const val CONNECT_SERVICE = "_adb-tls-connect._tcp"
 
@@ -80,7 +80,7 @@ object WatchInstaller {
     private val _pairing = MutableStateFlow<WatchPairingState>(WatchPairingState.Idle)
     val pairing: StateFlow<WatchPairingState> = _pairing.asStateFlow()
 
-    /** Whether this build carries a watch APK at all (a `-Pbitchord.bundleWear=false` build doesn't). */
+    /** Whether this build carries a watch APK at all (a `-Pazmusic.bundleWear=false` build doesn't). */
     fun available(context: Context): Boolean = bundledHash(context) != null
 
     private var cachedHash: String? = null
@@ -167,7 +167,7 @@ object WatchInstaller {
     private val installedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private const val SETTLE_MS = 60_000L
 
-    // ---- Updating a watch that has BitChord ----
+    // ---- Updating a watch that has Azmusic ----
 
     fun sendUpdate(context: Context, nodeId: String) {
         val app = context.applicationContext
@@ -211,23 +211,23 @@ object WatchInstaller {
     }
 
     /**
-     * Brings BitChord to the front on the watch, which is where Android's
+     * Brings Azmusic to the front on the watch, which is where Android's
      * install prompt can be shown: a background app may not open it itself,
      * and a Galaxy Watch gives the notification it falls back to no alert.
      */
     private fun openOnWatch(app: Context, nodeId: String) {
         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
             .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
-            .setData(Uri.parse("bitchord-wear://${app.packageName}/update"))
+            .setData(Uri.parse("azmusic-wear://${app.packageName}/update"))
         runCatching { RemoteActivityHelper(app).startRemoteActivity(intent, nodeId).get(15, TimeUnit.SECONDS) }
             .onFailure { Log.w(TAG, "couldn't open the watch app: ${it.message}") }
     }
 
     /** The bundled APK, as a file — sendFile and the ADB stream both want one. */
     private fun bundledApk(app: Context): File {
-        val target = File(app.cacheDir, "wear/BitChordWear.apk")
+        val target = File(app.cacheDir, "wear/AzmusicWear.apk")
         val hash = bundledHash(app)
-        val stamp = File(target.parentFile, "BitChordWear.sha256")
+        val stamp = File(target.parentFile, "AzmusicWear.sha256")
         if (target.exists() && stamp.exists() && stamp.readText() == hash) return target
         target.parentFile?.mkdirs()
         app.assets.open(APK_ASSET).use { input -> target.outputStream().use { input.copyTo(it) } }
@@ -313,7 +313,7 @@ object WatchInstaller {
                 // wake it to answer the phone until then. It is also the
                 // clearest way to tell the wearer it worked.
                 runCatching {
-                    manager.openStream("exec:am start -n ${app.packageName}/com.music.bitchord.wear.WearActivity").use { stream ->
+                    manager.openStream("exec:am start -n ${app.packageName}/com.music.azmusic.wear.WearActivity").use { stream ->
                         withTimeoutOrNull(10_000) { runInterruptible { stream.openInputStream().read(ByteArray(256)) } }
                     }
                 }
@@ -396,7 +396,7 @@ object WatchInstaller {
                 cert = certFile.inputStream().use { CertificateFactory.getInstance("X.509").generateCertificate(it) }
             } else {
                 val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-                val name = X500Name("CN=BitChord")
+                val name = X500Name("CN=Azmusic")
                 val now = System.currentTimeMillis()
                 val holder = JcaX509v3CertificateBuilder(
                     name,
@@ -415,6 +415,6 @@ object WatchInstaller {
 
         override fun getPrivateKey(): PrivateKey = key
         override fun getCertificate(): Certificate = cert
-        override fun getDeviceName(): String = "BitChord"
+        override fun getDeviceName(): String = "Azmusic"
     }
 }

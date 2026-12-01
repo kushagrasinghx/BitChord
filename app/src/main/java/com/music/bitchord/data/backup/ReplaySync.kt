@@ -1,14 +1,14 @@
-package com.music.bitchord.data.backup
+package com.music.azmusic.data.backup
 
 import android.content.Context
-import com.music.bitchord.BuildConfig
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.SearchHistory
-import com.music.bitchord.data.stats.Backup
-import com.music.bitchord.data.stats.BucketMath
-import com.music.bitchord.data.stats.ListeningStats
-import com.music.bitchord.data.stats.PeerListening
-import com.music.bitchord.data.stats.StoredBucket
+import com.music.azmusic.BuildConfig
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.data.settings.SearchHistory
+import com.music.azmusic.data.stats.Backup
+import com.music.azmusic.data.stats.BucketMath
+import com.music.azmusic.data.stats.ListeningStats
+import com.music.azmusic.data.stats.PeerListening
+import com.music.azmusic.data.stats.StoredBucket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable

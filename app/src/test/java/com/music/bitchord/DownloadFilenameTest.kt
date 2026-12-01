@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.download.DownloadStore
-import com.music.bitchord.download.isOwnedDownload
+import com.music.azmusic.download.DownloadStore
+import com.music.azmusic.download.isOwnedDownload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -39,10 +39,10 @@ class DownloadFilenameTest {
 
     @Test
     fun `a file is adopted only when its record belongs to this id`() {
-        val own = "file:///Music/BitChord/Artist - Title.flac"
+        val own = "file:///Music/Azmusic/Artist - Title.flac"
         val saved = mapOf("song-a" to own)
         assertTrue(isOwnedDownload("song-a", own, saved))
         assertFalse(isOwnedDownload("song-b", own, saved))
-        assertFalse(isOwnedDownload("song-a", "file:///Music/BitChord/Other.flac", saved))
+        assertFalse(isOwnedDownload("song-a", "file:///Music/Azmusic/Other.flac", saved))
     }
 }

@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -79,17 +79,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import com.music.bitchord.ui.graphics.toImageBitmap
-import com.music.bitchord.ui.graphics.forPixelAccess
+import com.music.azmusic.ui.graphics.toImageBitmap
+import com.music.azmusic.ui.graphics.forPixelAccess
 import coil3.request.SuccessResult
 import coil3.request.ImageRequest
 import coil3.compose.LocalPlatformContext
 import coil3.SingletonImageLoader
-import com.music.bitchord.data.settings.MixDeck
-import com.music.bitchord.data.settings.MixTransitionView
-import com.music.bitchord.sharedui.resources.*
-import com.music.bitchord.ui.components.optimizedHazeEffect
-import com.music.bitchord.ui.utils.containSheetGestures
+import com.music.azmusic.data.settings.MixDeck
+import com.music.azmusic.data.settings.MixTransitionView
+import com.music.azmusic.sharedui.resources.*
+import com.music.azmusic.ui.components.optimizedHazeEffect
+import com.music.azmusic.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi

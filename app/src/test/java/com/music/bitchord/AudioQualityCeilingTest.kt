@@ -1,9 +1,9 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.AudioQuality
-import com.music.bitchord.data.settings.permits
-import com.music.bitchord.data.sources.SourceKind
+import com.music.azmusic.data.settings.AppSettings
+import com.music.azmusic.data.settings.AudioQuality
+import com.music.azmusic.data.settings.permits
+import com.music.azmusic.data.sources.SourceKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -1,4 +1,4 @@
-package com.music.bitchord.data.listentogether
+package com.music.azmusic.data.listentogether
 
 /**
  * The public invite URL for a party, and the only shape that is accepted back.
@@ -9,7 +9,7 @@ package com.music.bitchord.data.listentogether
  */
 object JamInvite {
 
-    const val ORIGIN = "https://bitchord.kushagrasingh.in"
+    const val ORIGIN = "https://azmusic.kushagrasingh.in"
 
     /** How many characters a party code carries. */
     const val CODE_LENGTH = 6

@@ -1,4 +1,4 @@
-package com.music.bitchord.data.stats
+package com.music.azmusic.data.stats
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals

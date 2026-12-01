@@ -1,4 +1,4 @@
-package com.music.bitchord.data.scrobbling
+package com.music.azmusic.data.scrobbling
 
 import android.content.Context
 import androidx.work.BackoffPolicy
@@ -9,9 +9,9 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.settings.AppSettings
+import com.music.azmusic.data.DebugLog as Log
+import com.music.azmusic.data.model.Song
+import com.music.azmusic.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,14 +31,14 @@ import java.util.concurrent.TimeUnit
  * ## Why WorkManager
  *
  * The app already runs its background work through WorkManager (see
- * [com.music.bitchord.download.PlaylistSync]) and its own configuration, so a
+ * [com.music.azmusic.download.PlaylistSync]) and its own configuration, so a
  * one-shot constrained worker is the smallest thing that is still durable
  * across process death and Doze. A coroutine would retry only while the process
  * lived, which is exactly the case a commute tests.
  */
 object ScrobbleRetry {
     private const val TAG = "ScrobbleRetry"
-    private const val PREFS_NAME = "bitchord_scrobble_outbox"
+    private const val PREFS_NAME = "azmusic_scrobble_outbox"
     private const val PREF_KEY = "pending"
     private const val WORK_NAME = "scrobble-outbox"
     private const val RETRY_BACKOFF_SECONDS = 30L
@@ -52,7 +52,7 @@ object ScrobbleRetry {
     @Volatile
     private var appContext: Context? = null
 
-    /** Called once from [com.music.bitchord.BitChordApplication]. */
+    /** Called once from [com.music.azmusic.AzmusicApplication]. */
     fun install(context: Context) {
         appContext = context.applicationContext
         if (outbox == null) {

@@ -1,9 +1,9 @@
-package com.music.bitchord.ui.player
+package com.music.azmusic.ui.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.playback.PlaybackPosition
+import com.music.azmusic.data.lyrics.LyricLine
+import com.music.azmusic.playback.PlaybackPosition
 
 /**
  * [LyricsPanel] for a screen in another module — the Android TV app's — that

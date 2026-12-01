@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.playback.TransitionFilterProcessor
-import com.music.bitchord.playback.audio.AudioBlock
+import com.music.azmusic.playback.TransitionFilterProcessor
+import com.music.azmusic.playback.audio.AudioBlock
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

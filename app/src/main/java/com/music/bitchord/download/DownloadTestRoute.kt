@@ -1,7 +1,7 @@
-package com.music.bitchord.download
+package com.music.azmusic.download
 
 import android.content.Context
-import com.music.bitchord.BuildConfig
+import com.music.azmusic.BuildConfig
 import kotlinx.coroutines.delay
 import java.io.File
 import java.io.FileInputStream
@@ -20,7 +20,7 @@ internal object DownloadTestRoute {
     private const val FIXTURE = "download-test-fixture.properties"
     private const val CHUNK_BYTES = 8 * 1024
 
-    fun routeFor(context: Context, song: com.music.bitchord.data.model.Song): Downloads.Route? {
+    fun routeFor(context: Context, song: com.music.azmusic.data.model.Song): Downloads.Route? {
         if (!BuildConfig.DEBUG) return null
         val configFile = File(context.filesDir, FIXTURE)
         if (!configFile.isFile) return null

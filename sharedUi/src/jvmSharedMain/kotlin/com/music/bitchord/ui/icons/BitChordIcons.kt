@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.icons
+package com.music.azmusic.ui.icons
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
  *
  * [Home] is the exception and says why it is one.
  */
-object BitChordIcons {
+object AzmusicIcons {
 
     private const val STROKE = 2.2f
     private val stroke = SolidColor(Color.Black)

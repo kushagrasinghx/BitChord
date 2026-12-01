@@ -1,4 +1,4 @@
-package com.music.bitchord.auth
+package com.music.azmusic.auth
 
 /**
  * A persisted, in-flight account switch.

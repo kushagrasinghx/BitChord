@@ -1,6 +1,6 @@
-package com.music.bitchord.playback
+package com.music.azmusic.playback
 
-import com.music.bitchord.data.model.Song
+import com.music.azmusic.data.model.Song
 import java.util.Locale
 
 /**

@@ -1,12 +1,12 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.settings.OutputPcmMode
-import com.music.bitchord.playback.audio.DirectAudioProbe
-import com.music.bitchord.playback.audio.FallbackReason
-import com.music.bitchord.playback.audio.OutputNegotiator
-import com.music.bitchord.playback.audio.PcmBoundary
-import com.music.bitchord.playback.audio.SourceDescriptor
-import com.music.bitchord.playback.audio.dspNeedsLimiter
+import com.music.azmusic.data.settings.OutputPcmMode
+import com.music.azmusic.playback.audio.DirectAudioProbe
+import com.music.azmusic.playback.audio.FallbackReason
+import com.music.azmusic.playback.audio.OutputNegotiator
+import com.music.azmusic.playback.audio.PcmBoundary
+import com.music.azmusic.playback.audio.SourceDescriptor
+import com.music.azmusic.playback.audio.dspNeedsLimiter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -56,7 +56,7 @@ class AudioPrecisionTest {
             decoderName = "test",
             sampleRateHz = 96_000,
             channelCount = 2,
-            routeKind = com.music.bitchord.playback.AudioRouting.Kind.USB,
+            routeKind = com.music.azmusic.playback.AudioRouting.Kind.USB,
             deviceName = "USB DAC",
             advertisedEncodings = listOf(android.media.AudioFormat.ENCODING_PCM_16BIT),
             advertisedSampleRates = listOf(96_000),
@@ -83,14 +83,14 @@ class AudioPrecisionTest {
             decoderName = "test",
             sampleRateHz = 96_000,
             channelCount = 2,
-            routeKind = com.music.bitchord.playback.AudioRouting.Kind.USB,
+            routeKind = com.music.azmusic.playback.AudioRouting.Kind.USB,
             deviceName = "USB DAC",
             advertisedEncodings = listOf(android.media.AudioFormat.ENCODING_PCM_16BIT),
             advertisedSampleRates = listOf(96_000),
             requestedMode = OutputPcmMode.PCM_16,
             directSupport = support,
         )
-        assertEquals(com.music.bitchord.playback.audio.TransportType.AUDIO_TRACK_DIRECT, result.output.transport)
+        assertEquals(com.music.azmusic.playback.audio.TransportType.AUDIO_TRACK_DIRECT, result.output.transport)
         assertEquals(FallbackReason.USER_PREFERENCE, result.output.fallbackReason)
     }
 

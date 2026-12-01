@@ -1,11 +1,11 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.Http
-import com.music.bitchord.data.sources.SourceStream
-import com.music.bitchord.data.sources.StreamLengthProbe
-import com.music.bitchord.data.sources.addon.AddonClient
-import com.music.bitchord.data.sources.module.ModuleManager
-import com.music.bitchord.data.webdav.WebDavAuth
+import com.music.azmusic.data.Http
+import com.music.azmusic.data.sources.SourceStream
+import com.music.azmusic.data.sources.StreamLengthProbe
+import com.music.azmusic.data.sources.addon.AddonClient
+import com.music.azmusic.data.sources.module.ModuleManager
+import com.music.azmusic.data.webdav.WebDavAuth
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse

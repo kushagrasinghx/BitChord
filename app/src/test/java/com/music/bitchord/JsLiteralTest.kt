@@ -1,7 +1,7 @@
-package com.music.bitchord
+package com.music.azmusic
 
-import com.music.bitchord.data.sources.module.JsLiteral
-import com.music.bitchord.data.sources.module.settingsContextArg
+import com.music.azmusic.data.sources.module.JsLiteral
+import com.music.azmusic.data.sources.module.settingsContextArg
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive

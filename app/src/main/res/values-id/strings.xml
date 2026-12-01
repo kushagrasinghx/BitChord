@@ -65,7 +65,7 @@
     <string name="recent_searches">Pencarian terbaru</string>
     <string name="clear">Hapus</string>
     <string name="search_hint">Artis, Lagu, Lirik, dan Lainnya</string>
-    <string name="recent_search_edit">Edit “%1$s”</string>
+    <string name="recent_search_edit">Ubah “%1$s”</string>
     <string name="recent_search_remove">Hapus “%1$s” dari pencarian terbaru</string>
     <string name="storage_required_save">Akses penyimpanan diperlukan untuk menyimpan lagu</string>
     <string name="storage_required_read">Izin penyimpanan diperlukan untuk membaca file audio lokal</string>
@@ -255,7 +255,7 @@
     <string name="high_performance_subtitle">Menggunakan animasi dan blur penuh, serta meminta refresh rate layar yang lebih tinggi</string>
     <string name="high_performance_active">%1$d Hz diminta. Android dapat menurunkannya saat diperlukan.</string>
     <string name="beta">Beta</string>
-    <string name="refresh_rate">Refresh rate</string>
+    <string name="refresh_rate">Kecepatan refresh</string>
     <string name="high_performance_before_enabling">Sebelum mengaktifkan</string>
     <string name="high_performance_battery_warning">Atur dulu penggunaan baterai Azmusic ke Tidak Dibatasi. Refresh rate yang lebih tinggi menggunakan lebih banyak baterai, CPU, dan GPU, serta dapat membuat perangkat Anda menjadi hangat.</string>
     <string name="open_battery_settings">Buka pengaturan baterai</string>
@@ -609,7 +609,7 @@
     <string name="smb_not_configured">Hubungkan folder berbagi di Sumber</string>
     <string name="smb_empty">Tidak ada file audio di folder berbagi SMB. Periksa server di Sumber.</string>
     <string name="smb_description">Arahkan Azmusic ke folder musik bersama — NAS atau folder berbagi Windows lewat SMB.</string>
-    <string name="smb_server_hint">nas.local or 192.168.1.10:4445</string>
+    <string name="smb_server_hint">nas.local atau 192.168.1.10:4445</string>
     <string name="smb_share_hint">Nama share, mis. Music</string>
     <string name="smb_folder_hint">Folder (opsional)</string>
     <string name="smb_disconnect">Putuskan</string>
@@ -1030,128 +1030,128 @@
     <string name="use_this_profile">Gunakan profil ini</string>
 
 
-    <string name="lyrics_offset">Lyrics offset</string>
+    <string name="lyrics_offset">Offset lirik</string>
 
 
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
+    <string name="auto_quick_picks">Pilihan cepat</string>
 
-    <string name="auto_recents">Recent</string>
+    <string name="auto_recents">Terbaru</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">Lagu yang disukai</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Masuk ke YouTube di ponsel Anda</string>
 
-    <string name="auto_login_subtitle">Open Azmusic on your phone to sign in</string>
+    <string name="auto_login_subtitle">Buka aplikasi di ponsel Anda untuk masuk</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">Belum ada lagu terbaru</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">Lagu yang Anda putar akan muncul di sini</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
+    <string name="auto_empty_quick_picks_title">Tidak ada saran</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_quick_picks_subtitle">Periksa koneksi Anda lalu coba lagi</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">Tidak ada playlist</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">Periksa koneksi Anda lalu coba lagi</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">Belum ada lagu yang disukai</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Ketuk ikon hati pada lagu untuk menyimpannya di sini</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">Tidak ada lagu offline</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">Unduh lagu di ponsel Anda untuk didengarkan di sini</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">Konten tidak tersedia</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Buka kembali folder lalu coba lagi</string>
 
-    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_hint">Cari pengaturan</string>
 
-    <string name="settings_search_empty">No settings match “%1$s”</string>
+    <string name="settings_search_empty">Tidak ada pengaturan yang cocok dengan “%1$s”</string>
 
 
-    <string name="content_preferences">Content Preferences</string>
-    <string name="hide_recents">Hide Recents</string>
-    <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
-    <string name="hide_top_picks">Hide Top Picks for You</string>
-    <string name="hide_home_moods">Hide Find Your Mood</string>
-    <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="content_preferences">Preferensi Konten</string>
+    <string name="hide_recents">Sembunyikan Terbaru</string>
+    <string name="hide_home_videos">Sembunyikan video dari Beranda</string>
+    <string name="hide_home_videos_subtitle">Rak yang hanya berisi video juga disembunyikan. Pencarian, artis, dan playlist tetap menampilkannya</string>
+    <string name="hide_top_picks">Sembunyikan Pilihan Teratas untuk Anda</string>
+    <string name="hide_home_moods">Sembunyikan Temukan Suasana Anda</string>
+    <string name="square_video_thumbnails">Thumbnail video persegi</string>
+    <string name="square_video_thumbnails_subtitle">Tampilkan video musik sebagai persegi di mana pun, termasuk di pemutar</string>
+    <string name="prefer_music_only">Utamakan versi musik saja</string>
+    <string name="prefer_music_only_subtitle">Video musik diputar sebagai versi audionya, dan lagu berikutnya di antrean dikonversi lebih dulu agar Automix dan crossfade berfungsi</string>
     <string name="smart_version_alignment">Penyelarasan audio cerdas</string>
     <string name="smart_version_alignment_subtitle">Menganalisis gelombang audio untuk mencocokkan momen pemutaran yang tepat</string>
 
-    <string name="equalizer_footer">Shapes the sound inside Azmusic, before it reaches the system.</string>
+    <string name="equalizer_footer">Membentuk suara di dalam aplikasi, sebelum sampai ke sistem.</string>
 
-    <string name="equalizer_dynamic">Dynamic</string>
+    <string name="equalizer_dynamic">Dinamis</string>
 
     <string name="equalizer_manual">Manual</string>
 
-    <string name="equalizer_tone">Tone</string>
+    <string name="equalizer_tone">Nada</string>
 
-    <string name="equalizer_tilt">Tilt</string>
+    <string name="equalizer_tilt">Kemiringan</string>
 
-    <string name="equalizer_contour">Contour</string>
+    <string name="equalizer_contour">Kontur</string>
 
-    <string name="equalizer_broad">Broad</string>
+    <string name="equalizer_broad">Lebar</string>
 
-    <string name="equalizer_focused">Focused</string>
+    <string name="equalizer_focused">Terfokus</string>
 
-    <string name="equalizer_broad_footer">Drag left for a warmer sound and right for a brighter one; down scoops the middle, up brings it forward. Broad moves wide stretches of the spectrum at once.</string>
+    <string name="equalizer_broad_footer">Geser ke kiri untuk suara lebih hangat dan ke kanan untuk suara lebih cerah; ke bawah mengurangi bagian tengah, ke atas memunculkannya. Lebar menggeser rentang spektrum yang luas sekaligus.</string>
 
-    <string name="equalizer_focused_footer">Drag left for a warmer sound and right for a brighter one; down scoops the middle, up brings it forward. Focused works on narrower stretches, so it changes less around what it moves.</string>
+    <string name="equalizer_focused_footer">Geser ke kiri untuk suara lebih hangat dan ke kanan untuk suara lebih cerah; ke bawah mengurangi bagian tengah, ke atas memunculkannya. Terfokus bekerja pada rentang yang lebih sempit, sehingga perubahannya lebih kecil di sekitar bagian yang digeser.</string>
 
     <string name="equalizer_preset">Preset</string>
 
-    <string name="equalizer_bands">Bands</string>
+    <string name="equalizer_bands">Band</string>
 
-    <string name="equalizer_bands_footer">Moving a band leaves the preset behind and the curve becomes your own.</string>
+    <string name="equalizer_bands_footer">Menggeser sebuah band akan meninggalkan preset dan kurvanya menjadi milik Anda.</string>
 
-    <string name="equalizer_reset">Reset all bands</string>
+    <string name="equalizer_reset">Atur ulang semua band</string>
 
-    <string name="equalizer_balance">Balance</string>
+    <string name="equalizer_balance">Keseimbangan</string>
 
     <string name="equalizer_balance_left">L</string>
 
     <string name="equalizer_balance_right">R</string>
 
-    <string name="equalizer_balance_footer">Shifts the sound towards one ear by quietening the other.</string>
+    <string name="equalizer_balance_footer">Menggeser suara ke satu telinga dengan meredam telinga lainnya.</string>
     <string name="equalizer_bitstream_title">Tidak berjalan saat ini</string>
     <string name="equalizer_bitstream_subtitle">Lagu ini dikirim ke output tanpa didekode</string>
     <string name="equalizer_bitstream_footer">Equalizer bekerja pada audio yang sudah didekode. Lagu ini diteruskan sebagai bitstream untuk didekode oleh perangkatmu, jadi tidak ada sampel yang bisa difilter di sini.</string>
 
-    <string name="system_equalizer">System equalizer</string>
+    <string name="system_equalizer">Ekualiser sistem</string>
 
-    <string name="system_equalizer_subtitle">Your device\'s own panel</string>
+    <string name="system_equalizer_subtitle">Panel bawaan perangkat Anda</string>
 
-    <string name="system_equalizer_footer">Runs after Azmusic\'s, on the whole audio session. Using both applies both.</string>
+    <string name="system_equalizer_footer">Berjalan setelah ekualiser aplikasi, pada seluruh sesi audio. Jika keduanya dipakai, keduanya diterapkan.</string>
 
-    <string name="eq_preset_flat">Flat</string>
+    <string name="eq_preset_flat">Datar</string>
 
-    <string name="eq_preset_acoustic">Acoustic</string>
+    <string name="eq_preset_acoustic">Akustik</string>
 
-    <string name="eq_preset_bass_boost">Bass boost</string>
+    <string name="eq_preset_bass_boost">Penguat bass</string>
 
-    <string name="eq_preset_bass_cut">Bass cut</string>
+    <string name="eq_preset_bass_cut">Pemotong bass</string>
 
-    <string name="eq_preset_vocal">Vocal</string>
+    <string name="eq_preset_vocal">Vokal</string>
 
-    <string name="eq_preset_treble_boost">Treble boost</string>
+    <string name="eq_preset_treble_boost">Penguat treble</string>
 
-    <string name="eq_preset_treble_cut">Treble cut</string>
+    <string name="eq_preset_treble_cut">Pemotong treble</string>
 
     <string name="eq_preset_loudness">Loudness</string>
 
-    <string name="eq_preset_spoken_word">Spoken word</string>
+    <string name="eq_preset_spoken_word">Ucapan</string>
 
-    <string name="eq_preset_electronic">Electronic</string>
+    <string name="eq_preset_electronic">Elektronik</string>
 
     <string name="eq_preset_rock">Rock</string>
 
@@ -1159,41 +1159,41 @@
 
     <string name="eq_preset_jazz">Jazz</string>
 
-    <string name="eq_preset_classical">Classical</string>
+    <string name="eq_preset_classical">Klasik</string>
 
-    <string name="eq_preset_small_speakers">Small speakers</string>
+    <string name="eq_preset_small_speakers">Speaker kecil</string>
 
-    <string name="eq_preset_late_night">Late night</string>
+    <string name="eq_preset_late_night">Larut malam</string>
 
-    <string name="eq_preset_custom">Custom</string>
+    <string name="eq_preset_custom">Kustom</string>
 
-    <string name="translation_language">Translation language</string>
+    <string name="translation_language">Bahasa terjemahan</string>
 
-    <string name="translation_language_description">The language the translate button turns lyrics into.</string>
+    <string name="translation_language_description">Bahasa tujuan saat tombol terjemahkan mengubah lirik.</string>
 
-    <string name="translation_language_app_default">App language</string>
+    <string name="translation_language_app_default">Bahasa aplikasi</string>
 
-    <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="translation_language_subtitle">Mengikuti bahasa aplikasi</string>
 
-    <string name="search_languages">Search languages</string>
+    <string name="search_languages">Cari bahasa</string>
 
-    <string name="no_languages_match">No languages match</string>
+    <string name="no_languages_match">Tidak ada bahasa yang cocok</string>
 
 
 
-    <string name="audio_pipeline">Audio Pipeline</string>
+    <string name="audio_pipeline">Jalur Audio</string>
     <string name="cast_dialog_title">Cast</string>
-    <string name="cast_dialog_subtitle">Play on a Chromecast or Google Cast speaker</string>
-    <string name="cast_searching">Looking for devices…</string>
-    <string name="cast_searching_hint">Your phone and the receiver need to be on the same Wi-Fi network.</string>
-    <string name="cast_device_connecting">Connecting…</string>
-    <string name="cast_device_connected">Casting</string>
-    <string name="cast_stop">Stop casting</string>
-    <string name="cast_track_unsupported">This track can\'t be cast</string>
-    <string name="cast_connect_failed">Couldn\'t connect to the receiver</string>
+    <string name="cast_dialog_subtitle">Putar di Chromecast atau speaker Google Cast</string>
+    <string name="cast_searching">Mencari perangkat…</string>
+    <string name="cast_searching_hint">Ponsel Anda dan penerima harus berada di jaringan Wi-Fi yang sama.</string>
+    <string name="cast_device_connecting">Menghubungkan…</string>
+    <string name="cast_device_connected">Sedang di-cast</string>
+    <string name="cast_stop">Hentikan cast</string>
+    <string name="cast_track_unsupported">Lagu ini tidak bisa di-cast</string>
+    <string name="cast_connect_failed">Tidak dapat terhubung ke penerima</string>
     <string name="audio_pipeline_subtitle">Jalur sinyal langsung, dari dekoder ke output</string>
 
-    <string name="pipeline_track_info">Track Info</string>
+    <string name="pipeline_track_info">Info Lagu</string>
 
     <string name="pipeline_decoder">Decoder</string>
 
@@ -1201,49 +1201,49 @@
 
     <string name="pipeline_dsp">DSP</string>
 
-    <string name="pipeline_output_device">Output Device</string>
+    <string name="pipeline_output_device">Perangkat Output</string>
 
-    <string name="pipeline_source">Source</string>
+    <string name="pipeline_source">Sumber</string>
 
     <string name="pipeline_format">Format</string>
 
-    <string name="pipeline_bit_depth">Bit Depth</string>
+    <string name="pipeline_bit_depth">Kedalaman Bit</string>
 
     <string name="pipeline_sample_rate">Sample Rate</string>
 
     <string name="pipeline_bitrate">Bitrate</string>
 
-    <string name="pipeline_channels">Channels</string>
+    <string name="pipeline_channels">Kanal</string>
 
-    <string name="pipeline_decoder_name">Decoder Name</string>
+    <string name="pipeline_decoder_name">Nama Decoder</string>
 
     <string name="pipeline_io_rate">I/O Rate</string>
 
-    <string name="pipeline_type">Type</string>
+    <string name="pipeline_type">Tipe</string>
 
     <string name="pipeline_cutoff">Cutoff</string>
 
-    <string name="pipeline_quality">Quality</string>
+    <string name="pipeline_quality">Kualitas</string>
 
     <string name="pipeline_pcm_format">PCM Format</string>
 
     <string name="pipeline_eq_preset">EQ Preset</string>
 
-    <string name="pipeline_stereo_expand">Stereo Expand</string>
+    <string name="pipeline_stereo_expand">Perluasan Stereo</string>
 
     <string name="pipeline_buffers">Buffers</string>
 
     <string name="pipeline_output_api">Output API</string>
 
-    <string name="pipeline_device_name">Device Name</string>
+    <string name="pipeline_device_name">Nama Perangkat</string>
 
 
 
-    <string name="shared_link">Shared link</string>
+    <string name="shared_link">Tautan dibagikan</string>
 
-    <string name="song_will_play_next">Song will play next</string>
+    <string name="song_will_play_next">Lagu akan diputar berikutnya</string>
 
-    <string name="song_added_to_queue">Song added to queue</string>
+    <string name="song_added_to_queue">Lagu ditambahkan ke antrean</string>
     <string name="song_added_to_playlist">Ditambahkan ke playlist</string>
     <string name="song_already_in_playlist">Sudah ada di playlist</string>
     <plurals name="add_to_playlists_count">
@@ -1389,9 +1389,9 @@
     <string name="song_info_unavailable">Tidak tersedia</string>
     <string name="song_info_error">Sebagian informasi tidak dapat dimuat.</string>
     <string name="song_info_retry">Coba lagi</string>
-    <string name="no_audio_version">No audio version found for this video</string>
-    <string name="no_video_version">No video version found for this song</string>
-    <string name="version_switch_in_party">Everyone in Listen Together hears the same version</string>
+    <string name="no_audio_version">Versi audio tidak ditemukan untuk video ini</string>
+    <string name="no_video_version">Versi video tidak ditemukan untuk lagu ini</string>
+    <string name="version_switch_in_party">Semua orang di Listen Together mendengar versi yang sama</string>
     <string name="opened_file">File yang dibuka</string>
     <string name="folders">Folder</string>
     <string name="folder">Folder</string>

@@ -50,6 +50,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -140,8 +143,7 @@ import com.music.bitchord.data.canvas.ArtistSignature
 import com.music.bitchord.data.canvas.ArtistSignatureRepository
 import com.music.bitchord.data.canvas.SignatureInkTransformation
 import com.music.bitchord.data.canvas.keyColors
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.canvas.CanvasRepository
@@ -447,7 +449,8 @@ fun DetailScreen(
     // the text itself is the page's, and goes when the box does: a filter left
     // on an album that was closed and reopened would be a page that appears to
     // have lost most of its tracks.
-    var query by rememberSaveable(page.browseId) { mutableStateOf("") }
+    val queryState = rememberSaveable(page.browseId, saver = TextFieldState.Saver) { TextFieldState() }
+    val query = queryState.text.toString()
     // Whether the field still owes the keyboard an appearance. Held here rather
     // than in the field, which is a row in a lazy list: scrolled out of sight it
     // is disposed, and a field that asks for focus every time it is composed
@@ -530,7 +533,7 @@ fun DetailScreen(
             focusSearch = true
             listState.animateScrollToItem(SEARCH_ITEM_INDEX, -searchStop)
         } else {
-            query = ""
+            queryState.clearText()
         }
     }
 
@@ -613,8 +616,7 @@ fun DetailScreen(
             if (searching) {
                 item(key = "search") {
                     DetailSearchField(
-                        query = query,
-                        onQueryChange = { query = it },
+                        state = queryState,
                         onClose = closeSearch,
                         autoFocus = focusSearch,
                         onFocused = { focusSearch = false },
@@ -1205,14 +1207,14 @@ private fun ReleaseHeader(
  */
 @Composable
 private fun DetailSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
+    state: TextFieldState,
     onClose: () -> Unit,
     autoFocus: Boolean,
     onFocused: () -> Unit,
     palette: ArtworkPalette,
     type: BrowseType,
 ) {
+    val query = state.text
     // Opened by a tap on a button, which is as clear a statement of intent as
     // the keyboard is going to get — so it comes up with the field rather than
     // making the tap land twice. Once only: see [autoFocus]'s owner.
@@ -1254,9 +1256,8 @@ private fun DetailSearchField(
                 )
             }
             BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
+                state = state,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.onBackground),
                 cursorBrush = SolidColor(palette.accent),
                 modifier = Modifier
@@ -1271,7 +1272,7 @@ private fun DetailSearchField(
                 // Clearing and closing are the same gesture: an empty filter
                 // showing an unfiltered list is a row of furniture with nothing
                 // left to do.
-                .clickable { if (query.isEmpty()) onClose() else onQueryChange("") },
+                .clickable { if (query.isEmpty()) onClose() else state.clearText() },
             contentAlignment = Alignment.Center,
         ) {
             Icon(

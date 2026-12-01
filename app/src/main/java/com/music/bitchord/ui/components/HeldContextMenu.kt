@@ -53,8 +53,7 @@ import com.music.bitchord.ui.player.PlayerBackHandler
 import com.music.bitchord.ui.player.additiveChrome
 import com.music.bitchord.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlin.math.roundToInt
 
 /**
@@ -80,7 +79,6 @@ import kotlin.math.roundToInt
  * with nothing moving, and "Reduce dynamic blur" swaps the blurred page for a
  * plain dimming scrim, which is also the cost that setting exists to remove.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun <T : Any> HeldContextMenu(
     item: T?,
@@ -190,12 +188,12 @@ fun <T : Any> HeldContextMenu(
                         if (reduceDynamicBlur) {
                             Modifier
                         } else {
+                            val frost = HazeMaterials.ultraThin(MaterialTheme.colorScheme.background)
+                            // Read inside the style, so the fade animates without recomposing.
                             Modifier.optimizedHazeEffect(
                                 state = hazeState,
-                                style = HazeMaterials.ultraThin(MaterialTheme.colorScheme.background),
-                            ) {
-                                alpha = backdropAlpha()
-                            }
+                                style = remember(frost) { frost.then { alpha(backdropAlpha()) } },
+                            )
                         },
                     )
                     .graphicsLayer { alpha = backdropAlpha() }

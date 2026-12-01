@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play services reads android_wear_capabilities by name, so R8's resource
+     shrinker can't see it used. AGP 9's optimized shrinking reads keep rules
+     from here, not from tools:keep in values/wear.xml. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@array/android_wear_capabilities" />

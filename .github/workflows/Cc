@@ -1,0 +1,32 @@
+name: Perbaiki tes bahasa
+
+on:
+  workflow_dispatch:
+
+jobs:
+  perbaiki:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Ubah tes bahasa dari Vietnam ke Indonesia
+      run: |
+        F=$(find app -name LocalizationTest.kt | head -1)
+        echo "File: $F"
+        test -n "$F"
+        sed -i \
+          -e 's/"vi"/"id"/g' \
+          -e "s/'vi'/'id'/g" \
+          -e 's/R\.string\.vietnamese/R.string.indonesian/g' \
+          -e 's/Vietnamese/Indonesian/g' \
+          -e 's/viLanguage/idLanguage/g' \
+          "$F"
+        grep -n 'vi\b\|vietnam' "$F" || echo "Tidak ada sisa Vietnam"
+
+    - name: Commit changes
+      run: |
+        git config user.name "GitHub Actions"
+        git config user.email "actions@github.com"
+        git add -A
+        git commit -m "Perbaiki LocalizationTest untuk Inggris dan Indonesia" || echo "Nothing to commit"
+        git push

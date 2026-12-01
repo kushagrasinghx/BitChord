@@ -130,4 +130,3 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
     </>
   );
 }
-EOF

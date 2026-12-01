@@ -3,7 +3,6 @@ import {
   AudioWaveform,
   ChevronRight,
   Gauge,
-  History,
   ListMusic,
   Mic,
   Monitor,
@@ -12,8 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
-import { MdOutlineExtension } from 'react-icons/md';
-import { SiApplemusic, SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
+import { SiApplemusic, SiYoutubemusic } from 'react-icons/si';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
@@ -22,7 +20,6 @@ import { useDiscord } from '@/extension/useDiscord';
 import { useExtension } from '@/extension/useExtension';
 import { useYtAuth } from '@/extension/useYtAuth';
 import { useParty } from '@/party/useParty';
-import { useHistorySettings } from '@/playback/historyReporting';
 import { Select } from '@/components/Select';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { useTurnOnAutomix } from '@/shell/AutomixWarning';
@@ -58,7 +55,7 @@ function DesktopSection() {
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
 
 /** An integration's coloured glyph, as on the Extension page. */
-function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
+export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
   return (
     <span className={settingsUi.integrationIcon} style={{ backgroundColor: color, ...(ink && { color: ink }) }}>
       <Icon size={15} />
@@ -67,7 +64,7 @@ function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; c
 }
 
 /** A row that opens a page of its own. */
-function LinkRow({ to, icon, title, value }: { to: string; icon?: ReactNode; title: string; value?: string | null }) {
+export function LinkRow({ to, icon, title, value }: { to: string; icon?: ReactNode; title: string; value?: string | null }) {
   return (
     <PrefetchLink to={to} className={`${icon ? settingsUi.integration : settingsUi.integrationPlain} ${settingsUi.linkRow}`}>
       {icon}
@@ -104,29 +101,9 @@ function youtubeText(auth: ReturnType<typeof useYtAuth>): string {
  */
 export default function SettingsPage() {
   const extension = useExtension();
-  const yt = useYtAuth();
-  const discord = useDiscord();
   const party = useParty();
-  const autoplay = usePlayer((s) => s.autoplay);
-  const crossfadeSec = usePlayer((s) => s.crossfadeSec);
-  const automix = usePlayer((s) => s.automix);
-  const automixBars = usePlayer((s) => s.automixBars);
-  const showNerdStats = usePlayer((s) => s.showNerdStats);
-  const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
-  const shareHistory = useHistorySettings((s) => s.share);
-  const setShareHistory = useHistorySettings((s) => s.setShare);
-  const { setAutoplay, setCrossfade, setAutomixBars, setShowNerdStats, setPreferMusicOnly } = usePlayer.getState();
-  const automixWarning = useTurnOnAutomix();
   const [lyrics, setLyrics] = useState(false);
   const present = extension.state === 'present';
-  const discordText =
-    discord.state === 'ready' && discord.discord.connected
-      ? discord.discord.enabled
-        ? 'On'
-        : 'Off'
-      : discord.state === 'ready' && discord.discord.available
-        ? 'Not connected'
-        : null;
 
   return (
     <div className={settingsUi.centered}>
@@ -134,41 +111,12 @@ export default function SettingsPage() {
       <div className={settingsUi.body}>
         <h2 className={settingsUi.sectionHeader}>Account Management</h2>
         <section className={settingsUi.group}>
-          <div className={settingsUi.integration}>
-            <Glyph Icon={SiYoutubemusic} color="#ffffff" ink="#ff0033" />
-            <span className={settingsUi.integrationName}>YouTube Music</span>
-            <span className={settingsUi.value}>{youtubeText(yt)}</span>
-          </div>
-          <div className={settingsUi.integration}>
-            <Glyph Icon={SiSpotify} color="#1ed760" />
-            <span className={settingsUi.integrationName}>Spotify</span>
-            {present ? <SpotifyIntegration /> : <span className={settingsUi.value}>Needs the extension</span>}
-          </div>
-          {present && discord.state === 'ready' && discord.discord.available && (
-            <LinkRow to="/settings/discord" icon={<Glyph Icon={SiDiscord} color="#5865f2" />} title="Discord" value={discordText} />
-          )}
-          {!config.desktop && (
-            <LinkRow
-              to="/extension"
-              icon={<Glyph Icon={MdOutlineExtension} color="#636366" />}
-              title="BitChord Extension"
-              value={present ? `v${extension.extension.info.version}` : 'Not installed'}
-            />
-          )}
-        </section>
-        <section className={`${settingsUi.group} mt-3 empty:hidden`}>
-          <Toggle
-            label="Share Listening Activity to YouTube"
-            detail={
-              present && !extension.extension.info.capabilities.includes('yt.stats')
-                ? 'Update the BitChord extension to share: this version can’t send plays to YouTube.'
-                : 'Songs you play here go to your YouTube Music history and shape its recommendations.'
-            }
-            icon={<History size={18} />}
-            checked={shareHistory}
-            onChange={setShareHistory}
+          <LinkRow
+            to="/settings/account"
+            icon={<Glyph Icon={SiYoutubemusic} color="#ffffff" ink="#ff0033" />}
+            title="Account Management"
+            value="YouTube Music, Spotify, Discord and more"
           />
-          <CanvasToggle />
         </section>
 
         <h2 className={settingsUi.sectionHeader}>Listen Together</h2>
@@ -183,82 +131,33 @@ export default function SettingsPage() {
 
         <h2 className={settingsUi.sectionHeader}>Playback</h2>
         <section className={settingsUi.group}>
-          <Toggle
-            label="AutoPlay"
-            detail="When the queue ends, keep playing similar music."
-            icon={<ListMusic size={18} />}
-            checked={autoplay}
-            onChange={setAutoplay}
-          />
-          <label className={settingsUi.controlRow}>
-            <RowIcon>
-              <AudioLines size={18} />
-            </RowIcon>
-            <span className={settingsUi.rowLabel}>Crossfade</span>
-            <Select<number | 'automix'>
-              label="Crossfade"
-              value={automix ? 'automix' : crossfadeSec}
-              options={[
-                ...CROSSFADE_CHOICES.map((seconds) => ({ value: seconds, label: seconds === 0 ? 'Off' : `${seconds} seconds` })),
-                { value: 'automix', label: 'Automix' },
-              ]}
-              onChange={(value) => (value === 'automix' ? automixWarning.turnOn() : setCrossfade(value))}
-            />
-          </label>
-          {automixWarning.dialog}
-          {automix && (
-            <label className={settingsUi.controlRow}>
-              <RowIcon>
-                <AudioWaveform size={18} />
-              </RowIcon>
-              <span className={settingsUi.rowLabel}>Blend Length</span>
-              <Select
-                label="Blend Length"
-                value={automixBars}
-                options={AUTOMIX_BARS.map((bars) => ({ value: bars, label: `Up to ${bars} bars` }))}
-                onChange={setAutomixBars}
-              />
-            </label>
-          )}
-          <Toggle
-            label="Show Stats for Nerds"
-            detail="Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing."
-            icon={<Gauge size={18} />}
-            checked={showNerdStats}
-            onChange={setShowNerdStats}
+          <LinkRow
+            to="/settings/playback"
+            icon={<Glyph Icon={ListMusic} color="#636366" />}
+            title="Playback"
+            value="Autoplay, crossfade, Automix"
           />
         </section>
-        {automix && (
-          <p className={settingsUi.footer}>
-            Automix finds each song’s tempo, key and phrases, then blends on the beat: the next song is time-stretched to match, and
-            the bass swaps over halfway. Where it can, it loops a few instrumental bars of each song and ramps the tempo between
-            them. Songs it can’t read in time play to the end and crossfade. Based on AutoMix by David Finnegan (AGPL-3.0).
-          </p>
-        )}
 
         <h2 className={settingsUi.sectionHeader}>Content Preference</h2>
         <section className={settingsUi.group}>
-          <Toggle
-            label="Prefer Music Only"
-            detail="Music videos play their catalogue song, without the picture. Off in Listen Together, where everyone hears the same cut."
-            icon={<Music size={18} />}
-            checked={preferMusicOnly}
-            onChange={setPreferMusicOnly}
+          <LinkRow
+            to="/settings/content"
+            icon={<Glyph Icon={Music} color="#636366" />}
+            title="Content Preference"
+            value="Music-only playback"
           />
         </section>
 
         <h2 className={settingsUi.sectionHeader}>Apple Music</h2>
         <section className={settingsUi.group}>
-          {!config.desktop && (
-            <div className={settingsUi.integration}>
-              <Glyph Icon={SiApplemusic} color="#fa2d48" />
-              <span className={settingsUi.integrationName}>Extension Access</span>
-              {present ? <AppleMusicIntegration /> : <span className={settingsUi.value}>Needs the extension</span>}
-            </div>
-          )}
-          <AppleMusicToggles />
+          <LinkRow
+            to="/settings/apple-music"
+            icon={<Glyph Icon={SiApplemusic} color="#fa2d48" />}
+            title="Apple Music"
+            value="Artwork and animated covers"
+          />
         </section>
-        <p className={settingsUi.footer}>From Apple Music’s public pages. No Apple Music account or sign-in needed.</p>
 
         <h2 className={settingsUi.sectionHeader}>Lyrics</h2>
         <section className={settingsUi.group}>
@@ -282,7 +181,19 @@ export default function SettingsPage() {
           )}
         </section>
 
-        {config.desktop && desktop && <DesktopSection />}
+        {config.desktop && desktop && (
+          <>
+            <h2 className={settingsUi.sectionHeader}>Desktop</h2>
+            <section className={settingsUi.group}>
+              <LinkRow
+                to="/settings/desktop"
+                icon={<Glyph Icon={Monitor} color="#636366" />}
+                title="Desktop"
+                value="Window and tray behaviour"
+              />
+            </section>
+          </>
+        )}
       </div>
       {lyrics && (
         <Suspense fallback={null}>

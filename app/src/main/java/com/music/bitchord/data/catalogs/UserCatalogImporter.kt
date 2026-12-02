@@ -25,8 +25,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 data class UserCatalogImportReport(
     val playlistNames: List<String>,
-    /** The saved playlists' browse ids, aligned with [playlistNames]. */
-    val playlistBrowseIds: List<String>,
+    /** What [import]'s savePlaylist returned, aligned with [playlistNames]. */
+    val savedIds: List<String>,
     val resolved: Int,
     val failures: List<String>,
 )
@@ -35,7 +35,8 @@ object UserCatalogImporter {
 
     suspend fun import(
         catalog: UserCatalog,
-        search: suspend (query: String) -> List<Song>,
+        /** Candidates from every source the listener has — YouTube Music plus their addons. */
+        search: suspend (query: String, title: String, artist: String) -> List<Song>,
         /** Saves one playlist, returning its browse id for the Home shelf. */
         savePlaylist: (name: String, songs: List<Song>) -> String,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
@@ -48,7 +49,7 @@ object UserCatalogImporter {
         val resolved: List<Song?> = entries.map { entry ->
             async {
                 semaphore.withPermit {
-                    val candidates = runCatching { search(entry.query) }.getOrDefault(emptyList())
+                    val candidates = runCatching { search(entry.query, entry.title, entry.artist) }.getOrDefault(emptyList())
                     val best = TrackMatcher.best(
                         candidates,
                         TrackMatcher.Target(
@@ -98,7 +99,7 @@ object UserCatalogImporter {
         val byEntry = entries.zip(resolved)
         val failures = mutableListOf<String>()
         val playlistNames = mutableListOf<String>()
-        val playlistBrowseIds = mutableListOf<String>()
+        val savedIds = mutableListOf<String>()
         var resolvedCount = 0
 
         catalog.items.forEachIndexed { i, item ->
@@ -112,7 +113,7 @@ object UserCatalogImporter {
                     }
                 }
                 if (songs.isNotEmpty()) {
-                    playlistBrowseIds.add(savePlaylist(item.title, songs))
+                    savedIds.add(savePlaylist(item.title, songs))
                     playlistNames.add(item.title)
                     resolvedCount += songs.size
                 } else {
@@ -131,12 +132,12 @@ object UserCatalogImporter {
         }.mapNotNull { (_, song) -> song }
         if (loose.isNotEmpty()) {
             val name = if (catalog.items.any { it.isPlaylist }) "${catalog.name} (tracks)" else catalog.name
-            playlistBrowseIds.add(savePlaylist(name, loose))
+            savedIds.add(savePlaylist(name, loose))
             playlistNames.add(name)
             resolvedCount += loose.size
         }
 
         if (resolvedCount == 0) throw UserCatalogError("no tracks matched anything playable")
-        return UserCatalogImportReport(playlistNames, playlistBrowseIds, resolvedCount, failures)
+        return UserCatalogImportReport(playlistNames, savedIds, resolvedCount, failures)
     }
 }

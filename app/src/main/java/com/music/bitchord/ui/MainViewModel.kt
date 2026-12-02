@@ -113,6 +113,7 @@ import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.catalogs.UserCatalogs
 import com.music.bitchord.data.matchesSearch
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -2038,17 +2039,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Shelves built from imported catalogs: the listener's own rows on Home.
-     * A shelf per surviving catalog playlist, in import order — deleting the
-     * playlist drops its shelf, since there is nothing left to show.
+     * A shelf per catalog, in import order — removing the catalog drops its
+     * shelf, since there is nothing left to show.
      */
     private fun catalogShelves(): List<HomeShelf> =
-        AppSettings.userCatalogPlaylists.value.mapNotNull { browseId ->
-            val playlist = OfflinePlaylists.get(browseId) ?: return@mapNotNull null
-            if (playlist.songs.isEmpty()) return@mapNotNull null
+        UserCatalogs.catalogs.value.mapNotNull { catalog ->
+            if (catalog.songs.isEmpty()) return@mapNotNull null
             HomeShelf(
-                title = playlist.title,
-                subtitle = text(R.string.user_catalog_shelf_subtitle),
-                items = playlist.songs.map { song ->
+                title = catalog.name,
+                subtitle = catalog.description ?: text(R.string.user_catalog_shelf_subtitle),
+                items = catalog.songs.map { song ->
                     ShelfItem(
                         title = song.title,
                         subtitle = song.artist,

@@ -5363,7 +5363,7 @@ private fun BitChordApp(
             UserCatalogImportHost(
                 hazeState = hazeState,
                 notify = showQueueNotice,
-                onImported = { browseIds -> AppSettings.addUserCatalogPlaylists(browseIds) },
+                onImported = { viewModel.refresh(MainViewModel.Feed.HOME) },
                 onClose = { importingCatalog = false },
             )
         }

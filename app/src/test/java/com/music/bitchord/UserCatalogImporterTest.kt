@@ -18,7 +18,7 @@ class UserCatalogImporterTest {
     )
 
     /** Fake shelf: every query returns its title's song, except "Missing". */
-    private val shelf: suspend (String) -> List<Song> = { query ->
+    private val shelf: suspend (String, String, String) -> List<Song> = { query, _, _ ->
         val title = query.substringBeforeLast(" ").ifEmpty { query }
         if (title == "Missing") emptyList() else listOf(song(title, "x"))
     }
@@ -36,12 +36,12 @@ class UserCatalogImporterTest {
             search = shelf,
             savePlaylist = { name, songs ->
                 saved[name] = songs
-                "local:offline:$name"
+                "catalog:$name"
             },
             onProgress = { done, total -> seen.add(done to total) },
         )
         assertEquals(listOf("Drives"), report.playlistNames)
-        assertEquals(listOf("local:offline:Drives"), report.playlistBrowseIds)
+        assertEquals(listOf("catalog:Drives"), report.savedIds)
         assertEquals(2, report.resolved)
         assertTrue(report.failures.isEmpty())
         assertEquals(listOf("One", "Two"), saved.getValue("Drives").map { it.title })
@@ -62,12 +62,36 @@ class UserCatalogImporterTest {
             search = shelf,
             savePlaylist = { name, songs ->
                 saved[name] = songs
-                "local:offline:$name"
+                "catalog:$name"
             },
         )
         assertEquals(listOf("Hits", "Mix (tracks)"), report.playlistNames)
         assertEquals(2, report.resolved)
         assertEquals(listOf("item 0: track 1: no match for 'Missing' by 'B'"), report.failures)
+    }
+
+    @Test
+    fun `an addon-only track still matches`() = runTest {
+        val catalog = parseUserCatalog(
+            """[{"title":"Rare Cut","artist":"Indie Band"}]""",
+        ).getOrThrow()
+        val addonSong = Song(
+            videoId = "addon:cfg123:Rare Cut",
+            title = "Rare Cut",
+            artist = "Indie Band",
+            thumbnailUrl = null,
+        )
+        val saved = mutableMapOf<String, List<Song>>()
+        val report = UserCatalogImporter.import(
+            catalog,
+            search = { query, _, _ -> if (query.startsWith("Rare Cut")) listOf(addonSong) else emptyList() },
+            savePlaylist = { name, songs ->
+                saved[name] = songs
+                "catalog:$name"
+            },
+        )
+        assertEquals(1, report.resolved)
+        assertEquals("addon:cfg123:Rare Cut", saved.getValue("Imported catalog").single().videoId)
     }
 
     @Test
@@ -77,10 +101,10 @@ class UserCatalogImporterTest {
         val error = runCatching {
             UserCatalogImporter.import(
                 catalog,
-                search = { emptyList() },
+                search = { _, _, _ -> emptyList() },
                 savePlaylist = { _, _ ->
                     saved++
-                    "local:offline:x"
+                    "catalog:x"
                 },
             )
         }.exceptionOrNull()?.message

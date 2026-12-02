@@ -36,8 +36,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
 import com.music.bitchord.data.Http
-import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.catalogs.UserCatalogs
+import com.music.bitchord.data.sources.AddonSource
+import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.data.catalogs.UserCatalogImporter
 import com.music.bitchord.data.catalogs.parseUserCatalog
 import com.music.bitchord.data.model.SearchFilter
@@ -46,9 +49,15 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
+
+/** Longest one addon may take resolving one catalog entry. */
+private const val CATALOG_ADDON_TIMEOUT_MS = 12_000L
 
 /**
  * Hosting entry for the catalog importer: the back handler, the dialog and
@@ -59,16 +68,16 @@ import okhttp3.Request
 fun UserCatalogImportHost(
     hazeState: HazeState,
     notify: (String) -> Unit,
-    onImported: (browseIds: List<String>) -> Unit,
+    onImported: () -> Unit,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     BackHandler(onBack = onClose)
     UserCatalogImportDialog(
         hazeState = hazeState,
-        onImported = { resolved, playlists, browseIds ->
+        onImported = { resolved, playlists ->
             onClose()
-            onImported(browseIds)
+            onImported()
             notify(
                 context.getString(
                     R.string.user_catalog_import_done,
@@ -93,7 +102,7 @@ fun UserCatalogImportHost(
 @Composable
 fun UserCatalogImportDialog(
     hazeState: HazeState,
-    onImported: (resolved: Int, playlists: List<String>, browseIds: List<String>) -> Unit,
+    onImported: (resolved: Int, playlists: List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -133,20 +142,41 @@ fun UserCatalogImportDialog(
                     body
                 }
                 val catalog = parseUserCatalog(raw).getOrThrow()
+                // YouTube Music plus every enabled addon, so a catalog is not
+                // limited to what one catalogue holds. The matcher ranks the
+                // pooled candidates; the stored song keeps whichever source
+                // won and streams from it at play time.
+                val addons = SourceRegistry.active().filterIsInstance<AddonSource>()
                 val report = UserCatalogImporter.import(
                     catalog = catalog,
-                    search = { query ->
-                        YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
-                            ?.filterIsInstance<SearchResult.Track>()
-                            ?.map { it.song }
-                            .orEmpty()
+                    search = { query, title, artist ->
+                        val ytm = async {
+                            YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
+                                ?.filterIsInstance<SearchResult.Track>()
+                                ?.map { it.song }
+                                .orEmpty()
+                        }
+                        val fromAddons = addons.map { addon ->
+                            async {
+                                withTimeoutOrNull(CATALOG_ADDON_TIMEOUT_MS) {
+                                    addon.search(
+                                        query,
+                                        limit = 10,
+                                        waitForAll = false,
+                                        request = null,
+                                        target = TrackMatcher.Target(title = title, artist = artist),
+                                    )
+                                }.orEmpty()
+                            }
+                        }
+                        (listOf(ytm) + fromAddons).awaitAll().flatten()
                     },
-                    savePlaylist = { name, songs -> OfflinePlaylists.create(name, songs).browseId },
+                    savePlaylist = { name, songs -> UserCatalogs.upsert(name, catalog.description, songs).id },
                     onProgress = { done, total ->
                         status = context.getString(R.string.user_catalog_import_matching, done, total)
                     },
                 )
-                onImported(report.resolved, report.playlistNames, report.playlistBrowseIds)
+                onImported(report.resolved, report.playlistNames)
                 if (report.failures.isEmpty()) onDismiss() else failures = report.failures
             } catch (cancelled: CancellationException) {
                 throw cancelled

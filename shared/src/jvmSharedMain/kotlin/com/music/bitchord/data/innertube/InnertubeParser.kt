@@ -631,6 +631,48 @@ object InnertubeParser {
         return PlaylistShelfPage(songs, suggested, token)
     }
 
+    /** Exact occurrence IDs, only when the opening playlist shelf is complete on its own. */
+    internal fun completeSinglePagePlaylistEntries(response: JsonElement, browseId: String): Map<String, String>? {
+        val root = response as? JsonObject ?: return null
+        if (listOf("continuationContents", "onResponseReceivedActions", "onResponseReceivedEndpoints").any { it in root }) return null
+        val layout = root.o("contents").o("twoColumnBrowseResultsRenderer") ?: return null
+        val column = layout.o("secondaryContents") ?: return null
+        val section = column.o("sectionListRenderer") ?: return null
+        val item = section.a("contents")?.singleOrNull() as? JsonObject ?: return null
+        val shelf = item.o("musicPlaylistShelfRenderer") ?: return null
+        val expected = browseId.removePrefix("VL")
+        if (item.size != 1 || expected.isBlank() || shelf.s("playlistId")?.removePrefix("VL") != expected) return null
+        if (listOf(section, shelf).any { "targetId" in it && it.s("targetId")?.removePrefix("VL") != expected }) return null
+        if (listOf(root, layout, column, section, shelf).any {
+                "continuations" in it && it.a("continuations")?.isEmpty() != true
+            } || collectRenderers(column, "continuationItemRenderer").isNotEmpty() || continuationToken(column) != null
+        ) return null
+        val rows = shelf.a("contents") ?: return null
+        val entries = mutableMapOf<String, String>()
+        for (row in rows) {
+            val data = row.o("musicResponsiveListItemRenderer").o("playlistItemData")
+            val occurrence = data.s("playlistSetVideoId")?.takeIf { it.isNotBlank() } ?: return null
+            val video = data.s("videoId")?.takeIf { it.isNotBlank() } ?: return null
+            if (entries.put(occurrence, video) != null) return null
+        }
+        // The owned-playlist header can declare a larger count than the shelf holds.
+        // A missing cursor does not make a known prefix complete.
+        val count = Regex("([0-9][0-9,]*) tracks?")
+        val headerSections = layout.a("tabs").orEmpty().mapNotNull {
+            it.o("tabRenderer").o("content").o("sectionListRenderer")
+        }.filter { it.s("targetId") == "VL${expected}_header" }
+        if (headerSections.size > 1) return null
+        val header = headerSections.singleOrNull()?.let { section ->
+            section.a("contents").orEmpty().mapNotNull { it.o("musicResponsiveHeaderRenderer") }.singleOrNull()
+                ?: return null
+        }
+        val counts = header.o("secondSubtitle").a("runs").orEmpty().mapNotNull {
+            count.matchEntire(it.s("text").orEmpty())?.groupValues?.get(1)?.replace(",", "")
+        }
+        if (counts.any { it.toIntOrNull() != entries.size }) return null
+        return entries
+    }
+
     /** One page of saved library cards, plus the token for the next page. */
     data class LibraryItemPage(val items: List<ShelfItem>, val continuation: String?)
 

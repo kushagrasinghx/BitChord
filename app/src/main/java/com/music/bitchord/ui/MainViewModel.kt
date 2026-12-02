@@ -1070,11 +1070,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val missing = uniqueSongs.filterNot { it.videoId in knownIds.orEmpty() }
                 alreadyThereCount += uniqueSongs.size - missing.size
                 missing.chunked(50).forEach { chunk ->
+                    val listener = listenerKey()
                     YtMusicRepository.addToPlaylist(playlist.playlistId, chunk.map { it.videoId }).fold(
                         onSuccess = { returned ->
                             libraryStale = true
                             addedCount += chunk.size
                             Downloads.observePlaylistSongs(playlist.browseId, chunk, append = true)
+                            if (listener != null && listener == listenerKey()) {
+                                Downloads.notePlaylistAdditions(playlist.browseId, chunk, returned)
+                            }
                             chunk.forEach { song ->
                                 appendToOpenPlaylist(playlist.browseId, song, returned[song.videoId])
                             }
@@ -1095,6 +1099,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val known = openSongs
             ?: readPlaylistSongs(playlist.browseId).getOrNull()
         if (known?.any { it.videoId == song.videoId } == true) return AddOutcome.ALREADY_THERE
+        val listener = listenerKey()
         return YtMusicRepository.addToPlaylist(playlist.playlistId, listOf(song.videoId)).fold(
             onSuccess = { added ->
                 libraryStale = true
@@ -1102,6 +1107,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // reachable from a row's own menu on it — so the track goes
                 // into it for the same reason [addSuggestedSong] does.
                 Downloads.observePlaylistSongs(playlist.browseId, listOf(song), append = true)
+                if (listener != null && listener == listenerKey()) {
+                    Downloads.notePlaylistAdditions(playlist.browseId, listOf(song), added)
+                }
                 appendToOpenPlaylist(playlist.browseId, song, added[song.videoId])
                 AddOutcome.ADDED
             },
@@ -1292,28 +1300,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val setVideoId = song.setVideoId ?: return
         if (!requireSignIn()) return
         val playlistId = browseId.removePrefix("VL")
+        val listener = listenerKey()
         viewModelScope.launch {
-            YtMusicRepository.removeFromPlaylist(
-                playlistId,
-                listOf(setVideoId to song.videoId),
-            ).fold(
-                onSuccess = {
+            val request = Downloads.beginPlaylistRemoval(browseId, song.videoId, setVideoId)
+            try {
+                YtMusicRepository.removeFromPlaylist(playlistId, listOf(setVideoId to song.videoId)).onSuccess {
                     libraryStale = true
                     _detailStack.value = _detailStack.value.map { page ->
                         val songs = (page.songs as? UiState.Success)?.data
-                        if (page.browseId != browseId || songs == null) {
-                            page
-                        } else {
-                            page.copy(
-                                songs = UiState.Success(
-                                    songs.filterNot { it.setVideoId == setVideoId },
-                                ),
-                            )
+                        if (page.browseId != browseId || songs == null) page else page.copy(
+                            songs = UiState.Success(songs.filterNot { it.setVideoId == setVideoId }),
+                        )
+                    }
+                    if (listener != null && listener == listenerKey()) {
+                        val pending = Downloads.notePlaylistRemoval(request)
+                        if (pending.isNotEmpty()) {
+                            val entries = YtMusicRepository.playlistEntriesAfterRemoval(browseId).getOrNull()
+                            if (listener == listenerKey()) Downloads.hideRemovedPlaylistSong(request, pending, entries)
                         }
                     }
-                },
-                onFailure = {},
-            )
+                }
+            } finally {
+                Downloads.endPlaylistRemoval(request)
+            }
         }
     }
 
@@ -1337,6 +1346,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addSuggestedSong(browseId: String, song: Song) {
         if (!requireSignIn()) return
         val playlistId = browseId.removePrefix("VL")
+        val listener = listenerKey()
         viewModelScope.launch {
             YtMusicRepository.addToPlaylist(playlistId, listOf(song.videoId)).fold(
                 onSuccess = { added ->
@@ -1352,6 +1362,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     Downloads.observePlaylistSongs(browseId, listOf(song), append = true)
+                    if (listener != null && listener == listenerKey()) {
+                        Downloads.notePlaylistAdditions(browseId, listOf(song), added)
+                    }
                     appendToOpenPlaylist(browseId, song, added[song.videoId])
                 },
                 onFailure = {},

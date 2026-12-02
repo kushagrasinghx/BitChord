@@ -1073,6 +1073,11 @@ object YtMusicRepository {
         Innertube.removeFromPlaylist(playlistId, entries)
     }
 
+    /** A single, optional read after an in-app removal; never walks a continuation. */
+    suspend fun playlistEntriesAfterRemoval(browseId: String): Result<Map<String, String>?> = call("playlist:after-remove") {
+        InnertubeParser.completeSinglePagePlaylistEntries(Innertube.browse(browseId, language = "en"), browseId)
+    }
+
     /**
      * A playlist's entries in their current order, every page of them, for
      * rearranging.

@@ -625,7 +625,7 @@ object Downloads {
             val existing = current[id]
             val requested = (ids + existing?.videoIds.orEmpty()).distinct()
             val offline = if (target.playlist) {
-                (playlistOrder.map { it.videoId } + existing?.offlineOrder.orEmpty() + ids).distinct()
+                (playlistOrder.map { it.videoId } + existing?.recordedOrder.orEmpty() + ids).distinct()
             } else requested
             val record = SavedCollection(
                 id = id,
@@ -643,6 +643,7 @@ object Downloads {
                 // leads, since it is the one just seen on screen.
                 videoIds = requested,
                 observedVideoIds = if (offline == requested) emptyList() else offline,
+                playlistRemovals = existing?.playlistRemovals.orEmpty(),
             )
             current + (id to record)
         }
@@ -673,10 +674,78 @@ object Downloads {
             if (records.isEmpty()) return@recordCollections current
             val ids = songs.map { it.videoId }
             records.fold(current) { updated, existing ->
-                val previous = existing.offlineOrder
+                val previous = existing.recordedOrder
                 val ordered = (if (append) previous + ids else ids + previous).distinct()
                 if (ordered == previous) updated
                 else updated + (existing.id to existing.copy(observedVideoIds = ordered))
+            }
+        }
+    }
+
+    internal class PlaylistRemovalRequest(val playlistId: String, val videoId: String, val occurrence: String)
+
+    // Only in-flight requests, guarded by collectionLock. An ambiguous or different add invalidates absence proof.
+    private val activePlaylistRemovals = mutableSetOf<PlaylistRemovalRequest>()
+
+    internal fun beginPlaylistRemoval(browseId: String, videoId: String, occurrence: String): PlaylistRemovalRequest =
+        synchronized(collectionLock) {
+            PlaylistRemovalRequest(browseId.removePrefix("VL"), videoId, occurrence).also { activePlaylistRemovals.add(it) }
+        }
+
+    internal fun endPlaylistRemoval(request: PlaylistRemovalRequest) {
+        synchronized(collectionLock) { activePlaylistRemovals.remove(request) }
+    }
+
+    /** Acknowledgment records the exact occurrence, even if an overlapping add bars hiding. */
+    internal fun notePlaylistRemoval(request: PlaylistRemovalRequest): Map<String, PlaylistRemoval> {
+        val videoId = request.videoId
+        val pending = mutableMapOf<String, PlaylistRemoval>()
+        recordCollections { current ->
+            playlistRecordIds(request.playlistId).fold(current) { updated, id ->
+                val record = current[id]?.takeIf { it.playlist && videoId in it.recordedOrder } ?: return@fold updated
+                val old = record.playlistRemovals[videoId] ?: PlaylistRemoval()
+                val edit = old.copy(occurrences = old.occurrences + request.occurrence, revision = old.revision + 1)
+                if (request in activePlaylistRemovals) pending[id] = edit
+                updated + (id to record.copy(playlistRemovals = record.playlistRemovals + (videoId to edit)))
+            }
+        }
+        return pending
+    }
+
+    /** Absence changes display membership only, not the file or its download history. */
+    internal fun hideRemovedPlaylistSong(
+        request: PlaylistRemovalRequest, pending: Map<String, PlaylistRemoval>, entries: Map<String, String>?,
+    ) {
+        val videoId = request.videoId
+        if (entries == null || videoId in entries.values) return
+        recordCollections { current ->
+            if (request !in activePlaylistRemovals) return@recordCollections current
+            pending.entries.fold(current) { updated, (id, edit) ->
+                val record = current[id] ?: return@fold updated
+                if (record.playlistRemovals[videoId] !== edit || edit.hidden || edit.occurrences.any { it in entries }) return@fold updated
+                updated + (id to record.copy(playlistRemovals = record.playlistRemovals + (videoId to edit.copy(hidden = true))))
+            }
+        }
+    }
+
+    /** Only a successful add with a new occurrence ID can undo verified suppression. */
+    internal fun notePlaylistAdditions(browseId: String, songs: List<Song>, addedOccurrences: Map<String, String>) {
+        recordCollections { current ->
+            val playlistId = browseId.removePrefix("VL")
+            activePlaylistRemovals.removeAll { request ->
+                request.playlistId == playlistId && addedOccurrences[request.videoId] != request.occurrence &&
+                    songs.any { it.videoId == request.videoId }
+            }
+            playlistRecordIds(browseId).fold(current) { updated, id ->
+                val record = current[id]?.takeIf { it.playlist } ?: return@fold updated
+                val removals = songs.fold(record.playlistRemovals) add@{ edits, song ->
+                    val edit = edits[song.videoId] ?: return@add edits
+                    val occurrence = addedOccurrences[song.videoId]?.takeIf { it.isNotBlank() }
+                    if (occurrence != null && occurrence in edit.occurrences) edits
+                    else edits + (song.videoId to edit.copy(hidden = edit.hidden && occurrence == null, revision = edit.revision + 1))
+                }
+                if (removals === record.playlistRemovals) updated
+                else updated + (id to record.copy(playlistRemovals = removals))
             }
         }
     }
@@ -738,7 +807,7 @@ object Downloads {
         saved: Map<String, String>,
     ): List<String> {
         val record = collections[id] ?: return emptyList()
-        val others = collections.values.filter { it.id != id }.flatMapTo(HashSet()) { it.offlineOrder }
+        val others = collections.values.filter { it.id != id }.flatMapTo(HashSet()) { it.recordedOrder }
         val otherFiles = others.mapNotNullTo(HashSet()) { saved[it] }
         return record.videoIds.filter { it !in others && saved[it] !in otherFiles }
     }
@@ -793,7 +862,7 @@ object Downloads {
             .mapNotNull { record ->
                 val seenUris = HashSet<String>()
                 val ids = record.offlineOrder.filter { id -> onDisk[id]?.let(seenUris::add) == true }
-                if (ids.isEmpty()) null else record.copy(videoIds = ids, observedVideoIds = emptyList())
+                if (ids.isEmpty()) null else record.copy(videoIds = ids, observedVideoIds = emptyList(), playlistRemovals = emptyMap())
             }
             .sortedBy { it.title.lowercase(Locale.ROOT) }
     }
@@ -2075,10 +2144,22 @@ data class SavedCollection(
     val videoIds: List<String> = emptyList(),
     /** Newer known playlist order, including [videoIds]; empty in older records. */
     val observedVideoIds: List<String> = emptyList(),
+    val playlistRemovals: Map<String, PlaylistRemoval> = emptyMap(),
 ) {
-    internal val offlineOrder: List<String>
+    internal val recordedOrder: List<String>
         get() = observedVideoIds.ifEmpty { videoIds }
+
+    internal val offlineOrder: List<String>
+        get() = if (playlistRemovals.isEmpty()) recordedOrder else recordedOrder.filterNot { playlistRemovals[it]?.hidden == true }
 }
+
+@kotlinx.serialization.Serializable
+data class PlaylistRemoval(
+    val occurrences: Set<String> = emptySet(),
+    val hidden: Boolean = false,
+    // Even an acknowledged add without an occurrence ID invalidates a pending absence read.
+    val revision: Long = 0,
+)
 
 /** A [SavedCollection] with its surviving tracks attached, ready to draw. */
 data class DownloadedCollection(

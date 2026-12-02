@@ -222,6 +222,47 @@ export function useDesktopPlaybackSync(): void {
     };
   }, []);
 
+  // Windows taskbar thumbnail preview controls (Previous / Play-Pause / Next).
+  useEffect(() => {
+    const playbackApi = desktop?.playback;
+    if (!playbackApi?.updateThumbar || !playbackApi?.onThumbarAction) return;
+
+    const pushThumbar = () => {
+      const s = usePlayer.getState();
+      playbackApi.updateThumbar?.({
+        hasTrack: s.nowPlaying !== null,
+        playing: s.status === 'playing' || s.status === 'buffering',
+        hasNext: s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0),
+      });
+    };
+
+    pushThumbar();
+    const unsubPlayer = usePlayer.subscribe((s, prev) => {
+      if (
+        (s.nowPlaying !== null) !== (prev.nowPlaying !== null) ||
+        s.status !== prev.status ||
+        s.index !== prev.index ||
+        s.queue.length !== prev.queue.length ||
+        s.repeat !== prev.repeat ||
+        s.autoplay !== prev.autoplay
+      ) {
+        pushThumbar();
+      }
+    });
+
+    const unsubAction = playbackApi.onThumbarAction((action) => {
+      const { previous, togglePlay, next } = usePlayer.getState();
+      if (action === 'previous') previous();
+      else if (action === 'togglePlay') togglePlay();
+      else if (action === 'next') next();
+    });
+
+    return () => {
+      unsubPlayer();
+      unsubAction();
+    };
+  }, []);
+
   // Fast YouTube track sync + background audio prefetch when auth/extension is ready.
   useEffect(() => {
     const playbackApi = desktop?.playback;

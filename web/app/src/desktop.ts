@@ -34,6 +34,14 @@ interface DesktopWindow {
   onStateChange?(callback: (state: { maximized: boolean; fullscreen: boolean }) => void): () => void;
 }
 
+export type ThumbarAction = 'previous' | 'togglePlay' | 'next';
+
+export interface ThumbarState {
+  hasTrack: boolean;
+  playing: boolean;
+  hasNext: boolean;
+}
+
 interface DesktopApi {
   platform: string;
   settings: {
@@ -51,6 +59,8 @@ interface DesktopApi {
     get(): Promise<SavedPlayback | null>;
     set(state: SavedPlayback): Promise<SavedPlayback | null>;
     saveNow(state: SavedPlayback): void;
+    updateThumbar?(state: ThumbarState): void;
+    onThumbarAction?(callback: (action: ThumbarAction) => void): () => void;
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;

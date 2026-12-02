@@ -39,6 +39,13 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     get: () => ipcRenderer.invoke('bitchord-playback:get'),
     set: (state: unknown) => ipcRenderer.invoke('bitchord-playback:set', state),
     saveNow: (state: unknown) => ipcRenderer.send('bitchord-playback:save-now', state),
+    updateThumbar: (state: { hasTrack: boolean; playing: boolean; hasNext: boolean }) =>
+      ipcRenderer.send('bitchord-playback:thumbar', state),
+    onThumbarAction: (callback: (action: 'previous' | 'togglePlay' | 'next') => void) => {
+      const handler = (_event: unknown, action: 'previous' | 'togglePlay' | 'next') => callback(action);
+      ipcRenderer.on('bitchord-playback:thumbar-action', handler);
+      return () => ipcRenderer.removeListener('bitchord-playback:thumbar-action', handler);
+    },
   },
   windowControls: {
     minimize: () => ipcRenderer.send('window:minimize'),

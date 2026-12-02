@@ -29,6 +29,8 @@ let authStatusMock: { state: 'checking' } | { state: 'ready'; auth: { signedIn: 
 let ytHistoryMock: () => Promise<Track | null> = async () => null;
 let localPlaybackMock: () => Promise<unknown> = async () => null;
 const savedSnapshots: unknown[] = [];
+const thumbarUpdates: Array<{ hasTrack: boolean; playing: boolean; hasNext: boolean }> = [];
+const thumbarActionListeners = new Set<(action: 'previous' | 'togglePlay' | 'next') => void>();
 
 vi.mock('@/desktop', () => ({
   desktop: {
@@ -41,6 +43,15 @@ vi.mock('@/desktop', () => ({
         return null;
       },
       saveNow: () => {},
+      updateThumbar: (state: { hasTrack: boolean; playing: boolean; hasNext: boolean }) => {
+        thumbarUpdates.push(state);
+      },
+      onThumbarAction: (callback: (action: 'previous' | 'togglePlay' | 'next') => void) => {
+        thumbarActionListeners.add(callback);
+        return () => {
+          thumbarActionListeners.delete(callback);
+        };
+      },
     },
   },
 }));
@@ -197,5 +208,55 @@ describe('useDesktopPlaybackSync', () => {
       expect(usePlayer.getState().nowPlaying?.videoId).toBe('phoneSong99');
     });
     expect(usePlayer.getState().status).toBe('paused');
+  });
+
+  it('syncs taskbar thumbnail button states and routes taskbar actions to player controls', async () => {
+    authStatusMock = { state: 'checking' };
+    thumbarUpdates.length = 0;
+
+    const prevSpy = vi.spyOn(usePlayer.getState(), 'previous').mockImplementation(() => {});
+    const toggleSpy = vi.spyOn(usePlayer.getState(), 'togglePlay').mockImplementation(() => {});
+    const nextSpy = vi.spyOn(usePlayer.getState(), 'next').mockImplementation(() => {});
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+
+    expect(thumbarUpdates.at(-1)).toEqual({ hasTrack: false, playing: false, hasNext: false });
+
+    await act(async () => {
+      usePlayer.setState({
+        nowPlaying: {
+          videoId: 'v1',
+          title: 'Track 1',
+          artist: 'Artist',
+          artworkUrl: null,
+          durationSec: 180,
+          streamInfo: null,
+          stream: null,
+        },
+        status: 'playing',
+        queue: [
+          { entryId: '1', track: song, tier: 'context', source: { title: 'Test', type: 'other' } },
+          { entryId: '2', track: phoneSong, tier: 'context', source: { title: 'Test', type: 'other' } },
+        ],
+        index: 0,
+      });
+    });
+
+    expect(thumbarUpdates.at(-1)).toEqual({ hasTrack: true, playing: true, hasNext: true });
+
+    for (const listener of thumbarActionListeners) {
+      listener('previous');
+      listener('togglePlay');
+      listener('next');
+    }
+    expect(prevSpy).toHaveBeenCalledTimes(1);
+    expect(toggleSpy).toHaveBeenCalledTimes(1);
+    expect(nextSpy).toHaveBeenCalledTimes(1);
+
+    prevSpy.mockRestore();
+    toggleSpy.mockRestore();
+    nextSpy.mockRestore();
   });
 });

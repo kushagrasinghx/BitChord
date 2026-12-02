@@ -13,6 +13,7 @@ import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
 import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
+import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
@@ -67,6 +68,7 @@ app.commandLine.appendSwitch('js-flags', '--expose-gc');
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
+let thumbar: ThumbarController | null = null;
 
 // ---- The site, from the app's own files ------------------------------------------
 
@@ -252,6 +254,7 @@ function createMainWindow(): void {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
+  thumbar?.attach(mainWindow);
 
   // Tell the page when the window enters or leaves OS full screen, so the
   // full-screen player can show or hide its own toggle accordingly.
@@ -368,6 +371,12 @@ app.whenReady().then(async () => {
     if (fromPage(event)) playbackSaveNow(state);
   });
 
+  // Windows taskbar hover controls (Previous / Play-Pause / Next).
+  thumbar = setUpThumbar(() => mainWindow);
+  ipcMain.on('bitchord-playback:thumbar', (event, state: unknown) => {
+    if (fromPage(event)) thumbar?.update(state);
+  });
+
   // Window full screen, backed by the OS (Windows API) rather than the page's
   // document.fullscreenElement, so it remembers and restores the windowed bounds.
   ipcMain.handle('bitchord-window:state', () => ({
@@ -397,6 +406,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  thumbar?.dispose();
   flushYtCookies();
   playbackFlush();
   extensionStorage().flush();

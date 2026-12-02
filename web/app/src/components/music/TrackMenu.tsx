@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Clapperboard, ListEnd, ListPlus, ListStart, MoreHorizontal, Music2, Sparkles, Star, Undo2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { create } from 'zustand';
 import { Menu, MenuHeader, MenuItem, MenuSeparator, type MenuPlacement } from '@/components/Menu';
 import {
   useAddToPlaylist,
@@ -17,15 +18,21 @@ import { useParty } from '@/party/listenTogether';
 import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
 import { convertVersion, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
 
-function PlaylistChoices({ videoId, onDone, onBack }: { videoId: string; onDone: () => void; onBack: () => void }) {
-  const options = usePlaylistOptions(videoId, true);
+/** The account's playlists, to add [videoIds] to; [onBack] adds a Back row (the song menu's submenu). */
+export function PlaylistChoices({ videoIds, onDone, onBack }: { videoIds: string[]; onDone: () => void; onBack?: () => void }) {
+  // The playlists on offer are the account's, whichever song is asked about.
+  const options = usePlaylistOptions(videoIds[0]!, true);
   const add = useAddToPlaylist();
   return (
     <>
-      <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
-        Back
-      </MenuItem>
-      <MenuSeparator />
+      {onBack && (
+        <>
+          <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
+            Back
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
       <MenuHeader>Add to Playlist</MenuHeader>
       {options.isPending && (
         <MenuItem disabled onSelect={() => {}}>
@@ -46,7 +53,7 @@ function PlaylistChoices({ videoId, onDone, onBack }: { videoId: string; onDone:
         <MenuItem
           key={option.playlistId}
           onSelect={() => {
-            add.mutate({ playlistId: option.playlistId, videoId });
+            add.mutate({ playlistId: option.playlistId, videoIds });
             onDone();
           }}
         >
@@ -151,7 +158,7 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
   const [view, setView] = useState<'main' | 'playlists'>('main');
   const signedIn = useSignedIn();
   if (view === 'playlists') {
-    return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
+    return <PlaylistChoices videoIds={[track.videoId]} onDone={onClose} onBack={() => setView('main')} />;
   }
   const { playNext, addToQueue } = usePlayer.getState();
   return (
@@ -215,5 +222,47 @@ export function TrackMenu({
         </Menu>
       )}
     </>
+  );
+}
+
+interface ContextMenu {
+  track: Track;
+  anchor: HTMLElement;
+  point: { x: number; y: number };
+  /** Tells each opening apart: a right-click on another row opens a fresh menu. */
+  key: number;
+}
+
+let opened = 0;
+
+/** The song menu a right-click opened: one at a time, drawn by TrackContextMenuHost. */
+const useContextMenu = create<{ menu: ContextMenu | null }>(() => ({ menu: null }));
+const closeContextMenu = () => useContextMenu.setState({ menu: null });
+
+/**
+ * A right-click handler that opens [track]'s menu (the ⋯ button's) at the
+ * pointer. Shift keeps the browser's own menu; null leaves the click alone.
+ *
+ *   <div onContextMenu={trackContextMenu(track)}>
+ */
+export function trackContextMenu(track: Track | null) {
+  return (event: MouseEvent<HTMLElement>) => {
+    if (!track || event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    useContextMenu.setState({
+      menu: { track, anchor: event.currentTarget, point: { x: event.clientX, y: event.clientY }, key: ++opened },
+    });
+  };
+}
+
+/** Mounted once in the shell: draws the song menu a right-click asked for. */
+export function TrackContextMenuHost() {
+  const menu = useContextMenu((s) => s.menu);
+  if (!menu) return null;
+  return (
+    <Menu key={menu.key} anchor={menu.anchor} point={menu.point} onClose={closeContextMenu} label={menu.track.title}>
+      <TrackMenuItems track={menu.track} onClose={closeContextMenu} />
+    </Menu>
   );
 }

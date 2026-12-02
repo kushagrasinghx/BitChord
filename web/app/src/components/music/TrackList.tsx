@@ -1,5 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { PauseIcon, PlayIcon } from '@/components/icons/Transport';
 import type { ArtistRef, Track } from '@/data/music/types';
@@ -7,8 +8,10 @@ import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { albumHref, artistHref, formatDuration } from './links';
-import { playList, playTrack, type ListContext } from './play';
-import { TrackMenu } from './TrackMenu';
+import { playList, playTrack, toTrack, type ListContext } from './play';
+import { SelectionBar, useEscapeClears } from './SelectionBar';
+import { TrackMenu, trackContextMenu } from './TrackMenu';
+import { nextSelection, type TrackSelection } from './trackSelection';
 
 type Variant = 'album' | 'playlist';
 
@@ -48,8 +51,9 @@ const link = 'text-inherit hover:underline group-data-current/row:text-primary';
 const row = [
   'group/row relative grid items-center bg-transparent hover:bg-tracklist-hover data-unavailable:cursor-default',
   'data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)]',
+  'data-selected:bg-[rgba(var(--keyColor-rgb),0.16)] data-selected:hover:bg-[rgba(var(--keyColor-rgb),0.22)]',
   'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider',
-  'hover:before:border-t-transparent data-current:before:border-t-transparent [&:hover+&]:before:border-t-transparent [&[data-current]+&]:before:border-t-transparent',
+  'hover:before:border-t-transparent data-current:before:border-t-transparent data-selected:before:border-t-transparent [&:hover+&]:before:border-t-transparent [&[data-current]+&]:before:border-t-transparent [&[data-selected]+&]:before:border-t-transparent',
 ].join(' ');
 
 const rowVariant: Record<Variant, string> = {
@@ -90,9 +94,14 @@ interface RowProps {
   position: number;
   fallbackArtwork: string | null | undefined;
   onPlayRow: () => void;
+  /** Whether anything in the list is selected: a plain click then toggles the row too. */
+  selecting: boolean;
+  selected: boolean;
+  /** A click with Ctrl/⌘ or Shift, or any click while something is selected. */
+  onSelect: (event: MouseEvent) => void;
 }
 
-function Row({ track, variant, position, fallbackArtwork, onPlayRow }: RowProps) {
+function Row({ track, variant, position, fallbackArtwork, onPlayRow, selecting, selected, onSelect }: RowProps) {
   const current = usePlayer((s) => s.nowPlaying?.videoId === track.videoId);
   const playing = usePlayer((s) => s.nowPlaying?.videoId === track.videoId && (s.status === 'playing' || s.status === 'buffering'));
   const togglePlay = usePlayer((s) => s.togglePlay);
@@ -104,9 +113,17 @@ function Row({ track, variant, position, fallbackArtwork, onPlayRow }: RowProps)
       className={`${row} ${rowVariant[variant]}`}
       data-variant={variant}
       data-current={current || undefined}
+      data-selected={selected || undefined}
       data-unavailable={unavailable}
       title={unavailable === 'matching' ? 'Looking for this on YouTube Music…' : unavailable === 'missing' ? 'Not found on YouTube Music' : undefined}
-      onDoubleClick={onPlay}
+      // Shift-click picks a run of rows, not a run of text.
+      onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+      onClick={(e) => {
+        if (unavailable || (e.target as HTMLElement).closest('a, button')) return;
+        if (selecting || e.metaKey || e.ctrlKey || e.shiftKey) onSelect(e);
+      }}
+      onDoubleClick={(e) => !(selecting || e.metaKey || e.ctrlKey || e.shiftKey) && onPlay()}
+      onContextMenu={trackContextMenu(unavailable ? null : track)}
     >
       <div className={`${cell} gap-3`}>
         <div className={`relative grid w-10 shrink-0 place-items-center${variant === 'playlist' ? ' ms-[7px]' : ''}`}>
@@ -122,10 +139,21 @@ function Row({ track, variant, position, fallbackArtwork, onPlayRow }: RowProps)
                   <PlayIcon size={18} />
                 </span>
               )}
+              {selected && (
+                // A tick over the artwork's corner.
+                <span
+                  className="pointer-events-none absolute -top-1.5 -left-1.5 z-1 grid size-[20px] place-items-center rounded-full bg-key text-white shadow-[0_1px_3px_#0004]"
+                  aria-label="Selected"
+                >
+                  <Check size={12} strokeWidth={3} />
+                </span>
+              )}
             </>
           ) : (
             <span className="type-body text-secondary group-hover/row:invisible">
-              {current ? (
+              {selected ? (
+                <Check size={15} strokeWidth={2.6} className="text-key" aria-label="Selected" />
+              ) : current ? (
                 <span className="grid place-items-center text-primary group-hover/row:invisible" aria-label="Now playing">
                   <PlayIcon size={14} />
                 </span>
@@ -213,6 +241,27 @@ function Header() {
  * are virtualized against the page's scroll container (prompt §3).
  */
 export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, onNearEnd, source }: TrackListProps) {
+  // Multi-select: Ctrl/⌘-click toggles a row, Shift-click adds a run, Esc clears.
+  const [selection, setSelection] = useState<TrackSelection | null>(null);
+  const clear = useCallback(() => setSelection(null), []);
+  useEscapeClears(!!selection, clear);
+  const selectable = (t: Track) => !t.unavailable;
+  const withFallback = (t: Track) => {
+    const art = toTrack(t, fallbackArtwork);
+    return art.artists.length || !fallbackArtists ? art : { ...art, artists: fallbackArtists };
+  };
+  // In the list's order.
+  const selected = selection ? tracks.filter((t) => selectable(t) && selection.ids.has(t.videoId)).map(withFallback) : [];
+  const select = (track: Track, event: MouseEvent) => {
+    const next = nextSelection(selection, tracks.filter(selectable).map((t) => t.videoId), track.videoId, event.shiftKey);
+    setSelection(next.ids.size ? next : null);
+  };
+  const rowSelection = (track: Track) => ({
+    selecting: !!selection,
+    selected: !!selection?.ids.has(track.videoId) && selectable(track),
+    onSelect: (event: MouseEvent) => select(track, event),
+  });
+
   const playRow = (i: number) => {
     // Rows from another catalogue that found no YouTube Music song stay out of the queue.
     if (source) {
@@ -265,6 +314,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
                   position={item.index + 1}
                   fallbackArtwork={fallbackArtwork}
                   onPlayRow={() => playRow(item.index)}
+                  {...rowSelection(tracks[item.index]!)}
                 />
               </div>
             ))}
@@ -278,10 +328,12 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
               position={i + 1}
               fallbackArtwork={fallbackArtwork}
               onPlayRow={() => playRow(i)}
+              {...rowSelection(track)}
             />
           ))
         )}
       </div>
+      {selected.length > 0 && <SelectionBar tracks={selected} source={source ?? null} onClear={clear} />}
     </div>
   );
 }

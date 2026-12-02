@@ -28,6 +28,8 @@ function Row({
 }) {
   const { jumpTo, removeAt, playNext } = usePlayer.getState();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  // Where a right-click opened the menu; the ⋯ button's hangs off the button.
+  const [point, setPoint] = useState<{ x: number; y: number } | undefined>();
   const [over, setOver] = useState(false);
   const close = useCallback(() => setAnchor(null), []);
   const { track } = entry;
@@ -53,6 +55,12 @@ function Row({
         onDropAt(at);
       }}
       onDoubleClick={() => jumpTo(at)}
+      onContextMenu={(e) => {
+        if (e.shiftKey) return;
+        e.preventDefault();
+        setPoint({ x: e.clientX, y: e.clientY });
+        setAnchor(e.currentTarget);
+      }}
     >
       <div className="relative size-10">
         <Artwork src={track.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
@@ -76,13 +84,16 @@ function Row({
           aria-label={`More options for ${track.title}`}
           aria-haspopup="menu"
           data-open={anchor !== null || undefined}
-          onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
+          onClick={(e) => {
+            setPoint(undefined);
+            setAnchor(anchor ? null : e.currentTarget);
+          }}
         >
           <MoreHorizontal size={16} />
         </button>
       </div>
       {anchor && (
-        <Menu anchor={anchor} onClose={close} label={track.title}>
+        <Menu anchor={anchor} point={point} onClose={close} label={track.title}>
           <MenuItem onSelect={() => (close(), jumpTo(at))}>Play Now</MenuItem>
           <MenuItem
             onSelect={() => {

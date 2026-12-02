@@ -14,6 +14,7 @@ import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
 import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
+import { checkForUpdates } from './update';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
 
 
@@ -44,6 +45,10 @@ protocol.registerSchemesAsPrivileged([
 
 // Sites see Chrome; Google's sign-in windows keep Electron's own agent (windows.ts).
 app.userAgentFallback = chromeUserAgent();
+
+// Windows files notifications under this ID: the one the installer gives the
+// shortcuts (electron-builder.yml's appId), so they show as BitChord's.
+if (process.platform === 'win32') app.setAppUserModelId('in.bitchord.desktop');
 
 // A music player works while it's behind other windows or in the tray. Left
 // to itself, Chromium treats a window that isn't in front as backgrounded and
@@ -297,6 +302,7 @@ app.whenReady().then(async () => {
   serveBridge();
   await serveDesktopSettings();
   createMainWindow();
+  if (!DEV) checkForUpdates();
   app.on('activate', showMainWindow);
 });
 

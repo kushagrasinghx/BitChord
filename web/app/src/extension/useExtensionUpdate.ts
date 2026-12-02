@@ -1,3 +1,4 @@
+import { compareVersions } from '@bitchord/shared';
 import { useQuery } from '@tanstack/react-query';
 import { config } from '@/config';
 import { useExtension } from './useExtension';
@@ -18,17 +19,6 @@ export type ExtensionUpdate =
   | { state: 'unknown' }
   | { state: 'current'; latest: PublishedExtension }
   | { state: 'available'; installed: string; latest: PublishedExtension };
-
-/** Numeric dot-separated comparison, which is all a manifest version can be. */
-export function compareVersions(a: string, b: string): number {
-  const left = a.split('.').map(Number);
-  const right = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(left.length, right.length); i++) {
-    const diff = (left[i] ?? 0) - (right[i] ?? 0);
-    if (diff !== 0) return Math.sign(diff);
-  }
-  return 0;
-}
 
 async function fetchPublished(): Promise<PublishedExtension | null> {
   const response = await fetch(config.extensionManifestUrl, { cache: 'no-store' });

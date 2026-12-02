@@ -154,6 +154,8 @@ import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.smart.AutomixAnalysisSource
+import com.music.bitchord.playback.smart.AudioDecoder
+import com.music.bitchord.playback.smart.AutomixModels
 import com.music.bitchord.playback.smart.VersionAudioAligner
 import com.music.bitchord.ui.player.discardBlockedAutoMixAmbient
 import com.music.bitchord.ui.player.prefetchAutoMixArtwork
@@ -780,6 +782,110 @@ class PlaybackService : MediaLibraryService() {
     private var discordPresenceUp = false
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var karaokeSeparationJob: Job? = null
+    private var karaokeResumeAfterProcessing = false
+
+    /** Prepares the complete song off the audio callback, then installs its AI instrumental stem. */
+    private fun prepareKaraokeForCurrentTrack() {
+        if (karaokeSeparationJob?.isActive == true) return
+        val activePlayer = player ?: run {
+            KaraokeController.setSeparationFailure("Playback is not ready yet")
+            return
+        }
+        val item = activePlayer.currentMediaItem ?: run {
+            KaraokeController.setSeparationFailure("No song is playing")
+            return
+        }
+        val mediaId = item.mediaId
+        val uri = item.localConfiguration?.uri ?: run {
+            KaraokeController.setSeparationFailure("This song source cannot be processed")
+            return
+        }
+        val wasPlaying = activePlayer.isPlaying
+        karaokeResumeAfterProcessing = wasPlaying
+        activePlayer.pause()
+        KaraokeController.setSeparationProgress(0.01f, "Preparing the complete song…")
+
+        karaokeSeparationJob = scope.launch(Dispatchers.IO) {
+            var separator: KaraokeSeparator? = null
+            var tempPcmFile: java.io.File? = null
+            try {
+                if (!AudioCache.cacheForKaraoke(uri)) {
+                    throw IllegalStateException("Could not cache the complete song")
+                }
+                KaraokeController.setSeparationProgress(0.12f, "Decoding song audio…")
+                val source = AudioCache.mediaDataSource(uri)
+                    ?: throw IllegalStateException("The complete song is not available in the cache")
+                val pcmFile = java.io.File.createTempFile("karaoke_pcm_", ".raw", applicationContext.cacheDir)
+                tempPcmFile = pcmFile
+                var decodedFrames = 0
+                var decodedSampleRate = 0.0
+                source.use { media ->
+                    val duration = AudioDecoder.containerDurationSeconds(media)
+                        ?: throw IllegalStateException("Could not read the song duration")
+                    java.io.BufferedOutputStream(pcmFile.outputStream(), 64 * 1024).use { out ->
+                        val info = AudioDecoder.streamRegionStereoPcm16(media, 0.0, duration) { bytes, count, rate ->
+                            out.write(bytes, 0, count)
+                            decodedFrames += count / 4
+                            decodedSampleRate = rate.toDouble()
+                        } ?: throw IllegalStateException("Could not decode this song")
+                        if (decodedSampleRate <= 0.0) decodedSampleRate = info.first
+                    }
+                }
+                if (decodedFrames <= 0 || decodedSampleRate <= 0.0) {
+                    throw IllegalStateException("Could not decode this song")
+                }
+
+                AutomixModels.install(applicationContext)
+                KaraokeController.setSeparationProgress(0.18f, "Downloading UVR Inst_HQ_5 model…")
+                if (!AutomixModels.ensureDownloaded(AutomixModels.KARAOKE_UVR)) {
+                    throw IllegalStateException("Could not download the UVR MDX instrumental model")
+                }
+                KaraokeController.setSeparationProgress(0.27f, "Loading UVR Inst_HQ_5…")
+                val activeSeparator = KaraokeSeparator(
+                    modelPath = AutomixModels.path(AutomixModels.KARAOKE_UVR),
+                    threads = AppSettings.automixPerformanceMode.value.inferenceThreads,
+                )
+                separator = activeSeparator
+                KaraokeController.setSeparationProgress(0.35f, "Separating vocals from instruments…")
+                val separated = activeSeparator.separateFile(
+                    pcmFile = pcmFile,
+                    totalInputFrames = decodedFrames,
+                    inputRate = decodedSampleRate,
+                    stemIndex = 0, // UVR-MDX-NET-Inst_HQ_5 outputs instrumental directly in stems[0]
+                ) { progress -> KaraokeController.setSeparationProgress(0.35f + progress * 0.63f) }
+                    ?: throw IllegalStateException("The AI model could not separate this song")
+
+                withContext(Dispatchers.Main) {
+                    if (player?.currentMediaItem?.mediaId == mediaId) {
+                        KaraokeController.installInstrumentalStem(
+                            separated.interleaved,
+                            separated.sampleRate,
+                            (player?.currentPosition ?: 0L) / 1000.0,
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: OutOfMemoryError) {
+                Log.e("BitChord", "Karaoke separation ran out of memory", error)
+                Runtime.getRuntime().gc()
+                KaraokeController.setSeparationFailure("Not enough memory to separate this song; try a shorter track")
+            } catch (error: Throwable) {
+                Log.e("BitChord", "Karaoke separation failed", error)
+                KaraokeController.setSeparationFailure(
+                    error.message?.takeIf(String::isNotBlank) ?: "${error.javaClass.simpleName}; try again",
+                )
+            } finally {
+                separator?.close()
+                tempPcmFile?.delete()
+                withContext(Dispatchers.Main) {
+                    if (wasPlaying && player?.currentMediaItem?.mediaId == mediaId) player?.play()
+                    karaokeResumeAfterProcessing = false
+                }
+            }
+        }
+    }
 
     /** Canonical context owner for the active local bounded album/playlist. */
     private val boundedContextRegistry = ContextRegistry { snapshot ->
@@ -1143,6 +1249,15 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
 
+            if (karaokeSeparationJob?.isActive == true) {
+                val resumeAfterSkip = karaokeResumeAfterProcessing
+                karaokeResumeAfterProcessing = false
+                karaokeSeparationJob?.cancel()
+                karaokeSeparationJob = null
+                if (resumeAfterSkip) exoPlayer.play()
+            }
+            KaraokeController.onTrackChanged()
+
             // A receiver, if it is the speaker, is put on whatever became
             // current — or it is the one that moved, and this is the phone
             // catching up, which [CastPlayback] tells apart by track.
@@ -1429,6 +1544,8 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+
+        KaraokeController.setSeparationHandler(::prepareKaraokeForCurrentTrack)
 
         if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
             com.music.bitchord.data.innertube.Innertube.cookie = com.music.bitchord.auth.AuthStore(this).cookie

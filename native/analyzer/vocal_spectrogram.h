@@ -76,4 +76,15 @@ VocalSpectrogram ComputeVocalSpectrogram(
   double sample_rate
 );
 
+// Reconstruct an instrumental waveform from the mixture phase and an estimated
+// vocal magnitude mask. The mask has the same [channel][bin][frame] layout as
+// ComputeVocalSpectrogram. `amount` is 0 for the untouched mixture and 1 for
+// maximum model-estimated vocal attenuation.
+std::vector<std::vector<float>> ReconstructInstrumental(
+  const std::vector<std::vector<float>>& channels,
+  const std::vector<float>& vocal_magnitude,
+  size_t frames,
+  float amount
+);
+
 }  // namespace bitchord::smart

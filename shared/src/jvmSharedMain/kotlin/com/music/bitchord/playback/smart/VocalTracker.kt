@@ -53,6 +53,19 @@ object VocalSpectrogram {
         return Spectrogram(values, frames = values.size / (CHANNELS * bins), bins = bins)
     }
 
+    /** Applies an estimated vocal magnitude to the mixture phase and returns interleaved stereo instrumental PCM. */
+    fun instrumental(
+        left: FloatArray,
+        right: FloatArray,
+        vocalMagnitude: FloatArray,
+        frames: Int,
+        amount: Float = 1f,
+    ): FloatArray? {
+        if (!available || left.size != right.size || left.isEmpty()) return null
+        return nativeInstrumental(left, right, vocalMagnitude, frames, amount)
+            .takeIf { it.size == left.size * CHANNELS }
+    }
+
     /**
      * Bin-major, flattened: channel c, bin b, frame f is at `(c * bins + b) * frames + f`. That
      * ordering is not the natural one for an STFT computed a frame at a time; it is chosen to
@@ -69,6 +82,9 @@ object VocalSpectrogram {
     const val CHANNELS = 2
 
     @JvmStatic private external fun nativeCompute(left: FloatArray, right: FloatArray, rate: Double): FloatArray
+    @JvmStatic private external fun nativeInstrumental(
+        left: FloatArray, right: FloatArray, vocalMagnitude: FloatArray, frames: Int, amount: Float,
+    ): FloatArray
     @JvmStatic private external fun nativeBins(): Int
     @JvmStatic private external fun nativeSampleRate(): Double
     @JvmStatic private external fun nativeHop(): Int
@@ -200,6 +216,47 @@ class VocalTracker(
                 }
             }
         }.onFailure { AnalysisLog.warn("Vocal inference failed", it) }.getOrNull()
+    }
+
+    /**
+     * Produces an instrumental render for one model window. It preserves the original mixture's
+     * complex phase and applies a soft Wiener-style attenuation from the learned vocal estimate.
+     * Call on a worker thread; inputs must fit the model's fixed 960-frame context.
+     */
+    fun separateInstrumental(left: FloatArray, right: FloatArray, rate: Double): FloatArray? {
+        if (!VocalSpectrogram.available) return null
+        val resampledLeft = MelSpectrogram.resample(left, rate, VocalSpectrogram.sampleRate) ?: return null
+        val resampledRight = MelSpectrogram.resample(right, rate, VocalSpectrogram.sampleRate) ?: return null
+        val spectrogram = VocalSpectrogram.compute(resampledLeft, resampledRight) ?: return null
+        if (spectrogram.frames > FIXED_FRAMES) return null
+        val active = session() ?: return null
+        return runCatching {
+            val bins = spectrogram.bins
+            val backing = ByteBuffer.allocateDirect(VocalSpectrogram.CHANNELS * bins * FIXED_FRAMES * Float.SIZE_BYTES)
+                .order(ByteOrder.nativeOrder())
+            fillFixedFrames(backing.asFloatBuffer(), spectrogram.values, bins, spectrogram.frames)
+            val shape = longArrayOf(1, VocalSpectrogram.CHANNELS.toLong(), bins.toLong(), FIXED_FRAMES.toLong())
+            val env = OrtEnvironment.getEnvironment()
+            OnnxTensor.createTensor(env, backing.asFloatBuffer(), shape).use { tensor ->
+                active.run(mapOf(active.inputNames.first() to tensor)).use { outputs ->
+                    val estimated = (outputs.get(0) as OnnxTensor).floatBuffer
+                    val mask = FloatArray(VocalSpectrogram.CHANNELS * bins * spectrogram.frames)
+                    for (channel in 0 until VocalSpectrogram.CHANNELS) {
+                        for (bin in 0 until bins) {
+                            for (frame in 0 until spectrogram.frames) {
+                                val sourceIndex = (channel * bins + bin) * FIXED_FRAMES + frame
+                                val targetIndex = (channel * bins + bin) * spectrogram.frames + frame
+                                val mixture = spectrogram.values[targetIndex].coerceAtLeast(0f)
+                                mask[targetIndex] = estimated.get(sourceIndex).coerceIn(0f, mixture)
+                            }
+                        }
+                    }
+                    VocalSpectrogram.instrumental(
+                        resampledLeft, resampledRight, mask, spectrogram.frames, 1f,
+                    )
+                }
+            }
+        }.onFailure { AnalysisLog.warn("Instrumental separation failed", it) }.getOrNull()
     }
 
     /**

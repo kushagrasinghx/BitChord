@@ -158,6 +158,40 @@ object AudioDecoder {
             onChunk(toMono(buffer, info, channels), info.presentationTimeUs / 1_000_000.0, rate)
         }
 
+    /**
+     * Streams decoded 16-bit interleaved stereo PCM directly to [onChunk] without accumulating
+     * the whole track on the Java heap. Returns `(sampleRate, actualStartSeconds)`.
+     */
+    fun streamRegionStereoPcm16(
+        source: MediaDataSource,
+        startSeconds: Double,
+        endSeconds: Double,
+        abort: () -> Boolean = { false },
+        onChunk: (interleavedBytes: ByteArray, byteCount: Int, sampleRate: Int) -> Unit,
+    ): Pair<Double, Double>? {
+        var scratch = ByteArray(0)
+        return decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, rate ->
+            val safeChannels = max(1, channels)
+            val shorts = buffer.duplicate().apply {
+                order(ByteOrder.LITTLE_ENDIAN)
+                position(info.offset)
+                limit(info.offset + info.size)
+            }.asShortBuffer()
+            val frames = shorts.remaining() / safeChannels
+            if (frames <= 0) return@decodeRaw
+            val outBytes = frames * 4
+            if (scratch.size < outBytes) scratch = ByteArray(outBytes)
+            val outBuf = ByteBuffer.wrap(scratch, 0, outBytes).order(ByteOrder.LITTLE_ENDIAN)
+            val frame = ShortArray(safeChannels)
+            for (index in 0 until frames) {
+                shorts.get(frame, 0, safeChannels)
+                outBuf.putShort(frame[0])
+                outBuf.putShort(if (safeChannels > 1) frame[1] else frame[0])
+            }
+            onChunk(scratch, outBytes, rate)
+        }
+    }
+
     /** Concatenates the decoded chunks into one contiguous buffer. */
     private fun flatten(chunks: List<FloatArray>): FloatArray {
         val samples = FloatArray(chunks.sumOf { it.size })

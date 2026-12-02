@@ -35,7 +35,14 @@ import java.security.MessageDigest
  */
 object AutomixModels {
 
-    class Model(val fileName: String, val bytes: Long, val sha256: String)
+    class Model(
+        val fileName: String,
+        val bytes: Long,
+        val sha256: String,
+        val downloadUrl: String = RELEASE_URL + fileName,
+        /** Some upstream model hosts publish only a rounded MB size; the digest remains exact. */
+        val sizeTolerance: Long = 0,
+    )
 
     /**
      * The weights come from the latest app release, attached as
@@ -58,6 +65,13 @@ object AutomixModels {
         VocalTracker.MODEL_ASSET,
         9_054_206,
         "a2be987b55a29bc149d3a6ae99b08175d81f85ee292a8ea21f96c3a473bc94cb",
+    )
+    /** UVR MDX-Net Inst_HQ_5: latest high-quality instrumental model used by karaoke. */
+    val KARAOKE_UVR = Model(
+        "UVR-MDX-NET-Inst_HQ_5.onnx",
+        59_074_650L,
+        "487e35ae87ed9af9914c85c357e60800c07b8196949e274fe884c18a0c620dbb",
+        downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR-MDX-NET-Inst_HQ_5.onnx",
     )
     private val ALL = listOf(BEAT, VOCALS)
 
@@ -122,6 +136,36 @@ object AutomixModels {
     /** Settings' Download / Retry: fetch whatever is missing now, whether or not Automix is on. */
     fun download() = request(force = true)
 
+    /** Downloads only the requested model, sharing any download already in progress. */
+    suspend fun ensureDownloaded(model: Model): Boolean {
+        if (isPresent(model)) return true
+        repeat(2) {
+            val active = synchronized(lock) {
+                if (filesDir == null) return false
+                job?.takeIf { it.isActive } ?: scope.launch { fetchOne(model) }.also { job = it }
+            }
+            active.join()
+            if (isPresent(model)) return true
+        }
+        return false
+    }
+
+    private fun fetchOne(model: Model) {
+        _state.value = State.Downloading(0f)
+        try {
+            fetch(model) { read ->
+                _state.value = State.Downloading((read.toFloat() / model.bytes).coerceIn(0f, 1f))
+            }
+            synchronized(lock) { failedAt = 0L }
+            _state.value = if (ALL.all(::isPresent)) State.Ready else State.Missing
+            Log.i(TAG, "${model.fileName} ready")
+        } catch (e: Exception) {
+            Log.w(TAG, "Automix model download failed", e)
+            synchronized(lock) { failedAt = SystemClock.elapsedRealtime() }
+            _state.value = State.Failed
+        }
+    }
+
     /**
      * Settings' Delete: removes both models (and any half-finished download)
      * to free the space. Refused while a download is running. The caller turns
@@ -130,7 +174,7 @@ object AutomixModels {
     fun delete(): Boolean {
         synchronized(lock) {
             if (job?.isActive == true) return false
-            for (model in ALL) {
+            for (model in ALL + KARAOKE_UVR) {
                 fileFor(model)?.let { file ->
                     file.delete()
                     File(file.parentFile, "${model.fileName}.part").delete()
@@ -152,7 +196,9 @@ object AutomixModels {
      * same bytes; a copy cut short by a crash mid-unpack is the wrong size and
      * gets fetched again.
      */
-    private fun isPresent(model: Model): Boolean = fileFor(model)?.length() == model.bytes
+    private fun isPresent(model: Model): Boolean = fileFor(model)?.let { file ->
+        file.isFile && kotlin.math.abs(file.length() - model.bytes) <= model.sizeTolerance
+    } == true
 
     private fun request(force: Boolean) {
         synchronized(lock) {
@@ -191,7 +237,7 @@ object AutomixModels {
     private fun fetch(model: Model, progress: (Long) -> Unit) {
         val target = fileFor(model) ?: return
         val part = File(target.parentFile, "${model.fileName}.part")
-        val url = RELEASE_URL + model.fileName
+        val url = model.downloadUrl
         val request = Request.Builder().url(url).build()
         Log.i(TAG, "Fetching $url")
         Http.client.newCall(request).execute().use { response ->
@@ -209,7 +255,9 @@ object AutomixModels {
                         output.write(buffer, 0, n)
                         digest.update(buffer, 0, n)
                         read += n
-                        if (read > model.bytes) throw IOException("${model.fileName} is larger than expected")
+                        if (read > model.bytes + model.sizeTolerance) {
+                            throw IOException("${model.fileName} is larger than expected")
+                        }
                         if (read - lastReport >= 256 * 1024) {
                             lastReport = read
                             progress(read)
@@ -218,7 +266,7 @@ object AutomixModels {
                 }
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (read != model.bytes || hash != model.sha256) {
+            if (kotlin.math.abs(read - model.bytes) > model.sizeTolerance || hash != model.sha256) {
                 part.delete()
                 throw IOException("${model.fileName} failed verification ($read bytes, sha256 $hash)")
             }

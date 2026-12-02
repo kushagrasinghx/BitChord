@@ -106,6 +106,9 @@
     <string name="custom_lyrics_name_hint">नाम (जैसे होम सर्वर)</string>
     <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
     <string name="custom_lyrics_test">जांचें</string>
+    <string name="custom_lyrics_kind_api">LRCLIB API</string>
+    <string name="custom_lyrics_kind_manifest">मेनिफेस्ट फ़ाइल</string>
+    <string name="custom_lyrics_manifest_hint">https://example.com/lyrics-manifest.json</string>
     <string name="custom_lyrics_reached">सर्वर जवाब दे रहा है</string>
     <string name="custom_lyrics_unreachable">कोई जवाब नहीं — पता जांचें</string>
     <string name="custom_lyrics_wrong_api">HTTP %1$d मिला, लिरिक्स API नहीं</string>

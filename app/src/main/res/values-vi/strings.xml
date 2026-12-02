@@ -108,6 +108,9 @@
     <string name="custom_lyrics_name_hint">Tên (vd. Máy chủ nhà)</string>
     <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
     <string name="custom_lyrics_test">Kiểm tra</string>
+    <string name="custom_lyrics_kind_api">API LRCLIB</string>
+    <string name="custom_lyrics_kind_manifest">Tệp kê khai</string>
+    <string name="custom_lyrics_manifest_hint">https://example.com/lyrics-manifest.json</string>
     <string name="custom_lyrics_reached">Máy chủ phản hồi</string>
     <string name="custom_lyrics_unreachable">Không có phản hồi — kiểm tra địa chỉ</string>
     <string name="custom_lyrics_wrong_api">Trả về HTTP %1$d, không phải API lời bài hát</string>

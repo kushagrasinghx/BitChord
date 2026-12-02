@@ -116,6 +116,9 @@
     <string name="custom_lyrics_name_hint">Название (напр. домашний сервер)</string>
     <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
     <string name="custom_lyrics_test">Проверить</string>
+    <string name="custom_lyrics_kind_api">API LRCLIB</string>
+    <string name="custom_lyrics_kind_manifest">Файл манифеста</string>
+    <string name="custom_lyrics_manifest_hint">https://example.com/lyrics-manifest.json</string>
     <string name="custom_lyrics_reached">Сервер отвечает</string>
     <string name="custom_lyrics_unreachable">Нет ответа — проверьте адрес</string>
     <string name="custom_lyrics_wrong_api">Ответил HTTP %1$d, а не API текстов</string>

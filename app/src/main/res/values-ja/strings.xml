@@ -101,6 +101,9 @@
     <string name="custom_lyrics_name_hint">名前（例: 自宅サーバー）</string>
     <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
     <string name="custom_lyrics_test">テスト</string>
+    <string name="custom_lyrics_kind_api">LRCLIB API</string>
+    <string name="custom_lyrics_kind_manifest">マニフェストファイル</string>
+    <string name="custom_lyrics_manifest_hint">https://example.com/lyrics-manifest.json</string>
     <string name="custom_lyrics_reached">サーバーが応答しました</string>
     <string name="custom_lyrics_unreachable">応答がありません — アドレスを確認してください</string>
     <string name="custom_lyrics_wrong_api">歌詞APIではなく HTTP %1$d が返りました</string>

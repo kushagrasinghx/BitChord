@@ -179,7 +179,12 @@ object LyricsRepository {
             LyricsSource.LRCLIB to async(Dispatchers.IO) {
                 try {
                     withTimeoutOrNull(CUSTOM_PROVIDER_TIMEOUT_MS) {
-                        LrcLib.lyrics(searchTitle, searchArtist, durationMs, provider.baseUrl)
+                        when (provider.kind) {
+                            CustomLyricsKind.LRCLIB ->
+                                LrcLib.lyrics(searchTitle, searchArtist, durationMs, provider.baseUrl)
+                            CustomLyricsKind.MANIFEST ->
+                                LyricsManifest.lyrics(searchTitle, searchArtist, durationMs, album, provider.baseUrl)
+                        }
                     }?.let { result(LyricsSource.LRCLIB, it).copy(customLabel = provider.label) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

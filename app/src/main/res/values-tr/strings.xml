@@ -111,6 +111,9 @@
     <string name="custom_lyrics_name_hint">Ad (örn. Ev sunucusu)</string>
     <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
     <string name="custom_lyrics_test">Test et</string>
+    <string name="custom_lyrics_kind_api">LRCLIB API\'si</string>
+    <string name="custom_lyrics_kind_manifest">Manifest dosyası</string>
+    <string name="custom_lyrics_manifest_hint">https://example.com/lyrics-manifest.json</string>
     <string name="custom_lyrics_reached">Sunucu yanıt veriyor</string>
     <string name="custom_lyrics_unreachable">Yanıt yok — adresi kontrol et</string>
     <string name="custom_lyrics_wrong_api">Şarkı sözü API\'si değil, HTTP %1$d yanıtı verdi</string>

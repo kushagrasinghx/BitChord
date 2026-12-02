@@ -105,6 +105,9 @@
     <string name="custom_lyrics_name_hint">ชื่อ (เช่น เซิร์ฟเวอร์ที่บ้าน)</string>
     <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
     <string name="custom_lyrics_test">ทดสอบ</string>
+    <string name="custom_lyrics_kind_api">API ของ LRCLIB</string>
+    <string name="custom_lyrics_kind_manifest">ไฟล์แมนิเฟสต์</string>
+    <string name="custom_lyrics_manifest_hint">https://example.com/lyrics-manifest.json</string>
     <string name="custom_lyrics_reached">เซิร์ฟเวอร์ตอบกลับ</string>
     <string name="custom_lyrics_unreachable">ไม่มีคำตอบ — ตรวจสอบที่อยู่</string>
     <string name="custom_lyrics_wrong_api">ตอบ HTTP %1$d กลับมา ไม่ใช่ API เนื้อเพลง</string>

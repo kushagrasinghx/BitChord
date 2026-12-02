@@ -1,5 +1,9 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,8 +43,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.lyrics.CustomLyricsKind
 import com.music.bitchord.data.lyrics.CustomLyricsProvider
 import com.music.bitchord.data.lyrics.CustomLyricsProviderError
+import com.music.bitchord.data.lyrics.LyricsManifest
 import com.music.bitchord.data.settings.AppSettings
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -64,6 +72,7 @@ fun CustomLyricsProvidersDialog(hazeState: HazeState, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var label by remember { mutableStateOf("") }
     var baseUrl by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf(CustomLyricsKind.LRCLIB) }
     var working by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -75,43 +84,54 @@ fun CustomLyricsProvidersDialog(hazeState: HazeState, onDismiss: () -> Unit) {
         reached = false
     }
 
-    fun test() {
-        val base = try {
-            CustomLyricsProvider.normalizeBaseUrl(baseUrl)
-        } catch (e: CustomLyricsProviderError) {
-            status = e.message
-            failed = true
-            return
+    suspend fun probe(url: String): Int? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "BitChord lyrics probe")
+                    .build()
+                Http.transportClient.newCall(request).execute().use { it.code }
+            }.getOrNull()
         }
+
+    fun test() {
         working = true
         failed = false
         reached = false
         status = null
         scope.launch {
-            val code = withContext(Dispatchers.IO) {
-                runCatching {
-                    val url = "$base/get".toHttpUrl().newBuilder()
+            try {
+                val probeUrl = if (kind == CustomLyricsKind.LRCLIB) {
+                    val base = CustomLyricsProvider.normalizeBaseUrl(baseUrl)
+                    "$base/get".toHttpUrl().newBuilder()
                         .addQueryParameter("track_name", "test")
                         .addQueryParameter("artist_name", "test")
                         .addQueryParameter("duration", "180")
-                        .build()
-                    val request = Request.Builder()
-                        .url(url)
-                        .header("User-Agent", "BitChord lyrics probe")
-                        .build()
-                    Http.transportClient.newCall(request).execute().use { it.code }
-                }.getOrNull()
-            }
-            // The API answers 404 when nothing matches: either way the host
-            // speaks it. Only silence means the address is wrong.
-            if (code == 200 || code == 404) {
-                reached = true
-            } else {
-                status = if (code == null) {
-                    context.getString(R.string.custom_lyrics_unreachable)
+                        .build().toString()
                 } else {
-                    context.getString(R.string.custom_lyrics_wrong_api, code)
+                    val provider = CustomLyricsProvider.fromManifest(baseUrl, label)
+                    if (label.isBlank()) label = provider.label
+                    LyricsManifest.queryUrl(provider.baseUrl, "test", "test", null, 180_000L)
                 }
+                // Either endpoint answers 404 when nothing matches: either
+                // way the host speaks an API. Only silence is failure.
+                val code = probe(probeUrl)
+                if (code == 200 || code == 404) {
+                    reached = true
+                } else {
+                    status = if (code == null) {
+                        context.getString(R.string.custom_lyrics_unreachable)
+                    } else {
+                        context.getString(R.string.custom_lyrics_wrong_api, code)
+                    }
+                    failed = true
+                }
+            } catch (e: CustomLyricsProviderError) {
+                status = e.message
+                failed = true
+            } catch (e: LyricsManifest.ManifestError) {
+                status = e.message
                 failed = true
             }
             working = false
@@ -119,16 +139,38 @@ fun CustomLyricsProvidersDialog(hazeState: HazeState, onDismiss: () -> Unit) {
     }
 
     fun save() {
-        try {
-            AppSettings.addCustomLyricsProvider(label, baseUrl)
-        } catch (e: CustomLyricsProviderError) {
-            status = e.message
-            failed = true
+        if (kind == CustomLyricsKind.LRCLIB) {
+            try {
+                AppSettings.addCustomLyricsProvider(label, baseUrl)
+            } catch (e: CustomLyricsProviderError) {
+                status = e.message
+                failed = true
+                return
+            }
+            label = ""
+            baseUrl = ""
+            clearStatus()
             return
         }
-        label = ""
-        baseUrl = ""
-        clearStatus()
+        working = true
+        failed = false
+        status = null
+        scope.launch {
+            try {
+                val provider = CustomLyricsProvider.fromManifest(baseUrl, label)
+                AppSettings.setCustomLyricsProviders(AppSettings.customLyricsProviders.value + provider)
+                label = ""
+                baseUrl = ""
+                clearStatus()
+            } catch (e: CustomLyricsProviderError) {
+                status = e.message
+                failed = true
+            } catch (e: LyricsManifest.ManifestError) {
+                status = e.message
+                failed = true
+            }
+            working = false
+        }
     }
 
     AlertScaffold(hazeState = hazeState, onDismiss = { if (!working) onDismiss() }) {
@@ -198,7 +240,39 @@ fun CustomLyricsProvidersDialog(hazeState: HazeState, onDismiss: () -> Unit) {
                     textAlign = TextAlign.Center,
                 )
             } else {
-                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (option in CustomLyricsKind.entries) {
+                        val selected = option == kind
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                )
+                                .clickable(enabled = !working) {
+                                    kind = option
+                                    if (failed) clearStatus()
+                                }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (option == CustomLyricsKind.LRCLIB) R.string.custom_lyrics_kind_api
+                                    else R.string.custom_lyrics_kind_manifest,
+                                ),
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 PillTextField(
                     value = label,
                     onValueChange = {
@@ -216,7 +290,10 @@ fun CustomLyricsProvidersDialog(hazeState: HazeState, onDismiss: () -> Unit) {
                         baseUrl = it
                         if (failed) clearStatus()
                     },
-                    placeholder = stringResource(R.string.custom_lyrics_url_hint),
+                    placeholder = stringResource(
+                        if (kind == CustomLyricsKind.LRCLIB) R.string.custom_lyrics_url_hint
+                        else R.string.custom_lyrics_manifest_hint,
+                    ),
                     enabled = !working,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (!working) test() }),
@@ -234,18 +311,21 @@ fun CustomLyricsProvidersDialog(hazeState: HazeState, onDismiss: () -> Unit) {
         }
         AlertRule()
         if (providers.size < CustomLyricsProvider.MAX_PROVIDERS) {
+            // A manifest names its provider itself, so its label may be blank.
+            val canSubmit = baseUrl.isNotBlank() &&
+                (kind == CustomLyricsKind.MANIFEST || label.isNotBlank()) && !working
             AlertAction(
                 label = stringResource(R.string.custom_lyrics_test),
                 emphasised = false,
                 onClick = ::test,
-                enabled = label.isNotBlank() && baseUrl.isNotBlank() && !working,
+                enabled = canSubmit,
             )
             AlertRule()
             AlertAction(
                 label = stringResource(R.string.save),
                 emphasised = true,
                 onClick = ::save,
-                enabled = label.isNotBlank() && baseUrl.isNotBlank() && !working,
+                enabled = canSubmit,
             )
             AlertRule()
         }

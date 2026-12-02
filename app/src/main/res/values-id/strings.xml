@@ -101,6 +101,9 @@
     <string name="custom_lyrics_name_hint">Nama (mis. Server rumah)</string>
     <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
     <string name="custom_lyrics_test">Uji</string>
+    <string name="custom_lyrics_kind_api">API LRCLIB</string>
+    <string name="custom_lyrics_kind_manifest">File manifes</string>
+    <string name="custom_lyrics_manifest_hint">https://example.com/lyrics-manifest.json</string>
     <string name="custom_lyrics_reached">Server menjawab</string>
     <string name="custom_lyrics_unreachable">Tidak ada jawaban — periksa alamatnya</string>
     <string name="custom_lyrics_wrong_api">Menjawab HTTP %1$d, bukan API lirik</string>

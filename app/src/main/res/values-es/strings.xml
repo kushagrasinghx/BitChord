@@ -107,6 +107,9 @@
     <string name="custom_lyrics_name_hint">Nombre (p. ej. Servidor de casa)</string>
     <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
     <string name="custom_lyrics_test">Probar</string>
+    <string name="custom_lyrics_kind_api">API de LRCLIB</string>
+    <string name="custom_lyrics_kind_manifest">Archivo de manifiesto</string>
+    <string name="custom_lyrics_manifest_hint">https://example.com/lyrics-manifest.json</string>
     <string name="custom_lyrics_reached">El servidor responde</string>
     <string name="custom_lyrics_unreachable">Sin respuesta — revisa la dirección</string>
     <string name="custom_lyrics_wrong_api">Respondió HTTP %1$d, no la API de letras</string>

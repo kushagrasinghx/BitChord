@@ -101,6 +101,9 @@
     <string name="custom_lyrics_name_hint">名称（例如家庭服务器）</string>
     <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
     <string name="custom_lyrics_test">测试</string>
+    <string name="custom_lyrics_kind_api">LRCLIB API</string>
+    <string name="custom_lyrics_kind_manifest">清单文件</string>
+    <string name="custom_lyrics_manifest_hint">https://example.com/lyrics-manifest.json</string>
     <string name="custom_lyrics_reached">服务器有响应</string>
     <string name="custom_lyrics_unreachable">没有响应 — 检查地址</string>
     <string name="custom_lyrics_wrong_api">返回的是 HTTP %1$d，不是歌词 API</string>

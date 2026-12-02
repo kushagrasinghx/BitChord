@@ -108,6 +108,9 @@
     <string name="custom_lyrics_name_hint">שם (למשל שרת ביתי)</string>
     <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
     <string name="custom_lyrics_test">בדוק</string>
+    <string name="custom_lyrics_kind_api">API של LRCLIB</string>
+    <string name="custom_lyrics_kind_manifest">קובץ מניפסט</string>
+    <string name="custom_lyrics_manifest_hint">https://example.com/lyrics-manifest.json</string>
     <string name="custom_lyrics_reached">השרת עונה</string>
     <string name="custom_lyrics_unreachable">אין תשובה — בדוק את הכתובת</string>
     <string name="custom_lyrics_wrong_api">ענה HTTP %1$d, לא API המילים</string>

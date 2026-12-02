@@ -22,6 +22,8 @@ import dev.chrisbanes.haze.HazeState
 import com.music.bitchord.ui.components.liveMenuFrost
 import com.music.bitchord.ui.components.MenuFrostDark
 import com.music.bitchord.playback.PlaybackPosition
+import com.music.bitchord.playback.KaraokeController
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -813,10 +815,11 @@ internal fun PlayerActionRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = edgeInset),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
+            Row(
                 Modifier
                     .align(Alignment.CenterStart)
                     .offset { IntOffset((closeIn.toPx() * compactness.value).roundToInt(), 0) },
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 BottomGlyph(
                     icon = BitChordIcons.LyricsQuote,
@@ -826,6 +829,11 @@ internal fun PlayerActionRow(
                     onClick = onToggleLyrics,
                     highlighted = lyricsOpen,
                     vibrant = true,
+                )
+                val karaokeState by KaraokeController.uiState.collectAsState()
+                KaraokeToggleButton(
+                    isActive = karaokeState.isActive,
+                    onClick = { KaraokeController.toggleOverlay() },
                 )
             }
             AnimatedContent(

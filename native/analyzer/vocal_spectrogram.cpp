@@ -23,6 +23,7 @@
 #include "vocal_spectrogram.h"
 
 #include <cmath>
+#include <algorithm>
 #include <complex>
 #include <vector>
 
@@ -132,6 +133,87 @@ VocalSpectrogram ComputeVocalSpectrogram(
     }
   }
   return result;
+}
+
+std::vector<std::vector<float>> ReconstructInstrumental(
+  const std::vector<std::vector<float>>& channels,
+  const std::vector<float>& vocal_magnitude,
+  size_t frames,
+  float amount
+) {
+  std::vector<std::vector<float>> output;
+  if (channels.size() != kVocalSpectrogramChannels || frames == 0) return output;
+  const size_t input_length = channels.front().size();
+  if (channels[1].size() != input_length || input_length <= kVocalSpectrogramFft / 2) return output;
+  const size_t expected_frames = input_length / kVocalSpectrogramHop + 1;
+  if (frames != expected_frames || vocal_magnitude.size() !=
+      kVocalSpectrogramChannels * kVocalSpectrogramBins * frames) return output;
+
+  const double removal = std::clamp(static_cast<double>(amount), 0.0, 1.0);
+  const size_t pad = kVocalSpectrogramFft / 2;
+  const size_t padded_length = input_length + pad * 2;
+  const auto window = HannWindow(kVocalSpectrogramFft);
+  output.resize(kVocalSpectrogramChannels, std::vector<float>(input_length, 0.0f));
+  std::vector<double> norm(padded_length, 0.0);
+  std::vector<std::complex<double>> spectrum(kVocalSpectrogramFft);
+  std::vector<double> accumulated(kVocalSpectrogramChannels * padded_length, 0.0);
+
+  for (size_t channel = 0; channel < kVocalSpectrogramChannels; ++channel) {
+    std::vector<float> padded;
+    padded.reserve(padded_length);
+    for (size_t index = pad; index >= 1; --index) padded.push_back(channels[channel][index]);
+    padded.insert(padded.end(), channels[channel].begin(), channels[channel].end());
+    for (size_t index = 1; index <= pad; ++index) {
+      padded.push_back(channels[channel][input_length - 1 - index]);
+    }
+
+    const size_t channel_base = channel * kVocalSpectrogramBins * frames;
+    for (size_t frame = 0; frame < frames; ++frame) {
+      const size_t start = frame * kVocalSpectrogramHop;
+      for (size_t index = 0; index < kVocalSpectrogramFft; ++index) {
+        spectrum[index] = {padded[start + index] * window[index], 0.0};
+      }
+      Fft(spectrum);
+
+      for (size_t bin = 0; bin < kVocalSpectrogramBins; ++bin) {
+        const size_t mask_index = channel_base + bin * frames + frame;
+        const double mixture = std::abs(spectrum[bin]);
+        const double vocal = std::clamp(static_cast<double>(vocal_magnitude[mask_index]), 0.0, mixture);
+        // Wiener-style soft attenuation retains transients and partials more
+        // naturally than hard zeroing bins whose energy overlaps vocals.
+        const double accompaniment = std::max(0.0, mixture - vocal);
+        const double vocal_power = vocal * vocal;
+        const double other_power = accompaniment * accompaniment;
+        const double vocal_mask = vocal_power / (vocal_power + other_power + 1e-12);
+        spectrum[bin] *= (1.0 - removal * vocal_mask);
+        if (bin > 0 && bin < kVocalSpectrogramBins - 1) {
+          spectrum[kVocalSpectrogramFft - bin] = std::conj(spectrum[bin]);
+        }
+      }
+
+      // Inverse of the unnormalised forward transform above.
+      for (auto& value : spectrum) value = std::conj(value);
+      Fft(spectrum);
+      const size_t output_base = channel * padded_length;
+      for (size_t index = 0; index < kVocalSpectrogramFft; ++index) {
+        const double sample = std::conj(spectrum[index]).real() /
+            static_cast<double>(kVocalSpectrogramFft);
+        accumulated[output_base + start + index] += sample * window[index];
+        if (channel == 0) norm[start + index] += window[index] * window[index];
+      }
+    }
+  }
+
+  for (size_t channel = 0; channel < kVocalSpectrogramChannels; ++channel) {
+    const size_t base = channel * padded_length;
+    for (size_t index = 0; index < input_length; ++index) {
+      const double divisor = norm[pad + index];
+      output[channel][index] = divisor > 1e-10
+          ? static_cast<float>(accumulated[base + pad + index] / divisor)
+          : channels[channel][index];
+    }
+  }
+  return output;
 }
 
 }  // namespace bitchord::smart

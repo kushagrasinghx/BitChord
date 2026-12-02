@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.Constraints
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
 import com.music.bitchord.playback.PlaybackPosition
+import com.music.bitchord.playback.KaraokeController
+import androidx.compose.runtime.collectAsState
 import com.music.bitchord.sharedui.resources.*
 
 import androidx.compose.ui.graphics.ImageBitmap
@@ -1990,6 +1992,16 @@ fun NowPlayingScreen(
             )
         }
         MixViewOverlay(hazeState = playerHaze)
+        val karaokeState by KaraokeController.uiState.collectAsState()
+        KaraokeOverlay(
+            hazeState = playerHaze,
+            isVisible = karaokeState.isOverlayVisible,
+            currentPercentage = karaokeState.removalPercentage,
+            separationProgress = karaokeState.separationProgress,
+            separationMessage = karaokeState.separationMessage,
+            onVocalRemovalChanged = { percent -> KaraokeController.setVocalRemoval(percent) },
+            onDismiss = { KaraokeController.setOverlayVisible(false) },
+        )
     }
 
     // A landscape window — a tablet, or a phone on its side — takes an entirely

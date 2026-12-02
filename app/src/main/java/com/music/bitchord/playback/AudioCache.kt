@@ -33,6 +33,7 @@ import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.download.Downloads
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -2240,6 +2241,30 @@ object AudioCache {
     fun mediaDataSource(uri: Uri): MediaDataSource? {
         if (!isFullyCached(uri)) return null
         return CacheMediaDataSource(cacheFactory(NoUpstream).createDataSource(), uri)
+    }
+
+    /** Fills the active rendition into the ordinary playback cache for offline AI processing. */
+    suspend fun cacheForKaraoke(uri: Uri): Boolean {
+        if (!::cache.isInitialized || isFullyCached(uri)) return isFullyCached(uri)
+        val upstream = upstreamFactory ?: return false
+        val source = readAheadCacheFactory(upstream).createDataSource()
+        val spec = DataSpec.Builder().setUri(uri).setPosition(0L).build()
+        val writer = CacheWriter(source, spec, null, null)
+        return try {
+            withContext(Dispatchers.IO) {
+                val handle = coroutineContext.job.invokeOnCompletion { writer.cancel() }
+                try {
+                    writer.cache()
+                } finally {
+                    handle.dispose()
+                }
+            }
+            isFullyCached(uri)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**

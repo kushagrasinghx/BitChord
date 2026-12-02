@@ -15,8 +15,10 @@ import {
   type NavIconProps,
 } from '@/components/icons/NavIcons';
 import { hrefFor } from '@/components/music/links';
+import { PinnedIcon } from '@/components/music/PlaylistActions';
 import { config } from '@/config';
 import { LIBRARY_SECTIONS, type LibrarySection } from '@/data/music/library';
+import { isPinned, pinnedFirst, usePinnedPlaylists } from '@/data/music/pinnedPlaylists';
 import { useLibraryPlaylists, useSignedIn } from '@/data/music/queries';
 import { useSpotifyPlaylists } from '@/data/spotify/queries';
 import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
@@ -78,6 +80,8 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => vo
 /** Library and Playlists (report §1), once YouTube requests are made as the user. */
 function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
   const playlists = useLibraryPlaylists();
+  // Pinned playlists lead the list, in pin order (LibraryScreen.kt pinnedFirst).
+  const pins = usePinnedPlaylists((s) => s.ids);
   return (
     <>
       <h2 className={sectionHeader}>Library</h2>
@@ -90,11 +94,11 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
             <span className={navLabel}>{LIBRARY_SECTIONS.playlists.title}</span>
           </PrefetchNavLink>
         </li>
-        {playlists.data?.map((playlist) => (
+        {pinnedFirst(playlists.data ?? [], pins).map((playlist) => (
           <li key={playlist.id}>
             <PrefetchNavLink to={hrefFor(playlist) ?? '/library/playlists'} className={item} onClick={onNavigate}>
               <span className={icon}>
-                <ListMusic size={17} strokeWidth={1.8} />
+                {isPinned(pins, playlist.id) ? <PinnedIcon /> : <ListMusic size={17} strokeWidth={1.8} />}
               </span>
               <span className={navLabel}>{playlist.title}</span>
             </PrefetchNavLink>

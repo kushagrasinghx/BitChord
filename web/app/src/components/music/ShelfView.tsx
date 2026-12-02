@@ -158,7 +158,7 @@ export function TrackShelf({
       <ShelfScroller
         key={tracks.length}
         kind="tracks"
-        className={embedded ? '[--cols-s:2] min-[1260px]:[--cols-m:2] min-[1580px]:[--cols-l:3] min-[1940px]:[--cols-xl:3]' : ''}
+        className={embedded ? '[--cols-s:1] min-[1140px]:[--cols-s:2] min-[1260px]:[--cols-m:2] min-[1600px]:[--cols-l:3] min-[1940px]:[--cols-xl:3]' : ''}
       >
         {tracks.map((track, i) => (
           <li key={track.videoId}>

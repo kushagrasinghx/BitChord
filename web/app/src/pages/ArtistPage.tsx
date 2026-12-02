@@ -18,6 +18,7 @@ import { albumQuery, playlistQuery, useArtist, useYouTubeReady } from '@/data/mu
 import type { MusicItem, Shelf } from '@/data/music/types';
 import type { ArtworkColor } from '@/lib/artworkColor';
 import { usePageTint, useArtistIconColor } from '@/lib/usePageTint';
+import { queryClient } from '@/lib/queryClient';
 import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
 import { useUi } from '@/state/ui';
 
@@ -74,8 +75,13 @@ function extractSongCount(meta: string | undefined, trackCount: number | undefin
   return null;
 }
 
-function useLatestReleaseSongCount(item: MusicItem): string | null {
+function useLatestRelease(item: MusicItem): {
+  songCount: string | null;
+  playing: boolean;
+  onPlay: () => Promise<void>;
+} {
   const { ready } = useYouTubeReady();
+  const [playing, setPlaying] = useState(false);
   const album = useQuery({
     ...albumQuery(item.id),
     enabled: ready && item.kind === 'album' && item.id.length > 0,
@@ -85,33 +91,62 @@ function useLatestReleaseSongCount(item: MusicItem): string | null {
     enabled: ready && item.kind === 'playlist' && item.id.length > 0,
   });
 
+  let songCount: string | null = null;
   if (item.kind === 'album' && album.data) {
-    return extractSongCount(album.data.meta, album.data.tracks.length);
-  }
-  if (item.kind === 'playlist' && playlist.data) {
+    songCount = extractSongCount(album.data.meta, album.data.tracks.length);
+  } else if (item.kind === 'playlist' && playlist.data) {
     const firstPage = playlist.data.pages[0];
-    return extractSongCount(firstPage?.header?.meta, firstPage?.tracks.length);
+    songCount = extractSongCount(firstPage?.header?.meta, firstPage?.tracks.length);
   }
-  return null;
+
+  const onPlay = async () => {
+    if (playing) return;
+    setPlaying(true);
+    try {
+      if (item.kind === 'album') {
+        const data = album.data ?? (ready && item.id ? await queryClient.ensureQueryData(albumQuery(item.id)) : null);
+        if (data?.tracks.length) {
+          playList(data.tracks, 0, {
+            source: { title: data.title, type: 'album', id: data.id },
+            fallbackArtwork: data.thumbnail,
+            fallbackArtists: data.artists,
+          });
+          return;
+        }
+      } else if (item.kind === 'playlist') {
+        const data =
+          playlist.data ??
+          (ready && item.id ? await queryClient.ensureInfiniteQueryData(playlistQuery(item.id)) : null);
+        const firstPage = data?.pages[0];
+        if (firstPage?.tracks.length) {
+          playList(firstPage.tracks, 0, {
+            source: { title: item.title, type: 'playlist', id: item.id },
+            fallbackArtwork: firstPage.header?.thumbnail ?? item.thumbnail,
+            fallbackArtists: firstPage.header?.artists?.length ? firstPage.header.artists : item.artists,
+          });
+          return;
+        }
+      }
+      playTrack(item);
+    } finally {
+      setPlaying(false);
+    }
+  };
+
+  return { songCount, playing, onPlay };
 }
 
 function LatestReleaseCard({ item }: { item: MusicItem }) {
   const href = hrefFor(item);
-  const songCount = useLatestReleaseSongCount(item);
-  const content = (
+  const { songCount, playing, onPlay } = useLatestRelease(item);
+  const meta = (
     <>
-      <div className="relative size-[144px] sm:size-[152px] shrink-0 overflow-hidden rounded-artwork-md shadow-[0_6px_18px_-6px_#00000059] transition-transform duration-150 group-hover/release:scale-[1.02]">
-        <Artwork src={item.thumbnail} displayWidth={320} aspect={1} radius="var(--radius-artwork-medium)" />
-        <div className="pointer-events-none absolute inset-0 rounded-[inherit] bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-hover/release:opacity-100" />
-      </div>
-      <div className="flex min-w-0 max-w-[168px] flex-col gap-0.5">
-        {item.subtitle && <span className="truncate type-callout text-secondary">{item.subtitle}</span>}
-        <span className="flex min-w-0 items-baseline type-body-emphasized text-primary">
-          <span className="min-w-0 line-clamp-2 break-words">{item.title}</span>
-          {item.explicit && <ExplicitBadge />}
-        </span>
-        {songCount && <span className="truncate type-callout text-secondary">{songCount}</span>}
-      </div>
+      {item.subtitle && <span className="truncate type-callout text-secondary">{item.subtitle}</span>}
+      <span className="flex min-w-0 items-baseline type-body-emphasized text-primary group-hover/title:underline">
+        <span className="min-w-0 line-clamp-2 break-words">{item.title}</span>
+        {item.explicit && <ExplicitBadge />}
+      </span>
+      {songCount && <span className="truncate type-callout text-secondary">{songCount}</span>}
     </>
   );
 
@@ -120,19 +155,48 @@ function LatestReleaseCard({ item }: { item: MusicItem }) {
       <div className="mb-3.5 flex min-h-[22px] items-center">
         <h2 className="type-title-2-emphasized">Latest Release</h2>
       </div>
-      {href ? (
-        <PrefetchLink to={href} className="group/release inline-flex max-w-full items-center gap-3.5 rounded-artwork-md">
-          {content}
-        </PrefetchLink>
-      ) : (
-        <button
-          type="button"
-          className="group/release inline-flex max-w-full items-center gap-3.5 rounded-artwork-md text-left"
-          onClick={() => playTrack(item)}
-        >
-          {content}
-        </button>
-      )}
+      <div className="inline-flex max-w-full items-center gap-4">
+        <div className="group/art relative aspect-square size-[180px] sm:size-[196px] shrink-0 overflow-hidden rounded-artwork-lg shadow-[0_8px_24px_-6px_#00000066]">
+          <Artwork src={item.thumbnail} displayWidth={400} aspect={1} radius="var(--radius-artwork-large)" />
+          {href ? (
+            <PrefetchLink to={href} className="absolute inset-0 z-1 rounded-[inherit]" aria-label={item.title} />
+          ) : (
+            <button
+              type="button"
+              className="absolute inset-0 z-1 rounded-[inherit]"
+              aria-label={`Play ${item.title}`}
+              onClick={() => void onPlay()}
+            />
+          )}
+          <div className="pointer-events-none absolute inset-0 z-2 rounded-[inherit] bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-hover/art:opacity-100" />
+          <button
+            type="button"
+            className="absolute bottom-2.5 left-2.5 z-3 grid size-8 place-items-center rounded-full bg-[#00000066] text-white shadow-[0_2px_8px_#0000004d] ring-1 ring-white/15 [backdrop-filter:saturate(180%)_blur(16px)] transition-all duration-150 hover:scale-105 hover:bg-(--artist-icon,var(--keyColorBG)) active:scale-95 disabled:opacity-45"
+            aria-label={`Play ${item.title}`}
+            disabled={playing}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void onPlay();
+            }}
+          >
+            <PlayIcon size={15} />
+          </button>
+        </div>
+        {href ? (
+          <PrefetchLink to={href} className="group/title flex min-w-0 max-w-[168px] flex-col gap-0.5">
+            {meta}
+          </PrefetchLink>
+        ) : (
+          <button
+            type="button"
+            className="group/title flex min-w-0 max-w-[168px] flex-col gap-0.5 text-left"
+            onClick={() => void onPlay()}
+          >
+            {meta}
+          </button>
+        )}
+      </div>
     </section>
   );
 }

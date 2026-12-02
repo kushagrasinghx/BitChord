@@ -53,18 +53,9 @@ uniform vec3 uPrim;
 uniform vec3 uAcc;
 uniform vec4 uOrbit;
 uniform vec2 uRot;
-uniform vec2 uGrain;
 
 vec2 rotVec(vec2 cs, vec2 v) {
   return vec2(cs.x * v.x - cs.y * v.y, cs.y * v.x + cs.x * v.y);
-}
-
-// Uncorrelated 2D hash returning triangular-distributed noise in [-1, 1], zero striping.
-float grainNoise(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-  q += dot(q, q.yzx + 33.33);
-  vec2 r = fract((q.xx + q.yz) * q.zy);
-  return r.x - r.y;
 }
 
 void main() {
@@ -111,10 +102,6 @@ void main() {
   // Gentle Apple TV vignette for cinematic depth.
   float vig = 1.0 - 0.24 * dot(uv - 0.5, uv - 0.5) * 2.2;
   color *= clamp(vig, 0.70, 1.0);
-
-  // Subtle randomized organic film grain (also prevents 8-bit banding on wide soft gradients).
-  float l2 = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  color += grainNoise(gl_FragCoord.xy + uGrain) * 0.034 * (0.72 + 0.56 * l2);
 
   gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }`;
@@ -167,13 +154,9 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
   const uAcc = gl.getUniformLocation(program, 'uAcc');
   const uOrbit = gl.getUniformLocation(program, 'uOrbit');
   const uRot = gl.getUniformLocation(program, 'uRot');
-  const uGrain = gl.getUniformLocation(program, 'uGrain');
 
   let width = 1280;
   let height = 720;
-  let grainStep = -1;
-  let grainX = Math.random() * 100;
-  let grainY = Math.random() * 100;
 
   const resize = (cssW: number, cssH: number) => {
     const cap = MAX_BACKING_DIM / Math.max(cssW, cssH, MAX_BACKING_DIM);
@@ -196,12 +179,6 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
 
       // Glacial Apple TV-like drift (~45-90s cycles) and gentle diagonal curve rock.
       const angle = -0.26 + 0.14 * Math.sin(seconds * 0.022);
-      const step = Math.floor(seconds * 10);
-      if (step !== grainStep) {
-        grainStep = step;
-        grainX = Math.random() * 100;
-        grainY = Math.random() * 100;
-      }
 
       gl.uniform2f(uRes, width, height);
       gl.uniform1f(uTime, seconds);
@@ -216,7 +193,6 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
         0.16 + 0.15 * Math.sin(seconds * 0.017),
       );
       gl.uniform2f(uRot, Math.cos(angle), Math.sin(angle));
-      gl.uniform2f(uGrain, grainX, grainY);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     resize,
@@ -274,7 +250,7 @@ function initialTrioFor(artworkUrl: string | null): BackdropTrio {
 /**
  * The full-screen player's background: a lightweight CSS gradient while the
  * pill expands, then a slow, deeply blurred Apple TV-style WebGL backdrop
- * with reduced saturated cover colours, one curved luminous sweep, and soft film grain.
+ * with reduced saturated cover colours and one curved luminous sweep.
  */
 export function MeshBackdrop({
   artworkUrl,

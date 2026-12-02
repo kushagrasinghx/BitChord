@@ -314,10 +314,10 @@ function LyricsView({
       />
       {/* A floating glass capsule over the lines, revealed with the provider
           picker on hover; the same control in the side panel and full screen. */}
-      <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[16px] p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
+      <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
         <button
           type="button"
-          className={`grid size-9 place-items-center rounded-[12px] transition-[background-color,color,scale] active:scale-95 ${
+          className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
             romanization ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
           }`}
           title="Pronounce"
@@ -329,7 +329,7 @@ function LyricsView({
         </button>
         <button
           type="button"
-          className={`grid size-9 place-items-center rounded-[12px] transition-[background-color,color,scale] active:scale-95 ${
+          className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
             translation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
           }`}
           title="Translate"
@@ -380,11 +380,11 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
         className={
           full
             ? 'contents'
-            : 'liquid-glass relative flex items-center gap-1 rounded-[16px] p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100'
+            : 'liquid-glass relative flex items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100'
         }
       >
         <button
-          className="inline-flex h-7 items-center gap-1 rounded-[12px] px-2.5 type-callout-emphasized text-secondary transition-colors hover:bg-quinary hover:text-primary"
+          className="inline-flex h-7 items-center gap-1 rounded-pill px-2.5 type-callout-emphasized text-secondary transition-colors hover:bg-quinary hover:text-primary"
           aria-haspopup="menu"
           onClick={(e) => setAnchor(e.currentTarget)}
         >
@@ -392,7 +392,7 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
           <ChevronDown size={14} />
         </button>
         <button
-          className="grid size-7 place-items-center rounded-[12px] text-secondary transition-colors hover:bg-quinary hover:text-primary"
+          className="grid size-7 place-items-center rounded-pill text-secondary transition-colors hover:bg-quinary hover:text-primary"
           aria-label="Lyric settings"
           onClick={() => setSettings(true)}
         >

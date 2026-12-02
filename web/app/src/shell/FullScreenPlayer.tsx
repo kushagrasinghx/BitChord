@@ -53,7 +53,7 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
       {/* A taller hit area than the line it carries. */}
       <div className="group/hit flex h-4 cursor-pointer touch-none items-center" {...handlers}>
         <div
-          className="relative h-1 flex-1 overflow-hidden rounded-[999px] bg-quaternary transition-[height] duration-120 ease-in group-hover/hit:h-2 group-data-dragging/scrub:h-2"
+          className="relative h-1 flex-1 overflow-hidden rounded-pill bg-quaternary transition-[height] duration-120 ease-in group-hover/hit:h-2 group-data-dragging/scrub:h-2"
           aria-hidden="true"
         >
           <MixWindowHighlight />
@@ -186,9 +186,11 @@ function readMorphState(root: HTMLElement, artFly: HTMLElement | null, fallbackC
     csRoot.clipPath && csRoot.clipPath !== 'none' && csRoot.clipPath !== 'inset(0px)' ? csRoot.clipPath : fallbackClip;
   const parsedOpacity = Number.parseFloat(csRoot.opacity);
   const opacity = Number.isFinite(parsedOpacity) ? parsedOpacity : 1;
+  const transform = csRoot.transform && csRoot.transform !== 'none' ? csRoot.transform : IDENTITY_TRANSFORM;
+  const borderRadius = csRoot.borderRadius && csRoot.borderRadius !== '0px' ? csRoot.borderRadius : '0px';
   const csArt = artFly ? getComputedStyle(artFly).transform : null;
   const art = csArt && csArt !== 'none' ? csArt : IDENTITY_TRANSFORM;
-  return { clip, opacity, art };
+  return { clip, opacity, transform, borderRadius, art };
 }
 
 function LyricsPrewarmer() {
@@ -288,6 +290,9 @@ export function FullScreenPlayer() {
       cancelAnims();
       root.style.clipPath = '';
       root.style.opacity = '';
+      root.style.transform = '';
+      root.style.borderRadius = '';
+      root.style.transition = '';
       if (artFly) artFly.style.transform = '';
       if (!reducedMotion) {
         root.style.willChange = 'clip-path, opacity';
@@ -360,6 +365,9 @@ export function FullScreenPlayer() {
       const cur = readMorphState(root, artFly, OPEN_CLIP);
       cancelAnims();
       root.style.clipPath = '';
+      root.style.transform = '';
+      root.style.borderRadius = '';
+      root.style.transition = '';
       if (artFly) artFly.style.transform = '';
 
       const pillClip = getPillClipPath();
@@ -367,13 +375,20 @@ export function FullScreenPlayer() {
 
       root.dataset.fsPhase = 'closing';
       if (!reducedMotion) {
-        root.style.willChange = 'clip-path, opacity';
+        root.style.willChange = 'clip-path, transform, border-radius, opacity';
         const nextAnims: Animation[] = [];
-        const clipAnim = runAnim(root, [{ clipPath: cur.clip }, { clipPath: pillClip }], {
-          duration: 360,
-          easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
-          fill: 'forwards',
-        });
+        const clipAnim = runAnim(
+          root,
+          [
+            { clipPath: cur.clip, transform: cur.transform, borderRadius: cur.borderRadius },
+            { clipPath: pillClip, transform: IDENTITY_TRANSFORM, borderRadius: '0px' },
+          ],
+          {
+            duration: 360,
+            easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
+            fill: 'forwards',
+          },
+        );
         const opacityAnim = runAnim(root, [{ opacity: cur.opacity }, { opacity: 0 }], {
           duration: 140,
           delay: 280,
@@ -487,6 +502,113 @@ export function FullScreenPlayer() {
     if (pathname !== openedAt.current) setFullScreen(false);
   }, [pathname, setFullScreen]);
 
+  const pullCleanupRef = useRef<(() => void) | null>(null);
+  const pullSettleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      pullCleanupRef.current?.();
+      if (pullSettleRef.current) clearTimeout(pullSettleRef.current);
+    },
+    [],
+  );
+
+  const handleTopPullDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    wake();
+    const root = rootRef.current;
+    if (!root || fullScreenPhase !== 'open' || modalOpen || e.button !== 0) return;
+
+    const target = e.target as HTMLElement;
+    const fromGrabber = Boolean(target.closest('[data-fs-grabber]'));
+    if (!fromGrabber && (e.clientY > 128 || target.closest('button, a, input, [role="slider"]'))) return;
+
+    pullCleanupRef.current?.();
+    if (pullSettleRef.current) {
+      clearTimeout(pullSettleRef.current);
+      pullSettleRef.current = null;
+    }
+    const pointerId = e.pointerId;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let lastY = startY;
+    let lastTime = performance.now();
+    let velocityY = 0;
+    let dragging = false;
+
+    const resetPullStyles = () => {
+      root.style.transition = 'transform 0.32s var(--spring-soft), border-radius 0.32s ease-out';
+      root.style.transform = 'translate3d(0px, 0px, 0px)';
+      root.style.borderRadius = '0px';
+      pullSettleRef.current = setTimeout(() => {
+        pullSettleRef.current = null;
+        if (rootRef.current) {
+          rootRef.current.style.willChange = 'auto';
+          rootRef.current.style.transition = '';
+        }
+      }, 340);
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      const dy = ev.clientY - startY;
+      const dx = Math.abs(ev.clientX - startX);
+      if (!dragging) {
+        if (dy <= 6 || (!fromGrabber && dx > dy)) return;
+        dragging = true;
+        root.style.transition = 'none';
+        root.style.willChange = 'transform, border-radius';
+      }
+      const now = performance.now();
+      const dt = Math.max(1, now - lastTime);
+      velocityY = (ev.clientY - lastY) / dt;
+      lastY = ev.clientY;
+      lastTime = now;
+
+      const clamped = Math.max(0, dy);
+      const progress = Math.min(1, clamped / 240);
+      const offset = clamped * 0.55;
+      const scale = 1 - progress * 0.035;
+      const radius = progress * 24;
+      root.style.transform = `translate3d(0px, ${offset.toFixed(1)}px, 0px) scale(${scale.toFixed(4)})`;
+      root.style.borderRadius = `${radius.toFixed(1)}px`;
+    };
+
+    const cleanupListeners = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onCancel);
+      pullCleanupRef.current = null;
+    };
+
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      cleanupListeners();
+      if (dragging) resetPullStyles();
+    };
+
+    const onEnd = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      cleanupListeners();
+      const dy = ev.clientY - startY;
+      const dx = Math.abs(ev.clientX - startX);
+      if (dragging) {
+        if (dy >= 64 || (dy >= 28 && velocityY >= 0.35)) {
+          setFullScreen(false);
+        } else {
+          resetPullStyles();
+        }
+        return;
+      }
+      if (fromGrabber && Math.abs(dy) < 6 && dx < 6) {
+        setFullScreen(false);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onCancel);
+    pullCleanupRef.current = cleanupListeners;
+  };
+
   // Nothing left to show once the queue ends.
   useEffect(() => {
     if (!nowPlaying) finishCloseFullScreen();
@@ -537,7 +659,7 @@ export function FullScreenPlayer() {
         data-full-screen
         data-paused={!playing || undefined}
         onPointerMove={wake}
-        onPointerDown={wake}
+        onPointerDown={handleTopPullDown}
         onKeyDown={wake}
       >
       <MeshBackdrop artworkUrl={nowPlaying.artworkUrl} playing={playing} active={settled && !theater} paused={isClosing} />
@@ -546,6 +668,22 @@ export function FullScreenPlayer() {
           <VideoSurface fit="contain" className="size-full" />
         </div>
       )}
+
+      <button
+        type="button"
+        data-fs-grabber
+        className={`group/grabber absolute top-0 left-1/2 z-2 flex h-9 w-28 -translate-x-1/2 touch-none cursor-grab items-start justify-center pt-2.5 transition-opacity duration-300 focus-visible:outline-none active:cursor-grabbing${hidden}`}
+        aria-label="Minimize player"
+        title="Slide down or click to minimize"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setFullScreen(false);
+          }
+        }}
+      >
+        <span className="h-1 w-9 rounded-pill bg-white/30 transition-[width,background-color] duration-150 group-hover/grabber:w-11 group-hover/grabber:bg-white/55 group-focus-visible/grabber:bg-white/65" />
+      </button>
 
       <button ref={close} data-fs-corner className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
         <ChevronDown size={22} />

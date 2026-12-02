@@ -10,6 +10,7 @@ import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
 import { isMobileBrowser } from '@/lib/platform';
 import { useUi } from '@/state/ui';
+import { ShortcutsHost } from './ShortcutsSheet';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { Banner, bannerButtonClass } from './Banner';
 import { MobileTopBar } from './MobileTopBar';
@@ -89,6 +90,7 @@ export function AppShell() {
         </main>
         <PlayerBar />
         <SidePanel />
+        <ShortcutsHost />
       </div>
       {banner}
       {fullScreen && (

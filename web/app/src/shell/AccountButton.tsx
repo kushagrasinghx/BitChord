@@ -2,6 +2,7 @@ import { ArrowUpRight, ChevronsUpDown } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { useRefreshYtAuth, useSelectChannel, useSetConnected, useYtAuth } from '@/extension/useYtAuth';
+import { useShortcutsSheet } from './ShortcutsSheet';
 
 const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com/';
 
@@ -112,6 +113,9 @@ export function AccountButton() {
             trailing={<ArrowUpRight size={13} />}
           >
             Add Account
+          </MenuItem>
+          <MenuItem trailing="?" onSelect={() => (close(), useShortcutsSheet.getState().setOpen(true))}>
+            Keyboard Shortcuts
           </MenuItem>
           <MenuItem
             destructive

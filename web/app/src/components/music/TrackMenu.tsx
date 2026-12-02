@@ -13,6 +13,7 @@ import type { Track } from '@/data/music/types';
 import { useAddons } from '@/addons/store';
 import { useUpgrades } from '@/addons/upgrade';
 import { config } from '@/config';
+import { SongInfoItem } from './SongInfo';
 import { useParty } from '@/party/listenTogether';
 import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
 import { convertVersion, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
@@ -167,6 +168,7 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
       {signedIn && !track.videoId.startsWith('src:') && (
         <AccountItems track={track} onClose={onClose} onPlaylists={() => setView('playlists')} />
       )}
+      <SongInfoItem track={track} onClose={onClose} />
     </>
   );
 }

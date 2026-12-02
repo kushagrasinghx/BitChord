@@ -9,6 +9,7 @@ import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
 import { isMobileBrowser } from '@/lib/platform';
+import { SongInfoHost } from '@/components/music/SongInfo';
 import { useUi } from '@/state/ui';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { Banner, bannerButtonClass } from './Banner';
@@ -77,6 +78,7 @@ export function AppShell() {
       <div className="relative min-h-0 overflow-hidden">
         <Sidebar />
         <MobileTopBar />
+        <SongInfoHost />
         {/* The page scrolls under the fixed sidebar and the floating player. */}
         <main
           id="scrollable-page"

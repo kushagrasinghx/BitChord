@@ -6257,6 +6257,7 @@ private fun BrowseTargetMenuContent(
     val libraryOrigin = target.libraryPlaylistSurface.takeUnless { browseRenameInSheet }
     val libraryKey = target.browseId?.takeIf { libraryOrigin != null && it.isNotBlank() }
         ?.let(::libraryPlaylistKey)
+    val hiddenFromPreview = libraryKey != null && libraryKey in hiddenLibraryEntries
     // Library Playlists uses manual order. Preserve the legacy action on other menu origins.
     val pinnableId = target.browseId?.takeIf {
         target.libraryPlaylistSurface == null && target.type == BrowseType.PLAYLIST &&
@@ -6382,11 +6383,13 @@ private fun BrowseTargetMenuContent(
                 onDismiss()
             }
         },
-        isHiddenFromLibraryPreview = libraryKey != null && libraryKey in hiddenLibraryEntries,
-        onToggleLibraryVisibility = libraryKey?.let { key ->
+        isHiddenFromLibraryPreview = hiddenFromPreview,
+        onToggleLibraryVisibility = libraryKey?.takeIf {
+            libraryOrigin?.offersVisibilityAction(hiddenFromPreview) == true
+        }?.let { key ->
             {
                 onDismiss()
-                AppSettings.setLibraryPlaylistEntryHidden(key, key !in hiddenLibraryEntries)
+                AppSettings.setLibraryPlaylistEntryHidden(key, !hiddenFromPreview)
             }
         },
         onReorderLibraryPlaylists = if (libraryOrigin != null && libraryKey != null &&

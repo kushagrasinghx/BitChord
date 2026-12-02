@@ -177,10 +177,14 @@ fun LibraryPlaylistsGrid(
                         animate -> card.animateItem(fadeInSpec = null, fadeOutSpec = null)
                         else -> card
                     }
+                    val hidden = entry.key in layout.hidden
                     LibraryPlaylistCard(
                         entry, itemModifier, session == null, onItemClick, onItemLongPress,
-                        onNewPlaylist, onImportSpotifyPlaylist, onActionLongPress,
-                        hiddenFromLibraryPreview = entry.key in layout.hidden,
+                        onNewPlaylist, onImportSpotifyPlaylist,
+                        onActionLongPress = onActionLongPress.takeIf {
+                            LibraryPlaylistSurface.GRID.offersVisibilityAction(hidden)
+                        },
+                        hiddenFromLibraryPreview = hidden,
                     )
                 }
             }

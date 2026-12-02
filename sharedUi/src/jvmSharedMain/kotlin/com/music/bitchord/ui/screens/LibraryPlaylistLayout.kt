@@ -9,7 +9,14 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.settings.LibraryPlaylistOrder
 import com.music.bitchord.data.settings.LibrarySort
 
-enum class LibraryPlaylistSurface { PREVIEW, GRID }
+enum class LibraryPlaylistSurface {
+    PREVIEW, GRID;
+
+    fun offersVisibilityAction(isHidden: Boolean): Boolean = when (this) {
+        PREVIEW -> !isHidden
+        GRID -> isHidden
+    }
+}
 
 internal sealed class LibraryPlaylistEntry(val key: String, val canReorder: Boolean) {
     class Playlist(key: String, val item: ShelfItem, stable: Boolean) :

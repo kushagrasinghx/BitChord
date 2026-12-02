@@ -22,6 +22,21 @@ class LibraryPlaylistLayoutTest {
     private val grid = LibraryPlaylistSurface.GRID
 
     @Test
+    fun `visibility action hides in preview and only unhides in the grid`() {
+        for (key in listOf(id("A"), create, spotify)) {
+            val visible = layout("A")
+            assertTrue(preview.offersVisibilityAction(key in visible.hidden))
+            assertFalse(grid.offersVisibilityAction(key in visible.hidden))
+
+            val hidden = layout("A", hidden = setOf(key))
+            assertFalse(preview.offersVisibilityAction(key in hidden.hidden))
+            assertTrue(grid.offersVisibilityAction(key in hidden.hidden))
+            assertFalse(key in hidden.keys(preview))
+            assertTrue(key in hidden.keys(grid))
+        }
+    }
+
+    @Test
     fun `hidden cards are filtered before the legacy preview budget`() {
         val collection = layout("A B C D E F", hidden = setOf(id("B"), create))
         assertEquals(keys("A C D E") + spotify, collection.keys(preview))

@@ -101,9 +101,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
             if (manifest.id.isBlank()) {
                 throw AddonException("That URL answered, but not with an addon manifest")
             }
-            if (!manifest.isPlayable) {
+            if (!manifest.isPlayable && manifest.catalogs.isEmpty()) {
                 val declared = manifest.resources.joinToString(", ")
-                throw AddonException("This addon declares $declared — BitChord needs search")
+                throw AddonException("This addon declares $declared — BitChord needs search or catalogs")
             }
             if (manifest.requiresBitChordAuth) authRequired = true
             manifest
@@ -197,6 +197,57 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
             fetch<AddonStream>(endpoint(listOf("stream", trackId), params))
         }
     }
+
+    // ── Catalogs (Stremio-compatible browsing) ──────────────────────────────
+
+    /**
+     * One page of a catalog: `GET /catalog/{type}/{id}.json`, with Stremio's
+     * path-embedded extras (`/catalog/{type}/{id}/skip=20.json`,
+     * `/genre=Drama&skip=20.json`). Extras go in the path rather than the
+     * query because that is what the reference servers parse.
+     *
+     * Like search, the declared settings travel along: a catalogue that
+     * differs per quality tier answers for the tier asked for.
+     */
+    suspend fun catalog(
+        type: String,
+        id: String,
+        skip: Int = 0,
+        genre: String? = null,
+        search: String? = null,
+    ): Result<AddonCatalogPage> {
+        if (type.isBlank() || id.isBlank()) return Result.success(AddonCatalogPage())
+        val builder = baseUrl.toHttpUrlOrNull()?.newBuilder()
+            ?: return Result.failure(AddonException("That is not a usable address"))
+        builder.addPathSegment("catalog")
+        builder.addPathSegment(type.trim())
+        val extra = buildList {
+            genre?.takeIf { it.isNotBlank() }?.let { add("genre=${encodeExtra(it.trim())}") }
+            if (skip > 0) add("skip=$skip")
+            search?.takeIf { it.isNotBlank() }?.let { add("search=${encodeExtra(it.trim())}") }
+        }.joinToString("&")
+        if (extra.isEmpty()) {
+            builder.addPathSegment("${id.trim()}.json")
+        } else {
+            builder.addPathSegment(id.trim())
+            builder.addEncodedPathSegment("$extra.json")
+        }
+        settingsFor(AddonClient.TIER_LOSSLESS).forEach { (key, value) -> builder.addQueryParameter(key, value) }
+        return fetch<AddonCatalogPage>(builder.build().toString())
+    }
+
+    /**
+     * The detail answer for one catalog entry: `GET /meta/{type}/{id}.json`,
+     * with the track id as a path segment for the same reason as [stream].
+     */
+    suspend fun meta(type: String, id: String): Result<AddonMeta?> {
+        if (type.isBlank() || id.isBlank()) return Result.success(null)
+        return fetch<AddonMetaResponse>(endpoint(listOf("meta", type, id), emptyMap()))
+            .map { it.meta }
+    }
+
+    private fun encodeExtra(value: String): String =
+        java.net.URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
 
     // ── Settings passthrough ──────────────────────────────────────────────
 

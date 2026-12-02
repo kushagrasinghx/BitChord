@@ -7,11 +7,13 @@ import { getBridge } from '@/extension/bridge';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
 import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
+import { adjustedLyricsPosition, adjustedLyricsSeekTarget, useLyricsOffset } from '@/lyrics/offset';
 import type { SourceState } from '@/lyrics/repository';
 import { enabledSources } from '@/lyrics/settings';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { getAudio, getPlayhead, usePlayer } from '@/state/player';
+import { LyricsOffsetItems, LyricsOffsetRow } from './LyricsOffsetMenu';
 import { LyricsSettings } from './LyricsSettings';
 
 type AmLyricsElement = HTMLElement & {
@@ -99,6 +101,7 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
   const deck = usePlayer((s) => s.deck);
   const mixing = usePlayer((s) => s.mixing);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId);
+  const offsetMs = useLyricsOffset((s) => s.offsetMs);
 
   // Created by hand, with its TTML set before it's attached: am-lyrics starts
   // loading the moment it connects, and through React the properties arrive
@@ -115,7 +118,8 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
     el.toggleAttribute('data-full', full);
     const onLineClick = (event: Event) => {
       const timestamp = (event as CustomEvent<{ timestamp: number }>).detail?.timestamp;
-      if (typeof timestamp === 'number') usePlayer.getState().seek(timestamp / 1000);
+      // The line shows where the offset puts it, so that is where a click lands.
+      if (typeof timestamp === 'number') usePlayer.getState().seek(adjustedLyricsSeekTarget(timestamp, useLyricsOffset.getState().offsetMs) / 1000);
     };
     el.addEventListener('line-click', onLineClick);
     host.current?.append(el);
@@ -156,12 +160,14 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
     const audio = getAudio();
     const el = element.current;
     if (!audio || !el) return;
+    // The clock reads the shifted time; a new offset restarts it below, as a jump rather than drift.
+    const at = (sec: number) => adjustedLyricsPosition(Math.trunc(sec * 1000), offsetMs);
     if (mixing) {
       // A loop mix plays the song from a deck while its element sits paused:
       // follow the mix's playhead, which loops and moves at the ramped tempo.
       // A loop's wrap (or the handover) is a jump on purpose, not drift to steer out.
       const start = getPlayhead()?.sec ?? audio.currentTime;
-      const clock = new LyricClock(start * 1000);
+      const clock = new LyricClock(at(start));
       let discontinuity = 0;
       let last = start;
       let frame = 0;
@@ -170,24 +176,24 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
         const sec = getPlayhead()?.sec ?? last;
         if (sec < last - 0.15 || sec > last + 1) discontinuity++;
         last = sec;
-        el.currentTime = clock.frame(now, Math.trunc(sec * 1000), now, discontinuity);
+        el.currentTime = clock.frame(now, at(sec), now, discontinuity);
         frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
     }
-    const clock = new LyricClock(audio.currentTime * 1000);
+    const clock = new LyricClock(at(audio.currentTime));
     let discontinuity = 0;
     let frame = 0;
     const tick = () => {
       const now = performance.now();
       // The reading and its stamp are taken together.
-      el.currentTime = clock.frame(now, Math.trunc(audio.currentTime * 1000), now, discontinuity);
+      el.currentTime = clock.frame(now, at(audio.currentTime), now, discontinuity);
       frame = requestAnimationFrame(tick);
     };
     const hold = () => {
       cancelAnimationFrame(frame);
-      const ms = audio.currentTime * 1000;
+      const ms = at(audio.currentTime);
       clock.hold(ms, performance.now());
       el.currentTime = ms;
     };
@@ -213,7 +219,7 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
       audio.removeEventListener('pause', hold);
       audio.removeEventListener('play', resume);
     };
-  }, [deck, videoId, ttml, mixing]);
+  }, [deck, videoId, ttml, mixing, offsetMs]);
 
   // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
   return (
@@ -244,6 +250,8 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
   const pick = useLyricsUi((s) => s.pick);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [settings, setSettings] = useState(false);
+  // The menu's rows, or the offset's page in their place.
+  const [offsetPage, setOffsetPage] = useState(false);
   const close = useCallback(() => setAnchor(null), []);
   const label = current ? sourceById(current)?.label : 'Lyrics';
 
@@ -259,7 +267,10 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
       <button
         className="inline-flex items-center gap-1 rounded-[8px] px-2 py-1 type-callout-emphasized text-secondary hover:bg-quinary"
         aria-haspopup="menu"
-        onClick={(e) => setAnchor(e.currentTarget)}
+        onClick={(e) => {
+          setOffsetPage(false);
+          setAnchor(e.currentTarget);
+        }}
       >
         <span>{label}</span>
         <ChevronDown size={14} />
@@ -272,35 +283,42 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
         <Settings2 size={16} />
       </button>
       {anchor && (
-        <Menu anchor={anchor} placement="below-end" onClose={close} label="Lyrics provider">
-          <MenuItem checked={!picked} onSelect={() => (close(), pick(videoId, null))}>
-            Best available
-          </MenuItem>
-          <MenuSeparator />
-          <MenuHeader>Providers</MenuHeader>
-          {enabledSources().map((id) => {
-            const state = states[id];
-            return (
-              <MenuItem
-                key={id}
-                checked={picked === id}
-                trailing={
-                  state === 'pending' ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : state === 'found' ? (
-                    <Check size={13} />
-                  ) : state === 'missing' ? (
-                    <Minus size={13} />
-                  ) : undefined
-                }
-                onSelect={() => (close(), pick(videoId, id))}
-              >
-                {sourceById(id)?.label}
+        <Menu anchor={anchor} placement="below-end" onClose={close} label={offsetPage ? 'Lyrics offset' : 'Lyrics provider'}>
+          {offsetPage ? (
+            <LyricsOffsetItems onBack={() => setOffsetPage(false)} />
+          ) : (
+            <>
+              <MenuItem checked={!picked} onSelect={() => (close(), pick(videoId, null))}>
+                Best available
               </MenuItem>
-            );
-          })}
-          <MenuSeparator />
-          <MenuItem onSelect={() => (close(), setSettings(true))}>Lyric Settings…</MenuItem>
+              <MenuSeparator />
+              <MenuHeader>Providers</MenuHeader>
+              {enabledSources().map((id) => {
+                const state = states[id];
+                return (
+                  <MenuItem
+                    key={id}
+                    checked={picked === id}
+                    trailing={
+                      state === 'pending' ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : state === 'found' ? (
+                        <Check size={13} />
+                      ) : state === 'missing' ? (
+                        <Minus size={13} />
+                      ) : undefined
+                    }
+                    onSelect={() => (close(), pick(videoId, id))}
+                  >
+                    {sourceById(id)?.label}
+                  </MenuItem>
+                );
+              })}
+              <MenuSeparator />
+              <LyricsOffsetRow onOpen={() => setOffsetPage(true)} />
+              <MenuItem onSelect={() => (close(), setSettings(true))}>Lyric Settings…</MenuItem>
+            </>
+          )}
         </Menu>
       )}
       {settings && <LyricsSettings onClose={() => setSettings(false)} />}

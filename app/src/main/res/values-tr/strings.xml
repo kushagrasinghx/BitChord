@@ -110,6 +110,7 @@
     <string name="catalog_add_detail">Katalog adresini yapıştır — Home için satırları anlatan bir catalog.json.</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">%1$s üzerinde kataloglar bulundu</string>
+    <string name="catalog_fix">Bu kataloğu yeniden denetle</string>
     <string name="custom_lyrics_row">Özel sağlayıcılar</string>
     <string name="custom_lyrics_manage">Kendi şarkı sözü sunucunu ekle</string>
     <string name="custom_lyrics_title">Özel sağlayıcılar</string>

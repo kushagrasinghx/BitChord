@@ -105,6 +105,7 @@
     <string name="catalog_add_detail">कैटलॉग का पता पेस्ट करें — Home के लिए पंक्तियां बताने वाली catalog.json।</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">%1$s पर कैटलॉग मिले</string>
+    <string name="catalog_fix">इस कैटलॉग को फिर से जांचें</string>
     <string name="custom_lyrics_row">अपने प्रोवाइडर</string>
     <string name="custom_lyrics_manage">अपना लिरिक्स सर्वर जोड़ें</string>
     <string name="custom_lyrics_title">अपने प्रोवाइडर</string>

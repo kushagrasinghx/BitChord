@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileDownloadOff
@@ -133,12 +134,16 @@ fun SourcesScreen(
     onCustomLyricsProviders: () -> Unit,
     /** Opens the catalog adder: a `catalog.json` URL, tested before saving. */
     onAddCatalog: () -> Unit,
+    /** Runs after a catalog is added, fixed, removed or toggled, so Home re-reads. */
+    onCatalogChanged: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val configs by SourceRegistry.configs.collectAsStateWithLifecycle()
     val customLyricsProviders by AppSettings.customLyricsProviders.collectAsStateWithLifecycle()
     val catalogSources by CatalogSources.configs.collectAsStateWithLifecycle()
+    var catalogErrors by remember { mutableStateOf(mapOf<String, String>()) }
     val wifiQuality by AppSettings.audioQualityWifi.collectAsStateWithLifecycle()
     val cellularQuality by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
@@ -323,8 +328,29 @@ fun SourcesScreen(
                 RowDivider()
                 CatalogSourceRow(
                     source = source,
-                    onToggle = { CatalogSources.setEnabled(source.id, it) },
-                    onRemove = { CatalogSources.remove(source.id) },
+                    error = catalogErrors[source.id],
+                    onToggle = {
+                        CatalogSources.setEnabled(source.id, it)
+                        catalogErrors = catalogErrors - source.id
+                        onCatalogChanged()
+                    },
+                    onFix = {
+                        scope.launch {
+                            val fixed = CatalogSources.revalidate(source.id)
+                            if (fixed.isSuccess) {
+                                catalogErrors = catalogErrors - source.id
+                                onCatalogChanged()
+                            } else {
+                                catalogErrors = catalogErrors +
+                                    (source.id to (fixed.exceptionOrNull()?.message ?: "Fix failed"))
+                            }
+                        }
+                    },
+                    onRemove = {
+                        CatalogSources.remove(source.id)
+                        catalogErrors = catalogErrors - source.id
+                        onCatalogChanged()
+                    },
                 )
             }
         }
@@ -803,7 +829,10 @@ private fun AddCatalogRow(onClick: () -> Unit) {
 @Composable
 private fun CatalogSourceRow(
     source: CatalogSource,
+    error: String?,
     onToggle: (Boolean) -> Unit,
+    /** Re-fetches the catalog file and repairs the entry in place. */
+    onFix: () -> Unit,
     onRemove: () -> Unit,
 ) {
     Row(
@@ -829,10 +858,21 @@ private fun CatalogSourceRow(
                 maxLines = 1,
             )
             Text(
-                text = source.baseUrl.substringAfter("://"),
+                text = error ?: source.baseUrl.substringAfter("://"),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                color = if (error == null) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+                maxLines = 2,
+            )
+        }
+        IconButton(onClick = onFix) {
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = stringResource(R.string.catalog_fix),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         IosSwitch(

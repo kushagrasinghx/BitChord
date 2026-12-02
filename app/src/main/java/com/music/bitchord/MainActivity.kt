@@ -3231,6 +3231,7 @@ private fun BitChordApp(
                                 onConfirmJioSaavn = { confirmJioSaavn = true },
                                 onCustomLyricsProviders = { showCustomLyricsProviders = true },
                                 onAddCatalog = { showCatalogEditor = true },
+                                onCatalogChanged = { viewModel.refresh(MainViewModel.Feed.HOME) },
                             )
                         } else if (pageRoute == AppRoute.Downloads) {
                             DownloadManagerPage(
@@ -5846,6 +5847,7 @@ private fun BitChordApp(
             BackHandler { showCatalogEditor = false }
             CatalogEditorDialog(
                 hazeState = hazeState,
+                onSaved = { viewModel.refresh(MainViewModel.Feed.HOME) },
                 onDismiss = { showCatalogEditor = false },
             )
         }

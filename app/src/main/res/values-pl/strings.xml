@@ -108,6 +108,7 @@
     <string name="catalog_add_detail">Wklej adres katalogu — catalog.json opisujący rzędy na Home.</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">Znaleziono katalogi na %1$s</string>
+    <string name="catalog_fix">Sprawdź ten katalog ponownie</string>
     <string name="custom_lyrics_row">Własni dostawcy</string>
     <string name="custom_lyrics_manage">Dodaj własny serwer tekstów</string>
     <string name="custom_lyrics_title">Własni dostawcy</string>

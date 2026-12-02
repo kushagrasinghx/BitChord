@@ -100,6 +100,7 @@
     <string name="catalog_add_detail">粘贴目录地址 — 描述 Home 行的 catalog.json。</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">在%1$s上找到目录</string>
+    <string name="catalog_fix">重新检查此目录</string>
     <string name="custom_lyrics_row">自定义提供方</string>
     <string name="custom_lyrics_manage">添加你自己的歌词服务器</string>
     <string name="custom_lyrics_title">自定义提供方</string>

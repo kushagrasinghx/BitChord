@@ -78,6 +78,22 @@ object CatalogSources {
         _configs.value = _configs.value.filterNot { it.id == id }
     }
 
+    /**
+     * Re-fetches the catalog file and repairs the entry in place: a moved
+     * server updates its name and address, a dead one reports why. The row
+     * id and the listener's toggle survive either way.
+     */
+    suspend fun revalidate(id: String): Result<CatalogSource> {
+        val current = configs.value.firstOrNull { it.id == id }
+            ?: return Result.failure(IllegalStateException("That catalog is gone"))
+        return runCatching {
+            val fresh = identify(current.baseUrl).getOrThrow()
+            val updated = fresh.copy(id = current.id, enabled = current.enabled)
+            _configs.value = _configs.value.map { if (it.id == current.id) updated else it }
+            updated
+        }
+    }
+
     fun setEnabled(id: String, enabled: Boolean) {
         _configs.value = _configs.value.map { if (it.id == id) it.copy(enabled = enabled) else it }
     }

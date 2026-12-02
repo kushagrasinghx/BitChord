@@ -100,6 +100,7 @@
     <string name="catalog_add_detail">貼上目錄位址 — 描述 Home 列的 catalog.json。</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">在%1$s上找到目錄</string>
+    <string name="catalog_fix">重新檢查此目錄</string>
     <string name="custom_lyrics_row">自訂提供者</string>
     <string name="custom_lyrics_manage">加入你自己的歌詞伺服器</string>
     <string name="custom_lyrics_title">自訂提供者</string>

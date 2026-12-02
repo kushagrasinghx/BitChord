@@ -128,6 +128,7 @@
     <string name="catalog_add_detail">Incolla l\'indirizzo del catalogo — un catalog.json che descrive righe per Home.</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">Cataloghi trovati su %1$s</string>
+    <string name="catalog_fix">Ricontrolla questo catalogo</string>
     <string name="custom_lyrics_row">Provider personali</string>
     <string name="custom_lyrics_manage">Aggiungi il tuo server di testi</string>
     <string name="custom_lyrics_title">Provider personali</string>

@@ -156,6 +156,7 @@
     <string name="catalog_add_detail">Paste the catalog’s address — a catalog.json describing rows for Home.</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">Found catalogs on %1$s</string>
+    <string name="catalog_fix">Re-check this catalog</string>
     <string name="custom_lyrics_row">Custom providers</string>
     <string name="custom_lyrics_manage">Bring your own lyrics server</string>
     <string name="custom_lyrics_title">Custom providers</string>

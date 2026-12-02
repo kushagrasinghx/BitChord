@@ -143,6 +143,7 @@
     <string name="catalog_add_detail">카탈로그 주소를 붙여넣기 — 홈 행을 설명하는 catalog.json.</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">%1$s에서 카탈로그를 찾았습니다</string>
+    <string name="catalog_fix">이 카탈로그 다시 확인</string>
     <string name="custom_lyrics_row">사용자 제공자</string>
     <string name="custom_lyrics_manage">내 가사 서버 추가</string>
     <string name="custom_lyrics_title">사용자 제공자</string>

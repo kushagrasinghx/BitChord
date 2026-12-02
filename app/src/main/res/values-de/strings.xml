@@ -105,6 +105,7 @@
     <string name="catalog_add_detail">Füge die Adresse des Katalogs ein — eine catalog.json, die Reihen für Home beschreibt.</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">Kataloge auf %1$s gefunden</string>
+    <string name="catalog_fix">Diesen Katalog erneut prüfen</string>
     <string name="custom_lyrics_row">Eigene Anbieter</string>
     <string name="custom_lyrics_manage">Eigenen Lyrics-Server einbinden</string>
     <string name="custom_lyrics_title">Eigene Anbieter</string>

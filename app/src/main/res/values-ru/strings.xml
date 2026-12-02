@@ -115,6 +115,7 @@
     <string name="catalog_add_detail">Вставьте адрес каталога — catalog.json с рядами для Home.</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">Каталоги найдены на %1$s</string>
+    <string name="catalog_fix">Проверить этот каталог снова</string>
     <string name="custom_lyrics_row">Свои провайдеры</string>
     <string name="custom_lyrics_manage">Добавить свой сервер текстов</string>
     <string name="custom_lyrics_title">Свои провайдеры</string>

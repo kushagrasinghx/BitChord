@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
-fun CatalogEditorDialog(hazeState: HazeState, onDismiss: () -> Unit) {
+fun CatalogEditorDialog(hazeState: HazeState, onSaved: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var baseUrl by remember { mutableStateOf("") }
@@ -46,6 +46,7 @@ fun CatalogEditorDialog(hazeState: HazeState, onDismiss: () -> Unit) {
             }
             if (thenSave) {
                 CatalogSources.add(source)
+                onSaved()
                 onDismiss()
             } else {
                 statusIsGood = true

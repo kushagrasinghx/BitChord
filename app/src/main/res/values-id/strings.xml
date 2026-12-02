@@ -100,6 +100,7 @@
     <string name="catalog_add_detail">Tempel alamat katalog — catalog.json yang mendeskripsikan baris untuk Home.</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">Katalog ditemukan di %1$s</string>
+    <string name="catalog_fix">Periksa lagi katalog ini</string>
     <string name="custom_lyrics_row">Penyedia sendiri</string>
     <string name="custom_lyrics_manage">Tambahkan server lirik Anda</string>
     <string name="custom_lyrics_title">Penyedia sendiri</string>

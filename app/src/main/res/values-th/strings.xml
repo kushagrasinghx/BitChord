@@ -104,6 +104,7 @@
     <string name="catalog_add_detail">วางที่อยู่แคตตาล็อก — catalog.json ที่อธิบายแถวสำหรับ Home</string>
     <string name="catalog_url_hint">https://example.com/catalog.json</string>
     <string name="catalog_test_ok">พบแคตตาล็อกใน %1$s</string>
+    <string name="catalog_fix">ตรวจสอบแคตตาล็อกนี้อีกครั้ง</string>
     <string name="custom_lyrics_row">ผู้ให้บริการเอง</string>
     <string name="custom_lyrics_manage">เพิ่มเซิร์ฟเวอร์เนื้อเพลงของคุณ</string>
     <string name="custom_lyrics_title">ผู้ให้บริการเอง</string>

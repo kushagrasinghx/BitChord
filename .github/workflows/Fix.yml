@@ -1,0 +1,42 @@
+name: Azmusic - Fix error build LiquidGlass
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Perbaiki
+        run: |
+          cat > "$RUNNER_TEMP/fix.py" <<'PYEOF'
+          import pathlib, sys
+          ps = [p for p in pathlib.Path(".").rglob("LiquidGlass.kt") if "/build/" not in p.as_posix() and p.parent.name == "components"]
+          if len(ps) != 1: sys.exit("ERROR: LiquidGlass.kt")
+          p = ps[0]; s = p.read_text(encoding="utf-8")
+          old = "): Modifier = androidx.compose.ui.input.pointer.pointerInput(Unit) {"
+          if old in s:
+              s = s.replace(old, "): Modifier = this.pointerInput(Unit) {")
+          if "import androidx.compose.ui.input.pointer.pointerInput" not in s:
+              s = s.replace("import androidx.compose.ui.Modifier\n", "import androidx.compose.ui.Modifier\nimport androidx.compose.ui.input.pointer.pointerInput\n", 1)
+          p.write_text(s, encoding="utf-8"); print("ok")
+          PYEOF
+          python3 "$RUNNER_TEMP/fix.py"
+      - name: Commit dan push ke main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && echo "Tidak ada perubahan" && exit 0
+          git commit -m "Fix: pointerInput di LiquidGlass"
+          git pull --rebase origin main
+          git push origin HEAD:main

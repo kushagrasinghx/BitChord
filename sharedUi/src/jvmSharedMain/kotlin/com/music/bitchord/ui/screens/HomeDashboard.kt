@@ -57,7 +57,7 @@ internal const val SIMPLE_HOME = true
 
 private const val QUICK_TILES = 6
 private const val CONTINUE_ITEMS = 10
-private const val RECOMMENDATION_SHELVES = 3
+private const val RECOMMENDATION_SHELVES = 4
 private const val STREAK_GOAL_MS = 10 * 60_000L
 
 private val HOME_MOODS = listOf(
@@ -83,9 +83,45 @@ private fun HomeShelf.playableItems(): List<ShelfItem> =
         .distinctBy { it.videoId ?: it.browseId }
 
 /** The few shelves left under "Continue" — music videos and the long tail are dropped. */
+// azmusic-reco-v2
+// Rak yang dibuat YouTube dari kebiasaan dengarmu didahulukan; tangga lagu, tren,
+// podcast, dan siaran langsung diturunkan. Urutan asli dijaga di dalam tiap golongan.
+private val PERSONAL_KEYS = listOf(
+    "mixed for you", "for you", "daily discover", "similar to", "forgotten",
+    "from your library", "your library", "based on", "more like", "your mix",
+    "campuran", "untuk anda", "untukmu", "mirip", "terlupakan", "perpustakaan",
+    "berdasarkan", "lagi seperti", "mix mu",
+)
+private val GENERIC_KEYS = listOf(
+    "chart", "trending", "podcast", "radio", "live perf", "video",
+    "tangga", "tren", "siaran", "langsung",
+)
+
+private fun HomeShelf.relevance(): Int {
+    val t = title.lowercase()
+    return when {
+        PERSONAL_KEYS.any { t.contains(it) } -> 0
+        GENERIC_KEYS.any { t.contains(it) } -> 2
+        else -> 1
+    }
+}
+
 internal fun List<HomeShelf>.recommendationShelves(): List<HomeShelf> {
     val played = playedShelf()
-    return filter { it !== played && it.layout != ShelfLayout.VIDEO && it.items.isNotEmpty() }
+    val seen = HashSet<String>()
+    played?.items?.forEach { item ->
+        val id = item.videoId ?: item.browseId
+        if (id != null) seen.add(id)
+    }
+    return filter { it !== played && it.layout != ShelfLayout.VIDEO && it.items.size >= 3 }
+        .sortedBy { it.relevance() }
+        .mapNotNull { shelf ->
+            val fresh = shelf.items.filter { item ->
+                val id = item.videoId ?: item.browseId
+                id == null || seen.add(id)
+            }
+            if (fresh.size >= 3) shelf.copy(items = fresh) else null
+        }
         .take(RECOMMENDATION_SHELVES)
 }
 
@@ -99,12 +135,12 @@ internal fun LazyListScope.homeDashboardItems(
     currentSong: Song?,
     isPlaying: Boolean,
 ) {
-    item(key = "home-greeting") { HomeGreeting() }
+    item(key = "home-greeting", contentType = "home-greeting") { HomeGreeting() }
 
     val played = shelves.playedShelf()?.playableItems().orEmpty()
     val quick = played.take(QUICK_TILES)
     if (quick.size >= 2) {
-        item(key = "home-quick") {
+        item(key = "home-quick", contentType = "home-quick") {
             Column(
                 modifier = Modifier.padding(horizontal = PAGE_GUTTER).padding(bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -127,11 +163,11 @@ internal fun LazyListScope.homeDashboardItems(
     }
 
     if (streakDays != null) {
-        item(key = "home-streak") { StreakCard(streakDays, streakTodayMs) }
+        item(key = "home-streak", contentType = "home-streak") { StreakCard(streakDays, streakTodayMs) }
     }
 
     if (onMoodClick != null) {
-        item(key = "home-moods") {
+        item(key = "home-moods", contentType = "home-moods") {
             ShelfRow(
                 contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -157,7 +193,7 @@ internal fun LazyListScope.homeDashboardItems(
 
     val more = played.drop(QUICK_TILES).take(CONTINUE_ITEMS)
     if (more.size >= 2) {
-        item(key = "home-continue") {
+        item(key = "home-continue", contentType = "home-continue") {
             val shelf = HomeShelf(
                 title = tr("Lanjutkan", "Continue listening"),
                 items = more,

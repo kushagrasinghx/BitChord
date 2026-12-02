@@ -45,8 +45,10 @@ data class AddonManifest(
     @SerialName("version") val version: String = "",
     @SerialName("resources") val resources: List<String> = emptyList(),
     /**
-     * Stremio-style catalogs this addon serves for browsing: each becomes a
-     * shelf on Home. Empty for pure stream providers, which is most addons.
+     * Stremio-style catalogs. In a `manifest.json` this is advisory only —
+     * Home never reads an addon's manifest. In a `catalog.json` it is the
+     * whole point: each entry becomes a shelf. Same shape either way, read
+     * by whichever registry owns the file.
      */
     @SerialName("catalogs") val catalogs: List<AddonCatalog> = emptyList(),
     /**

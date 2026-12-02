@@ -114,6 +114,7 @@ import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.catalogs.CatalogSources
 import com.music.bitchord.data.sources.addon.AddonClient
 import com.music.bitchord.data.sources.addon.AddonMeta
 import com.music.bitchord.data.matchesSearch
@@ -2064,10 +2065,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * metadata, cheap to show and fresh on every load.
      */
     private suspend fun addonCatalogShelves(): List<HomeShelf> = coroutineScope {
-        SourceRegistry.active().filterIsInstance<AddonSource>().map { addon ->
+        CatalogSources.configs.value.filter { it.enabled }.map { source ->
             async {
-                val client = AddonClient(addon.config.baseUrl, addon.config.pickedQuality)
-                val manifest = runCatching { client.manifest().getOrThrow() }.getOrNull()
+                val client = AddonClient(source.baseUrl, null)
+                val manifest = runCatching { client.catalogManifest().getOrThrow() }.getOrNull()
                     ?: return@async emptyList()
                 manifest.catalogs.mapNotNull { catalog ->
                     if (catalog.type.isBlank() || catalog.id.isBlank()) return@mapNotNull null
@@ -2076,11 +2077,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val metas = page?.metas?.filter { it.name.isNotBlank() } ?: return@mapNotNull null
                     if (metas.isEmpty()) return@mapNotNull null
-                    val title = catalog.name.ifBlank { manifest.displayName }
+                    val title = catalog.name.ifBlank { source.name }
                     addonCatalogEntries[title] = metas
                     HomeShelf(
                         title = title,
-                        subtitle = manifest.displayName,
+                        subtitle = source.name,
                         items = metas.map { it.toShelfItem() },
                         layout = ShelfLayout.CARDS,
                     )

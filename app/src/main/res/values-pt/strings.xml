@@ -101,6 +101,12 @@
     <string name="selected">Selecionado</string>
     <string name="password">Senha</string>
     <string name="username">Nome de usuário</string>
+    <string name="catalog_sources">Catálogos</string>
+    <string name="catalog_sources_footer">Prateleiras navegáveis no Home, cada uma do seu catalog.json. Tocar resolve para stream.</string>
+    <string name="catalog_add">Adicionar catálogo</string>
+    <string name="catalog_add_detail">Cole o endereço do catálogo — um catalog.json descrevendo fileiras para o Home.</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">Catálogos encontrados em %1$s</string>
     <string name="custom_lyrics_row">Provedores próprios</string>
     <string name="custom_lyrics_manage">Adicione seu servidor de letras</string>
     <string name="custom_lyrics_title">Provedores próprios</string>

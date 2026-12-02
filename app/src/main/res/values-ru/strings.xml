@@ -109,6 +109,12 @@
     <string name="selected">Выбрано</string>
     <string name="password">Пароль</string>
     <string name="username">Имя пользователя</string>
+    <string name="catalog_sources">Каталоги</string>
+    <string name="catalog_sources_footer">Полки для просмотра на Home, каждая из своего файла catalog.json. Нажатие запускает стрим.</string>
+    <string name="catalog_add">Добавить каталог</string>
+    <string name="catalog_add_detail">Вставьте адрес каталога — catalog.json с рядами для Home.</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">Каталоги найдены на %1$s</string>
     <string name="custom_lyrics_row">Свои провайдеры</string>
     <string name="custom_lyrics_manage">Добавить свой сервер текстов</string>
     <string name="custom_lyrics_title">Свои провайдеры</string>

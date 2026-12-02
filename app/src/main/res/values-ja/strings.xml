@@ -94,6 +94,12 @@
     <string name="selected">選択済み</string>
     <string name="password">パスワード</string>
     <string name="username">ユーザー名</string>
+    <string name="catalog_sources">カタログ</string>
+    <string name="catalog_sources_footer">各catalog.jsonファイル由来のHomeで閲覧できる棚。タップでストリームに解決します。</string>
+    <string name="catalog_add">カタログを追加</string>
+    <string name="catalog_add_detail">カタログのアドレスを貼り付け — Home用の行を記述したcatalog.json。</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">%1$sでカタログを見つけました</string>
     <string name="custom_lyrics_row">カスタムプロバイダー</string>
     <string name="custom_lyrics_manage">自分の歌詞サーバーを追加</string>
     <string name="custom_lyrics_title">カスタムプロバイダー</string>

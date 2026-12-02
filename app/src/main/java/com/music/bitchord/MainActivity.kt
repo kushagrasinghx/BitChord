@@ -175,6 +175,7 @@ import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppRoute
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.SettingsChoicePage
+import com.music.bitchord.ui.components.CatalogEditorDialog
 import com.music.bitchord.ui.components.SpotifyImportAlert
 import com.music.bitchord.ui.components.CustomLyricsProvidersDialog
 import com.music.bitchord.ui.screens.WearOsScreen
@@ -704,6 +705,7 @@ private fun BitChordApp(
     var librarySortMenuOpen by remember { mutableStateOf(false) }
     var showLyricsSources by remember { mutableStateOf(false) }
     var showCustomLyricsProviders by remember { mutableStateOf(false) }
+    var showCatalogEditor by remember { mutableStateOf(false) }
     var showAppLanguage by remember { mutableStateOf(false) }
     var showTranslationLanguage by remember { mutableStateOf(false) }
     var showAccountSelector by remember { mutableStateOf(false) }
@@ -3228,6 +3230,7 @@ private fun BitChordApp(
                                 onEditSmb = { showSmbEditor = true },
                                 onConfirmJioSaavn = { confirmJioSaavn = true },
                                 onCustomLyricsProviders = { showCustomLyricsProviders = true },
+                                onAddCatalog = { showCatalogEditor = true },
                             )
                         } else if (pageRoute == AppRoute.Downloads) {
                             DownloadManagerPage(
@@ -5836,6 +5839,14 @@ private fun BitChordApp(
             CustomLyricsProvidersDialog(
                 hazeState = hazeState,
                 onDismiss = { showCustomLyricsProviders = false },
+            )
+        }
+
+        if (showCatalogEditor) {
+            BackHandler { showCatalogEditor = false }
+            CatalogEditorDialog(
+                hazeState = hazeState,
+                onDismiss = { showCatalogEditor = false },
             )
         }
 

@@ -101,9 +101,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
             if (manifest.id.isBlank()) {
                 throw AddonException("That URL answered, but not with an addon manifest")
             }
-            if (!manifest.isPlayable && manifest.catalogs.isEmpty()) {
+            if (!manifest.isPlayable) {
                 val declared = manifest.resources.joinToString(", ")
-                throw AddonException("This addon declares $declared — BitChord needs search or catalogs")
+                throw AddonException("This addon declares $declared — BitChord needs search")
             }
             if (manifest.requiresBitChordAuth) authRequired = true
             manifest
@@ -245,6 +245,26 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         return fetch<AddonMetaResponse>(endpoint(listOf("meta", type, id), emptyMap()))
             .map { it.meta }
     }
+
+    /**
+     * The catalog file itself: a manifest-shaped document served as
+     * `catalog.json`, validated to actually declare catalogs. Deliberately
+     * uncached — it runs once when the source is added, and Home re-reads
+     * it fresh so a changed server shows up without a reinstall.
+     */
+    suspend fun catalogManifest(): Result<AddonManifest> =
+        fetch<AddonManifest>(catalogJsonUrl(baseUrl)).mapCatching { manifest ->
+            if (manifest.id.isBlank()) {
+                throw AddonException("That URL answered, but not with a catalog file")
+            }
+            if (manifest.catalogs.isEmpty()) {
+                throw AddonException("That file declares no catalogs")
+            }
+            manifest
+        }.recoverCatching { failure ->
+            if (failure is AddonNotFound) throw AddonException("No catalog.json at that URL")
+            throw failure
+        }
 
     private fun encodeExtra(value: String): String =
         java.net.URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
@@ -611,6 +631,15 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         }
 
         fun manifestUrl(base: String): String = "$base$MANIFEST_SUFFIX"
+
+        private const val CATALOG_SUFFIX = "/catalog.json"
+
+        /**
+         * The catalog file from whatever the user pasted: a base URL, or the
+         * file itself. Normalized like an addon base — any `.json` filename
+         * is stripped — then the catalog filename is addressed.
+         */
+        fun catalogJsonUrl(base: String): String = "${normalizeBase(base)}$CATALOG_SUFFIX"
 
         /**
          * An addon URL with its path hidden, for logging.

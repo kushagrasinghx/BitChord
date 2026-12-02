@@ -101,6 +101,12 @@
     <string name="select_all">Chọn tất cả</string>
     <string name="password">Mật khẩu</string>
     <string name="username">Tên người dùng</string>
+    <string name="catalog_sources">Danh mục</string>
+    <string name="catalog_sources_footer">Kệ duyệt trên Home, mỗi kệ từ file catalog.json riêng. Chạm để phát trực tuyến.</string>
+    <string name="catalog_add">Thêm danh mục</string>
+    <string name="catalog_add_detail">Dán địa chỉ danh mục — catalog.json mô tả các hàng cho Home.</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">Tìm thấy danh mục trên %1$s</string>
     <string name="custom_lyrics_row">Nhà cung cấp riêng</string>
     <string name="custom_lyrics_manage">Thêm máy chủ lời bài hát của bạn</string>
     <string name="custom_lyrics_title">Nhà cung cấp riêng</string>

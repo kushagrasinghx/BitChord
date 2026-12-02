@@ -122,6 +122,12 @@
     <string name="select_all">Seleziona tutto</string>
     <string name="password">Password</string>
     <string name="username">Nome utente</string>
+    <string name="catalog_sources">Cataloghi</string>
+    <string name="catalog_sources_footer">Scaffali sfogliabili su Home, ciascuno dal proprio file catalog.json. Il tocco risolve uno stream.</string>
+    <string name="catalog_add">Aggiungi catalogo</string>
+    <string name="catalog_add_detail">Incolla l\'indirizzo del catalogo — un catalog.json che descrive righe per Home.</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">Cataloghi trovati su %1$s</string>
     <string name="custom_lyrics_row">Provider personali</string>
     <string name="custom_lyrics_manage">Aggiungi il tuo server di testi</string>
     <string name="custom_lyrics_title">Provider personali</string>

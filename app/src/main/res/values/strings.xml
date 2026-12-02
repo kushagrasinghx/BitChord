@@ -150,6 +150,12 @@
     <string name="password">Password</string>
     <string name="username">Username</string>
     <string name="login_failed">Login failed</string>
+    <string name="catalog_sources">Catalogs</string>
+    <string name="catalog_sources_footer">Browsable shelves on Home, each from its own catalog.json file. Tapping a card resolves it to a stream through every enabled source.</string>
+    <string name="catalog_add">Add catalog</string>
+    <string name="catalog_add_detail">Paste the catalog’s address — a catalog.json describing rows for Home.</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">Found catalogs on %1$s</string>
     <string name="custom_lyrics_row">Custom providers</string>
     <string name="custom_lyrics_manage">Bring your own lyrics server</string>
     <string name="custom_lyrics_title">Custom providers</string>

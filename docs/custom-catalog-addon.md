@@ -120,20 +120,25 @@ curl "$BASE/stream/trk_001"
 
 ## Catalogs: browsable rows (Stremio-compatible)
 
-Declare what listeners can browse in the manifest:
+Browsing lives in a separate file from streaming: serve a `catalog.json`
+next to (or instead of) your manifest, and register that URL under
+Settings → Sources → Catalogs. An addon's own `manifest.json` is never
+read for shelves — catalogs and streams stay in different registries,
+even when they live on the same host.
 
 ```json
 {
   "id": "mycatalog",
   "name": "My Catalog",
+  "version": "1.0.0",
   "catalogs": [{"type": "album", "id": "top", "name": "Top Albums"}]
 }
 ```
 
 Each entry becomes a shelf on Home, headed by its `name`. Serve it at
 `GET /catalog/{type}/{id}.json`, with optional path extras for paging
-and filtering (`/catalog/album/top/skip=20.json`,
-`/catalog/album/top/genre=Pop.json`):
+(`/catalog/album/top/skip=20.json`) and filtering
+(`/catalog/album/top/genre=Pop.json`):
 
 ```json
 { "metas": [

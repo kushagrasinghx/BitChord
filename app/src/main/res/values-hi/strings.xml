@@ -99,6 +99,12 @@
     <string name="selected">चयनित</string>
     <string name="password">पासवर्ड</string>
     <string name="username">यूज़रनेम</string>
+    <string name="catalog_sources">कैटलॉग</string>
+    <string name="catalog_sources_footer">Home पर ब्राउज़ करने वाली शेल्फ़, हर एक अपनी catalog.json फ़ाइल से। टैप करने पर स्ट्रीम मिलता है।</string>
+    <string name="catalog_add">कैटलॉग जोड़ें</string>
+    <string name="catalog_add_detail">कैटलॉग का पता पेस्ट करें — Home के लिए पंक्तियां बताने वाली catalog.json।</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">%1$s पर कैटलॉग मिले</string>
     <string name="custom_lyrics_row">अपने प्रोवाइडर</string>
     <string name="custom_lyrics_manage">अपना लिरिक्स सर्वर जोड़ें</string>
     <string name="custom_lyrics_title">अपने प्रोवाइडर</string>

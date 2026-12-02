@@ -102,6 +102,12 @@
     <string name="selected">Wybrano</string>
     <string name="password">Hasło</string>
     <string name="username">Nazwa użytkownika</string>
+    <string name="catalog_sources">Katalogi</string>
+    <string name="catalog_sources_footer">Półki do przeglądania na Home, każda z własnego pliku catalog.json. Dotknięcie odtwarza strumień.</string>
+    <string name="catalog_add">Dodaj katalog</string>
+    <string name="catalog_add_detail">Wklej adres katalogu — catalog.json opisujący rzędy na Home.</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">Znaleziono katalogi na %1$s</string>
     <string name="custom_lyrics_row">Własni dostawcy</string>
     <string name="custom_lyrics_manage">Dodaj własny serwer tekstów</string>
     <string name="custom_lyrics_title">Własni dostawcy</string>

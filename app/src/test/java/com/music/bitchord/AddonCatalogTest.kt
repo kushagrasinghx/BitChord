@@ -78,6 +78,28 @@ class AddonCatalogTest {
     }
 
     @Test
+    fun `catalog file is validated before use`() = runBlocking {
+        val server = server()
+        try {
+            server.enqueue(
+                MockResponse().setBody(
+                    """{"id":"c","name":"Nice","version":"1.0.0",
+                       "catalogs":[{"type":"album","id":"top","name":"Top Albums"}]}""",
+                ),
+            )
+            server.enqueue(MockResponse().setBody("""{"id":"m","name":"M"}"""))
+            val client = AddonClient(server.url("/").toString(), null)
+            val manifest = runCatching { client.catalogManifest().getOrThrow() }
+            assertTrue(manifest.isSuccess)
+            assertEquals("Top Albums", manifest.getOrThrow().catalogs.single().name)
+            val empty = runCatching { client.catalogManifest().getOrThrow() }
+            assertTrue(empty.isFailure)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun `meta detail resolves by type and id`() {
         val server = server()
         try {

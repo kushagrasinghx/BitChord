@@ -99,6 +99,12 @@
     <string name="selected">Ausgewählt</string>
     <string name="password">Passwort</string>
     <string name="username">Benutzername</string>
+    <string name="catalog_sources">Kataloge</string>
+    <string name="catalog_sources_footer">Stöber-Regale auf Home, jedes aus einer eigenen catalog.json-Datei. Antippen löst den Titel über alle aktivierten Quellen auf.</string>
+    <string name="catalog_add">Katalog hinzufügen</string>
+    <string name="catalog_add_detail">Füge die Adresse des Katalogs ein — eine catalog.json, die Reihen für Home beschreibt.</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">Kataloge auf %1$s gefunden</string>
     <string name="custom_lyrics_row">Eigene Anbieter</string>
     <string name="custom_lyrics_manage">Eigenen Lyrics-Server einbinden</string>
     <string name="custom_lyrics_title">Eigene Anbieter</string>

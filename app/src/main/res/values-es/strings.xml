@@ -100,6 +100,12 @@
     <string name="selected">Seleccionado</string>
     <string name="password">Contraseña</string>
     <string name="username">Nombre de usuario</string>
+    <string name="catalog_sources">Catálogos</string>
+    <string name="catalog_sources_footer">Estantes explorables en Home, cada uno de su propio archivo catalog.json. Tocar resuelve a stream.</string>
+    <string name="catalog_add">Añadir catálogo</string>
+    <string name="catalog_add_detail">Pega la dirección del catálogo — un catalog.json que describe filas para Home.</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">Catálogos encontrados en %1$s</string>
     <string name="custom_lyrics_row">Proveedores propios</string>
     <string name="custom_lyrics_manage">Añade tu servidor de letras</string>
     <string name="custom_lyrics_title">Proveedores propios</string>

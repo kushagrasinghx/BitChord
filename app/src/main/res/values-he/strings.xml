@@ -101,6 +101,12 @@
     <string name="selected">נבחר</string>
     <string name="password">סיסמה</string>
     <string name="username">שם משתמש</string>
+    <string name="catalog_sources">קטלוגים</string>
+    <string name="catalog_sources_footer">מדפים לעיון ב-Home, כל אחד מקובץ catalog.json משלו. הקשה פותרת לסטרים.</string>
+    <string name="catalog_add">הוסף קטלוג</string>
+    <string name="catalog_add_detail">הדבק את כתובת הקטלוג — catalog.json שמתאר שורות ל-Home.</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">נמצאו קטלוגים ב-%1$s</string>
     <string name="custom_lyrics_row">ספקים שלי</string>
     <string name="custom_lyrics_manage">הוסף שרת מילים משלך</string>
     <string name="custom_lyrics_title">ספקים שלי</string>

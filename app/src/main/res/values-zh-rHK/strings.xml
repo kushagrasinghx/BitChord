@@ -94,6 +94,12 @@
     <string name="selected">已選擇</string>
     <string name="password">密碼</string>
     <string name="username">使用者名稱</string>
+    <string name="catalog_sources">目錄</string>
+    <string name="catalog_sources_footer">Home 上可瀏覽的架子，每個來自各自的 catalog.json 檔案。點按解析為串流。</string>
+    <string name="catalog_add">加入目錄</string>
+    <string name="catalog_add_detail">貼上目錄位址 — 描述 Home 列的 catalog.json。</string>
+    <string name="catalog_url_hint">https://example.com/catalog.json</string>
+    <string name="catalog_test_ok">在%1$s上找到目錄</string>
     <string name="custom_lyrics_row">自訂提供者</string>
     <string name="custom_lyrics_manage">加入你自己的歌詞伺服器</string>
     <string name="custom_lyrics_title">自訂提供者</string>

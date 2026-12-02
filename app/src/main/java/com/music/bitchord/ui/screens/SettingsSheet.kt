@@ -202,7 +202,6 @@ fun SettingsScreen(
     /** Opens [DriveBackupScreen], under Backup and Restore. */
     onDriveBackup: () -> Unit,
     onLyricsSources: () -> Unit,
-    onCustomLyricsProviders: () -> Unit,
     onTranslationLanguage: () -> Unit,
     onSources: () -> Unit,
     onListenTogether: () -> Unit,
@@ -270,7 +269,6 @@ fun SettingsScreen(
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
-    val customLyricsProviders by AppSettings.customLyricsProviders.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -1443,20 +1441,6 @@ fun SettingsScreen(
                             .ifEmpty { stringResource(R.string.no_lyrics_sources_enabled) },
                         trailing = { Chevron() },
                         onClick = onLyricsSources,
-                    )
-                }
-                val customLyricsTitle = stringResource(R.string.custom_lyrics_row)
-                row(customLyricsTitle, "lyrics", "custom", "provider", "server", "self-host") {
-                    SettingsRow(
-                        icon = SfIcons.Language,
-                        title = customLyricsTitle,
-                        subtitle = if (customLyricsProviders.isEmpty()) {
-                            stringResource(R.string.custom_lyrics_manage)
-                        } else {
-                            customLyricsProviders.joinToString(", ") { it.label }
-                        },
-                        trailing = { Chevron() },
-                        onClick = onCustomLyricsProviders,
                     )
                 }
                 val translationLanguageTitle = stringResource(R.string.translation_language)

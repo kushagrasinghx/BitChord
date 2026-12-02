@@ -32,7 +32,12 @@
     <string name="local_music">Local Music</string>
     <string name="search_source_youtube" translatable="false">YouTube</string>
     <string name="search_source_addons">Addons</string>
+    <string name="search_source_catalogs">Catalog</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
+    <string name="search_catalogs_none">No catalogs are enabled. Add one in Settings → Sources.</string>
+    <string name="search_catalogs_unsearchable">None of your catalogs offers search.</string>
+    <string name="search_catalogs_no_results">No catalog matches “%1$s”.</string>
+    <string name="search_catalogs_failed">Couldn’t search your catalogs.</string>
     <string name="addon_blocked_title">Can\'t play this song</string>
     <string name="addon_blocked_quality">Audio quality on %1$s is set to %2$s. Songs from %3$s only play at Lossless — change it in Settings → Audio quality to play this one.</string>
     <string name="addon_blocked_watch">Music is playing through your watch, which limits audio below Lossless. Songs from %1$s play again once your phone takes the music back.</string>

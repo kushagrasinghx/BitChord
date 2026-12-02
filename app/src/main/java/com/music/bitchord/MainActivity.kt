@@ -149,6 +149,7 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isCatalogMatchPending
 import com.music.bitchord.data.model.isUnresolved
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutVideos
@@ -394,6 +395,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -941,6 +943,7 @@ private fun BitChordApp(
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
     val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
     val addonResults by viewModel.addonResults.collectAsStateWithLifecycle()
+    val catalogResults by viewModel.catalogResults.collectAsStateWithLifecycle()
     // Collected rather than read once, so addon rows in search re-dim the
     // moment the quality setting, the connection or the watch's cap moves.
     val addonCeiling = AppSettings.ceilingFor(
@@ -985,6 +988,7 @@ private fun BitChordApp(
     val lyricsChecked by viewModel.lyricsChecked.collectAsStateWithLifecycle()
     val lyricsProviderStates by viewModel.lyricsProviderStates.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
+    val catalogSearchHistory by viewModel.catalogSearchHistory.collectAsStateWithLifecycle()
     val searchSuggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
     val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
@@ -3710,7 +3714,9 @@ private fun BitChordApp(
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
                                 onFilterChange = viewModel::onFilterChange,
-                                results = results,
+                                // Catalog search has its own mixed answer; the
+                                // YouTube page keeps its own state untouched.
+                                results = if (searchSource == SearchSource.CATALOGS) catalogResults else results,
                                 loadingMore = searchLoadingMore,
                                 onLoadMore = viewModel::loadMoreSearchResults,
                                 listState = searchListState,
@@ -3721,14 +3727,35 @@ private fun BitChordApp(
                                 // order — play the one tapped and build a station from it.
                                 onSongClick = { songs, index ->
                                     songs.getOrNull(index)?.let { song ->
-                                        viewModel.recordEntity(SearchHistoryEntity(
-                                            id = song.videoId,
-                                            title = song.title,
-                                            subtitle = song.artist.ifEmpty { "" },
-                                            artworkUrl = song.thumbnailUrl,
-                                            entityType = EntityType.TRACK,
-                                        ))
-                                        playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                        if (song.isCatalogMatchPending) {
+                                            // The row is Tidal metadata; find the
+                                            // playable version before playing it.
+                                            scope.launch {
+                                                val found = withTimeoutOrNull(CatalogResolution.ADDON_TIMEOUT_MS) {
+                                                    CatalogResolution.best(song.title, song.artist)
+                                                } ?: return@launch
+                                                val playable = found.copy(
+                                                    thumbnailUrl = found.thumbnailUrl ?: song.thumbnailUrl,
+                                                )
+                                                viewModel.recordEntity(SearchHistoryEntity(
+                                                    id = playable.videoId,
+                                                    title = playable.title,
+                                                    subtitle = playable.artist.ifEmpty { "" },
+                                                    artworkUrl = playable.thumbnailUrl,
+                                                    entityType = EntityType.TRACK,
+                                                ))
+                                                playRadio(playable, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                            }
+                                        } else {
+                                            viewModel.recordEntity(SearchHistoryEntity(
+                                                id = song.videoId,
+                                                title = song.title,
+                                                subtitle = song.artist.ifEmpty { "" },
+                                                artworkUrl = song.thumbnailUrl,
+                                                entityType = EntityType.TRACK,
+                                            ))
+                                            playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                                        }
                                     }
                                 },
                                 onSongLongPress = openSongMenu,
@@ -3775,7 +3802,9 @@ private fun BitChordApp(
                                         type = item.type,
                                     )
                                 },
-                                onBrowseLongPress = { item ->
+                                // Catalog cards open their own page; the queue /
+                                // download menu has no id it can collect from.
+                                onBrowseLongPress = if (searchSource == SearchSource.CATALOGS) null else { item ->
                                     // A search row does say what it is, so its own type is
                                     // better than what the browse id can be read to mean.
                                     if (item.type != BrowseType.ARTIST) {
@@ -3843,6 +3872,7 @@ private fun BitChordApp(
                                             stringResource(R.string.search_source_youtube),
                                             stringResource(R.string.library),
                                             stringResource(R.string.search_source_addons),
+                                            stringResource(R.string.search_source_catalogs),
                                         ),
                                         selectedIndex = searchSource.ordinal,
                                         onSelect = { index -> onSearchSourceChange(SearchSource.entries[index]) },
@@ -3851,6 +3881,7 @@ private fun BitChordApp(
                                 searchingLibrary = searchSource == SearchSource.LIBRARY,
                                 libraryResults = libraryResults,
                                 searchingAddons = searchSource == SearchSource.ADDONS,
+                                searchingCatalogs = searchSource == SearchSource.CATALOGS,
                                 addonResults = addonResults,
                                 isBlocked = { song ->
                                     val configId = SourceRegistry.parseTrackKey(song.videoId)?.first
@@ -3864,6 +3895,13 @@ private fun BitChordApp(
                                 },
                                 onAddonHistoryRemove = viewModel::removeAddonSearch,
                                 onAddonHistoryClear = viewModel::clearAddonSearchHistory,
+                                catalogHistory = catalogSearchHistory,
+                                onCatalogHistoryClick = { term ->
+                                    viewModel.onQueryChange(term)
+                                    viewModel.submitSearch()
+                                },
+                                onCatalogHistoryRemove = viewModel::removeCatalogSearch,
+                                onCatalogHistoryClear = viewModel::clearCatalogSearchHistory,
                                 // The same queue opening the Local Music folder and
                                 // tapping the row there would give.
                                 onLibrarySongClick = { songs, index ->

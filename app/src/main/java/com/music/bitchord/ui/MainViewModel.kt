@@ -48,6 +48,7 @@ import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.auth.BrowserSession
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.model.AccountChannel
+import com.music.bitchord.data.model.BrowseItem
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeShelf
@@ -115,6 +116,7 @@ import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.catalogs.CatalogResolution
+import com.music.bitchord.data.catalogs.CatalogSource
 import com.music.bitchord.data.catalogs.CatalogSources
 import com.music.bitchord.data.catalogs.CatalogEntry
 import com.music.bitchord.data.catalogs.CatalogPageRef
@@ -129,7 +131,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /** What the Search tab searches: YouTube Music, or the Local Music folder on this device. */
-enum class SearchSource { YOUTUBE, LIBRARY, ADDONS }
+enum class SearchSource { YOUTUBE, LIBRARY, ADDONS, CATALOGS }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -264,6 +266,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removeAddonSearch(query: String) = SearchHistory.removeAddonQuery(query)
 
     fun clearAddonSearchHistory() = SearchHistory.clearAddonQueries()
+
+    /**
+     * The Catalog source's answer: every enabled catalog asked for the query,
+     * with albums and playlists as browse rows and tracks marked pending until
+     * their playable version is found. Null until something has been submitted.
+     */
+    private val _catalogResults = MutableStateFlow<UiState<List<SearchResult>>?>(null)
+    val catalogResults: StateFlow<UiState<List<SearchResult>>?> = _catalogResults.asStateFlow()
+    private var catalogSearchJob: Job? = null
+
+    /** The words typed into the Catalog search before, newest first. */
+    val catalogSearchHistory: StateFlow<List<String>> = SearchHistory.catalogRecent
+
+    fun removeCatalogSearch(query: String) = SearchHistory.removeCatalogQuery(query)
+
+    fun clearCatalogSearchHistory() = SearchHistory.clearCatalogQueries()
 
     /** Every track in the Local Music folder, read when the Library source is picked. */
     private val _librarySongs = MutableStateFlow<UiState<List<Song>>>(UiState.Loading)
@@ -2381,6 +2399,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _results.value = null
             addonSearchJob?.cancel()
             _addonResults.value = null
+            catalogSearchJob?.cancel()
+            _catalogResults.value = null
             // The list is about to switch from search results to recent
             // searches (or the empty state) — without this it can keep
             // whatever scroll offset the results list was left at, landing
@@ -2410,6 +2430,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _typeaheadResults.value = emptyList()
         if (_searchSource.value == SearchSource.ADDONS) {
             runAddonSearch(q)
+            return
+        }
+        if (_searchSource.value == SearchSource.CATALOGS) {
+            runCatalogSearch(q)
             return
         }
         runSearch(refresh = true)
@@ -2452,6 +2476,102 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Asks every enabled catalog source's search catalog for [q] in parallel.
+     *
+     * A catalog page is metadata, not a stream: albums and playlists become
+     * browse rows that open their own page, while tracks wait on their
+     * playable version exactly as a catalog page's rows do. One slow or dead
+     * source costs only its own rows.
+     */
+    private fun runCatalogSearch(q: String) {
+        SearchHistory.recordCatalogQuery(q)
+        catalogSearchJob?.cancel()
+        _searchScrollReset.value += 1
+        val sources = CatalogSources.configs.value.filter { it.enabled }
+        if (sources.isEmpty()) {
+            _catalogResults.value = UiState.Error(text(R.string.search_catalogs_none))
+            return
+        }
+        _catalogResults.value = UiState.Loading
+        catalogSearchJob = viewModelScope.launch {
+            val answers = coroutineScope {
+                sources.map { source ->
+                    async {
+                        withTimeoutOrNull(ADDON_SEARCH_TIMEOUT_MS) {
+                            val client = AddonClient(source.baseUrl, null)
+                            val manifest = runCatching { client.catalogManifest().getOrThrow() }.getOrNull()
+                            val searchable = manifest?.catalogs.orEmpty().filter {
+                                (it.supportsSearch || it.id.equals("search", true)) &&
+                                    it.type.isNotBlank() && it.id.isNotBlank()
+                            }
+                            if (searchable.isEmpty()) {
+                                return@withTimeoutOrNull CatalogAnswer(false, false, emptyList())
+                            }
+                            val rows = mutableListOf<SearchResult>()
+                            var answered = false
+                            for (catalog in searchable) {
+                                val page = client.catalog(catalog.type, catalog.id, search = q).getOrNull()
+                                    ?: continue
+                                answered = true
+                                rows += page.metas.mapNotNull { meta -> meta.asCatalogResult(source) }
+                            }
+                            CatalogAnswer(true, answered, rows)
+                        } ?: CatalogAnswer(false, false, emptyList())
+                    }
+                }.awaitAll()
+            }
+            val seen = mutableSetOf<String>()
+            val rows = answers.flatMap { it.rows }.filter { row ->
+                val key = when (row) {
+                    is SearchResult.Browse -> "b:${row.item.browseId}"
+                    is SearchResult.Track -> "t:${row.song.videoId}"
+                    is SearchResult.TopTrack -> "t:${row.song.videoId}"
+                }
+                seen.add(key)
+            }
+            _catalogResults.value = when {
+                rows.isNotEmpty() -> UiState.Success(rows)
+                answers.none { it.searchable } ->
+                    UiState.Error(text(R.string.search_catalogs_unsearchable))
+                answers.any { it.answered } ->
+                    UiState.Error(getApplication<Application>().getString(R.string.search_catalogs_no_results, q))
+                else -> UiState.Error(text(R.string.search_catalogs_failed))
+            }
+        }
+    }
+
+    private data class CatalogAnswer(
+        val searchable: Boolean,
+        val answered: Boolean,
+        val rows: List<SearchResult>,
+    )
+
+    /** One catalog hit as a Search row: a page to open, or a track to match. */
+    private fun AddonMeta.asCatalogResult(source: CatalogSource): SearchResult? {
+        if (name.isBlank() || id.isBlank()) return null
+        return when (type.lowercase()) {
+            "album", "playlist" -> SearchResult.Browse(
+                BrowseItem(
+                    browseId = catalogPageId(
+                        CatalogPageRef(
+                            baseUrl = source.baseUrl,
+                            type = type.lowercase(),
+                            id = id,
+                            sourceName = source.name,
+                        ),
+                    ),
+                    title = name,
+                    subtitle = artistName ?: source.name,
+                    thumbnailUrl = poster,
+                    type = if (type.equals("album", true)) BrowseType.ALBUM else BrowseType.PLAYLIST,
+                ),
+            )
+            "track" -> SearchResult.Track(asCatalogSong(fallbackArt = null))
+            else -> null
+        }
+    }
+
+    /**
      * Points the Search tab at YouTube Music or at the Local Music folder.
      *
      * The query carries over: whatever is in the field is answered again by
@@ -2468,6 +2588,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             SearchSource.LIBRARY -> loadLibrarySongs()
             SearchSource.YOUTUBE -> submitSearch()
             SearchSource.ADDONS -> if (_query.value.isNotBlank()) submitSearch()
+            SearchSource.CATALOGS -> if (_query.value.isNotBlank()) {
+                submitSearch()
+            } else {
+                _catalogResults.value = null
+            }
         }
     }
 

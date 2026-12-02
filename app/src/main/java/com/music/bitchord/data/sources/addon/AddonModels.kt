@@ -144,6 +144,18 @@ data class AddonCatalog(
     @SerialName("id") val id: String = "",
     @SerialName("name") val name: String = "",
     @SerialName("genres") val genres: List<String> = emptyList(),
+    /** Extras the catalog accepts — `search` is the one Search asks about. */
+    @SerialName("extra") val extra: List<AddonCatalogExtra> = emptyList(),
+) {
+    /** Whether a term can be sent to this catalog instead of browsing it. */
+    val supportsSearch: Boolean get() = extra.any { it.name.equals("search", ignoreCase = true) }
+}
+
+/** One declared extra on a catalog, e.g. `search` or `skip`. */
+@Serializable
+data class AddonCatalogExtra(
+    @SerialName("name") val name: String = "",
+    @SerialName("isRequired") val isRequired: Boolean = false,
 )
 
 /**

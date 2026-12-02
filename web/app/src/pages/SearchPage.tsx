@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { searchAddons } from '@/addons/resolve';
 import { addonName, ensureAddonsLoaded, useAddons } from '@/addons/store';
@@ -160,6 +160,13 @@ function Results({ query }: { query: string }) {
  */
 function RecentlySearched() {
   const { items, record, remove, clear } = useSearchHistory();
+  // A new pick goes to the front: bring the row back to it, wherever it was scrolled.
+  // Without a behaviour, scrollTo takes the row's own (smooth, or instant with reduced motion).
+  const row = useRef<HTMLDivElement>(null);
+  const newest = items[0]?.id;
+  useEffect(() => {
+    row.current?.querySelector('ul')?.scrollTo({ left: 0 });
+  }, [newest]);
   if (!items.length) return null;
   return (
     <section aria-labelledby="recently-searched">
@@ -172,7 +179,7 @@ function RecentlySearched() {
         </button>
       </div>
       {/* One scrolling row, like the app's other shelves, so the categories below stay put however many there are. */}
-      <div className="mt-3 mb-8">
+      <div ref={row} className="mt-3 mb-8">
         <SearchPick.Provider value={record}>
           <ShelfScroller kind="results">
             {items.map((item) => (

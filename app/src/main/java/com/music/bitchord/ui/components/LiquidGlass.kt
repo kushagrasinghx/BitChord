@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.drawOutline
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -333,20 +332,20 @@ fun Modifier.liquidGlass(
             val k = press.value
             val glow = 0.07f + 0.10f * k
             val rim = 0.30f + 0.30f * k
-            val outline = shape.createOutline(size, layoutDirection, this)
+            val corner = androidx.compose.ui.geometry.CornerRadius(shape.topStart.toPx(size, this))
             val sweep = androidx.compose.ui.graphics.Brush.sweepGradient(
                 colors = rainbow.map { it.copy(alpha = 1f) },
                 center = center,
             )
-            drawOutline(
-                outline = outline,
+            drawRoundRect(
+                cornerRadius = corner,
                 brush = sweep,
                 alpha = glow,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(glowStroke),
                 blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
             )
-            drawOutline(
-                outline = outline,
+            drawRoundRect(
+                cornerRadius = corner,
                 brush = sweep,
                 alpha = rim,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke),

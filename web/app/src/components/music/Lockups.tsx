@@ -5,7 +5,7 @@ import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { artistHref, hrefFor } from './links';
 import { playTrack, toTrack } from './play';
-import { TrackMenu } from './TrackMenu';
+import { TrackMenu, trackContextMenu } from './TrackMenu';
 
 const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video';
 
@@ -61,7 +61,7 @@ function PlayPlatter({ item }: { item: MusicItem }) {
 function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number; aspect: number }) {
   const href = hrefFor(item);
   return (
-    <div className="group/art relative rounded-artwork-md">
+    <div className="group/art relative rounded-artwork-md" onContextMenu={trackContextMenu(isPlayable(item) ? toTrack(item) : null)}>
       <Artwork src={item.thumbnail} displayWidth={width} aspect={aspect} radius="var(--radius-artwork-medium)" />
       {href ? (
         <PrefetchLink to={href} className={overlayLink} aria-label={item.title} />
@@ -139,7 +139,7 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
   const play = onPlay ?? (() => playTrack(item));
   return (
     // 52px art column (40 + 12 gap), content, menu; 55px tall.
-    <div className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0">
+    <div onContextMenu={trackContextMenu(isPlayable(item) ? toTrack(item) : null)} className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0">
       <button className="group/art relative w-10 rounded-artwork-sm" aria-label={`Play ${item.title}`} onClick={play}>
         <Artwork src={item.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
         <span

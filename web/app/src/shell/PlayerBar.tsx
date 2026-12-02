@@ -12,7 +12,7 @@ import {
   UpNextIcon,
 } from '@/components/icons/Transport';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
-import { TrackMenu } from '@/components/music/TrackMenu';
+import { TrackMenu, trackContextMenu } from '@/components/music/TrackMenu';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { Lcd } from './Lcd';
@@ -80,7 +80,7 @@ export function PlayerBar() {
           </button>
         </div>
 
-        <div className="h-full min-w-0 px-4">
+        <div className="h-full min-w-0 px-4" onContextMenu={trackContextMenu(track)}>
           <Lcd />
         </div>
 

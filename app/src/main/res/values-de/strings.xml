@@ -1097,6 +1097,21 @@
 
 
     <string name="content_preferences">Content Preferences</string>
+    <string name="ai_music_filter">Filter AI-generated music</string>
+    <string name="ai_music_filter_subtitle">Hides artists on the AiSList community blocklist from Home, radio, autoplay and recommendations. Search, your library and your own playlists stay untouched.</string>
+    <string name="ai_blocklist">AI blocklist</string>
+    <string name="ai_blocklist_summary">%1$d artists</string>
+    <string name="ai_blocklist_not_downloaded">Not downloaded</string>
+    <string name="ai_blocklist_download_hint">Tap to download the community list</string>
+    <string name="ai_blocklist_refreshing">Refreshing…</string>
+    <string name="ai_blocklist_failed">Download failed: %1$s</string>
+    <string name="ai_blocklist_updated">Updated %1$s · AiSList (CC BY-NC 4.0)</string>
+    <string name="ai_blocklist_ready">AiSList (CC BY-NC 4.0)</string>
+    <string name="blocked_artists">Blocked artists</string>
+    <string name="blocked_artists_none">No blocked artists. Use "Block this artist" on any song.</string>
+    <string name="unblock">Unblock</string>
+    <string name="block_this_artist">Block this artist</string>
+    <string name="blocked_artist_toast">%1$s blocked</string>
     <string name="hide_recents">Hide Recents</string>
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>

@@ -13,6 +13,7 @@ import type { SourceState } from '@/lyrics/repository';
 import { enabledSources } from '@/lyrics/settings';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
+import { useCurrentPageTint, useIsDarkTheme } from '@/lib/usePageTint';
 import { getAudio, getPlayhead, usePlayer } from '@/state/player';
 import { LyricsSettings } from './LyricsSettings';
 
@@ -91,18 +92,6 @@ function useLyricFont(): boolean {
   return ready;
 }
 
-function useIsDarkTheme(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const observer = new MutationObserver(onChange);
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-      return () => observer.disconnect();
-    },
-    () => document.documentElement.dataset.theme === 'dark',
-    () => false,
-  );
-}
-
 /**
  * am-lyrics fades the four lines either side of the current one (0.7, 0.58,
  * 0.46) and leaves every line past them at its base 0.8, so the fifth line on
@@ -114,27 +103,27 @@ const FAR_LINES =
   ':host(:not([data-light])) .lyrics-line:not(.active):not(.pre-active):not(.lyrics-activest):not(.post-active-line):not(.next-active-line)' +
   ':not(.prev-2):not(.prev-3):not(.next-2):not(.next-3):not(.lyrics-gap) { opacity: 0.46; }';
 
-/** Crisp light-mode palette (#222225 active, #B8B8BC inactive) matching the #F5F5F5 side panel. */
+/** Crisp light-mode palette (#222225 active, #B8B8BC / --lyrics-inactive inactive) for light panels. */
 const LIGHT_THEME = `
   :host([data-light]) {
     --am-lyrics-highlight-color: #222225;
     --lyplus-lyrics-palette: #222225;
     --lyplus-text-primary: #222225;
     --lyplus-text-secondary: #8E8E93;
-    --word-inactive-color: #B8B8BC;
+    --word-inactive-color: var(--lyrics-inactive, #B8B8BC);
     --am-lyrics-highlight-surface: rgba(34, 34, 37, 0.06);
   }
   :host([data-light]) .lyrics-line {
     opacity: 1 !important;
-    color: #B8B8BC;
+    color: var(--lyrics-inactive, #B8B8BC);
   }
   :host([data-light]) .lyrics-container:not(.is-unsynced) .lyrics-line:not(.active):not(.pre-active):not(.lyrics-gap) .lyrics-syllable.no-chars:not(.line-synced),
   :host([data-light]) .lyrics-container:not(.is-unsynced) .lyrics-line:not(.active):not(.pre-active):not(.lyrics-gap) .lyrics-syllable span.char {
-    background-color: #B8B8BC !important;
+    background-color: var(--lyrics-inactive, #B8B8BC) !important;
   }
   :host([data-light]) .lyrics-syllable.line-synced {
     opacity: 1 !important;
-    color: #B8B8BC !important;
+    color: var(--lyrics-inactive, #B8B8BC) !important;
   }
   :host([data-light]) .lyrics-line:is(.active, .pre-active) {
     opacity: 1 !important;
@@ -200,7 +189,9 @@ function LyricsView({
   const [romanization, setRomanization] = useState(false);
   const [translation, setTranslation] = useState(false);
   const isDarkTheme = useIsDarkTheme();
-  const isLightPanel = !full && !isDarkTheme && !hasCanvas;
+  const pageTint = useCurrentPageTint();
+  // Keep light dark-text styling only when the panel actually sits on a bright background.
+  const isLightPanel = !full && !hasCanvas && (pageTint ? !pageTint.dark : !isDarkTheme);
 
   // Created by hand, with its TTML set before it's attached: am-lyrics starts
   // loading the moment it connects, and through React the properties arrive
@@ -604,14 +595,26 @@ export function LyricsPanel({
   const result = lyrics.data;
   const full = variant === 'full';
   const isDarkTheme = useIsDarkTheme();
-  const isLightPanel = !full && !isDarkTheme && !canvas;
+  const pageTint = useCurrentPageTint();
+  const isLightPanel = !full && !canvas && (pageTint ? !pageTint.dark : !isDarkTheme);
+  const tintedPanelStyle =
+    !full && !canvas && pageTint
+      ? ({
+          backgroundColor: `color-mix(in srgb, ${pageTint.background} 84%, transparent)`,
+          backdropFilter: 'blur(24px) saturate(1.4)',
+        } as const)
+      : undefined;
   const panelThemeClass = full
     ? ''
     : canvas
       ? ''
-      : isDarkTheme
-        ? 'bg-[#61514d]'
-        : 'bg-[#F5F5F5] border-l border-[#E2E2E5] [--systemPrimary:#222225] [--systemSecondary:#8E8E93] [--labelDivider:#E2E2E5]';
+      : pageTint
+        ? pageTint.dark
+          ? 'border-l border-white/12 [--systemPrimary:#ffffffeb] [--systemSecondary:#ffffffa3] [--labelDivider:#ffffff1f]'
+          : 'border-l border-black/10 [--systemPrimary:#222225] [--systemSecondary:#6e6e73] [--labelDivider:#0000001a] [--lyrics-inactive:color-mix(in_srgb,#222225_44%,transparent)]'
+        : isDarkTheme
+          ? 'bg-[#61514d]'
+          : 'bg-[#F5F5F5] border-l border-[#E2E2E5] [--systemPrimary:#222225] [--systemSecondary:#8E8E93] [--labelDivider:#E2E2E5]';
   const empty = full
     ? 'flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center type-title-3 text-secondary'
     : 'flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-20 text-center type-[400_12px/16px] text-secondary';
@@ -620,7 +623,7 @@ export function LyricsPanel({
   return (
     <div
       className={full ? `${panel} ${fullSizes}` : `${panel} ${panelThemeClass}`}
-      style={full ? { contain: 'layout style' } : undefined}
+      style={full ? { contain: 'layout style' } : tintedPanelStyle}
       data-light-lyrics={isLightPanel ? '' : undefined}
     >
       {canvas && variant === 'panel' && <CanvasBackdrop url={canvas} />}

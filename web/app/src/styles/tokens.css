@@ -258,6 +258,7 @@
   --button-pill-color: #000000;
   --button-pill-background-color: #ffffff;
   --genericJoeColor: color-mix(in srgb, #ffffff 10%, var(--page-tint));
+  color: var(--systemPrimary);
 }
 
 [data-tint='light'] {

@@ -25,25 +25,29 @@ import { metered, useReducedMotion } from '@/data/spotify/canvas';
 import { albumQuery, playlistQuery, useArtist, useYouTubeReady } from '@/data/music/queries';
 import type { BrowseLink, MusicItem, Shelf, Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
-import type { ArtworkColor } from '@/lib/artworkColor';
-import { usePageTint, useArtistIconColor } from '@/lib/usePageTint';
+import { useArtworkColor, type ArtworkColor } from '@/lib/artworkColor';
+import { useArtistIconColor, useIsDarkTheme, usePageTint } from '@/lib/usePageTint';
 import { queryClient } from '@/lib/queryClient';
 import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
 import { useUi } from '@/state/ui';
 
 function luminance(color: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(color.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 }
 
-function pickArtistIconColor(apple: AppleArtistArt | null): string | null {
+function pickArtistIconColor(apple: AppleArtistArt | null, isDarkTheme: boolean): string | null {
   if (!apple) return null;
-  if (apple.keyColor && apple.keyColor !== apple.background && luminance(apple.keyColor) >= 0.12) {
-    return apple.keyColor;
-  }
-  if (apple.accent && apple.accent !== apple.background) {
-    return apple.accent;
-  }
+  const usable = (hex: string | null | undefined) => {
+    if (!hex || hex === apple.background) return false;
+    const lum = luminance(hex);
+    return isDarkTheme ? lum >= 0.08 : lum <= 0.65;
+  };
+  if (usable(apple.keyColor)) return apple.keyColor;
+  if (usable(apple.accent)) return apple.accent;
   return null;
 }
 
@@ -267,7 +271,7 @@ function ArtistName({ name, apple }: { name: string; apple: AppleArtistArt | nul
   const logoShown = !!logo && shown === logo;
   return (
     <h1
-      className="type-header-emphasized text-[clamp(34px,5vw,64px)] leading-[1.05] [text-shadow:0_2px_20px_#00000059] data-logo:w-full data-logo:[text-shadow:none]"
+      className="type-header-emphasized text-[clamp(34px,5vw,64px)] leading-[1.05] text-primary [[data-tint=dark]_&]:[text-shadow:0_2px_20px_#00000059] [[data-theme=dark]_&]:[text-shadow:0_2px_20px_#00000059] [[data-tint=light]_&]:[text-shadow:none] data-logo:w-full data-logo:[text-shadow:none]"
       data-logo={logoShown || undefined}
     >
       {!logoShown && name}
@@ -302,17 +306,19 @@ export default function ArtistPage() {
   const { missing } = useYouTubeReady();
   const artist = useArtist(id);
   const apple = useAppleArtistArt(artist.data?.name);
+  const heroColor = useArtworkColor(apple ? null : artist.data?.heroImage);
   const appleUngranted = useUngrantedAppleOrigins();
   const motionEnabled = useAppleSettings((s) => s.motion);
   const reducedMotion = useReducedMotion();
   const covered = useUi((s) => s.fullScreen);
+  const isDarkTheme = useIsDarkTheme();
   const allowMotion = motionEnabled && !reducedMotion && !metered();
   const tint = useMemo<ArtworkColor | null>(
-    () => (apple ? { background: apple.background, dark: luminance(apple.background) < 0.6 } : null),
-    [apple],
+    () => (apple ? { background: apple.background, dark: luminance(apple.background) < 0.34 } : heroColor),
+    [apple, heroColor],
   );
   usePageTint(tint);
-  useArtistIconColor(pickArtistIconColor(apple));
+  useArtistIconColor(pickArtistIconColor(apple, isDarkTheme));
 
   if (missing) return <NeedsExtension />;
   if (artist.isError) return <LoadError error={artist.error} onRetry={() => void artist.refetch()} />;
@@ -379,7 +385,10 @@ export default function ArtistPage() {
             // as the phone cuts it out of the circle; white without a key colour.
             style={
               apple
-                ? ({ '--play-fill': apple.keyColor ?? '#ffffff', '--play-glyph': apple.background } as CSSProperties)
+                ? ({
+                    '--play-fill': apple.keyColor ?? (tint?.dark ? '#ffffff' : '#111111'),
+                    '--play-glyph': apple.background,
+                  } as CSSProperties)
                 : undefined
             }
             aria-label={`Play ${data.name}`}

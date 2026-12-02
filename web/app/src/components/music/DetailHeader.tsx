@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { PlayIcon } from '@/components/icons/Transport';
 import { useSetListSaved, useSignedIn } from '@/data/music/queries';
+import { useUi } from '@/state/ui';
 import type { AppleMotion } from '@/data/apple/motionArt';
 import type { HeaderInfo } from '@/data/music/types';
 import { Artwork } from './Artwork';
@@ -37,6 +38,8 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
   const signedIn = useSignedIn();
   const setSaved = useSetListSaved();
   const library = signedIn ? info.library : null;
+  // The full-screen player covers the page: its motion artwork holds still under it.
+  const covered = useUi((s) => s.fullScreen);
   return (
     // Artwork beside the headings, description and actions; stacked and centred below 768px.
     <div className="mx-(--body-gutter) mb-10 grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-x-[34px] pt-11 [grid-template-areas:'artwork_headings'_'artwork_description'_'artwork_actions'] max-md:grid-cols-[1fr] max-md:grid-rows-[auto] max-md:justify-items-center max-md:pt-4 max-md:text-center max-md:[grid-template-areas:'artwork'_'headings'_'actions'_'description']">
@@ -54,6 +57,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
             key={motion.url}
             motion={motion}
             className="absolute inset-0 size-full rounded-artwork-lg object-cover opacity-0 transition-opacity duration-600 ease-in data-ready:opacity-100"
+            playing={!covered}
           />
         )}
       </div>

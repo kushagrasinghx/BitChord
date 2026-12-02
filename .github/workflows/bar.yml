@@ -1,0 +1,100 @@
+name: Bar bawah mulus dan UI lebih besar
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bar:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Terapkan perbaikan bar dan skala UI
+      run: |
+        cat > patch_bar.py <<'PYTHON_END'
+        import pathlib, re
+
+        def find(name, root="app/src/main"):
+            hits = [p for p in pathlib.Path(root).rglob(name) if "/build/" not in str(p)]
+            assert len(hits) == 1, f"{name}: ditemukan {len(hits)} file"
+            return hits[0]
+
+        def edit(p, marker, fn):
+            s = p.read_text(encoding="utf-8")
+            if marker in s:
+                print("sudah dipatch:", p.name, "-", marker); return
+            s = fn(s)
+            p.write_text(s, encoding="utf-8"); print("OK:", p.name, "-", marker)
+
+        def once(s, old, new):
+            assert s.count(old) == 1, f"titik sisip tidak cocok ({s.count(old)}x): {old[:70]}"
+            return s.replace(old, new)
+
+        # 1) LiquidGlass.kt: saat bar sedang berubah bentuk, lensa dimatikan sementara
+        def liquid(s):
+            s = once(s, "internal val LocalGlassExport =",
+                "/**\n * True selama bar melipat/membuka. Bentuk glass berubah di setiap frame, dan lensa\n * (shader AGSL) harus dibuat ulang di setiap perubahan ukuran, itu sumber patah-patah\n * terbesar. Selama gerakan, glass memakai blur saja; lensa kembali begitu bar diam.\n */\nval LocalGlassMotion = compositionLocalOf { false }\n\ninternal val LocalGlassExport =")
+            s = once(s, "    val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()\n    val backdrop = LocalAppBackdrop.current",
+                "    val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()\n    val glassMoving = LocalGlassMotion.current\n    val backdrop = LocalAppBackdrop.current")
+            s = once(s, "if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {\n                lens(",
+                "if (!glassPerformance && !glassMoving && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {\n                lens(")
+            return s
+        edit(find("LiquidGlass.kt"), "LocalGlassMotion", liquid)
+
+        # 2) FloatingTabBar.kt: transisi lebih singkat + bounds tween + penanda gerakan
+        def bar(s):
+            s = once(s, "            transitionSpec = { fadeIn() togetherWith fadeOut() },",
+                "            transitionSpec = {\n                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)) togetherWith\n                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100))\n            },")
+            # bungkus isi AnimatedContent dengan penyedia LocalGlassMotion
+            head = "        ) { isInline ->\n            if (isInline) {"
+            i = s.index(head)
+            start = i + len("        ) { isInline ->\n")
+            depth = 1; j = i + len("        ) {")
+            while depth:
+                c = s[j]; j += 1
+                if c == "{": depth += 1
+                elif c == "}": depth -= 1
+            close = j - 1                      # tanda } penutup lambda
+            inner = s[start:close]
+            wrapped = ("            val folding = transition.currentState != transition.targetState\n"
+                       "            androidx.compose.runtime.CompositionLocalProvider(\n"
+                       "                com.music.azmusic.ui.components.LocalGlassMotion provides folding,\n"
+                       "            ) {\n" + inner + "            }\n        ")
+            s = s[:start] + wrapped + s[close:]
+            # bounds transform tween untuk semua sharedElement
+            pat = re.compile(r"(sharedContentState = rememberSharedContentState\([^)]*\),\n(\s*)animatedVisibilityScope = animatedVisibilityScope)(,?)")
+            s, n = pat.subn(lambda m: m.group(1) + ",\n" + m.group(2) + "boundsTransform = BarBoundsTransform" + m.group(3), s)
+            assert n >= 4, f"sharedElement ditemukan hanya {n}"
+            s = s.rstrip("\n") + ("\n\n/** Gerak antar bentuk bar: tween pendek, bukan pegas yang ekornya panjang. */\n"
+                "private val BarBoundsTransform = androidx.compose.animation.BoundsTransform { _, _ ->\n"
+                "    androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)\n}\n")
+            print("   sharedElement dipatch:", n)
+            return s
+        edit(find("FloatingTabBar.kt"), "BarBoundsTransform", bar)
+
+        # 3) MainActivity.kt: ambang lipat bar lebih jauh + skala UI
+        def main(s):
+            s = once(s, "val navBarScroll = rememberFloatingTabBarScrollConnection()",
+                "val navBarScroll = rememberFloatingTabBarScrollConnection(scrollThreshold = 72.dp)")
+            s = once(s, "                    LocalAppBackdrop provides appBackdrop,\n                ) {",
+                "                    LocalAppBackdrop provides appBackdrop,\n                    // UI sedikit lebih besar dari bawaan. Ubah angkanya untuk menyesuaikan.\n                    LocalDensity provides scaledDensity,\n                ) {")
+            s = once(s, "            val iosOverscrollFactory = rememberIosOverscrollFactory()\n",
+                "            val iosOverscrollFactory = rememberIosOverscrollFactory()\n            val baseDensity = LocalDensity.current\n            val scaledDensity = remember(baseDensity) {\n                Density(baseDensity.density * UI_SCALE, baseDensity.fontScale)\n            }\n")
+            s = once(s, "@OptIn(ExperimentalMaterial3Api::class)\n@Composable\nprivate fun AzmusicApp(",
+                "/** Pengali ukuran seluruh UI. 1.0 = bawaan sistem. */\nprivate const val UI_SCALE = 1.1f\n\n@OptIn(ExperimentalMaterial3Api::class)\n@Composable\nprivate fun AzmusicApp(")
+            return s
+        edit(find("MainActivity.kt"), "UI_SCALE", main)
+        PYTHON_END
+        python3 patch_bar.py
+        rm patch_bar.py
+
+    - name: Commit changes
+      run: |
+        git config user.name "GitHub Actions"
+        git config user.email "actions@github.com"
+        git add -A
+        git commit -m "Bar bawah lebih mulus dan UI lebih besar" || echo "Nothing to commit"
+        git push

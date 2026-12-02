@@ -13,7 +13,7 @@ import { CategoryTiles } from '@/components/music/CategoryTiles';
 import { hrefFor } from '@/components/music/links';
 import { playTrack, toTrack } from '@/components/music/play';
 import { SearchField } from '@/components/music/SearchField';
-import { Shelves } from '@/components/music/ShelfView';
+import { ShelfScroller, Shelves } from '@/components/music/ShelfView';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { EmptyState, LoadError, NeedsExtension } from '@/components/music/States';
 import { useCategories, useSearch, useYouTubeReady } from '@/data/music/queries';
@@ -153,7 +153,9 @@ function Results({ query }: { query: string }) {
 /**
  * What was picked from search lately, newest first, kept on this computer
  * (SearchHistory.kt): the song, album, artist or playlist itself, not the
- * words typed. Picking one again moves it to the front.
+ * words typed. Picking one again moves it to the front. The phone lists all
+ * of them as the whole empty page; here they share it with the categories,
+ * so they sit in one scrolling row above them.
  */
 function RecentlySearched() {
   const { items, record, remove, clear } = useSearchHistory();
@@ -168,13 +170,18 @@ function RecentlySearched() {
           Clear
         </button>
       </div>
-      <SearchPick.Provider value={record}>
-        <div className={topGrid}>
-          {items.map((item) => (
-            <TopResult key={item.id} item={item} onRemove={() => remove(item.id)} />
-          ))}
-        </div>
-      </SearchPick.Provider>
+      {/* One scrolling row, like the app's other shelves, so the categories below stay put however many there are. */}
+      <div className="mt-3 mb-8">
+        <SearchPick.Provider value={record}>
+          <ShelfScroller kind="editorial">
+            {items.map((item) => (
+              <li key={item.id}>
+                <TopResult item={item} onRemove={() => remove(item.id)} />
+              </li>
+            ))}
+          </ShelfScroller>
+        </SearchPick.Provider>
+      </div>
     </section>
   );
 }

@@ -6,11 +6,13 @@ import { existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { errorResponse, isBridgeRequest, type BridgeEvent, type Capability } from '@bitchord/shared/bridge';
+import { handleAddonRequest, isAddonRequest, mediaScheme, serveAddonMedia } from './addons';
 import * as discord from '../../extension/lib/discord';
 import { createCookieWatcher, createDispatcher } from '../../extension/lib/dispatch';
 import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
+import { releaseMemoryWhileHidden } from './memory';
 import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
 import { checkForUpdates } from './update';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
@@ -37,9 +39,11 @@ protocol.registerSchemesAsPrivileged([
     scheme: APP_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true },
   },
+  // Addon audio, fetched without an Origin (addons.ts).
+  mediaScheme,
 ]);
 
-// Google's sign-in refuses browsers that call themselves Electron.
+// Sites see Chrome; Google's sign-in windows keep Electron's own agent (windows.ts).
 app.userAgentFallback = chromeUserAgent();
 
 // Windows files notifications under this ID: the one the installer gives the
@@ -154,7 +158,15 @@ function installHeaderRules(): void {
 
 // ---- The bridge ------------------------------------------------------------------
 
-const CAPABILITIES: Capability[] = ['yt', 'yt.auth', 'yt.stats', 'lyrics', 'spotify', ...(discord.AVAILABLE ? (['discord'] as const) : [])];
+const CAPABILITIES: Capability[] = [
+  'yt',
+  'yt.auth',
+  'yt.stats',
+  'addon',
+  'lyrics',
+  'spotify',
+  ...(discord.AVAILABLE ? (['discord'] as const) : []),
+];
 
 function broadcast(event: BridgeEvent): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-bridge:event', event);
@@ -177,7 +189,7 @@ function serveBridge(): void {
   ipcMain.handle('bitchord-bridge:call', async (event, message: unknown) => {
     if (!isBridgeRequest(message)) return null;
     if (!fromPage(event)) return errorResponse(message.id, 'forbidden', 'Only the BitChord page may use the bridge.');
-    return dispatch(message).catch((error: unknown) => errorResponse(message.id, 'internal', String(error)));
+    return (isAddonRequest(message) ? handleAddonRequest(message) : dispatch(message)).catch((error: unknown) => errorResponse(message.id, 'internal', String(error)));
   });
 
   const onCookie = createCookieWatcher(broadcast);
@@ -250,6 +262,8 @@ function createMainWindow(): void {
   mainWindow.on('close', (event) => mainWindow && closeToTray(mainWindow, event));
   // Windows: logging off or shutting down closes it for real.
   mainWindow.on('session-end', onSessionEnd);
+  // Minimised or in the tray: the page goes to the background and lets go of memory.
+  releaseMemoryWhileHidden(mainWindow);
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -283,6 +297,7 @@ async function serveDesktopSettings(): Promise<void> {
 
 app.whenReady().then(async () => {
   serveRenderer();
+  serveAddonMedia(PAGE_ORIGIN);
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();

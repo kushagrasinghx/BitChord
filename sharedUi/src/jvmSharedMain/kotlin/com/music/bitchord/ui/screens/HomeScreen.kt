@@ -155,6 +155,10 @@ fun HomeScreen(
     artworkMotion: Boolean = true,
     /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
     replayYear: ReplayYearBadge? = null,
+    /** Consecutive days at ten minutes or more, or null for no streak card. */
+    streakDays: Int? = null,
+    /** Milliseconds played today, for the streak card's progress bar. */
+    streakTodayMs: Long = 0L,
 ) {
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
@@ -200,7 +204,19 @@ fun HomeScreen(
                     )
                 }
             }
-            if (onTopPickClick != null) {
+            if (SIMPLE_HOME) {
+                homeDashboardItems(
+                    shelves = (state as? UiState.Success)?.data.orEmpty(),
+                    streakDays = streakDays,
+                    streakTodayMs = streakTodayMs,
+                    onItemClick = onItemClick,
+                    onItemLongPress = onItemLongPress,
+                    onMoodClick = onMoodClick,
+                    currentSong = currentSong,
+                    isPlaying = isPlaying,
+                )
+            }
+            if (!SIMPLE_HOME && onTopPickClick != null) {
                 when {
                     !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
                         TopPicksShelf(
@@ -228,8 +244,8 @@ fun HomeScreen(
                         recentlyPlayedSkeleton()
                     }
                     itemsIndexedShelves(
-                        shelves = state.data,
-                        onMoodClick = onMoodClick,
+                        shelves = if (SIMPLE_HOME) state.data.recommendationShelves() else state.data,
+                        onMoodClick = if (SIMPLE_HOME) null else onMoodClick,
                         onMoodsShowAll = onMoodsShowAll,
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
@@ -245,7 +261,7 @@ fun HomeScreen(
     }
     }
 
-    if (onLoadMore != null && state is UiState.Success) {
+    if (!SIMPLE_HOME && onLoadMore != null && state is UiState.Success) {
         val loadMore by rememberUpdatedState(onLoadMore)
         // Re-checked on every layout change, rather than on the rising edge of
         // "the tail is in view". A page that appends only a shelf or two leaves

@@ -72,7 +72,7 @@ private const val BLUR_RADIUS_DP = 8f
 private const val LENS_HEIGHT = 0.5f
 private const val LENS_AMOUNT = 0.5f
 private const val LENS_MAX_DP = 48f
-private const val SURFACE_OPACITY = 0.4f
+private const val SURFACE_OPACITY = 0.28f
 
 /**
  * Resolution fraction the glass surface records and processes its backdrop at.
@@ -247,7 +247,50 @@ fun Modifier.liquidGlass(
     }
     val surfaceTintColor = surfaceTint ?: themeTint.copy(alpha = SURFACE_OPACITY)
 
-    return drawBackdrop(
+    // azmusic-glass-v2
+    // --- tetesan air saat ditahan: tekanan masuk + riak, tanpa menelan sentuhan ---
+    val pressed = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val touch = remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
+    val pressTick = remember { androidx.compose.runtime.mutableStateOf(0) }
+    val press = remember { androidx.compose.animation.core.Animatable(0f) }
+    val ripple = remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(pressed.value) {
+        if (pressed.value) {
+            press.animateTo(
+                1f,
+                androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 260f),
+            )
+        } else {
+            press.animateTo(
+                0f,
+                androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 180f),
+            )
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(pressTick.value) {
+        if (pressTick.value > 0) {
+            ripple.snapTo(0f)
+            ripple.animateTo(
+                1f,
+                androidx.compose.animation.core.tween(
+                    durationMillis = 720,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                ),
+            )
+        }
+    }
+    val rainbow = remember {
+        listOf(
+            Color(0xFFFF6B8A), Color(0xFFFFB86B), Color(0xFFFFF27A), Color(0xFF7DFFB0),
+            Color(0xFF6BE3FF), Color(0xFF8C8CFF), Color(0xFFD08CFF), Color(0xFFFF6B8A),
+        )
+    }
+    val rimStroke = with(density) { 2.5.dp.toPx() }
+    val glowStroke = with(density) { 7.dp.toPx() }
+
+    return this
+        .androidxPointerWatch(pressed, touch, pressTick)
+        .drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
@@ -264,10 +307,89 @@ fun Modifier.liquidGlass(
         },
         highlight = { Highlight.Default },
         shadow = { Shadow.Default },
+        layerBlock = {
+            val squeeze = 0.03f * press.value
+            scaleX = 1f - squeeze
+            scaleY = 1f - squeeze * 1.4f
+        },
         onDrawSurface = {
             drawRect(color = surfaceTintColor, size = size)
+            val k = press.value
+            if (k > 0.001f) {
+                val c = if ((touch.value != androidx.compose.ui.geometry.Offset.Unspecified)) touch.value else center
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.26f * k), Color.Transparent),
+                        center = c,
+                        radius = maxOf(size.width, size.height) * 0.55f,
+                    ),
+                    size = size,
+                )
+            }
+        },
+        onDrawFront = {
+            val k = press.value
+            val glow = 0.07f + 0.10f * k
+            val rim = 0.30f + 0.30f * k
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val sweep = androidx.compose.ui.graphics.Brush.sweepGradient(
+                colors = rainbow.map { it.copy(alpha = 1f) },
+                center = center,
+            )
+            drawOutline(
+                outline = outline,
+                brush = sweep,
+                alpha = glow,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(glowStroke),
+                blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+            )
+            drawOutline(
+                outline = outline,
+                brush = sweep,
+                alpha = rim,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke),
+                blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+            )
+            val r = ripple.value
+            if (r < 0.999f && pressTick.value > 0) {
+                val c = if ((touch.value != androidx.compose.ui.geometry.Offset.Unspecified)) touch.value else center
+                val fade = (1f - r) * (1f - r)
+                val maxR = maxOf(size.width, size.height) * 0.6f
+                drawCircle(
+                    brush = sweep,
+                    radius = maxR * r,
+                    center = c,
+                    alpha = 0.30f * fade,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.22f * fade),
+                    radius = maxR * r * 0.82f,
+                    center = c,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke * 0.6f),
+                )
+            }
         },
         exportedBackdrop = exportedBackdrop,
         backdropScale = resolutionScale,
     )
+}
+
+/** Mengamati tekan/tahan tanpa mengonsumsi sentuhan, supaya klik dan scroll tetap jalan. */
+private fun Modifier.androidxPointerWatch(
+    pressed: androidx.compose.runtime.MutableState<Boolean>,
+    touch: androidx.compose.runtime.MutableState<androidx.compose.ui.geometry.Offset>,
+    tick: androidx.compose.runtime.MutableState<Int>,
+): Modifier = androidx.compose.ui.input.pointer.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            val c = e.changes.firstOrNull()
+            val down = e.changes.any { it.pressed }
+            if (down && !pressed.value) tick.value = tick.value + 1
+            if (c != null && down) touch.value = c.position
+            if (pressed.value != down) pressed.value = down
+        }
+    }
 }

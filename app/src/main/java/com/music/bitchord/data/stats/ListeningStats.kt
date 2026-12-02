@@ -415,6 +415,36 @@ object ListeningStats {
         ReplayYearData(year, summary, dayMs, monthTops, busiestDaySong)
     }
 
+    /**
+     * Home's listening streak: how many days in a row reached ten minutes, and
+     * how much has been played today. Looks back five months at most.
+     */
+    suspend fun streak(): Pair<Int, Long> = withContext(Dispatchers.IO) {
+        if (!ready) return@withContext 0 to 0L
+        flushAndAwait()
+        val today = LocalDate.now()
+        val oldest = YearMonth.from(today).minusMonths(5)
+        val dayMs = HashMap<LocalDate, Long>()
+        allMonths().filter { it >= oldest }.forEach { month ->
+            bucketsOf(month).forEach { bucket ->
+                bucket.days.forEach { (day, ms) ->
+                    runCatching { month.atDay(day) }.getOrNull()?.let { date ->
+                        dayMs[date] = (dayMs[date] ?: 0L) + ms
+                    }
+                }
+            }
+        }
+        val goalMs = 10 * 60_000L
+        val todayMs = dayMs[today] ?: 0L
+        var cursor = if (todayMs >= goalMs) today else today.minusDays(1)
+        var days = 0
+        while ((dayMs[cursor] ?: 0L) >= goalMs) {
+            days++
+            cursor = cursor.minusDays(1)
+        }
+        days to todayMs
+    }
+
     /** This device's copy of [month], then every other device's. See [summary]. */
     private fun bucketsOf(month: YearMonth): List<StoredBucket> =
         listOfNotNull(read(month.toString())) + PeerListening.buckets(month.toString())

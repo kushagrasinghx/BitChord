@@ -804,7 +804,7 @@ object AppSettings {
     // ── Scrobbling ──────────────────────────────────────────────────────
 
     /** One release gate shared by the settings UI and the playback service. */
-    val scrobblingAvailable = true
+    val scrobblingAvailable = false
 
     val lastfmEnabled = MutableStateFlow(false)
     val lastfmUsername = MutableStateFlow("")

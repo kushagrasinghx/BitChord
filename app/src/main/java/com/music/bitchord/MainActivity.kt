@@ -1,5 +1,8 @@
 package com.music.azmusic
 
+import com.music.azmusic.data.stats.ListeningStats
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -932,6 +935,12 @@ private fun AzmusicApp(
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val homeStreak by produceState<Pair<Int, Long>?>(initialValue = null) {
+        while (true) {
+            value = runCatching { ListeningStats.streak() }.getOrNull()
+            delay(60_000)
+        }
+    }
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
         val loaded = homeState as? UiState.Success
@@ -3658,6 +3667,8 @@ private fun AzmusicApp(
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
+                                streakDays = homeStreak?.first,
+                                streakTodayMs = homeStreak?.second ?: 0L,
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(

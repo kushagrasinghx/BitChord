@@ -10,6 +10,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 
@@ -47,14 +51,26 @@ fun ShelfRow(
     flingBehavior: FlingBehavior = rememberSnapFlingBehavior(lazyListState = state),
     content: LazyListScope.() -> Unit,
 ) {
+    // A sideways row asks for a longer drag before it claims a gesture, so a
+    // swipe that is mostly vertical stays with the page instead of nudging the row.
+    val viewConfiguration = LocalViewConfiguration.current
+    val rowConfiguration = remember(viewConfiguration) { WideSlopViewConfiguration(viewConfiguration) }
     LocalShelfRowChrome.current.Wrap(state) {
-        LazyRow(
-            modifier = modifier,
-            state = state,
-            contentPadding = contentPadding,
-            horizontalArrangement = horizontalArrangement,
-            flingBehavior = flingBehavior,
-            content = content,
-        )
+        CompositionLocalProvider(LocalViewConfiguration provides rowConfiguration) {
+            LazyRow(
+                modifier = modifier,
+                state = state,
+                contentPadding = contentPadding,
+                horizontalArrangement = horizontalArrangement,
+                flingBehavior = flingBehavior,
+                content = content,
+            )
+        }
     }
+}
+
+private class WideSlopViewConfiguration(
+    private val base: ViewConfiguration,
+) : ViewConfiguration by base {
+    override val touchSlop: Float get() = base.touchSlop * 2f
 }

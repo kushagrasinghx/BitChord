@@ -341,8 +341,8 @@ private fun GlassNowPlaying(
         fontSize = ACCESSORY_ARTIST_SIZE,
         letterSpacing = ACCESSORY_ARTIST_TRACKING,
     )
-    val glyphSlot = if (isInline) 32.dp else 40.dp
-    val glyphSize = if (isInline) 24.dp else EXPANDED_GLYPH_SIZE
+    val glyphSlot = if (isInline) 36.dp else 48.dp
+    val glyphSize = if (isInline) 26.dp else EXPANDED_GLYPH_SIZE
 
     Box(
         // Inline, the accessory is stretched to the row's height by the tab bar
@@ -390,12 +390,12 @@ private fun GlassNowPlaying(
                 .padding(
                     // The artwork sits in the end of a capsule, which curves
                     // away from it; at 8dp its corner met the curve.
-                    start = 16.dp,
-                    end = if (isInline) 8.dp else 12.dp,
+                    start = 18.dp,
+                    end = if (isInline) 8.dp else 14.dp,
                     // Expanded, the 40dp play button and these come to the 48dp
                     // Apple's accessory is.
-                    top = 4.dp,
-                    bottom = 4.dp,
+                    top = if (isInline) 4.dp else 5.dp,
+                    bottom = if (isInline) 4.dp else 5.dp,
                 ),
         ) {
             // A music video plays in the cover's place at its own 16:9, as in
@@ -516,7 +516,7 @@ private val INLINE_LIFT = 7.dp
  * these sizes — the title less so than measured, tuned by eye on device: in
  * Semibold +0.4 read loose and the cut's own spacing tight.
  */
-private val ACCESSORY_TITLE_SIZE = 13.sp
+private val ACCESSORY_TITLE_SIZE = 15.sp
 
 /**
  * W700, which in this app's family draws the Semibold cut (see SFProDisplay):
@@ -525,12 +525,12 @@ private val ACCESSORY_TITLE_SIZE = 13.sp
  */
 private val ACCESSORY_TITLE_WEIGHT = FontWeight.W700
 private val ACCESSORY_TITLE_TRACKING = 0.15.sp
-private val ACCESSORY_ARTIST_SIZE = 12.sp
+private val ACCESSORY_ARTIST_SIZE = 13.sp
 private val ACCESSORY_ARTIST_TRACKING = 0.35.sp
 
 /** The accessory's artwork, about Apple's 30pt at both densities, and its corner. */
-private val ACCESSORY_ART_SIZE = 30.4.dp
-private val ACCESSORY_ART_CORNER = 5.7.dp
+private val ACCESSORY_ART_SIZE = 40.dp
+private val ACCESSORY_ART_CORNER = 9.dp
 
 /** The expanded play glyph: its triangle about Apple's 15pt tall. */
-private val EXPANDED_GLYPH_SIZE = 29.dp
+private val EXPANDED_GLYPH_SIZE = 34.dp

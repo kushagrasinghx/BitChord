@@ -230,7 +230,7 @@ class AzmusicApplication : Application(), SingletonImageLoader.Factory, Configur
         // account and the schedule this loads.
         com.music.azmusic.data.backup.DriveBackup.init(this)
         // Initialize LastFM with saved settings if available
-        initLastfm()
+        // removed: initLastfm()
         // The public "apps open right now" count; see Presence.
         com.music.azmusic.data.presence.AndroidPresence.install(this)
         backgroundInit.join()

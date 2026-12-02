@@ -1,4 +1,4 @@
-name: Azmusic - Fix error build LiquidGlass
+name: Azmusic - Fix error build LiquidGlass 2
 
 on:
   workflow_dispatch:
@@ -23,11 +23,9 @@ jobs:
           ps = [p for p in pathlib.Path(".").rglob("LiquidGlass.kt") if "/build/" not in p.as_posix() and p.parent.name == "components"]
           if len(ps) != 1: sys.exit("ERROR: LiquidGlass.kt")
           p = ps[0]; s = p.read_text(encoding="utf-8")
-          old = "): Modifier = androidx.compose.ui.input.pointer.pointerInput(Unit) {"
-          if old in s:
-              s = s.replace(old, "): Modifier = this.pointerInput(Unit) {")
-          if "import androidx.compose.ui.input.pointer.pointerInput" not in s:
-              s = s.replace("import androidx.compose.ui.Modifier\n", "import androidx.compose.ui.Modifier\nimport androidx.compose.ui.input.pointer.pointerInput\n", 1)
+          imp = "import androidx.compose.ui.graphics.drawscope.drawOutline\n"
+          if imp not in s:
+              s = s.replace("import androidx.compose.ui.Modifier\n", "import androidx.compose.ui.Modifier\n" + imp, 1)
           p.write_text(s, encoding="utf-8"); print("ok")
           PYEOF
           python3 "$RUNNER_TEMP/fix.py"
@@ -37,6 +35,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git diff --cached --quiet && echo "Tidak ada perubahan" && exit 0
-          git commit -m "Fix: pointerInput di LiquidGlass"
+          git commit -m "Fix: import drawOutline di LiquidGlass"
           git pull --rebase origin main
           git push origin HEAD:main

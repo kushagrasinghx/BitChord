@@ -1,9 +1,10 @@
+import { isLocalId } from '@/data/local/ids';
 import type { Track } from '@/data/music/types';
 import type { QueueTier } from '@/playback/queue/timeline';
 import { getAudio, partyPlayer, setPartyHooks, usePlayer } from '@/state/player';
 import { controlsLocked, msUntilStart, party, partyPositionMs, useParty, type PartyState } from './listenTogether';
 import type { PartyTrack } from './models';
-import { autoplaySupplierId, detectSingleMove, partyQueueIndexOf, partyUpcomingAfter } from './queueReading';
+import { autoplaySupplierId, detectSingleMove, partyQueueIndexOf, partyUpcomingAfter, shareableQueue } from './queueReading';
 
 /**
  * Makes the player obey the party, and the party obey this player: a port of
@@ -70,6 +71,13 @@ export function fromPartyTrack(track: PartyTrack): Track {
 
 const tierOf = (t: PartyTrack): 'user' | 'autoplay' => (t.fromAutoplay ? 'autoplay' : 'user');
 
+/**
+ * A Local Music file is playing. The party can't follow it, and this computer
+ * shouldn't be pulled off a file someone chose, so the two are left uncoupled
+ * until playback is back on something everyone can stream (PartySync.kt).
+ */
+const playingLocal = () => isLocalId(current()?.track.videoId);
+
 // ---- Reading the player -------------------------------------------------------------
 
 function current() {
@@ -127,7 +135,8 @@ function publish(): void {
   if (!state.code) return;
   const { queue, index } = usePlayer.getState();
   const entry = current();
-  if (!entry) return;
+  // A Local Music file says nothing to the party (playingLocal).
+  if (!entry || isLocalId(entry.track.videoId)) return;
   const audio = getAudio();
   const track = toPartyTrack(entry.track, entry.tier, audio && Number.isFinite(audio.duration) ? audio.duration * 1000 : 0);
   const position = positionMs();
@@ -139,9 +148,8 @@ function publish(): void {
   let queueControls = 0;
 
   // The party's queue is the server's: past and current, then what's queued by hand or by AutoPlay.
-  const localItems = [...queue.slice(0, index + 1), ...queue.slice(index + 1).filter((e) => e.tier !== 'context')];
+  const { items: localItems, trackIndex } = shareableQueue(queue, index);
   const localIds = localItems.map((e) => e.track.videoId);
-  const trackIndex = index;
   const clampedIds = localIds.slice(0, Math.min(localIds.length, trackIndex + 1 + MAX_UPCOMING));
 
   const partyIndex = partyQueueIndexOf(state.queue, state.playback, state.playback.track?.videoId);
@@ -195,7 +203,7 @@ function publish(): void {
 /** A play to hold back for the party's scheduled instant; partySync starts it. */
 function shouldDeferPlay(): boolean {
   const state = useParty.getState();
-  if (!state.code || state.connection !== 'live' || !state.clockSynced) return false;
+  if (!state.code || state.connection !== 'live' || !state.clockSynced || playingLocal()) return false;
   if (playWhenReady()) return false;
   setAwaiting(true);
   clearTimeout(startTimer);
@@ -211,7 +219,7 @@ function shouldDeferPlay(): boolean {
 /** A listener in a locked party: their own pause, and a resume that rejoins where the party is. */
 function onLockedTransport(playing: boolean): boolean {
   const state = useParty.getState();
-  if (!controlsLocked(state)) return false;
+  if (!controlsLocked(state) || playingLocal()) return false;
   if (playing) {
     locallyPaused = false;
     if (!state.playback.isPlaying) return true;
@@ -246,6 +254,8 @@ function reconcile(): void {
   if (!track) return seedEmptyParty(state);
 
   const entry = current();
+  // This computer is playing a file of its own: the party carries on without it (playingLocal).
+  if (entry && isLocalId(entry.track.videoId)) return;
   if (entry?.track.videoId !== track.videoId) return load(state);
   if (loadingVideoId === track.videoId && usePlayer.getState().status === 'loading') return;
   loadingVideoId = null;

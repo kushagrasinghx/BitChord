@@ -1,4 +1,4 @@
-import { ArrowUpRight, ListMusic, Settings } from 'lucide-react';
+import { ArrowUpRight, HardDrive, ListMusic, Settings } from 'lucide-react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
@@ -16,6 +16,7 @@ import {
 } from '@/components/icons/NavIcons';
 import { hrefFor } from '@/components/music/links';
 import { config } from '@/config';
+import { localMusicSupported } from '@/data/local/settings';
 import { LIBRARY_SECTIONS, type LibrarySection } from '@/data/music/library';
 import { useLibraryPlaylists, useSignedIn } from '@/data/music/queries';
 import { useSpotifyPlaylists } from '@/data/spotify/queries';
@@ -30,10 +31,18 @@ interface NavItem {
   Icon: (props: NavIconProps) => React.ReactNode;
 }
 
+// Local Music reads a folder on this computer: no YouTube account needed, so it sits with these rather than under Library.
+const LocalMusicIcon = ({ size, className }: NavIconProps) => (
+  <span className={className}>
+    <HardDrive size={(size ?? 24) * 0.75} strokeWidth={1.8} />
+  </span>
+);
+
 const PRIMARY: NavItem[] = [
   { to: '/search', label: 'Search', Icon: SearchIcon },
   { to: '/home', label: 'Home', Icon: HomeIcon },
   { to: '/new', label: 'New', Icon: NewIcon },
+  ...(localMusicSupported() ? [{ to: '/local', label: 'Local Music', Icon: LocalMusicIcon }] : []),
 ];
 
 const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon']> = {

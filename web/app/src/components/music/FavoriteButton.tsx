@@ -1,4 +1,5 @@
 import { StarFilledIcon, StarIcon } from '@/components/icons/Transport';
+import { isLocalId } from '@/data/local/ids';
 import { useLikeStatus, useSetLiked, useSignedIn } from '@/data/music/queries';
 
 interface FavoriteButtonProps {
@@ -12,7 +13,9 @@ interface FavoriteButtonProps {
  * Liked Music). Only shown signed in; the state is read from the track's
  * watch page, as YouTube's own player reads it.
  */
-export function FavoriteButton({ videoId, className, size = 18 }: FavoriteButtonProps) {
+export function FavoriteButton({ videoId: id, className, size = 18 }: FavoriteButtonProps) {
+  // A Local Music file isn't on YouTube Music: nothing to like.
+  const videoId = isLocalId(id) ? null : id;
   const signedIn = useSignedIn();
   const status = useLikeStatus(videoId);
   const setLiked = useSetLiked();

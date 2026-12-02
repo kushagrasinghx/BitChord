@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ServerClock } from './clock';
 import { cleanCode, inviteUrl, parseInvite } from './invite';
 import { EMPTY_PLAYBACK, type PartyMember, type PartyQueue, type PartyTrack } from './models';
-import { autoplaySupplierId, detectSingleMove, partyQueueIndexOf, partyUpcomingAfter } from './queueReading';
+import { autoplaySupplierId, detectSingleMove, partyQueueIndexOf, partyUpcomingAfter, shareableQueue } from './queueReading';
 
 // ServerClockTest.kt, case for case.
 describe('ServerClock', () => {
@@ -122,5 +122,23 @@ describe('invites', () => {
   it('links to a custom server’s own invite page', () => {
     expect(inviteUrl('ab12cd', null)).toBe('https://bitchord.kushagrasingh.in/invite/AB12CD');
     expect(inviteUrl('AB12CD', 'https://jam.example.com/')).toBe('https://jam.example.com/invite/AB12CD');
+  });
+});
+
+// PartySync.kt publish: a file on this device is never handed to the party.
+describe('shareableQueue', () => {
+  const e = (videoId: string, tier: 'context' | 'user' | 'autoplay' = 'user') => ({ track: { videoId }, tier });
+  const ids = (r: { items: { track: { videoId: string } }[] }) => r.items.map((x) => x.track.videoId);
+
+  it('hands over past, current and queued songs, but not the context still to come', () => {
+    const r = shareableQueue([e('a', 'context'), e('b', 'context'), e('c', 'user'), e('d', 'context'), e('e', 'autoplay')], 1);
+    expect(ids(r)).toEqual(['a', 'b', 'c', 'e']);
+    expect(r.trackIndex).toBe(1);
+  });
+
+  it('leaves Local Music files out, and counts the playing track among what is left', () => {
+    const r = shareableQueue([e('local:x'), e('a'), e('local:y'), e('b'), e('local:z'), e('c', 'autoplay')], 3);
+    expect(ids(r)).toEqual(['a', 'b', 'c']);
+    expect(r.trackIndex).toBe(1);
   });
 });

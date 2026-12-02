@@ -1,4 +1,6 @@
 import type { PartyMember, PartyPlayback, PartyQueue, PartyTrack } from './models';
+import type { QueueTier } from '@/playback/queue/timeline';
+import { isLocalId } from '@/data/local/ids';
 
 /**
  * Where [videoId] is in the party's queue: PartyQueueReading.kt.
@@ -68,4 +70,17 @@ export function autoplaySupplierId(members: PartyMember[], hostOnlyControl: bool
   if (host) return host;
   const connected = members.filter((m) => m.connected).map((m) => m.memberId).sort();
   return connected[0] ?? null;
+}
+
+/**
+ * What of the queue the party can be handed, and where the playing track sits
+ * in it: past and current, then what's queued by hand or by AutoPlay, less any
+ * Local Music file. A file's id names a file on this computer and nothing
+ * anywhere else, so no other member could play it (PartySync.kt isDeviceFile).
+ */
+export function shareableQueue<E extends { track: { videoId: string }; tier: QueueTier }>(queue: E[], index: number): { items: E[]; trackIndex: number } {
+  const shareable = (e: E) => !isLocalId(e.track.videoId);
+  const pastAndCurrent = queue.slice(0, index + 1).filter(shareable);
+  const upcoming = queue.slice(index + 1).filter((e) => e.tier !== 'context' && shareable(e));
+  return { items: [...pastAndCurrent, ...upcoming], trackIndex: pastAndCurrent.length - 1 };
 }

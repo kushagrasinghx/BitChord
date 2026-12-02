@@ -175,6 +175,7 @@ function LyricsView({
   paused = false,
   noBlur = false,
   hasCanvas = false,
+  darkSurface = false,
 }: {
   ttml: string;
   full: boolean;
@@ -182,6 +183,7 @@ function LyricsView({
   paused?: boolean;
   noBlur?: boolean;
   hasCanvas?: boolean;
+  darkSurface?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const element = useRef<AmLyricsElement | null>(null);
@@ -196,7 +198,7 @@ function LyricsView({
   const [translation, setTranslation] = useState(false);
   const isDarkTheme = useIsDarkTheme();
   // Keep light dark-text styling on the light frosted glass panel (`!isDarkTheme`) unless Canvas/fullscreen provides dark backing.
-  const isLightPanel = !full && !hasCanvas && !isDarkTheme;
+  const isLightPanel = !full && !hasCanvas && !darkSurface && !isDarkTheme;
 
   // Created by hand, with its TTML set before it's attached: am-lyrics starts
   // loading the moment it connects, and through React the properties arrive
@@ -463,10 +465,12 @@ function ProviderPicker({
   current,
   full,
   videoId: trackId,
+  flushTop = false,
 }: {
   current: LyricsSourceId | null;
   full: boolean;
   videoId?: string;
+  flushTop?: boolean;
 }) {
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
   const videoId = trackId ?? liveVideoId;
@@ -485,7 +489,7 @@ function ProviderPicker({
       className={
         full
           ? 'flex items-center justify-between pb-1 opacity-0 transition-opacity duration-200 group-hover/panel:opacity-100 focus-within:opacity-100'
-          : `pointer-events-none absolute inset-x-0 ${PANEL_TOP} z-10 flex justify-center px-4 pt-1.5`
+          : `pointer-events-none absolute inset-x-0 ${flushTop ? 'top-2' : PANEL_TOP} z-10 flex justify-center px-4 pt-1.5`
       }
     >
       <div
@@ -626,11 +630,14 @@ export function LyricsPanel({
   deferMs = 0,
   paused = false,
   noBlur = false,
+  darkSurface = false,
 }: {
   variant?: 'panel' | 'full';
   deferMs?: number;
   paused?: boolean;
   noBlur?: boolean;
+  /** Forces dark-glass styling inside the full-screen video overlay regardless of app light mode. */
+  darkSurface?: boolean;
 }) {
   const lyrics = useLyrics();
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
@@ -666,19 +673,26 @@ export function LyricsPanel({
     );
   }, [hasTrack, videoId, status, lyrics.data, picked]);
 
-  const holdingPrevious = status === 'loading' && committed !== null && committed.videoId !== videoId;
+  const holdingPrevious =
+    status === 'loading' &&
+    committed !== null &&
+    committed.videoId !== videoId &&
+    Boolean(committed.result);
   const displayVideoId = holdingPrevious ? committed.videoId : videoId;
   const displayResult = holdingPrevious ? committed.result : lyrics.data;
   const displayPicked = holdingPrevious ? committed.picked : picked;
   const waitingForTrackOrLyrics =
     !holdingPrevious &&
-    (status === 'loading' || (lyrics.isPending && lyrics.fetchStatus !== 'idle') || (Boolean(displayResult) && !fontReady));
+    (status === 'loading' ||
+      (lyrics.isPending && (lyrics.fetchStatus !== 'idle' || status !== 'error')) ||
+      (lyrics.isFetching && !displayResult) ||
+      (Boolean(displayResult) && !fontReady));
   const full = variant === 'full';
   const isDarkTheme = useIsDarkTheme();
-  const isLightPanel = !full && !canvas && !isDarkTheme;
+  const isLightPanel = !full && !canvas && !darkSurface && !isDarkTheme;
   const panelThemeClass = full
     ? ''
-    : canvas
+    : canvas || darkSurface
       ? '[--systemPrimary:#ffffffeb] [--systemSecondary:#ffffffa3] [--labelDivider:#ffffff1f]'
       : isDarkTheme
         ? ''
@@ -694,8 +708,8 @@ export function LyricsPanel({
       style={full ? { contain: 'layout style' } : undefined}
       data-light-lyrics={isLightPanel ? '' : undefined}
     >
-      {canvas && variant === 'panel' && <CanvasBackdrop url={canvas} />}
-      <ProviderPicker current={displayResult?.source ?? null} full={full} videoId={displayVideoId} />
+      {canvas && variant === 'panel' && !darkSurface && <CanvasBackdrop url={canvas} />}
+      <ProviderPicker current={displayResult?.source ?? null} full={full} videoId={displayVideoId} flushTop={darkSurface} />
       {/* Only worth raising when nothing was found: then the hosts behind the extension might have it. */}
       {!holdingPrevious && ungranted.length > 0 && !displayResult && !lyrics.isFetching && (
         <PermissionNotice origins={ungranted} />
@@ -718,6 +732,7 @@ export function LyricsPanel({
             paused={paused || holdingPrevious}
             noBlur={noBlur}
             hasCanvas={Boolean(canvas)}
+            darkSurface={darkSurface}
           />
         ) : (
           <div className="min-h-0 flex-1" />

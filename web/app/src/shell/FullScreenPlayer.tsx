@@ -680,10 +680,12 @@ export function FullScreenPlayer() {
   if (!nowPlaying) return null;
   const { videoId, title, artist } = nowPlaying;
   const album = track?.album ?? null;
-  // With a right-hand column; on narrow windows that column fills the screen and the controls sit under it, without the artwork.
-  const column = showLyrics || showQueue;
-  // A music video on its own fills the window.
-  const theater = video && !column;
+  // When a video plays, clicking Lyrics keeps the video full-screen (theater mode)
+  // and slides a floating frosted-glass Lyrics panel over the right side. Songs keep the two-column layout.
+  const videoLyricsOpen = video && showLyrics;
+  const column = (!video && showLyrics) || showQueue;
+  // A music video on its own (or with the overlay Lyrics drawer) fills the window.
+  const theater = video && !showQueue;
   // ...and hides the controls and the pointer while it plays undisturbed.
   const hidden = theater && playing && idle ? ' pointer-events-none opacity-0' : '';
   const glassy = fullScreenTheme === 'glassy' && !theater;
@@ -693,7 +695,7 @@ export function FullScreenPlayer() {
   const actionPillStyle = glassy
     ? 'grid size-8 flex-none place-items-center rounded-full bg-white/12 text-primary ring-1 ring-white/20 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-white/20'
     : 'grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary';
-  const corner = `absolute z-1 ${chromeStyle} transition-[background-color,color,opacity] duration-300${hidden}`;
+  const corner = `absolute z-3 ${chromeStyle} transition-[background-color,color,opacity,right] duration-300 ease-panel${hidden}`;
   const showWindowFullScreen =
     !(windowMaximized && !windowFullScreen) && (Boolean(desktop?.window) || document.fullscreenEnabled);
 
@@ -756,7 +758,18 @@ export function FullScreenPlayer() {
       </button>
       {/* The music video's quality, just inside the full-screen button. */}
       {video && (
-        <div data-fs-corner className={`absolute top-[18px] z-1${hidden}${showWindowFullScreen ? ' right-15' : ' right-5'}`}>
+        <div
+          data-fs-corner
+          className={`absolute top-[18px] z-3 transition-[opacity,right] duration-300 ease-panel${hidden}${
+            showWindowFullScreen
+              ? videoLyricsOpen
+                ? ' right-15 sm:right-[400px]'
+                : ' right-15'
+              : videoLyricsOpen
+                ? ' right-5 sm:right-[360px]'
+                : ' right-5'
+          }`}
+        >
           <VideoQuality />
         </div>
       )}
@@ -766,7 +779,7 @@ export function FullScreenPlayer() {
       {showWindowFullScreen && (
         <button
           data-fs-corner
-          className={`${corner} top-4 right-5`}
+          className={`${corner} top-4 ${videoLyricsOpen ? 'right-5 sm:right-[360px]' : 'right-5'}`}
           aria-label={windowFullScreen ? 'Exit full screen' : 'Enter full screen'}
           onClick={toggleWindowFullScreen}
         >
@@ -778,7 +791,7 @@ export function FullScreenPlayer() {
       <div
         className={
           theater
-            ? `absolute inset-x-0 bottom-0 flex justify-center bg-[linear-gradient(to_top,rgb(0_0_0/0.72),rgb(0_0_0/0.35)_55%,transparent)] px-6 pt-32 pb-16 transition-opacity duration-300${hidden}`
+            ? `absolute inset-x-0 bottom-0 flex justify-center bg-[linear-gradient(to_top,rgb(0_0_0/0.72),rgb(0_0_0/0.35)_55%,transparent)] px-6 pt-32 pb-16 transition-[opacity,padding] duration-300 ease-panel${hidden}${videoLyricsOpen ? ' sm:pe-[364px]' : ''}`
             : `grid h-full items-center justify-center gap-x-[clamp(48px,7vw,144px)] px-[clamp(24px,9vw,144px)] py-16 max-md:px-6 max-md:pb-18 ${
                 column
                   ? 'grid-cols-[var(--art)_minmax(0,38vw)] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[minmax(0,1fr)_auto] max-md:items-stretch max-md:gap-y-4'
@@ -906,7 +919,7 @@ export function FullScreenPlayer() {
           </div>
         </section>
 
-        {showLyrics && (
+        {!video && showLyrics && (
           <section
             data-fs-column
             className="flex min-h-0 self-stretch [contain:layout_style] md:pl-6"
@@ -928,6 +941,17 @@ export function FullScreenPlayer() {
         )}
       </div>
 
+      {/* Floating frosted-glass Lyrics panel over the right side of full-screen video playback. */}
+      {videoLyricsOpen && settled && (
+        <aside
+          data-fs-column
+          className="absolute inset-y-0 right-0 z-2 flex w-[340px] animate-slide-in flex-col border-l border-white/14 bg-[#121216]/60 shadow-[-12px_0_40px_rgba(0,0,0,0.45)] [backdrop-filter:saturate(2)_blur(28px)] will-change-transform [contain:layout_style] max-sm:w-full"
+          aria-label="Lyrics"
+        >
+          <LyricsPanel variant="panel" darkSurface deferMs={0} paused={isClosing} noBlur={!blurReady || isClosing} />
+        </aside>
+      )}
+
       <button
         data-fs-corner
         className={`${corner} bottom-5 left-5 aria-pressed:text-primary`}
@@ -940,7 +964,9 @@ export function FullScreenPlayer() {
       {/* Volume on the left (slider opens to its left), Up Next on the right. */}
       <div
         data-fs-corner
-        className={`group/actions absolute right-5 bottom-5 z-1 flex items-center gap-1 [--volume-gap:36px] transition-opacity duration-300${hidden}`}
+        className={`group/actions absolute bottom-5 z-3 flex items-center gap-1 [--volume-gap:36px] transition-[opacity,right] duration-300 ease-panel${hidden}${
+          videoLyricsOpen ? ' right-5 sm:right-[360px]' : ' right-5'
+        }`}
         data-volume-open={volumeOpen || undefined}
         onPointerLeave={() => setVolumeOpen(false)}
         onBlur={(event) => {

@@ -52,7 +52,7 @@ const LIBRARY: NavItem[] = (Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
-  'group flex h-9 items-center gap-2 mb-0.5 p-1 rounded-nav type-body-reduced text-primary hover:bg-quinary aria-[current=page]:bg-nav-selected';
+  'group flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rounded-[11px] type-body-reduced text-primary transition-[background-color] duration-150 hover:bg-quinary aria-[current=page]:bg-[color-mix(in_srgb,var(--systemPrimary)_10%,transparent)]';
 // Apple's glyphs, drawn at 24px (their 24-unit box), which the user preferred to Apple's own 28px.
 const icon =
   'inline-grid size-6 flex-none place-items-center transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))] group-aria-[current=page]:[color:var(--artist-icon,var(--keyColor))]';
@@ -147,23 +147,23 @@ export function Sidebar() {
     <>
       {/* Below 484px the sidebar is a drawer opened from the top bar's menu button. */}
       <nav
-        className="absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col glass-material [contain:layout_style] max-sm:w-[min(300px,82vw)] max-sm:-translate-x-full max-sm:shadow-glass max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:will-change-transform max-sm:data-[open=true]:translate-none"
+        className="liquid-glass-sidebar absolute inset-y-3.5 left-3.5 z-(--z-web-chrome) flex w-[calc(var(--web-navigation-width)-26px)] flex-col overflow-hidden rounded-[24px] [contain:layout_style] max-sm:inset-y-3 max-sm:left-3 max-sm:w-[min(280px,calc(100vw-24px))] max-sm:-translate-x-[calc(100%+24px)] max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:will-change-transform max-sm:data-[open=true]:translate-none"
         data-open={drawerOpen}
         aria-label="Main"
       >
-        <div className="mt-2 ml-2 flex h-18 items-center px-5">
+        <div className="relative z-1 mt-1 flex h-15 items-center px-4.5">
           <PrefetchLink to="/home" className="inline-flex items-center gap-2 rounded-[6px]" aria-label="BitChord, Home" onClick={close}>
             {/* White on dark, as Apple's own wordmark; tints to the artist's colour on artist pages while leaving the text primary. */}
             <LogoMark size={22} className="transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))]" />
             <span className="type-[700_19px/24px] tracking-[-0.01em]">BitChord</span>
           </PrefetchLink>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-3 pl-5 [scrollbar-width:none]">
+        <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
           <NavList items={PRIMARY} onNavigate={close} />
           {signedIn && <LibraryNav onNavigate={close} />}
           {spotifySignedIn && <SpotifyNav onNavigate={close} />}
         </div>
-        <div className="flex flex-col gap-2 pt-3 pr-3 pb-5 pl-5">
+        <div className="relative z-1 flex flex-col gap-2 px-3 pt-2.5 pb-4">
           {!config.desktop && (
             <PrefetchNavLink to="/extension" className={item} onClick={close}>
               {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}

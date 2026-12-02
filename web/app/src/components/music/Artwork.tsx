@@ -9,6 +9,7 @@ interface ArtworkProps {
   aspect?: number;
   radius?: CSSProperties['borderRadius'];
   className?: string;
+  imgClassName?: string;
   /** Eager for above-the-fold heroes; lazy everywhere else. */
   eager?: boolean;
 }
@@ -20,7 +21,7 @@ const frame = 'relative isolate w-full overflow-hidden bg-joe artwork-stroke [co
  * short fade (prompt §3). The 0.5px inner stroke is Apple's "has-borders"
  * treatment (report §1).
  */
-export function Artwork({ src, displayWidth, aspect = 1, radius, className, eager }: ArtworkProps) {
+export function Artwork({ src, displayWidth, aspect = 1, radius, className, imgClassName, eager }: ArtworkProps) {
   // googleusercontent answers bursts with 429 (lib/artwork.ts). A failed load
   // is retried once after a pause, then falls back to YouTube's own URL.
   const [attempt, setAttempt] = useState(0);
@@ -29,7 +30,7 @@ export function Artwork({ src, displayWidth, aspect = 1, radius, className, eage
   return (
     <div
       className={className ? `${frame} ${className}` : frame}
-      style={{ aspectRatio: String(aspect), borderRadius: radius }}
+      style={{ ...(aspect !== undefined ? { aspectRatio: String(aspect) } : {}), borderRadius: radius }}
     >
       {url && (
         <img
@@ -37,7 +38,7 @@ export function Artwork({ src, displayWidth, aspect = 1, radius, className, eage
           ref={(img) => {
             if (img && img.complete && img.naturalWidth > 0) img.setAttribute('data-loaded', '');
           }}
-          className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-250 ease-in data-loaded:opacity-100"
+          className={`absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-250 ease-in data-loaded:opacity-100${imgClassName ? ` ${imgClassName}` : ''}`}
           src={url}
           alt=""
           // googleusercontent throttles hotlinked images (429) by Referer;

@@ -1,7 +1,8 @@
 ﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
+import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
 import {
   checkSignatureHealth,
   isValidSignatureApiUrl,
@@ -26,6 +27,12 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
 const FULLSCREEN_THEME_OPTIONS: { value: FullScreenTheme; label: string }[] = [
   { value: 'simple', label: 'Simple' },
   { value: 'glassy', label: 'Glassy' },
+];
+
+const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'high', label: 'High' },
+  { value: 'low', label: 'Low' },
 ];
 
 function SegmentedPills<T extends string>({
@@ -182,6 +189,9 @@ export default function AppearanceSettingsPage() {
   const setTheme = useUi((s) => s.setTheme);
   const fullScreenTheme = useUi((s) => s.fullScreenTheme);
   const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
+  const motion = useAppleSettings((s) => s.motion);
+  const motionQuality = useAppleSettings((s) => s.motionQuality);
+  const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
   const { preferSyllables, setPreferSyllables } = useLyricsSettings();
 
   return (
@@ -198,6 +208,21 @@ export default function AppearanceSettingsPage() {
 
         <section className={`${settingsUi.group} mt-3`}>
           <AppleMusicToggles />
+          {motion && (
+            <div className={`${settingsUi.row} gap-4`}>
+              <span className={settingsUi.rowIcon} aria-hidden="true"><Gauge size={18} /></span>
+              <span className={settingsUi.rowText}>
+                <span>Animated Artwork Quality</span>
+                <span className={settingsUi.rowDetail}>Auto adjusts to your connection speed; High uses max quality with fallback.</span>
+              </span>
+              <SegmentedPills
+                label="Animated Artwork Quality"
+                value={motionQuality}
+                options={MOTION_QUALITY_OPTIONS}
+                onChange={setMotionQuality}
+              />
+            </div>
+          )}
           <div className={`${settingsUi.row} gap-4`}>
             <span className={settingsUi.rowIcon} aria-hidden="true"><Layers size={18} /></span>
             <span className={settingsUi.rowLabel}>Full Screen Theme</span>

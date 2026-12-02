@@ -2,7 +2,7 @@ import { desktop } from './desktop';
 import { usePlayer } from './state/player';
 import { useHistorySettings } from './playback/historyReporting';
 import { useSpotifySettings } from './data/spotify/canvas';
-import { useAppleSettings } from './data/apple/motionArt';
+import { isMotionQuality, useAppleSettings } from './data/apple/motionArt';
 import { useArtistSignatureSettings } from './data/artistSignature';
 
 /**
@@ -44,9 +44,8 @@ export function startConfigSync(): (() => void) | undefined {
 
   const pushApple = () => {
     const s = useAppleSettings.getState();
-    void cfg.set({ apple: { artistArt: s.artistArt, motion: s.motion } });
+    void cfg.set({ apple: { artistArt: s.artistArt, motion: s.motion, motionQuality: s.motionQuality } });
   };
-  pushApple();
   const unsubApple = useAppleSettings.subscribe(pushApple);
 
   const pushSignature = () => {
@@ -58,6 +57,17 @@ export function startConfigSync(): (() => void) | undefined {
     .get()
     .then((saved) => {
       if (cancelled) return;
+      const apple = saved?.apple;
+      if (apple && typeof apple === 'object') {
+        const entry = apple as { artistArt?: unknown; motion?: unknown; motionQuality?: unknown };
+        useAppleSettings.getState().hydrate({
+          ...(typeof entry.artistArt === 'boolean' && { artistArt: entry.artistArt }),
+          ...(typeof entry.motion === 'boolean' && { motion: entry.motion }),
+          ...(isMotionQuality(entry.motionQuality) && { motionQuality: entry.motionQuality }),
+        });
+      } else {
+        pushApple();
+      }
       const sig = saved?.signature;
       if (sig && typeof sig === 'object') {
         const entry = sig as { enabled?: unknown; apiUrl?: unknown };
@@ -69,7 +79,10 @@ export function startConfigSync(): (() => void) | undefined {
         pushSignature();
       }
     })
-    .catch(() => pushSignature());
+    .catch(() => {
+      pushApple();
+      pushSignature();
+    });
   const unsubSignature = useArtistSignatureSettings.subscribe(pushSignature);
 
   return () => {

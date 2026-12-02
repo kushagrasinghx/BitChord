@@ -374,6 +374,25 @@
   }
 }
 
+/* Floating translucent Apple-style frosted sidebar with subtle rim stroke and elevation shadow. */
+@utility liquid-glass-sidebar {
+  background-color: color-mix(in srgb, var(--glassMaterialBackground) 64%, transparent);
+  backdrop-filter: saturate(200%) blur(32px);
+  box-shadow:
+    inset 0 0 0 0.5px color-mix(in srgb, var(--glassMaterialInnerStroke) 12%, transparent),
+    0 18px 44px -12px color-mix(in srgb, var(--glassMaterialShadowColor) 140%, transparent),
+    0 4px 14px color-mix(in srgb, var(--glassMaterialShadowColor) 80%, transparent);
+
+  :root[data-theme='dark'] & {
+    background-color: color-mix(in srgb, #1c1c22 52%, transparent);
+    backdrop-filter: saturate(200%) blur(36px);
+    box-shadow:
+      inset 0 0 0 0.5px color-mix(in srgb, #fff 11%, transparent),
+      0 22px 52px -12px rgb(0 0 0 / 0.52),
+      0 6px 18px rgb(0 0 0 / 0.24);
+  }
+}
+
 /* Artwork's 0.5px inner stroke (report §1, "Inner stroke"), Apple's "has-borders". */
 @utility artwork-stroke {
   &::after {

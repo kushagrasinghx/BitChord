@@ -408,16 +408,23 @@ export default function ArtistPage() {
   const latestRelease = pickLatestRelease(data.shelves);
   return (
     <>
-      {/* The hero (report §4): full-bleed, ~1.93:1 of the content column, the name and actions centred near the bottom. */}
-      <header className="relative max-h-[70vh] overflow-hidden">
+      {/* The hero (report §4): full-bleed, ~1.93:1 of the content column, top-anchored so faces/heads aren't cropped. */}
+      <header className="relative aspect-[1165/604] w-full max-h-[70vh] min-h-[340px] overflow-hidden">
         <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
-        <div className="relative w-full">
-          <Artwork src={data.heroImage} displayWidth={2880} aspect={1165 / 604} eager />
+        <div className="relative size-full">
+          <Artwork
+            src={data.heroImage}
+            displayWidth={2880}
+            aspect={1165 / 604}
+            className="size-full"
+            imgClassName="object-top"
+            eager
+          />
           {/* Apple's Mac/TV-quality photograph (and motion loop when available) fades in over YouTube's once it arrives. */}
           {apple && (
             <img
               key={apple.heroUrl}
-              className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-400 ease-in data-loaded:opacity-100"
+              className="absolute inset-0 size-full object-cover object-top opacity-0 transition-opacity duration-400 ease-in data-loaded:opacity-100"
               src={apple.heroUrl}
               alt=""
               referrerPolicy="no-referrer"
@@ -429,24 +436,18 @@ export default function ArtistPage() {
             <MotionArtwork
               key={apple.motion.url}
               motion={apple.motion}
-              className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-600 ease-in data-ready:opacity-100"
+              className="absolute inset-0 size-full object-cover object-top opacity-0 transition-opacity duration-600 ease-in data-ready:opacity-100"
               playing={!covered}
             />
           )}
         </div>
-        {/* Rich liquid-glass blur along the compact left and right edge strips. */}
+        {/* Melt the left edge of the hero/animation cleanly into the page tint so no hard vertical seam shows beside the sidebar. */}
         <div
-          className="pointer-events-none absolute inset-0 z-1 [backdrop-filter:blur(36px)_saturate(200%)_brightness(1.12)] [mask-image:linear-gradient(90deg,#000_0%,#000e_4%,transparent_12%,transparent_88%,#000e_96%,#000_100%)]"
+          className="pointer-events-none absolute inset-0 z-1 [backdrop-filter:blur(24px)] [mask-image:linear-gradient(90deg,#000_0%,#000_4%,transparent_16%)] max-sm:hidden"
           aria-hidden="true"
         />
-        {/* Specular liquid-glass surface highlight + crisp frosted rim sheen masked cleanly to the sides. */}
         <div
-          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(180deg,rgba(255,255,255,0.22)_0%,rgba(255,255,255,0.08)_38%,rgba(255,255,255,0.02)_100%),linear-gradient(90deg,rgba(255,255,255,0.18)_0%,rgba(255,255,255,0.06)_5%,transparent_12%,transparent_88%,rgba(255,255,255,0.06)_95%,rgba(255,255,255,0.18)_100%)] shadow-[inset_1px_0_0_rgba(255,255,255,0.25),inset_-1px_0_0_rgba(255,255,255,0.25),inset_18px_0_30px_-14px_rgba(255,255,255,0.16),inset_-18px_0_30px_-14px_rgba(255,255,255,0.16)] [mask-image:linear-gradient(90deg,#000_0%,#000c_4%,transparent_12%,transparent_88%,#000c_96%,#000_100%)]"
-          aria-hidden="true"
-        />
-        {/* Soft translucent page-tint melt so the frosted artist colours glow through the glass. */}
-        <div
-          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--page-tint,var(--pageBG))_46%,transparent)_0%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_14%,transparent)_5%,transparent_12%,transparent_88%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_14%,transparent)_95%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_46%,transparent)_100%)]"
+          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(90deg,var(--page-tint,var(--pageBG))_0%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_86%,transparent)_3%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_48%,transparent)_8%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_14%,transparent)_13%,transparent_18%)] max-sm:hidden"
           aria-hidden="true"
         />
         {/* The image melts into the page at the bottom (Apple's masked blur frame), into Apple's colour when the page is tinted with it. */}

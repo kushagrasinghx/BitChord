@@ -148,6 +148,11 @@ export function AppShell() {
               <Outlet />
             </div>
           </main>
+          {/* Fade page tint out into the app background as it approaches and passes under the floating sidebar. */}
+          <div
+            className="pointer-events-none absolute inset-y-0 left-0 z-(--z-default) w-(--web-navigation-width) bg-[linear-gradient(90deg,var(--pageBG)_0%,var(--pageBG)_12%,color-mix(in_srgb,var(--pageBG)_78%,transparent)_45%,color-mix(in_srgb,var(--pageBG)_38%,transparent)_75%,color-mix(in_srgb,var(--pageBG)_12%,transparent)_95%,transparent_100%)] max-sm:hidden"
+            aria-hidden="true"
+          />
           <SidePanel />
         </div>
         <PlayerBar />

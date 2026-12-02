@@ -92,6 +92,21 @@ export async function searchSongs(query: string): Promise<Track[]> {
   return mapPlaylistTracks((shelf as { contents?: readonly unknown[] } | undefined)?.contents ?? []);
 }
 
+/** YouTube Music's Videos shelf for [query]: what a song's music video is chosen from when YouTube pairs none. */
+export async function searchVideos(query: string): Promise<Track[]> {
+  const yt = await getMusicClient();
+  const search = await yt.music.search(query, { type: 'video' });
+  const shelf = search.videos ?? search.contents?.find((c) => c.type === 'MusicShelf');
+  return mapPlaylistTracks((shelf as { contents?: readonly unknown[] } | undefined)?.contents ?? []);
+}
+
+/** The raw watch-queue (`next`) response for [videoId], signed in when the user is. */
+export async function fetchWatchNext(videoId: string, signedIn: boolean): Promise<unknown> {
+  const yt = signedIn ? await getSignedInnertube() : await getMusicClient();
+  const response = await yt.actions.execute('/next', { videoId, client: 'YTMUSIC', parse: false });
+  return response.data;
+}
+
 export async function fetchSuggestions(input: string): Promise<Suggestions> {
   const yt = await getInnertube();
   return mapSuggestions(await yt.music.getSearchSuggestions(input));

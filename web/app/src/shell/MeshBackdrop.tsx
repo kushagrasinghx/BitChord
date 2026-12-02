@@ -4,6 +4,7 @@ import {
   cachedBackdropTrio,
   cachedMeshPalette,
   FALLBACK_TRIO,
+  GRID,
   loadBackdropTrio,
   trioFromCells,
   type BackdropTrio,
@@ -206,6 +207,40 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
   };
 }
 
+function canvasRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) return null;
+  const sw = 64;
+  const sh = 40;
+  canvas.width = sw;
+  canvas.height = sh;
+  return {
+    draw(seconds, trioA, trioB, mixK) {
+      const deep = mixK > 0.001 ? mixVec3(trioA.deep, trioB.deep, mixK) : trioA.deep;
+      const prim = mixK > 0.001 ? mixVec3(trioA.prim, trioB.prim, mixK) : trioA.prim;
+      const acc = mixK > 0.001 ? mixVec3(trioA.acc, trioB.acc, mixK) : trioA.acc;
+      context.fillStyle = cssRgb(deep, 1);
+      context.fillRect(0, 0, sw, sh);
+      const count = GRID * GRID;
+      const side = Math.max(sw, sh);
+      for (let i = 0; i < count; i++) {
+        const col = i % GRID;
+        const row = Math.floor(i / GRID);
+        const cx = ((col + 0.5) / GRID + 0.12 * Math.sin(seconds * 0.024 + i)) * sw;
+        const cy = ((row + 0.5) / GRID + 0.12 * Math.cos(seconds * 0.019 + i)) * sh;
+        const tint = (col + row) % 2 === 0 ? prim : acc;
+        const gradient = context.createRadialGradient(cx, cy, 0, cx, cy, 0.7 * side);
+        gradient.addColorStop(0, cssRgb(tint, 0.85));
+        gradient.addColorStop(1, cssRgb(tint, 0));
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, sw, sh);
+      }
+    },
+    resize() {},
+    dispose() {},
+  };
+}
+
 interface SharedShader {
   canvas: HTMLCanvasElement;
   renderer: ShaderRenderer;
@@ -224,7 +259,7 @@ function ensureSharedShader(): SharedShader | null {
   canvas.className = 'absolute inset-0 size-full';
   const w = Math.max(1, window.innerWidth || 1280);
   const h = Math.max(1, window.innerHeight || 720);
-  const renderer = webglRenderer(canvas);
+  const renderer = webglRenderer(canvas) ?? canvasRenderer(canvas);
   if (!renderer) return null;
   renderer.resize(w, h);
   shared = { canvas, renderer, seconds: 0, lastWidth: w, lastHeight: h };
@@ -359,9 +394,8 @@ export function MeshBackdrop({
 
     let revealRaf = requestAnimationFrame(() => setShaderVisible(true));
     let frame = 0;
+    let timer = 0;
     let last = performance.now();
-    let drawn = -Infinity;
-
     const tick = (now: number) => {
       frame = 0;
       if (document.hidden) return;
@@ -375,15 +409,21 @@ export function MeshBackdrop({
         s.trioA = s.trioB;
         s.fadeStart = -Infinity;
       }
-      if (finishedFade || now - drawn >= FRAME_MS - 1) {
-        drawn = now;
-        gpu.renderer.draw(gpu.seconds, s.trioA, s.trioB, mixK);
+      gpu.renderer.draw(gpu.seconds, s.trioA, s.trioB, mixK);
+      // Pace redraws at ~30 fps via setTimeout + rAF so high-refresh panels skip idle GPU draws.
+      if (running || rawFade < 1) {
+        timer = window.setTimeout(
+          () => {
+            timer = 0;
+            if (!document.hidden) frame = requestAnimationFrame(tick);
+          },
+          Math.max(0, now + FRAME_MS - 4 - performance.now()),
+        );
       }
-      if (running || rawFade < 1) frame = requestAnimationFrame(tick);
     };
 
     s.wake = () => {
-      if (!frame && !document.hidden) {
+      if (!frame && !timer && !document.hidden) {
         last = performance.now();
         frame = requestAnimationFrame(tick);
       }
@@ -421,6 +461,7 @@ export function MeshBackdrop({
     return () => {
       cancelAnimationFrame(revealRaf);
       cancelAnimationFrame(frame);
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
       resized.disconnect();
       gpu.canvas.removeEventListener('webglcontextlost', lost);

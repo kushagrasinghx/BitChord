@@ -1,4 +1,4 @@
-import { lazy, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import {
   Archive,
   ChevronRight,
@@ -10,6 +10,7 @@ import {
   Music,
   Palette,
   PlayCircle,
+  Puzzle,
   Search,
   User,
   Users,
@@ -17,17 +18,14 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { SiApplemusic, SiYoutubemusic } from 'react-icons/si';
+import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { config } from '@/config';
 import { LiquidSwitch } from '@/components/LiquidSwitch';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
-import { desktop } from '@/desktop';
 import { useParty } from '@/party/useParty';
 import { Select } from '@/components/Select';
 import { settingsUi } from './settingsStyles';
-
-const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
 
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
   return (
@@ -55,6 +53,16 @@ function Card({ children, className = 'mb-4' }: { children: ReactNode; className
   return <section className={`${settingsUi.group} ${className}`.trim()}>{children}</section>;
 }
 
+/** Settings -> Addons, with how many are on. */
+function AddonsLinkRow() {
+  const sources = useAddons((s) => s.sources);
+  const loaded = useAddons((s) => s.loaded);
+  useEffect(() => void ensureAddonsLoaded(), []);
+  const on = sources.filter((s) => s.enabled).length;
+  const value = !loaded ? null : sources.length === 0 ? 'None' : on === 1 ? '1 on' : `${on} on`;
+  return <LinkRow to="/settings/addons" icon={<Puzzle size={20} />} title="Addons" value={value} />;
+}
+
 /** Main settings page, mirroring the Android SettingsSheet layout. */
 export default function SettingsPage() {
   const party = useParty();
@@ -62,6 +70,7 @@ export default function SettingsPage() {
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
   const accountMatch = match('Accounts') || match('Account & Integrations');
+  const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
   const generalMatch = [
     'Downloads',
     'Playback',
@@ -73,6 +82,7 @@ export default function SettingsPage() {
     'Backup and Restore',
     'Miscellaneous',
     'Language',
+    'Addons',
   ].some((title) => match(title));
 
   const [wifiQuality, setWifiQuality] = useState('Auto');
@@ -157,6 +167,7 @@ export default function SettingsPage() {
         {/* General settings */}
         {generalMatch && (
           <Card>
+            {addonsMatch && <AddonsLinkRow />}
             {match('Downloads') && (
               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
             )}
@@ -189,8 +200,6 @@ export default function SettingsPage() {
             )}
           </Card>
         )}
-
-
       </div>
     </div>
   );

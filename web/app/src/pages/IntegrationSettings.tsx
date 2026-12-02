@@ -151,15 +151,17 @@ export function Toggle({
   icon,
   checked,
   onChange,
+  disabled = false,
 }: {
   label: string;
   detail?: string;
   icon?: ReactNode;
   checked: boolean;
   onChange: (on: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
-    <label className={settingsUi.controlRow}>
+    <label className={`${settingsUi.controlRow} ${disabled ? 'opacity-50' : ''}`}>
       {icon && (
         <span className={settingsUi.rowIcon} aria-hidden="true">
           {icon}
@@ -169,7 +171,7 @@ export function Toggle({
         <span>{label}</span>
         {detail && <span className={settingsUi.rowDetail}>{detail}</span>}
       </span>
-      <LiquidSwitch checked={checked} onChange={onChange} />
+      <LiquidSwitch checked={checked} disabled={disabled} onChange={onChange} />
     </label>
   );
 }

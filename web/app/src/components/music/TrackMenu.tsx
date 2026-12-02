@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -40,8 +41,13 @@ import {
   useSignedIn,
 } from '@/data/music/queries';
 import type { Track } from '@/data/music/types';
+import { useAddons } from '@/addons/store';
+import { useUpgrades } from '@/addons/upgrade';
+import { config } from '@/config';
+import { useParty } from '@/party/listenTogether';
 import type { QueueSource } from '@/playback/queue/timeline';
-import { usePlayer } from '@/state/player';
+import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
+import { convertVersion, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
 
 export type TrackMenuVariant = 'outside' | 'now-playing';
 
@@ -124,7 +130,7 @@ function QuickActionsGroup({
   signedIn: boolean;
   onClose: () => void;
 }) {
-  const status = useLikeStatus(signedIn ? track.videoId : null);
+  const status = useLikeStatus(signedIn && !track.videoId.startsWith('src:') ? track.videoId : null);
   const setLiked = useSetLiked();
   const liked = status.data === 'LIKE';
   const disliked = status.data === 'DISLIKE';
@@ -132,7 +138,7 @@ function QuickActionsGroup({
 
   return (
     <MenuQuickActions>
-      {signedIn && (
+      {signedIn && !track.videoId.startsWith('src:') && (
         <MenuQuickAction
           icon={liked ? <LikeFilledIcon size={20} /> : <LikeIcon size={20} />}
           label="Like"
@@ -144,7 +150,7 @@ function QuickActionsGroup({
           }}
         />
       )}
-      {signedIn && (
+      {signedIn && !track.videoId.startsWith('src:') && (
         <MenuQuickAction
           icon={disliked ? <DislikeFilledIcon size={20} /> : <DislikeIcon size={20} />}
           label="Dislike"
@@ -155,6 +161,68 @@ function QuickActionsGroup({
       )}
       <MenuQuickAction icon={<ShareIcon size={20} />} label="Share" onSelect={noopClose} />
     </MenuQuickActions>
+  );
+}
+
+/**
+ * The playing song's own rows: which copy ("Revert to Original" over an
+ * addon's, "Upgrade Quality" over YouTube's) and which cut ("Convert to Audio"
+ * / "Convert to Video").
+ */
+function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void }) {
+  const stream = usePlayer((s) => (s.nowPlaying?.videoId === track.videoId ? s.nowPlaying.stream : null));
+  const current = usePlayer((s) => s.nowPlaying?.videoId === track.videoId);
+  const hasAddons = useAddons((s) => s.playFromAddons && s.sources.some((source) => source.enabled));
+  const upgrading = useUpgrades((s) => s.upgrading.includes(track.videoId));
+  const noBetter = useUpgrades((s) => s.noBetter?.videoId === track.videoId);
+  const inParty = useParty((s) => !!s.code);
+  const ownSong = !track.videoId.startsWith('src:');
+  const versions = useQuery({
+    queryKey: ['versions', track.videoId],
+    queryFn: () => versionsOf(track),
+    enabled: current && ownSong && !inParty,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const switching = useVersionSwitch((s) => s.switching === track.videoId);
+  const missing = useVersionSwitch((s) => s.missing.includes(track.videoId));
+  if (!current || !ownSong) return null;
+
+  const isVideo = versions.data?.isVideo ?? !track.album;
+  const copyRow = config.desktop && stream && hasAddons && (stream.mode === 'addon' || !isVideo);
+  const versionRow = !inParty;
+  if (!copyRow && !versionRow) return null;
+  return (
+    <>
+      <MenuSeparator />
+      {copyRow &&
+        (stream.mode === 'addon' ? (
+          <MenuItem icon={<UpgradeIcon size={17} />} onSelect={() => (onClose(), revertToOriginal())}>
+            Revert to Original
+          </MenuItem>
+        ) : (
+          <MenuItem icon={<UpgradeIcon size={17} />} disabled={upgrading || noBetter} onSelect={() => (onClose(), void upgradeQuality())}>
+            {upgrading ? 'Upgrading Quality…' : noBetter ? 'No Better Copy Found' : 'Upgrade Quality'}
+          </MenuItem>
+        ))}
+      {versionRow && (
+        <MenuItem
+          icon={isVideo ? <MusicNoteIcon size={17} /> : <VideoIcon size={17} />}
+          disabled={versions.isPending || switching || missing}
+          onSelect={() => (onClose(), void convertVersion())}
+        >
+          {switching
+            ? 'Converting…'
+            : missing
+              ? isVideo
+                ? 'No Audio Version'
+                : 'No Video Version'
+              : isVideo
+                ? 'Convert to Audio'
+                : 'Convert to Video'}
+        </MenuItem>
+      )}
+    </>
   );
 }
 
@@ -172,7 +240,6 @@ function TrackMenuItems({
   const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer'>('main');
   const signedIn = useSignedIn();
   const automix = usePlayer((s) => s.automix);
-  const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
 
   if (view === 'playlists') {
     return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
@@ -183,9 +250,10 @@ function TrackMenuItems({
 
   const { playNext, addToQueue } = usePlayer.getState();
   const nowPlaying = variant === 'now-playing';
-  const canRemoveFromPlaylist = !nowPlaying && signedIn && source?.type === 'playlist';
-  const canRemoveFromHistory = !nowPlaying && signedIn && source?.type === 'library' && source.id === 'recent';
-  const showPlaylistGroup = signedIn || canRemoveFromPlaylist;
+  const isAddonTrack = track.videoId.startsWith('src:');
+  const canRemoveFromPlaylist = !nowPlaying && signedIn && !isAddonTrack && source?.type === 'playlist';
+  const canRemoveFromHistory = !nowPlaying && signedIn && !isAddonTrack && source?.type === 'library' && source.id === 'recent';
+  const showPlaylistGroup = (signedIn && !isAddonTrack) || canRemoveFromPlaylist;
   const artistNames = track.artists.map((a) => a.name).filter(Boolean).join(', ');
   const showAlbum = Boolean(track.album?.id || track.album?.name || nowPlaying);
   const showArtist = track.artists.length > 0 || nowPlaying;
@@ -195,25 +263,12 @@ function TrackMenuItems({
     <>
       <QuickActionsGroup track={track} signedIn={signedIn} onClose={onClose} />
 
-      {nowPlaying && (
-        <>
-          <MenuSeparator />
-          <MenuItem icon={<UpgradeIcon size={17} />} onSelect={noopClose}>
-            Upgrade quality
-          </MenuItem>
-          <MenuItem
-            icon={preferMusicOnly ? <VideoIcon size={17} /> : <MusicNoteIcon size={17} />}
-            onSelect={noopClose}
-          >
-            {preferMusicOnly ? 'Convert to video' : 'Convert to audio'}
-          </MenuItem>
-        </>
-      )}
+      {nowPlaying && <NowPlayingItems track={track} onClose={onClose} />}
 
       {showPlaylistGroup && (
         <>
           <MenuSeparator />
-          {signedIn && (
+          {signedIn && !isAddonTrack && (
             <MenuItem
               icon={<AddToPlaylistIcon size={17} />}
               trailing={<ChevronRight size={14} />}

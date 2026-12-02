@@ -55,6 +55,9 @@
   --animate-repeat-badge: repeat-badge 0.5s var(--spring-hero) 0.15s both;
   --animate-shuffle-draw: shuffle-draw 0.48s var(--ease-out-panel) both;
   --animate-shuffle-head: shuffle-head 0.42s var(--spring-hero) both;
+  /* The player's quality badge (the phone's ShimmerText and upgrading pulse). */
+  --animate-badge-shine: badge-shine 3s linear infinite;
+  --animate-badge-pulse: badge-pulse 0.9s ease-in-out infinite alternate;
 
   @keyframes menu-in {
     from {
@@ -204,6 +207,20 @@
     to {
       opacity: 1;
       transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+  /* A highlight band crossing the word, left to right, then a rest. */
+  @keyframes badge-shine {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: -50% 0;
+    }
+  }
+  @keyframes badge-pulse {
+    to {
+      opacity: 0.35;
     }
   }
 }

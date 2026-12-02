@@ -32,6 +32,7 @@ import { MeshBackdrop } from './MeshBackdrop';
 import { albumPageFor } from './nowPlayingLinks';
 import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
+import { QualityBadge } from './QualityBadge';
 import { useScrubber } from './useScrubber';
 import { VideoQuality } from './VideoQuality';
 import { VolumeControl } from './VolumeControl';
@@ -126,6 +127,10 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
       </div>
       <div className="relative mt-0.5 flex justify-between type-[500_11px/14px] tabular-nums text-tertiary">
         <span ref={elapsed} />
+        {/* The phone's badge between the timestamps: Lossless, Hi-Res Lossless, High quality, Upgrading quality. */}
+        <span className="pointer-events-none absolute inset-x-0 flex justify-center">
+          <QualityBadge />
+        </span>
         <span ref={mixLabel} className="pointer-events-none absolute inset-x-0 text-center text-secondary opacity-0" aria-hidden="true">
           Mixing
         </span>
@@ -749,7 +754,7 @@ export function FullScreenPlayer() {
       >
       <MeshBackdrop
         artworkUrl={nowPlaying.artworkUrl}
-        playing={playing}
+        playing={playing && !theater}
         active={settled && !theater}
         paused={isClosing}
         variant={fullScreenTheme}

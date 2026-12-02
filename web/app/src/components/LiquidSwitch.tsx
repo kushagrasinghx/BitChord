@@ -12,10 +12,11 @@ const REST_TRAVEL = TRACK_W - REST_W - REST_PAD * 2; // 20px
 interface LiquidSwitchProps {
   checked: boolean;
   onChange: (on: boolean) => void;
+  disabled?: boolean;
 }
 
 /** Pill toggle switch that expands into a clear glass lens while pressed or dragged. */
-export function LiquidSwitch({ checked, onChange }: LiquidSwitchProps) {
+export function LiquidSwitch({ checked, onChange, disabled = false }: LiquidSwitchProps) {
   const [holding, setHolding] = useState(false);
   const [pulsing, setPulsing] = useState(false);
   const [dragRatio, setDragRatio] = useState<number | null>(null);
@@ -67,7 +68,7 @@ export function LiquidSwitch({ checked, onChange }: LiquidSwitchProps) {
       className="relative inline-flex flex-none touch-none select-none items-center [contain:layout_style]"
       style={{ width: TRACK_W, height: TRACK_H }}
       onPointerDown={(e) => {
-        if (e.button !== 0) return;
+        if (disabled || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         setHolding(true);
         dragRef.current = { startX: e.clientX, startRatio: checked ? 1 : 0, moved: false };
@@ -114,7 +115,9 @@ export function LiquidSwitch({ checked, onChange }: LiquidSwitchProps) {
         type="checkbox"
         className="peer sr-only"
         checked={checked}
+        disabled={disabled}
         onChange={(e) => {
+          if (disabled) return;
           if (suppressClickRef.current) {
             suppressClickRef.current = false;
             return;

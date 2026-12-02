@@ -6,6 +6,7 @@ import { Artwork } from '@/components/music/Artwork';
 import { formatDuration } from '@/components/music/links';
 import { autoplaySectionStart, upcomingUserQueueIndices, type QueueEntry } from '@/playback/queue/timeline';
 import { useTurnOnAutomix } from '@/shell/AutomixWarning';
+import { SleepTimerItems, SleepTimerRow } from '@/shell/SleepTimerMenu';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 
 // The panel's square buttons: AutoPlay (the key colour when on) and the options menu.
@@ -119,6 +120,8 @@ export function UpNext() {
   const automixWarning = useTurnOnAutomix();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
+  // The options menu's rows, or the sleep timer's page in their place.
+  const [sleepPage, setSleepPage] = useState(false);
   const close = useCallback(() => setAnchor(null), []);
 
   const tiers = queue.map((e) => e.tier);
@@ -162,20 +165,36 @@ export function UpNext() {
         >
           <InfinityIcon size={16} strokeWidth={2.4} />
         </button>
-        <button className={square} aria-label="Playback options" aria-haspopup="menu" onClick={(e) => setAnchor(e.currentTarget)}>
+        <button
+          className={square}
+          aria-label="Playback options"
+          aria-haspopup="menu"
+          onClick={(e) => {
+            setSleepPage(false);
+            setAnchor(e.currentTarget);
+          }}
+        >
           <MoreHorizontal size={16} />
         </button>
         {anchor && (
-          <Menu anchor={anchor} onClose={close} label="Playback options">
-            <MenuHeader>Crossfade</MenuHeader>
-            {CROSSFADE_CHOICES.map((seconds) => (
-              <MenuItem key={seconds} checked={!automix && crossfadeSec === seconds} onSelect={() => (close(), setCrossfade(seconds))}>
-                {seconds === 0 ? 'Off' : `${seconds} seconds`}
-              </MenuItem>
-            ))}
-            <MenuItem checked={automix} onSelect={() => (close(), automixWarning.turnOn())}>
-              Automix
-            </MenuItem>
+          <Menu anchor={anchor} onClose={close} label={sleepPage ? 'Sleep timer' : 'Playback options'}>
+            {sleepPage ? (
+              <SleepTimerItems onBack={() => setSleepPage(false)} onDone={close} />
+            ) : (
+              <>
+                <MenuHeader>Crossfade</MenuHeader>
+                {CROSSFADE_CHOICES.map((seconds) => (
+                  <MenuItem key={seconds} checked={!automix && crossfadeSec === seconds} onSelect={() => (close(), setCrossfade(seconds))}>
+                    {seconds === 0 ? 'Off' : `${seconds} seconds`}
+                  </MenuItem>
+                ))}
+                <MenuItem checked={automix} onSelect={() => (close(), automixWarning.turnOn())}>
+                  Automix
+                </MenuItem>
+                <MenuSeparator />
+                <SleepTimerRow onOpen={() => setSleepPage(true)} />
+              </>
+            )}
           </Menu>
         )}
         {automixWarning.dialog}

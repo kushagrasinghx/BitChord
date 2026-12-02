@@ -226,7 +226,8 @@ function getDecks(): Promise<Deck[]> {
 
 function applyVolumes() {
   const { volume, muted } = usePlayer.getState();
-  const level = muted ? 0 : Math.min(1, Math.max(0, volume));
+  // The sleep timer's fade scales the user's volume rather than replacing it.
+  const level = muted ? 0 : Math.min(1, Math.max(0, volume)) * sleepGain;
   if (graph) {
     // Routed through Web Audio: the elements stay at 1 and the graph carries volume and the fade.
     const now = graph.ctx.currentTime;
@@ -266,6 +267,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
         current: () => {
           // A party doesn't mix: every member would blend on their own clock (the phone stops too).
           if (partyHooks?.inParty()) return null;
+          // "After this song": the song ends on its own, with nothing blended in.
+          if (pauseAfterTrack) return null;
           const { queue, index, status } = usePlayer.getState();
           const entry = queue[index];
           return entry && status === 'playing' ? queued(entry) : null;
@@ -758,7 +761,7 @@ function planNext(auto: boolean): NextPlan | null {
   return null;
 }
 
-async function advance(auto: boolean): Promise<void> {
+async function advance(auto: boolean, paused = false): Promise<void> {
   let plan = planNext(auto);
   if (!plan && usePlayer.getState().autoplay) {
     await refillAutoplay(true);
@@ -773,12 +776,12 @@ async function advance(auto: boolean): Promise<void> {
     const audio = getAudio();
     if (audio) {
       audio.currentTime = 0;
-      void audio.play();
+      if (!paused) void audio.play();
     }
     return;
   }
   usePlayer.setState({ queue: plan.queue });
-  await startAt(plan.index, { auto });
+  await startAt(plan.index, { auto, autoplay: !paused });
 }
 
 /** Once a track is under way: prune hand-queued tracks already played, and top up AutoPlay. */
@@ -937,7 +940,7 @@ function cancelCrossfade() {
 /** Called as the track in front plays: within the crossfade length of its end, start the next one underneath. */
 function maybeCrossfade() {
   const state = usePlayer.getState();
-  if (!decks || fade || state.automix || !state.crossfadeSec || state.status !== 'playing') return;
+  if (!decks || fade || state.automix || !state.crossfadeSec || state.status !== 'playing' || pauseAfterTrack) return;
   const front = decks[active]!;
   const remaining = front.audio.duration - front.audio.currentTime;
   if (!Number.isFinite(remaining) || remaining > state.crossfadeSec || remaining < 1) return;
@@ -1132,6 +1135,34 @@ function followVideo() {
   void import('@/playback/youtube/videoDeck').then((m) => m.followVideo(deck.engine, deck.audio));
 }
 
+// ---- The sleep timer's door (playback/sleepTimer.ts) ----
+
+/** The sleep timer's fade, 0–1, applied on top of the volume. */
+let sleepGain = 1;
+/** "After this song": the queue moves on when it ends, but doesn't play. */
+let pauseAfterTrack = false;
+
+export function setSleepGain(gain: number): void {
+  if (gain === sleepGain) return;
+  sleepGain = gain;
+  applyVolumes();
+}
+
+export function setPauseAfterTrack(on: boolean): void {
+  pauseAfterTrack = on;
+}
+
+const tickListeners = new Set<() => void>();
+/**
+ * Called a few times a second while the track in front plays, from its own
+ * timeupdate: the audio clock, which a background window doesn't slow down
+ * the way it does timers.
+ */
+export function onPlaybackTick(listener: () => void): () => void {
+  tickListeners.add(listener);
+  return () => tickListeners.delete(listener);
+}
+
 const endedListeners = new Set<() => void>();
 /** Called when the track in front plays to its end, before the queue moves on; a repeat-one loop included. */
 export function onTrackEnded(listener: () => void): () => void {
@@ -1155,6 +1186,8 @@ function bindElement(deck: Deck, n: number) {
   element.addEventListener('waiting', () => set('buffering'));
   element.addEventListener('ended', () => {
     if (!inFront() || holding) return;
+    // Read before the listeners: the sleep timer's own retires "after this song" as it ends.
+    const sleeping = pauseAfterTrack;
     endedListeners.forEach((listener) => listener());
     // The track ran out before the crossfade's next one could start: give up
     // on the fade and play the next track here. Waiting on it was silence for
@@ -1164,12 +1197,13 @@ function bindElement(deck: Deck, n: number) {
     // AutoMix's outgoing track ran out before the blend's midpoint (a stall): the incoming one is already playing.
     if (graph?.dj.forceHandoff()) return;
     // The queue moving on by itself is the user's intent, as far as a party is concerned.
-    void advance(true).then(intent);
+    void advance(true, sleeping).then(intent);
   });
   element.addEventListener('timeupdate', () => {
     if (!inFront()) return;
     maybeCrossfade();
     ensureAutoplay();
+    tickListeners.forEach((listener) => listener());
   });
   for (const event of ['durationchange', 'ratechange', 'seeked'] as const) {
     element.addEventListener(event, () => {

@@ -134,6 +134,7 @@ import com.music.bitchord.auth.SpotifyLoginScreen
 import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.auth.YtMusicLoginScreen
 import com.music.bitchord.data.AppUpdateChecker
+import com.music.bitchord.data.AiMusicBlocklist
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.listentogether.JamInviteLink
 import com.music.bitchord.data.listentogether.ListenTogether
@@ -4779,6 +4780,26 @@ private fun BitChordApp(
                 },
                 onOpenArtist = { id ->
                     openPage(id, song.artist, context.getString(R.string.artist), BrowseType.ARTIST)
+                },
+                // A personal block, independent of the community list: the row
+                // is an instruction, so it applies whether or not that switch
+                // is on. Local files have no YouTube artist to block.
+                onBlockArtist = if (song.localUri == null) {
+                    {
+                        val credit = song.artists.firstOrNull()
+                        val name = credit?.name ?: song.artist
+                        val channelId = credit?.browseId ?: song.artistId
+                        songActions = null
+                        if (AiMusicBlocklist.blockArtist(name, channelId) != null) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.blocked_artist_toast, name),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                } else {
+                    null
                 },
                 // The player backfills its own track; any other row is
                 // looked up as the menu opens — see `needsLinks` above.

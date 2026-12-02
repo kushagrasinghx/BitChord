@@ -12,6 +12,7 @@ import com.music.bitchord.auth.profileId
 import com.music.bitchord.auth.sessionId
 import com.music.bitchord.auth.adjacentProfile
 import com.music.bitchord.data.AppUpdateChecker
+import com.music.bitchord.data.AiMusicFilter
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.YtMusicRepository
@@ -91,8 +92,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -1585,6 +1588,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         startSearchPipeline()
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
+        // Home and Top Picks were built with whatever the AI filter knew at
+        // the time. The cached community list arrives a moment after startup,
+        // and the switch and personal blocks change at any time; rebuild both
+        // under the new rules when that happens. drop(1) is the state already
+        // in hand — the load below reads it directly.
+        viewModelScope.launch {
+            AiMusicFilter.state
+                .map { it.revision }
+                .distinctUntilChanged()
+                .drop(1)
+                .debounce(250)
+                .collect { loadHome(rebuildTopPicks = true) }
+        }
         loadHome()
         // Explore waits for its tab (see [onExploreShown]): its category list
         // and the dozen-odd artwork browses after it went out at launch with
@@ -1859,7 +1875,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         navigator.onDetailStackShrunk(0)
     }
 
-    fun loadHome() {
+    fun loadHome() = loadHome(rebuildTopPicks = false)
+
+    fun loadHome(rebuildTopPicks: Boolean) {
         val identity = listenerKey()
         val generation = homeLoadGeneration.incrementAndGet()
         _home.value = UiState.Loading
@@ -1871,7 +1889,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // out: it has its own skeleton at the head of the page rather than the
         // one at the tail.
         _homePendingShelves.value = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
-        loadTopPicks(identity, rebuild = false)
+        loadTopPicks(identity, rebuild = rebuildTopPicks)
         viewModelScope.launch {
             launch {
                 try {

@@ -155,6 +155,8 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.performance.resolvePerformanceRefreshRate
 import com.music.bitchord.ui.performance.supportedPerformanceRefreshRates
 import com.music.bitchord.data.model.Account
+import com.music.bitchord.data.AiMusicBlocklist
+import com.music.bitchord.data.AiMusicFilter
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.scrobbling.LastFM
@@ -306,6 +308,10 @@ fun SettingsScreen(
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val aiMusicFilterEnabled by AppSettings.aiMusicFilterEnabled.collectAsStateWithLifecycle()
+    val aiFilterState by AiMusicFilter.state.collectAsStateWithLifecycle()
+    val aiFilterRefreshing by AiMusicBlocklist.refreshingFlow.collectAsStateWithLifecycle()
+    val aiFilterError by AiMusicBlocklist.lastError.collectAsStateWithLifecycle()
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
     val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
     val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
@@ -355,6 +361,7 @@ fun SettingsScreen(
     var importStatus by remember { mutableStateOf<String?>(null) }
     var confirmImport by remember { mutableStateOf(false) }
     var confirmClearSongCache by remember { mutableStateOf(false) }
+    var showBlockedArtists by remember { mutableStateOf(false) }
     var confirmDeleteAutomixModel by remember { mutableStateOf(false) }
     var showPerformanceWarning by remember { mutableStateOf(false) }
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
@@ -1026,6 +1033,55 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
+            val aiMusicFilterTitle = stringResource(R.string.ai_music_filter)
+            row(aiMusicFilterTitle, "ai", "artificial", "generated", "block", "filter", "recommendations", "home") {
+                SettingsRow(
+                    icon = SfIcons.AutoAwesome,
+                    title = aiMusicFilterTitle,
+                    subtitle = stringResource(R.string.ai_music_filter_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = aiMusicFilterEnabled,
+                            onCheckedChange = AiMusicBlocklist::setEnabled,
+                        )
+                    },
+                    onClick = { AiMusicBlocklist.setEnabled(!aiMusicFilterEnabled) },
+                )
+            }
+            val aiBlocklistTitle = stringResource(R.string.ai_blocklist)
+            val aiBlocklistValue = if (aiFilterState.datasetSize > 0) {
+                stringResource(R.string.ai_blocklist_summary, aiFilterState.datasetSize)
+            } else {
+                stringResource(R.string.ai_blocklist_not_downloaded)
+            }
+            val aiBlocklistSubtitle = when {
+                aiFilterRefreshing -> stringResource(R.string.ai_blocklist_refreshing)
+                aiFilterError != null ->
+                    stringResource(R.string.ai_blocklist_failed, aiFilterError.orEmpty())
+                aiFilterState.datasetSize == 0 -> stringResource(R.string.ai_blocklist_download_hint)
+                aiFilterState.datasetUpdated != null ->
+                    stringResource(R.string.ai_blocklist_updated, aiFilterState.datasetUpdated.orEmpty())
+                else -> stringResource(R.string.ai_blocklist_ready)
+            }
+            row(aiBlocklistTitle, "aislist", "ai", "blocklist", "update", "refresh") {
+                SettingsRow(
+                    icon = SfIcons.FilterAlt,
+                    title = aiBlocklistTitle,
+                    subtitle = aiBlocklistSubtitle,
+                    value = aiBlocklistValue,
+                    enabled = !aiFilterRefreshing,
+                    onClick = { AiMusicBlocklist.refresh() },
+                )
+            }
+            val blockedArtistsTitle = stringResource(R.string.blocked_artists)
+            row(blockedArtistsTitle, "blocked", "artists", "ai", "manage") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = blockedArtistsTitle,
+                    value = aiFilterState.userBlocked.size.toString(),
+                    onClick = { showBlockedArtists = true },
+                )
+            }
             val preferMusicOnlyTitle = stringResource(R.string.prefer_music_only)
             row(preferMusicOnlyTitle, "video", "audio", "music video", "convert", "song") {
                 SettingsRow(
@@ -1981,6 +2037,49 @@ fun SettingsScreen(
                 .padding(top = 24.dp, bottom = 8.dp),
         )
         }
+    }
+
+    if (showBlockedArtists) {
+        AlertDialog(
+            onDismissRequest = { showBlockedArtists = false },
+            title = { Text(stringResource(R.string.blocked_artists)) },
+            text = {
+                if (aiFilterState.userBlocked.isEmpty()) {
+                    Text(stringResource(R.string.blocked_artists_none))
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        aiFilterState.userBlocked.forEach { artist ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = artist.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                TextButton(onClick = { AiMusicBlocklist.unblockArtist(artist) }) {
+                                    Text(stringResource(R.string.unblock))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBlockedArtists = false }) {
+                    Text(stringResource(R.string.done))
+                }
+            },
+        )
     }
 
     // Everything in the Cached songs folder goes with it, so say so first.

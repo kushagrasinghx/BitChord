@@ -121,6 +121,13 @@ fun SongActionsMenu(
     onAddToPlaylist: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
+    /**
+     * Hides this track's artist from the surfaces the app chooses for the
+     * listener — Home, radio, autoplay and recommendations. Null hides the row:
+     * a local file has no YouTube artist behind it. See
+     * [com.music.bitchord.data.AiMusicFilter].
+     */
+    onBlockArtist: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     /**
@@ -379,6 +386,15 @@ fun SongActionsMenu(
                 accent = palette.accent,
                 description = song.artist.takeIf { it.isNotBlank() },
             ) { onOpenArtist(id) }
+        }
+        onBlockArtist?.let {
+            ActionRow(
+                icon = SfIcons.VisibilityOff,
+                label = stringResource(R.string.block_this_artist),
+                accent = palette.accent,
+                description = song.artist.takeIf { it.isNotBlank() },
+                onClick = it,
+            )
         }
         ActionRow(SfIcons.Info, stringResource(R.string.song_info), accent = palette.accent) {
             showingSongInfo = true

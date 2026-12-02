@@ -225,6 +225,7 @@ object TopPicks {
                 ?.items.orEmpty()
                 .filter { it.browseId != browseId }
                 .filter { normalizedArtistName(it.title).let { key -> key.isNotEmpty() && key != own } }
+                .filterNot { AiMusicFilter.isBlockedArtist(it.title, it.browseId) }
                 .distinctBy { normalizedArtistName(it.title) }
                 .take(RELATED_CANDIDATES)
                 .associate { it.title to it.browseId!! }
@@ -383,6 +384,7 @@ object TopPicks {
         return scores.entries
             .sortedByDescending { it.value.second }
             .map { ArtistRef(name = it.value.first, browseId = it.key) }
+            .filterNot { AiMusicFilter.isBlockedArtist(it.name, it.browseId) }
     }
 
     // ---- Mixes --------------------------------------------------------------
@@ -473,7 +475,9 @@ object TopPicks {
                 // As a watch queue, so YouTube hands over each official video's
                 // song version directly; the playlist page only lists videos.
                 YtMusicRepository.playlistAsAudio(playlistId).getOrNull()?.takeIf { it.isNotEmpty() }
-                    ?: YtMusicRepository.browseSongs(item.browseId!!).getOrNull()?.songs.orEmpty()
+                    ?: AiMusicFilter.filterSongs(
+                        YtMusicRepository.browseSongs(item.browseId!!).getOrNull()?.songs.orEmpty(),
+                    )
             }
         }.awaitAll().flatten()
             // A row YouTube couldn't pair stays the video, and plays as one;

@@ -2,6 +2,7 @@
 import { Infinity as InfinityIcon, MoreHorizontal, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
+import { desktop } from '@/desktop';
 import { Artwork } from '@/components/music/Artwork';
 import { formatDuration } from '@/components/music/links';
 import { autoplaySectionStart, upcomingUserQueueIndices, type QueueEntry } from '@/playback/queue/timeline';
@@ -104,8 +105,10 @@ function Row({
   );
 }
 
-/** Apple's Up Next (report ┬º7), over the three-tier queue: what's next, then AutoPlay's section. */
-export function UpNext() {
+const hasWindowControls = Boolean(desktop?.windowControls && desktop.platform !== 'darwin');
+
+/** Apple's Up Next (report §7), over the three-tier queue: what's next, then AutoPlay's section. */
+export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
   const localAutoplay = usePlayer((s) => s.autoplay);
@@ -147,7 +150,7 @@ export function UpNext() {
 
   return (
     <>
-      <div className="flex items-center gap-2 px-5 pt-[23px] pb-3">
+      <div className={`flex items-center gap-2 px-5 pb-3 ${sidePanel && hasWindowControls ? 'pt-[52px]' : 'pt-[23px]'}`}>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h3 className="type-title-2-emphasized">Up Next</h3>
           {playingFrom && <p className="truncate type-callout text-secondary">Playing from {playingFrom}</p>}

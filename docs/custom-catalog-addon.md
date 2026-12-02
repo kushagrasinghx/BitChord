@@ -112,9 +112,43 @@ curl "$BASE/stream/trk_001"
 
 ## Scope notes
 
-- An addon is a *source* (search + streams). It does not draw Home
-  rows — curated rows on Home are user catalogs, imported from JSON or
-  a link and resolved through every enabled source, yours included.
+- An addon is a *source* (search + streams). Catalogs below are how the
+  same addon also gets browsed.
 - Matching is the app's job: candidates from all enabled sources are
   pooled per entry and the closest recording wins, so an addon holding
   a track YouTube Music lacks still matches.
+
+## Catalogs: browsable rows (Stremio-compatible)
+
+Declare what listeners can browse in the manifest:
+
+```json
+{
+  "id": "mycatalog",
+  "name": "My Catalog",
+  "catalogs": [{"type": "album", "id": "top", "name": "Top Albums"}]
+}
+```
+
+Each entry becomes a shelf on Home, headed by its `name`. Serve it at
+`GET /catalog/{type}/{id}.json`, with optional path extras for paging
+and filtering (`/catalog/album/top/skip=20.json`,
+`/catalog/album/top/genre=Pop.json`):
+
+```json
+{ "metas": [
+  { "id": "a1", "type": "album", "name": "Late Night",
+    "poster": "https://…/cover.jpg", "artist": "Some Artist",
+    "description": "…" }
+] }
+```
+
+`artist` is BitChord's convention on top of Stremio's shape, which has
+no artist slot: when it is missing, an `"Artist – Title"` name is split
+instead. Details live at `GET /meta/{type}/{id}.json`
+(`{"meta": {…}}`, same object).
+
+Tapping a card resolves the entry to a stream through every enabled
+source, exactly like a search hit — declaring a catalog never obliges
+the addon to serve its streams, and serving streams never requires
+declaring a catalog. The two halves stay independently useful.

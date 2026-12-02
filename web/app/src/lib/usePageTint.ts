@@ -19,3 +19,18 @@ export function usePageTint(color: ArtworkColor | null) {
     };
   }, [color]);
 }
+
+/**
+ * Tints navigation icons across chrome (`Sidebar`, `MobileTopBar`) with the
+ * current artist's colour while an artist page is open, leaving labels untouched.
+ */
+export function useArtistIconColor(color: string | null) {
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!color) return;
+    root.style.setProperty('--artist-icon', color);
+    return () => {
+      root.style.removeProperty('--artist-icon');
+    };
+  }, [color]);
+}

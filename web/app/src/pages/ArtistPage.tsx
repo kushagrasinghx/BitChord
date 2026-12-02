@@ -16,13 +16,24 @@ import { metered, useReducedMotion } from '@/data/spotify/canvas';
 import { useArtist, useYouTubeReady } from '@/data/music/queries';
 import type { MusicItem, Shelf } from '@/data/music/types';
 import type { ArtworkColor } from '@/lib/artworkColor';
-import { usePageTint } from '@/lib/usePageTint';
+import { usePageTint, useArtistIconColor } from '@/lib/usePageTint';
 import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
 import { useUi } from '@/state/ui';
 
 function luminance(color: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+function pickArtistIconColor(apple: AppleArtistArt | null): string | null {
+  if (!apple) return null;
+  if (apple.keyColor && apple.keyColor !== apple.background && luminance(apple.keyColor) >= 0.12) {
+    return apple.keyColor;
+  }
+  if (apple.accent && apple.accent !== apple.background) {
+    return apple.accent;
+  }
+  return null;
 }
 
 function parseReleaseYear(subtitle: string): number {
@@ -146,6 +157,7 @@ export default function ArtistPage() {
     [apple],
   );
   usePageTint(tint);
+  useArtistIconColor(pickArtistIconColor(apple));
 
   if (missing) return <NeedsExtension />;
   if (artist.isError) return <LoadError error={artist.error} onRetry={() => void artist.refetch()} />;

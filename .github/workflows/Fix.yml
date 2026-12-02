@@ -1,4 +1,4 @@
-name: Azmusic - Fix error build pelangi dari backdrop
+name: Azmusic - Fix error build pelangi kuat + air
 
 on:
   workflow_dispatch:
@@ -19,64 +19,103 @@ jobs:
       - name: Perbaiki
         run: |
           cat > "$RUNNER_TEMP/fix.py" <<'PYEOF'
-          import pathlib, re, sys
+          import pathlib, sys
           
-          def one(name, parent=None):
-              ps = [p for p in pathlib.Path(".").rglob(name) if "/build/" not in p.as_posix() and (parent is None or parent in p.as_posix())]
+          def one(name, parent):
+              ps = [p for p in pathlib.Path(".").rglob(name) if "/build/" not in p.as_posix() and parent in p.as_posix()]
               if len(ps) != 1: sys.exit(f"ERROR: {name} ditemukan {len(ps)}x")
               return ps[0]
           
-          # ---- LiquidGlass.kt: buang pelangi statis, pastikan pointerInput benar
+          def rep(s, old, new, label):
+              if old not in s:
+                  sys.exit(f"ERROR: anchor tidak ketemu: {label}")
+              return s.replace(old, new, 1)
+          
           p = one("LiquidGlass.kt", "/ui/components/")
           s = p.read_text(encoding="utf-8")
-          s = s.replace("import androidx.compose.ui.graphics.drawscope.drawOutline\n", "")
-          s = s.replace("): Modifier = androidx.compose.ui.input.pointer.pointerInput(Unit) {", "): Modifier = this.pointerInput(Unit) {")
-          if "import androidx.compose.ui.input.pointer.pointerInput" not in s:
-              s = s.replace("import androidx.compose.ui.Modifier\n", "import androidx.compose.ui.Modifier\nimport androidx.compose.ui.input.pointer.pointerInput\n", 1)
-          a = s.find("            val glow = 0.07f")
-          b = s.find("            val r = ripple.value")
-          if a >= 0 and b > a:
-              s = s[:a] + s[b:]
-          s = s.replace("brush = sweep,\n                    radius = maxR * r,", "color = Color.White,\n                    radius = maxR * r,")
-          if "sweep" in s or "drawOutline" in s:
-              sys.exit("ERROR: sisa sweep/drawOutline di LiquidGlass.kt")
-          p.write_text(s, encoding="utf-8"); print("ok: LiquidGlass.kt")
+          if "azmusic-water-v3" in s:
+              print("skip: LiquidGlass.kt")
+          else:
+              s = rep(s, "refractionHeight = lensHeightPx,\n                    refractionAmount = lensAmountPx,",
+                      "refractionHeight = lensHeightPx * (1f + 1.0f * press.value),\n                    refractionAmount = lensAmountPx * (1f + 1.6f * press.value),", "lens")
+              s = rep(s, "val squeeze = 0.03f * press.value", "val squeeze = 0.055f * press.value", "squeeze")
+              s = rep(s, "Color.Black.copy(alpha = 0.26f * k), Color.Transparent", "Color.Black.copy(alpha = 0.45f * k), Color.Black.copy(alpha = 0.12f * k), Color.Transparent", "dip alpha")
+              s = rep(s, "radius = maxOf(size.width, size.height) * 0.55f,", "radius = maxOf(size.width, size.height) * 0.7f,", "dip radius")
+              s = rep(s, "dampingRatio = 0.5f, stiffness = 260f", "dampingRatio = 0.4f, stiffness = 220f", "spring press")
+              s = rep(s, "durationMillis = 720,", "durationMillis = 1300,", "ripple duration")
+              a = s.find("        onDrawFront = {\n            val k = press.value")
+              b = s.find("        exportedBackdrop = exportedBackdrop,", a)
+              if a < 0 or b < 0: sys.exit("ERROR: onDrawFront tidak ketemu")
+              new = '''        onDrawFront = {
+                      // azmusic-water-v3
+                      val k = press.value
+                      val r = ripple.value
+                      val c = if ((touch.value != androidx.compose.ui.geometry.Offset.Unspecified)) touch.value else center
+                      val maxR = maxOf(size.width, size.height) * 0.75f
+                      if (k > 0.01f) {
+                          // cekungan: tepi bawah terang seperti cahaya tertahan di dasar lekukan air
+                          drawCircle(
+                              color = Color.White.copy(alpha = 0.16f * k),
+                              radius = maxR * 0.30f,
+                              center = c,
+                              style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke * 1.6f),
+                              blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+                          )
+                      }
+                      if (r < 0.999f && pressTick.value > 0) {
+                          // tiga riak berurutan, tiap riak terurai warna (merah/cyan) seperti air kena cahaya
+                          for (i in 0..2) {
+                              val t = ((r * 1.35f) - i * 0.2f).coerceIn(0f, 1f)
+                              if (t <= 0f || t >= 1f) continue
+                              val fade = (1f - t) * (1f - t)
+                              val rad = maxR * t
+                              val w = rimStroke * (1.6f - 0.9f * t)
+                              drawCircle(
+                                  color = Color(0xFFFF6B8A),
+                                  radius = rad * 1.03f,
+                                  center = c,
+                                  alpha = 0.34f * fade,
+                                  style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+                                  blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+                              )
+                              drawCircle(
+                                  color = Color(0xFF6BE3FF),
+                                  radius = rad * 0.97f,
+                                  center = c,
+                                  alpha = 0.34f * fade,
+                                  style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+                                  blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+                              )
+                              drawCircle(
+                                  color = Color.White,
+                                  radius = rad,
+                                  center = c,
+                                  alpha = 0.30f * fade,
+                                  style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.6f),
+                                  blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+                              )
+                          }
+                      }
+                  },
+          '''
+              s = s[:a] + new + s[b:]
+              p.write_text(s, encoding="utf-8"); print("ok: LiquidGlass.kt")
           
-          # ---- Shaders.kt: pelangi dari dispersi cahaya backdrop di tepi kaca
           p = one("Shaders.kt", "/backdrop/internal/")
           s = p.read_text(encoding="utf-8")
-          if "azmusic-spectrum" in s:
+          if "azmusic-spectrum-v2" in s:
               print("skip: Shaders.kt")
           else:
-              a = s.find("    float dispersionIntensity = chromaticAberration *")
-              key = "return half4(red.r, green.g, blue.b, green.a);"
-              b = s.find(key, a)
-              if a < 0 or b < 0:
-                  sys.exit("ERROR: blok dispersi tidak ketemu")
-              b += len(key)
-              new = '''    // azmusic-spectrum
-              // Dispersi spektrum penuh yang hanya muncul di pinggir kaca: warna pelangi
-              // berasal dari apa yang ada di belakangnya, terbias dan terurai per panjang gelombang.
-              float edge = clamp(1.0 - (-sd) / refractionHeight, 0.0, 1.0);
-              float dispersionIntensity = chromaticAberration * 0.45 * edge * edge;
-              float2 dv = d * grad * dispersionIntensity;
-          
-              half3 s0 = content.eval(refractedCoord + dv).rgb;
-              half3 s1 = content.eval(refractedCoord + dv * 0.5).rgb;
-              half3 s2 = content.eval(refractedCoord).rgb;
-              half3 s3 = content.eval(refractedCoord - dv * 0.5).rgb;
-              half3 s4 = content.eval(refractedCoord - dv).rgb;
-              half a0 = content.eval(refractedCoord).a;
-          
-              half3 c0 = half3(1.0, 0.0, 0.0);
-              half3 c1 = half3(1.0, 0.7, 0.0);
-              half3 c2 = half3(0.0, 1.0, 0.3);
-              half3 c3 = half3(0.0, 0.6, 1.0);
-              half3 c4 = half3(0.5, 0.0, 1.0);
-              half3 sumW = c0 + c1 + c2 + c3 + c4;
-              half3 col = (s0 * c0 + s1 * c1 + s2 * c2 + s3 * c3 + s4 * c4) / sumW;
-              return half4(col, a0);'''
-              s = s[:a] + new + s[b:]
+              s = rep(s, "float dispersionIntensity = chromaticAberration * 0.45 * edge * edge;",
+                      "float dispersionIntensity = chromaticAberration * 1.1 * edge * sqrt(edge);", "intensity")
+              s = rep(s, "    return half4(col, a0);",
+          '''    // azmusic-spectrum-v2
+              half lum = dot(col, half3(0.299, 0.587, 0.114));
+              col = mix(half3(lum), col, half(1.0 + 0.6 * edge));
+              float phase = dot(grad, float2(0.6, 0.8)) * 0.5;
+              half3 prism = half3(0.5 + 0.5 * cos(6.2831853 * (float3(0.0, 0.33, 0.67) + phase)));
+              col = col + prism * half(0.16 * edge * edge) * (half(0.45) + lum);
+              return half4(clamp(col, half3(0.0), half3(1.0)), a0);''', "return")
               p.write_text(s, encoding="utf-8"); print("ok: Shaders.kt")
           PYEOF
           python3 "$RUNNER_TEMP/fix.py"
@@ -86,6 +125,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git diff --cached --quiet && echo "Tidak ada perubahan" && exit 0
-          git commit -m "Glass: pelangi dari dispersi backdrop, hapus pelangi statis di LiquidGlass"
+          git commit -m "Glass: pelangi lebih kuat, distorsi tepi saat ditahan, animasi air di LiquidGlass"
           git pull --rebase origin main
           git push origin HEAD:main

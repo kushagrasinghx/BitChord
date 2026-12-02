@@ -88,7 +88,7 @@ export function SquareLockup({ item, width = 220 }: { item: MusicItem; width?: n
   const href = hrefFor(item);
   return (
     <div className={lockup}>
-      <LockupArtwork item={item} width={width} aspect={1} />
+      <LockupArtwork item={item} width={Math.max(width, 280)} aspect={1} />
       <div className={caption}>
         <div className={title}>
           {href ? (
@@ -128,7 +128,7 @@ export function VideoLockup({ item, width = 300 }: { item: MusicItem; width?: nu
 export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: number }) {
   return (
     <PrefetchLink to={hrefFor(item) ?? '#'} className="group/circle flex min-w-0 flex-col items-center gap-2.5 [contain:layout_style]">
-      <Artwork src={item.thumbnail} displayWidth={width} radius="50%" />
+      <Artwork src={item.thumbnail} displayWidth={Math.max(width, 280)} radius="50%" />
       <span className="max-w-full truncate text-center type-body group-hover/circle:underline">{item.title}</span>
     </PrefetchLink>
   );

@@ -13,7 +13,7 @@ import {
 } from '@/components/icons/Transport';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
-import { sizedArtwork } from '@/lib/artwork';
+import { highestArtwork } from '@/lib/artwork';
 import { meshPalette } from '@/lib/meshPalette';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
@@ -73,7 +73,7 @@ export function PlayerBar() {
     const img = new Image();
     img.referrerPolicy = 'no-referrer';
     img.decoding = 'async';
-    img.src = sizedArtwork(artworkUrl, 600);
+    img.src = highestArtwork(artworkUrl);
     void img.decode().catch(() => undefined);
   }, [artworkUrl]);
 

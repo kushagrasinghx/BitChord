@@ -7,6 +7,7 @@ import { useSetListSaved, useSignedIn } from '@/data/music/queries';
 import { useUi } from '@/state/ui';
 import type { AppleMotion } from '@/data/apple/motionArt';
 import type { HeaderInfo } from '@/data/music/types';
+import { HIGHEST_SQUARE_SIZE } from '@/lib/artwork';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { MotionArtwork } from './MotionArtwork';
@@ -55,7 +56,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
               <Artwork src={info.thumbnail} displayWidth={80} radius="var(--radius-artwork-large)" />
             </div>
           )}
-          <Artwork src={info.thumbnail} displayWidth={270} radius="var(--radius-artwork-large)" eager />
+          <Artwork src={info.thumbnail} displayWidth={HIGHEST_SQUARE_SIZE} radius="var(--radius-artwork-large)" eager />
           {/* Apple's motion artwork, over the cover once it's playing. */}
           {motion && (
             <MotionArtwork

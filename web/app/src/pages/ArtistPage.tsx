@@ -3,15 +3,19 @@ import { useParams } from 'react-router';
 import { BackButton } from '@/components/BackButton';
 import { PlayIcon } from '@/components/icons/Transport';
 import { Artwork } from '@/components/music/Artwork';
+import { MotionArtwork } from '@/components/music/MotionArtwork';
 import { browseHref } from '@/components/music/links';
 import { playList } from '@/components/music/play';
 import { Shelves, TrackShelf } from '@/components/music/ShelfView';
 import { LoadError, NeedsExtension } from '@/components/music/States';
 import { requestAppleAccess, useAppleArtistArt, useUngrantedAppleOrigins, type AppleArtistArt } from '@/data/apple/artistArt';
+import { useAppleSettings } from '@/data/apple/motionArt';
+import { metered, useReducedMotion } from '@/data/spotify/canvas';
 import { useArtist, useYouTubeReady } from '@/data/music/queries';
 import type { ArtworkColor } from '@/lib/artworkColor';
 import { usePageTint } from '@/lib/usePageTint';
 import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
+import { useUi } from '@/state/ui';
 
 function luminance(color: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
@@ -42,6 +46,7 @@ function ArtistName({ name, apple }: { name: string; apple: AppleArtistArt | nul
           src={logo}
           alt={logoShown ? name : ''}
           hidden={!logoShown}
+          referrerPolicy="no-referrer"
           // Its proportions are known before it decodes; the CSS caps its size.
           style={{ aspectRatio: String(apple!.logoAspect) }}
           decoding="async"
@@ -64,6 +69,10 @@ export default function ArtistPage() {
   const artist = useArtist(id);
   const apple = useAppleArtistArt(artist.data?.name);
   const appleUngranted = useUngrantedAppleOrigins();
+  const motionEnabled = useAppleSettings((s) => s.motion);
+  const reducedMotion = useReducedMotion();
+  const covered = useUi((s) => s.fullScreen);
+  const allowMotion = motionEnabled && !reducedMotion && !metered();
   const tint = useMemo<ArtworkColor | null>(
     () => (apple ? { background: apple.background, dark: luminance(apple.background) < 0.6 } : null),
     [apple],
@@ -82,16 +91,25 @@ export default function ArtistPage() {
       <header className="relative max-h-[70vh] overflow-hidden">
         <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-1" />
         <div className="relative w-full">
-          <Artwork src={data.heroImage} displayWidth={1200} aspect={1165 / 604} eager />
-          {/* Apple's photograph fades in over YouTube's once it arrives. */}
+          <Artwork src={data.heroImage} displayWidth={2880} aspect={1165 / 604} eager />
+          {/* Apple's Mac/TV-quality photograph (and motion loop when available) fades in over YouTube's once it arrives. */}
           {apple && (
             <img
               key={apple.heroUrl}
               className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-400 ease-in data-loaded:opacity-100"
               src={apple.heroUrl}
               alt=""
+              referrerPolicy="no-referrer"
               decoding="async"
               onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
+            />
+          )}
+          {apple?.motion && allowMotion && (
+            <MotionArtwork
+              key={apple.motion.url}
+              motion={apple.motion}
+              className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-600 ease-in data-ready:opacity-100"
+              playing={!covered}
             />
           )}
         </div>

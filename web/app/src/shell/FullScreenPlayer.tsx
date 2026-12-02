@@ -20,7 +20,7 @@ import { albumHref } from '@/components/music/links';
 import { MotionArtwork } from '@/components/music/MotionArtwork';
 import { VideoSurface } from '@/components/music/VideoSurface';
 import { useTrackMotion } from '@/data/apple/motionArt';
-import { sizedArtwork } from '@/lib/artwork';
+import { highestArtwork, sizedArtwork } from '@/lib/artwork';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { useHasVideo } from '@/state/video';
@@ -621,7 +621,7 @@ export function FullScreenPlayer() {
                         if (img && img.complete && img.naturalWidth > 0) img.setAttribute('data-loaded', '');
                       }}
                       className={`${artworkLayer} data-loaded:opacity-100`}
-                      src={sizedArtwork(nowPlaying.artworkUrl, 600)}
+                      src={highestArtwork(nowPlaying.artworkUrl)}
                       alt=""
                       referrerPolicy="no-referrer"
                       decoding="async"

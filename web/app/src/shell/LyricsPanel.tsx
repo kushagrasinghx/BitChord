@@ -39,12 +39,12 @@ type AmLyricsElement = HTMLElement & {
 const HIDE_FOOTER = '.lyrics-footer { visibility: hidden !important; pointer-events: none !important; }';
 
 /**
- * The side panel carries the pronounce and translate controls in its own
- * footer, so am-lyrics' header (and its download menu) is hidden there. The
- * full-screen player keeps the library's header.
+ * The side panel and the full-screen player carry the pronounce and translate
+ * controls in their own footer, so am-lyrics' header (and its download menu)
+ * is hidden there.
  */
-const HIDE_PANEL_HEADER =
-  ':host(:not([data-full])) .lyrics-header { visibility: hidden !important; pointer-events: none !important; }';
+const HIDE_HEADER =
+  '.lyrics-header { visibility: hidden !important; pointer-events: none !important; }';
 
 /** The phone's lyric typeface (@font-face in styles/global.css), then the app's. */
 const LYRIC_FONT = "'BitChord SF Pro Display', 'DM Sans', system-ui, sans-serif";
@@ -59,7 +59,7 @@ const NO_BLUR = ':host([no-blur]) .lyrics-line { filter: none !important; }';
 function getLyricSheet(): CSSStyleSheet {
   if (!sharedLyricSheet) {
     sharedLyricSheet = new CSSStyleSheet();
-    sharedLyricSheet.replaceSync(HIDE_FOOTER + HIDE_PANEL_HEADER + FAR_LINES + FULL_SIZE + NO_BLUR);
+    sharedLyricSheet.replaceSync(HIDE_FOOTER + HIDE_HEADER + FAR_LINES + FULL_SIZE + NO_BLUR);
   }
   return sharedLyricSheet;
 }
@@ -303,7 +303,7 @@ function LyricsView({
 
   // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
   return (
-    <div className={full ? 'flex min-h-0 flex-1' : 'relative flex min-h-0 flex-1'}>
+    <div className="relative flex min-h-0 flex-1">
       <div
         ref={host}
         className={
@@ -312,36 +312,34 @@ function LyricsView({
             : 'flex min-h-0 flex-1'
         }
       />
-      {!full && (
-        // A floating glass capsule over the lines, revealed with the provider
-        // picker on hover.
-        <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[16px] p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
-          <button
-            type="button"
-            className={`grid size-9 place-items-center rounded-[12px] transition-[background-color,color,scale] active:scale-95 ${
-              romanization ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
-            }`}
-            title="Pronounce"
-            aria-label="Pronounce"
-            aria-pressed={romanization}
-            onClick={toggleRomanization}
-          >
-            <Speech size={17} />
-          </button>
-          <button
-            type="button"
-            className={`grid size-9 place-items-center rounded-[12px] transition-[background-color,color,scale] active:scale-95 ${
-              translation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
-            }`}
-            title="Translate"
-            aria-label="Translate"
-            aria-pressed={translation}
-            onClick={toggleTranslation}
-          >
-            <Languages size={17} />
-          </button>
-        </div>
-      )}
+      {/* A floating glass capsule over the lines, revealed with the provider
+          picker on hover; the same control in the side panel and full screen. */}
+      <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[16px] p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
+        <button
+          type="button"
+          className={`grid size-9 place-items-center rounded-[12px] transition-[background-color,color,scale] active:scale-95 ${
+            romanization ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+          }`}
+          title="Pronounce"
+          aria-label="Pronounce"
+          aria-pressed={romanization}
+          onClick={toggleRomanization}
+        >
+          <Speech size={17} />
+        </button>
+        <button
+          type="button"
+          className={`grid size-9 place-items-center rounded-[12px] transition-[background-color,color,scale] active:scale-95 ${
+            translation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+          }`}
+          title="Translate"
+          aria-label="Translate"
+          aria-pressed={translation}
+          onClick={toggleTranslation}
+        >
+          <Languages size={17} />
+        </button>
+      </div>
     </div>
   );
 }

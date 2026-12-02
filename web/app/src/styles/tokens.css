@@ -285,4 +285,5 @@
   --systemTertiary: var(--systemTertiary-onDark);
   --systemQuaternary: #ffffff2e;
   --systemQuinary: #ffffff1a;
+  --liquidGlassTint: #ffffff0f;
 }

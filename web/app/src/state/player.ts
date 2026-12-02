@@ -151,6 +151,11 @@ interface Deck {
 let decks: Deck[] | null = null;
 let decksPromise: Promise<Deck[]> | null = null;
 let active = 0;
+/**
+ * Position in seconds for a track restored on startup before the audio deck is
+ * loaded. Cleared once `startAt` loads a track into a deck.
+ */
+let restoredPositionSec: number | null = null;
 
 /** The audio element in front, if playback has started at least once. */
 export function getAudio(): HTMLAudioElement | null {
@@ -170,7 +175,9 @@ export function getPlayhead(): { sec: number; paused: boolean } | null {
     const sec = graph.dj.mixPlayhead(nowPlaying.videoId);
     if (sec !== null) return { sec, paused: false };
   }
-  return audio ? { sec: audio.currentTime, paused: audio.paused } : null;
+  if (audio) return { sec: audio.currentTime, paused: audio.paused };
+  if (nowPlaying && restoredPositionSec !== null) return { sec: restoredPositionSec, paused: true };
+  return null;
 }
 
 /** The running Automix blend's beat (phase 0 on the beat), for the seek bar's pulse; null between blends. */
@@ -642,8 +649,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     // A listener in a party the host has locked: the press moves this device alone.
     if (partyHooks?.onLockedTransport(resuming)) return;
     if (!audio || status === 'error') {
-      // A stopped or failed track starts again from where it was.
-      void startAt(index, { startSec: audio?.currentTime ?? 0 });
+      // A stopped, restored, or failed track starts again from where it was.
+      void startAt(index, { startSec: audio?.currentTime ?? restoredPositionSec ?? 0 });
     } else if (audio.paused) {
       // In a party, a resume waits for the instant the server schedules for everyone.
       if (!partyHooks?.shouldDeferPlay()) void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
@@ -656,7 +663,14 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   seek(seconds) {
     const audio = getAudio();
-    if (!audio) return;
+    if (!audio) {
+      const { nowPlaying } = get();
+      if (!nowPlaying) return;
+      const limit = nowPlaying.durationSec > 0 ? nowPlaying.durationSec : seconds;
+      restoredPositionSec = Math.max(0, Math.min(seconds, limit));
+      usePlayer.setState((s) => ({ deck: s.deck + 1 }));
+      return;
+    }
     cancelCrossfade();
     audio.currentTime = Math.max(0, Math.min(seconds, audio.duration || seconds));
     updatePositionState();
@@ -793,6 +807,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
   const state = usePlayer.getState();
   let entry = state.queue[at];
   if (!entry) return;
+  restoredPositionSec = null;
   cancelCrossfade();
   const token = ++loadToken;
 
@@ -1269,3 +1284,36 @@ export const partyPlayer = {
     usePlayer.setState({ queue: [...queue.slice(0, index + 1), ...tracks.map((t, i) => asEntry(t, tiers[i] ?? 'user', PARTY_SOURCE))] });
   },
 };
+
+/**
+ * Restores the last played track in a paused state at [positionSec] so the user
+ * can continue from where they left off. Does nothing if playback has already begun.
+ */
+export function restoreLastPlayback({
+  track,
+  positionSec,
+  source,
+  replace = false,
+}: {
+  track: Track;
+  positionSec: number;
+  source?: QueueSource | null;
+  replace?: boolean;
+}): boolean {
+  const state = usePlayer.getState();
+  if (!replace && (state.nowPlaying !== null || state.queue.length > 0)) return false;
+  const duration = track.durationSec ?? 0;
+  const clamped = duration > 0 ? Math.max(0, Math.min(positionSec, duration)) : Math.max(0, positionSec);
+  restoredPositionSec = clamped;
+  const nowPlaying = hintOf(track);
+  usePlayer.setState((s) => ({
+    queue: [asEntry(track, 'context', source ?? { title: 'Continue Listening', type: 'other' })],
+    index: 0,
+    nowPlaying,
+    status: 'paused',
+    error: null,
+    deck: s.deck + 1,
+  }));
+  updateMediaSession(nowPlaying);
+  return true;
+}

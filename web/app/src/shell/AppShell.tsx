@@ -11,6 +11,7 @@ import { useExtension } from '@/extension/useExtension';
 import { isMobileBrowser } from '@/lib/platform';
 import { useUi } from '@/state/ui';
 import { startConfigSync } from '@/desktopConfigSync';
+import { useDesktopPlaybackSync } from '@/desktopPlaybackSync';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { Banner, bannerButtonClass } from './Banner';
 import { MobileTopBar } from './MobileTopBar';
@@ -50,6 +51,8 @@ export function AppShell() {
   useEffect(() => startLivePresence(), []);
   // Desktop app: mirror settings into the user's Music folder config file.
   useEffect(() => startConfigSync(), []);
+  // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
+  useDesktopPlaybackSync();
   const extension = useExtension();
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);

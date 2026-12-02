@@ -1,4 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import type { Track } from '@/data/music/types';
+import type { QueueSource } from '@/playback/queue/timeline';
 import { queryClient } from '@/lib/queryClient';
 
 /**
@@ -9,6 +11,15 @@ import { queryClient } from '@/lib/queryClient';
 export interface DesktopSettings {
   /** Closing the window keeps BitChord running in the system tray (the menu bar on macOS). */
   closeToTray: boolean;
+}
+
+export interface SavedPlayback {
+  accountId: string | null;
+  track: Track;
+  positionSec: number;
+  durationSec: number;
+  source: QueueSource | null;
+  savedAt: number;
 }
 
 interface WindowControls {
@@ -35,6 +46,11 @@ interface DesktopApi {
   config?: {
     get(): Promise<Record<string, unknown>>;
     set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  };
+  playback?: {
+    get(): Promise<SavedPlayback | null>;
+    set(state: SavedPlayback): Promise<SavedPlayback | null>;
+    saveNow(state: SavedPlayback): void;
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;

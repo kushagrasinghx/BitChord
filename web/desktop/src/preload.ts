@@ -35,6 +35,11 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     get: () => ipcRenderer.invoke('bitchord-config:get'),
     set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),
   },
+  playback: {
+    get: () => ipcRenderer.invoke('bitchord-playback:get'),
+    set: (state: unknown) => ipcRenderer.invoke('bitchord-playback:set', state),
+    saveNow: (state: unknown) => ipcRenderer.send('bitchord-playback:save-now', state),
+  },
   windowControls: {
     minimize: () => ipcRenderer.send('window:minimize'),
     maximize: () => ipcRenderer.send('window:maximize'),

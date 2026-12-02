@@ -1,7 +1,7 @@
 // First: the `browser` global the extension's lib code expects.
 import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
 
-import { app, BrowserWindow, ipcMain, net, protocol, session, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,8 +15,10 @@ import { releaseMemoryWhileHidden } from './memory';
 import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
 import { ensureAppFolders } from './appPaths';
 import { configFlush, configGet, configSet } from './configStore';
+import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
 import { startExternalGoogleSignIn } from './externalAuth';
+import { flushYtCookies, readYtAuthPrefs, restoreYtCookies, watchYtCookies, writeYtAuthMeta, type SavedYtAuthPrefs } from './ytSession';
 
 
 /**
@@ -159,6 +161,7 @@ function installHeaderRules(): void {
 const CAPABILITIES: Capability[] = ['yt', 'yt.auth', 'yt.stats', 'lyrics', 'spotify', ...(discord.AVAILABLE ? (['discord'] as const) : [])];
 
 function broadcast(event: BridgeEvent): void {
+  if (event.event === 'yt.authState') writeYtAuthMeta({ auth: event.data });
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-bridge:event', event);
 }
 
@@ -170,7 +173,7 @@ const dispatch = createDispatcher({
 });
 
 /** Only the app's own page, at its own origin, talks to the bridge. */
-function fromPage(event: IpcMainInvokeEvent): boolean {
+function fromPage(event: { sender: Electron.WebContents; senderFrame?: Electron.WebFrameMain | null }): boolean {
   if (!mainWindow || event.sender !== mainWindow.webContents) return false;
   return originOf(event.senderFrame?.url) === PAGE_ORIGIN;
 }
@@ -179,7 +182,11 @@ function serveBridge(): void {
   ipcMain.handle('bitchord-bridge:call', async (event, message: unknown) => {
     if (!isBridgeRequest(message)) return null;
     if (!fromPage(event)) return errorResponse(message.id, 'forbidden', 'Only the BitChord page may use the bridge.');
-    return dispatch(message).catch((error: unknown) => errorResponse(message.id, 'internal', String(error)));
+    const response = await dispatch(message).catch((error: unknown) => errorResponse(message.id, 'internal', String(error)));
+    if (message.method === 'yt.authState' && response.ok) {
+      writeYtAuthMeta({ auth: response.result as import('@bitchord/shared/bridge').YtAuthState });
+    }
+    return response;
   });
 
   const onCookie = createCookieWatcher(broadcast);
@@ -187,6 +194,15 @@ function serveBridge(): void {
 
   discord.onDiscordState((data) => broadcast({ event: 'discord.state', data }));
   extensionStorage().onChanged((changes) => {
+    if ('yt.prefs' in changes && changes['yt.prefs']?.newValue && typeof changes['yt.prefs'].newValue === 'object') {
+      const prefs = changes['yt.prefs'].newValue as Partial<SavedYtAuthPrefs>;
+      writeYtAuthMeta({
+        prefs: {
+          connected: prefs.connected !== false,
+          selectedChannelId: typeof prefs.selectedChannelId === 'string' ? prefs.selectedChannelId : null,
+        },
+      });
+    }
     if (!Object.keys(changes).some((key) => key.startsWith('discord.'))) return;
     void discord.discordState().then((data) => broadcast({ event: 'discord.state', data }));
   });
@@ -324,6 +340,14 @@ app.whenReady().then(async () => {
     callback({ requestHeaders: headers });
   });
   ensureAppFolders();
+  // Restore saved yt-auth preferences and YouTube cookies before opening the window.
+  const storedPrefs = await extensionStorage().get('yt.prefs');
+  if (!storedPrefs['yt.prefs']) {
+    const savedPrefs = readYtAuthPrefs();
+    if (savedPrefs) await extensionStorage().set({ 'yt.prefs': savedPrefs });
+  }
+  await restoreYtCookies();
+  watchYtCookies();
   serveRenderer();
   installHeaderRules();
   serveBridge();
@@ -335,6 +359,13 @@ app.whenReady().then(async () => {
   ipcMain.handle('bitchord-config:set', (_event, patch: unknown) => {
     if (patch && typeof patch === 'object') configSet(patch as Record<string, unknown>);
     return configGet();
+  });
+
+  // Dedicated config/playback.json for resuming the last played song and its timestamp.
+  ipcMain.handle('bitchord-playback:get', (event) => (fromPage(event) ? playbackGet() : null));
+  ipcMain.handle('bitchord-playback:set', (event, state: unknown) => (fromPage(event) ? playbackSet(state) : null));
+  ipcMain.on('bitchord-playback:save-now', (event, state: unknown) => {
+    if (fromPage(event)) playbackSaveNow(state);
   });
 
   // Window full screen, backed by the OS (Windows API) rather than the page's
@@ -366,6 +397,8 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  flushYtCookies();
+  playbackFlush();
   extensionStorage().flush();
   flushDesktopSettings();
   configFlush();

@@ -464,3 +464,125 @@ export async function findArtistPageId(name: string): Promise<string | null> {
   const results = await fetchSearch(name);
   return [...results.top, ...results.artists].find((item) => item.kind === 'artist' && isExactArtistMatch(item.title, name))?.id ?? null;
 }
+
+function parseClockSeconds(text: string): number | null {
+  const parts = text.trim().split(':').map(Number);
+  if (parts.length < 2 || parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  return parts.reduce((acc, part) => acc * 60 + part, 0);
+}
+
+function findNumber(root: unknown, key: string): number | null {
+  if (Array.isArray(root)) {
+    for (const item of root) {
+      const found = findNumber(item, key);
+      if (found !== null) return found;
+    }
+  } else if (root && typeof root === 'object') {
+    for (const [k, v] of Object.entries(root)) {
+      if (k === key && typeof v === 'number' && Number.isFinite(v)) return v;
+      const found = findNumber(v, key);
+      if (found !== null) return found;
+    }
+  }
+  return null;
+}
+
+function itemMatchesVideo(node: Raw, videoId: string): boolean {
+  if (node.videoId === videoId || node.contentId === videoId) return true;
+  const playlistItem = node.playlistItemData as Raw | undefined;
+  if (playlistItem?.videoId === videoId) return true;
+  const nav = (node.navigationEndpoint as Raw | undefined)?.watchEndpoint as Raw | undefined;
+  if (nav?.videoId === videoId) return true;
+  return false;
+}
+
+function findMatchingItems(root: unknown, videoId: string, out: Raw[] = []): Raw[] {
+  if (Array.isArray(root)) {
+    for (const item of root) findMatchingItems(item, videoId, out);
+  } else if (root && typeof root === 'object') {
+    const obj = root as Raw;
+    if (itemMatchesVideo(obj, videoId)) {
+      out.push(obj);
+      return out;
+    }
+    for (const value of Object.values(obj)) findMatchingItems(value, videoId, out);
+  }
+  return out;
+}
+
+function findDurationSeconds(item: Raw): number | null {
+  const direct = findNumber(item, 'lengthSeconds');
+  if (direct !== null && direct > 0) return direct;
+  const fromLength = parseClockSeconds(runsText(item.lengthText));
+  if (fromLength !== null && fromLength > 0) return fromLength;
+  for (const key of ['thumbnailOverlayTimeStatusRenderer', 'thumbnailBadgeViewModel'] as const) {
+    for (const node of collect(item, key)) {
+      const candidate =
+        typeof node.text === 'string' ? parseClockSeconds(node.text) : parseClockSeconds(runsText(node.text));
+      if (candidate !== null && candidate > 0) return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * Extracts a resume timestamp in seconds for [videoId] from a raw YouTube /
+ * YouTube Music history response (watchEndpoint.startTimeSeconds,
+ * ThumbnailOverlayResumePlayback.percentDurationWatched, or
+ * ThumbnailOverlayProgressBarView.startPercent).
+ */
+export function extractResumeSeconds(root: unknown, videoId: string, durationSec: number | null): number {
+  for (const item of findMatchingItems(root, videoId)) {
+    const startSec = findNumber(item, 'startTimeSeconds');
+    if (startSec !== null && startSec > 0) return Math.floor(startSec);
+
+    const percent = findNumber(item, 'percentDurationWatched') ?? findNumber(item, 'startPercent');
+    if (percent !== null && percent > 0 && percent < 99) {
+      const effectiveDuration = durationSec && durationSec > 0 ? durationSec : findDurationSeconds(item);
+      if (effectiveDuration && effectiveDuration > 0) {
+        return Math.round((percent / 100) * effectiveDuration);
+      }
+    }
+  }
+  return 0;
+}
+
+/**
+ * Reads the signed-in account's most recently played song from YouTube Music
+ * history (`FEmusic_history`) and checks both YouTube Music and YouTube watch
+ * history (`FEhistory`) for a resume timestamp.
+ */
+export async function fetchLastPlayedFromYouTube(): Promise<{ track: Track; positionSec: number } | null> {
+  const yt = await getSignedInnertube();
+  const { Parser, YTNodes } = await import('youtubei.js/web');
+  const musicRaw = await yt.actions.execute('/browse', {
+    browseId: 'FEmusic_history',
+    client: 'YTMUSIC',
+  });
+  const musicResponse = Parser.parseResponse(musicRaw.data);
+  const memo = musicResponse.contents_memo;
+  const grids = memo?.getType(YTNodes.Grid) ?? [];
+  const lists = [
+    ...(memo?.getType(YTNodes.MusicShelf) ?? []),
+    ...(memo?.getType(YTNodes.MusicPlaylistShelf) ?? []),
+  ];
+  const carousels = memo?.getType(YTNodes.MusicCarouselShelf) ?? [];
+  const page = mapBrowse({ sections: [...grids, ...lists, ...carousels] }, 'Recently Played');
+  const track = page.tracks[0];
+  if (!track) return null;
+
+  let positionSec = extractResumeSeconds(musicRaw.data, track.videoId, track.durationSec);
+  if (positionSec <= 0) {
+    try {
+      const ytHistoryRaw = await yt.actions.execute('/browse', {
+        browseId: 'FEhistory',
+        client: 'WEB',
+      });
+      positionSec = extractResumeSeconds(ytHistoryRaw.data, track.videoId, track.durationSec);
+    } catch {
+      // YouTube Music history track is still valid even if FEhistory fails.
+    }
+  }
+
+  return { track, positionSec };
+}

@@ -1,16 +1,17 @@
-import { app, session, shell } from 'electron';
+import { app, BrowserWindow, session, shell } from 'electron';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromeUserAgent } from './browserShim';
+import { authState, invalidateAccounts } from '../../extension/lib/ytAuth';
+import { setDetailsForCookie, writeYtAuthCookies, writeYtAuthMeta, type SavedCookie, type SavedSameSite } from './ytSession';
 
 const SIGN_IN_URL =
   'https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com/';
 
-interface CapturedCookie {
-  name: string;
-  value: string;
-  domain: string;
-  path: string;
+function mapSameSite(raw: unknown): SavedSameSite | undefined {
+  if (raw === 'Strict') return 'strict';
+  if (raw === 'Lax') return 'lax';
+  if (raw === 'None') return 'no_restriction';
+  return undefined;
 }
 
 function findPreferredBrowser(): { name: string; path: string } | null {
@@ -33,7 +34,7 @@ function findPreferredBrowser(): { name: string; path: string } | null {
   return null;
 }
 
-async function captureCookiesViaCdp(profileDir: string): Promise<CapturedCookie[]> {
+async function captureCookiesViaCdp(profileDir: string): Promise<SavedCookie[]> {
   const portFile = join(profileDir, 'DevToolsActivePort');
   // Launch headless reader with same profile.
   const browser = findPreferredBrowser();
@@ -57,9 +58,10 @@ async function captureCookiesViaCdp(profileDir: string): Promise<CapturedCookie[
       try {
         const content = readFileSync(portFile, 'utf8');
         const lines = content.split(/\r?\n/);
-        if (lines.length >= 2) {
-          const port = parseInt(lines[0].trim(), 10);
-          const path = lines[1].trim();
+        const rawPort = lines[0]?.trim();
+        const path = lines[1]?.trim();
+        if (rawPort && path) {
+          const port = parseInt(rawPort, 10);
           if (!isNaN(port)) { endpoint = { port, path }; break; }
         }
       } catch {}
@@ -67,7 +69,7 @@ async function captureCookiesViaCdp(profileDir: string): Promise<CapturedCookie[
   }
   if (!endpoint) { try { reader.kill(); } catch {} return []; }
 
-  const cookies: CapturedCookie[] = [];
+  const cookies: SavedCookie[] = [];
   try {
     const ws = new WebSocket(`ws://127.0.0.1:${endpoint.port}${endpoint.path}`);
     await new Promise<void>((resolve, reject) => {
@@ -84,11 +86,23 @@ async function captureCookiesViaCdp(profileDir: string): Promise<CapturedCookie[
             if (Array.isArray(list)) {
               for (const c of list) {
                 const domain = String(c.domain || '');
-                if (domain.includes('youtube.com') || domain.includes('google.com')) {
+                if (/(^|\.)(youtube\.com|google\.com)$/.test(domain.replace(/^\./, ''))) {
                   const name = String(c.name || '');
                   const value = String(c.value || '');
                   if (name && value) {
-                    cookies.push({ name, value, domain, path: String(c.path || '/') });
+                    const expires = typeof c.expires === 'number' && c.expires > 0 ? c.expires : undefined;
+                    const sameSite = mapSameSite(c.sameSite);
+                    cookies.push({
+                      name,
+                      value,
+                      domain,
+                      path: String(c.path || '/'),
+                      secure: Boolean(c.secure),
+                      httpOnly: Boolean(c.httpOnly),
+                      hostOnly: !domain.startsWith('.'),
+                      ...(expires !== undefined && { expirationDate: expires }),
+                      ...(sameSite !== undefined && { sameSite }),
+                    });
                   }
                 }
               }
@@ -104,7 +118,6 @@ async function captureCookiesViaCdp(profileDir: string): Promise<CapturedCookie[
     console.warn('[BitChord Auth] CDP capture failed:', e);
   }
   try { reader.kill(); } catch {}
-  try { reader.wait(); } catch {}
   return cookies;
 }
 
@@ -122,7 +135,7 @@ export async function startExternalGoogleSignIn(): Promise<boolean> {
   try { rmSync(portFile, { force: true }); } catch {}
 
   const { spawn } = await import('node:child_process');
-  let child: any;
+  let child: ReturnType<typeof spawn>;
   try {
     child = spawn(browser.path, [
       `--user-data-dir=${profileDir}`,
@@ -152,43 +165,37 @@ export async function startExternalGoogleSignIn(): Promise<boolean> {
   await new Promise((r) => setTimeout(r, 600));
 
   const cookies = await captureCookiesViaCdp(profileDir);
-  const cookieStr = cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+  const hasSigning = cookies.some((c) => c.name === 'SAPISID' || c.name === '__Secure-3PAPISID' || c.name === '__Secure-1PAPISID');
 
-  if (!cookieStr.includes('SAPISID=') && !cookieStr.includes('__Secure-3PAPISID=') && !cookieStr.includes('__Secure-1PAPISID=')) {
+  if (!hasSigning) {
     console.warn('[BitChord Auth] No SAPISID cookie captured');
     return false;
   }
 
+  // Persist to config/yt-auth.json right away so sign-in survives restarts.
+  writeYtAuthCookies(cookies);
+
   // Inject cookies into the Electron session so the existing ytAuth flow reads them.
   for (const c of cookies) {
-    const url = c.domain.includes('google.com') ? 'https://accounts.google.com/' : 'https://music.youtube.com/';
     try {
-      await session.defaultSession.cookies.set({
-        url,
-        name: c.name,
-        value: c.value,
-        domain: c.domain.startsWith('.') ? c.domain : `.${c.domain}`,
-        path: c.path || '/',
-        secure: true,
-        httpOnly: false,
-      });
-    } catch (e) {
-      // ignore
+      await session.defaultSession.cookies.set(setDetailsForCookie(c));
+    } catch {
+      // ignore individual cookie failures
     }
   }
 
   console.log('[BitChord Auth] Cookies injected, SAPISID present');
 
-  // Notify the renderer by broadcasting a yt.authState refresh. The web app's
-  // useYtAuth will pick it up via refetchOnWindowFocus; also trigger via bridge
-  // is not directly callable here, so rely on cookie change + focus.
   try {
-    const { BrowserWindow } = await import('electron');
-    const wins = BrowserWindow.getAllWindows();
-    for (const w of wins) {
-      if (!w.isDestroyed()) w.webContents.send('bitchord-bridge:event', { event: 'yt.authState', data: null });
+    invalidateAccounts();
+    const state = await authState(true);
+    writeYtAuthMeta({ auth: state });
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send('bitchord-bridge:event', { event: 'yt.authState', data: state });
     }
-  } catch {}
+  } catch (e) {
+    console.warn('[BitChord Auth] Failed to refresh yt.authState:', e);
+  }
 
   return true;
 }

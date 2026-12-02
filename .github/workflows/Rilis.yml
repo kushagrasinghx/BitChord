@@ -1,0 +1,65 @@
+name: Build rilis (cepat)
+
+# Build "release" (R8 + baseline profile), BUKAN debug.
+# APK debug jauh lebih lambat: Compose belum dioptimasi, kode dijalankan lewat
+# interpreter. Itu sebabnya scroll terasa ngelag walau liquid glass dimatikan.
+
+on:
+  workflow_dispatch:
+
+env:
+  FLAVOR: prod
+
+jobs:
+  android:
+    name: Android release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Write local.properties
+        run: |
+          echo "LASTFM_API_KEY=" > local.properties
+          echo "LASTFM_SECRET=" >> local.properties
+          echo "LISTEN_TOGETHER_SERVER=" >> local.properties
+
+      # Tanpa keystore, build release menghasilkan APK "unsigned" yang tidak
+      # bisa diinstal. Buat kunci sementara supaya APK-nya bisa langsung dipasang.
+      - name: Buat kunci tanda tangan sementara
+        run: |
+          keytool -genkeypair -v -keystore ci-release.jks -storepass azmusic123 \
+            -keypass azmusic123 -alias azmusic -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Azmusic"
+          {
+            echo "storeFile=ci-release.jks"
+            echo "storePassword=azmusic123"
+            echo "keyAlias=azmusic"
+            echo "keyPassword=azmusic123"
+          } > keystore.properties
+
+      - run: chmod +x gradlew
+
+      - name: Build APK release
+        run: ./gradlew assemble${FLAVOR^}Release
+
+      - name: Siapkan satu APK
+        run: |
+          APK=$(find app/build/outputs/apk/$FLAVOR/release -name '*arm64-v8a-release.apk' | head -1)
+          echo "APK: $APK"
+          test -n "$APK"
+          cp "$APK" Azmusic-release.apk
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: Azmusic-release.apk
+          archive: false
+          if-no-files-found: error

@@ -21,6 +21,7 @@ import {
 import { LoadError, NeedsExtension } from '@/components/music/States';
 import { requestAppleAccess, useAppleArtistArt, useUngrantedAppleOrigins, type AppleArtistArt } from '@/data/apple/artistArt';
 import { useAppleSettings } from '@/data/apple/motionArt';
+import { useArtistSignature, usePreparedSignatureSrc, type ArtistSignature } from '@/data/artistSignature';
 import { metered, useReducedMotion } from '@/data/spotify/canvas';
 import { albumQuery, playlistQuery, useArtist, useYouTubeReady } from '@/data/music/queries';
 import type { BrowseLink, MusicItem, Shelf, Track } from '@/data/music/types';
@@ -260,38 +261,112 @@ function LatestAndTopSongs({
   );
 }
 
-/**
- * The name, or Apple's title logo in its place (AppleArtistArt.kt). Until the
- * logo has drawn, the name stands in, so the header is never left empty; a
- * logo that fails to load leaves the name.
- */
-function ArtistName({ name, apple }: { name: string; apple: AppleArtistArt | null }) {
-  const logo = apple?.logoUrl ?? null;
-  const [shown, setShown] = useState<string | null>(null);
-  const logoShown = !!logo && shown === logo;
+function SignedByCaption({ name, className = '' }: { name: string; className?: string }) {
   return (
-    <h1
-      className="type-header-emphasized text-[clamp(34px,5vw,64px)] leading-[1.05] text-primary [[data-tint=dark]_&]:[text-shadow:0_2px_20px_#00000059] [[data-theme=dark]_&]:[text-shadow:0_2px_20px_#00000059] [[data-tint=light]_&]:[text-shadow:none] data-logo:w-full data-logo:[text-shadow:none]"
-      data-logo={logoShown || undefined}
-    >
-      {!logoShown && name}
-      {logo && (
-        <img
-          key={logo}
-          // Apple's title logo in place of the name: at most 82% of the page's width and 30% of the
-          // photo's height (the photo is the column's width over 1.93, and never taller than 70vh).
-          className="mx-auto mt-0 mb-1.5 block h-auto max-h-[min(calc((100vw-var(--web-navigation-width))/1.93*0.3),21vh)] w-auto max-w-[min(82%,640px)] [filter:drop-shadow(0_2px_16px_#00000040)]"
-          src={logo}
-          alt={logoShown ? name : ''}
-          hidden={!logoShown}
-          referrerPolicy="no-referrer"
-          // Its proportions are known before it decodes; the CSS caps its size.
-          style={{ aspectRatio: String(apple!.logoAspect) }}
-          decoding="async"
-          onLoad={() => setShown(logo)}
-        />
-      )}
-    </h1>
+    <p className={`type-callout text-secondary ${className}`.trim()}>
+      Signed by <span className="font-semibold text-primary">{name}</span>
+    </p>
+  );
+}
+
+/**
+ * The name, Apple's title logo, or (when configured and no Apple logo exists)
+ * the artist's handwritten signature with a "Signed by" caption underneath.
+ * Until the image draws, the name stands in so the header is never empty.
+ */
+function ArtistName({
+  name,
+  apple,
+  signature,
+  darkSurface,
+}: {
+  name: string;
+  apple: AppleArtistArt | null;
+  signature: ArtistSignature | null;
+  darkSurface: boolean;
+}) {
+  const logo = apple?.logoUrl ?? null;
+  const activeSignature = logo === null ? signature : null;
+  const prepared = usePreparedSignatureSrc(activeSignature, darkSurface);
+  const imageSrc = logo ?? (activeSignature ? prepared.src : null);
+  const isSignature = logo === null && activeSignature !== null;
+  const aspect = isSignature
+    ? Math.min(Math.max(activeSignature.aspect, 0.4), 6)
+    : (apple?.logoAspect ?? 1);
+  const [shown, setShown] = useState<string | null>(null);
+  const imageShown = Boolean(imageSrc && shown === imageSrc);
+  const svgFilter =
+    isSignature && prepared.isSvg ? (darkSurface ? 'brightness(0) invert(1)' : 'brightness(0)') : undefined;
+
+  return (
+    <div className="flex w-full flex-col items-center">
+      <h1
+        className="type-header-emphasized text-[clamp(34px,5vw,64px)] leading-[1.05] text-primary [[data-tint=dark]_&]:[text-shadow:0_2px_20px_#00000059] [[data-theme=dark]_&]:[text-shadow:0_2px_20px_#00000059] [[data-tint=light]_&]:[text-shadow:none] data-logo:w-full data-logo:[text-shadow:none]"
+        data-logo={imageShown || undefined}
+      >
+        {!imageShown && name}
+        {imageSrc && (
+          <img
+            key={imageSrc}
+            className={
+              isSignature
+                ? prepared.isSvg
+                  ? 'mx-auto mt-0 mb-1 block h-[clamp(56px,11vh,112px)] w-auto max-w-[min(57%,448px)] object-contain'
+                  : 'mx-auto mt-0 mb-1 block h-auto max-h-[min(calc((100vw-var(--web-navigation-width))/1.93*0.21),14.7vh)] w-auto max-w-[min(57%,448px)] object-contain [filter:drop-shadow(0_2px_12px_#00000033)]'
+                : 'mx-auto mt-0 mb-1.5 block h-auto max-h-[min(calc((100vw-var(--web-navigation-width))/1.93*0.3),21vh)] w-auto max-w-[min(82%,640px)] [filter:drop-shadow(0_2px_16px_#00000040)]'
+            }
+            src={imageSrc}
+            alt={imageShown ? name : ''}
+            hidden={!imageShown}
+            referrerPolicy="no-referrer"
+            style={{
+              aspectRatio: String(aspect),
+              ...(svgFilter ? { filter: svgFilter } : {}),
+            }}
+            decoding="async"
+            onLoad={() => setShown(imageSrc)}
+          />
+        )}
+      </h1>
+      {isSignature && imageShown && <SignedByCaption name={name} className="mt-0.5 text-center" />}
+    </div>
+  );
+}
+
+/** Handwritten signature shown at the end of the About section when Apple's logo owns the hero. */
+function AboutSignature({
+  signature,
+  name,
+  darkSurface,
+}: {
+  signature: ArtistSignature;
+  name: string;
+  darkSurface: boolean;
+}) {
+  const prepared = usePreparedSignatureSrc(signature, darkSurface);
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const isLoaded = Boolean(prepared.src && loaded === prepared.src);
+  const aspect = Math.min(Math.max(signature.aspect, 0.4), 6);
+  const svgFilter = prepared.isSvg ? (darkSurface ? 'brightness(0) invert(1)' : 'brightness(0)') : undefined;
+
+  if (!prepared.src) return null;
+  return (
+    <div className="mt-5 flex flex-col items-start gap-1.5">
+      <img
+        key={prepared.src}
+        src={prepared.src}
+        alt={isLoaded ? name : ''}
+        hidden={!isLoaded}
+        decoding="async"
+        className="h-14 w-auto max-w-full object-contain"
+        style={{
+          aspectRatio: String(aspect),
+          ...(svgFilter ? { filter: svgFilter } : {}),
+        }}
+        onLoad={() => setLoaded(prepared.src)}
+      />
+      {isLoaded && <SignedByCaption name={name} />}
+    </div>
   );
 }
 
@@ -306,6 +381,7 @@ export default function ArtistPage() {
   const { missing } = useYouTubeReady();
   const artist = useArtist(id);
   const apple = useAppleArtistArt(artist.data?.name);
+  const signature = useArtistSignature(artist.data?.name);
   const heroColor = useArtworkColor(apple ? null : artist.data?.heroImage);
   const appleUngranted = useUngrantedAppleOrigins();
   const motionEnabled = useAppleSettings((s) => s.motion);
@@ -317,6 +393,7 @@ export default function ArtistPage() {
     () => (apple ? { background: apple.background, dark: luminance(apple.background) < 0.34 } : heroColor),
     [apple, heroColor],
   );
+  const darkSurface = tint ? tint.dark : isDarkTheme;
   usePageTint(tint);
   useArtistIconColor(pickArtistIconColor(apple, isDarkTheme));
 
@@ -325,6 +402,7 @@ export default function ArtistPage() {
   if (!artist.data) return <ArtistSkeleton />;
 
   const data = artist.data;
+  const aboutSignature = apple?.logoUrl ? signature : null;
   const topSongs = { title: `${data.name}: Top Songs`, type: 'artist' as const, id: data.id };
   const latestRelease = pickLatestRelease(data.shelves);
   return (
@@ -376,7 +454,7 @@ export default function ArtistPage() {
           aria-hidden="true"
         />
         <div className="absolute inset-x-0 bottom-6 z-2 flex flex-col items-center gap-1.5 px-(--body-gutter) text-center">
-          <ArtistName name={data.name} apple={apple} />
+          <ArtistName name={data.name} apple={apple} signature={signature} darkSurface={darkSurface} />
           {data.audience && <p className="type-callout-emphasized text-secondary">{data.audience}</p>}
           <button
             // The 56px key-colour play button.
@@ -441,10 +519,13 @@ export default function ArtistPage() {
 
       <Shelves shelves={data.shelves} />
 
-      {data.description && (
+      {(data.description || aboutSignature) && (
         <section className="mx-(--body-gutter) mt-3 mb-10" aria-label={`About ${data.name}`}>
           <h2 className="type-title-2-emphasized">About {data.name}</h2>
-          <p className="mt-2 max-w-[720px] type-body-tall whitespace-pre-line text-secondary">{data.description}</p>
+          {data.description && (
+            <p className="mt-2 max-w-[720px] type-body-tall whitespace-pre-line text-secondary">{data.description}</p>
+          )}
+          {aboutSignature && <AboutSignature signature={aboutSignature} name={data.name} darkSurface={darkSurface} />}
         </section>
       )}
     </>

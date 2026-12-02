@@ -1,8 +1,15 @@
-﻿import { lazy, Suspense, useState } from 'react';
-import { AudioLines, ChevronRight, Layers, Palette, Quote, ShieldCheck } from 'lucide-react';
+﻿import { lazy, Suspense, useEffect, useState } from 'react';
+import { AudioLines, ChevronRight, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
+import {
+  checkSignatureHealth,
+  isValidSignatureApiUrl,
+  normalizeSignatureApiUrl,
+  useArtistSignatureSettings,
+} from '@/data/artistSignature';
 import { useExtension } from '@/extension/useExtension';
+import { queryClient } from '@/lib/queryClient';
 import { useLyricsSettings } from '@/lyrics/settings';
 import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
@@ -61,6 +68,111 @@ function SegmentedPills<T extends string>({
   );
 }
 
+/** Artist Signatures toggle + inline API URL editor mirroring Android's SignatureApiEditor. */
+function ArtistSignatureSettings() {
+  const { enabled, apiUrl, setEnabled, setApiUrl } = useArtistSignatureSettings();
+  const [draft, setDraft] = useState(apiUrl);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<{ text: string; ok: boolean } | null>(null);
+
+  useEffect(() => {
+    setDraft(apiUrl);
+  }, [apiUrl]);
+
+  const verify = async (saveOnSuccess: boolean) => {
+    const normalized = normalizeSignatureApiUrl(draft);
+    if (!isValidSignatureApiUrl(normalized)) {
+      setStatus({ text: 'Enter a valid http:// or https:// URL.', ok: false });
+      return;
+    }
+    setBusy(true);
+    setStatus(null);
+    const ok = await checkSignatureHealth(normalized);
+    setBusy(false);
+    setStatus({
+      text: ok ? 'Connected' : 'Could not reach the API at that URL',
+      ok,
+    });
+    if (ok && saveOnSuccess) {
+      setApiUrl(normalized);
+      void queryClient.invalidateQueries({ queryKey: ['artist-signature'] });
+    }
+  };
+
+  const removeUrl = () => {
+    setApiUrl('');
+    setDraft('');
+    setStatus(null);
+    void queryClient.invalidateQueries({ queryKey: ['artist-signature'] });
+  };
+
+  return (
+    <>
+      <Toggle
+        label="Artist Signatures"
+        detail="Shows a handwritten signature when Apple Music has no title logo."
+        icon={<PenTool size={18} />}
+        checked={enabled}
+        onChange={setEnabled}
+      />
+      {enabled && (
+        <div className="relative flex flex-col items-stretch gap-2.5 px-4 py-[14px] type-title-3 hairline-[16px]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className={settingsUi.rowIcon} aria-hidden="true"><Link2 size={18} /></span>
+            <input
+              type="url"
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setStatus(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !busy && draft.trim()) void verify(true);
+              }}
+              placeholder="https://signatures.example.com"
+              aria-label="Signature API URL"
+              className={`${settingsUi.input} min-w-[200px] flex-1`}
+            />
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={busy || !draft.trim()}
+                onClick={() => void verify(false)}
+                className="rounded-pill bg-quaternary px-3 py-1.5 type-callout-emphasized text-primary hover:bg-tertiary/30 disabled:opacity-45"
+              >
+                {busy ? 'Testing…' : 'Test'}
+              </button>
+              <button
+                type="button"
+                disabled={busy || !draft.trim()}
+                onClick={() => void verify(true)}
+                className="rounded-pill bg-key-bg px-3 py-1.5 type-callout-emphasized text-white hover:opacity-90 disabled:opacity-45"
+              >
+                Save
+              </button>
+              {apiUrl && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={removeUrl}
+                  className="rounded-pill bg-quaternary px-3 py-1.5 type-callout-emphasized text-destructive hover:bg-tertiary/30 disabled:opacity-45"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+          {status && (
+            <p className={`pl-[34px] type-callout ${status.ok ? 'text-green' : 'text-destructive'}`}>
+              {status.text}
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Appearance: theme, artwork and lyric sources. */
 export default function AppearanceSettingsPage() {
   const extension = useExtension();
@@ -109,6 +221,7 @@ export default function AppearanceSettingsPage() {
         )}
 
         <section className={`${settingsUi.group} mt-3`}>
+          <ArtistSignatureSettings />
           <button
             type="button"
             className={`${settingsUi.controlRow} w-full text-start`}

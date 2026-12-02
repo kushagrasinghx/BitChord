@@ -3,6 +3,7 @@ import { usePlayer } from './state/player';
 import { useHistorySettings } from './playback/historyReporting';
 import { useSpotifySettings } from './data/spotify/canvas';
 import { useAppleSettings } from './data/apple/motionArt';
+import { useArtistSignatureSettings } from './data/artistSignature';
 
 /**
  * Mirrors the web app's settings into the desktop app's config/settings.json
@@ -48,10 +49,35 @@ export function startConfigSync(): (() => void) | undefined {
   pushApple();
   const unsubApple = useAppleSettings.subscribe(pushApple);
 
+  const pushSignature = () => {
+    const s = useArtistSignatureSettings.getState();
+    void cfg.set({ signature: { enabled: s.enabled, apiUrl: s.apiUrl } });
+  };
+  let cancelled = false;
+  void cfg
+    .get()
+    .then((saved) => {
+      if (cancelled) return;
+      const sig = saved?.signature;
+      if (sig && typeof sig === 'object') {
+        const entry = sig as { enabled?: unknown; apiUrl?: unknown };
+        useArtistSignatureSettings.getState().hydrate({
+          ...(typeof entry.enabled === 'boolean' && { enabled: entry.enabled }),
+          ...(typeof entry.apiUrl === 'string' && { apiUrl: entry.apiUrl }),
+        });
+      } else {
+        pushSignature();
+      }
+    })
+    .catch(() => pushSignature());
+  const unsubSignature = useArtistSignatureSettings.subscribe(pushSignature);
+
   return () => {
+    cancelled = true;
     unsubPlayer();
     unsubHistory();
     unsubSpotify();
     unsubApple();
+    unsubSignature();
   };
 }

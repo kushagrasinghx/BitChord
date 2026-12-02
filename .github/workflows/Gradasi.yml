@@ -1,0 +1,141 @@
+name: Tema gradasi sampul
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  gradasi:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Terapkan tema gradasi
+      run: |
+        cat > patch_gradasi.py <<'PYTHON_END'
+        BLOCK = '''
+        /**
+         * Latar halaman berupa gradasi dari warna sampul (atau aksen pilihan): paling
+         * berwarna di atas, memudar ke warna latar biasa di bawah, ditambah sedikit
+         * cahaya di pojok kanan atas untuk kedalaman.
+         *
+         * [tone] dan [strength] berupa State dan hanya dibaca di fase gambar, jadi
+         * pergantian lagu memudarkan warna tanpa menyusun ulang UI sama sekali.
+         */
+        @androidx.compose.runtime.Stable
+        class ThemeGradient(
+            private val tone: androidx.compose.runtime.State<Color>,
+            private val strength: androidx.compose.runtime.State<Float>,
+            private val dark: Boolean,
+        ) {
+            fun paint(scope: androidx.compose.ui.graphics.drawscope.DrawScope, base: Color) = with(scope) {
+                drawRect(base)
+                val s = strength.value
+                if (s <= 0.01f) return@with
+                // Sampul yang terlalu terang membuat latar gelap jadi keabu-abuan, dan
+                // sampul yang terlalu gelap membuat latar terang kotor: dinormalkan dulu.
+                val raw = tone.value
+                val t = when {
+                    dark && raw.luminance() > 0.30f -> lerp(raw, Color.Black, 0.45f)
+                    !dark && raw.luminance() < 0.45f -> lerp(raw, Color.White, 0.35f)
+                    else -> raw
+                }
+                val k = (if (dark) 0.34f else 0.22f) * s
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to lerp(base, t, k),
+                        0.45f to lerp(base, t, k * 0.45f),
+                        1f to base,
+                    ),
+                )
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(t.copy(alpha = (if (dark) 0.20f else 0.14f) * s), Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, 0f),
+                        radius = size.width * 0.95f,
+                    ),
+                )
+            }
+        }
+        '''
+        TONE_BLOCK = '''            // Warna gradasi latar. Dari sampul lagu saat tema adaptif menyala, kalau
+                    // tidak dari aksen pilihan. Selama sampul baru dibaca, warna sebelumnya
+                    // dipertahankan (palet sementara berisi warna bawaan Material, bukan sampul).
+                    val fallbackBackground = MaterialTheme.colorScheme.background
+                    val toneHolder = remember { arrayOfNulls<Color>(1) }
+                    val coverTone = if (adaptiveTheme && nowPlayingCover != null &&
+                        coverPalette.background != fallbackBackground
+                    ) coverPalette.background else null
+                    if (coverTone != null) toneHolder[0] = coverTone
+                    val toneTarget: Color? = if (adaptiveTheme && nowPlayingCover != null) {
+                        coverTone ?: toneHolder[0]
+                    } else if (customAccent != 0) {
+                        Color(customAccent)
+                    } else {
+                        null
+                    }
+                    if (toneTarget != null) toneHolder[0] = toneTarget
+                    val toneState = androidx.compose.animation.animateColorAsState(
+                        targetValue = toneTarget ?: toneHolder[0] ?: Color.Black,
+                        animationSpec = androidx.compose.animation.core.tween(700),
+                        label = "themeTone",
+                    )
+                    val strengthState = animateFloatAsState(
+                        targetValue = if (toneTarget != null) 1f else 0f,
+                        animationSpec = androidx.compose.animation.core.tween(700),
+                        label = "themeToneStrength",
+                    )
+                    val themeGradient = remember(darkTheme) { ThemeGradient(toneState, strengthState, darkTheme) }
+        '''
+
+        PAIRS = [
+        ("import com.music.azmusic.ui.theme.AzmusicTheme\n", "import com.music.azmusic.ui.theme.AzmusicTheme\nimport com.music.azmusic.ui.theme.ThemeGradient\n"),
+        ("            AzmusicTheme(darkTheme = darkTheme, font = appFont, accent = themeAccent) {", TONE_BLOCK + "            AzmusicTheme(darkTheme = darkTheme, font = appFont, accent = themeAccent) {"),
+        ("                val paintBackdrop: ContentDrawScope.() -> Unit = remember(windowBackground) {\n                    {\n                        drawRect(windowBackground)\n                        drawContent()\n                    }\n                }",
+         "                val paintBackdrop: ContentDrawScope.() -> Unit = remember(windowBackground, themeGradient) {\n                    {\n                        themeGradient.paint(this, windowBackground)\n                        drawContent()\n                    }\n                }"),
+        ("                        appBackdrop = appBackdrop,\n                    )\n                }\n                }", "                        appBackdrop = appBackdrop,\n                        themeGradient = themeGradient,\n                    )\n                }\n                }"),
+        ("    appBackdrop: LayerBackdrop,\n    viewModel: MainViewModel = viewModel(),\n) {", "    appBackdrop: LayerBackdrop,\n    themeGradient: ThemeGradient,\n    viewModel: MainViewModel = viewModel(),\n) {"),
+        ("    Box(\n        Modifier\n            .fillMaxSize()\n            .background(MaterialTheme.colorScheme.background)\n            // Nothing of the page under a portrait", "    val pageBase = MaterialTheme.colorScheme.background\n    Box(\n        Modifier\n            .fillMaxSize()\n            .drawBehind { themeGradient.paint(this, pageBase) }\n            // Nothing of the page under a portrait"),
+        ]
+
+        import pathlib
+
+        def find(name, root="app/src/main"):
+            hits = [p for p in pathlib.Path(root).rglob(name) if "/build/" not in str(p)]
+            assert len(hits) == 1, f"{name}: ditemukan {len(hits)} file"
+            return hits[0]
+
+        # 1) Kelas ThemeGradient
+        p = find("AccentTheme.kt")
+        s = p.read_text(encoding="utf-8")
+        if "class ThemeGradient" in s:
+            print("sudah dipatch: AccentTheme.kt")
+        else:
+            p.write_text(s.rstrip("\n") + "\n" + BLOCK, encoding="utf-8"); print("OK: AccentTheme.kt")
+
+        # 2) MainActivity
+        p = find("MainActivity.kt")
+        s = p.read_text(encoding="utf-8")
+        if "themeGradient" in s:
+            print("sudah dipatch: MainActivity.kt")
+        else:
+            def sub(old, new):
+                global s
+                assert s.count(old) == 1, f"titik sisip tidak cocok ({s.count(old)}x): {old[:60]}"
+                s = s.replace(old, new)
+            for old, new in PAIRS:
+                sub(old, new)
+            p.write_text(s, encoding="utf-8"); print("OK: MainActivity.kt")
+        PYTHON_END
+        python3 patch_gradasi.py
+        rm patch_gradasi.py
+
+    - name: Commit changes
+      run: |
+        git config user.name "GitHub Actions"
+        git config user.email "actions@github.com"
+        git add -A
+        git commit -m "Tema gradasi mengikuti sampul lagu" || echo "Nothing to commit"
+        git push

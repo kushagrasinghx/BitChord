@@ -10,8 +10,10 @@ import { desktop, useDesktopSettings, useSetDesktopSettings } from '@/desktop';
 import { useDiscord } from '@/extension/useDiscord';
 import { useExtension } from '@/extension/useExtension';
 import { useYtAuth } from '@/extension/useYtAuth';
+import { useSignedIn } from '@/data/music/queries';
 import { useParty } from '@/party/useParty';
 import { useHistorySettings } from '@/playback/historyReporting';
+import { usePremiumAudio } from '@/playback/youtube/premiumAudio';
 import { Select } from '@/components/Select';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { useTurnOnAutomix } from '@/shell/AutomixWarning';
@@ -55,6 +57,29 @@ function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; c
 }
 
 /** A row that opens a page of its own. */
+/**
+ * YouTube Premium Audio. Only a signed-in Premium session is offered the higher
+ * Opus rung, so signed out it is greyed with the reason rather than hidden.
+ */
+function PremiumAudioToggle() {
+  const signedIn = useSignedIn();
+  const on = usePremiumAudio((s) => s.on);
+  const setOn = usePremiumAudio((s) => s.setOn);
+  return (
+    <Toggle
+      label="YouTube Premium Audio"
+      detail={
+        signedIn
+          ? 'I have Premium: stream the higher-quality ~256 kbps Opus instead of the standard 160 kbps.'
+          : 'Sign in with a YouTube Premium account to stream the higher-quality ~256 kbps Opus.'
+      }
+      checked={on && signedIn}
+      disabled={!signedIn}
+      onChange={setOn}
+    />
+  );
+}
+
 function LinkRow({ to, icon, title, value }: { to: string; icon?: ReactNode; title: string; value?: string | null }) {
   return (
     <PrefetchLink to={to} className={`${icon ? settingsUi.integration : settingsUi.integrationPlain} ${settingsUi.linkRow}`}>
@@ -222,6 +247,7 @@ export default function SettingsPage() {
               />
             </label>
           )}
+          <PremiumAudioToggle />
           <Toggle
             label="Show Stats for Nerds"
             detail="Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing."

@@ -31,6 +31,7 @@ import { albumPageFor } from './nowPlayingLinks';
 import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { QualityBadge } from './QualityBadge';
+import { keyBelongsToFocus } from './useKeyboardShortcuts';
 import { useScrubber } from './useScrubber';
 import { VideoQuality } from './VideoQuality';
 import { fadeForVolume, VolumeControl } from './VolumeControl';
@@ -180,6 +181,20 @@ export function FullScreenPlayer() {
   useEffect(() => {
     if (video && !picked.current) setPanel(null);
   }, [video]);
+
+  // L and Q switch the right-hand column while the player is up (useKeyboardShortcuts leaves them to it).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || keyBelongsToFocus(event)) return;
+      const to = ({ l: 'lyrics', q: 'queue' } as const)[event.key.toLowerCase() as 'l' | 'q'];
+      if (!to) return;
+      event.preventDefault();
+      picked.current = true;
+      setPanel((on) => (on === to ? null : to));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const wake = () => {
     setIdle(false);

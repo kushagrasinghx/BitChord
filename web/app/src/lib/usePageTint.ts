@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { ArtworkColor } from './artworkColor';
 
 let currentPageTint: ArtworkColor | null = null;
+let activeTintOwner: symbol | null = null;
 const tintListeners = new Set<() => void>();
 
 function setActiveTint(color: ArtworkColor | null) {
@@ -44,10 +45,14 @@ export function usePageTint(color: ArtworkColor | null) {
   useEffect(() => {
     const page = document.getElementById('scrollable-page');
     if (!page || !color) return;
+    const owner = Symbol('page-tint');
+    activeTintOwner = owner;
     page.style.setProperty('--page-tint', color.background);
     page.dataset.tint = color.dark ? 'dark' : 'light';
     setActiveTint(color);
     return () => {
+      if (activeTintOwner !== owner) return;
+      activeTintOwner = null;
       page.style.removeProperty('--page-tint');
       delete page.dataset.tint;
       setActiveTint(null);

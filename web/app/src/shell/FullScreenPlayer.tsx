@@ -865,7 +865,11 @@ export function FullScreenPlayer() {
               </div>
               <span className="truncate type-title-3 text-secondary">
                 {artist && <Credits videoId={videoId} line={artist} artists={track?.artists ?? []} className={pageLink} />}
-                {artist && album?.name && ' · '}
+                {artist && album?.name && (
+                  <span aria-hidden="true" className="mx-1 inline-block align-[-0.06em] text-[1.45em] font-semibold leading-none">
+                    ·
+                  </span>
+                )}
                 {album?.name && (
                   <PageLink
                     className={pageLink}
@@ -905,7 +909,7 @@ export function FullScreenPlayer() {
         {showLyrics && (
           <section
             data-fs-column
-            className="flex min-h-0 self-stretch [contain:layout_style]"
+            className="flex min-h-0 self-stretch [contain:layout_style] md:pl-6"
             aria-label="Lyrics"
           >
             {/* Mount unblurred lyrics right after the expand finishes, then enable line blur. */}

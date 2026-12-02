@@ -5,6 +5,8 @@ import com.music.bitchord.download.DownloadProgress
 import com.music.bitchord.download.DownloadSession
 import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.download.SavedCollection
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -368,6 +370,68 @@ class DownloadSessionTest {
         val saved = onDiskMap("a", "b")
         assertEquals(listOf("a", "b"), Downloads.savedReleases(saved).single().videoIds)
         assertEquals(listOf("a"), Downloads.tracksOnlyIn("VLPL1", Downloads.collections.value, saved))
+    }
+
+    @Test
+    fun `only verified last removal hides a download and only a new confirmed occurrence restores it`() {
+        val target = DownloadTarget(id = "PL1", title = "Drive", playlist = true)
+        val track = song("a")
+        val disk = onDiskMap("a", "b")
+        Downloads.rememberCollection(target, listOf(track, song("b")))
+        val first = Downloads.beginPlaylistRemoval("VLPL1", "a", "SET1")
+        val firstProof = Downloads.notePlaylistRemoval(first)
+        Downloads.hideRemovedPlaylistSong(first, firstProof, mapOf("SET2" to "a", "SET3" to "b"))
+        Downloads.endPlaylistRemoval(first)
+        assertEquals(listOf("a", "b"), Downloads.savedReleases(disk).single().videoIds)
+        val last = Downloads.beginPlaylistRemoval("VLPL1", "a", "SET2")
+        val lastProof = Downloads.notePlaylistRemoval(last)
+        Downloads.hideRemovedPlaylistSong(last, lastProof, null)
+        assertEquals(listOf("a", "b"), Downloads.savedReleases(disk).single().videoIds)
+        Downloads.hideRemovedPlaylistSong(last, lastProof, mapOf("SET1" to "a"))
+        assertEquals(listOf("a", "b"), Downloads.savedReleases(disk).single().videoIds)
+        Downloads.hideRemovedPlaylistSong(last, lastProof, mapOf("SET3" to "b"))
+        Downloads.endPlaylistRemoval(last)
+        Downloads.observePlaylistSongs("VLPL1", listOf(track))
+        Downloads.rememberCollection(target, listOf(track, song("b")))
+        Downloads.notePlaylistAdditions("VLPL1", listOf(track), mapOf("a" to "SET1"))
+        assertEquals(listOf("b"), Downloads.savedReleases(disk).single().videoIds)
+        val record = Downloads.collections.value.getValue("PL1")
+        val serializer = SavedCollection.serializer()
+        val restored = Json.decodeFromString(serializer, Json.encodeToString(serializer, record))
+        assertEquals(listOf("a", "b"), restored.videoIds)
+        assertEquals(listOf("b"), restored.offlineOrder)
+        Downloads.rememberCollection(DownloadTarget(id = "PL2", title = "Other", playlist = true), listOf(track))
+        assertTrue(Downloads.tracksOnlyIn("PL2", Downloads.collections.value, disk).isEmpty())
+        Downloads.notePlaylistAdditions("VLPL1", listOf(track), mapOf("a" to "SET4"))
+        assertEquals(listOf("a", "b"), Downloads.savedReleases(disk).single { it.id == target.id }.videoIds)
+    }
+
+    @Test
+    fun `add acknowledgement invalidates an older negative removal read`() {
+        val track = song("a")
+        Downloads.rememberCollection(DownloadTarget(id = "PL1", title = "Drive", playlist = true), listOf(track))
+        val request = Downloads.beginPlaylistRemoval("VLPL1", "a", "SET1")
+        val pending = Downloads.notePlaylistRemoval(request)
+        Downloads.notePlaylistAdditions("VLPL1", listOf(track), emptyMap())
+        Downloads.hideRemovedPlaylistSong(request, pending, emptyMap())
+        Downloads.endPlaylistRemoval(request)
+        assertEquals(listOf("a"), Downloads.savedReleases(onDiskMap("a")).single().videoIds)
+    }
+
+    @Test
+    fun `re-add acknowledgement before removal acknowledgement bars stale absence`() {
+        val track = song("a")
+        Downloads.rememberCollection(DownloadTarget(id = "PL1", title = "Drive", playlist = true), listOf(track))
+        val request = Downloads.beginPlaylistRemoval("VLPL1", "a", "SET1")
+        try {
+            Downloads.notePlaylistAdditions("PL1", listOf(track), mapOf("a" to "SET2"))
+            val pending = Downloads.notePlaylistRemoval(request)
+            Downloads.hideRemovedPlaylistSong(request, pending, emptyMap())
+            assertEquals(listOf("a"), Downloads.savedReleases(onDiskMap("a")).single().videoIds)
+            assertEquals(setOf("SET1"), Downloads.collections.value.getValue("PL1").playlistRemovals.getValue("a").occurrences)
+        } finally {
+            Downloads.endPlaylistRemoval(request)
+        }
     }
 
     @Test

@@ -351,21 +351,22 @@ function AboutSignature({
 
   if (!prepared.src) return null;
   return (
-    <div className="mt-5 flex flex-col items-start gap-1.5">
+    <div className="flex flex-col items-start gap-2 md:flex-1 md:items-center md:justify-center md:pl-6">
       <img
         key={prepared.src}
         src={prepared.src}
         alt={isLoaded ? name : ''}
         hidden={!isLoaded}
         decoding="async"
-        className="h-14 w-auto max-w-full object-contain"
+        className="h-24 w-auto max-w-[min(280px,100%)] object-contain md:h-auto md:max-h-[185px] md:w-full"
         style={{
           aspectRatio: String(aspect),
+          maxWidth: prepared.isSvg ? 'min(100%, 420px)' : 'min(100%, 340px)',
           ...(svgFilter ? { filter: svgFilter } : {}),
         }}
         onLoad={() => setLoaded(prepared.src)}
       />
-      {isLoaded && <SignedByCaption name={name} />}
+      {isLoaded && <SignedByCaption name={name} className="md:text-center" />}
     </div>
   );
 }
@@ -520,11 +521,16 @@ export default function ArtistPage() {
       <Shelves shelves={data.shelves} />
 
       {(data.description || aboutSignature) && (
-        <section className="mx-(--body-gutter) mt-3 mb-10" aria-label={`About ${data.name}`}>
-          <h2 className="type-title-2-emphasized">About {data.name}</h2>
-          {data.description && (
-            <p className="mt-2 max-w-[720px] type-body-tall whitespace-pre-line text-secondary">{data.description}</p>
-          )}
+        <section
+          className="mx-(--body-gutter) mt-3 mb-10 flex flex-col gap-6 md:flex-row md:items-center md:gap-10"
+          aria-label={`About ${data.name}`}
+        >
+          <div className="min-w-0 md:max-w-[720px] md:flex-1">
+            <h2 className="type-title-2-emphasized">About {data.name}</h2>
+            {data.description && (
+              <p className="mt-2 max-w-[720px] type-body-tall whitespace-pre-line text-secondary">{data.description}</p>
+            )}
+          </div>
           {aboutSignature && <AboutSignature signature={aboutSignature} name={data.name} darkSurface={darkSurface} />}
         </section>
       )}

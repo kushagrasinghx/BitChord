@@ -89,10 +89,11 @@ interface RowProps {
   variant: Variant;
   position: number;
   fallbackArtwork: string | null | undefined;
+  source?: ListContext['source'];
   onPlayRow: () => void;
 }
 
-function Row({ track, variant, position, fallbackArtwork, onPlayRow }: RowProps) {
+function Row({ track, variant, position, fallbackArtwork, source, onPlayRow }: RowProps) {
   const current = usePlayer((s) => s.nowPlaying?.videoId === track.videoId);
   const playing = usePlayer((s) => s.nowPlaying?.videoId === track.videoId && (s.status === 'playing' || s.status === 'buffering'));
   const togglePlay = usePlayer((s) => s.togglePlay);
@@ -188,6 +189,7 @@ function Row({ track, variant, position, fallbackArtwork, onPlayRow }: RowProps)
         {!unavailable && (
           <TrackMenu
             track={track}
+            source={source}
             className="absolute end-2.5 hidden size-7 place-items-center rounded-full text-key group-focus-within/row:grid group-hover/row:grid hover:bg-quinary data-open:grid"
           />
         )}
@@ -264,6 +266,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
                   variant={variant}
                   position={item.index + 1}
                   fallbackArtwork={fallbackArtwork}
+                  source={source}
                   onPlayRow={() => playRow(item.index)}
                 />
               </div>
@@ -277,6 +280,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
               variant={variant}
               position={i + 1}
               fallbackArtwork={fallbackArtwork}
+              source={source}
               onPlayRow={() => playRow(i)}
             />
           ))

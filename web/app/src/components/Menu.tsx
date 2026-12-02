@@ -12,6 +12,8 @@ interface MenuProps {
   label: string;
   /** At least as wide as the anchor (a pop-up button's menu). */
   matchWidth?: boolean;
+  /** Width constraints for the popover panel. */
+  panelClassName?: string;
   children: ReactNode;
 }
 
@@ -31,7 +33,15 @@ function anchorRadiusPx(anchor: HTMLElement, rect: DOMRect): number {
 }
 
 /** Contextual glass menu that morphs from its trigger button's bounds. */
-export function Menu({ anchor, placement = 'below-end', onClose, label, matchWidth, children }: MenuProps) {
+export function Menu({
+  anchor,
+  placement = 'below-end',
+  onClose,
+  label,
+  matchWidth,
+  panelClassName = 'max-w-[300px] min-w-[185px]',
+  children,
+}: MenuProps) {
   const panel = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const closingRef = useRef(false);
@@ -255,7 +265,7 @@ export function Menu({ anchor, placement = 'below-end', onClose, label, matchWid
       />
       <div
         ref={panel}
-        className={`fixed z-(--z-contextual-menus) max-w-[300px] min-w-[185px] overflow-y-auto rounded-[16px] border-[0.5px] border-vibrant-divider bg-(--menuMaterialBackground) p-[6px] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.28),0_12px_40px_var(--glassMaterialShadowColor)] [backdrop-filter:saturate(2.2)_blur(32px)] [contain:layout_style] ${closing ? 'pointer-events-none' : ''}`}
+        className={`fixed z-(--z-contextual-menus) overflow-y-auto rounded-[16px] border-[0.5px] border-vibrant-divider bg-(--menuMaterialBackground) p-[6px] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.28),0_12px_40px_var(--glassMaterialShadowColor)] [backdrop-filter:saturate(2.2)_blur(32px)] [contain:layout_style] ${panelClassName} ${closing ? 'pointer-events-none' : ''}`}
         style={position}
         role="menu"
         aria-label={label}
@@ -272,6 +282,8 @@ export function Menu({ anchor, placement = 'below-end', onClose, label, matchWid
 interface MenuItemProps {
   onSelect: () => void;
   icon?: ReactNode;
+  /** Optional subtitle below the label (Android's IosMenuRow description). */
+  description?: string | null;
   /** Shows a checkmark (a radio-style choice); null leaves the space empty. */
   checked?: boolean | null;
   destructive?: boolean;
@@ -281,7 +293,16 @@ interface MenuItemProps {
   children: ReactNode;
 }
 
-export function MenuItem({ onSelect, icon, checked, destructive, disabled, trailing, children }: MenuItemProps) {
+export function MenuItem({
+  onSelect,
+  icon,
+  description,
+  checked,
+  destructive,
+  disabled,
+  trailing,
+  children,
+}: MenuItemProps) {
   return (
     <button
       className="flex min-h-7 w-full items-center gap-2 rounded-[9px] px-2 py-1 text-start type-body text-primary transition-colors duration-100 enabled:hover:bg-quinary focus-visible:bg-quinary disabled:text-tertiary data-destructive:text-destructive"
@@ -293,8 +314,44 @@ export function MenuItem({ onSelect, icon, checked, destructive, disabled, trail
     >
       {checked !== undefined && <span className="inline-grid w-3.5 flex-none place-items-center text-key">{checked && <Check size={14} strokeWidth={2.6} />}</span>}
       {icon && <span className="inline-grid w-5 flex-none place-items-center text-secondary">{icon}</span>}
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{children}</span>
+        {description && <span className="truncate text-[11px] leading-[14px] text-secondary">{description}</span>}
+      </span>
       {trailing && <span className="flex-none text-secondary">{trailing}</span>}
+    </button>
+  );
+}
+
+/** Side-by-side quick action tiles across the top of a track menu (Android's IosMenuQuickActions). */
+export function MenuQuickActions({ children }: { children: ReactNode }) {
+  return <div className="grid auto-cols-fr grid-flow-col gap-1 px-0.5 py-0.5">{children}</div>;
+}
+
+/** One tile of MenuQuickActions: icon stacked over a short centered label. */
+export function MenuQuickAction({
+  icon,
+  label,
+  active = false,
+  disabled = false,
+  onSelect,
+}: {
+  icon: ReactNode;
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={onSelect}
+      className="flex flex-col items-center justify-center gap-1 rounded-[10px] px-1.5 py-2 text-center transition-colors duration-100 enabled:hover:bg-quinary focus-visible:bg-quinary disabled:opacity-45"
+    >
+      <span className={active ? 'text-key' : 'text-primary'}>{icon}</span>
+      <span className="max-w-full truncate text-[11px] leading-[14px] font-medium text-primary">{label}</span>
     </button>
   );
 }

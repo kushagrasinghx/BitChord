@@ -892,7 +892,7 @@ export function FullScreenPlayer() {
                 track={track}
                 className={actionPillStyle}
                 placement="above-end"
-                hideQueue
+                variant="now-playing"
               />
             )}
           </div>

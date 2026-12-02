@@ -21,6 +21,7 @@ import com.music.bitchord.playback.EqualizerPreset
 import com.music.bitchord.ui.player.AutoMixArtworkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
 
 
 /**
@@ -789,6 +790,11 @@ object AppSettings {
      */
     val pinnedPlaylists = MutableStateFlow<List<String>>(emptyList())
 
+    /** Stable Library entry keys omitted from this device's Playlists preview. */
+    val hiddenLibraryPlaylistEntries = MutableStateFlow<Set<String>>(emptySet())
+    private val _libraryPlaylistOrder = MutableStateFlow(LibraryPlaylistOrder())
+    val libraryPlaylistOrder = _libraryPlaylistOrder.asStateFlow()
+
     /** How many playlists [pinnedPlaylists] can hold at once. */
     const val MAX_PINNED_PLAYLISTS = 5
 
@@ -1220,6 +1226,13 @@ object AppSettings {
             webdavPassword.value,
         )
         pinnedPlaylists.value = readPinnedPlaylists()
+        hiddenLibraryPlaylistEntries.value = prefs.getStringSet(KEY_HIDDEN_LIBRARY_PLAYLIST_ENTRIES, null)
+            .orEmpty().toSet()
+        val playlistOrder = readLibraryPlaylistOrder()
+        _libraryPlaylistOrder.value = LibraryPlaylistOrder(
+            keys = playlistOrder,
+            active = playlistOrder.isNotEmpty() && prefs.getBoolean(KEY_LIBRARY_PLAYLIST_CUSTOM_ACTIVE, false),
+        )
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
@@ -2276,6 +2289,38 @@ object AppSettings {
         return browseId in updated
     }
 
+    fun setLibraryPlaylistEntryHidden(key: String, hidden: Boolean) {
+        val current = hiddenLibraryPlaylistEntries.value
+        val updated = if (hidden) current + key else current - key
+        if (updated == current) return
+        prefs.edit().putStringSet(KEY_HIDDEN_LIBRARY_PLAYLIST_ENTRIES, updated).apply()
+        hiddenLibraryPlaylistEntries.value = updated
+    }
+
+    fun saveLibraryPlaylistOrder(keys: List<String>) {
+        if (keys.isEmpty()) return
+        prefs.edit()
+            .putString(KEY_LIBRARY_PLAYLIST_ORDER, JSONArray(keys).toString())
+            .putBoolean(KEY_LIBRARY_PLAYLIST_CUSTOM_ACTIVE, true)
+            .apply()
+        _libraryPlaylistOrder.value = LibraryPlaylistOrder(keys, active = true)
+    }
+
+    fun setLibraryPlaylistCustomActive(active: Boolean) {
+        val current = _libraryPlaylistOrder.value
+        if (current.active == active || (active && current.keys.isEmpty())) return
+        prefs.edit().putBoolean(KEY_LIBRARY_PLAYLIST_CUSTOM_ACTIVE, active).apply()
+        _libraryPlaylistOrder.value = current.copy(active = active)
+    }
+
+    private fun readLibraryPlaylistOrder(): List<String> {
+        val stored = prefs.getString(KEY_LIBRARY_PLAYLIST_ORDER, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(stored)
+            (0 until array.length()).mapNotNull { array.opt(it) as? String }
+        }.getOrDefault(emptyList())
+    }
+
     private fun readDetailSongSorts(): Map<String, SongSort> =
         prefs.getString(KEY_DETAIL_SONG_SORTS, null)
             ?.split(",")
@@ -2382,6 +2427,9 @@ object AppSettings {
         KEY_LOCAL_MUSIC_FOLDER_URI,
         KEY_LAST_VERSION_CODE,
         KEY_ONBOARDING_COMPLETE,
+        KEY_HIDDEN_LIBRARY_PLAYLIST_ENTRIES,
+        KEY_LIBRARY_PLAYLIST_ORDER,
+        KEY_LIBRARY_PLAYLIST_CUSTOM_ACTIVE,
     )
 
     const val DEFAULT_CACHE_LIMIT_BYTES = 512L * 1024 * 1024
@@ -2512,6 +2560,9 @@ object AppSettings {
     private const val KEY_SMB_BASE_PATH = "smb_base_path"
     private const val KEY_SMB_USERNAME = "smb_username"
     private const val KEY_PINNED_PLAYLISTS = "pinned_playlists"
+    private const val KEY_HIDDEN_LIBRARY_PLAYLIST_ENTRIES = "hidden_library_playlist_entries"
+    private const val KEY_LIBRARY_PLAYLIST_ORDER = "library_playlist_order"
+    private const val KEY_LIBRARY_PLAYLIST_CUSTOM_ACTIVE = "library_playlist_custom_active"
 
     private const val KEY_LASTFM_ENABLED = "lastfm_enabled"
     private const val KEY_LASTFM_USERNAME = "lastfm_username"

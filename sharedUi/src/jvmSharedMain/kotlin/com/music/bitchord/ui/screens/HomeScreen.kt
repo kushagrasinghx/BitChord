@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.VisibilityOff
 import com.music.bitchord.ui.icons.BitChordIcons
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.CARD_ART_PX
@@ -510,7 +511,12 @@ private const val LOGO_ASPECT = 730f / 484f
  * Home and Explore never pass it, so their heading is unchanged.
  */
 @Composable
-internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() -> Unit)? = null) {
+internal fun SectionHeader(
+    title: String,
+    subtitle: String = "",
+    onShowAll: (() -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
+) {
     val displayTitle = localizeShelfTitle(title)
     val displaySubtitle = localizeShelfSubtitle(subtitle)
     Row(
@@ -537,7 +543,9 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
                 )
             }
         }
-        if (onShowAll != null) {
+        if (actions != null) {
+            actions()
+        } else if (onShowAll != null) {
             Text(
                 text = stringResource(Res.string.show_all),
                 style = MaterialTheme.typography.titleSmall,
@@ -846,9 +854,17 @@ internal fun NewShelfCard(
     modifier: Modifier = Modifier.width(SHELF_CARD_WIDTH),
     /** A full-colour mark drawn in place of [icon], for a card that stands for a brand. */
     logo: DrawableResource? = null,
+    onLongPress: (() -> Unit)? = null,
+    interactive: Boolean = true,
+    hiddenFromLibraryPreview: Boolean = false,
 ) {
+    val cardModifier = when {
+        !interactive -> modifier
+        onLongPress == null -> modifier.clickable(onClick = onClick)
+        else -> modifier.longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+    }
     Column(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = cardModifier,
     ) {
         Box(
             modifier = Modifier
@@ -877,13 +893,14 @@ internal fun NewShelfCard(
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (hiddenFromLibraryPreview) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ShelfCardTitle(label, Modifier.weight(1f, fill = false))
+                HiddenPlaylistIndicator()
+            }
+        } else {
+            ShelfCardTitle(label)
+        }
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
@@ -935,11 +952,14 @@ internal fun ShelfCard(
     isPinned: Boolean = false,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    interactive: Boolean = true,
+    hiddenFromLibraryPreview: Boolean = false,
 ) {
+    val cardModifier = if (interactive) {
+        modifier.longPressMenuClickable(onClick = onClick, onLongClick = onLongPress).contextClick(onLongPress)
+    } else modifier
     Column(
-        modifier = modifier
-            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
-            .contextClick(onLongPress),
+        modifier = cardModifier,
     ) {
         when (item.browseId) {
             "local:downloads" -> {
@@ -1018,14 +1038,8 @@ internal fun ShelfCard(
                 )
                 Spacer(Modifier.width(4.dp))
             }
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
+            ShelfCardTitle(item.title, Modifier.weight(1f, fill = false))
+            if (hiddenFromLibraryPreview) HiddenPlaylistIndicator()
         }
         val displaySubtitle = localizeCardSubtitle(item.subtitle)
         Text(
@@ -1036,4 +1050,27 @@ internal fun ShelfCard(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun ShelfCardTitle(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun HiddenPlaylistIndicator() {
+    Spacer(Modifier.width(4.dp))
+    Icon(
+        imageVector = Icons.Rounded.VisibilityOff,
+        contentDescription = stringResource(Res.string.hidden_from_library_preview),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(12.dp),
+    )
 }

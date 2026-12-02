@@ -21,6 +21,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.ui.screens.LibraryPlaylistSurface
 
 /**
  * The album or playlist a long-press is acting on.
@@ -79,6 +80,8 @@ data class BrowseTarget(
      * questions about the download record, not about what this menu is.
      */
     val downloadId: String? = null,
+    /** Set only when this card was held inside the Library's Playlists shelf or grid. */
+    val libraryPlaylistSurface: LibraryPlaylistSurface? = null,
 )
 
 /**
@@ -128,6 +131,9 @@ fun BrowseActionsMenu(
      */
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
+    isHiddenFromLibraryPreview: Boolean = false,
+    onToggleLibraryVisibility: (() -> Unit)? = null,
+    onReorderLibraryPlaylists: (() -> Unit)? = null,
     onRename: ((String) -> Unit)? = null,
     /**
      * Opens the reorder page for one of the account's own playlists — set
@@ -261,6 +267,12 @@ fun BrowseActionsMenu(
                     onClick = it,
                 )
             }
+            onToggleLibraryVisibility?.let { toggle ->
+                LibraryPlaylistVisibilityRow(isHiddenFromLibraryPreview, toggle)
+            }
+            onReorderLibraryPlaylists?.let { reorder ->
+                ActionRow(SfIcons.Reorder, stringResource(R.string.reorder_library_playlists), onClick = reorder)
+            }
             if (onRename != null) {
                 ActionRow(SfIcons.Pencil, stringResource(R.string.rename)) {
                     if (onRenameInSheet != null) {
@@ -301,6 +313,15 @@ fun BrowseActionsMenu(
             }
         }
     }
+}
+
+@Composable
+internal fun LibraryPlaylistVisibilityRow(hidden: Boolean, onClick: () -> Unit) {
+    IosMenuRow(
+        icon = if (hidden) SfIcons.Visibility else SfIcons.VisibilityOff,
+        label = stringResource(if (hidden) R.string.unhide_library_playlist else R.string.hide_library_playlist),
+        onClick = onClick,
+    )
 }
 
 @Composable

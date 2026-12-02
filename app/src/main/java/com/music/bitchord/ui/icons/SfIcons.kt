@@ -37,6 +37,7 @@ import com.composables.sfsymbols.monochrome.SFDropHalffull
 import com.composables.sfsymbols.monochrome.SFEllipsisCircle
 import com.composables.sfsymbols.monochrome.SFExclamationmarkCircle
 import com.composables.sfsymbols.monochrome.SFExclamationmarkTriangle
+import com.composables.sfsymbols.monochrome.SFEye
 import com.composables.sfsymbols.monochrome.SFEyeSlash
 import com.composables.sfsymbols.monochrome.SFFigureWalkMotion
 import com.composables.sfsymbols.monochrome.SFFolder
@@ -198,6 +199,7 @@ object SfIcons {
     val Translate: ImageVector by lazy { bold(SfSymbols.Monochrome.SFCharacterBubble) }
     val Tune: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSliderHorizontal3) }
     val Usb: ImageVector by lazy { bold(SfSymbols.Monochrome.SFCableConnector) }
+    val Visibility: ImageVector by lazy { bold(SfSymbols.Monochrome.SFEye) }
     val VisibilityOff: ImageVector by lazy { bold(SfSymbols.Monochrome.SFEyeSlash) }
     val VolumeOff: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSpeakerSlash) }
     val VolumeUp: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSpeakerWave2) }

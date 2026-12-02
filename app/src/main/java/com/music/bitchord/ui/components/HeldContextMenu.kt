@@ -27,6 +27,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,6 +93,7 @@ fun <T : Any> HeldContextMenu(
     inPlayerSheet: Boolean = false,
     /** Optional controls-free rendering; all other origins keep their captured picture. */
     preview: (@Composable (T) -> Unit)? = null,
+    onExitComplete: ((T) -> Unit)? = null,
     actions: @Composable (T) -> Unit,
 ) {
     val requested = if (item != null && held != null) item to held else null
@@ -118,6 +120,7 @@ fun <T : Any> HeldContextMenu(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
 
     val progress = remember { Animatable(0f) }
+    val exitComplete by rememberUpdatedState(onExitComplete)
     LaunchedEffect(open) {
         if (open) {
             progress.animateTo(
@@ -136,6 +139,7 @@ fun <T : Any> HeldContextMenu(
                 tween(durationMillis = if (reduceMotion) 110 else 230, easing = FastOutSlowInEasing),
             )
             last = null
+            exitComplete?.invoke(menuItem)
         }
     }
 

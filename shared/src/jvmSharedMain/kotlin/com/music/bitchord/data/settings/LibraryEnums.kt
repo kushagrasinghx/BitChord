@@ -12,6 +12,9 @@ enum class LibrarySort {
     TITLE_DESC,
 }
 
+/** Custom ordering applies only to Playlists; the existing title sort still serves other grids. */
+data class LibraryPlaylistOrder(val keys: List<String> = emptyList(), val active: Boolean = false)
+
 /** Display mode for music lists: compact rows or grid cards. */
 enum class LibraryViewType {
     LIST,

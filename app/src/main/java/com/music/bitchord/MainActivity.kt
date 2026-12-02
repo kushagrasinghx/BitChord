@@ -149,7 +149,7 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.model.isUnresolved
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.UserPlaylist
@@ -770,11 +770,15 @@ private fun BitChordApp(
     val pageBackdrop = rememberSnapshotBackdrop()
     /** Holding a row anywhere but the player — the menu without the player's rows. */
     val openSongMenu: (Song) -> Unit = { song ->
-        menuFromPlayer = false
-        menuFromQueue = false
-        songMenuOrigin = LongPressOrigin.consume()
-        songMenuAnchor = MenuAnchor.consume()
-        songActions = song
+        // A catalog or Spotify placeholder has no real track behind it yet:
+        // its menu would offer actions on an id nothing can play.
+        if (!song.isUnresolved) {
+            menuFromPlayer = false
+            menuFromQueue = false
+            songMenuOrigin = LongPressOrigin.consume()
+            songMenuAnchor = MenuAnchor.consume()
+            songActions = song
+        }
     }
     // Whether the player's album/artist lookup (below, for the current track)
     // is still in flight — read by the long-press sheet so it can show a
@@ -1589,10 +1593,11 @@ private fun BitChordApp(
         boundedContext: Boolean = false,
         continuationToken: String? = null,
     ) {
-        // A Spotify page lists songs it has not found on YouTube Music yet (or
-        // never will); those can't be queued, so play the rest in their order.
-        if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return
-        val songs = allSongs.filterNot { it.isUnresolvedSpotify }
+        // A Spotify or catalog page lists songs it has not found a playable
+        // version for yet (or never will); those can't be queued, so play the
+        // rest in their order.
+        if (allSongs.getOrNull(allIndex)?.isUnresolved == true) return
+        val songs = allSongs.filterNot { it.isUnresolved }
         val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
         playRequestGeneration++
         activeRadioSeed = null
@@ -1908,7 +1913,9 @@ private fun BitChordApp(
         }
     }
     val onSongSwipe: (Song) -> Unit = { song ->
-        if (AppSettings.swipeToPlayNext.value) playNext(song) else addToQueue(song)
+        if (!song.isUnresolved) {
+            if (AppSettings.swipeToPlayNext.value) playNext(song) else addToQueue(song)
+        }
     }
 
     /**

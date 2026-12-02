@@ -11,6 +11,7 @@ import {
 } from '@/data/music/queries';
 import type { Track } from '@/data/music/types';
 import { useAddons } from '@/addons/store';
+import { isLocalId } from '@/data/local/ids';
 import { useUpgrades } from '@/addons/upgrade';
 import { config } from '@/config';
 import { useParty } from '@/party/listenTogether';
@@ -95,7 +96,8 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
   const upgrading = useUpgrades((s) => s.upgrading.includes(track.videoId));
   const noBetter = useUpgrades((s) => s.noBetter?.videoId === track.videoId);
   const inParty = useParty((s) => !!s.code);
-  const ownSong = !track.videoId.startsWith('src:');
+  // An addon's row, or a Local Music file: not YouTube Music's, so no copy or cut to switch to.
+  const ownSong = !track.videoId.startsWith('src:') && !isLocalId(track.videoId);
   // Which cut this is, from YouTube Music's watch queue (asked once per song).
   const versions = useQuery({
     queryKey: ['versions', track.videoId],
@@ -163,8 +165,8 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
       <MenuItem icon={<ListEnd size={15} />} onSelect={() => (onClose(), addToQueue([track]))}>
         Add to Queue
       </MenuItem>
-      {/* An addon's row (src:…) isn't a YouTube Music song: nothing to favourite or add to a playlist. */}
-      {signedIn && !track.videoId.startsWith('src:') && (
+      {/* An addon's row (src:…) or a Local Music file isn't a YouTube Music song: nothing to favourite or add to a playlist. */}
+      {signedIn && !track.videoId.startsWith('src:') && !isLocalId(track.videoId) && (
         <AccountItems track={track} onClose={onClose} onPlaylists={() => setView('playlists')} />
       )}
     </>

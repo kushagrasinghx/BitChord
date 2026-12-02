@@ -162,6 +162,10 @@ data class AddonMeta(
     @SerialName("releaseInfo") val releaseInfo: String? = null,
     @SerialName("genres") val genres: List<String> = emptyList(),
     @SerialName("artist") val artist: String? = null,
+    /** The album a catalog track belongs to, when it says so. */
+    @SerialName("album") val album: String? = null,
+    /** Track length, when the catalog states it. */
+    @SerialName("durationMs") val durationMs: Long? = null,
 ) {
     /** Who it is by: stated outright, else the head of an "Artist – Title" name. */
     val artistName: String?

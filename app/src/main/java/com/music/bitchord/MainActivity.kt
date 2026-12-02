@@ -3583,8 +3583,10 @@ private fun BitChordApp(
                                 signedIn = signedIn,
                                 onSignIn = { webSession = WebSessionMode.SIGN_IN },
                                 onItemClick = { item, shelfTitle ->
-                                    // A catalog card carries neither: its entry
-                                    // resolves to a stream on tap instead.
+                                    // A catalog card carries neither a video
+                                    // nor a browse id. Albums and playlists
+                                    // open their own page; a track resolves
+                                    // straight to a stream.
                                     val catalogEntry =
                                         if (item.videoId == null && item.browseId == null) {
                                             viewModel.catalogEntryFor(shelfTitle, item.title)
@@ -3592,12 +3594,17 @@ private fun BitChordApp(
                                             null
                                         }
                                     if (catalogEntry != null) {
-                                        scope.launch {
-                                            CatalogResolution.best(
-                                                catalogEntry.titleName,
-                                                catalogEntry.artistName.orEmpty(),
-                                            )?.let { song ->
-                                                playRadio(song, QueueSource(shelfTitle, PlaybackSourceType.HOME))
+                                        val meta = catalogEntry.meta
+                                        if (meta.type.equals("album", true) || meta.type.equals("playlist", true)) {
+                                            viewModel.openCatalogPage(catalogEntry)
+                                        } else {
+                                            scope.launch {
+                                                CatalogResolution.best(
+                                                    meta.titleName,
+                                                    meta.artistName.orEmpty(),
+                                                )?.let { song ->
+                                                    playRadio(song, QueueSource(shelfTitle, PlaybackSourceType.HOME))
+                                                }
                                             }
                                         }
                                         return@HomeScreen

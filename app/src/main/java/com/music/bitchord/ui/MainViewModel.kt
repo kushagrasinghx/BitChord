@@ -114,7 +114,13 @@ import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.catalogs.CatalogResolution
 import com.music.bitchord.data.catalogs.CatalogSources
+import com.music.bitchord.data.catalogs.CatalogEntry
+import com.music.bitchord.data.catalogs.CatalogPageRef
+import com.music.bitchord.data.catalogs.catalogPageId
+import com.music.bitchord.data.catalogs.parseCatalogPageId
+import com.music.bitchord.data.model.CATALOG_PENDING_PREFIX
 import com.music.bitchord.data.sources.addon.AddonClient
 import com.music.bitchord.data.sources.addon.AddonMeta
 import com.music.bitchord.data.matchesSearch
@@ -2052,11 +2058,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * playable. Home never shows two shelves with one title, so the title
      * identifies the shelf.
      */
-    private val addonCatalogEntries = ConcurrentHashMap<String, List<AddonMeta>>()
+    private val addonCatalogEntries = ConcurrentHashMap<String, List<CatalogEntry>>()
 
     /** The catalog entry a Home card stands for, or null when it is not one. */
-    fun catalogEntryFor(shelfTitle: String, itemTitle: String): AddonMeta? =
-        addonCatalogEntries[shelfTitle]?.firstOrNull { it.name == itemTitle }
+    fun catalogEntryFor(shelfTitle: String, itemTitle: String): CatalogEntry? =
+        addonCatalogEntries[shelfTitle]?.firstOrNull { it.meta.name == itemTitle }
 
     /**
      * Shelves built from enabled addons' catalogs: each declared catalog
@@ -2078,7 +2084,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val metas = page?.metas?.filter { it.name.isNotBlank() } ?: return@mapNotNull null
                     if (metas.isEmpty()) return@mapNotNull null
                     val title = catalog.name.ifBlank { source.name }
-                    addonCatalogEntries[title] = metas
+                    addonCatalogEntries[title] = metas.map {
+                        CatalogEntry(meta = it, baseUrl = source.baseUrl, sourceName = source.name)
+                    }
                     HomeShelf(
                         title = title,
                         subtitle = source.name,
@@ -2844,6 +2852,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** How many Spotify tracks are looked up on YouTube Music at once. */
         private const val SPOTIFY_MATCH_PARALLELISM = 6
 
+        /** How many catalog tracks are matched to playable versions at once. */
+        private const val CATALOG_MATCH_PARALLELISM = 4
+
         /**
          * How long a keystroke waits before the typeahead is asked about it.
          *
@@ -2979,6 +2990,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ) return
         if (browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
             openSpotifyPage(browseId, title, subtitle, thumbnailUrl)
+            return
+        }
+        parseCatalogPageId(browseId)?.let { ref ->
+            openCatalogPage(ref, title, subtitle.ifBlank { ref.sourceName }, thumbnailUrl)
             return
         }
         val resolved = browseTypeOf(browseId, type)
@@ -3143,6 +3158,112 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // and has nothing to append to before this.
             more?.let { fillIn(browseId, it, thumbnailUrl ?: artwork) }
         }
+    }
+
+    /**
+     * Opens one of a catalog's cards as its own page — an album or playlist,
+     * with the tracks the catalog lists under it.
+     *
+     * The catalog's entries are metadata, not streams. Each row is put up as
+     * soon as its title is known and matched to a playable version in the
+     * background, the same way a Spotify page is filled in; until a row is
+     * matched it carries [CATALOG_PENDING_PREFIX] and stays out of queues.
+     */
+    fun openCatalogPage(entry: CatalogEntry) {
+        val meta = entry.meta
+        val type = meta.type.lowercase()
+        if ((type != "album" && type != "playlist") || meta.id.isBlank()) return
+        openCatalogPage(
+            ref = CatalogPageRef(
+                baseUrl = entry.baseUrl,
+                type = type,
+                id = meta.id,
+                sourceName = entry.sourceName,
+            ),
+            title = meta.name,
+            subtitle = meta.artistName ?: entry.sourceName,
+            thumbnailUrl = meta.poster,
+        )
+    }
+
+    private fun openCatalogPage(
+        ref: CatalogPageRef,
+        title: String,
+        subtitle: String,
+        thumbnailUrl: String?,
+    ) {
+        val browseId = catalogPageId(ref)
+        if (_detailStack.value.lastOrNull()?.browseId == browseId) return
+        _detailStack.value += DetailPage(
+            browseId = browseId,
+            title = title,
+            subtitle = subtitle,
+            thumbnailUrl = thumbnailUrl,
+            songs = UiState.Loading,
+            type = if (ref.type == "album") BrowseType.ALBUM else BrowseType.PLAYLIST,
+        )
+        viewModelScope.launch {
+            fun open() = _detailStack.value.any { it.browseId == browseId }
+            fun setSongs(state: UiState<List<Song>>) {
+                _detailStack.value = _detailStack.value.map {
+                    if (it.browseId == browseId) it.copy(songs = state) else it
+                }
+            }
+            val client = AddonClient(ref.baseUrl, null)
+            val page = withTimeoutOrNull(ADDON_CATALOG_TIMEOUT_MS) {
+                client.catalog(ref.type, ref.id).getOrNull()
+            }
+            if (!open()) return@launch
+            val metas = page?.metas?.filter { it.name.isNotBlank() }.orEmpty()
+            if (metas.isEmpty()) {
+                setSongs(UiState.Error(text(R.string.no_tracks_here)))
+                return@launch
+            }
+            val pending = metas.map { it.asCatalogSong(thumbnailUrl) }
+            setSongs(UiState.Success(pending))
+            val gate = Semaphore(CATALOG_MATCH_PARALLELISM)
+            coroutineScope {
+                metas.forEachIndexed { index, meta ->
+                    launch {
+                        gate.withPermit {
+                            if (!open()) return@withPermit
+                            val found = withTimeoutOrNull(CatalogResolution.ADDON_TIMEOUT_MS) {
+                                CatalogResolution.best(meta.titleName, meta.artistName.orEmpty())
+                            } ?: return@withPermit
+                            val song = found.copy(
+                                thumbnailUrl = found.thumbnailUrl ?: pending[index].thumbnailUrl,
+                                durationText = found.durationText ?: pending[index].durationText,
+                            )
+                            _detailStack.value = _detailStack.value.map { pageState ->
+                                val list = (pageState.songs as? UiState.Success<List<Song>>)?.data
+                                if (pageState.browseId == browseId && list != null && index < list.size) {
+                                    pageState.copy(
+                                        songs = UiState.Success(
+                                            list.toMutableList().also { it[index] = song },
+                                        ),
+                                    )
+                                } else {
+                                    pageState
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** A catalog track before its playable match lands — see [openCatalogPage]. */
+    private fun AddonMeta.asCatalogSong(fallbackArt: String?): Song {
+        val ms = durationMs ?: 0L
+        return Song(
+            videoId = CATALOG_PENDING_PREFIX + id,
+            title = titleName,
+            artist = artistName.orEmpty(),
+            thumbnailUrl = poster ?: fallbackArt,
+            durationText = ms.takeIf { it > 0 }?.let { "%d:%02d".format(it / 60000, it / 1000 % 60) },
+            albumName = album,
+        )
     }
 
     /**

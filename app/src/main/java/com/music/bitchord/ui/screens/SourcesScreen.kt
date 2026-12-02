@@ -31,8 +31,6 @@ import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileDownloadOff
 import androidx.compose.material.icons.rounded.DragHandle
@@ -42,7 +40,6 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
@@ -65,15 +62,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
-import com.music.bitchord.data.catalogs.StoredCatalog
-import com.music.bitchord.data.catalogs.UserCatalogs
 import com.music.bitchord.data.lyrics.CustomLyricsProvider
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.permits
@@ -130,12 +124,6 @@ fun SourcesScreen(
     onEditSmb: () -> Unit,
     /** Opens the full-window warning before JioSaavn is opted into. */
     onConfirmJioSaavn: () -> Unit,
-    /**
-     * Opens the catalog importer — raised like [onEditSource]. A pasted
-     * catalog is a source the listener brings, so its door sits with the
-     * other sources rather than on a library page.
-     */
-    onImportCatalog: () -> Unit,
     /** Opens the custom lyrics providers editor — raised for the same reason. */
     onCustomLyricsProviders: () -> Unit,
     modifier: Modifier = Modifier,
@@ -143,7 +131,6 @@ fun SourcesScreen(
     val context = LocalContext.current
     val configs by SourceRegistry.configs.collectAsStateWithLifecycle()
     val customLyricsProviders by AppSettings.customLyricsProviders.collectAsStateWithLifecycle()
-    val userCatalogs by UserCatalogs.catalogs.collectAsStateWithLifecycle()
     val wifiQuality by AppSettings.audioQualityWifi.collectAsStateWithLifecycle()
     val cellularQuality by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
@@ -313,19 +300,10 @@ fun SourcesScreen(
                 onClick = { onEditSource(SourceConfig(kind = SourceKind.ADDON)) },
             )
             RowDivider()
-            ImportCatalogRow(onClick = onImportCatalog)
-            RowDivider()
             CustomLyricsProvidersRow(
                 providers = customLyricsProviders,
                 onClick = onCustomLyricsProviders,
             )
-            userCatalogs.forEach { catalog ->
-                RowDivider()
-                ImportedCatalogRow(
-                    catalog = catalog,
-                    onRemove = { UserCatalogs.remove(catalog.id) },
-                )
-            }
         }
 
         // A personal library rather than a catalogue in the order above: it
@@ -747,94 +725,6 @@ private fun CustomLyricsProvidersRow(
                 } else {
                     providers.joinToString(", ") { it.label }
                 },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-            )
-        }
-    }
-}
-
-/**
- * An imported catalog: its name, how many tracks matched, and a way out.
- * Removing it drops its Home shelf with it, since there is nothing left to
- * show — the shelf is a view of the catalog, not a copy of it.
- */
-@Composable
-private fun ImportedCatalogRow(
-    catalog: StoredCatalog,
-    onRemove: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .padding(horizontal = ROW_INSET, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Spacer(Modifier.width(24.dp))
-        Icon(
-            imageVector = SfIcons.Folder,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(ICON_SIZE),
-        )
-        Spacer(Modifier.width(ICON_GAP))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = catalog.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
-            Text(
-                text = pluralStringResource(R.plurals.song_count_plural, catalog.songs.size, catalog.songs.size),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-        IconButton(onClick = onRemove) {
-            Icon(
-                imageVector = Icons.Rounded.Delete,
-                contentDescription = stringResource(R.string.remove),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/**
- * A catalog the listener brings: pasted JSON or a link, matched into
- * playlists. Sits under the addon row because it is the same kind of thing —
- * another source, only this one curated instead of served.
- */
-@Composable
-private fun ImportCatalogRow(onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = 60.dp)
-            .padding(horizontal = ROW_INSET, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Spacer(Modifier.width(24.dp))
-        Icon(
-            imageVector = SfIcons.Download,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(ICON_SIZE),
-        )
-        Spacer(Modifier.width(ICON_GAP))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.user_catalog_import_row),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = stringResource(R.string.user_catalog_import_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

@@ -77,6 +77,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -113,7 +114,8 @@ import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
-import com.music.bitchord.data.catalogs.UserCatalogs
+import com.music.bitchord.data.sources.addon.AddonClient
+import com.music.bitchord.data.sources.addon.AddonMeta
 import com.music.bitchord.data.matchesSearch
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -1886,10 +1888,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // out: it has its own skeleton at the head of the page rather than the
         // one at the tail.
         _homePendingShelves.value = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
-        // The listener's own rows go up immediately: they are local, need no
-        // network, and claim their titles before YouTube's feed arrives so a
-        // same-named shelf never pushes them out.
-        publishHomeShelves(catalogShelves())
+        // Addon catalogs load next to the core feed rather than after it,
+        // so a row the listener installed can head the page instead of
+        // trailing it. Titles are claimed up front either way, so a
+        // same-named YouTube shelf never pushes an installed one out.
+        viewModelScope.launch {
+            val catalogs = addonCatalogShelves()
+            if (isCurrentHomeLoad(identity, generation) && catalogs.isNotEmpty()) {
+                publishHomeShelves(catalogs, prepend = true)
+            }
+        }
         loadTopPicks(identity, rebuild = false)
         viewModelScope.launch {
             launch {
@@ -2038,29 +2046,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         identity == listenerKey() && generation == homeLoadGeneration.get()
 
     /**
-     * Shelves built from imported catalogs: the listener's own rows on Home.
-     * A shelf per catalog, in import order — removing the catalog drops its
-     * shelf, since there is nothing left to show.
+     * The entries behind each addon-catalog shelf, by shelf title, so a tap
+     * on a card that carries no videoId can still resolve to something
+     * playable. Home never shows two shelves with one title, so the title
+     * identifies the shelf.
      */
-    private fun catalogShelves(): List<HomeShelf> =
-        UserCatalogs.catalogs.value.mapNotNull { catalog ->
-            if (catalog.songs.isEmpty()) return@mapNotNull null
-            HomeShelf(
-                title = catalog.name,
-                subtitle = catalog.description ?: text(R.string.user_catalog_shelf_subtitle),
-                items = catalog.songs.map { song ->
-                    ShelfItem(
-                        title = song.title,
-                        subtitle = song.artist,
-                        thumbnailUrl = song.thumbnailUrl,
-                        videoId = song.videoId,
-                        browseId = null,
-                        isVideo = song.isVideo,
+    private val addonCatalogEntries = ConcurrentHashMap<String, List<AddonMeta>>()
+
+    /** The catalog entry a Home card stands for, or null when it is not one. */
+    fun catalogEntryFor(shelfTitle: String, itemTitle: String): AddonMeta? =
+        addonCatalogEntries[shelfTitle]?.firstOrNull { it.name == itemTitle }
+
+    /**
+     * Shelves built from enabled addons' catalogs: each declared catalog
+     * becomes a row, headed by its own name and credited to its addon.
+     * Entries resolve to streams only when tapped — the shelf itself is
+     * metadata, cheap to show and fresh on every load.
+     */
+    private suspend fun addonCatalogShelves(): List<HomeShelf> = coroutineScope {
+        SourceRegistry.active().filterIsInstance<AddonSource>().map { addon ->
+            async {
+                val client = AddonClient(addon.config.baseUrl, addon.config.pickedQuality)
+                val manifest = runCatching { client.manifest().getOrThrow() }.getOrNull()
+                    ?: return@async emptyList()
+                manifest.catalogs.mapNotNull { catalog ->
+                    if (catalog.type.isBlank() || catalog.id.isBlank()) return@mapNotNull null
+                    val page = withTimeoutOrNull(ADDON_CATALOG_TIMEOUT_MS) {
+                        client.catalog(catalog.type, catalog.id).getOrNull()
+                    }
+                    val metas = page?.metas?.filter { it.name.isNotBlank() } ?: return@mapNotNull null
+                    if (metas.isEmpty()) return@mapNotNull null
+                    val title = catalog.name.ifBlank { manifest.displayName }
+                    addonCatalogEntries[title] = metas
+                    HomeShelf(
+                        title = title,
+                        subtitle = manifest.displayName,
+                        items = metas.map { it.toShelfItem() },
+                        layout = ShelfLayout.CARDS,
                     )
-                },
-                layout = ShelfLayout.LIST,
-            )
-        }
+                }
+            }
+        }.awaitAll().flatten()
+    }
+
+    private fun AddonMeta.toShelfItem(): ShelfItem =
+        ShelfItem(
+            title = name,
+            subtitle = artistName.orEmpty(),
+            thumbnailUrl = poster,
+            videoId = null,
+            browseId = null,
+            isVideo = false,
+        )
 
     private fun publishHomeShelves(shelves: List<HomeShelf>, prepend: Boolean = false) {
         val existing = (_home.value as? UiState.Success)?.data.orEmpty()
@@ -2089,12 +2126,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (identity != listenerKey()) return@onSuccess
             homeContinuation = feed.continuation
             homeSeenTitles.clear()
-            val catalogs = catalogShelves()
-            homeSeenTitles.addAll(catalogs.map { it.title.lowercase(Locale.ROOT) })
             val shelves = feed.shelves.withoutRepeatsOf(emptyList())
                 .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-            val all = catalogs + shelves
-            if (all.isNotEmpty()) _home.value = UiState.Success(all)
+            if (shelves.isNotEmpty()) _home.value = UiState.Success(shelves)
+            launch {
+                val catalogs = addonCatalogShelves()
+                if (identity == listenerKey() && catalogs.isNotEmpty()) {
+                    publishHomeShelves(catalogs, prepend = true)
+                }
+            }
         }
         recent?.await()?.onSuccess { shelf ->
             if (identity == listenerKey()) shelf?.let { publishHomeShelves(listOf(it), prepend = true) }
@@ -2797,6 +2837,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Per-addon budget for the Addons search tab; a slow addon is left out, not waited on. */
         private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
+        private const val ADDON_CATALOG_TIMEOUT_MS = 12_000L
         private const val ADDON_SEARCH_LIMIT = 20
 
         /** How many Spotify tracks are looked up on YouTube Music at once. */

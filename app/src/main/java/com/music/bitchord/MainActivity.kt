@@ -177,7 +177,6 @@ import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.components.SpotifyImportAlert
 import com.music.bitchord.ui.components.CustomLyricsProvidersDialog
-import com.music.bitchord.ui.components.UserCatalogImportHost
 import com.music.bitchord.ui.screens.WearOsScreen
 import com.music.bitchord.ui.screens.DriveBackupScreen
 import com.music.bitchord.ui.screens.DriveDevicesScreen
@@ -317,6 +316,7 @@ import com.music.bitchord.ui.components.FieldConfig
 import com.music.bitchord.ui.icons.BitChordIcons
 import androidx.media3.common.Player
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.catalogs.CatalogResolution
 import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickKind
@@ -794,7 +794,6 @@ private fun BitChordApp(
     var offlinePlaylistTarget by remember { mutableStateOf<Song?>(null) }
     var creatingOfflinePlaylist by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
-    var importingCatalog by remember { mutableStateOf(false) }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it — the shelves on
     // three tabs, the search rows, the artist page's carousels, the release
@@ -3228,7 +3227,6 @@ private fun BitChordApp(
                                 onEditWebDav = { showWebDavEditor = true },
                                 onEditSmb = { showSmbEditor = true },
                                 onConfirmJioSaavn = { confirmJioSaavn = true },
-                                onImportCatalog = { importingCatalog = true },
                                 onCustomLyricsProviders = { showCustomLyricsProviders = true },
                             )
                         } else if (pageRoute == AppRoute.Downloads) {
@@ -3574,6 +3572,25 @@ private fun BitChordApp(
                                 signedIn = signedIn,
                                 onSignIn = { webSession = WebSessionMode.SIGN_IN },
                                 onItemClick = { item, shelfTitle ->
+                                    // A catalog card carries neither: its entry
+                                    // resolves to a stream on tap instead.
+                                    val catalogEntry =
+                                        if (item.videoId == null && item.browseId == null) {
+                                            viewModel.catalogEntryFor(shelfTitle, item.title)
+                                        } else {
+                                            null
+                                        }
+                                    if (catalogEntry != null) {
+                                        scope.launch {
+                                            CatalogResolution.best(
+                                                catalogEntry.titleName,
+                                                catalogEntry.artistName.orEmpty(),
+                                            )?.let { song ->
+                                                playRadio(song, QueueSource(shelfTitle, PlaybackSourceType.HOME))
+                                            }
+                                        }
+                                        return@HomeScreen
+                                    }
                                     val song = shelfSong(item)
                                     // Hoisted because ShelfItem lives in :shared, and
                                     // Kotlin will not smart-cast a public nullable
@@ -5356,15 +5373,6 @@ private fun BitChordApp(
                     }
                 },
                 onDismiss = { showSpotifyImportDialog = false },
-            )
-        }
-
-        if (importingCatalog) {
-            UserCatalogImportHost(
-                hazeState = hazeState,
-                notify = showQueueNotice,
-                onImported = { viewModel.refresh(MainViewModel.Feed.HOME) },
-                onClose = { importingCatalog = false },
             )
         }
 

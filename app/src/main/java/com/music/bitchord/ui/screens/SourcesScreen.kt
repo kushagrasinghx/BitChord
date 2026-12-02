@@ -123,6 +123,12 @@ fun SourcesScreen(
     onEditSmb: () -> Unit,
     /** Opens the full-window warning before JioSaavn is opted into. */
     onConfirmJioSaavn: () -> Unit,
+    /**
+     * Opens the catalog importer — raised like [onEditSource]. A pasted
+     * catalog is a source the listener brings, so its door sits with the
+     * other sources rather than on a library page.
+     */
+    onImportCatalog: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -295,6 +301,8 @@ fun SourcesScreen(
             AddSourceRow(
                 onClick = { onEditSource(SourceConfig(kind = SourceKind.ADDON)) },
             )
+            RowDivider()
+            ImportCatalogRow(onClick = onImportCatalog)
         }
 
         // A personal library rather than a catalogue in the order above: it
@@ -670,6 +678,45 @@ private fun AddSourceRow(onClick: () -> Unit) {
             )
             Text(
                 text = stringResource(R.string.add_addon_detail),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
+        }
+    }
+}
+
+/**
+ * A catalog the listener brings: pasted JSON or a link, matched into
+ * playlists. Sits under the addon row because it is the same kind of thing —
+ * another source, only this one curated instead of served.
+ */
+@Composable
+private fun ImportCatalogRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = ROW_INSET, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(24.dp))
+        Icon(
+            imageVector = SfIcons.Download,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(ICON_SIZE),
+        )
+        Spacer(Modifier.width(ICON_GAP))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.user_catalog_import_row),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(R.string.user_catalog_import_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

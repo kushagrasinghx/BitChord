@@ -147,8 +147,6 @@ class LocalFolder(
     val playlists: List<LocalGroup> = emptyList(),
     /** Puts "New playlist" at the head of the Playlists tab. */
     val onCreatePlaylist: (() -> Unit)? = null,
-    /** Puts "Import catalog" under it: a curated list becomes playlists. */
-    val onImportCatalog: (() -> Unit)? = null,
 )
 
 enum class LocalFolderTab {
@@ -290,12 +288,6 @@ internal fun LazyListScope.localFolderItems(
                 FolderDivider(palette)
             }
         }
-        folder.onImportCatalog?.let { import ->
-            item(key = "folder-import-catalog") {
-                CatalogImportRow(palette, onClick = import)
-                FolderDivider(palette)
-            }
-        }
     }
 
     val grid = folder.viewType == LibraryViewType.GRID
@@ -421,40 +413,6 @@ private fun LocalFolderTab.label(): String = stringResource(
         LocalFolderTab.FOLDERS -> R.string.folders
     },
 )
-
-@Composable
-private fun CatalogImportRow(palette: ArtworkPalette, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(shape)
-                .background(palette.accent.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                BitChordIcons.Download,
-                contentDescription = null,
-                tint = palette.accent,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Spacer(Modifier.width(16.dp))
-        Text(
-            text = stringResource(R.string.user_catalog_import_row),
-            style = MaterialTheme.typography.titleMedium,
-            color = palette.onBackground,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
 
 @Composable
 private fun NewPlaylistRow(palette: ArtworkPalette, onClick: () -> Unit) {

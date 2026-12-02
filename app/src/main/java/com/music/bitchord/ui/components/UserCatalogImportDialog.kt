@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,35 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+
+/**
+ * Hosting entry for the catalog importer: the back handler, the dialog and
+ * the done notice, kept out of the activity so its giant content composable
+ * stays under the method size limit.
+ */
+@Composable
+fun UserCatalogImportHost(
+    hazeState: HazeState,
+    notify: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    BackHandler(onBack = onClose)
+    UserCatalogImportDialog(
+        hazeState = hazeState,
+        onImported = { resolved, playlists ->
+            onClose()
+            notify(
+                context.getString(
+                    R.string.user_catalog_import_done,
+                    resolved,
+                    playlists.joinToString(", "),
+                ),
+            )
+        },
+        onDismiss = onClose,
+    )
+}
 
 /**
  * Brings a curated catalog onto this device: paste its JSON, or a link to

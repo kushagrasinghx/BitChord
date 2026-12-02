@@ -1,5 +1,5 @@
 ﻿import { ChevronDown, Maximize, Minimize } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import {
   BackwardIcon,
@@ -24,6 +24,7 @@ import { useTrackMotion } from '@/data/apple/motionArt';
 import { highestArtwork, sizedArtwork } from '@/lib/artwork';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
+import { desktop } from '@/desktop';
 import { useHasVideo } from '@/state/video';
 import { useLyrics } from '@/lyrics/useLyrics';
 import { Credits, PageLink, pageLink } from './Lcd';
@@ -36,14 +37,74 @@ import { useScrubber } from './useScrubber';
 import { VideoQuality } from './VideoQuality';
 import { VolumeControl } from './VolumeControl';
 
-function useBrowserFullScreen(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      document.addEventListener('fullscreenchange', onChange);
-      return () => document.removeEventListener('fullscreenchange', onChange);
-    },
-    () => document.fullscreenElement !== null,
+/**
+ * Full screen, backed by the OS window when running in the desktop app (so it
+ * remembers and restores the exact windowed bounds) and by the browser
+ * otherwise. Returns the current state and a toggle.
+ */
+function useWindowFullScreen(open: boolean): { maximized: boolean; fullscreen: boolean; toggle: () => void } {
+  const [maximized, setMaximized] = useState(false);
+  const [fullscreen, setFullscreen] = useState(() =>
+    desktop?.window ? false : document.fullscreenElement !== null,
   );
+  const entered = useRef(false);
+  useEffect(() => {
+    if (!desktop?.window) return;
+    let cancelled = false;
+    void desktop.window.state().then((s) => {
+      if (cancelled) return;
+      setMaximized(s.maximized);
+      setFullscreen(s.fullscreen);
+    });
+    const off = desktop.window.onStateChange?.((s) => {
+      setMaximized(s.maximized);
+      setFullscreen(s.fullscreen);
+    });
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, []);
+  useEffect(() => {
+    if (desktop?.window) return;
+    const onChange = () => setFullscreen(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggle = useCallback(() => {
+    if (desktop?.window) {
+      if (!fullscreen) entered.current = true;
+      void desktop.window.setFullScreen(!fullscreen);
+    } else if (fullscreen) {
+      void document.exitFullscreen();
+    } else {
+      void document.documentElement.requestFullscreen().then(() => (entered.current = true), () => undefined);
+    }
+  }, [fullscreen]);
+  // Exit OS full screen when the now-playing view closes or unmounts.
+  useEffect(() => {
+    if (open) return;
+    if (desktop?.window && entered.current) void desktop.window.setFullScreen(false);
+    else if (!desktop?.window && document.fullscreenElement) void document.exitFullscreen();
+  }, [open]);
+  useEffect(() => {
+    return () => {
+      if (desktop?.window && entered.current) void desktop.window.setFullScreen(false);
+      else if (!desktop?.window && document.fullscreenElement) void document.exitFullscreen();
+    };
+  }, []);
+  // Escape reverts to the windowed position in the desktop app.
+  useEffect(() => {
+    if (!desktop?.window) return;
+    const win = desktop.window;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !entered.current) return;
+      void win.setFullScreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return { maximized, fullscreen, toggle };
 }
 
 /** The seek line under the track's names: thicker on hover, with the times beneath its ends. */
@@ -261,10 +322,10 @@ export function FullScreenPlayer() {
   const [settled, setSettled] = useState(false);
   const [blurReady, setBlurReady] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const browserFullScreen = useBrowserFullScreen();
+  const { maximized: windowMaximized, fullscreen: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen(
+    fullScreenPhase === 'open',
+  );
   const close = useRef<HTMLButtonElement>(null);
-  // Whether this player put the page in the browser's full screen, so closing it leaves it again.
-  const enteredBrowserFullScreen = useRef(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const playerColRef = useRef<HTMLElement>(null);
@@ -491,7 +552,6 @@ export function FullScreenPlayer() {
   useEffect(() => {
     openerRef.current = document.activeElement as HTMLElement | null;
     return () => {
-      if (enteredBrowserFullScreen.current && document.fullscreenElement) void document.exitFullscreen();
       openerRef.current?.focus({ preventScroll: true });
     };
   }, []);
@@ -617,18 +677,6 @@ export function FullScreenPlayer() {
     if (!nowPlaying) finishCloseFullScreen();
   }, [nowPlaying, finishCloseFullScreen]);
 
-  const toggleBrowserFullScreen = () => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen();
-    } else {
-      // The whole page, not this overlay: menus and dialogs portal to <body> and must stay visible.
-      void document.documentElement.requestFullscreen().then(
-        () => (enteredBrowserFullScreen.current = true),
-        () => undefined,
-      );
-    }
-  };
-
   if (!nowPlaying) return null;
   const { videoId, title, artist } = nowPlaying;
   const album = track?.album ?? null;
@@ -646,6 +694,8 @@ export function FullScreenPlayer() {
     ? 'grid size-8 flex-none place-items-center rounded-full bg-white/12 text-primary ring-1 ring-white/20 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-white/20'
     : 'grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary';
   const corner = `absolute z-1 ${chromeStyle} transition-[background-color,color,opacity] duration-300${hidden}`;
+  const showWindowFullScreen =
+    !(windowMaximized && !windowFullScreen) && (Boolean(desktop?.window) || document.fullscreenEnabled);
 
   const isClosing = fullScreenPhase === 'closing';
 
@@ -706,18 +756,21 @@ export function FullScreenPlayer() {
       </button>
       {/* The music video's quality, just inside the full-screen button. */}
       {video && (
-        <div data-fs-corner className={`absolute top-[18px] z-1${hidden}${document.fullscreenEnabled ? ' right-15' : ' right-5'}`}>
+        <div data-fs-corner className={`absolute top-[18px] z-1${hidden}${showWindowFullScreen ? ' right-15' : ' right-5'}`}>
           <VideoQuality />
         </div>
       )}
-      {document.fullscreenEnabled && (
+      {/* Shown except when the window is already maximized (the player already fills the
+          screen there). In OS full screen it becomes an exit toggle, so the user can
+          leave full screen from the app. */}
+      {showWindowFullScreen && (
         <button
           data-fs-corner
           className={`${corner} top-4 right-5`}
-          aria-label={browserFullScreen ? 'Exit full screen' : 'Enter full screen'}
-          onClick={toggleBrowserFullScreen}
+          aria-label={windowFullScreen ? 'Exit full screen' : 'Enter full screen'}
+          onClick={toggleWindowFullScreen}
         >
-          {browserFullScreen ? <Minimize size={18} /> : <Maximize size={18} />}
+          {windowFullScreen ? <Minimize size={18} /> : <Maximize size={18} />}
         </button>
       )}
 

@@ -1,10 +1,12 @@
 import { PrefetchLink } from '@/components/PrefetchLink';
-import { PlayIcon } from '@/components/icons/Transport';
+import { PauseIcon, PlayIcon } from '@/components/icons/Transport';
 import type { MusicItem } from '@/data/music/types';
+import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { artistHref, hrefFor } from './links';
 import { playTrack, toTrack } from './play';
+import { PlayingIndicator } from './PlayingIndicator';
 import { TrackMenu } from './TrackMenu';
 
 const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video';
@@ -136,17 +138,34 @@ export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: n
 
 /** A song row inside a shelf (report §2, track lockup): 40px art, title, byline. */
 export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => void }) {
+  const playable = isPlayable(item);
+  const current = usePlayer((s) => playable && s.nowPlaying?.videoId === item.id);
+  const playing = usePlayer(
+    (s) => playable && s.nowPlaying?.videoId === item.id && (s.status === 'playing' || s.status === 'buffering'),
+  );
+  const togglePlay = usePlayer((s) => s.togglePlay);
   const play = onPlay ?? (() => playTrack(item));
+  const onArtClick = () => (current ? togglePlay() : play());
   return (
     // 52px art column (40 + 12 gap), content, menu; 55px tall.
     <div className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0 [contain:layout_style]">
-      <button className="group/art relative w-10 rounded-artwork-sm" aria-label={`Play ${item.title}`} onClick={play}>
+      <button
+        className="group/art relative w-10 rounded-artwork-sm"
+        aria-label={playing ? `Pause ${item.title}` : `Play ${item.title}`}
+        onClick={onArtClick}
+      >
         <Artwork src={item.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
+        {current && (
+          <PlayingIndicator
+            playing={playing}
+            className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 group-hover/track:invisible"
+          />
+        )}
         <span
           className="absolute inset-0 grid place-items-center rounded-[inherit] bg-lockup-hover text-white opacity-0 transition-opacity duration-100 ease-in group-hover/track:opacity-100 group-focus-visible/art:opacity-100"
           aria-hidden="true"
         >
-          <PlayIcon size={16} />
+          {playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
         </span>
       </button>
       <div className="flex min-w-0 flex-col gap-px px-1">

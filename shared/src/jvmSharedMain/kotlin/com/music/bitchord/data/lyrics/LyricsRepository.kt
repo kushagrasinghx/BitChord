@@ -66,8 +66,16 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object LyricsRepository {
 
-    /** Lyrics, and which source they turned out to come from. */
-    data class Result(val source: LyricsSource, val lines: List<LyricLine>)
+    /**
+     * Lyrics, and which source they turned out to come from. [customLabel]
+     * names the listener's own provider when it won; the [source] is then
+     * the protocol it speaks ([LyricsSource.LRCLIB]).
+     */
+    data class Result(
+        val source: LyricsSource,
+        val lines: List<LyricLine>,
+        val customLabel: String? = null,
+    )
 
     /**
      * [sources] is the user's pick from Settings; anything not in it is not
@@ -94,6 +102,14 @@ object LyricsRepository {
         order: List<LyricsSource> = LyricsSource.entries,
         prioritizeSyllableSync: Boolean = false,
         isrc: String? = null,
+        /**
+         * The listener's own providers, already filtered to enabled. They
+         * race after the built-ins with the same LRCLIB calls against their
+         * own host, capped so a dead server cannot stall the lookup. They
+         * are deliberately invisible to the per-source callbacks: the
+         * provider picker tracks the fixed set only.
+         */
+        customProviders: List<CustomLyricsProvider> = emptyList(),
         /** Called from the provider job itself, including for lazily-started providers. */
         onSourceStarted: ((LyricsSource) -> Unit)? = null,
         /**
@@ -156,12 +172,35 @@ object LyricsRepository {
             }
         }
 
+        // The listener's own providers, after the built-ins: same race,
+        // same pick order. Each lane is capped so a server that never
+        // answers costs a few seconds rather than the whole lookup.
+        val custom: List<Pair<LyricsSource, Deferred<Result?>>> = customProviders.map { provider ->
+            LyricsSource.LRCLIB to async(Dispatchers.IO) {
+                try {
+                    withTimeoutOrNull(CUSTOM_PROVIDER_TIMEOUT_MS) {
+                        when (provider.kind) {
+                            CustomLyricsKind.LRCLIB ->
+                                LrcLib.lyrics(searchTitle, searchArtist, durationMs, provider.baseUrl)
+                            CustomLyricsKind.MANIFEST ->
+                                LyricsManifest.lyrics(searchTitle, searchArtist, durationMs, album, provider.baseUrl)
+                        }
+                    }?.let { result(LyricsSource.LRCLIB, it).copy(customLabel = provider.label) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+        val lanes = racing + custom
+
         try {
-            pick(racing.map { (source, job) -> source to suspend { job.await() } }, prioritizeSyllableSync)
+            pick(lanes.map { (source, job) -> source to suspend { job.await() } }, prioritizeSyllableSync)
         } finally {
             // Whoever lost the race is no longer worth waiting on, and
             // coroutineScope will not return while they are still running.
-            racing.forEach { it.second.cancel() }
+            lanes.forEach { it.second.cancel() }
             documents.cancel()
         }
     }
@@ -241,6 +280,12 @@ object LyricsRepository {
      */
     private fun result(source: LyricsSource, lines: List<LyricLine>) =
         Result(source, lines.withBackgroundVocals())
+
+    /**
+     * Longest one of the listener's own providers may take per lookup.
+     * A server that never answers must cost a few seconds, not the lookup.
+     */
+    private const val CUSTOM_PROVIDER_TIMEOUT_MS = 10_000L
 
     /**
      * Longest the lookup will wait to find out which recording this is.

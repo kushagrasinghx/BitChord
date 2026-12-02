@@ -169,6 +169,8 @@
     <string name="search_addons_hint">Search your addons</string>
     <string name="search_addons_empty">Search every enabled addon at once. Tracks play straight from the addon.</string>
     <string name="search_addons_no_results">No addon has “%1$s”.</string>
+    <string name="search_catalogs_hint">Search albums, playlists and tracks</string>
+    <string name="search_catalogs_empty">Search every enabled catalog at once.</string>
     <string name="search_library_no_results">Nothing in Local Music matches “%1$s”.</string>
     <string name="selected">Selected</string>
     <string name="share">Share</string>

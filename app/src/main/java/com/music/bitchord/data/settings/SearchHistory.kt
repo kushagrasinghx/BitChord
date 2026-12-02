@@ -61,6 +61,26 @@ object SearchHistory {
         prefs.edit().putString(KEY_ADDON_HISTORY, json.encodeToString(addonSerializer, value)).apply()
     }
 
+    private val _catalogRecent = MutableStateFlow<List<String>>(emptyList())
+
+    /** Terms searched in the Catalog source, most recent first. */
+    val catalogRecent: StateFlow<List<String>> = _catalogRecent.asStateFlow()
+
+    fun recordCatalogQuery(query: String) {
+        val text = query.trim()
+        if (text.isEmpty()) return
+        saveCatalog((listOf(text) + _catalogRecent.value.filterNot { it.equals(text, ignoreCase = true) }).take(MAX_ENTRIES))
+    }
+
+    fun removeCatalogQuery(query: String) = saveCatalog(_catalogRecent.value.filterNot { it == query })
+
+    fun clearCatalogQueries() = saveCatalog(emptyList())
+
+    private fun saveCatalog(value: List<String>) {
+        _catalogRecent.value = value
+        prefs.edit().putString(KEY_CATALOG_HISTORY, json.encodeToString(addonSerializer, value)).apply()
+    }
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
         reload()
@@ -81,6 +101,9 @@ object SearchHistory {
         }.getOrDefault(emptyList())
         _addonRecent.value = runCatching {
             json.decodeFromString(addonSerializer, prefs.getString(KEY_ADDON_HISTORY, null) ?: "[]")
+        }.getOrDefault(emptyList())
+        _catalogRecent.value = runCatching {
+            json.decodeFromString(addonSerializer, prefs.getString(KEY_CATALOG_HISTORY, null) ?: "[]")
         }.getOrDefault(emptyList())
     }
 
@@ -106,4 +129,5 @@ object SearchHistory {
 
     private const val KEY_HISTORY = "search_history"
     private const val KEY_ADDON_HISTORY = "addon_search_history"
+    private const val KEY_CATALOG_HISTORY = "catalog_search_history"
 }

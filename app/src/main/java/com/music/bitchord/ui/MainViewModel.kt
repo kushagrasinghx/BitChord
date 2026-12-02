@@ -48,9 +48,11 @@ import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.auth.BrowserSession
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.model.AccountChannel
+import com.music.bitchord.data.model.BrowseItem
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.ShelfLayout
 import com.music.bitchord.data.model.withoutRepeatsOf
 import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.LibraryState
@@ -76,6 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -112,13 +115,23 @@ import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.catalogs.CatalogResolution
+import com.music.bitchord.data.catalogs.CatalogSource
+import com.music.bitchord.data.catalogs.CatalogSources
+import com.music.bitchord.data.catalogs.CatalogEntry
+import com.music.bitchord.data.catalogs.CatalogPageRef
+import com.music.bitchord.data.catalogs.catalogPageId
+import com.music.bitchord.data.catalogs.parseCatalogPageId
+import com.music.bitchord.data.model.CATALOG_PENDING_PREFIX
+import com.music.bitchord.data.sources.addon.AddonClient
+import com.music.bitchord.data.sources.addon.AddonMeta
 import com.music.bitchord.data.matchesSearch
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /** What the Search tab searches: YouTube Music, or the Local Music folder on this device. */
-enum class SearchSource { YOUTUBE, LIBRARY, ADDONS }
+enum class SearchSource { YOUTUBE, LIBRARY, ADDONS, CATALOGS }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -254,6 +267,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearAddonSearchHistory() = SearchHistory.clearAddonQueries()
 
+    /**
+     * The Catalog source's answer: every enabled catalog asked for the query,
+     * with albums and playlists as browse rows and tracks marked pending until
+     * their playable version is found. Null until something has been submitted.
+     */
+    private val _catalogResults = MutableStateFlow<UiState<List<SearchResult>>?>(null)
+    val catalogResults: StateFlow<UiState<List<SearchResult>>?> = _catalogResults.asStateFlow()
+    private var catalogSearchJob: Job? = null
+
+    /** The words typed into the Catalog search before, newest first. */
+    val catalogSearchHistory: StateFlow<List<String>> = SearchHistory.catalogRecent
+
+    fun removeCatalogSearch(query: String) = SearchHistory.removeCatalogQuery(query)
+
+    fun clearCatalogSearchHistory() = SearchHistory.clearCatalogQueries()
+
     /** Every track in the Local Music folder, read when the Library source is picked. */
     private val _librarySongs = MutableStateFlow<UiState<List<Song>>>(UiState.Loading)
 
@@ -335,6 +364,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Which of the four databases [lyrics] came from, for the panel's credit. */
     private val _lyricsSource = MutableStateFlow<LyricsSource?>(null)
     val lyricsSource: StateFlow<LyricsSource?> = _lyricsSource.asStateFlow()
+
+    /**
+     * Names the listener's own provider when it supplied [lyrics], for the
+     * same credit. Null whenever a built-in source won — the enum above is
+     * then the whole story.
+     */
+    private val _lyricsCustomLabel = MutableStateFlow<String?>(null)
+    val lyricsCustomLabel: StateFlow<String?> = _lyricsCustomLabel.asStateFlow()
 
     /**
      * Whether the lookup for the current track has finished. [lyrics] alone
@@ -424,6 +461,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
         _lyrics.value = null
         _lyricsSource.value = null
+        _lyricsCustomLabel.value = null
         lyricsJob?.cancel()
         if (sources.isEmpty()) {
             // Switched off, or every source unticked. Nothing to look up, and
@@ -463,6 +501,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val found = LyricsRepository.lyrics(
                 videoId, title, artist, durationMs, album, sources,
                 AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
+                customProviders = AppSettings.enabledCustomLyricsProviders(),
                 onSourceStarted = { source -> providerStarted(generation, source) },
                 onSourceResult = { source, result ->
                     providerFinished(generation, source, result)
@@ -477,9 +516,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (selected == null && embeddedPlain != null) {
                 _lyrics.value = embeddedPlain
                 _lyricsSource.value = null
+                _lyricsCustomLabel.value = null
             } else {
                 _lyrics.value = selected?.lines
                 _lyricsSource.value = selected?.source
+                _lyricsCustomLabel.value = selected?.customLabel
             }
             _lyricsChecked.value = true
         }
@@ -573,6 +614,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun showLyricsResult(result: LyricsRepository.Result) {
         _lyrics.value = result.lines
         _lyricsSource.value = result.source
+        _lyricsCustomLabel.value = result.customLabel
         _lyricsChecked.value = true
     }
 
@@ -1871,6 +1913,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // out: it has its own skeleton at the head of the page rather than the
         // one at the tail.
         _homePendingShelves.value = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
+        // Addon catalogs load next to the core feed rather than after it,
+        // so a row the listener installed can head the page instead of
+        // trailing it. Titles are claimed up front either way, so a
+        // same-named YouTube shelf never pushes an installed one out.
+        viewModelScope.launch {
+            val catalogs = addonCatalogShelves()
+            if (isCurrentHomeLoad(identity, generation) && catalogs.isNotEmpty()) {
+                publishHomeShelves(catalogs, prepend = true)
+            }
+        }
         loadTopPicks(identity, rebuild = false)
         viewModelScope.launch {
             launch {
@@ -2018,6 +2070,62 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun isCurrentHomeLoad(identity: String?, generation: Long) =
         identity == listenerKey() && generation == homeLoadGeneration.get()
 
+    /**
+     * The entries behind each addon-catalog shelf, by shelf title, so a tap
+     * on a card that carries no videoId can still resolve to something
+     * playable. Home never shows two shelves with one title, so the title
+     * identifies the shelf.
+     */
+    private val addonCatalogEntries = ConcurrentHashMap<String, List<CatalogEntry>>()
+
+    /** The catalog entry a Home card stands for, or null when it is not one. */
+    fun catalogEntryFor(shelfTitle: String, itemTitle: String): CatalogEntry? =
+        addonCatalogEntries[shelfTitle]?.firstOrNull { it.meta.name == itemTitle }
+
+    /**
+     * Shelves built from enabled addons' catalogs: each declared catalog
+     * becomes a row, headed by its own name and credited to its addon.
+     * Entries resolve to streams only when tapped — the shelf itself is
+     * metadata, cheap to show and fresh on every load.
+     */
+    private suspend fun addonCatalogShelves(): List<HomeShelf> = coroutineScope {
+        CatalogSources.configs.value.filter { it.enabled }.map { source ->
+            async {
+                val client = AddonClient(source.baseUrl, null)
+                val manifest = runCatching { client.catalogManifest().getOrThrow() }.getOrNull()
+                    ?: return@async emptyList()
+                manifest.catalogs.mapNotNull { catalog ->
+                    if (catalog.type.isBlank() || catalog.id.isBlank()) return@mapNotNull null
+                    val page = withTimeoutOrNull(ADDON_CATALOG_TIMEOUT_MS) {
+                        client.catalog(catalog.type, catalog.id).getOrNull()
+                    }
+                    val metas = page?.metas?.filter { it.name.isNotBlank() } ?: return@mapNotNull null
+                    if (metas.isEmpty()) return@mapNotNull null
+                    val title = catalog.name.ifBlank { source.name }
+                    addonCatalogEntries[title] = metas.map {
+                        CatalogEntry(meta = it, baseUrl = source.baseUrl, sourceName = source.name)
+                    }
+                    HomeShelf(
+                        title = title,
+                        subtitle = source.name,
+                        items = metas.map { it.toShelfItem() },
+                        layout = ShelfLayout.CARDS,
+                    )
+                }
+            }
+        }.awaitAll().flatten()
+    }
+
+    private fun AddonMeta.toShelfItem(): ShelfItem =
+        ShelfItem(
+            title = name,
+            subtitle = artistName.orEmpty(),
+            thumbnailUrl = poster,
+            videoId = null,
+            browseId = null,
+            isVideo = false,
+        )
+
     private fun publishHomeShelves(shelves: List<HomeShelf>, prepend: Boolean = false) {
         val existing = (_home.value as? UiState.Success)?.data.orEmpty()
         if (prepend) {
@@ -2048,6 +2156,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val shelves = feed.shelves.withoutRepeatsOf(emptyList())
                 .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
             if (shelves.isNotEmpty()) _home.value = UiState.Success(shelves)
+            launch {
+                val catalogs = addonCatalogShelves()
+                if (identity == listenerKey() && catalogs.isNotEmpty()) {
+                    publishHomeShelves(catalogs, prepend = true)
+                }
+            }
         }
         recent?.await()?.onSuccess { shelf ->
             if (identity == listenerKey()) shelf?.let { publishHomeShelves(listOf(it), prepend = true) }
@@ -2285,6 +2399,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _results.value = null
             addonSearchJob?.cancel()
             _addonResults.value = null
+            catalogSearchJob?.cancel()
+            _catalogResults.value = null
             // The list is about to switch from search results to recent
             // searches (or the empty state) — without this it can keep
             // whatever scroll offset the results list was left at, landing
@@ -2314,6 +2430,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _typeaheadResults.value = emptyList()
         if (_searchSource.value == SearchSource.ADDONS) {
             runAddonSearch(q)
+            return
+        }
+        if (_searchSource.value == SearchSource.CATALOGS) {
+            runCatalogSearch(q)
             return
         }
         runSearch(refresh = true)
@@ -2356,6 +2476,102 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Asks every enabled catalog source's search catalog for [q] in parallel.
+     *
+     * A catalog page is metadata, not a stream: albums and playlists become
+     * browse rows that open their own page, while tracks wait on their
+     * playable version exactly as a catalog page's rows do. One slow or dead
+     * source costs only its own rows.
+     */
+    private fun runCatalogSearch(q: String) {
+        SearchHistory.recordCatalogQuery(q)
+        catalogSearchJob?.cancel()
+        _searchScrollReset.value += 1
+        val sources = CatalogSources.configs.value.filter { it.enabled }
+        if (sources.isEmpty()) {
+            _catalogResults.value = UiState.Error(text(R.string.search_catalogs_none))
+            return
+        }
+        _catalogResults.value = UiState.Loading
+        catalogSearchJob = viewModelScope.launch {
+            val answers = coroutineScope {
+                sources.map { source ->
+                    async {
+                        withTimeoutOrNull(ADDON_SEARCH_TIMEOUT_MS) {
+                            val client = AddonClient(source.baseUrl, null)
+                            val manifest = runCatching { client.catalogManifest().getOrThrow() }.getOrNull()
+                            val searchable = manifest?.catalogs.orEmpty().filter {
+                                (it.supportsSearch || it.id.equals("search", true)) &&
+                                    it.type.isNotBlank() && it.id.isNotBlank()
+                            }
+                            if (searchable.isEmpty()) {
+                                return@withTimeoutOrNull CatalogAnswer(false, false, emptyList())
+                            }
+                            val rows = mutableListOf<SearchResult>()
+                            var answered = false
+                            for (catalog in searchable) {
+                                val page = client.catalog(catalog.type, catalog.id, search = q).getOrNull()
+                                    ?: continue
+                                answered = true
+                                rows += page.metas.mapNotNull { meta -> meta.asCatalogResult(source) }
+                            }
+                            CatalogAnswer(true, answered, rows)
+                        } ?: CatalogAnswer(false, false, emptyList())
+                    }
+                }.awaitAll()
+            }
+            val seen = mutableSetOf<String>()
+            val rows = answers.flatMap { it.rows }.filter { row ->
+                val key = when (row) {
+                    is SearchResult.Browse -> "b:${row.item.browseId}"
+                    is SearchResult.Track -> "t:${row.song.videoId}"
+                    is SearchResult.TopTrack -> "t:${row.song.videoId}"
+                }
+                seen.add(key)
+            }
+            _catalogResults.value = when {
+                rows.isNotEmpty() -> UiState.Success(rows)
+                answers.none { it.searchable } ->
+                    UiState.Error(text(R.string.search_catalogs_unsearchable))
+                answers.any { it.answered } ->
+                    UiState.Error(getApplication<Application>().getString(R.string.search_catalogs_no_results, q))
+                else -> UiState.Error(text(R.string.search_catalogs_failed))
+            }
+        }
+    }
+
+    private data class CatalogAnswer(
+        val searchable: Boolean,
+        val answered: Boolean,
+        val rows: List<SearchResult>,
+    )
+
+    /** One catalog hit as a Search row: a page to open, or a track to match. */
+    private fun AddonMeta.asCatalogResult(source: CatalogSource): SearchResult? {
+        if (name.isBlank() || id.isBlank()) return null
+        return when (type.lowercase()) {
+            "album", "playlist" -> SearchResult.Browse(
+                BrowseItem(
+                    browseId = catalogPageId(
+                        CatalogPageRef(
+                            baseUrl = source.baseUrl,
+                            type = type.lowercase(),
+                            id = id,
+                            sourceName = source.name,
+                        ),
+                    ),
+                    title = name,
+                    subtitle = artistName ?: source.name,
+                    thumbnailUrl = poster,
+                    type = if (type.equals("album", true)) BrowseType.ALBUM else BrowseType.PLAYLIST,
+                ),
+            )
+            "track" -> SearchResult.Track(asCatalogSong(fallbackArt = null))
+            else -> null
+        }
+    }
+
+    /**
      * Points the Search tab at YouTube Music or at the Local Music folder.
      *
      * The query carries over: whatever is in the field is answered again by
@@ -2372,6 +2588,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             SearchSource.LIBRARY -> loadLibrarySongs()
             SearchSource.YOUTUBE -> submitSearch()
             SearchSource.ADDONS -> if (_query.value.isNotBlank()) submitSearch()
+            SearchSource.CATALOGS -> if (_query.value.isNotBlank()) {
+                submitSearch()
+            } else {
+                _catalogResults.value = null
+            }
         }
     }
 
@@ -2750,10 +2971,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Per-addon budget for the Addons search tab; a slow addon is left out, not waited on. */
         private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
+        private const val ADDON_CATALOG_TIMEOUT_MS = 12_000L
         private const val ADDON_SEARCH_LIMIT = 20
 
         /** How many Spotify tracks are looked up on YouTube Music at once. */
         private const val SPOTIFY_MATCH_PARALLELISM = 6
+
+        /** How many catalog tracks are matched to playable versions at once. */
+        private const val CATALOG_MATCH_PARALLELISM = 4
 
         /**
          * How long a keystroke waits before the typeahead is asked about it.
@@ -2890,6 +3115,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ) return
         if (browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
             openSpotifyPage(browseId, title, subtitle, thumbnailUrl)
+            return
+        }
+        parseCatalogPageId(browseId)?.let { ref ->
+            openCatalogPage(ref, title, subtitle.ifBlank { ref.sourceName }, thumbnailUrl)
             return
         }
         val resolved = browseTypeOf(browseId, type)
@@ -3054,6 +3283,112 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // and has nothing to append to before this.
             more?.let { fillIn(browseId, it, thumbnailUrl ?: artwork) }
         }
+    }
+
+    /**
+     * Opens one of a catalog's cards as its own page — an album or playlist,
+     * with the tracks the catalog lists under it.
+     *
+     * The catalog's entries are metadata, not streams. Each row is put up as
+     * soon as its title is known and matched to a playable version in the
+     * background, the same way a Spotify page is filled in; until a row is
+     * matched it carries [CATALOG_PENDING_PREFIX] and stays out of queues.
+     */
+    fun openCatalogPage(entry: CatalogEntry) {
+        val meta = entry.meta
+        val type = meta.type.lowercase()
+        if ((type != "album" && type != "playlist") || meta.id.isBlank()) return
+        openCatalogPage(
+            ref = CatalogPageRef(
+                baseUrl = entry.baseUrl,
+                type = type,
+                id = meta.id,
+                sourceName = entry.sourceName,
+            ),
+            title = meta.name,
+            subtitle = meta.artistName ?: entry.sourceName,
+            thumbnailUrl = meta.poster,
+        )
+    }
+
+    private fun openCatalogPage(
+        ref: CatalogPageRef,
+        title: String,
+        subtitle: String,
+        thumbnailUrl: String?,
+    ) {
+        val browseId = catalogPageId(ref)
+        if (_detailStack.value.lastOrNull()?.browseId == browseId) return
+        _detailStack.value += DetailPage(
+            browseId = browseId,
+            title = title,
+            subtitle = subtitle,
+            thumbnailUrl = thumbnailUrl,
+            songs = UiState.Loading,
+            type = if (ref.type == "album") BrowseType.ALBUM else BrowseType.PLAYLIST,
+        )
+        viewModelScope.launch {
+            fun open() = _detailStack.value.any { it.browseId == browseId }
+            fun setSongs(state: UiState<List<Song>>) {
+                _detailStack.value = _detailStack.value.map {
+                    if (it.browseId == browseId) it.copy(songs = state) else it
+                }
+            }
+            val client = AddonClient(ref.baseUrl, null)
+            val page = withTimeoutOrNull(ADDON_CATALOG_TIMEOUT_MS) {
+                client.catalog(ref.type, ref.id).getOrNull()
+            }
+            if (!open()) return@launch
+            val metas = page?.metas?.filter { it.name.isNotBlank() }.orEmpty()
+            if (metas.isEmpty()) {
+                setSongs(UiState.Error(text(R.string.no_tracks_here)))
+                return@launch
+            }
+            val pending = metas.map { it.asCatalogSong(thumbnailUrl) }
+            setSongs(UiState.Success(pending))
+            val gate = Semaphore(CATALOG_MATCH_PARALLELISM)
+            coroutineScope {
+                metas.forEachIndexed { index, meta ->
+                    launch {
+                        gate.withPermit {
+                            if (!open()) return@withPermit
+                            val found = withTimeoutOrNull(CatalogResolution.ADDON_TIMEOUT_MS) {
+                                CatalogResolution.best(meta.titleName, meta.artistName.orEmpty())
+                            } ?: return@withPermit
+                            val song = found.copy(
+                                thumbnailUrl = found.thumbnailUrl ?: pending[index].thumbnailUrl,
+                                durationText = found.durationText ?: pending[index].durationText,
+                            )
+                            _detailStack.value = _detailStack.value.map { pageState ->
+                                val list = (pageState.songs as? UiState.Success<List<Song>>)?.data
+                                if (pageState.browseId == browseId && list != null && index < list.size) {
+                                    pageState.copy(
+                                        songs = UiState.Success(
+                                            list.toMutableList().also { it[index] = song },
+                                        ),
+                                    )
+                                } else {
+                                    pageState
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** A catalog track before its playable match lands — see [openCatalogPage]. */
+    private fun AddonMeta.asCatalogSong(fallbackArt: String?): Song {
+        val ms = durationMs ?: 0L
+        return Song(
+            videoId = CATALOG_PENDING_PREFIX + id,
+            title = titleName,
+            artist = artistName.orEmpty(),
+            thumbnailUrl = poster ?: fallbackArt,
+            durationText = ms.takeIf { it > 0 }?.let { "%d:%02d".format(it / 60000, it / 1000 % 60) },
+            albumName = album,
+        )
     }
 
     /**

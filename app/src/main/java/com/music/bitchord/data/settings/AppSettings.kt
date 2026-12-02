@@ -13,6 +13,7 @@ import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.innertube.StreamResolver
+import com.music.bitchord.data.lyrics.CustomLyricsProvider
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.playback.AutoMixVisualFeed
@@ -21,6 +22,8 @@ import com.music.bitchord.playback.EqualizerPreset
 import com.music.bitchord.ui.player.AutoMixArtworkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 
 
 /**
@@ -679,6 +682,14 @@ object AppSettings {
     val lyricsSources = MutableStateFlow(LyricsSource.offered.toSet())
 
     /**
+     * The listener's own lyrics providers — any endpoint speaking the LRCLIB
+     * API, kept in the order they were added and raced after the built-ins.
+     * Plain prefs, not secrets: a URL is configuration, and it rides along in
+     * backup exports like the rest of the settings.
+     */
+    val customLyricsProviders = MutableStateFlow<List<CustomLyricsProvider>>(emptyList())
+
+    /**
      * The order [lyricsSources] are asked in — see [LyricsRepository][com.music.bitchord.data.lyrics.LyricsRepository]:
      * every enabled source is asked at once, but a higher-priority one still
      * pending is never preempted by a lower one that happened to answer first.
@@ -994,6 +1005,7 @@ object AppSettings {
             context,
             likedTitle = context.getString(com.music.bitchord.R.string.auto_liked),
         )
+        com.music.bitchord.data.catalogs.CatalogSources.init(context)
         readAll()
         watchConnection(context)
     }
@@ -1169,6 +1181,7 @@ object AppSettings {
         syncedLyrics.value = prefs.getBoolean(KEY_SYNCED_LYRICS, true)
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
+        customLyricsProviders.value = readCustomLyricsProviders()
         prioritizeSyllableSync.value = prefs.getBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, false)
         audioCacheLimitBytes.value = clampCacheLimit(prefs.getLong(KEY_CACHE_LIMIT, DEFAULT_CACHE_LIMIT_BYTES))
         showCacheFolder.value = prefs.getBoolean(KEY_SHOW_CACHE_FOLDER, false)
@@ -1715,6 +1728,52 @@ object AppSettings {
         syncedLyrics.value = value
         prefs.edit().putBoolean(KEY_SYNCED_LYRICS, value).apply()
     }
+
+    fun setCustomLyricsProviders(value: List<CustomLyricsProvider>) {
+        val cleaned = value.take(CustomLyricsProvider.MAX_PROVIDERS)
+        customLyricsProviders.value = cleaned
+        prefs.edit().putString(KEY_CUSTOM_LYRICS_PROVIDERS, customLyricsJson.encodeToString(cleaned)).apply()
+    }
+
+    /** Validates, normalises and appends; throws [CustomLyricsProviderError] when unusable. */
+    fun addCustomLyricsProvider(label: String, baseUrl: String): CustomLyricsProvider {
+        val provider = CustomLyricsProvider(
+            label = CustomLyricsProvider.validatedLabel(label),
+            baseUrl = CustomLyricsProvider.normalizeBaseUrl(baseUrl),
+        )
+        setCustomLyricsProviders(customLyricsProviders.value + provider)
+        return provider
+    }
+
+    fun removeCustomLyricsProvider(id: String) {
+        setCustomLyricsProviders(customLyricsProviders.value.filterNot { it.id == id })
+    }
+
+    fun setCustomLyricsProviderEnabled(id: String, enabled: Boolean) {
+        setCustomLyricsProviders(
+            customLyricsProviders.value.map { if (it.id == id) it.copy(isEnabled = enabled) else it },
+        )
+    }
+
+    /** The custom providers an automatic lookup should race, in added order. */
+    fun enabledCustomLyricsProviders(): List<CustomLyricsProvider> =
+        customLyricsProviders.value.filter { it.isEnabled }
+
+    private fun readCustomLyricsProviders(): List<CustomLyricsProvider> {
+        val raw = prefs.getString(KEY_CUSTOM_LYRICS_PROVIDERS, null) ?: return emptyList()
+        return runCatching {
+            customLyricsJson.decodeFromString<List<CustomLyricsProvider>>(raw)
+        }.getOrDefault(emptyList()).mapNotNull { provider ->
+            runCatching {
+                provider.copy(
+                    label = CustomLyricsProvider.validatedLabel(provider.label),
+                    baseUrl = CustomLyricsProvider.normalizeBaseUrl(provider.baseUrl),
+                )
+            }.getOrNull()
+        }.take(CustomLyricsProvider.MAX_PROVIDERS)
+    }
+
+    private val customLyricsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     fun setLyricsSources(value: Set<LyricsSource>) {
         lyricsSources.value = value
@@ -2492,6 +2551,7 @@ object AppSettings {
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
     private const val KEY_LYRICS_SOURCES = "lyrics_sources"
+    private const val KEY_CUSTOM_LYRICS_PROVIDERS = "custom_lyrics_providers"
     private const val KEY_LYRICS_SOURCES_SEEN = "lyrics_sources_seen"
     private const val KEY_LYRICS_SOURCE_ORDER = "lyrics_source_order"
     private const val KEY_PRIORITIZE_SYLLABLE_SYNC = "prioritize_syllable_sync"

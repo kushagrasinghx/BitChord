@@ -74,6 +74,7 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isUnresolved
 import com.music.bitchord.data.model.playingRowMatcher
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.SearchHistoryEntity
@@ -145,6 +146,8 @@ fun SearchScreen(
     searchingLibrary: Boolean = false,
     /** Whether the page is showing the enabled addons' combined results; see [addonResults]. */
     searchingAddons: Boolean = false,
+    /** Whether the page is showing the enabled catalog sources' results. */
+    searchingCatalogs: Boolean = false,
     /** The Addons source's tracks for the submitted query; null until one is submitted. */
     addonResults: UiState<List<Song>>? = null,
     /**
@@ -159,6 +162,11 @@ fun SearchScreen(
     onAddonHistoryClick: (String) -> Unit = {},
     onAddonHistoryRemove: (String) -> Unit = {},
     onAddonHistoryClear: () -> Unit = {},
+    /** Words searched in the Catalog tab before, newest first; shown while the field is empty. */
+    catalogHistory: List<String> = emptyList(),
+    onCatalogHistoryClick: (String) -> Unit = {},
+    onCatalogHistoryRemove: (String) -> Unit = {},
+    onCatalogHistoryClear: () -> Unit = {},
     /** The Library source's tracks for [query]; null while nothing is typed. */
     libraryResults: UiState<List<Song>>? = null,
     /** Files on the device are a running order to play through, not a station seed. */
@@ -192,14 +200,14 @@ fun SearchScreen(
     // MainViewModel.suggestions. Nothing below it is worth showing while it is
     // up: the results are for whatever was searched before this edit began,
     // and so are the filter tabs above them.
-    val suggesting = suggestions.isNotEmpty() && !searchingLibrary && !searchingAddons
+    val suggesting = suggestions.isNotEmpty() && !searchingLibrary && !searchingAddons && !searchingCatalogs
     // Live media results arrive from the parallel typeahead pipeline; show
     // them only while the user is still typing (suggestions visible), so they
     // appear as a dropdown beneath the text completions rather than floating
     // after the search has committed.
     val showTypeahead = typeaheadResults.isNotEmpty() && suggesting
-    LaunchedEffect(listState, results, loadingMore, searchingLibrary, searchingAddons) {
-        if (results !is UiState.Success || searchingLibrary || searchingAddons) return@LaunchedEffect
+    LaunchedEffect(listState, results, loadingMore, searchingLibrary, searchingAddons, searchingCatalogs) {
+        if (results !is UiState.Success || searchingLibrary || searchingAddons || searchingCatalogs) return@LaunchedEffect
         snapshotFlow {
             val layout = listState.layoutInfo
             (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
@@ -225,6 +233,8 @@ fun SearchScreen(
                         stringResource(Res.string.search_library_hint)
                     } else if (searchingAddons) {
                         stringResource(Res.string.search_addons_hint)
+                    } else if (searchingCatalogs) {
+                        stringResource(Res.string.search_catalogs_hint)
                     } else {
                         stringResource(Res.string.search_hint)
                     },
@@ -248,7 +258,7 @@ fun SearchScreen(
             // They are YouTube's categories, so the Library source has none.
             // The same selector as the sources above it and a folder's tabs, so
             // the app has one look for "pick one of these".
-            if (results != null && !suggesting && !searchingLibrary && !searchingAddons) {
+            if (results != null && !suggesting && !searchingLibrary && !searchingAddons && !searchingCatalogs) {
                 PillSegmentedControl(
                     options = SearchFilter.entries.map { it.label },
                     selectedIndex = filter.ordinal,
@@ -305,7 +315,18 @@ fun SearchScreen(
                         )
                     }
                 }
-                results == null -> if (history.isEmpty()) {
+                results == null -> if (searchingCatalogs) {
+                    if (catalogHistory.isEmpty()) {
+                        item { MessageState(stringResource(Res.string.search_catalogs_empty)) }
+                    } else {
+                        recentAddonSearches(
+                            history = catalogHistory,
+                            onClick = onCatalogHistoryClick,
+                            onRemove = onCatalogHistoryRemove,
+                            onClear = onCatalogHistoryClear,
+                        )
+                    }
+                } else if (history.isEmpty()) {
                     item { MessageState(stringResource(Res.string.search_empty)) }
                 } else {
                     recentSearches(
@@ -330,8 +351,11 @@ fun SearchScreen(
                             else -> null
                         } }
                     val isCurrentRow = playingRowMatcher(tracks, currentSong)
+                    // Catalog hits are already the mixed page: albums, playlists
+                    // and songs in one answer, regardless of YouTube's filter.
+                    val sectionFilter = if (searchingCatalogs) SearchFilter.ALL else filter
                     val topResult = results.data.filterIsInstance<SearchResult.TopTrack>().firstOrNull()
-                    if (filter == SearchFilter.ALL && topResult != null) {
+                    if (sectionFilter == SearchFilter.ALL && topResult != null) {
                         item(key = "search:top-result:${topResult.song.videoId}") {
                             SwipeToQueueBox(
                                 onSwipeToQueue = { onSongSwipe(topResult.song) },
@@ -346,7 +370,7 @@ fun SearchScreen(
                             }
                         }
                     }
-                    searchSections(results.data, filter).forEach { section ->
+                    searchSections(results.data, sectionFilter).forEach { section ->
                         section.title?.let { title ->
                             item(key = "search-section:$title") {
                                 Text(
@@ -374,17 +398,23 @@ fun SearchScreen(
                         ) { index, row ->
                             when (row) {
                                 is SearchResult.TopTrack -> Unit
-                                is SearchResult.Track -> SongRow(
-                                    song = row.song,
-                                    onClick = {
-                                        onSongClick(tracks, tracks.indexOf(row.song).coerceAtLeast(0))
-                                    },
-                                    onLongPress = { onSongLongPress(row.song) },
-                                    onSwipeToQueue = { onSongSwipe(row.song) },
-                                    isCurrent = isCurrentRow(row.song),
-                                    isPlaying = isPlaying && isCurrentRow(row.song),
-                                    searchPlayingStyle = true,
-                                )
+                                is SearchResult.Track -> {
+                                    // A catalog row has no stream until its match
+                                    // lands; its menu and swipe would act on the
+                                    // placeholder id, so they wait for the tap.
+                                    val playable = row.song.takeUnless { it.isUnresolved }
+                                    SongRow(
+                                        song = row.song,
+                                        onClick = {
+                                            onSongClick(tracks, tracks.indexOf(row.song).coerceAtLeast(0))
+                                        },
+                                        onLongPress = playable?.let { { onSongLongPress(it) } },
+                                        onSwipeToQueue = playable?.let { { onSongSwipe(it) } },
+                                        isCurrent = isCurrentRow(row.song),
+                                        isPlaying = isPlaying && isCurrentRow(row.song),
+                                        searchPlayingStyle = true,
+                                    )
+                                }
                                 is SearchResult.Browse -> BrowseRow(
                                     item = row.item,
                                     onClick = { onBrowseClick(row.item) },
@@ -404,7 +434,7 @@ fun SearchScreen(
                         songListSkeleton(
                             count = 3,
                             keyPrefix = "skeleton:search:more",
-                            circular = filter == SearchFilter.ARTISTS,
+                            circular = sectionFilter == SearchFilter.ARTISTS,
                         )
                     }
                 }

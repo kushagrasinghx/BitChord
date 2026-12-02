@@ -78,7 +78,7 @@ private const val SURFACE_OPACITY = 0.4f
  * shader, on as many as six surfaces at once in the middle of a fold, and the
  * blur is what hides the upscale.
  */
-private const val GLASS_RESOLUTION_SCALE = 0.33f
+private const val GLASS_RESOLUTION_SCALE = 0.3f
 
 /**
  * The blur and resolution under [AppSettings.glassPerformance]. With no lens to

@@ -545,8 +545,8 @@ internal fun GlassSelectionPill(
             effects = {
                 if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     lens(
-                        refractionHeight = LENS_HEIGHT.toPx() * motion.glassPresence,
-                        refractionAmount = LENS_AMOUNT.toPx() * motion.material,
+                        refractionHeight = LENS_HEIGHT.toPx() * PILL_SCALE * motion.glassPresence,
+                        refractionAmount = LENS_AMOUNT.toPx() * PILL_SCALE * motion.material,
                         chromaticAberration = true,
                     )
                 }
@@ -559,9 +559,13 @@ internal fun GlassSelectionPill(
                 val alpha = motion.material * rimOf(motion.glassPresence)
                 if (alpha > 0f) PILL_SHADOW.copy(alpha = alpha) else null
             },
+            backdropScale = PILL_SCALE,
         ),
     )
 }
+
+/** Resolusi tempat pill terangkat merekam dan membiaskan latar. */
+private const val PILL_SCALE = 0.66f
 
 /** The rim and its shadow are gone by the time the hand-off is 55% through. */
 private fun rimOf(presence: Float): Float = ((presence - 0.45f) / 0.55f).coerceIn(0f, 1f)

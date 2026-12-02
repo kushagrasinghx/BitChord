@@ -52,9 +52,9 @@ fun AccentColorPicker(
         }
         Slider(
             value = hue,
-            onValueChange = { value ->
-                hue = value
-                onSelect(android.graphics.Color.HSVToColor(floatArrayOf(value, 0.55f, 0.95f)))
+            onValueChange = { value -> hue = value },
+            onValueChangeFinished = {
+                onSelect(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.55f, 0.95f)))
             },
             valueRange = 0f..360f,
         )

@@ -455,7 +455,7 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            val coverPalette = rememberArtworkPalette(if (adaptiveTheme) nowPlayingCover else null, dark = darkTheme)
+            val coverPalette = rememberArtworkPalette(if (adaptiveTheme) nowPlayingCover else null, dark = darkTheme, animate = false)
             val themeAccent: androidx.compose.ui.graphics.Color? = when {
                 adaptiveTheme && nowPlayingCover != null -> coverPalette.accent
                 customAccent != 0 -> androidx.compose.ui.graphics.Color(customAccent)
@@ -1137,7 +1137,10 @@ private fun AzmusicApp(
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
     val coverUrl = player.song?.thumbnailUrl
-    LaunchedEffect(coverUrl) { AppSettings.setNowPlayingArtwork(coverUrl) }
+    val adaptiveThemeOn by AppSettings.adaptiveTheme.collectAsStateWithLifecycle()
+    LaunchedEffect(coverUrl, adaptiveThemeOn) {
+        AppSettings.setNowPlayingArtwork(if (adaptiveThemeOn) coverUrl else null)
+    }
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
     DisposableEffect(controller) {

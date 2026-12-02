@@ -14,6 +14,7 @@ import {
   UpNextIcon,
 } from '@/components/icons/Transport';
 import { ExplicitBadge } from '@/components/music/ExplicitBadge';
+import { PillLoader } from '@/components/PillLoader';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { albumHref } from '@/components/music/links';
@@ -83,7 +84,8 @@ const skip = `${transportButton} size-12 text-primary`;
 /** Shuffle, previous, play/pause, next, repeat. No volume: the pill keeps that. */
 function Transport() {
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
-  const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
+  const playing = usePlayer((s) => s.status === 'playing');
+  const loading = usePlayer((s) => s.status === 'loading' || s.status === 'buffering');
   const hasNext = usePlayer((s) => s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0));
   const shuffle = usePlayer((s) => s.shuffle);
   const repeat = usePlayer((s) => s.repeat);
@@ -97,8 +99,8 @@ function Transport() {
       <button className={skip} disabled={!hasTrack} aria-label="Previous" onClick={previous}>
         <BackwardIcon size={40} />
       </button>
-      <button className={`${transportButton} size-14 text-primary`} disabled={!hasTrack} aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
-        {playing ? <PauseIcon size={48} /> : <PlayIcon size={48} />}
+      <button className={`${transportButton} size-14 text-primary`} disabled={!hasTrack} aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+        {loading ? <PillLoader size={30} /> : playing ? <PauseIcon size={48} /> : <PlayIcon size={48} />}
       </button>
       <button className={skip} disabled={!hasTrack || !hasNext} aria-label="Next" onClick={next}>
         <ForwardIcon size={40} />

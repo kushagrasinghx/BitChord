@@ -165,13 +165,25 @@ export function Lcd() {
             {track?.explicit && <ExplicitBadge size={11} />}
           </div>
         ) : (
-          <span className={titleClass}>{status === 'loading' ? 'LoadingΓÇª' : ''}</span>
+          <span className={titleClass}>
+            {status === 'loading' ? (
+              <span className="my-[3px] block h-2.5 w-28 animate-matching rounded-pill bg-quaternary motion-reduce:animate-none" aria-label="Loading" />
+            ) : (
+              ''
+            )}
+          </span>
         )}
         {status === 'error' ? (
           <span className="truncate type-callout-medium text-key">{error}</span>
         ) : (
           <span className="truncate type-callout-medium text-secondary">
-            {artist ? <Credits videoId={videoId} line={artist} artists={track?.artists ?? []} /> : status === 'loading' ? 'LoadingΓÇª' : ''}
+            {artist ? (
+              <Credits videoId={videoId} line={artist} artists={track?.artists ?? []} />
+            ) : status === 'loading' ? (
+              <span className="mt-[3px] block h-2 w-18 animate-matching rounded-pill bg-quinary motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              ''
+            )}
           </span>
         )}
       </div>

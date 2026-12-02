@@ -1,15 +1,20 @@
 ﻿import { lazy, Suspense, useState } from 'react';
-import { ChevronRight, Palette } from 'lucide-react';
+import { AudioLines, ChevronRight, Palette, Quote, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
-import { Select } from '@/components/Select';
 import { useExtension } from '@/extension/useExtension';
-import { AppleMusicToggles } from './IntegrationSettings';
-import { LyricSourcesAccess } from './IntegrationSettings';
+import { useLyricsSettings } from '@/lyrics/settings';
+import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 import { useUi, type ThemePreference } from '@/state/ui';
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
+
+const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
 
 /** Appearance: theme, artwork and lyric sources. */
 export default function AppearanceSettingsPage() {
@@ -18,52 +23,81 @@ export default function AppearanceSettingsPage() {
   const [lyrics, setLyrics] = useState(false);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const { preferSyllables, setPreferSyllables } = useLyricsSettings();
 
   return (
     <div className={settingsUi.centered}>
       <PageHeader title="Appearance" back fallback="/settings" />
       <div className={settingsUi.body}>
         <section className={settingsUi.group}>
-          <label className={settingsUi.controlRow}>
+          <div className={`${settingsUi.row} gap-4`}>
             <span className={settingsUi.rowIcon} aria-hidden="true"><Palette size={18} /></span>
             <span className={settingsUi.rowLabel}>Theme</span>
-            <Select<ThemePreference>
-              label="Theme"
-              value={theme}
-              options={[
-                { value: 'system', label: 'System' },
-                { value: 'light', label: 'Light' },
-                { value: 'dark', label: 'Dark' },
-              ]}
-              onChange={setTheme}
-            />
-          </label>
-        </section>
-        <section className={`${settingsUi.group} mt-3`}>
-          <div className={settingsUi.integration}>
-            <span className={settingsUi.integrationName}>Apple Music</span>
+            <div
+              role="radiogroup"
+              aria-label="Theme"
+              className="inline-flex flex-none items-center gap-0.5 rounded-pill bg-quaternary p-[3px]"
+            >
+              {THEME_OPTIONS.map((option) => {
+                const active = theme === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setTheme(option.value)}
+                    className={`rounded-pill px-3 py-1 type-callout-emphasized transition-[background-color,color,box-shadow] duration-150 ${
+                      active
+                        ? 'bg-page text-primary shadow-[0_1px_4px_rgb(0_0_0/0.22)]'
+                        : 'text-secondary hover:text-primary'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
+        </section>
+
+        <section className={`${settingsUi.group} mt-3`}>
           <AppleMusicToggles />
         </section>
+
         {!config.desktop && (
           <section className={`${settingsUi.group} mt-3`}>
             <div className={settingsUi.integration}>
+              <span className={settingsUi.rowIcon} aria-hidden="true"><ShieldCheck size={18} /></span>
               <span className={settingsUi.integrationName}>Lyric Sources Access</span>
               {present ? <LyricSourcesAccess /> : <span className={settingsUi.value}>Needs the extension</span>}
             </div>
           </section>
         )}
+
         <section className={`${settingsUi.group} mt-3`}>
           <button
-            className={`${settingsUi.integration} ${settingsUi.linkRow}`}
+            type="button"
+            className={`${settingsUi.controlRow} w-full text-start`}
             onClick={() => setLyrics(true)}
           >
-            <span className={settingsUi.integrationName}>Lyric Sources</span>
-            <span className={settingsUi.value}>
-              Order, sources, syllable timing
-              <ChevronRight size={16} />
+            <span className={settingsUi.rowIcon} aria-hidden="true"><Quote size={18} /></span>
+            <span className={settingsUi.rowText}>
+              <span>Lyric Sources</span>
+              <span className={settingsUi.rowDetail}>Order and enabled providers</span>
             </span>
+            <ChevronRight size={16} className={settingsUi.chevron} />
           </button>
+        </section>
+
+        <section className={`${settingsUi.group} mt-3`}>
+          <Toggle
+            label="Prefer syllable timing"
+            detail="Keep looking past a line-timed answer for a word-timed one."
+            icon={<AudioLines size={18} />}
+            checked={preferSyllables}
+            onChange={setPreferSyllables}
+          />
         </section>
       </div>
       {lyrics && (

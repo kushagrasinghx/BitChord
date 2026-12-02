@@ -1,7 +1,8 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
-import { Check, ChevronDown, Languages, Loader2, Minus, Settings2, Speech } from 'lucide-react';
+import { Check, ChevronDown, Languages, Minus, Settings2, Speech } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { PillLoader } from '@/components/PillLoader';
 import { useCanvas } from '@/data/spotify/canvas';
 import { desktop } from '@/desktop';
 import { getBridge } from '@/extension/bridge';
@@ -59,7 +60,7 @@ const NO_BLUR = ':host([no-blur]) .lyrics-line { filter: none !important; }';
 function getLyricSheet(): CSSStyleSheet {
   if (!sharedLyricSheet) {
     sharedLyricSheet = new CSSStyleSheet();
-    sharedLyricSheet.replaceSync(HIDE_FOOTER + HIDE_HEADER + FAR_LINES + FULL_SIZE + NO_BLUR);
+    sharedLyricSheet.replaceSync(HIDE_FOOTER + HIDE_HEADER + FAR_LINES + LIGHT_THEME + FULL_SIZE + NO_BLUR);
   }
   return sharedLyricSheet;
 }
@@ -90,6 +91,18 @@ function useLyricFont(): boolean {
   return ready;
 }
 
+function useIsDarkTheme(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const observer = new MutationObserver(onChange);
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      return () => observer.disconnect();
+    },
+    () => document.documentElement.dataset.theme === 'dark',
+    () => false,
+  );
+}
+
 /**
  * am-lyrics fades the four lines either side of the current one (0.7, 0.58,
  * 0.46) and leaves every line past them at its base 0.8, so the fifth line on
@@ -98,8 +111,55 @@ function useLyricFont(): boolean {
  * lyrics) still win.
  */
 const FAR_LINES =
-  '.lyrics-line:not(.active):not(.pre-active):not(.lyrics-activest):not(.post-active-line):not(.next-active-line)' +
+  ':host(:not([data-light])) .lyrics-line:not(.active):not(.pre-active):not(.lyrics-activest):not(.post-active-line):not(.next-active-line)' +
   ':not(.prev-2):not(.prev-3):not(.next-2):not(.next-3):not(.lyrics-gap) { opacity: 0.46; }';
+
+/** Crisp light-mode palette (#222225 active, #B8B8BC inactive) matching the #F5F5F5 side panel. */
+const LIGHT_THEME = `
+  :host([data-light]) {
+    --am-lyrics-highlight-color: #222225;
+    --lyplus-lyrics-palette: #222225;
+    --lyplus-text-primary: #222225;
+    --lyplus-text-secondary: #8E8E93;
+    --word-inactive-color: #B8B8BC;
+    --am-lyrics-highlight-surface: rgba(34, 34, 37, 0.06);
+  }
+  :host([data-light]) .lyrics-line {
+    opacity: 1 !important;
+    color: #B8B8BC;
+  }
+  :host([data-light]) .lyrics-container:not(.is-unsynced) .lyrics-line:not(.active):not(.pre-active):not(.lyrics-gap) .lyrics-syllable.no-chars:not(.line-synced),
+  :host([data-light]) .lyrics-container:not(.is-unsynced) .lyrics-line:not(.active):not(.pre-active):not(.lyrics-gap) .lyrics-syllable span.char {
+    background-color: #B8B8BC !important;
+  }
+  :host([data-light]) .lyrics-syllable.line-synced {
+    opacity: 1 !important;
+    color: #B8B8BC !important;
+  }
+  :host([data-light]) .lyrics-line:is(.active, .pre-active) {
+    opacity: 1 !important;
+    color: #222225;
+  }
+  :host([data-light]) .lyrics-line:is(.active, .pre-active):not(.lyrics-gap) .lyrics-syllable.no-chars:not(.line-synced),
+  :host([data-light]) .lyrics-line:is(.active, .pre-active):not(.lyrics-gap) .lyrics-syllable span.char {
+    background-color: #8E8E93;
+  }
+  :host([data-light]) .lyrics-line:is(.active, .pre-active):not(.lyrics-gap) .lyrics-syllable.finished:not(.has-chars),
+  :host([data-light]) .lyrics-line:is(.active, .pre-active):not(.lyrics-gap) .lyrics-syllable.finished span.char {
+    background-color: #222225;
+  }
+  :host([data-light]) .lyrics-line:is(.active, .pre-active) .lyrics-syllable.line-synced {
+    opacity: 1 !important;
+    color: #222225 !important;
+  }
+  :host([data-light]) .lyrics-line:is(.active, .pre-active) .lyrics-syllable.line-synced span.char {
+    background-image: none !important;
+    background-color: #222225 !important;
+  }
+  :host([data-light]) .lyrics-line.active .char.native-motion[data-glow]:after {
+    display: none !important;
+  }
+`;
 
 /**
  * The full-screen player's sizing (report §7): its line size, set on the host
@@ -124,11 +184,13 @@ function LyricsView({
   full,
   paused = false,
   noBlur = false,
+  hasCanvas = false,
 }: {
   ttml: string;
   full: boolean;
   paused?: boolean;
   noBlur?: boolean;
+  hasCanvas?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const element = useRef<AmLyricsElement | null>(null);
@@ -137,6 +199,8 @@ function LyricsView({
   const videoId = usePlayer((s) => s.nowPlaying?.videoId);
   const [romanization, setRomanization] = useState(false);
   const [translation, setTranslation] = useState(false);
+  const isDarkTheme = useIsDarkTheme();
+  const isLightPanel = !full && !isDarkTheme && !hasCanvas;
 
   // Created by hand, with its TTML set before it's attached: am-lyrics starts
   // loading the moment it connects, and through React the properties arrive
@@ -151,10 +215,11 @@ function LyricsView({
     el.interpolate = true;
     el.autoScroll = true;
     el.noBlur = noBlur;
-    el.highlightColor = '#ffffff';
+    el.highlightColor = isLightPanel ? '#222225' : '#ffffff';
     el.fontFamily = LYRIC_FONT;
-    el.className = 'block min-h-0 flex-1 overflow-hidden [--am-lyrics-highlight-color:#fff]';
+    el.className = 'block min-h-0 flex-1 overflow-hidden';
     el.toggleAttribute('data-full', full);
+    el.toggleAttribute('data-light', isLightPanel);
     // Reveal after Lit's first render and sheet injection so the font size doesn't jump.
     if (full) {
       el.style.opacity = '0';
@@ -222,6 +287,13 @@ function LyricsView({
   useEffect(() => {
     if (element.current) element.current.noBlur = noBlur;
   }, [noBlur]);
+
+  useEffect(() => {
+    const el = element.current;
+    if (!el) return;
+    el.toggleAttribute('data-light', isLightPanel);
+    el.highlightColor = isLightPanel ? '#222225' : '#ffffff';
+  }, [isLightPanel]);
 
   useEffect(() => {
     const audio = getAudio();
@@ -413,7 +485,7 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
                   checked={picked === id}
                   trailing={
                     state === 'pending' ? (
-                      <Loader2 size={13} className="animate-spin" />
+                      <PillLoader size={13} />
                     ) : state === 'found' ? (
                       <Check size={13} />
                     ) : state === 'missing' ? (
@@ -531,13 +603,26 @@ export function LyricsPanel({
   }, [mountReady, deferMs]);
   const result = lyrics.data;
   const full = variant === 'full';
+  const isDarkTheme = useIsDarkTheme();
+  const isLightPanel = !full && !isDarkTheme && !canvas;
+  const panelThemeClass = full
+    ? ''
+    : canvas
+      ? ''
+      : isDarkTheme
+        ? 'bg-[#61514d]'
+        : 'bg-[#F5F5F5] border-l border-[#E2E2E5] [--systemPrimary:#222225] [--systemSecondary:#8E8E93] [--labelDivider:#E2E2E5]';
   const empty = full
     ? 'flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center type-title-3 text-secondary'
     : 'flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-20 text-center type-[400_12px/16px] text-secondary';
   const emptyTitle = full ? 'type-title-1-emphasized text-primary' : 'type-[600_12px/16px]';
 
   return (
-    <div className={full ? `${panel} ${fullSizes}` : panel} style={full ? { contain: 'layout style' } : undefined}>
+    <div
+      className={full ? `${panel} ${fullSizes}` : `${panel} ${panelThemeClass}`}
+      style={full ? { contain: 'layout style' } : undefined}
+      data-light-lyrics={isLightPanel ? '' : undefined}
+    >
       {canvas && variant === 'panel' && <CanvasBackdrop url={canvas} />}
       <ProviderPicker current={result?.source ?? null} full={full} />
       {/* Only worth raising when nothing was found: then the hosts behind the extension might have it. */}
@@ -549,10 +634,14 @@ export function LyricsPanel({
         </div>
       ) : (lyrics.isPending && lyrics.fetchStatus !== 'idle') || (result && !fontReady) ? (
         <div className={empty}>
-          <Loader2 size={20} className="animate-spin" />
+          <PillLoader size={24} />
         </div>
       ) : result ? (
-        mountReady ? <LyricsView ttml={result.ttml} full={full} paused={paused} noBlur={noBlur} /> : <div className="min-h-0 flex-1" />
+        mountReady ? (
+          <LyricsView ttml={result.ttml} full={full} paused={paused} noBlur={noBlur} hasCanvas={Boolean(canvas)} />
+        ) : (
+          <div className="min-h-0 flex-1" />
+        )
       ) : picked ? (
         <div className={empty}>
           <p className={emptyTitle}>Not on {sourceById(picked)?.label ?? 'this provider'}</p>

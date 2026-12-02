@@ -47,6 +47,7 @@
   --animate-spin: spin 1s linear infinite;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
   --animate-matching: matching 1.4s ease-in-out infinite alternate;
+  --animate-pill-wave: pill-wave 0.96s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 
   @keyframes menu-in {
     from {
@@ -107,6 +108,17 @@
   @keyframes matching {
     to {
       opacity: 0.7;
+    }
+  }
+  @keyframes pill-wave {
+    0%,
+    100% {
+      opacity: 0.42;
+      transform: scaleY(0.38);
+    }
+    50% {
+      opacity: 1;
+      transform: scaleY(1);
     }
   }
   @keyframes pill-catch {

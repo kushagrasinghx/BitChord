@@ -248,6 +248,7 @@ export function FullScreenPlayer() {
   const openedAt = useRef(pathname);
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   const fullScreenPhase = useUi((s) => s.fullScreenPhase);
+  const fullScreenTheme = useUi((s) => s.fullScreenTheme);
   const modalOpen = useUi((s) => s.modalDepth > 0);
   const panel = useUi((s) => s.fullScreenPanel);
   const setPanel = useUi((s) => s.setFullScreenPanel);
@@ -637,7 +638,14 @@ export function FullScreenPlayer() {
   const theater = video && !column;
   // ...and hides the controls and the pointer while it plays undisturbed.
   const hidden = theater && playing && idle ? ' pointer-events-none opacity-0' : '';
-  const corner = `${chrome} transition-[background-color,color,opacity] duration-300${hidden}`;
+  const glassy = fullScreenTheme === 'glassy' && !theater;
+  const chromeStyle = glassy
+    ? 'grid size-8 place-items-center rounded-full bg-white/10 text-secondary ring-1 ring-white/18 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition-[background-color,color] duration-100 ease-in hover:bg-white/18 hover:text-primary'
+    : chromeButton;
+  const actionPillStyle = glassy
+    ? 'grid size-8 flex-none place-items-center rounded-full bg-white/12 text-primary ring-1 ring-white/20 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-white/20'
+    : 'grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary';
+  const corner = `absolute z-1 ${chromeStyle} transition-[background-color,color,opacity] duration-300${hidden}`;
 
   const isClosing = fullScreenPhase === 'closing';
 
@@ -664,7 +672,13 @@ export function FullScreenPlayer() {
         onPointerDown={handleTopPullDown}
         onKeyDown={wake}
       >
-      <MeshBackdrop artworkUrl={nowPlaying.artworkUrl} playing={playing} active={settled && !theater} paused={isClosing} />
+      <MeshBackdrop
+        artworkUrl={nowPlaying.artworkUrl}
+        playing={playing}
+        active={settled && !theater}
+        paused={isClosing}
+        variant={fullScreenTheme}
+      />
       {theater && (
         <div className="pointer-events-none absolute inset-0 animate-fade-in bg-black">
           <VideoSurface fit="contain" className="size-full" />
@@ -813,13 +827,13 @@ export function FullScreenPlayer() {
             </div>
             <FavoriteButton
               videoId={nowPlaying.videoId}
-              className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
+              className={actionPillStyle}
               size={18}
             />
             {track && (
               <TrackMenu
                 track={track}
-                className="grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary"
+                className={actionPillStyle}
                 placement="above-end"
                 hideQueue
               />
@@ -877,10 +891,10 @@ export function FullScreenPlayer() {
         }}
       >
         <div className="relative">
-          <VolumeControl open={volumeOpen} onOpen={() => setVolumeOpen(true)} className={chromeButton} iconSize={18} />
+          <VolumeControl open={volumeOpen} onOpen={() => setVolumeOpen(true)} className={chromeStyle} iconSize={18} />
         </div>
         <button
-          className={`${chromeButton} aria-pressed:text-primary`}
+          className={`${chromeStyle} aria-pressed:text-primary`}
           aria-label="Up Next"
           aria-pressed={showQueue}
           onClick={() => togglePanel('queue')}

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export type SidePanel = 'up-next' | 'lyrics' | null;
 export type FullScreenPanel = 'lyrics' | 'queue' | null;
+export type FullScreenTheme = 'simple' | 'glassy';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type FullScreenPhase = 'closed' | 'opening' | 'open' | 'closing';
 
@@ -13,6 +14,9 @@ interface UiState {
   /** The full-screen player: artwork, controls and lyrics over the artwork's mesh (report §7). */
   fullScreen: boolean;
   fullScreenPhase: FullScreenPhase;
+  /** Full-screen backdrop style: 'simple' (colored mesh) or 'glassy' (frosted refractive glass). */
+  fullScreenTheme: FullScreenTheme;
+  setFullScreenTheme: (theme: FullScreenTheme) => void;
   /** Remembered right-hand column in the full-screen player; closed by default. */
   fullScreenPanel: FullScreenPanel;
   setFullScreenPanel: (panel: FullScreenPanel) => void;
@@ -37,10 +41,16 @@ interface UiState {
 const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const THEME_KEY = 'bitchord:theme';
 const FS_PANEL_KEY = 'bitchord:fs-panel';
+const FS_THEME_KEY = 'bitchord:fs-theme';
 
 function readInitialFsPanel(): FullScreenPanel {
   const saved = localStorage.getItem(FS_PANEL_KEY);
   return saved === 'lyrics' || saved === 'queue' ? saved : null;
+}
+
+function readInitialFsTheme(): FullScreenTheme {
+  const saved = localStorage.getItem(FS_THEME_KEY);
+  return saved === 'glassy' ? 'glassy' : 'simple';
 }
 const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -75,6 +85,11 @@ export const useUi = create<UiState>()((set) => ({
   closeSidePanel: () => set({ sidePanel: null }),
   fullScreen: false,
   fullScreenPhase: 'closed',
+  fullScreenTheme: readInitialFsTheme(),
+  setFullScreenTheme: (fullScreenTheme) => {
+    localStorage.setItem(FS_THEME_KEY, fullScreenTheme);
+    set({ fullScreenTheme });
+  },
   fullScreenPanel: readInitialFsPanel(),
   setFullScreenPanel: (fullScreenPanel) => {
     if (fullScreenPanel) localStorage.setItem(FS_PANEL_KEY, fullScreenPanel);

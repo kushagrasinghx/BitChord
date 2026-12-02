@@ -330,34 +330,13 @@ fun Modifier.liquidGlass(
         },
         onDrawFront = {
             val k = press.value
-            val glow = 0.07f + 0.10f * k
-            val rim = 0.30f + 0.30f * k
-            val corner = androidx.compose.ui.geometry.CornerRadius(shape.topStart.toPx(size, this))
-            val sweep = androidx.compose.ui.graphics.Brush.sweepGradient(
-                colors = rainbow.map { it.copy(alpha = 1f) },
-                center = center,
-            )
-            drawRoundRect(
-                cornerRadius = corner,
-                brush = sweep,
-                alpha = glow,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(glowStroke),
-                blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-            )
-            drawRoundRect(
-                cornerRadius = corner,
-                brush = sweep,
-                alpha = rim,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke),
-                blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-            )
             val r = ripple.value
             if (r < 0.999f && pressTick.value > 0) {
                 val c = if ((touch.value != androidx.compose.ui.geometry.Offset.Unspecified)) touch.value else center
                 val fade = (1f - r) * (1f - r)
                 val maxR = maxOf(size.width, size.height) * 0.6f
                 drawCircle(
-                    brush = sweep,
+                    color = Color.White,
                     radius = maxR * r,
                     center = c,
                     alpha = 0.30f * fade,

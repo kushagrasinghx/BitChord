@@ -126,14 +126,28 @@ half4 main(float2 coord) {
     float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
     
     float2 refractedCoord = coord + d * grad;
-    float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
-    float2 dispersedCoord = d * grad * dispersionIntensity;
+    // azmusic-spectrum
+    // Dispersi spektrum penuh yang hanya muncul di pinggir kaca: warna pelangi
+    // berasal dari apa yang ada di belakangnya, terbias dan terurai per panjang gelombang.
+    float edge = clamp(1.0 - (-sd) / refractionHeight, 0.0, 1.0);
+    float dispersionIntensity = chromaticAberration * 0.45 * edge * edge;
+    float2 dv = d * grad * dispersionIntensity;
 
-    // Optimized: three taps (one per channel) instead of the upstream seven.
-    half4 red = content.eval(refractedCoord + dispersedCoord);
-    half4 green = content.eval(refractedCoord);
-    half4 blue = content.eval(refractedCoord - dispersedCoord);
-    return half4(red.r, green.g, blue.b, green.a);
+    half3 s0 = content.eval(refractedCoord + dv).rgb;
+    half3 s1 = content.eval(refractedCoord + dv * 0.5).rgb;
+    half3 s2 = content.eval(refractedCoord).rgb;
+    half3 s3 = content.eval(refractedCoord - dv * 0.5).rgb;
+    half3 s4 = content.eval(refractedCoord - dv).rgb;
+    half a0 = content.eval(refractedCoord).a;
+
+    half3 c0 = half3(1.0, 0.0, 0.0);
+    half3 c1 = half3(1.0, 0.7, 0.0);
+    half3 c2 = half3(0.0, 1.0, 0.3);
+    half3 c3 = half3(0.0, 0.6, 1.0);
+    half3 c4 = half3(0.5, 0.0, 1.0);
+    half3 sumW = c0 + c1 + c2 + c3 + c4;
+    half3 col = (s0 * c0 + s1 * c1 + s2 * c2 + s3 * c3 + s4 * c4) / sumW;
+    return half4(col, a0);
 }"""
 
 @Language("AGSL")

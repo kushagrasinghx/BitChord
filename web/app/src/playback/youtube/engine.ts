@@ -5,6 +5,8 @@ import { Constants, Utils, YT, type Innertube } from 'youtubei.js/web';
 import { timed, trackLog } from '../trackLog';
 import { botguard } from './botguard';
 import { config } from '@/config';
+import { isLocalId } from '@/data/local/ids';
+import type { LocalCopy } from '@/data/local/library';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import { isLossless, summary } from '@/addons/format';
 import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
@@ -67,8 +69,8 @@ export interface StreamStats {
   channels: number | null;
   /** Lossless addon streams say it; YouTube's never do. */
   bitDepth?: number | null;
-  /** "direct" (googlevideo URLs, by range), "SABR", or an addon's own stream. */
-  mode: 'direct' | 'SABR' | 'addon';
+  /** "direct" (googlevideo URLs, by range), "SABR", an addon's own stream, or a Local Music file. */
+  mode: 'direct' | 'SABR' | 'addon' | 'file';
 }
 
 /** What the queue knows about a track: enough to find it on an addon. */
@@ -157,6 +159,8 @@ export class YouTubeEngine {
   private direct: ResolvedPlayer | null = null;
   /** An addon stream is loaded: Shaka's requests go through bitchord-media:// (addons/media.ts). */
   private proxyMedia = false;
+  /** The Local Music file playing, as a blob URL to let go of when the next track loads. */
+  private localUrl: string | null = null;
   /** The addon stream playing, for recovering from its failure. */
   private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
   /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
@@ -242,6 +246,12 @@ export class YouTubeEngine {
     trackLog.i(`loading at ${startSec.toFixed(1)}s`, videoId);
     try {
       const player = await this.ensurePlayer();
+      // A file in the Local Music folder: played from the disk, never looked for anywhere else.
+      if (isLocalId(videoId)) {
+        const copy = await timed('local file', videoId, () => import('@/data/local/library').then((m) => m.localCopy(videoId)));
+        this.checkCurrent(generation);
+        return await this.startLocal(player, copy, startSec, autoplay, generation);
+      }
       // An addon row the listener picked: its own stream, nothing else to fall back to.
       if (isAddonKey(videoId)) {
         const resolved = await timed('addon stream', videoId, () => streamForKey(videoId));
@@ -912,10 +922,66 @@ export class YouTubeEngine {
     this.direct = null;
     this.addonPlaying = null;
     await this.player?.unload();
+    this.releaseLocal();
     this.adapter?.dispose();
     this.adapter = null;
   }
+
+  /**
+   * A Local Music file, from a blob URL over the File (a reference to the
+   * disk, not a copy in memory), in Shaka's src= mode as the element plays it.
+   */
+  private async startLocal(player: shaka.Player, { track, blob }: { track: LocalCopy; blob: Blob }, startSec: number, autoplay: boolean, generation: number): Promise<LoadedTrack> {
+    await player.unload();
+    this.releaseLocal();
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.current = null;
+    this.direct = null;
+    this.proxyMedia = false;
+    this.addonPlaying = null;
+    this.onYouTube = null;
+    const url = URL.createObjectURL(blob);
+    this.localUrl = url;
+    await timed('local load', track.videoId, () => player.load(url, startSec, track.mimeType));
+    this.checkCurrent(generation);
+    if (autoplay) {
+      await this.audio.play().catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
+      });
+    }
+    await this.firstAudio(generation);
+    const codec = FILE_CODECS[track.mimeType] ?? null;
+    trackLog.i(`playing the local file (${codec ?? track.mimeType}, ${Math.round(track.sizeBytes / 1024)} KB)`, track.videoId);
+    return {
+      videoId: track.videoId,
+      title: track.title,
+      author: track.author,
+      durationSec: track.durationSec || Math.round(this.audio.duration) || 0,
+      thumbnails: track.thumbnail ? [{ url: track.thumbnail, width: 0, height: 0 }] : [],
+      client: 'LOCAL',
+      addon: null,
+      format: `${codec ?? 'audio'} file`,
+      stream: { codec, itag: null, bitrateKbps: null, sampleRateHz: null, channels: null, mode: 'file' },
+      loudnessDb: null,
+    };
+  }
+
+  private releaseLocal() {
+    if (this.localUrl) URL.revokeObjectURL(this.localUrl);
+    this.localUrl = null;
+  }
 }
+
+/** What stats for nerds calls a file's audio, by the type it was loaded as (data/local/scan.ts mimeOf). */
+const FILE_CODECS: Record<string, string> = {
+  'audio/mpeg': 'MP3',
+  'audio/mp4': 'AAC',
+  'audio/aac': 'AAC',
+  'audio/flac': 'FLAC',
+  'audio/ogg': 'Vorbis',
+  'audio/wav': 'WAV',
+};
 
 /** The codec under its usual name rather than its RFC 6381 string (the phone's codecLabel). */
 function codecName(codec: string | null): string | null {

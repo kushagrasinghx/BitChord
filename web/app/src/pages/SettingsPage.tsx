@@ -17,6 +17,7 @@ import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { useTurnOnAutomix } from '@/shell/AutomixWarning';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 import { AppleMusicIntegration, AppleMusicToggles, CanvasToggle, DiscordIntegration, LyricSourcesAccess, SpotifyIntegration, Toggle } from './IntegrationSettings';
+import { LocalMusicSettings } from './LocalMusicSettings';
 import { settingsUi } from './settingsStyles';
 
 /** The desktop app's window behaviour (web/desktop). */
@@ -236,6 +237,8 @@ export default function SettingsPage() {
             them. Songs it can’t read in time play to the end and crossfade. Based on AutoMix by David Finnegan (AGPL-3.0).
           </p>
         )}
+
+        <LocalMusicSettings />
 
         <h2 className={settingsUi.sectionHeader}>Lyrics</h2>
         <section className={settingsUi.group}>

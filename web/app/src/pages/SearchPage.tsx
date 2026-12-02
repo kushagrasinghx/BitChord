@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { searchAddons } from '@/addons/resolve';
 import { addonName, ensureAddonsLoaded, useAddons } from '@/addons/store';
@@ -16,6 +17,8 @@ import { Shelves } from '@/components/music/ShelfView';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { EmptyState, LoadError, NeedsExtension } from '@/components/music/States';
 import { useCategories, useSearch, useYouTubeReady } from '@/data/music/queries';
+import { SearchPick, usePick, useSearchHistory } from '@/data/music/searchHistory';
+import { ShelfScroller } from '@/components/music/ShelfView';
 import type { MusicItem, SearchResults, Shelf } from '@/data/music/types';
 import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
@@ -58,9 +61,12 @@ const top =
 const topMenu =
   'absolute right-2 bottom-2 z-3 grid size-7 place-items-center rounded-full text-key opacity-0 transition-opacity duration-100 ease-in group-hover/top:opacity-100 focus-visible:opacity-100 hover:bg-quinary data-open:opacity-100';
 const topText = 'flex min-w-0 flex-col gap-0.5';
+const removeButton =
+  'absolute top-2 right-2 z-3 grid size-6 place-items-center rounded-full text-secondary opacity-0 transition-opacity duration-100 ease-in group-hover/top:opacity-100 focus-visible:opacity-100 hover:bg-quinary';
 
-function TopResult({ item }: { item: MusicItem }) {
+function TopResult({ item, onRemove }: { item: MusicItem; onRemove?: () => void }) {
   const href = hrefFor(item);
+  const pick = usePick(item);
   const playable = item.kind === 'song' || item.kind === 'video';
   const body = (
     <>
@@ -78,15 +84,20 @@ function TopResult({ item }: { item: MusicItem }) {
   return (
     <div className={topCard}>
       {href ? (
-        <PrefetchLink to={href} className={top}>
+        <PrefetchLink to={href} className={top} onClick={pick}>
           {body}
         </PrefetchLink>
       ) : (
-        <button className={top} onClick={() => playTrack(item)}>
+        <button className={top} onClick={() => (pick(), playTrack(item))}>
           {body}
         </button>
       )}
       {playable && <TrackMenu track={toTrack(item)} className={topMenu} />}
+      {onRemove && (
+        <button className={removeButton} aria-label={`Remove ${item.title} from Recently Searched`} onClick={onRemove}>
+          <X size={14} strokeWidth={2.4} />
+        </button>
+      )}
     </div>
   );
 }
@@ -124,7 +135,7 @@ function Results({ query }: { query: string }) {
     return <EmptyState title="No Results" detail={`Try a new search for something other than “${query}”.`} />;
   }
   return (
-    <>
+    <SearchPick.Provider value={useSearchHistory.getState().record}>
       {results.top.length > 0 && (
         <section aria-label="Top Results">
           <h2 className={sectionTitle}>Top Results</h2>
@@ -136,7 +147,50 @@ function Results({ query }: { query: string }) {
         </section>
       )}
       <Shelves shelves={shelves} />
-    </>
+    </SearchPick.Provider>
+  );
+}
+
+/**
+ * What was picked from search lately, newest first, kept on this computer
+ * (SearchHistory.kt): the song, album, artist or playlist itself, not the
+ * words typed. Picking one again moves it to the front. The phone lists all
+ * of them as the whole empty page; here they share it with the categories,
+ * so they sit in one scrolling row above them.
+ */
+function RecentlySearched() {
+  const { items, record, remove, clear } = useSearchHistory();
+  // A new pick goes to the front: bring the row back to it, wherever it was scrolled.
+  // Without a behaviour, scrollTo takes the row's own (smooth, or instant with reduced motion).
+  const row = useRef<HTMLDivElement>(null);
+  const newest = items[0]?.id;
+  useEffect(() => {
+    row.current?.querySelector('ul')?.scrollTo({ left: 0 });
+  }, [newest]);
+  if (!items.length) return null;
+  return (
+    <section aria-labelledby="recently-searched">
+      <div className="mx-(--body-gutter) mt-3 flex items-center">
+        <h2 id="recently-searched" className="flex-1 type-title-2-emphasized">
+          Recently Searched
+        </h2>
+        <button className="type-title-3 text-key" onClick={clear}>
+          Clear
+        </button>
+      </div>
+      {/* One scrolling row, like the app's other shelves, so the categories below stay put however many there are. */}
+      <div ref={row} className="mt-3 mb-8">
+        <SearchPick.Provider value={record}>
+          <ShelfScroller kind="results">
+            {items.map((item) => (
+              <li key={item.id}>
+                <TopResult item={item} onRemove={() => remove(item.id)} />
+              </li>
+            ))}
+          </ShelfScroller>
+        </SearchPick.Provider>
+      </div>
+    </section>
   );
 }
 
@@ -241,7 +295,10 @@ export default function SearchPage() {
       ) : query ? (
         <Results query={query} />
       ) : (
-        <Landing />
+        <>
+          <RecentlySearched />
+          <Landing />
+        </>
       )}
     </>
   );

@@ -2,6 +2,7 @@ import { Search, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useSuggestions } from '@/data/music/queries';
+import { useSearchHistory } from '@/data/music/searchHistory';
 import type { MusicItem } from '@/data/music/types';
 import { Artwork } from './Artwork';
 import { hrefFor } from './links';
@@ -52,6 +53,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
       setValue(option.text);
       return onSearch(option.text);
     }
+    useSearchHistory.getState().record(option.item);
     const href = hrefFor(option.item);
     if (href) navigate(href);
     else playTrack(option.item);

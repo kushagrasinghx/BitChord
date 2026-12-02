@@ -11,6 +11,7 @@ const ITEMS: Record<ShelfKind, number> = {
   horizontal: 8,
   video: 5,
   circle: 10,
+  results: 3,
 };
 
 const caption = 'mt-2 flex flex-col gap-px';

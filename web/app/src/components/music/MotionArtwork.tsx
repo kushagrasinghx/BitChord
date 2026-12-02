@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { resolveMotionLevelPlan } from '@/data/apple/motion';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { resolveMotionLevelPlan, resolveMotionPlacement, type MotionLayout } from '@/data/apple/motion';
 import { useAppleSettings, useConnectionTier, type AppleMotion, type ConnectionTier, type MotionQuality } from '@/data/apple/motionArt';
 
 const nativeHls = () => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '';
@@ -36,7 +36,21 @@ function applyQualityPlan(
  * second rendition is tried once when the first won't. [playing] false holds
  * it on its frame, as the music is paused; so does being scrolled out of view.
  */
-export function MotionArtwork({ motion, className, playing = true }: { motion: AppleMotion; className?: string; playing?: boolean }) {
+export function MotionArtwork({
+  motion,
+  className,
+  playing = true,
+  layout = 'cover',
+  focalPoint,
+  onNaturalAspect,
+}: {
+  motion: AppleMotion;
+  className?: string;
+  playing?: boolean;
+  layout?: MotionLayout;
+  focalPoint?: string;
+  onNaturalAspect?: (aspect: number | null) => void;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<import('hls.js').default | null>(null);
   const quality = useAppleSettings((s) => s.motionQuality);
@@ -47,11 +61,15 @@ export function MotionArtwork({ motion, className, playing = true }: { motion: A
   const [url, setUrl] = useState(motion.url);
   const [ready, setReady] = useState(false);
   const [inView, setInView] = useState(true);
+  const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
 
   useEffect(() => {
     setUrl(motion.url);
     setReady(false);
-  }, [motion.url]);
+    setNaturalSize(null);
+    onNaturalAspect?.(null);
+  }, [motion.url, onNaturalAspect]);
 
   useEffect(() => {
     const el = video.current;
@@ -136,16 +154,73 @@ export function MotionArtwork({ motion, className, playing = true }: { motion: A
   }, []);
 
   useEffect(() => {
+    const parent = video.current?.parentElement;
+    if (!parent || typeof ResizeObserver === 'undefined') return;
+    const update = () => {
+      const rect = parent.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setContainerSize({ width: rect.width, height: rect.height });
+      }
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     const el = video.current;
     if (!el) return;
     if (playing && inView) void el.play().catch(() => undefined);
     else el.pause();
   }, [playing, inView, url]);
 
+  const placement = naturalSize
+    ? resolveMotionPlacement({
+        videoWidth: naturalSize.width,
+        videoHeight: naturalSize.height,
+        containerWidth: containerSize.width,
+        containerHeight: containerSize.height,
+        layout,
+        focalPoint,
+      })
+    : null;
+
+  const videoStyle: CSSProperties = placement?.preserveCenteredBox
+    ? {
+        width: 'auto',
+        height: '100%',
+        maxWidth: 'none',
+        aspectRatio: String(placement.naturalAspect),
+        left: '50%',
+        right: 'auto',
+        transform: 'translateX(-50%)',
+        objectFit: placement.objectFit,
+        objectPosition: placement.objectPosition,
+        maskImage: 'linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%)',
+        WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%)',
+      }
+    : {
+        objectFit: placement?.objectFit ?? 'cover',
+        objectPosition: placement?.objectPosition ?? focalPoint ?? (layout === 'apple-hero' ? '50% 22%' : '50% 50%'),
+      };
+
+  const syncNaturalSize = (el: HTMLVideoElement) => {
+    if (el.videoWidth > 0 && el.videoHeight > 0) {
+      setNaturalSize((prev) =>
+        prev && prev.width === el.videoWidth && prev.height === el.videoHeight
+          ? prev
+          : { width: el.videoWidth, height: el.videoHeight },
+      );
+      onNaturalAspect?.(el.videoWidth / el.videoHeight);
+    }
+  };
+
   return (
     <video
       ref={video}
       className={className}
+      style={videoStyle}
       data-ready={ready || undefined}
       muted
       loop
@@ -155,7 +230,12 @@ export function MotionArtwork({ motion, className, playing = true }: { motion: A
       autoPlay={playing && inView}
       disablePictureInPicture
       aria-hidden="true"
-      onPlaying={() => setReady(true)}
+      onLoadedMetadata={(e) => syncNaturalSize(e.currentTarget)}
+      onResize={(e) => syncNaturalSize(e.currentTarget)}
+      onPlaying={(e) => {
+        syncNaturalSize(e.currentTarget);
+        setReady(true);
+      }}
     />
   );
 }

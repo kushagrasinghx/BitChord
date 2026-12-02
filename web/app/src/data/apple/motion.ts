@@ -92,6 +92,75 @@ export function resolveMotionLevelPlan(
   return { startLevel: low, lockedLevel: low, autoLevelCapping: low, ordered };
 }
 
+export type MotionLayout = 'cover' | 'apple-hero';
+
+export interface MotionPlacement {
+  naturalAspect: number;
+  objectFit: 'contain' | 'cover';
+  objectPosition: string;
+  preserveCenteredBox: boolean;
+}
+
+/**
+ * Computes aspect-preserving sizing and focal positioning for animated artwork.
+ * - Uses `contain` when natural and container aspect ratios match closely.
+ * - Uses artwork-specific focal positioning when cropping is needed.
+ * - Preserves an un-stretched centered box when square/portrait motion renders inside a wide artist hero.
+ */
+export function resolveMotionPlacement({
+  videoWidth,
+  videoHeight,
+  containerWidth,
+  containerHeight,
+  layout = 'cover',
+  focalPoint,
+}: {
+  videoWidth: number;
+  videoHeight: number;
+  containerWidth: number;
+  containerHeight: number;
+  layout?: MotionLayout;
+  focalPoint?: string;
+}): MotionPlacement | null {
+  if (videoWidth <= 0 || videoHeight <= 0) return null;
+  const naturalAspect = videoWidth / videoHeight;
+  const containerAspect = containerWidth > 0 && containerHeight > 0 ? containerWidth / containerHeight : naturalAspect;
+
+  if (layout === 'apple-hero') {
+    if (naturalAspect < 1.35) {
+      return {
+        naturalAspect,
+        objectFit: 'contain',
+        objectPosition: focalPoint ?? '50% 20%',
+        preserveCenteredBox: true,
+      };
+    }
+    const aspectDelta = Math.abs(naturalAspect - containerAspect);
+    return {
+      naturalAspect,
+      objectFit: aspectDelta <= 0.04 ? 'contain' : 'cover',
+      objectPosition: focalPoint ?? (containerAspect > naturalAspect ? '50% 22%' : '50% 50%'),
+      preserveCenteredBox: false,
+    };
+  }
+
+  const aspectDelta = Math.abs(naturalAspect - containerAspect);
+  if (aspectDelta <= 0.06) {
+    return {
+      naturalAspect,
+      objectFit: 'contain',
+      objectPosition: focalPoint ?? '50% 50%',
+      preserveCenteredBox: false,
+    };
+  }
+  return {
+    naturalAspect,
+    objectFit: 'cover',
+    objectPosition: focalPoint ?? (naturalAspect < containerAspect ? '50% 24%' : '50% 50%'),
+    preserveCenteredBox: false,
+  };
+}
+
 /**
  * The floor a hit has to clear. An exact artist and an exact title alone reach
  * 25, so this only admits a result that matched on both, or one that matched

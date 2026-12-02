@@ -8,6 +8,7 @@ import {
   ranked,
   rankedLevelIndices,
   resolveMotionLevelPlan,
+  resolveMotionPlacement,
   splitArtists,
 } from './motion';
 
@@ -109,6 +110,72 @@ describe('Motion artwork quality selection', () => {
       lockedLevel: 1,
       autoLevelCapping: 1,
       ordered: [1, 0, 2],
+    });
+  });
+
+  it('preserves aspect ratio and picks focal positioning by layout and clip dimensions', () => {
+    // 1:1 square clip on wide apple-hero keeps its square centered box unstretched.
+    expect(
+      resolveMotionPlacement({
+        videoWidth: 1080,
+        videoHeight: 1080,
+        containerWidth: 1200,
+        containerHeight: 600,
+        layout: 'apple-hero',
+      }),
+    ).toEqual({
+      naturalAspect: 1,
+      objectFit: 'contain',
+      objectPosition: '50% 20%',
+      preserveCenteredBox: true,
+    });
+
+    // 16:9 wide clip matching container aspect avoids unnecessary cropping.
+    expect(
+      resolveMotionPlacement({
+        videoWidth: 1920,
+        videoHeight: 1080,
+        containerWidth: 1280,
+        containerHeight: 720,
+        layout: 'apple-hero',
+      }),
+    ).toEqual({
+      naturalAspect: 16 / 9,
+      objectFit: 'contain',
+      objectPosition: '50% 50%',
+      preserveCenteredBox: false,
+    });
+
+    // Wide clip inside an ultrawide hero uses upper focal framing instead of blind center.
+    expect(
+      resolveMotionPlacement({
+        videoWidth: 1920,
+        videoHeight: 1080,
+        containerWidth: 1660,
+        containerHeight: 704,
+        layout: 'apple-hero',
+      }),
+    ).toEqual({
+      naturalAspect: 16 / 9,
+      objectFit: 'cover',
+      objectPosition: '50% 22%',
+      preserveCenteredBox: false,
+    });
+
+    // 3:4 portrait clip inside a 1:1 album cover anchors higher than 50% center.
+    expect(
+      resolveMotionPlacement({
+        videoWidth: 720,
+        videoHeight: 960,
+        containerWidth: 270,
+        containerHeight: 270,
+        layout: 'cover',
+      }),
+    ).toEqual({
+      naturalAspect: 0.75,
+      objectFit: 'cover',
+      objectPosition: '50% 24%',
+      preserveCenteredBox: false,
     });
   });
 });

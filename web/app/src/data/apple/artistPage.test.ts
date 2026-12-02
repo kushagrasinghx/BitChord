@@ -68,6 +68,33 @@ describe('parseArtistPage', () => {
     expect(art?.heroUrl).toContain('4320x1080bb.jpg');
   });
 
+  it('prefers wideVideoArtwork 16:9 loops ahead of square videoArtwork while preserving fallback', () => {
+    const art = parseArtistPage(
+      page({
+        artistLogo: null,
+        artwork: { dictionary: hero },
+        videoArtwork: {
+          dictionary: {
+            motionArtistSquare1x1: { video: 'https://mvod.itunes.apple.com/square.m3u8' },
+          },
+        },
+        wideVideoArtwork: {
+          dictionary: {
+            motionArtistWide16x9: {
+              video: 'https://mvod.itunes.apple.com/wide16x9.m3u8',
+              previewFrame: { bgColor: '40585a', textColor1: 'd3f6ea' },
+            },
+          },
+        },
+      }),
+    );
+    expect(art?.motion).toEqual({
+      url: 'https://mvod.itunes.apple.com/wide16x9.m3u8',
+      fallbackUrl: 'https://mvod.itunes.apple.com/square.m3u8',
+    });
+    expect(art?.background).toBe('#40585a');
+  });
+
   it('is nothing for a page without the header or with broken JSON', () => {
     expect(parseArtistPage('<html></html>')).toBeNull();
     expect(parseArtistPage('<script id="serialized-server-data">{nope</script>')).toBeNull();

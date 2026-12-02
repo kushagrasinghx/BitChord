@@ -389,6 +389,7 @@ export default function ArtistPage() {
   const reducedMotion = useReducedMotion();
   const covered = useUi((s) => s.fullScreen);
   const isDarkTheme = useIsDarkTheme();
+  const [motionAspect, setMotionAspect] = useState<number | null>(null);
   const allowMotion = motionEnabled && !reducedMotion && !metered();
   const tint = useMemo<ArtworkColor | null>(
     () => (apple ? { background: apple.background, dark: luminance(apple.background) < 0.34 } : heroColor),
@@ -406,10 +407,17 @@ export default function ArtistPage() {
   const aboutSignature = apple?.logoUrl ? signature : null;
   const topSongs = { title: `${data.name}: Top Songs`, type: 'artist' as const, id: data.id };
   const latestRelease = pickLatestRelease(data.shelves);
+  const heroAspect =
+    apple?.motion && allowMotion && motionAspect && motionAspect >= 1.35
+      ? motionAspect
+      : 1165 / 604;
   return (
     <>
-      {/* The hero (report §4): full-bleed, ~1.93:1 of the content column, top-anchored so faces/heads aren't cropped. */}
-      <header className="relative aspect-[1165/604] w-full max-h-[70vh] min-h-[340px] overflow-hidden">
+      {/* The hero (report §4): full-bleed, tracks wide animation aspect when playing so it isn't stretched or clipped. */}
+      <header
+        className="relative w-full min-h-[340px] max-h-[min(704px,82vh)] overflow-hidden"
+        style={{ aspectRatio: String(heroAspect) }}
+      >
         <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
         <div className="relative size-full">
           <Artwork
@@ -424,7 +432,7 @@ export default function ArtistPage() {
           {apple && (
             <img
               key={apple.heroUrl}
-              className="absolute inset-0 size-full object-cover object-top opacity-0 transition-opacity duration-400 ease-in data-loaded:opacity-100"
+              className="absolute inset-0 size-full object-cover object-[50%_22%] opacity-0 transition-opacity duration-400 ease-in data-loaded:opacity-100"
               src={apple.heroUrl}
               alt=""
               referrerPolicy="no-referrer"
@@ -436,7 +444,9 @@ export default function ArtistPage() {
             <MotionArtwork
               key={apple.motion.url}
               motion={apple.motion}
-              className="absolute inset-0 size-full object-cover object-top opacity-0 transition-opacity duration-600 ease-in data-ready:opacity-100"
+              layout="apple-hero"
+              onNaturalAspect={setMotionAspect}
+              className="absolute inset-0 size-full opacity-0 transition-opacity duration-600 ease-in data-ready:opacity-100"
               playing={!covered}
             />
           )}

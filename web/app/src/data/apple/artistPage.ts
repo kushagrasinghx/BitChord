@@ -178,7 +178,11 @@ export function parseArtistPage(html: string): AppleArtistArt | null {
   const logo = obj(obj(header.artistLogo)?.dictionary);
   const hero = obj(obj(header.artwork)?.dictionary) ?? obj(obj(header.colorBackdropArtwork)?.dictionary);
   if (!hero) return null;
-  const videoArtwork = obj(obj(header.videoArtwork)?.dictionary) ?? obj(header.videoArtwork);
+  // Prefer Apple's widescreen desktop header loops (`wideVideoArtwork` -> `motionArtistWide16x9`)
+  // over square mobile loops (`videoArtwork` -> `motionArtistSquare1x1`) while preserving fallback retry.
+  const wideVideo = obj(obj(header.wideVideoArtwork)?.dictionary) ?? obj(header.wideVideoArtwork);
+  const squareVideo = obj(obj(header.videoArtwork)?.dictionary) ?? obj(header.videoArtwork);
+  const videoArtwork = wideVideo || squareVideo ? { ...squareVideo, ...wideVideo } : null;
   return buildArt({ hero, logo, videoArtwork, keyColor: hex(header.keyColor) });
 }
 

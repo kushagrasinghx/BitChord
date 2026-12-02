@@ -117,7 +117,7 @@ export function useAppleAccess() {
 export function useAppleArtistArt(name: string | null | undefined): AppleArtistArt | null {
   const on = useAppleSettings((s) => s.artistArt);
   const query = useQuery({
-    queryKey: ['apple', 'artist-art', normalized(name ?? '')],
+    queryKey: ['apple', 'artist-art', 2, normalized(name ?? '')],
     queryFn: () => fetchAppleArtistArt(name!),
     enabled: on && !!name && !!normalized(name),
     staleTime: Infinity,

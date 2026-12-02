@@ -10,13 +10,16 @@ import {
   Music,
   Palette,
   PlayCircle,
+  Search,
   User,
   Users,
   Video,
   Volume2,
+  X,
 } from 'lucide-react';
 import { SiApplemusic, SiYoutubemusic } from 'react-icons/si';
 import { config } from '@/config';
+import { LiquidSwitch } from '@/components/LiquidSwitch';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { desktop } from '@/desktop';
@@ -58,6 +61,19 @@ export default function SettingsPage() {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
+  const accountMatch = match('Accounts') || match('Account & Integrations');
+  const generalMatch = [
+    'Downloads',
+    'Playback',
+    'Content Preference',
+    'Appearance',
+    'Performance',
+    'Local Music',
+    'Storage',
+    'Backup and Restore',
+    'Miscellaneous',
+    'Language',
+  ].some((title) => match(title));
 
   const [wifiQuality, setWifiQuality] = useState('Auto');
   const [atmos, setAtmos] = useState(false);
@@ -66,25 +82,45 @@ export default function SettingsPage() {
     <div className={settingsUi.centered}>
       <PageHeader title="Settings" />
       <div className={settingsUi.body}>
-        <input
-          className={settingsUi.input}
-          style={{ width: '100%', marginBottom: 12 }}
-          placeholder="Search settings"
-          value={query}
-          onChange={(e) => setQuery(e.currentTarget.value)}
-          aria-label="Search settings"
-        />
+        <div className="relative mb-3">
+          <form className="relative flex items-center" role="search" onSubmit={(e) => e.preventDefault()}>
+            <Search size={15} strokeWidth={2.4} className="pointer-events-none absolute left-2.5 text-secondary" aria-hidden="true" />
+            <input
+              className="h-[38px] w-full rounded-pill border border-search-border bg-page pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
+              type="search"
+              value={query}
+              placeholder="Search settings"
+              aria-label="Search settings"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                className="absolute right-[9px] grid size-4 place-items-center rounded-full bg-tertiary text-page"
+                aria-label="Clear"
+                onClick={() => setQuery('')}
+              >
+                <X size={12} strokeWidth={3} />
+              </button>
+            )}
+          </form>
+        </div>
 
-        {/* Account & Integrations */}
-        {(match('Account & Integrations') || match('Listen Together')) && (
-          <Card>
-            {match('Account & Integrations') && (
-              <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
-            )}
-            {match('Listen Together') && (
-              <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
-            )}
-          </Card>
+        {/* Accounts */}
+        {(accountMatch || match('Listen Together')) && (
+          <>
+            <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
+            <Card>
+              {accountMatch && (
+                <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
+              )}
+              {match('Listen Together') && (
+                <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
+              )}
+            </Card>
+          </>
         )}
 
         {/* Audio Quality section */}
@@ -109,30 +145,24 @@ export default function SettingsPage() {
                 </label>
               )}
               {match('Dolby Atmos') && (
-                <label className={settingsUi.controlRow} style={{ marginBottom: 8 }}>
+                <label className={settingsUi.controlRow} style={{ marginBottom: 11 }}>
                   <span className={settingsUi.rowLabel}>Dolby Atmos</span>
-                  <input type="checkbox" className={settingsUi.switch} checked={atmos} onChange={(e) => setAtmos(e.currentTarget.checked)} />
+                  <LiquidSwitch checked={atmos} onChange={setAtmos} />
                 </label>
               )}
             </Card>
           </>
         )}
 
-        {/* Downloads & Playback */}
-        {(match('Downloads') || match('Playback')) && (
-          <Card className="">
+        {/* General settings */}
+        {generalMatch && (
+          <Card>
             {match('Downloads') && (
               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
             )}
             {match('Playback') && (
               <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix" />
             )}
-          </Card>
-        )}
-
-        {/* Preferences */}
-        {(match('Content Preference') || match('Appearance') || match('Performance')) && (
-          <Card className="">
             {match('Content Preference') && (
               <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value="Music-only playback" />
             )}
@@ -142,12 +172,6 @@ export default function SettingsPage() {
             {match('Performance') && (
               <LinkRow to="/settings/performance" icon={<Gauge size={20} />} title="Performance" value="Frame rate and battery" />
             )}
-          </Card>
-        )}
-
-        {/* Local & General */}
-        {(match('Local Music') || match('Storage') || match('Backup and Restore') || match('Miscellaneous') || match('Language')) && (
-          <Card>
             {match('Local Music') && (
               <LinkRow to="/settings/local-music" icon={<Music size={20} />} title="Local Music" value="Files on this device" />
             )}

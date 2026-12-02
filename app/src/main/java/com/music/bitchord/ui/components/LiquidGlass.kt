@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -381,7 +382,7 @@ private fun Modifier.androidxPointerWatch(
     pressed: androidx.compose.runtime.MutableState<Boolean>,
     touch: androidx.compose.runtime.MutableState<androidx.compose.ui.geometry.Offset>,
     tick: androidx.compose.runtime.MutableState<Int>,
-): Modifier = androidx.compose.ui.input.pointer.pointerInput(Unit) {
+): Modifier = this.pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)

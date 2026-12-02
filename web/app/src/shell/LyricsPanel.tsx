@@ -1,8 +1,9 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
-import { Check, ChevronDown, Loader2, Minus, Settings2 } from 'lucide-react';
+import { Check, ChevronDown, Languages, Loader2, Minus, Settings2, Speech } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useCanvas } from '@/data/spotify/canvas';
+import { desktop } from '@/desktop';
 import { getBridge } from '@/extension/bridge';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
@@ -22,6 +23,10 @@ type AmLyricsElement = HTMLElement & {
   noBlur: boolean;
   highlightColor: string;
   fontFamily?: string;
+  showRomanization: boolean;
+  showTranslation: boolean;
+  toggleRomanization: () => Promise<void>;
+  toggleTranslation: () => Promise<void>;
   updateComplete?: Promise<unknown>;
 };
 
@@ -32,6 +37,14 @@ type AmLyricsElement = HTMLElement & {
  * so the lyrics never scrolled.
  */
 const HIDE_FOOTER = '.lyrics-footer { visibility: hidden !important; pointer-events: none !important; }';
+
+/**
+ * The side panel carries the pronounce and translate controls in its own
+ * footer, so am-lyrics' header (and its download menu) is hidden there. The
+ * full-screen player keeps the library's header.
+ */
+const HIDE_PANEL_HEADER =
+  ':host(:not([data-full])) .lyrics-header { visibility: hidden !important; pointer-events: none !important; }';
 
 /** The phone's lyric typeface (@font-face in styles/global.css), then the app's. */
 const LYRIC_FONT = "'BitChord SF Pro Display', 'DM Sans', system-ui, sans-serif";
@@ -46,7 +59,7 @@ const NO_BLUR = ':host([no-blur]) .lyrics-line { filter: none !important; }';
 function getLyricSheet(): CSSStyleSheet {
   if (!sharedLyricSheet) {
     sharedLyricSheet = new CSSStyleSheet();
-    sharedLyricSheet.replaceSync(HIDE_FOOTER + FAR_LINES + FULL_SIZE + NO_BLUR);
+    sharedLyricSheet.replaceSync(HIDE_FOOTER + HIDE_PANEL_HEADER + FAR_LINES + FULL_SIZE + NO_BLUR);
   }
   return sharedLyricSheet;
 }
@@ -122,6 +135,8 @@ function LyricsView({
   const deck = usePlayer((s) => s.deck);
   const mixing = usePlayer((s) => s.mixing);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId);
+  const [romanization, setRomanization] = useState(false);
+  const [translation, setTranslation] = useState(false);
 
   // Created by hand, with its TTML set before it's attached: am-lyrics starts
   // loading the moment it connects, and through React the properties arrive
@@ -271,16 +286,63 @@ function LyricsView({
     };
   }, [deck, videoId, ttml, mixing, paused]);
 
+  // The library toggles these on itself; read the property back after the call
+  // so the buttons stay in step with what the lyrics are actually showing.
+  const toggleRomanization = () => {
+    const el = element.current;
+    if (!el) return;
+    void el.toggleRomanization();
+    setRomanization(el.showRomanization);
+  };
+  const toggleTranslation = () => {
+    const el = element.current;
+    if (!el) return;
+    void el.toggleTranslation();
+    setTranslation(el.showTranslation);
+  };
+
   // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
   return (
-    <div
-      ref={host}
-      className={
-        full
-          ? 'flex min-h-0 flex-1 [mask-image:linear-gradient(180deg,transparent,#000_var(--lyrics-top-fade,0px),#000_50%,transparent)]'
-          : 'flex min-h-0 flex-1'
-      }
-    />
+    <div className={full ? 'flex min-h-0 flex-1' : 'relative flex min-h-0 flex-1'}>
+      <div
+        ref={host}
+        className={
+          full
+            ? 'flex min-h-0 flex-1 [mask-image:linear-gradient(180deg,transparent,#000_var(--lyrics-top-fade,0px),#000_50%,transparent)]'
+            : 'flex min-h-0 flex-1'
+        }
+      />
+      {!full && (
+        // A floating glass capsule over the lines, revealed with the provider
+        // picker on hover.
+        <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[16px] p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
+          <button
+            type="button"
+            className={`grid size-9 place-items-center rounded-[12px] transition-[background-color,color,scale] active:scale-95 ${
+              romanization ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+            }`}
+            title="Pronounce"
+            aria-label="Pronounce"
+            aria-pressed={romanization}
+            onClick={toggleRomanization}
+          >
+            <Speech size={17} />
+          </button>
+          <button
+            type="button"
+            className={`grid size-9 place-items-center rounded-[12px] transition-[background-color,color,scale] active:scale-95 ${
+              translation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+            }`}
+            title="Translate"
+            aria-label="Translate"
+            aria-pressed={translation}
+            onClick={toggleTranslation}
+          >
+            <Languages size={17} />
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -291,6 +353,9 @@ function useUngranted(): string[] {
 }
 
 const NO_STATES: Partial<Record<LyricsSourceId, SourceState>> = {};
+
+/** The desktop window controls take the top 44px on Windows and Linux; keep the picker clear of them. */
+const PANEL_TOP = desktop?.windowControls && desktop.platform !== 'darwin' ? 'top-11' : 'top-0';
 
 /** The provider picker: which provider these lyrics are from, and the others' answers for this track. */
 function ProviderPicker({ current, full }: { current: LyricsSourceId | null; full: boolean }) {
@@ -304,62 +369,71 @@ function ProviderPicker({ current, full }: { current: LyricsSourceId | null; ful
   const label = current ? sourceById(current)?.label : 'Lyrics';
 
   return (
-    // In full screen the picker sits quietly above the lines, shown on hover.
+    // Shown on hover: in full screen it sits quietly above the lines; in the
+    // side panel it takes the old toolbar's place over the top of the lyrics.
     <div
       className={
         full
           ? 'flex items-center justify-between pb-1 opacity-0 transition-opacity duration-200 group-hover/panel:opacity-100 focus-within:opacity-100'
-          : 'flex items-center justify-between px-4 pt-4 pb-1'
+          : `pointer-events-none absolute inset-x-0 ${PANEL_TOP} z-10 flex justify-center px-4 pt-1.5`
       }
     >
-      <button
-        className="inline-flex items-center gap-1 rounded-[8px] px-2 py-1 type-callout-emphasized text-secondary hover:bg-quinary"
-        aria-haspopup="menu"
-        onClick={(e) => setAnchor(e.currentTarget)}
+      <div
+        className={
+          full
+            ? 'contents'
+            : 'liquid-glass relative flex items-center gap-1 rounded-[16px] p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100'
+        }
       >
-        <span>{label}</span>
-        <ChevronDown size={14} />
-      </button>
-      <button
-        className="grid size-7 place-items-center rounded-[8px] text-secondary hover:bg-quinary"
-        aria-label="Lyric settings"
-        onClick={() => setSettings(true)}
-      >
-        <Settings2 size={16} />
-      </button>
-      {anchor && (
-        <Menu anchor={anchor} placement="below-start" onClose={close} label="Lyrics provider">
-          <MenuItem checked={!picked} onSelect={() => (close(), pick(videoId, null))}>
-            Best available
-          </MenuItem>
-          <MenuSeparator />
-          <MenuHeader>Providers</MenuHeader>
-          {enabledSources().map((id) => {
-            const state = states[id];
-            return (
-              <MenuItem
-                key={id}
-                checked={picked === id}
-                trailing={
-                  state === 'pending' ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : state === 'found' ? (
-                    <Check size={13} />
-                  ) : state === 'missing' ? (
-                    <Minus size={13} />
-                  ) : undefined
-                }
-                onSelect={() => (close(), pick(videoId, id))}
-              >
-                {sourceById(id)?.label}
-              </MenuItem>
-            );
-          })}
-          <MenuSeparator />
-          <MenuItem onSelect={() => (close(), setSettings(true))}>Lyric Settings…</MenuItem>
-        </Menu>
-      )}
-      {settings && <LyricsSettings onClose={() => setSettings(false)} />}
+        <button
+          className="inline-flex h-7 items-center gap-1 rounded-[12px] px-2.5 type-callout-emphasized text-secondary transition-colors hover:bg-quinary hover:text-primary"
+          aria-haspopup="menu"
+          onClick={(e) => setAnchor(e.currentTarget)}
+        >
+          <span>{label}</span>
+          <ChevronDown size={14} />
+        </button>
+        <button
+          className="grid size-7 place-items-center rounded-[12px] text-secondary transition-colors hover:bg-quinary hover:text-primary"
+          aria-label="Lyric settings"
+          onClick={() => setSettings(true)}
+        >
+          <Settings2 size={16} />
+        </button>
+        {anchor && (
+          <Menu anchor={anchor} placement="below-start" onClose={close} label="Lyrics provider">
+            <MenuItem checked={!picked} onSelect={() => (close(), pick(videoId, null))}>
+              Best available
+            </MenuItem>
+            <MenuSeparator />
+            <MenuHeader>Providers</MenuHeader>
+            {enabledSources().map((id) => {
+              const state = states[id];
+              return (
+                <MenuItem
+                  key={id}
+                  checked={picked === id}
+                  trailing={
+                    state === 'pending' ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : state === 'found' ? (
+                      <Check size={13} />
+                    ) : state === 'missing' ? (
+                      <Minus size={13} />
+                    ) : undefined
+                  }
+                  onSelect={() => (close(), pick(videoId, id))}
+                >
+                  {sourceById(id)?.label}
+                </MenuItem>
+              );
+            })}
+            <MenuSeparator />
+            <MenuItem onSelect={() => (close(), setSettings(true))}>Lyric Settings…</MenuItem>
+          </Menu>
+        )}
+        {settings && <LyricsSettings onClose={() => setSettings(false)} />}
+      </div>
     </div>
   );
 }

@@ -260,6 +260,37 @@
   }
 }
 
+/* Floating liquid-glass controls: almost fully clear, with a thin specular
+   rim and a soft lens blur so the artwork tint behind it shows through. */
+@utility liquid-glass {
+  background-color: var(--liquidGlassTint);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, #fff 7%, transparent),
+    color-mix(in srgb, #fff 1%, transparent) 45%,
+    transparent
+  );
+  backdrop-filter: blur(4px) saturate(170%) brightness(1.04);
+  box-shadow:
+    inset 0 0.5px 0 color-mix(in srgb, #fff 45%, transparent),
+    inset 0 -0.5px 0 color-mix(in srgb, #000 5%, transparent),
+    0 4px 14px color-mix(in srgb, var(--glassMaterialShadowColor) 55%, transparent);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      120% 70% at 50% -20%,
+      color-mix(in srgb, #fff 14%, transparent),
+      transparent 60%
+    );
+    opacity: 0.45;
+  }
+}
+
 /* Artwork's 0.5px inner stroke (report §1, "Inner stroke"), Apple's "has-borders". */
 @utility artwork-stroke {
   &::after {

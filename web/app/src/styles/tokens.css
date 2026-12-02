@@ -113,6 +113,7 @@
   --glassMaterialInnerStroke: #000000;
   --glassMaterialInnerStrokeAlpha: 0.05;
   --glassMaterialBackdropFilter: saturate(220%) blur(16px);
+  --liquidGlassTint: #0000000a;
 
   --systemStandardThinMaterialSover: #f6f6f67a;
   --systemStandardThickMaterialSover: #f6f6f6b8;
@@ -194,6 +195,7 @@
     --glassMaterialShadowColor: #00000033;
     --glassMaterialInnerStroke: #ffffff;
     --glassMaterialInnerStrokeAlpha: 0.25;
+    --liquidGlassTint: #ffffff0f;
 
     --systemStandardThinMaterialSover: #28282880;
     --systemStandardThickMaterialSover: #282828b3;
@@ -227,6 +229,7 @@
     --glassMaterialBackground: #f2f2f2;
     --menuMaterialBackground: #ffffff;
     --glassMaterialBackdropFilter: none;
+    --liquidGlassTint: #f2f2f2;
     --systemSecondary: #000000c2;
     --labelDivider: #0000004d;
   }
@@ -234,6 +237,7 @@
   :root[data-theme='dark'] {
     --glassMaterialBackground: #0e0e0e;
     --menuMaterialBackground: #141414;
+    --liquidGlassTint: #0e0e0e;
     --systemSecondary: #ffffffb3;
     --labelDivider: #ffffff4d;
   }

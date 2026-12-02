@@ -26,6 +26,7 @@ import {
   worthSwapping,
 } from '@/addons/upgrade';
 import { getInnertube, getSignedInnertube } from './innertube';
+import { usePremiumAudio } from './premiumAudio';
 import {
   CLIENT_ATTEMPTS,
   usesWebPo,
@@ -273,13 +274,38 @@ export class YouTubeEngine {
 
       const skip = new Set<PlayerClientName>();
       let lastError: unknown = null;
-      let yt = this.yt;
+      const anonymous = this.yt;
+      let yt = anonymous;
       let signed = false;
+      // Premium audio: ask as the signed-in account first, the only identity
+      // offered itag 774. A preference, not a requirement: anything going
+      // wrong signed in goes back to the usual anonymous walk.
+      let premium = usePremiumAudio.getState().on && ytAuthSnapshot().signedIn;
+      const playAsUsual = (why: string) => {
+        trackLog.i(`premium audio: ${why}; playing as usual`, videoId);
+        premium = false;
+        signed = false;
+        yt = anonymous;
+        skip.clear();
+      };
+      if (premium) {
+        try {
+          yt = await timed('signed-in InnerTube session', videoId, getSignedInnertube);
+          signed = true;
+        } catch (error) {
+          playAsUsual(`no signed-in session (${describe(error)})`);
+        }
+      }
       for (let attempt = 0; attempt < CLIENT_ATTEMPTS; attempt++) {
         let resolved: ResolvedPlayer;
         try {
           resolved = await timed('player request', videoId, () => resolvePlayer(yt, videoId, skip, signed));
         } catch (error) {
+          if (premium) {
+            playAsUsual(`signed-in request failed (${describe(error)})`);
+            attempt = -1;
+            continue;
+          }
           // An age gate is a verdict on the visitor, not the track: ask again
           // as the signed-in user, through the extension (prompt §5.3).
           if (!(error instanceof UnplayableError && error.ageGated) || signed || !ytAuthSnapshot().signedIn) throw error;
@@ -313,8 +339,13 @@ export class YouTubeEngine {
         } catch (error) {
           if (error instanceof SupersededError) throw error;
           lastError = error;
-          skip.add(resolved.client);
           excludeClient(videoId, resolved.client, `streaming failed: ${describe(error)}`, resolved.signed);
+          if (premium) {
+            playAsUsual(`signed-in stream failed (${describe(error)})`);
+            attempt = -1;
+            continue;
+          }
+          skip.add(resolved.client);
         }
       }
       throw lastError instanceof Error ? lastError : new Error('No YouTube client could stream this track');
@@ -830,9 +861,8 @@ export class YouTubeEngine {
     });
   }
 
-  /** Picks Opus 251 (else AAC 140): the preferred codec's highest bitrate, avoiding DRC renditions. */
+  /** Picks Opus 251 (or Premium's 774), else AAC 140: bestAudioTrack. */
   private selectAudio(player: shaka.Player): { label: string; stats: Omit<StreamStats, 'mode'> } {
-    const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
     const statsOf = (t: shaka.extern.Track) => ({
       codec: codecName(t.audioCodec),
       itag: (t.originalAudioId ?? '').split('-')[0] || null,
@@ -840,15 +870,12 @@ export class YouTubeEngine {
       sampleRateHz: t.audioSamplingRate,
       channels: t.channelsCount,
     });
-    for (const codec of this.preferredCodecs) {
-      const best = tracks
-        .filter((t) => t.audioCodec?.startsWith(codec))
-        .sort((a, b) => (b.audioBandwidth ?? b.bandwidth) - (a.audioBandwidth ?? a.bandwidth))[0];
-      if (best) {
-        if (!best.active) player.selectVariantTrack(best, true);
-        const itag = (best.originalAudioId ?? '').split('-')[0];
-        return { label: `${itag} ${codec} ${Math.round((best.audioBandwidth ?? best.bandwidth) / 1000)}kbps`, stats: statsOf(best) };
-      }
+    const picked = bestAudioTrack(player.getVariantTracks(), this.preferredCodecs);
+    if (picked) {
+      const { track: best, codec } = picked;
+      if (!best.active) player.selectVariantTrack(best, true);
+      const itag = (best.originalAudioId ?? '').split('-')[0];
+      return { label: `${itag} ${codec} ${Math.round((best.audioBandwidth ?? best.bandwidth) / 1000)}kbps`, stats: statsOf(best) };
     }
     const active = player.getVariantTracks().find((t) => t.active);
     return active
@@ -950,4 +977,22 @@ function describe(error: unknown): string {
     return `Shaka ${error.code}${status}${uri}`;
   }
   return error instanceof Error ? error.message : String(error);
+}
+
+type AudioTrack = Pick<shaka.extern.Track, 'originalAudioId' | 'audioCodec' | 'audioBandwidth' | 'bandwidth'>;
+
+/**
+ * The first preferred codec's highest-bitrate track, skipping DRC (loudness-normalised) copies.
+ * Premium's ~256 kbps Opus (itag 774) outranks the usual 251 by bitrate whenever the signed-in
+ * account is offered it, so no itag is named here.
+ */
+export function bestAudioTrack<T extends AudioTrack>(tracks: readonly T[], preferredCodecs: readonly string[]): { track: T; codec: string } | null {
+  const plain = tracks.filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
+  for (const codec of preferredCodecs) {
+    const track = plain
+      .filter((t) => t.audioCodec?.startsWith(codec))
+      .sort((a, b) => (b.audioBandwidth ?? b.bandwidth) - (a.audioBandwidth ?? a.bandwidth))[0];
+    if (track) return { track, codec };
+  }
+  return null;
 }

@@ -21,7 +21,7 @@ import {
   type QueueSource,
 } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
-import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
+import type { LoadedTrack, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
 
 export interface NowPlaying {
@@ -154,6 +154,19 @@ export function getAudio(): HTMLAudioElement | null {
 }
 
 /**
+ * "Upgrade quality" for the song in front: its addons asked again now (engine.upgradeNow).
+ * Null when it isn't on YouTube's own copy, or a look is already running.
+ */
+export function upgradeQuality(): Promise<boolean | null> {
+  return decks?.[active]?.engine.upgradeNow() ?? Promise.resolve(null);
+}
+
+/** "Revert to original": the song in front, from an addon back to YouTube's own upload. */
+export function revertToOriginal(): boolean {
+  return decks?.[active]?.engine.revertToOriginal() ?? false;
+}
+
+/**
  * Where the song in front is, in seconds, and whether it's moving. Its
  * element, except while a loop mix plays it from a deck: then the mix's own
  * beat clock, which loops and follows the tempo ramp (the element is paused
@@ -265,8 +278,9 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           const back = all[1 - active]!;
           back.gain = 1;
           applyVolumes();
+          const entry = usePlayer.getState().queue.find((e) => e.track.videoId === videoId);
           try {
-            const track = await back.engine.load(videoId, { autoplay: false });
+            const track = await back.engine.load(videoId, { autoplay: false, meta: entry ? metaOf(entry.track) : null, inParty: inParty() });
             mixLoaded = { videoId, track };
             return true;
           } catch (error) {
@@ -374,6 +388,17 @@ function extensionReady(): boolean {
 
 const artistNames = (track: Track) => track.artists.map((a) => a.name).join(', ');
 
+/** What the engine needs to find a queued track on an addon. */
+function metaOf(track: Track): TrackMeta {
+  return {
+    title: track.title,
+    artist: artistNames(track),
+    album: track.album?.name ?? null,
+    durationSec: track.durationSec,
+    artworkUrl: track.thumbnail,
+  };
+}
+
 function hintOf(track: Track): NowPlaying {
   return {
     videoId: track.videoId,
@@ -409,6 +434,7 @@ export function setPartyHooks(hooks: PartyHooks | null): void {
   partyHooks = hooks;
 }
 const intent = () => partyHooks?.onIntent();
+const inParty = () => !!partyHooks?.inParty();
 
 // ---- Store ------------------------------------------------------------------------
 
@@ -692,7 +718,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
     applyVolumes();
-    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay });
+    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
     if (token !== loadToken) return;
     applyTrack(track, entry.track);
     if (!autoplay) usePlayer.setState({ status: 'paused' });
@@ -766,6 +792,15 @@ function afterTrackStarted() {
     });
   }
   void refillAutoplay();
+  warmNextAddonSearch();
+}
+
+/** Asks the addons about the next track ahead of time, so it starts without waiting on their search. */
+function warmNextAddonSearch() {
+  const { queue, index } = usePlayer.getState();
+  const next = queue[index + 1]?.track;
+  if (!next || !next.title) return;
+  void import('@/addons/resolve').then(({ warmAddonSearch }) => warmAddonSearch(metaOf(next)));
 }
 
 // ---- AutoPlay ---------------------------------------------------------------------
@@ -797,12 +832,14 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
   if (needed <= 0) return Promise.resolve();
   // Seeded from the playing track (loadAutoplayForCurrentTrack), not the queue's tail.
   const playing = queue[index]?.track;
+  // An addon's row (src:…) has no YouTube radio: the latest YouTube track before it seeds instead.
+  const seedable = (id: string) => !exhaustedSeeds.has(id) && !id.startsWith('src:');
   let seed = playing;
-  if (seed && exhaustedSeeds.has(seed.videoId) && anySeed) {
+  if (seed && !seedable(seed.videoId) && (anySeed || seed.videoId.startsWith('src:'))) {
     seed = queue
       .slice(0, index)
       .reverse()
-      .find((e) => !exhaustedSeeds.has(e.track.videoId))?.track;
+      .find((e) => seedable(e.track.videoId))?.track;
   }
   if (!playing || !seed || exhaustedSeeds.has(seed.videoId)) return Promise.resolve();
   if (!force && autoplaySeed === seed.videoId) return Promise.resolve();
@@ -855,6 +892,8 @@ function ensureAutoplay() {
   const { autoplay, repeat, queue, index, status } = usePlayer.getState();
   if (!autoplay || repeat !== 'off' || index < 0 || status !== 'playing' || partyHooks?.inParty()) return;
   if (index + 1 < queue.length || refilling) return;
+  // Only addon rows so far: no YouTube radio to ask for (refillAutoplay's seed).
+  if (queue.slice(0, index + 1).every((e) => e.track.videoId.startsWith('src:'))) return;
   const now = Date.now();
   if (now - lastEmptyRetry < EMPTY_RETRY_MS) return;
   lastEmptyRetry = now;
@@ -914,7 +953,7 @@ function maybeCrossfade() {
   trackLog.i(`crossfading into the next track over ${Math.round(remaining)}s`, entry.track.videoId);
 
   back.engine
-    .load(entry.track.videoId, { autoplay: true })
+    .load(entry.track.videoId, { autoplay: true, meta: metaOf(entry.track), inParty: inParty() })
     .then((track) => {
       if (!fade || fade.token !== token || !decks) return;
       fade.pending = false;
@@ -956,6 +995,117 @@ function maybeCrossfade() {
       // If the track in front already ended while this loaded, move on now.
       if (front.audio.ended) void advance(true);
     });
+}
+
+// ---- Convert to Audio / Video ----------------------------------------------------------
+
+/** How long the two cuts overlap when one replaces the other (the phone's smoothSwapCurrentTrackVersion). */
+const VERSION_FADE_MS = 1000;
+
+/**
+ * Convert to Audio / Convert to Video: the song in front swapped for its other
+ * cut, landing on the same moment by YouTube's own time map where it pairs the
+ * two (playback/versionSwitch.ts). The other cut loads on the spare deck while
+ * this one plays on, then the two crossfade, so the switch has no gap. The
+ * queue entry keeps its place and id; only its track changes.
+ *
+ * Not in a Listen Together party (which cut to hear is a local choice, and the
+ * party plays one track for everyone), and not while a crossfade or Automix
+ * blend is using the spare deck.
+ */
+export async function convertVersion(): Promise<void> {
+  const { queue, index } = usePlayer.getState();
+  const entry = queue[index];
+  if (!entry || !decks || inParty() || entry.track.videoId.startsWith('src:')) return;
+  const { otherVersionOf, markMissing, useVersionSwitch } = await import('@/playback/versionSwitch');
+  if (useVersionSwitch.getState().switching) return;
+  const stillHere = () => usePlayer.getState().queue[usePlayer.getState().index]?.entryId === entry.entryId;
+  useVersionSwitch.setState({ switching: entry.track.videoId });
+  try {
+    const other = await otherVersionOf(entry.track);
+    if (!stillHere()) return;
+    if (!other) {
+      markMissing(entry.track.videoId);
+      return;
+    }
+    await swapVersion(entry, other.track, other.map, other.isVideo);
+  } catch (error) {
+    trackLog.w(`version switch failed: ${error instanceof Error ? error.message : String(error)}`, entry.track.videoId);
+  } finally {
+    useVersionSwitch.setState({ switching: null });
+  }
+}
+
+async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: number): number } | null, targetIsVideo: boolean) {
+  if (!decks) return;
+  if (fade || graph?.dj.mixing || mixLoaded) {
+    trackLog.d('version switch skipped: a blend is using the other deck', entry.track.videoId);
+    return;
+  }
+  const front = decks[active]!;
+  const back = decks[1 - active]!;
+  const wasPlaying = !front.audio.paused;
+  // Where this moment of the playing cut is in the other one.
+  const landing = () => {
+    const sec = getPlayhead()?.sec ?? front.audio.currentTime;
+    return Math.max(0, map ? map.map(sec * 1000) / 1000 : sec);
+  };
+  const startSec = landing();
+  trackLog.i(
+    `converting to ${targetIsVideo ? 'video' : 'audio'} ${target.videoId}: ${front.audio.currentTime.toFixed(1)}s -> ${startSec.toFixed(1)}s${map ? " by YouTube's time map" : ''}`,
+    entry.track.videoId,
+  );
+  const token = ++loadToken;
+  fade = { token, frame: 0, pending: true };
+  back.gain = 0;
+  applyVolumes();
+  let track: LoadedTrack;
+  try {
+    // A music video is heard for its own audio, so no addon stands in for it.
+    track = await back.engine.load(target.videoId, { startSec, autoplay: wasPlaying, meta: metaOf(target), isVideo: targetIsVideo });
+  } catch (error) {
+    if (fade?.token === token) {
+      fade = null;
+      back.gain = 1;
+      void back.engine.stop().catch(() => {});
+      applyVolumes();
+    }
+    throw error;
+  }
+  if (!fade || fade.token !== token || !decks) return;
+  // This cut played on while that one loaded: land on where it is now.
+  if (wasPlaying) back.audio.currentTime = landing();
+  fade.pending = false;
+  const from = front;
+  const to = back;
+  active = 1 - active;
+  usePlayer.setState((s) => ({
+    queue: s.queue.map((e) => (e.entryId === entry.entryId ? { ...e, track: target } : e)),
+    deck: s.deck + 1,
+    status: wasPlaying ? 'playing' : 'paused',
+  }));
+  applyTrack(track, target);
+  syncAutomix();
+
+  const finish = () => {
+    fade = null;
+    to.gain = 1;
+    from.gain = 1;
+    void from.engine.stop().catch(() => {});
+    applyVolumes();
+  };
+  if (!wasPlaying) return finish();
+  const started = performance.now();
+  const step = () => {
+    if (!fade || fade.token !== token) return;
+    const t = Math.min(1, (performance.now() - started) / VERSION_FADE_MS);
+    from.gain = Math.cos((t * Math.PI) / 2);
+    to.gain = Math.sin((t * Math.PI) / 2);
+    applyVolumes();
+    if (t < 1) fade.frame = window.setTimeout(step, FADE_STEP_MS);
+    else finish();
+  };
+  step();
 }
 
 function applyTrack(track: LoadedTrack, from?: Track) {

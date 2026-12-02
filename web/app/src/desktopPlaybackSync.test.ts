@@ -26,8 +26,9 @@ const phoneSong: Track = {
 let authStatusMock: { state: 'checking' } | { state: 'ready'; auth: { signedIn: boolean; active: { id: string } | null } } = {
   state: 'checking',
 };
-let ytHistoryMock: () => Promise<{ track: Track; positionSec: number } | null> = async () => null;
+let ytHistoryMock: () => Promise<Track | null> = async () => null;
 let localPlaybackMock: () => Promise<unknown> = async () => null;
+const savedSnapshots: unknown[] = [];
 
 vi.mock('@/desktop', () => ({
   desktop: {
@@ -35,7 +36,10 @@ vi.mock('@/desktop', () => ({
     settings: { get: async () => ({ closeToTray: true }), set: async () => ({ closeToTray: true }) },
     playback: {
       get: () => localPlaybackMock(),
-      set: async () => null,
+      set: async (s: unknown) => {
+        savedSnapshots.push(s);
+        return null;
+      },
       saveNow: () => {},
     },
   },
@@ -57,73 +61,17 @@ vi.mock('@/data/music/api', async (importOriginal) => {
   };
 });
 
-const { extractResumeSeconds } = await import('./data/music/api');
-const { chooseSignedInResume, rewindResumePosition, useDesktopPlaybackSync } = await import('./desktopPlaybackSync');
-const { getPlayhead, usePlayer } = await import('./state/player');
+const { chooseSignedInResume, useDesktopPlaybackSync } = await import('./desktopPlaybackSync');
+const { usePlayer } = await import('./state/player');
+import * as playerModule from './state/player';
 
 function Harness({ tick: _tick }: { tick: number }) {
   useDesktopPlaybackSync();
   return null;
 }
 
-describe('extractResumeSeconds', () => {
-  it('prefers explicit watchEndpoint.startTimeSeconds on the matching item', () => {
-    const raw = {
-      contents: [
-        {
-          videoRenderer: {
-            videoId: 'otherVideo1',
-            navigationEndpoint: { watchEndpoint: { videoId: 'otherVideo1', startTimeSeconds: 99 } },
-          },
-        },
-        {
-          videoRenderer: {
-            videoId: 'video123456',
-            navigationEndpoint: { watchEndpoint: { videoId: 'video123456', startTimeSeconds: 65 } },
-            thumbnailOverlays: [{ thumbnailOverlayResumePlaybackRenderer: { percentDurationWatched: 20 } }],
-          },
-        },
-      ],
-    };
-
-    expect(extractResumeSeconds(raw, 'video123456', 200)).toBe(65);
-  });
-
-  it('computes seconds from percentDurationWatched or startPercent using lockup badge duration fallback', () => {
-    const raw = {
-      items: [
-        {
-          lockupViewModel: {
-            contentId: 'video123456',
-            contentImage: {
-              thumbnailViewModel: {
-                overlays: [
-                  { thumbnailOverlayBadgeViewModel: { thumbnailBadges: [{ thumbnailBadgeViewModel: { text: '3:20' } }] } },
-                  { thumbnailBottomOverlayViewModel: { progressBar: { thumbnailOverlayProgressBarViewModel: { startPercent: 50 } } } },
-                ],
-              },
-            },
-          },
-        },
-      ],
-    };
-
-    expect(extractResumeSeconds(raw, 'video123456', null)).toBe(100);
-  });
-
-  it('ignores finished (>= 99%) items so they start from 0', () => {
-    const raw = {
-      videoRenderer: {
-        videoId: 'video123456',
-        thumbnailOverlays: [{ thumbnailOverlayResumePlaybackRenderer: { percentDurationWatched: 100 } }],
-      },
-    };
-    expect(extractResumeSeconds(raw, 'video123456', 200)).toBe(0);
-  });
-});
-
 describe('chooseSignedInResume', () => {
-  it('uses YouTube track and YouTube timespan when signed in and playing a different song than local', () => {
+  it('uses YouTube track when signed in and a different song was played on phone', () => {
     const localSaved = {
       accountId: '0:own',
       track: { ...song, videoId: 'olderLocal1' },
@@ -133,12 +81,12 @@ describe('chooseSignedInResume', () => {
       savedAt: 1000,
     };
 
-    const chosen = chooseSignedInResume({ track: song, positionSec: 88 }, localSaved, '0:own');
+    const chosen = chooseSignedInResume(song, localSaved, '0:own');
     expect(chosen?.track.videoId).toBe('video123456');
-    expect(chosen?.positionSec).toBe(88);
+    expect(chosen?.positionSec).toBe(0);
   });
 
-  it('uses local exact timestamp when YouTube returns 0s for the same track on the same account', () => {
+  it('keeps local position when YouTube returns the same track on the same account', () => {
     const localSaved = {
       accountId: '0:own',
       track: song,
@@ -148,7 +96,7 @@ describe('chooseSignedInResume', () => {
       savedAt: 1000,
     };
 
-    const chosen = chooseSignedInResume({ track: song, positionSec: 0 }, localSaved, '0:own');
+    const chosen = chooseSignedInResume(song, localSaved, '0:own');
     expect(chosen?.track.videoId).toBe('video123456');
     expect(chosen?.positionSec).toBe(112.4);
   });
@@ -175,9 +123,10 @@ describe('useDesktopPlaybackSync', () => {
 
   beforeEach(() => {
     usePlayer.setState({ queue: [], index: -1, nowPlaying: null, status: 'idle', error: null });
+    savedSnapshots.length = 0;
     authStatusMock = { state: 'ready', auth: { signedIn: true, active: { id: '0:own' } } };
     localPlaybackMock = async () => null;
-    ytHistoryMock = async () => ({ track: phoneSong, positionSec: 42 });
+    ytHistoryMock = async () => phoneSong;
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -188,8 +137,44 @@ describe('useDesktopPlaybackSync', () => {
     container.remove();
   });
 
+  it('shows local cached track immediately before auth settles, then syncs phone track and caches it', async () => {
+    authStatusMock = { state: 'checking' };
+    localPlaybackMock = async () => ({
+      accountId: '0:own',
+      track: song,
+      positionSec: 25,
+      durationSec: 200,
+      source: null,
+      savedAt: 1000,
+    });
+    ytHistoryMock = async () => phoneSong;
+
+    const spy = vi.spyOn(playerModule, 'prefetchRestoredTrack').mockResolvedValue();
+
+    await act(async () => {
+      root.render(createElement(StrictMode, null, createElement(Harness, { tick: 1 })));
+    });
+
+    await vi.waitFor(() => {
+      expect(usePlayer.getState().nowPlaying?.videoId).toBe('video123456');
+    });
+
+    authStatusMock = { state: 'ready', auth: { signedIn: true, active: { id: '0:own' } } };
+    await act(async () => {
+      root.render(createElement(StrictMode, null, createElement(Harness, { tick: 2 })));
+    });
+
+    await vi.waitFor(() => {
+      expect(usePlayer.getState().nowPlaying?.videoId).toBe('phoneSong99');
+    });
+    expect(usePlayer.getState().status).toBe('paused');
+    expect(savedSnapshots.length).toBeGreaterThan(0);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it('survives StrictMode and parent re-renders while syncing phone playback from YouTube', async () => {
-    let resolveYt!: (value: { track: Track; positionSec: number }) => void;
+    let resolveYt!: (value: Track) => void;
     ytHistoryMock = () =>
       new Promise((resolve) => {
         resolveYt = resolve;
@@ -199,23 +184,18 @@ describe('useDesktopPlaybackSync', () => {
       root.render(createElement(StrictMode, null, createElement(Harness, { tick: 1 })));
     });
 
-    // Trigger a parent re-render while fetchLastPlayedFromYouTube is still in-flight (authStatus gets a fresh object).
     authStatusMock = { state: 'ready', auth: { signedIn: true, active: { id: '0:own' } } };
     await act(async () => {
       root.render(createElement(StrictMode, null, createElement(Harness, { tick: 2 })));
     });
 
     await act(async () => {
-      resolveYt({ track: phoneSong, positionSec: 42 });
+      resolveYt(phoneSong);
     });
 
     await vi.waitFor(() => {
       expect(usePlayer.getState().nowPlaying?.videoId).toBe('phoneSong99');
     });
     expect(usePlayer.getState().status).toBe('paused');
-    // 42s - 4s rewind = 38s
-    expect(getPlayhead()?.sec).toBe(38);
-    expect(rewindResumePosition(130)).toBe(126);
-    expect(rewindResumePosition(2)).toBe(0);
   });
 });

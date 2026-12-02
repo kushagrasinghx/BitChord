@@ -5,18 +5,11 @@ import { desktop, type SavedPlayback } from '@/desktop';
 import { useYtAuth, ytAuthSnapshot } from '@/extension/useYtAuth';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
-import { getAudio, getPlayhead, restoreLastPlayback, usePlayer } from '@/state/player';
+import { getAudio, getPlayhead, isApplyingPrefetch, prefetchRestoredTrack, restoreLastPlayback, usePlayer } from '@/state/player';
 
 const SAVE_INTERVAL_MS = 5_000;
-const ROUNDING_TOLERANCE_SEC = 5;
 const RESYNC_MIN_INTERVAL_MS = 5_000;
-/** Rewind a resumed timestamp by a few seconds so playback picks up slightly before where it stopped. */
-export const RESUME_REWIND_SEC = 4;
-
-export function rewindResumePosition(positionSec: number): number {
-  if (!Number.isFinite(positionSec) || positionSec <= 0) return 0;
-  return Math.max(0, positionSec - RESUME_REWIND_SEC);
-}
+const RECENT_SOURCE: QueueSource = { title: 'Recently Played', type: 'other' };
 
 export interface ResumeChoice {
   track: Track;
@@ -25,37 +18,29 @@ export interface ResumeChoice {
 }
 
 /**
- * Picks what to restore when the user is signed in to YouTube:
- * - Uses YouTube's last played track on that account and YouTube's timespan.
- * - If YouTube didn't return a timespan (0s) for the same track that was just
- *   saved locally in config/playback.json (or is within rounding tolerance of
- *   the local timestamp), keeps the more exact local timestamp.
+ * Chooses the track to display on the miniplayer when signed in to YouTube:
+ * - Uses YouTube's latest played track on that account.
+ * - Keeps the local saved position if it matches the exact same track/account.
  * - Falls back to local config/playback.json if YouTube history has no track.
  */
 export function chooseSignedInResume(
-  ytResult: { track: Track; positionSec: number } | null,
+  ytTrack: Track | null,
   localSaved: SavedPlayback | null,
   activeAccountId: string | null,
 ): ResumeChoice | null {
   const localMatchesAccount =
     localSaved !== null && (localSaved.accountId === activeAccountId || localSaved.accountId === null);
 
-  if (ytResult) {
-    const sameTrack = localMatchesAccount && localSaved.track.videoId === ytResult.track.videoId;
-    let positionSec = ytResult.positionSec;
-    if (sameTrack && localSaved.positionSec > 0) {
-      if (positionSec <= 0 || Math.abs(positionSec - localSaved.positionSec) <= ROUNDING_TOLERANCE_SEC) {
-        positionSec = localSaved.positionSec;
-      }
-    }
+  if (ytTrack) {
+    const sameTrack = localMatchesAccount && localSaved.track.videoId === ytTrack.videoId;
     return {
       track: {
-        ...ytResult.track,
-        durationSec: ytResult.track.durationSec ?? (sameTrack ? localSaved.track.durationSec : null),
-        thumbnail: ytResult.track.thumbnail ?? (sameTrack ? localSaved.track.thumbnail : null),
+        ...ytTrack,
+        durationSec: ytTrack.durationSec ?? (sameTrack ? localSaved.track.durationSec : null),
+        thumbnail: ytTrack.thumbnail ?? (sameTrack ? localSaved.track.thumbnail : null),
       },
-      positionSec,
-      source: sameTrack ? localSaved.source : { title: 'Recently Played', type: 'other' },
+      positionSec: sameTrack ? localSaved.positionSec : 0,
+      source: sameTrack ? localSaved.source : RECENT_SOURCE,
     };
   }
 
@@ -109,12 +94,14 @@ function capturePlaybackSnapshot(): SavedPlayback | null {
 }
 
 /**
- * Desktop-only playback persistence:
- * 1. Saves the playing/paused track and its timestamp to config/playback.json
- *    during playback and immediately before close.
- * 2. On launch (and when bringing an idle/paused window back from the tray or
- *    background), restores from YouTube history (plus timespan) when signed in,
- *    or from config/playback.json when signed out (or offline).
+ * Desktop-only track sync & persistence:
+ * 1. Immediately shows the last song from config/playback.json on the miniplayer
+ *    so startup never waits on the network.
+ * 2. Saves the playing/paused track to config/playback.json during playback and
+ *    before close.
+ * 3. When signed in, fetches the latest track from YouTube Music history on
+ *    launch and when returning from tray/background, updating the miniplayer
+ *    and config/playback.json if a newer track was played on another device.
  */
 export function useDesktopPlaybackSync(): void {
   const authStatus = useYtAuth();
@@ -122,17 +109,50 @@ export function useDesktopPlaybackSync(): void {
   const signedIn = authStatus.state === 'ready' && authStatus.auth.signedIn;
   const activeId = signedIn ? (authStatus.auth.active?.id ?? null) : null;
 
-  const restoredKeyRef = useRef<string | null>(null);
+  const syncedKeyRef = useRef<string | null>(null);
   const restoredVideoRef = useRef<string | null>(null);
   const restoringRef = useRef(false);
   const lastYtVideoRef = useRef<string | null>(null);
   const lastYtSyncAtRef = useRef<number>(0);
   const userInteractedRef = useRef(false);
+  const localSavedRef = useRef<SavedPlayback | null>(null);
 
-  // Save playback state to config/playback.json while playing and on window close.
+  const applyRestore = (choice: ResumeChoice, replace: boolean): boolean => {
+    const previousRestored = restoredVideoRef.current;
+    restoredVideoRef.current = choice.track.videoId;
+    restoringRef.current = true;
+    try {
+      if (!restoreLastPlayback({ ...choice, replace })) {
+        restoredVideoRef.current = previousRestored;
+        return false;
+      }
+      return true;
+    } finally {
+      restoringRef.current = false;
+    }
+  };
+
+  // Immediate local restore + playback persistence (runs at mount without waiting for auth/network).
   useEffect(() => {
     const playbackApi = desktop?.playback;
     if (!playbackApi) return;
+
+    let cancelled = false;
+    void playbackApi
+      .get()
+      .then((localSaved) => {
+        localSavedRef.current = localSaved;
+        if (cancelled || !localSaved || userInteractedRef.current || usePlayer.getState().nowPlaying !== null) return;
+        applyRestore(
+          {
+            track: localSaved.track,
+            positionSec: localSaved.positionSec,
+            source: localSaved.source,
+          },
+          false,
+        );
+      })
+      .catch(() => {});
 
     const push = () => {
       if (!userInteractedRef.current) return;
@@ -157,6 +177,10 @@ export function useDesktopPlaybackSync(): void {
 
     const unsub = usePlayer.subscribe((state, prev) => {
       bindAudioSeek();
+      if (isApplyingPrefetch()) {
+        if (state.nowPlaying && !userInteractedRef.current) restoredVideoRef.current = state.nowPlaying.videoId;
+        return;
+      }
       if (restoringRef.current) return;
       if (
         state.status === 'playing' ||
@@ -187,6 +211,7 @@ export function useDesktopPlaybackSync(): void {
     document.addEventListener('visibilitychange', onHide);
 
     return () => {
+      cancelled = true;
       saveNow();
       unsub();
       boundAudio?.removeEventListener('seeked', push);
@@ -197,30 +222,32 @@ export function useDesktopPlaybackSync(): void {
     };
   }, []);
 
-  // Restore last played song and timespan when the app opens, signs in, or returns from tray/background.
+  // Fast YouTube track sync + background audio prefetch when auth/extension is ready.
   useEffect(() => {
     const playbackApi = desktop?.playback;
     if (!playbackApi || !authReady) return;
 
-    const key = signedIn ? `yt:${activeId ?? 'unknown'}` : 'local';
+    if (!signedIn) {
+      if (!userInteractedRef.current && usePlayer.getState().nowPlaying !== null) {
+        void prefetchRestoredTrack();
+      }
+      return;
+    }
+
+    const key = `yt:${activeId ?? 'unknown'}`;
     let cancelled = false;
 
-    const applyRestore = (choice: ResumeChoice, replace: boolean) => {
-      const previousRestored = restoredVideoRef.current;
-      // Set before restoreLastPlayback so the synchronous Zustand subscriber
-      // recognises this update as a restore, not user-initiated playback.
-      restoredVideoRef.current = choice.track.videoId;
-      restoringRef.current = true;
-      try {
-        const rewoundPosition = rewindResumePosition(choice.positionSec);
-        if (!restoreLastPlayback({ ...choice, positionSec: rewoundPosition, replace })) {
-          restoredVideoRef.current = previousRestored;
-          return false;
-        }
-        return true;
-      } finally {
-        restoringRef.current = false;
-      }
+    const cacheSyncedTrack = (track: Track) => {
+      const next: SavedPlayback = {
+        accountId: activeId,
+        track,
+        positionSec: 0,
+        durationSec: track.durationSec ?? 0,
+        source: RECENT_SOURCE,
+        savedAt: Date.now(),
+      };
+      localSavedRef.current = next;
+      void playbackApi.set(next);
     };
 
     const syncFromYouTube = async (isInitial: boolean) => {
@@ -228,78 +255,57 @@ export function useDesktopPlaybackSync(): void {
       if (!isInitial && now - lastYtSyncAtRef.current < RESYNC_MIN_INTERVAL_MS) return;
       lastYtSyncAtRef.current = now;
 
-      const [localSaved, ytResult] = await Promise.all([
-        playbackApi.get().catch(() => null),
+      const [localSaved, ytTrack] = await Promise.all([
+        localSavedRef.current !== null ? Promise.resolve(localSavedRef.current) : playbackApi.get().catch(() => null),
         fetchLastPlayedFromYouTube().catch((error: unknown) => {
-          trackLog.w(`resume: failed reading YouTube history: ${String(error)}`);
+          trackLog.w(`sync: failed reading YouTube history: ${String(error)}`);
           return null;
         }),
       ]);
       if (cancelled) return;
+      if (localSaved) localSavedRef.current = localSaved;
 
       const player = usePlayer.getState();
       if (player.status === 'playing' || player.status === 'loading') return;
 
       if (isInitial) {
-        if (userInteractedRef.current || (player.nowPlaying !== null && restoredVideoRef.current === null)) return;
-        const choice = chooseSignedInResume(ytResult, localSaved, activeId);
-        if (ytResult) lastYtVideoRef.current = ytResult.track.videoId;
-        restoredKeyRef.current = key;
-        if (choice) {
-          const replace = restoredVideoRef.current !== null && !userInteractedRef.current;
-          applyRestore(choice, replace);
+        syncedKeyRef.current = key;
+        const currentVideoId = player.nowPlaying?.videoId ?? null;
+        if (!ytTrack) {
+          if (currentVideoId !== null && !userInteractedRef.current) void prefetchRestoredTrack();
+          return;
+        }
+        lastYtVideoRef.current = ytTrack.videoId;
+        if (currentVideoId === ytTrack.videoId) {
+          void prefetchRestoredTrack();
+          return;
+        }
+        if (userInteractedRef.current || (currentVideoId !== null && restoredVideoRef.current === null)) return;
+
+        const choice = chooseSignedInResume(ytTrack, localSaved, activeId);
+        if (choice && applyRestore(choice, currentVideoId !== null)) {
+          cacheSyncedTrack(choice.track);
+          void prefetchRestoredTrack();
         }
         return;
       }
 
-      // Window re-shown / focused while idle or paused: if YouTube's latest song
-      // changed (played on phone / another device), sync to the new song.
-      if (!ytResult) return;
+      if (!ytTrack) return;
       const previousYtVideo = lastYtVideoRef.current;
-      lastYtVideoRef.current = ytResult.track.videoId;
+      lastYtVideoRef.current = ytTrack.videoId;
 
       const currentVideoId = player.nowPlaying?.videoId ?? null;
-      const ytChanged = previousYtVideo !== null && ytResult.track.videoId !== previousYtVideo;
-      if (currentVideoId === null || (ytChanged && ytResult.track.videoId !== currentVideoId)) {
-        applyRestore(
-          {
-            track: ytResult.track,
-            positionSec: ytResult.positionSec,
-            source: { title: 'Recently Played', type: 'other' },
-          },
-          currentVideoId !== null,
-        );
+      const ytChanged = previousYtVideo !== null && ytTrack.videoId !== previousYtVideo;
+      if (currentVideoId === null || (ytChanged && ytTrack.videoId !== currentVideoId)) {
+        if (applyRestore({ track: ytTrack, positionSec: 0, source: RECENT_SOURCE }, currentVideoId !== null)) {
+          cacheSyncedTrack(ytTrack);
+          void prefetchRestoredTrack();
+        }
       }
     };
 
-    if (restoredKeyRef.current !== key) {
-      if (signedIn) {
-        void syncFromYouTube(true);
-      } else {
-        void (async () => {
-          const localSaved = await playbackApi.get().catch(() => null);
-          if (cancelled) return;
-          restoredKeyRef.current = key;
-          const player = usePlayer.getState();
-          if (userInteractedRef.current || player.nowPlaying !== null) return;
-          if (localSaved) {
-            applyRestore(
-              {
-                track: localSaved.track,
-                positionSec: localSaved.positionSec,
-                source: localSaved.source,
-              },
-              false,
-            );
-          }
-        })();
-      }
-    }
-
-    if (!signedIn) {
-      return () => {
-        cancelled = true;
-      };
+    if (syncedKeyRef.current !== key) {
+      void syncFromYouTube(true);
     }
 
     const onReturn = () => {

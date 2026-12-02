@@ -153,9 +153,17 @@ let decksPromise: Promise<Deck[]> | null = null;
 let active = 0;
 /**
  * Position in seconds for a track restored on startup before the audio deck is
- * loaded. Cleared once `startAt` loads a track into a deck.
+ * loaded. Cleared once `startAt` or `prefetchRestoredTrack` finishes loading.
  */
 let restoredPositionSec: number | null = null;
+/** Background prefetch state for a restored/synced track before the user clicks Play. */
+let prefetching: { token: number; videoId: string; startPlay: boolean; seekToSec: number | null } | null = null;
+let prefetchedVideoId: string | null = null;
+let applyingPrefetch = false;
+
+export function isApplyingPrefetch(): boolean {
+  return applyingPrefetch;
+}
 
 /** The audio element in front, if playback has started at least once. */
 export function getAudio(): HTMLAudioElement | null {
@@ -175,7 +183,7 @@ export function getPlayhead(): { sec: number; paused: boolean } | null {
     const sec = graph.dj.mixPlayhead(nowPlaying.videoId);
     if (sec !== null) return { sec, paused: false };
   }
-  if (audio) return { sec: audio.currentTime, paused: audio.paused };
+  if (audio && (!prefetching || prefetching.startPlay)) return { sec: audio.currentTime, paused: audio.paused };
   if (nowPlaying && restoredPositionSec !== null) return { sec: restoredPositionSec, paused: true };
   return null;
 }
@@ -643,6 +651,12 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     const audio = getAudio();
     const { nowPlaying, status, index } = get();
     if (!nowPlaying) return;
+    if (prefetching && prefetching.videoId === nowPlaying.videoId) {
+      prefetching.startPlay = !prefetching.startPlay;
+      usePlayer.setState({ status: prefetching.startPlay ? 'loading' : 'paused' });
+      intent();
+      return;
+    }
     const resuming = !audio || audio.paused || status === 'error';
     // A routed graph left suspended (no gesture when it was built) would play silence.
     if (resuming) void graph?.ctx.resume();
@@ -663,11 +677,13 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   seek(seconds) {
     const audio = getAudio();
-    if (!audio) {
-      const { nowPlaying } = get();
+    const { nowPlaying } = get();
+    if (!audio || (prefetching && nowPlaying && prefetching.videoId === nowPlaying.videoId)) {
       if (!nowPlaying) return;
       const limit = nowPlaying.durationSec > 0 ? nowPlaying.durationSec : seconds;
-      restoredPositionSec = Math.max(0, Math.min(seconds, limit));
+      const clamped = Math.max(0, Math.min(seconds, limit));
+      restoredPositionSec = clamped;
+      if (prefetching) prefetching.seekToSec = clamped;
       usePlayer.setState((s) => ({ deck: s.deck + 1 }));
       return;
     }
@@ -807,6 +823,8 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
   const state = usePlayer.getState();
   let entry = state.queue[at];
   if (!entry) return;
+  prefetching = null;
+  prefetchedVideoId = null;
   restoredPositionSec = null;
   cancelCrossfade();
   const token = ++loadToken;
@@ -1152,6 +1170,7 @@ function bindElement(deck: Deck, n: number) {
   const inFront = () => active === n;
   const set = (status: PlayerStatus) => {
     if (!inFront() || holding) return;
+    if (prefetching && !prefetching.startPlay) return;
     if (usePlayer.getState().status === 'error' && status !== 'playing') return;
     usePlayer.setState({ status });
   };
@@ -1302,6 +1321,8 @@ export function restoreLastPlayback({
 }): boolean {
   const state = usePlayer.getState();
   if (!replace && (state.nowPlaying !== null || state.queue.length > 0)) return false;
+  prefetching = null;
+  prefetchedVideoId = null;
   const duration = track.durationSec ?? 0;
   const clamped = duration > 0 ? Math.max(0, Math.min(positionSec, duration)) : Math.max(0, positionSec);
   restoredPositionSec = clamped;
@@ -1316,4 +1337,77 @@ export function restoreLastPlayback({
   }));
   updateMediaSession(nowPlaying);
   return true;
+}
+
+/**
+ * Quietly resolves and buffers the restored/synced track on the front deck
+ * (with autoplay off) so clicking Play starts playback immediately.
+ */
+export async function prefetchRestoredTrack(): Promise<void> {
+  const { queue, index, nowPlaying, status } = usePlayer.getState();
+  if (!nowPlaying || index < 0 || status !== 'paused' || !extensionReady()) return;
+  let entry = queue[index];
+  if (!entry || entry.track.videoId !== nowPlaying.videoId) return;
+  if (prefetchedVideoId === entry.track.videoId || prefetching?.videoId === entry.track.videoId) return;
+
+  const token = ++loadToken;
+  const job = { token, videoId: entry.track.videoId, startPlay: false, seekToSec: null as number | null };
+  prefetching = job;
+  const startSec = restoredPositionSec ?? 0;
+
+  try {
+    if (musicOnlyActive()) {
+      await convertMusicOnly(index);
+      if (token !== loadToken) return;
+      const converted = usePlayer.getState().queue[index];
+      if (!converted) return;
+      if (converted.track.videoId !== entry.track.videoId) {
+        entry = converted;
+        job.videoId = entry.track.videoId;
+        applyingPrefetch = true;
+        try {
+          usePlayer.setState({ nowPlaying: hintOf(entry.track) });
+          updateMediaSession(usePlayer.getState().nowPlaying);
+        } finally {
+          applyingPrefetch = false;
+        }
+      }
+    }
+
+    const all = await getDecks();
+    if (token !== loadToken) return;
+    const deck = all[active]!;
+    all[1 - active]!.engine.stop().catch(() => {});
+    deck.gain = 1;
+    applyVolumes();
+    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay: false });
+    if (token !== loadToken) return;
+
+    if (job.seekToSec !== null) deck.audio.currentTime = job.seekToSec;
+    const shouldPlay = job.startPlay;
+    prefetching = null;
+    prefetchedVideoId = entry.track.videoId;
+    restoredPositionSec = null;
+
+    applyingPrefetch = true;
+    try {
+      applyTrack(track, entry.track);
+      if (shouldPlay && !partyHooks?.shouldDeferPlay()) {
+        void deck.audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+      } else {
+        usePlayer.setState((s) => ({ status: 'paused', deck: s.deck + 1 }));
+      }
+    } finally {
+      applyingPrefetch = false;
+    }
+
+    afterTrackStarted();
+    convertNextMusicOnly();
+    syncAutomix();
+  } catch (error) {
+    if (prefetching === job) prefetching = null;
+    if (!(error instanceof Error && error.name === 'SupersededError')) {
+      trackLog.d(`prefetch skipped: ${String(error)}`, entry.track.videoId);
+    }
+  }
 }

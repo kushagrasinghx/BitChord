@@ -1065,15 +1065,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             playlists.forEach { playlist ->
                 val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
                     ?.songs as? UiState.Success)?.data
-                val known = openSongs ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
+                val known = openSongs ?: readPlaylistSongs(playlist.browseId).getOrNull()
                 val knownIds = known?.mapTo(HashSet()) { it.videoId }
                 val missing = uniqueSongs.filterNot { it.videoId in knownIds.orEmpty() }
                 alreadyThereCount += uniqueSongs.size - missing.size
                 missing.chunked(50).forEach { chunk ->
+                    val listener = listenerKey()
                     YtMusicRepository.addToPlaylist(playlist.playlistId, chunk.map { it.videoId }).fold(
                         onSuccess = { returned ->
                             libraryStale = true
                             addedCount += chunk.size
+                            Downloads.observePlaylistSongs(playlist.browseId, chunk, append = true)
+                            if (listener != null && listener == listenerKey()) {
+                                Downloads.notePlaylistAdditions(playlist.browseId, chunk, returned)
+                            }
                             chunk.forEach { song ->
                                 appendToOpenPlaylist(playlist.browseId, song, returned[song.videoId])
                             }
@@ -1092,14 +1097,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
             ?.songs as? UiState.Success)?.data
         val known = openSongs
-            ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
+            ?: readPlaylistSongs(playlist.browseId).getOrNull()
         if (known?.any { it.videoId == song.videoId } == true) return AddOutcome.ALREADY_THERE
+        val listener = listenerKey()
         return YtMusicRepository.addToPlaylist(playlist.playlistId, listOf(song.videoId)).fold(
             onSuccess = { added ->
                 libraryStale = true
                 // The playlist's page may be open behind the picker — it is
                 // reachable from a row's own menu on it — so the track goes
                 // into it for the same reason [addSuggestedSong] does.
+                Downloads.observePlaylistSongs(playlist.browseId, listOf(song), append = true)
+                if (listener != null && listener == listenerKey()) {
+                    Downloads.notePlaylistAdditions(playlist.browseId, listOf(song), added)
+                }
                 appendToOpenPlaylist(playlist.browseId, song, added[song.videoId])
                 AddOutcome.ADDED
             },
@@ -1290,28 +1300,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val setVideoId = song.setVideoId ?: return
         if (!requireSignIn()) return
         val playlistId = browseId.removePrefix("VL")
+        val listener = listenerKey()
         viewModelScope.launch {
-            YtMusicRepository.removeFromPlaylist(
-                playlistId,
-                listOf(setVideoId to song.videoId),
-            ).fold(
-                onSuccess = {
+            val request = Downloads.beginPlaylistRemoval(browseId, song.videoId, setVideoId)
+            try {
+                YtMusicRepository.removeFromPlaylist(playlistId, listOf(setVideoId to song.videoId)).onSuccess {
                     libraryStale = true
                     _detailStack.value = _detailStack.value.map { page ->
                         val songs = (page.songs as? UiState.Success)?.data
-                        if (page.browseId != browseId || songs == null) {
-                            page
-                        } else {
-                            page.copy(
-                                songs = UiState.Success(
-                                    songs.filterNot { it.setVideoId == setVideoId },
-                                ),
-                            )
+                        if (page.browseId != browseId || songs == null) page else page.copy(
+                            songs = UiState.Success(songs.filterNot { it.setVideoId == setVideoId }),
+                        )
+                    }
+                    if (listener != null && listener == listenerKey()) {
+                        val pending = Downloads.notePlaylistRemoval(request)
+                        if (pending.isNotEmpty()) {
+                            val entries = YtMusicRepository.playlistEntriesAfterRemoval(browseId).getOrNull()
+                            if (listener == listenerKey()) Downloads.hideRemovedPlaylistSong(request, pending, entries)
                         }
                     }
-                },
-                onFailure = {},
-            )
+                }
+            } finally {
+                Downloads.endPlaylistRemoval(request)
+            }
         }
     }
 
@@ -1335,6 +1346,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addSuggestedSong(browseId: String, song: Song) {
         if (!requireSignIn()) return
         val playlistId = browseId.removePrefix("VL")
+        val listener = listenerKey()
         viewModelScope.launch {
             YtMusicRepository.addToPlaylist(playlistId, listOf(song.videoId)).fold(
                 onSuccess = { added ->
@@ -1348,6 +1360,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     .filterNot { it.videoId == song.videoId },
                             )
                         }
+                    }
+                    Downloads.observePlaylistSongs(browseId, listOf(song), append = true)
+                    if (listener != null && listener == listenerKey()) {
+                        Downloads.notePlaylistAdditions(browseId, listOf(song), added)
                     }
                     appendToOpenPlaylist(browseId, song, added[song.videoId])
                 },
@@ -2951,6 +2967,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 name = localPlaylist.title
                 credit = getApplication<Application>().getString(R.string.local_playlist_subtitle, localPlaylist.songs.size)
                 artwork = localPlaylist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
+                Downloads.observePlaylistSongs(browseId, localPlaylist.songs)
             }
             // Named by the store rather than by whatever opened it, which
             // may be a "Playing from" label from before a rename.
@@ -2990,6 +3007,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> {
                     YtMusicRepository.browseSongs(browseId).fold(
                         onSuccess = { page ->
+                            Downloads.observePlaylistSongs(browseId, page.songs)
                             // Free here — the page that returned these rows is
                             // the one thing that states who made the playlist,
                             // so its own menu never has to go and ask. Recorded
@@ -3122,6 +3140,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+            val resolved = (_detailStack.value.firstOrNull { it.browseId == browseId }
+                ?.songs as? UiState.Success)?.data.orEmpty()
+            Downloads.observePlaylistSongs(browseId, resolved)
         }
     }
 
@@ -3162,12 +3183,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun reloadLocalDetail(browseId: String) {
         viewModelScope.launch {
-            val state = localPageState(browseId) ?: return@launch
-            _detailStack.value = _detailStack.value.map {
-                if (it.browseId == browseId) {
-                    it.copy(songs = state)
-                } else it
-            }
+            refreshLocalDetail(browseId)
+        }
+    }
+
+    internal suspend fun refreshLocalDetail(browseId: String) {
+        val state = localPageState(browseId) ?: return
+        currentCoroutineContext().ensureActive()
+        _detailStack.value = _detailStack.value.map {
+            if (it.browseId == browseId) it.copy(songs = state) else it
         }
     }
 
@@ -3246,8 +3270,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * which may or may not carry the `VL` its page id does.
      */
     private suspend fun downloadedCopyOf(browseId: String): List<Song> {
-        val bare = browseId.removePrefix("VL")
-        val id = Downloads.collections.value.keys.firstOrNull { it.removePrefix("VL") == bare } ?: return emptyList()
+        val id = Downloads.collectionIdFor(browseId) ?: return emptyList()
         return Downloads.getCollectionSongs(getApplication(), id)
     }
 
@@ -3302,6 +3325,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val stack = _detailStack.value
                 if (stack.none { it.browseId == browseId }) return@launch
                 var progressed = false
+                var playlistSongs: List<Song>? = null
                 val updated = stack.map { current ->
                     if (current.browseId != browseId) return@map current
                     val existing = (current.songs as? UiState.Success)?.data ?: return@map current
@@ -3320,8 +3344,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         .withArtwork(artworkFallback)
                     if (added.isEmpty() && addedSuggested.isEmpty()) return@map current
                     progressed = true
+                    val songs = existing + added
+                    if (added.isNotEmpty() && current.type == BrowseType.PLAYLIST) playlistSongs = songs
                     current.copy(
-                        songs = UiState.Success(existing + added),
+                        songs = UiState.Success(songs),
                         suggestedSongs = current.suggestedSongs + addedSuggested,
                         continuation = fetched.continuation,
                     )
@@ -3329,6 +3355,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A page with nothing new for any copy means the feed has looped
                 // back rather than run dry with a token still attached.
                 if (!progressed) return@launch
+                playlistSongs?.let { Downloads.observePlaylistSongs(browseId, it) }
                 _detailStack.value = updated
                 next = fetched.continuation
             }
@@ -3373,9 +3400,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // songs it already has, which the registry rejects as a duplicate page.
         val continuation = if (snapshot.songs.size >= existing.size) snapshot.continuationToken else page.continuation
         if (added.isEmpty() && page.continuation == continuation) return
+        val songs = existing + added
+        if (added.isNotEmpty() && page.type == BrowseType.PLAYLIST) {
+            Downloads.observePlaylistSongs(browseId, songs)
+        }
         _detailStack.value = stack.toMutableList().also {
             it[index] = page.copy(
-                songs = UiState.Success(existing + added),
+                songs = UiState.Success(songs),
                 continuation = continuation,
             )
         }
@@ -3446,11 +3477,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 is UiState.Success -> Result.success(local.data)
                 is UiState.Error -> Result.failure(IllegalStateException(local.message))
                 UiState.Loading -> Result.failure(IllegalStateException(text(R.string.no_tracks_here)))
-                null -> YtMusicRepository.allSongs(browseId)
+                null -> readPlaylistSongs(browseId)
             }
             onResult(result.map { it.withArtwork(artworkFallback) })
         }
     }
+
+    private suspend fun readPlaylistSongs(browseId: String): Result<List<Song>> =
+        YtMusicRepository.allSongs(browseId).onSuccess { Downloads.observePlaylistSongs(browseId, it) }
 
     /** Pops one page; returns false when there was nothing to pop. */
     fun closeDetail(): Boolean {

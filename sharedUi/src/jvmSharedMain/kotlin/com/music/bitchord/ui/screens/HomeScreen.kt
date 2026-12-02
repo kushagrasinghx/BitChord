@@ -1027,7 +1027,7 @@ internal fun ShelfCard(
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
-        val displaySubtitle = localizeCardSubtitle(item.subtitle)
+        val displaySubtitle = item.cardSubtitle ?: localizeCardSubtitle(item.subtitle)
         Text(
             text = displaySubtitle,
             style = MaterialTheme.typography.bodyMedium,

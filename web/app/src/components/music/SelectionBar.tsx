@@ -8,6 +8,9 @@ import type { QueueSource } from '@/playback/queue/timeline';
 import { usePlayer } from '@/state/player';
 import { PlaylistChoices } from './TrackMenu';
 
+/** A YouTube video id: what a YouTube playlist can hold (an addon's src: row or a local file isn't one). */
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+
 function typing(element: EventTarget | null): boolean {
   return element instanceof HTMLElement && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName));
 }
@@ -67,8 +70,7 @@ export function SelectionBar({ tracks, source, onClear }: { tracks: Track[]; sou
           <button className={action} onClick={done(() => usePlayer.getState().addToQueue(tracks, source))}>
             <ListEnd size={16} /> Add to Queue
           </button>
-          {/* An addon's row (src:…) isn't a YouTube Music song: a playlist can't hold it. */}
-          {signedIn && !tracks.some((t) => t.videoId.startsWith('src:')) && (
+          {signedIn && tracks.every((t) => YOUTUBE_ID.test(t.videoId)) && (
             <button
               className={action}
               aria-haspopup="menu"

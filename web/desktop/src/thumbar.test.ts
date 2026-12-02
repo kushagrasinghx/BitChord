@@ -24,16 +24,28 @@ describe('thumbar', () => {
   const originalPlatform = process.platform;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     nativeThemeMock.shouldUseDarkColors = true;
     themeListeners.clear();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
   });
 
   it('rasterizes 32x32 premultiplied BGRA glyphs for dark and light taskbars', () => {
-    for (const glyph of ['previous', 'play', 'pause', 'next'] as const) {
+    for (const glyph of [
+      'shuffleOff',
+      'shuffleOn',
+      'previous',
+      'play',
+      'pause',
+      'next',
+      'repeatOff',
+      'repeatAll',
+      'repeatOne',
+    ] as const) {
       const darkBuf = renderThumbarBitmap(glyph, true);
       const lightBuf = renderThumbarBitmap(glyph, false);
       expect(darkBuf.length).toBe(THUMBAR_ICON_SIZE * THUMBAR_ICON_SIZE * 4);
@@ -51,35 +63,43 @@ describe('thumbar', () => {
           lightPeakChannel = lightBuf[i] ?? 255;
         }
       }
-      expect(maxAlpha).toBeGreaterThan(240);
-      expect(darkPeakChannel).toBeGreaterThan(240);
+      const expectedMin = glyph === 'shuffleOff' || glyph === 'repeatOff' ? 120 : 240;
+      expect(maxAlpha).toBeGreaterThan(expectedMin);
+      expect(darkPeakChannel).toBeGreaterThan(expectedMin);
       expect(lightPeakChannel).toBeLessThan(30);
     }
   });
 
   it('normalizes thumbar playback states safely', () => {
     expect(normalizeThumbarState(null)).toBeNull();
-    expect(normalizeThumbarState({ hasTrack: 1, playing: 0, hasNext: true })).toEqual({
+    expect(normalizeThumbarState({ hasTrack: 1, playing: 0, hasNext: true, shuffle: 1, repeat: 'one' })).toEqual({
       hasTrack: true,
       playing: false,
       hasNext: true,
+      shuffle: true,
+      repeat: 'one',
+    });
+    expect(normalizeThumbarState({ hasTrack: false, playing: false, hasNext: false, repeat: 'invalid' })).toEqual({
+      hasTrack: false,
+      playing: false,
+      hasNext: false,
+      shuffle: false,
+      repeat: 'off',
     });
   });
 
-  it('attaches Windows taskbar hover buttons, updates play/pause, and emits actions', () => {
+  it('attaches 5 Windows taskbar hover buttons only when visible, retries until ready, and emits actions', () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
 
     const windowEvents = new Map<string, (() => void)[]>();
     const sent: unknown[] = [];
     let lastButtons: Array<{ tooltip?: string; flags?: string[]; click: () => void; icon: unknown }> = [];
+    let visible = false;
+    let nextReturn = true;
 
     const mockWindow = {
       isDestroyed: () => false,
-      once: (event: string, fn: () => void) => {
-        const list = windowEvents.get(event) ?? [];
-        list.push(fn);
-        windowEvents.set(event, list);
-      },
+      isVisible: () => visible,
       on: (event: string, fn: () => void) => {
         const list = windowEvents.get(event) ?? [];
         list.push(fn);
@@ -87,7 +107,7 @@ describe('thumbar', () => {
       },
       setThumbarButtons: vi.fn((buttons: typeof lastButtons) => {
         lastButtons = buttons;
-        return true;
+        return nextReturn;
       }),
       webContents: {
         send: (channel: string, action: string) => sent.push([channel, action]),
@@ -97,46 +117,60 @@ describe('thumbar', () => {
     const controller = setUpThumbar(() => mockWindow as unknown as Electron.BrowserWindow);
     controller.attach(mockWindow as unknown as Electron.BrowserWindow);
 
-    // Trigger ready-to-show -> applies initial disabled state.
-    for (const fn of windowEvents.get('ready-to-show') ?? []) fn();
+    // State update before show() must not call setThumbarButtons on a hidden window.
+    controller.update({ hasTrack: true, playing: false, hasNext: true, shuffle: false, repeat: 'off' });
+    expect(mockWindow.setThumbarButtons).not.toHaveBeenCalled();
+
+    // Window becomes visible and emits show -> retries once if Explorer isn't ready yet.
+    visible = true;
+    nextReturn = false;
+    for (const fn of windowEvents.get('show') ?? []) fn();
     expect(mockWindow.setThumbarButtons).toHaveBeenCalledTimes(1);
-    expect(lastButtons.map((b) => [b.tooltip, b.flags?.[0]])).toEqual([
-      ['Previous', 'disabled'],
-      ['Play', 'disabled'],
-      ['Next', 'disabled'],
+
+    nextReturn = true;
+    vi.advanceTimersByTime(100);
+    expect(mockWindow.setThumbarButtons).toHaveBeenCalledTimes(2);
+    expect(lastButtons.map((b) => [b.tooltip, b.flags?.[0] ?? 'enabled'])).toEqual([
+      ['Shuffle: Off', 'enabled'],
+      ['Previous', 'enabled'],
+      ['Play', 'enabled'],
+      ['Next', 'enabled'],
+      ['Repeat: Off', 'enabled'],
     ]);
 
-    // Transition to playing track with next available.
-    controller.update({ hasTrack: true, playing: true, hasNext: true });
-    expect(mockWindow.setThumbarButtons).toHaveBeenCalledTimes(2);
-    expect(lastButtons.map((b) => [b.tooltip, b.flags?.[0]])).toEqual([
+    // Update to playing, shuffle on, repeat one.
+    controller.update({ hasTrack: true, playing: true, hasNext: true, shuffle: true, repeat: 'one' });
+    expect(mockWindow.setThumbarButtons).toHaveBeenCalledTimes(3);
+    expect(lastButtons.map((b) => [b.tooltip, b.flags?.[0] ?? 'enabled'])).toEqual([
+      ['Shuffle: On', 'enabled'],
       ['Previous', 'enabled'],
       ['Pause', 'enabled'],
       ['Next', 'enabled'],
+      ['Repeat: One', 'enabled'],
     ]);
 
     // Duplicate update is skipped cleanly.
-    controller.update({ hasTrack: true, playing: true, hasNext: true });
-    expect(mockWindow.setThumbarButtons).toHaveBeenCalledTimes(2);
+    controller.update({ hasTrack: true, playing: true, hasNext: true, shuffle: true, repeat: 'one' });
+    expect(mockWindow.setThumbarButtons).toHaveBeenCalledTimes(3);
 
-    // Click buttons -> emits IPC actions to renderer.
-    lastButtons[0]!.click();
-    lastButtons[1]!.click();
-    lastButtons[2]!.click();
+    // Click all 5 buttons -> emits IPC actions to renderer.
+    for (const button of lastButtons) button.click();
     expect(sent).toEqual([
+      ['bitchord-playback:thumbar-action', 'toggleShuffle'],
       ['bitchord-playback:thumbar-action', 'previous'],
       ['bitchord-playback:thumbar-action', 'togglePlay'],
       ['bitchord-playback:thumbar-action', 'next'],
+      ['bitchord-playback:thumbar-action', 'cycleRepeat'],
     ]);
 
-    // Re-attaches buttons when window is shown again (e.g. restored from tray).
-    for (const fn of windowEvents.get('show') ?? []) fn();
-    expect(mockWindow.setThumbarButtons).toHaveBeenCalledTimes(3);
+    // Re-attaches buttons on restore.
+    for (const fn of windowEvents.get('restore') ?? []) fn();
+    expect(mockWindow.setThumbarButtons).toHaveBeenCalledTimes(4);
 
     // Updates icon contrast when Windows theme changes, until disposed.
     nativeThemeMock.shouldUseDarkColors = false;
     for (const fn of themeListeners) fn();
-    expect(mockWindow.setThumbarButtons).toHaveBeenCalledTimes(4);
+    expect(mockWindow.setThumbarButtons).toHaveBeenCalledTimes(5);
 
     controller.dispose();
     expect(themeListeners.size).toBe(0);

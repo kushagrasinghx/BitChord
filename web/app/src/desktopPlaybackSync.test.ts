@@ -29,8 +29,16 @@ let authStatusMock: { state: 'checking' } | { state: 'ready'; auth: { signedIn: 
 let ytHistoryMock: () => Promise<Track | null> = async () => null;
 let localPlaybackMock: () => Promise<unknown> = async () => null;
 const savedSnapshots: unknown[] = [];
-const thumbarUpdates: Array<{ hasTrack: boolean; playing: boolean; hasNext: boolean }> = [];
-const thumbarActionListeners = new Set<(action: 'previous' | 'togglePlay' | 'next') => void>();
+const thumbarUpdates: Array<{
+  hasTrack: boolean;
+  playing: boolean;
+  hasNext: boolean;
+  shuffle: boolean;
+  repeat: 'off' | 'all' | 'one';
+}> = [];
+const thumbarActionListeners = new Set<
+  (action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') => void
+>();
 
 vi.mock('@/desktop', () => ({
   desktop: {
@@ -43,10 +51,18 @@ vi.mock('@/desktop', () => ({
         return null;
       },
       saveNow: () => {},
-      updateThumbar: (state: { hasTrack: boolean; playing: boolean; hasNext: boolean }) => {
+      updateThumbar: (state: {
+        hasTrack: boolean;
+        playing: boolean;
+        hasNext: boolean;
+        shuffle: boolean;
+        repeat: 'off' | 'all' | 'one';
+      }) => {
         thumbarUpdates.push(state);
       },
-      onThumbarAction: (callback: (action: 'previous' | 'togglePlay' | 'next') => void) => {
+      onThumbarAction: (
+        callback: (action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') => void,
+      ) => {
         thumbarActionListeners.add(callback);
         return () => {
           thumbarActionListeners.delete(callback);
@@ -214,15 +230,23 @@ describe('useDesktopPlaybackSync', () => {
     authStatusMock = { state: 'checking' };
     thumbarUpdates.length = 0;
 
+    const shuffleSpy = vi.spyOn(usePlayer.getState(), 'toggleShuffle').mockImplementation(() => {});
     const prevSpy = vi.spyOn(usePlayer.getState(), 'previous').mockImplementation(() => {});
     const toggleSpy = vi.spyOn(usePlayer.getState(), 'togglePlay').mockImplementation(() => {});
     const nextSpy = vi.spyOn(usePlayer.getState(), 'next').mockImplementation(() => {});
+    const repeatSpy = vi.spyOn(usePlayer.getState(), 'cycleRepeat').mockImplementation(() => {});
 
     await act(async () => {
       root.render(createElement(Harness, { tick: 1 }));
     });
 
-    expect(thumbarUpdates.at(-1)).toEqual({ hasTrack: false, playing: false, hasNext: false });
+    expect(thumbarUpdates.at(-1)).toEqual({
+      hasTrack: false,
+      playing: false,
+      hasNext: false,
+      shuffle: false,
+      repeat: 'off',
+    });
 
     await act(async () => {
       usePlayer.setState({
@@ -236,6 +260,8 @@ describe('useDesktopPlaybackSync', () => {
           stream: null,
         },
         status: 'playing',
+        shuffle: true,
+        repeat: 'all',
         queue: [
           { entryId: '1', track: song, tier: 'context', source: { title: 'Test', type: 'other' } },
           { entryId: '2', track: phoneSong, tier: 'context', source: { title: 'Test', type: 'other' } },
@@ -244,19 +270,31 @@ describe('useDesktopPlaybackSync', () => {
       });
     });
 
-    expect(thumbarUpdates.at(-1)).toEqual({ hasTrack: true, playing: true, hasNext: true });
+    expect(thumbarUpdates.at(-1)).toEqual({
+      hasTrack: true,
+      playing: true,
+      hasNext: true,
+      shuffle: true,
+      repeat: 'all',
+    });
 
     for (const listener of thumbarActionListeners) {
+      listener('toggleShuffle');
       listener('previous');
       listener('togglePlay');
       listener('next');
+      listener('cycleRepeat');
     }
+    expect(shuffleSpy).toHaveBeenCalledTimes(1);
     expect(prevSpy).toHaveBeenCalledTimes(1);
     expect(toggleSpy).toHaveBeenCalledTimes(1);
     expect(nextSpy).toHaveBeenCalledTimes(1);
+    expect(repeatSpy).toHaveBeenCalledTimes(1);
 
+    shuffleSpy.mockRestore();
     prevSpy.mockRestore();
     toggleSpy.mockRestore();
     nextSpy.mockRestore();
+    repeatSpy.mockRestore();
   });
 });

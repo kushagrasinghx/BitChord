@@ -222,7 +222,7 @@ export function useDesktopPlaybackSync(): void {
     };
   }, []);
 
-  // Windows taskbar thumbnail preview controls (Previous / Play-Pause / Next).
+  // Windows taskbar thumbnail preview controls (Shuffle / Previous / Play-Pause / Next / Repeat).
   useEffect(() => {
     const playbackApi = desktop?.playback;
     if (!playbackApi?.updateThumbar || !playbackApi?.onThumbarAction) return;
@@ -233,6 +233,8 @@ export function useDesktopPlaybackSync(): void {
         hasTrack: s.nowPlaying !== null,
         playing: s.status === 'playing' || s.status === 'buffering',
         hasNext: s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0),
+        shuffle: s.shuffle,
+        repeat: s.repeat,
       });
     };
 
@@ -244,6 +246,7 @@ export function useDesktopPlaybackSync(): void {
         s.index !== prev.index ||
         s.queue.length !== prev.queue.length ||
         s.repeat !== prev.repeat ||
+        s.shuffle !== prev.shuffle ||
         s.autoplay !== prev.autoplay
       ) {
         pushThumbar();
@@ -251,10 +254,12 @@ export function useDesktopPlaybackSync(): void {
     });
 
     const unsubAction = playbackApi.onThumbarAction((action) => {
-      const { previous, togglePlay, next } = usePlayer.getState();
-      if (action === 'previous') previous();
+      const { toggleShuffle, previous, togglePlay, next, cycleRepeat } = usePlayer.getState();
+      if (action === 'toggleShuffle') toggleShuffle();
+      else if (action === 'previous') previous();
       else if (action === 'togglePlay') togglePlay();
       else if (action === 'next') next();
+      else if (action === 'cycleRepeat') cycleRepeat();
     });
 
     return () => {

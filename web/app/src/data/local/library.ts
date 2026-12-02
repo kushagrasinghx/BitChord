@@ -147,26 +147,46 @@ function keepArt(art: Map<string, Blob>) {
 }
 
 function forgetArt() {
-  for (const url of artUrls.values()) URL.revokeObjectURL(url);
-  artUrls.clear();
+  // The player bar and queue may still show art from this folder. Revoking
+  // those URLs leaves broken images behind, so keep them alive until the
+  // player moves off the local tracks.
+  const { queue, nowPlaying } = usePlayer.getState();
+  const inUse = new Set<string>();
+  for (const entry of queue) {
+    const thumbnail = entry.track.thumbnail;
+    if (thumbnail?.startsWith('blob:')) inUse.add(thumbnail);
+  }
+  if (nowPlaying?.artworkUrl?.startsWith('blob:')) inUse.add(nowPlaying.artworkUrl);
+  for (const [key, url] of artUrls) {
+    if (inUse.has(url)) continue;
+    URL.revokeObjectURL(url);
+    artUrls.delete(key);
+  }
 }
 
 let scanning: Promise<void> | null = null;
 let again = false;
+let scanSeq = 0;
+let doneSeq = 0;
 
 /** Reads the folder again; a request during a scan runs once more after it. */
 export function rescan(): Promise<void> {
   if (scanning) {
     again = true;
+    scanSeq++;
     return scanning;
   }
   scanning = (async () => {
     do {
       again = false;
+      const generation = scanSeq;
       await scanOnce();
-    } while (again);
+      doneSeq = generation;
+    } while (again || scanSeq > doneSeq);
   })().finally(() => {
     scanning = null;
+    // A request landing after the loop's last test still needs a scan.
+    if (scanSeq > doneSeq) void rescan();
   });
   return scanning;
 }
@@ -236,7 +256,8 @@ export function startLocalLibrary(): Promise<void> {
       refreshQueueArtwork();
       if (!root) return;
       const access = await root.queryPermission({ mode: 'read' });
-      if (access === 'granted') void granted();
+      // Finish the rescan before anyone can swap the root out from under it.
+      if (access === 'granted') await granted();
       else useLocalLibrary.setState({ access });
     } catch (error) {
       useLocalLibrary.setState({ loaded: true, error: error instanceof Error ? error.message : String(error) });

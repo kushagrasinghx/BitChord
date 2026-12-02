@@ -24,8 +24,9 @@ const KIND = {
 /** "12 songs • 48 min". */
 function countLine(tracks: Track[]): string {
   const sec = tracks.reduce((sum, t) => sum + (t.durationSec ?? 0), 0);
-  const h = Math.floor(sec / 3600);
-  const m = Math.round((sec % 3600) / 60);
+  const totalMin = Math.round(sec / 60);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
   const length = sec ? (h ? `${h} hr ${m} min` : `${m} min`) : '';
   return [`${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}`, length].filter(Boolean).join(' • ');
 }
@@ -37,7 +38,9 @@ function countLine(tracks: Track[]): string {
  * album numbers its rows by their tags when every one is the album's.
  */
 export default function LocalGroupPage() {
-  const id = decodeURIComponent(useParams().id ?? '');
+  // React Router has already decoded the param; decoding again throws on '%'
+  // in a real album or folder name and corrupts any '%xx' sequence.
+  const id = useParams().id ?? '';
   const kind = localGroupKind(id);
   const loaded = useLocalLibrary((s) => s.loaded);
   const view = useLocalView();

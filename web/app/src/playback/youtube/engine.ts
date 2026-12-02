@@ -161,6 +161,8 @@ export class YouTubeEngine {
   private proxyMedia = false;
   /** The Local Music file playing, as a blob URL to let go of when the next track loads. */
   private localUrl: string | null = null;
+  /** The local track id, for fatal errors: there is no other client to fall back to. */
+  private localTrackId: string | null = null;
   /** The addon stream playing, for recovering from its failure. */
   private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
   /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
@@ -895,6 +897,16 @@ export class YouTubeEngine {
     if (this.addonPlaying) return this.recoverAddon(error);
     const current = this.current;
     const line = `Shaka error ${error.code} (severity ${error.severity}): ${describe(error)}`;
+    if (this.localTrackId) {
+      // A local file has no alternate client or retry source: a failed read
+      // must advance the queue rather than leave the player silently playing.
+      trackLog.w(line, this.localTrackId);
+      if (error.severity !== shaka.util.Error.Severity.CRITICAL) return;
+      const id = this.localTrackId;
+      void this.stop();
+      this.onFatal(id, line, true);
+      return;
+    }
     if (!isRefusal(error)) {
       trackLog.d(line, current?.videoId ?? null);
       return;
@@ -921,6 +933,7 @@ export class YouTubeEngine {
     this.current = null;
     this.direct = null;
     this.addonPlaying = null;
+    this.localTrackId = null;
     await this.player?.unload();
     this.releaseLocal();
     this.adapter?.dispose();
@@ -943,8 +956,14 @@ export class YouTubeEngine {
     this.onYouTube = null;
     const url = URL.createObjectURL(blob);
     this.localUrl = url;
-    await timed('local load', track.videoId, () => player.load(url, startSec, track.mimeType));
-    this.checkCurrent(generation);
+    this.localTrackId = track.videoId;
+    try {
+      await timed('local load', track.videoId, () => player.load(url, startSec, track.mimeType));
+      this.checkCurrent(generation);
+    } catch (error) {
+      this.releaseLocal();
+      throw error;
+    }
     if (autoplay) {
       await this.audio.play().catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
@@ -970,6 +989,7 @@ export class YouTubeEngine {
   private releaseLocal() {
     if (this.localUrl) URL.revokeObjectURL(this.localUrl);
     this.localUrl = null;
+    this.localTrackId = null;
   }
 }
 

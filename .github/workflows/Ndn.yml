@@ -1,0 +1,109 @@
+name: Azmusic - Fix error build revert + pelangi prisma
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Perbaiki
+        run: |
+          cat > "$RUNNER_TEMP/fix.py" <<'PYEOF'
+          import pathlib, sys
+          
+          def one(name, parent):
+              ps = [p for p in pathlib.Path(".").rglob(name) if "/build/" not in p.as_posix() and parent in p.as_posix()]
+              if len(ps) != 1: sys.exit(f"ERROR: {name} ditemukan {len(ps)}x")
+              return ps[0]
+          
+          def rep(s, old, new, label):
+              if old not in s:
+                  sys.exit(f"ERROR: anchor tidak ketemu: {label}")
+              return s.replace(old, new, 1)
+          
+          # ---- Revert efek tahan/air ke versi sebelumnya (v2)
+          p = one("LiquidGlass.kt", "/ui/components/")
+          s = p.read_text(encoding="utf-8")
+          if "azmusic-water-v3" in s:
+              s = rep(s, "refractionHeight = lensHeightPx * (1f + 1.0f * press.value),\n                    refractionAmount = lensAmountPx * (1f + 1.6f * press.value),",
+                      "refractionHeight = lensHeightPx,\n                    refractionAmount = lensAmountPx,", "lens")
+              s = rep(s, "val squeeze = 0.055f * press.value", "val squeeze = 0.03f * press.value", "squeeze")
+              s = rep(s, "Color.Black.copy(alpha = 0.45f * k), Color.Black.copy(alpha = 0.12f * k), Color.Transparent", "Color.Black.copy(alpha = 0.26f * k), Color.Transparent", "dip alpha")
+              s = rep(s, "radius = maxOf(size.width, size.height) * 0.7f,", "radius = maxOf(size.width, size.height) * 0.55f,", "dip radius")
+              s = rep(s, "dampingRatio = 0.4f, stiffness = 220f", "dampingRatio = 0.5f, stiffness = 260f", "spring press")
+              s = rep(s, "durationMillis = 1300,", "durationMillis = 720,", "ripple duration")
+              a = s.find("        onDrawFront = {\n            // azmusic-water-v3")
+              b = s.find("        exportedBackdrop = exportedBackdrop,", a)
+              if a < 0 or b < 0: sys.exit("ERROR: onDrawFront v3 tidak ketemu")
+              old = '''        onDrawFront = {
+                      val k = press.value
+                      val r = ripple.value
+                      if (r < 0.999f && pressTick.value > 0) {
+                          val c = if ((touch.value != androidx.compose.ui.geometry.Offset.Unspecified)) touch.value else center
+                          val fade = (1f - r) * (1f - r)
+                          val maxR = maxOf(size.width, size.height) * 0.6f
+                          drawCircle(
+                              color = Color.White,
+                              radius = maxR * r,
+                              center = c,
+                              alpha = 0.30f * fade,
+                              style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke),
+                              blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+                          )
+                          drawCircle(
+                              color = Color.White.copy(alpha = 0.22f * fade),
+                              radius = maxR * r * 0.82f,
+                              center = c,
+                              style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke * 0.6f),
+                          )
+                      }
+                  },
+          '''
+              s = s[:a] + old + s[b:]
+              p.write_text(s, encoding="utf-8"); print("ok: LiquidGlass.kt di-revert")
+          else:
+              print("skip: LiquidGlass.kt (bukan v3)")
+          
+          # ---- Pelangi: cahaya prisma langsung di pinggir (blur sebelum lensa menghapus detail yang bisa dibiaskan)
+          p = one("Shaders.kt", "/backdrop/internal/")
+          s = p.read_text(encoding="utf-8")
+          if "azmusic-spectrum-v3" in s:
+              print("skip: Shaders.kt")
+          else:
+              import re
+              s = re.sub(r"float dispersionIntensity = chromaticAberration \* [0-9.]+ \* edge[^;]*;",
+                         "float dispersionIntensity = chromaticAberration * 0.9 * edge;", s, count=1)
+              if "azmusic-spectrum-v2" in s:
+                  s = rep(s, "col = col + prism * half(0.16 * edge * edge) * (half(0.45) + lum);",
+                          "// azmusic-spectrum-v3\n    col = col + prism * half(0.40 * edge * sqrt(edge));", "prism")
+              else:
+                  s = rep(s, "    return half4(col, a0);",
+          """    // azmusic-spectrum-v3
+              half lum = dot(col, half3(0.299, 0.587, 0.114));
+              col = mix(half3(lum), col, half(1.0 + 0.6 * edge));
+              float phase = dot(grad, float2(0.6, 0.8)) * 0.5;
+              half3 prism = half3(0.5 + 0.5 * cos(6.2831853 * (float3(0.0, 0.33, 0.67) + phase)));
+              col = col + prism * half(0.40 * edge * sqrt(edge));
+              return half4(clamp(col, half3(0.0), half3(1.0)), a0);""", "return")
+              p.write_text(s, encoding="utf-8"); print("ok: Shaders.kt")
+          PYEOF
+          python3 "$RUNNER_TEMP/fix.py"
+      - name: Commit dan push ke main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && echo "Tidak ada perubahan" && exit 0
+          git commit -m "Glass: revert efek air, pelangi prisma di pinggir"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -7,8 +7,9 @@ const base =
 const variants = {
   // On the page: the same quiet grey circle as the artwork actions.
   default: 'bg-quinary text-primary hover:bg-quaternary',
-  // Over a photograph: a dark glass circle so the glyph stays white.
-  overlay: 'bg-black/35 text-white [backdrop-filter:blur(12px)] hover:bg-black/50',
+  // Over a photograph: a transparent frosted glass circle whose chevron picks up the artist colour.
+  overlay:
+    'bg-white/10 [color:var(--artist-icon,#ffffff)] [backdrop-filter:blur(22px)_saturate(180%)] ring-1 ring-white/25 shadow-[0_4px_16px_#00000033,inset_0_1px_0_rgba(255,255,255,0.28)] hover:bg-white/20',
 };
 
 /**

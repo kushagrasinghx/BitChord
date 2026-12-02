@@ -25,25 +25,13 @@ function renderItem(shelf: Shelf, item: MusicItem): ReactNode {
   }
 }
 
-/**
- * A shelf's scrolling row with Apple's hover arrows (report §2), around any
- * list items: the shelves below, and the artist page's Top Songs.
- */
-export function ShelfScroller({
-  kind,
-  className = '',
-  children,
-}: {
-  kind: ShelfKind;
-  className?: string;
-  children: ReactNode;
-}) {
-  const list = useRef<HTMLUListElement>(null);
+export function useShelfScroll<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
   const rafRef = useRef<number>(0);
   const [edges, setEdges] = useState({ start: true, end: true });
 
   const measure = useCallback(() => {
-    const el = list.current;
+    const el = ref.current;
     if (!el) return;
     const start = el.scrollLeft <= 2;
     const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
@@ -60,7 +48,7 @@ export function ShelfScroller({
 
   useEffect(() => {
     measure();
-    const el = list.current;
+    const el = ref.current;
     if (!el) return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -72,15 +60,25 @@ export function ShelfScroller({
   }, [measure]);
 
   /** Pages by one viewport of columns, as Apple's arrows do. */
-  const page = (direction: 1 | -1) => {
-    const el = list.current;
+  const page = useCallback((direction: 1 | -1) => {
+    const el = ref.current;
     if (!el) return;
     const gutter = Number.parseFloat(getComputedStyle(el).paddingInlineStart) || 0;
     el.scrollBy({ left: direction * (el.clientWidth - gutter * 2), behavior: 'smooth' });
-  };
+  }, []);
 
+  return { ref, edges, onScroll, page };
+}
+
+export function ShelfArrows({
+  edges,
+  page,
+}: {
+  edges: { start: boolean; end: boolean };
+  page: (direction: 1 | -1) => void;
+}) {
   return (
-    <div className="group/shelf relative">
+    <>
       <button
         className={`${arrow} left-1.5`}
         aria-label="Previous Page"
@@ -89,9 +87,6 @@ export function ShelfScroller({
       >
         <ChevronLeft size={20} strokeWidth={2.4} />
       </button>
-      <ul ref={list} className={`${shelfList} ${shelfKinds[kind]} ${className}`} onScroll={onScroll}>
-        {children}
-      </ul>
       <button
         className={`${arrow} right-1.5`}
         aria-label="Next Page"
@@ -100,14 +95,39 @@ export function ShelfScroller({
       >
         <ChevronRight size={20} strokeWidth={2.4} />
       </button>
+    </>
+  );
+}
+
+/**
+ * A shelf's scrolling row with Apple's hover arrows (report §2), around any
+ * list items: the shelves below, and the artist page's Top Songs.
+ */
+export function ShelfScroller({
+  kind,
+  className = '',
+  children,
+}: {
+  kind: ShelfKind;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { ref, edges, onScroll, page } = useShelfScroll<HTMLUListElement>();
+
+  return (
+    <div className="group/shelf relative">
+      <ul ref={ref} className={`${shelfList} ${shelfKinds[kind]} ${className}`} onScroll={onScroll}>
+        {children}
+      </ul>
+      <ShelfArrows edges={edges} page={page} />
     </div>
   );
 }
 
 /** A shelf's title, a link with a chevron when there's a page behind it. */
-function ShelfTitle({ title, to }: { title: string; to?: string | null }) {
+export function ShelfTitle({ title, to, className }: { title: string; to?: string | null; className?: string }) {
   return (
-    <div className={shelfHeader}>
+    <div className={className ?? shelfHeader}>
       <h2 className="type-title-2-emphasized">
         {to ? (
           <PrefetchLink to={to} className="group/title inline-flex items-center gap-0.5">
@@ -144,22 +164,16 @@ export function TrackShelf({
   to,
   tracks,
   source,
-  embedded = false,
 }: {
   title: string;
   to?: string | null;
   tracks: Track[];
   source: QueueSource;
-  embedded?: boolean;
 }) {
   return (
-    <section className={embedded ? 'min-w-0 [--shelf-gutter:0px]' : shelfSection} aria-label={title}>
+    <section className={shelfSection} aria-label={title}>
       <ShelfTitle title={title} to={to} />
-      <ShelfScroller
-        key={tracks.length}
-        kind="tracks"
-        className={embedded ? '[--cols-s:1] min-[1140px]:[--cols-s:2] min-[1260px]:[--cols-m:2] min-[1600px]:[--cols-l:3] min-[1940px]:[--cols-xl:3]' : ''}
-      >
+      <ShelfScroller key={tracks.length} kind="tracks">
         {tracks.map((track, i) => (
           <li key={track.videoId}>
             <TrackLockup item={trackItem(track)} onPlay={() => playList(tracks, i, { source })} />

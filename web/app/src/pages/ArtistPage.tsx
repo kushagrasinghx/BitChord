@@ -6,16 +6,25 @@ import { BackButton } from '@/components/BackButton';
 import { PlayIcon } from '@/components/icons/Transport';
 import { Artwork } from '@/components/music/Artwork';
 import { ExplicitBadge } from '@/components/music/ExplicitBadge';
+import { TrackLockup } from '@/components/music/Lockups';
 import { MotionArtwork } from '@/components/music/MotionArtwork';
 import { browseHref, hrefFor } from '@/components/music/links';
 import { playList, playTrack } from '@/components/music/play';
-import { Shelves, TrackShelf } from '@/components/music/ShelfView';
+import {
+  ShelfArrows,
+  Shelves,
+  ShelfTitle,
+  TrackShelf,
+  trackItem,
+  useShelfScroll,
+} from '@/components/music/ShelfView';
 import { LoadError, NeedsExtension } from '@/components/music/States';
 import { requestAppleAccess, useAppleArtistArt, useUngrantedAppleOrigins, type AppleArtistArt } from '@/data/apple/artistArt';
 import { useAppleSettings } from '@/data/apple/motionArt';
 import { metered, useReducedMotion } from '@/data/spotify/canvas';
 import { albumQuery, playlistQuery, useArtist, useYouTubeReady } from '@/data/music/queries';
-import type { MusicItem, Shelf } from '@/data/music/types';
+import type { BrowseLink, MusicItem, Shelf, Track } from '@/data/music/types';
+import type { QueueSource } from '@/playback/queue/timeline';
 import type { ArtworkColor } from '@/lib/artworkColor';
 import { usePageTint, useArtistIconColor } from '@/lib/usePageTint';
 import { queryClient } from '@/lib/queryClient';
@@ -171,7 +180,7 @@ function LatestReleaseCard({ item }: { item: MusicItem }) {
           <div className="pointer-events-none absolute inset-0 z-2 rounded-[inherit] bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-hover/art:opacity-100" />
           <button
             type="button"
-            className="absolute bottom-2.5 left-2.5 z-3 grid size-8 place-items-center rounded-full bg-[#00000066] text-white shadow-[0_2px_8px_#0000004d] ring-1 ring-white/15 [backdrop-filter:saturate(180%)_blur(16px)] transition-all duration-150 hover:scale-105 hover:bg-(--artist-icon,var(--keyColorBG)) active:scale-95 disabled:opacity-45"
+            className="pointer-events-auto absolute bottom-2.5 left-2.5 z-3 grid size-8 place-items-center rounded-full bg-[#00000066] text-white opacity-0 shadow-[0_2px_8px_#0000004d] ring-1 ring-white/15 [backdrop-filter:saturate(180%)_blur(16px)] transition-[opacity,transform,background-color] duration-150 group-hover/art:opacity-100 focus-visible:opacity-100 hover:scale-105 hover:bg-(--artist-icon,var(--keyColorBG)) active:scale-95 disabled:opacity-45"
             aria-label={`Play ${item.title}`}
             disabled={playing}
             onClick={(e) => {
@@ -198,6 +207,52 @@ function LatestReleaseCard({ item }: { item: MusicItem }) {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * Shared horizontal scroller pairing Latest Release with Top Songs on desktop
+ * so scrolling right glides Latest Release out alongside the track columns.
+ */
+function LatestAndTopSongs({
+  latestRelease,
+  tracks,
+  topSongsSeeAll,
+  source,
+}: {
+  latestRelease: MusicItem;
+  tracks: Track[];
+  topSongsSeeAll: BrowseLink | null;
+  source: QueueSource;
+}) {
+  const { ref, edges, onScroll, page } = useShelfScroll<HTMLDivElement>();
+  return (
+    <div className="group/shelf relative pt-9">
+      <div
+        ref={ref}
+        onScroll={onScroll}
+        className="flex flex-col gap-y-8 md:flex-row md:items-start md:gap-x-7 md:-my-[15px] md:px-(--body-gutter) md:py-[15px] md:scroll-px-(--body-gutter) md:overflow-x-auto md:overflow-y-hidden md:overscroll-x-none md:snap-x md:snap-mandatory md:scroll-smooth md:motion-reduce:scroll-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <div className="shrink-0 max-md:px-(--body-gutter) md:snap-start">
+          <LatestReleaseCard item={latestRelease} />
+        </div>
+        <section className="min-w-0 md:flex-none" aria-label="Top Songs">
+          <ShelfTitle
+            title="Top Songs"
+            to={topSongsSeeAll ? browseHref(topSongsSeeAll) : null}
+            className="mb-3.5 flex min-h-[22px] items-center type-title-2-emphasized max-md:mx-(--body-gutter)"
+          />
+          <ul className="grid grid-flow-col grid-rows-[repeat(4,max-content)] auto-cols-[270px] gap-x-2.5 gap-y-0 *:min-w-0 *:snap-start max-md:-my-[15px] max-md:px-(--body-gutter) max-md:py-[15px] max-md:scroll-px-(--body-gutter) max-md:overflow-x-auto max-md:overflow-y-hidden max-md:overscroll-x-none max-md:snap-x max-md:snap-mandatory max-md:scroll-smooth max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden md:auto-cols-[295px] lg:auto-cols-[310px] lg:gap-x-5 xl:auto-cols-[330px]">
+            {tracks.map((track, i) => (
+              <li key={track.videoId}>
+                <TrackLockup item={trackItem(track)} onPlay={() => playList(tracks, i, { source })} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+      <ShelfArrows edges={edges} page={page} />
+    </div>
   );
 }
 
@@ -350,16 +405,13 @@ export default function ArtistPage() {
       </header>
 
       {latestRelease && data.topSongs.length > 0 ? (
-        <div className="mx-(--body-gutter) grid grid-cols-1 gap-x-5 gap-y-8 pt-9 lg:grid-cols-[max-content_minmax(0,1fr)] lg:items-start">
-          <LatestReleaseCard item={latestRelease} />
-          <TrackShelf
-            embedded
-            title="Top Songs"
-            to={data.topSongsSeeAll ? browseHref(data.topSongsSeeAll) : null}
-            tracks={data.topSongs}
-            source={topSongs}
-          />
-        </div>
+        <LatestAndTopSongs
+          key={`${data.id}:${latestRelease.id}:${data.topSongs.length}`}
+          latestRelease={latestRelease}
+          tracks={data.topSongs}
+          topSongsSeeAll={data.topSongsSeeAll}
+          source={topSongs}
+        />
       ) : (
         <>
           {latestRelease && (

@@ -29,21 +29,32 @@ object LrcLib {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Synced lyrics for a track, or null when nothing usable is published. */
-    suspend fun lyrics(title: String, artist: String, durationMs: Long): List<LyricLine>? =
+    /**
+     * Synced lyrics for a track, or null when nothing usable is published.
+     *
+     * [baseUrl] is the LRCLIB API root, and is how a listener's own provider
+     * is asked with exactly this logic: same exact-then-fuzzy calls, same
+     * parsing, only the host differs.
+     */
+    suspend fun lyrics(
+        title: String,
+        artist: String,
+        durationMs: Long,
+        baseUrl: String = BASE,
+    ): List<LyricLine>? =
         withContext(Dispatchers.IO) {
             val cleanTitle = title.clean()
             val cleanArtist = artist.clean()
             val seconds = (durationMs / 1000).toInt()
 
-            val exact = runCatching { exactMatch(cleanTitle, cleanArtist, seconds) }.getOrNull()
-            val synced = exact ?: runCatching { bestSearchHit(cleanTitle, cleanArtist, seconds) }
+            val exact = runCatching { exactMatch(cleanTitle, cleanArtist, seconds, baseUrl) }.getOrNull()
+            val synced = exact ?: runCatching { bestSearchHit(cleanTitle, cleanArtist, seconds, baseUrl) }
                 .getOrNull()
             synced?.let(::parseLrc)?.takeIf { it.isNotEmpty() }
         }
 
-    private fun exactMatch(title: String, artist: String, seconds: Int): String? {
-        val url = "$BASE/get".toHttpUrl().newBuilder()
+    private fun exactMatch(title: String, artist: String, seconds: Int, baseUrl: String): String? {
+        val url = "$baseUrl/get".toHttpUrl().newBuilder()
             .addQueryParameter("track_name", title)
             .addQueryParameter("artist_name", artist)
             .addQueryParameter("duration", seconds.toString())
@@ -57,8 +68,8 @@ object LrcLib {
      * Fuzzy fallback. Prefers whichever hit is closest in length to what we're
      * actually playing — same song, different edit, would drift otherwise.
      */
-    private fun bestSearchHit(title: String, artist: String, seconds: Int): String? {
-        val url = "$BASE/search".toHttpUrl().newBuilder()
+    private fun bestSearchHit(title: String, artist: String, seconds: Int, baseUrl: String): String? {
+        val url = "$baseUrl/search".toHttpUrl().newBuilder()
             .addQueryParameter("track_name", title)
             .addQueryParameter("artist_name", artist)
             .build()

@@ -154,7 +154,10 @@ fun LibraryPlaylistsGrid(
             modifier = Modifier.fillMaxSize().padding(horizontal = PAGE_GUTTER),
             drawCard = { key, modifier ->
                 layout.entry(key)?.let { entry ->
-                    LibraryPlaylistCard(entry, Modifier.fillMaxWidth().then(modifier), interactive = false)
+                    LibraryPlaylistCard(
+                        entry, Modifier.fillMaxWidth().then(modifier), interactive = false,
+                        hiddenFromLibraryPreview = entry.key in layout.hidden,
+                    )
                 }
             },
         ) { lifted, locked, animate ->
@@ -177,6 +180,7 @@ fun LibraryPlaylistsGrid(
                     LibraryPlaylistCard(
                         entry, itemModifier, session == null, onItemClick, onItemLongPress,
                         onNewPlaylist, onImportSpotifyPlaylist, onActionLongPress,
+                        hiddenFromLibraryPreview = entry.key in layout.hidden,
                     )
                 }
             }
@@ -194,6 +198,7 @@ private fun LibraryPlaylistCard(
     onNew: () -> Unit = {},
     onImport: (() -> Unit)? = null,
     onActionLongPress: ((LibraryPlaylistAction) -> Unit)? = null,
+    hiddenFromLibraryPreview: Boolean = false,
 ) {
     when (entry) {
         is LibraryPlaylistEntry.Playlist -> ShelfCard(
@@ -202,6 +207,7 @@ private fun LibraryPlaylistCard(
             onLongPress = { onLongPress(entry.item) },
             modifier = modifier,
             interactive = interactive,
+            hiddenFromLibraryPreview = hiddenFromLibraryPreview,
         )
         is LibraryPlaylistEntry.Action -> {
             val hold = onActionLongPress?.let { callback -> { callback(entry.action) } }
@@ -214,6 +220,7 @@ private fun LibraryPlaylistCard(
                     modifier = modifier,
                     onLongPress = hold,
                     interactive = interactive,
+                    hiddenFromLibraryPreview = hiddenFromLibraryPreview,
                 )
                 LibraryPlaylistAction.IMPORT_SPOTIFY -> NewShelfCard(
                     icon = BitChordIcons.Download,
@@ -224,6 +231,7 @@ private fun LibraryPlaylistCard(
                     logo = Res.drawable.spotify_logo,
                     onLongPress = hold,
                     interactive = interactive,
+                    hiddenFromLibraryPreview = hiddenFromLibraryPreview,
                 )
             }
         }

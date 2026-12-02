@@ -29,7 +29,15 @@ function renderItem(shelf: Shelf, item: MusicItem): ReactNode {
  * A shelf's scrolling row with Apple's hover arrows (report §2), around any
  * list items: the shelves below, and the artist page's Top Songs.
  */
-export function ShelfScroller({ kind, children }: { kind: ShelfKind; children: ReactNode }) {
+export function ShelfScroller({
+  kind,
+  className = '',
+  children,
+}: {
+  kind: ShelfKind;
+  className?: string;
+  children: ReactNode;
+}) {
   const list = useRef<HTMLUListElement>(null);
   const rafRef = useRef<number>(0);
   const [edges, setEdges] = useState({ start: true, end: true });
@@ -81,7 +89,7 @@ export function ShelfScroller({ kind, children }: { kind: ShelfKind; children: R
       >
         <ChevronLeft size={20} strokeWidth={2.4} />
       </button>
-      <ul ref={list} className={`${shelfList} ${shelfKinds[kind]}`} onScroll={onScroll}>
+      <ul ref={list} className={`${shelfList} ${shelfKinds[kind]} ${className}`} onScroll={onScroll}>
         {children}
       </ul>
       <button
@@ -131,11 +139,27 @@ export const trackItem = (track: Track): MusicItem => ({
  * Songs in four rows, as the phone's Top Songs and Recently Played: any one
  * plays the whole shelf from there.
  */
-export function TrackShelf({ title, to, tracks, source }: { title: string; to?: string | null; tracks: Track[]; source: QueueSource }) {
+export function TrackShelf({
+  title,
+  to,
+  tracks,
+  source,
+  embedded = false,
+}: {
+  title: string;
+  to?: string | null;
+  tracks: Track[];
+  source: QueueSource;
+  embedded?: boolean;
+}) {
   return (
-    <section className={shelfSection} aria-label={title}>
+    <section className={embedded ? 'min-w-0 [--shelf-gutter:0px]' : shelfSection} aria-label={title}>
       <ShelfTitle title={title} to={to} />
-      <ShelfScroller key={tracks.length} kind="tracks">
+      <ShelfScroller
+        key={tracks.length}
+        kind="tracks"
+        className={embedded ? '[--cols-s:2] min-[1260px]:[--cols-m:2] min-[1580px]:[--cols-l:3] min-[1940px]:[--cols-xl:3]' : ''}
+      >
         {tracks.map((track, i) => (
           <li key={track.videoId}>
             <TrackLockup item={trackItem(track)} onPlay={() => playList(tracks, i, { source })} />

@@ -1,17 +1,20 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router';
+import { PrefetchLink } from '@/components/PrefetchLink';
 import { BackButton } from '@/components/BackButton';
 import { PlayIcon } from '@/components/icons/Transport';
 import { Artwork } from '@/components/music/Artwork';
+import { ExplicitBadge } from '@/components/music/ExplicitBadge';
 import { MotionArtwork } from '@/components/music/MotionArtwork';
-import { browseHref } from '@/components/music/links';
-import { playList } from '@/components/music/play';
+import { browseHref, hrefFor } from '@/components/music/links';
+import { playList, playTrack } from '@/components/music/play';
 import { Shelves, TrackShelf } from '@/components/music/ShelfView';
 import { LoadError, NeedsExtension } from '@/components/music/States';
 import { requestAppleAccess, useAppleArtistArt, useUngrantedAppleOrigins, type AppleArtistArt } from '@/data/apple/artistArt';
 import { useAppleSettings } from '@/data/apple/motionArt';
 import { metered, useReducedMotion } from '@/data/spotify/canvas';
 import { useArtist, useYouTubeReady } from '@/data/music/queries';
+import type { MusicItem, Shelf } from '@/data/music/types';
 import type { ArtworkColor } from '@/lib/artworkColor';
 import { usePageTint } from '@/lib/usePageTint';
 import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
@@ -20,6 +23,71 @@ import { useUi } from '@/state/ui';
 function luminance(color: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+function parseReleaseYear(subtitle: string): number {
+  const match = subtitle.match(/\b(19|20)\d{2}\b/);
+  return match ? Number(match[0]) : -1;
+}
+
+/** Picks the newest album/single/EP from the artist's shelves, falling back to playlists. */
+function pickLatestRelease(shelves: Shelf[]): MusicItem | null {
+  const albums = shelves.flatMap((shelf) => shelf.items.filter((item) => item.kind === 'album'));
+  const candidates =
+    albums.length > 0 ? albums : shelves.flatMap((shelf) => shelf.items.filter((item) => item.kind === 'playlist'));
+  if (!candidates.length) return null;
+
+  let best = candidates[0]!;
+  let bestYear = parseReleaseYear(best.subtitle);
+  for (let i = 1; i < candidates.length; i++) {
+    const item = candidates[i]!;
+    const year = parseReleaseYear(item.subtitle);
+    if (year > bestYear) {
+      best = item;
+      bestYear = year;
+    }
+  }
+  return best;
+}
+
+function LatestReleaseCard({ item }: { item: MusicItem }) {
+  const href = hrefFor(item);
+  const content = (
+    <>
+      <div className="relative size-[122px] shrink-0 overflow-hidden rounded-artwork-md shadow-[0_6px_18px_-6px_#00000059] transition-transform duration-150 group-hover/release:scale-[1.02]">
+        <Artwork src={item.thumbnail} displayWidth={260} aspect={1} radius="var(--radius-artwork-medium)" />
+        <div className="pointer-events-none absolute inset-0 rounded-[inherit] bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-hover/release:opacity-100" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {item.subtitle && <span className="truncate type-callout text-secondary">{item.subtitle}</span>}
+        <span className="flex min-w-0 items-baseline type-body-emphasized text-primary">
+          <span className="line-clamp-2">{item.title}</span>
+          {item.explicit && <ExplicitBadge />}
+        </span>
+      </div>
+    </>
+  );
+
+  return (
+    <section className="min-w-0" aria-label="Latest Release">
+      <div className="mb-3.5 flex min-h-[22px] items-center">
+        <h2 className="type-title-2-emphasized">Latest Release</h2>
+      </div>
+      {href ? (
+        <PrefetchLink to={href} className="group/release flex items-center gap-4 rounded-artwork-md">
+          {content}
+        </PrefetchLink>
+      ) : (
+        <button
+          type="button"
+          className="group/release flex w-full items-center gap-4 rounded-artwork-md text-left"
+          onClick={() => playTrack(item)}
+        >
+          {content}
+        </button>
+      )}
+    </section>
+  );
 }
 
 /**
@@ -85,11 +153,12 @@ export default function ArtistPage() {
 
   const data = artist.data;
   const topSongs = { title: `${data.name}: Top Songs`, type: 'artist' as const, id: data.id };
+  const latestRelease = pickLatestRelease(data.shelves);
   return (
     <>
       {/* The hero (report §4): full-bleed, ~1.93:1 of the content column, the name and actions centred near the bottom. */}
       <header className="relative max-h-[70vh] overflow-hidden">
-        <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-1" />
+        <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
         <div className="relative w-full">
           <Artwork src={data.heroImage} displayWidth={2880} aspect={1165 / 604} eager />
           {/* Apple's Mac/TV-quality photograph (and motion loop when available) fades in over YouTube's once it arrives. */}
@@ -113,12 +182,22 @@ export default function ArtistPage() {
             />
           )}
         </div>
-        {/* The image melts into the page at the bottom (Apple's masked blur frame), into Apple's colour when the page is tinted with it. */}
+        {/* Frosted glass blur along the left and right edges, mimicking Apple Music on Mac/TV. */}
         <div
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_45%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_70%,transparent)_80%,var(--page-tint,var(--pageBG))_100%)]"
+          className="pointer-events-none absolute inset-0 z-1 [backdrop-filter:blur(28px)_saturate(1.35)] [mask-image:linear-gradient(90deg,#000_0%,#000c_5%,transparent_18%,transparent_82%,#000c_95%,#000_100%)]"
           aria-hidden="true"
         />
-        <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-1.5 px-(--body-gutter) text-center">
+        {/* Soft horizontal glass sheen + vignette melting the left/right edges into the page tint. */}
+        <div
+          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--page-tint,var(--pageBG))_88%,transparent)_0%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_38%,transparent)_7%,transparent_19%,transparent_81%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_38%,transparent)_93%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_88%,transparent)_100%)] shadow-[inset_24px_0_48px_-24px_color-mix(in_srgb,var(--page-tint,var(--pageBG))_95%,transparent),inset_-24px_0_48px_-24px_color-mix(in_srgb,var(--page-tint,var(--pageBG))_95%,transparent)]"
+          aria-hidden="true"
+        />
+        {/* The image melts into the page at the bottom (Apple's masked blur frame), into Apple's colour when the page is tinted with it. */}
+        <div
+          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(180deg,transparent_45%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_70%,transparent)_80%,var(--page-tint,var(--pageBG))_100%)]"
+          aria-hidden="true"
+        />
+        <div className="absolute inset-x-0 bottom-6 z-2 flex flex-col items-center gap-1.5 px-(--body-gutter) text-center">
           <ArtistName name={data.name} apple={apple} />
           {data.audience && <p className="type-callout-emphasized text-secondary">{data.audience}</p>}
           <button
@@ -153,13 +232,33 @@ export default function ArtistPage() {
         </div>
       </header>
 
-      {data.topSongs.length > 0 && (
-        <TrackShelf
-          title="Top Songs"
-          to={data.topSongsSeeAll ? browseHref(data.topSongsSeeAll) : null}
-          tracks={data.topSongs}
-          source={topSongs}
-        />
+      {latestRelease && data.topSongs.length > 0 ? (
+        <div className="mx-(--body-gutter) grid grid-cols-1 gap-x-8 gap-y-8 pt-9 lg:grid-cols-[minmax(280px,330px)_minmax(0,1fr)] lg:items-start">
+          <LatestReleaseCard item={latestRelease} />
+          <TrackShelf
+            embedded
+            title="Top Songs"
+            to={data.topSongsSeeAll ? browseHref(data.topSongsSeeAll) : null}
+            tracks={data.topSongs}
+            source={topSongs}
+          />
+        </div>
+      ) : (
+        <>
+          {latestRelease && (
+            <div className="mx-(--body-gutter) pt-9">
+              <LatestReleaseCard item={latestRelease} />
+            </div>
+          )}
+          {data.topSongs.length > 0 && (
+            <TrackShelf
+              title="Top Songs"
+              to={data.topSongsSeeAll ? browseHref(data.topSongsSeeAll) : null}
+              tracks={data.topSongs}
+              source={topSongs}
+            />
+          )}
+        </>
       )}
 
       <Shelves shelves={data.shelves} />

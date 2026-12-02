@@ -176,6 +176,7 @@ import com.music.bitchord.ui.navigation.AppRoute
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.components.SpotifyImportAlert
+import com.music.bitchord.ui.components.UserCatalogImportDialog
 import com.music.bitchord.ui.screens.WearOsScreen
 import com.music.bitchord.ui.screens.DriveBackupScreen
 import com.music.bitchord.ui.screens.DriveDevicesScreen
@@ -791,6 +792,7 @@ private fun BitChordApp(
     var offlinePlaylistTarget by remember { mutableStateOf<Song?>(null) }
     var creatingOfflinePlaylist by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
+    var importingCatalog by remember { mutableStateOf(false) }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it — the shelves on
     // three tabs, the search rows, the artist page's carousels, the release
@@ -3374,6 +3376,7 @@ private fun BitChordApp(
                                     tabs = if (isDevice) LocalFolderTab.DEVICE else LocalFolderTab.BASIC,
                                     playlists = if (isDevice) offlinePlaylistGroups else emptyList(),
                                     onCreatePlaylist = if (isDevice) ({ creatingOfflinePlaylist = true }) else null,
+                                    onImportCatalog = if (isDevice) ({ importingCatalog = true }) else null,
                                 )
                             } else {
                                 null
@@ -5348,6 +5351,24 @@ private fun BitChordApp(
                     }
                 },
                 onDismiss = { showSpotifyImportDialog = false },
+            )
+        }
+
+        if (importingCatalog) {
+            BackHandler { importingCatalog = false }
+            UserCatalogImportDialog(
+                hazeState = hazeState,
+                onImported = { resolved, playlists ->
+                    importingCatalog = false
+                    showQueueNotice(
+                        context.getString(
+                            R.string.user_catalog_import_done,
+                            resolved,
+                            playlists.joinToString(", "),
+                        ),
+                    )
+                },
+                onDismiss = { importingCatalog = false },
             )
         }
 

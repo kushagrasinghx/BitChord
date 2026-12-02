@@ -48,6 +48,13 @@
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
   --animate-matching: matching 1.4s ease-in-out infinite alternate;
   --animate-pill-wave: pill-wave 0.96s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  --animate-skip-in: skip-in 0.52s var(--spring-soft) both;
+  --animate-skip-mid: skip-mid 0.52s var(--spring-soft) both;
+  --animate-skip-out: skip-out 0.42s ease-out both;
+  --animate-repeat-spin: repeat-spin 0.58s var(--spring-hero) both;
+  --animate-repeat-badge: repeat-badge 0.5s var(--spring-hero) 0.15s both;
+  --animate-shuffle-draw: shuffle-draw 0.48s var(--ease-out-panel) both;
+  --animate-shuffle-head: shuffle-head 0.42s var(--spring-hero) both;
 
   @keyframes menu-in {
     from {
@@ -132,6 +139,70 @@
       transform: translate3d(0, 0.2px, 0) scale(0.999);
     }
     100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+  @keyframes skip-in {
+    from {
+      opacity: 0;
+      transform: translate3d(-6px, 0, 0) scale(0.2);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+  @keyframes skip-mid {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(11.795px, 0, 0);
+    }
+  }
+  @keyframes skip-out {
+    from {
+      opacity: 1;
+      transform: translate3d(11.795px, 0, 0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translate3d(18px, 0, 0) scale(0.2);
+    }
+  }
+  @keyframes repeat-spin {
+    from {
+      transform: rotate(-180deg);
+    }
+    to {
+      transform: rotate(0deg);
+    }
+  }
+  @keyframes repeat-badge {
+    from {
+      opacity: 0;
+      transform: scale(0.2);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes shuffle-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes shuffle-head {
+    from {
+      opacity: 0;
+      transform: translate3d(-3px, 0, 0) scale(0.45);
+    }
+    to {
+      opacity: 1;
       transform: translate3d(0, 0, 0) scale(1);
     }
   }

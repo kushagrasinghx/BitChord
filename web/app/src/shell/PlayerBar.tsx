@@ -4,8 +4,7 @@ import {
   ForwardIcon,
   LyricsActiveIcon,
   LyricsIcon,
-  PauseIcon,
-  PlayIcon,
+  PlayPauseIcon,
   RepeatIcon,
   RepeatOneIcon,
   ShuffleIcon,
@@ -53,6 +52,10 @@ export function PlayerBar() {
   const repeat = usePlayer((s) => s.repeat);
   const { togglePlay, next, previous, toggleShuffle, cycleRepeat } = usePlayer.getState();
   const [volumeOpen, setVolumeOpen] = useState(false);
+  const [shufflePulse, setShufflePulse] = useState(0);
+  const [prevPulse, setPrevPulse] = useState(0);
+  const [nextPulse, setNextPulse] = useState(0);
+  const [repeatPulse, setRepeatPulse] = useState(0);
   const [catching, setCatching] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [contentHidden, setContentHidden] = useState(false);
@@ -160,27 +163,42 @@ export function PlayerBar() {
             }}
           >
         <div data-pill-transport className="mr-2 flex items-center justify-between">
-          <button className={toggle} aria-label="Shuffle" aria-pressed={shuffle} onClick={toggleShuffle}>
-            <ShuffleIcon size={28} />
+          <button
+            className={toggle}
+            aria-label="Shuffle"
+            aria-pressed={shuffle}
+            onClick={() => (setShufflePulse((n) => n + 1), toggleShuffle())}
+          >
+            <ShuffleIcon size={28} pulse={shufflePulse} />
           </button>
           <div className="flex items-center gap-1.5">
-            <button className={transport} disabled={!hasTrack} aria-label="Previous" onClick={previous}>
-              <BackwardIcon size={26} />
+            <button
+              className={transport}
+              disabled={!hasTrack}
+              aria-label="Previous"
+              onClick={() => (setPrevPulse((n) => n + 1), previous())}
+            >
+              <BackwardIcon size={26} pulse={prevPulse} />
             </button>
             <button className={transport} disabled={!hasTrack} aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'} onClick={togglePlay}>
-              {loading ? <PillLoader size={22} /> : playing ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
+              {loading ? <PillLoader size={22} /> : <PlayPauseIcon playing={playing} size={28} />}
             </button>
-            <button className={transport} disabled={!hasTrack || !hasNext} aria-label="Next" onClick={next}>
-              <ForwardIcon size={26} />
+            <button
+              className={transport}
+              disabled={!hasTrack || !hasNext}
+              aria-label="Next"
+              onClick={() => (setNextPulse((n) => n + 1), next())}
+            >
+              <ForwardIcon size={26} pulse={nextPulse} />
             </button>
           </div>
           <button
             className={toggle}
             aria-label={repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat all' : 'Repeat'}
             aria-pressed={repeat !== 'off'}
-            onClick={cycleRepeat}
+            onClick={() => (setRepeatPulse((n) => n + 1), cycleRepeat())}
           >
-            {repeat === 'one' ? <RepeatOneIcon size={28} /> : <RepeatIcon size={28} />}
+            {repeat === 'one' ? <RepeatOneIcon size={28} pulse={repeatPulse} /> : <RepeatIcon size={28} pulse={repeatPulse} />}
           </button>
         </div>
 

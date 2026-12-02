@@ -6,7 +6,7 @@
  */
 
 /** What a shelf holds, named after it (Apple's letters in the comments). */
-export type ShelfKind = 'editorial' | 'square' | 'tracks' | 'horizontal' | 'video' | 'circle';
+export type ShelfKind = 'editorial' | 'square' | 'tracks' | 'horizontal' | 'video' | 'circle' | 'results';
 
 export const shelfSection = 'pt-9';
 
@@ -36,4 +36,6 @@ export const shelfKinds: Record<ShelfKind, string> = {
   video: '[--rows:1] [--row-gap:24px] [--xs-width:200px] [--cols-s:3] [--cols-m:4] [--cols-l:5] [--cols-xl:5]',
   // H
   circle: '[--rows:1] [--row-gap:24px] [--xs-width:118px] [--cols-s:6] [--cols-m:8] [--cols-l:10] [--cols-xl:10]',
+  // Search's Top Results cards in a row: three across, as in the results grid.
+  results: '[--rows:1] [--row-gap:24px] [--xs-width:298px] [--cols-s:3] [--cols-m:3] [--cols-l:3] [--cols-xl:3]',
 };

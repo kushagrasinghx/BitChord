@@ -174,7 +174,7 @@ function RecentlySearched() {
       {/* One scrolling row, like the app's other shelves, so the categories below stay put however many there are. */}
       <div className="mt-3 mb-8">
         <SearchPick.Provider value={record}>
-          <ShelfScroller kind="editorial">
+          <ShelfScroller kind="results">
             {items.map((item) => (
               <li key={item.id}>
                 <TopResult item={item} onRemove={() => remove(item.id)} />

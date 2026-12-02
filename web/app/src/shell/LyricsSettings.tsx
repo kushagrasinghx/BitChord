@@ -137,7 +137,8 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
           <p className={note}>Asked all at once; the first in this order with word-timed lyrics wins.</p>
           <ol className={group}>
             {order.map((id, index) => {
-              const source = sourceById(id)!;
+              const source = sourceById(id);
+              if (!source) return null;
               const on = !disabled.includes(id);
               return (
                 <li key={id} className={`${row} [&+&]:border-t-[0.5px] [&+&]:border-t-divider`}>

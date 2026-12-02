@@ -379,6 +379,7 @@ import com.music.azmusic.ui.replay.ReplayStories
 import com.music.azmusic.ui.replay.ReplayStoryPage
 import com.music.azmusic.ui.replay.rememberReplayState
 import com.music.azmusic.ui.theme.AzmusicTheme
+import com.music.azmusic.ui.theme.ThemeGradient
 import com.music.azmusic.ui.theme.rememberArtworkPalette
 import com.music.azmusic.data.canvas.AppleArtistArtRepository
 import com.music.azmusic.data.canvas.keyColors
@@ -461,6 +462,34 @@ class MainActivity : AppCompatActivity() {
                 customAccent != 0 -> androidx.compose.ui.graphics.Color(customAccent)
                 else -> null
             }
+            // Warna gradasi latar. Dari sampul lagu saat tema adaptif menyala, kalau
+            // tidak dari aksen pilihan. Selama sampul baru dibaca, warna sebelumnya
+            // dipertahankan (palet sementara berisi warna bawaan Material, bukan sampul).
+            val fallbackBackground = MaterialTheme.colorScheme.background
+            val toneHolder = remember { arrayOfNulls<Color>(1) }
+            val coverTone = if (adaptiveTheme && nowPlayingCover != null &&
+                coverPalette.background != fallbackBackground
+            ) coverPalette.background else null
+            if (coverTone != null) toneHolder[0] = coverTone
+            val toneTarget: Color? = if (adaptiveTheme && nowPlayingCover != null) {
+                coverTone ?: toneHolder[0]
+            } else if (customAccent != 0) {
+                Color(customAccent)
+            } else {
+                null
+            }
+            if (toneTarget != null) toneHolder[0] = toneTarget
+            val toneState = androidx.compose.animation.animateColorAsState(
+                targetValue = toneTarget ?: toneHolder[0] ?: Color.Black,
+                animationSpec = androidx.compose.animation.core.tween(700),
+                label = "themeTone",
+            )
+            val strengthState = animateFloatAsState(
+                targetValue = if (toneTarget != null) 1f else 0f,
+                animationSpec = androidx.compose.animation.core.tween(700),
+                label = "themeToneStrength",
+            )
+            val themeGradient = remember(darkTheme) { ThemeGradient(toneState, strengthState, darkTheme) }
             AzmusicTheme(darkTheme = darkTheme, font = appFont, accent = themeAccent) {
                 // The glass surfaces sample this layer, and a layer records only
                 // what is drawn into it — which, for Azmusic, is a page that
@@ -472,9 +501,9 @@ class MainActivity : AppCompatActivity() {
                 // the floor the pages have always been drawn against, so it is
                 // laid down here too and the recording is opaque like the screen.
                 val windowBackground = MaterialTheme.colorScheme.background
-                val paintBackdrop: ContentDrawScope.() -> Unit = remember(windowBackground) {
+                val paintBackdrop: ContentDrawScope.() -> Unit = remember(windowBackground, themeGradient) {
                     {
-                        drawRect(windowBackground)
+                        themeGradient.paint(this, windowBackground)
                         drawContent()
                     }
                 }
@@ -501,6 +530,7 @@ class MainActivity : AppCompatActivity() {
                         windowWidth = maxWidth,
                         windowHeight = maxHeight,
                         appBackdrop = appBackdrop,
+                        themeGradient = themeGradient,
                     )
                 }
                 }
@@ -571,6 +601,7 @@ private fun AzmusicApp(
      */
     windowHeight: Dp,
     appBackdrop: LayerBackdrop,
+    themeGradient: ThemeGradient,
     viewModel: MainViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -2964,10 +2995,11 @@ private fun AzmusicApp(
         if (!navigator.pop() && !viewModel.closeMoodGenre()) selectedTab = TAB_HOME
     }
 
+    val pageBase = MaterialTheme.colorScheme.background
     Box(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .drawBehind { themeGradient.paint(this, pageBase) }
             // Nothing of the page under a portrait player that is fully up:
             // that player is its own window, opaque from edge to edge, and
             // this one drawing on behind it — the page, the glass bar and the

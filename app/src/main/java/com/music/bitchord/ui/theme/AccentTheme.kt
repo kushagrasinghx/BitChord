@@ -50,3 +50,47 @@ private fun readableAccent(c: Color, dark: Boolean): Color {
         if (c.luminance() > 0.35f) lerp(c, Color.Black, 0.40f) else c
     }
 }
+
+/**
+ * Latar halaman berupa gradasi dari warna sampul (atau aksen pilihan): paling
+ * berwarna di atas, memudar ke warna latar biasa di bawah, ditambah sedikit
+ * cahaya di pojok kanan atas untuk kedalaman.
+ *
+ * [tone] dan [strength] berupa State dan hanya dibaca di fase gambar, jadi
+ * pergantian lagu memudarkan warna tanpa menyusun ulang UI sama sekali.
+ */
+@androidx.compose.runtime.Stable
+class ThemeGradient(
+    private val tone: androidx.compose.runtime.State<Color>,
+    private val strength: androidx.compose.runtime.State<Float>,
+    private val dark: Boolean,
+) {
+    fun paint(scope: androidx.compose.ui.graphics.drawscope.DrawScope, base: Color) = with(scope) {
+        drawRect(base)
+        val s = strength.value
+        if (s <= 0.01f) return@with
+        // Sampul yang terlalu terang membuat latar gelap jadi keabu-abuan, dan
+        // sampul yang terlalu gelap membuat latar terang kotor: dinormalkan dulu.
+        val raw = tone.value
+        val t = when {
+            dark && raw.luminance() > 0.30f -> lerp(raw, Color.Black, 0.45f)
+            !dark && raw.luminance() < 0.45f -> lerp(raw, Color.White, 0.35f)
+            else -> raw
+        }
+        val k = (if (dark) 0.34f else 0.22f) * s
+        drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to lerp(base, t, k),
+                0.45f to lerp(base, t, k * 0.45f),
+                1f to base,
+            ),
+        )
+        drawRect(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(t.copy(alpha = (if (dark) 0.20f else 0.14f) * s), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, 0f),
+                radius = size.width * 0.95f,
+            ),
+        )
+    }
+}

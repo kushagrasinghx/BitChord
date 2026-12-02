@@ -227,9 +227,16 @@ fun FloatingTabBar(
     SharedTransitionLayout(modifier = modifier) {
         AnimatedContent(
             targetState = scrollConnection.isInline,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100))
+            },
             contentAlignment = Alignment.BottomCenter
         ) { isInline ->
+            val folding = transition.currentState != transition.targetState
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.music.azmusic.ui.components.LocalGlassMotion provides folding,
+            ) {
             if (isInline) {
                 InlineBar(
                     scope = scope,
@@ -259,6 +266,7 @@ fun FloatingTabBar(
                     animatedVisibilityScope = this@AnimatedContent
                 )
             }
+                    }
         }
     }
 }
@@ -504,6 +512,7 @@ private fun SharedTransitionScope.InlineTab(
             .sharedElement(
                 sharedContentState = rememberSharedContentState("tabGroup"),
                 animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = BarBoundsTransform,
                 zIndexInOverlay = 1f
             )
             .shadow(
@@ -532,6 +541,7 @@ private fun SharedTransitionScope.InlineTab(
                     Modifier.sharedElement(
                         sharedContentState = rememberSharedContentState("tab#${inlineTab.key}-icon"),
                         animatedVisibilityScope = animatedVisibilityScope,
+                        boundsTransform = BarBoundsTransform,
                         zIndexInOverlay = 1f
                     )
                 ) {
@@ -563,6 +573,7 @@ private fun SharedTransitionScope.InlineStandaloneTab(
             .sharedElement(
                 sharedContentState = rememberSharedContentState("standaloneTab"),
                 animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = BarBoundsTransform,
                 zIndexInOverlay = 1f
             )
             .shadow(
@@ -600,7 +611,8 @@ private fun SharedTransitionScope.InlineAccessory(
                     if (isAccessoryShared) {
                         Modifier.sharedElement(
                             sharedContentState = rememberSharedContentState("accessory"),
-                            animatedVisibilityScope = animatedVisibilityScope
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            boundsTransform = BarBoundsTransform
                         )
                     } else {
                         Modifier.animateEnterExitAccessory(
@@ -725,7 +737,8 @@ private fun SharedTransitionScope.ExpandedAccessory(
                 if (isAccessoryShared) {
                     Modifier.sharedElement(
                         sharedContentState = rememberSharedContentState("accessory"),
-                        animatedVisibilityScope = animatedVisibilityScope
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        boundsTransform = BarBoundsTransform
                     )
                 } else {
                     Modifier.animateEnterExitAccessory(
@@ -848,6 +861,7 @@ private fun SharedTransitionScope.ExpandedTabs(
             .sharedElement(
                 sharedContentState = rememberSharedContentState("tabGroup"),
                 animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = BarBoundsTransform,
                 zIndexInOverlay = 1f
             )
     ) {
@@ -951,6 +965,7 @@ private fun SharedTransitionScope.ExpandedTabs(
                                         Modifier.sharedElement(
                                             sharedContentState = rememberSharedContentState("tab#${tab.key}-icon"),
                                             animatedVisibilityScope = animatedVisibilityScope,
+                                            boundsTransform = BarBoundsTransform,
                                             zIndexInOverlay = 1f
                                         )
                                     } else {
@@ -1032,6 +1047,7 @@ private fun SharedTransitionScope.ExpandedStandaloneTab(
             .sharedElement(
                 sharedContentState = rememberSharedContentState("standaloneTab"),
                 animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = BarBoundsTransform,
                 zIndexInOverlay = 1f
             )
             .shadow(
@@ -1360,4 +1376,9 @@ object FloatingTabBarDefaults {
         inlineElevation = inlineElevation,
         expandedElevation = expandedElevation,
     )
+}
+
+/** Gerak antar bentuk bar: tween pendek, bukan pegas yang ekornya panjang. */
+private val BarBoundsTransform = androidx.compose.animation.BoundsTransform { _, _ ->
+    androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)
 }

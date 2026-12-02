@@ -51,6 +51,13 @@ val LocalAppBackdrop = staticCompositionLocalOf<Backdrop> { error("No AppBackdro
  * The tab bar's travelling selection pill is the one reader; see
  * [com.music.azmusic.ui.components.floatingtabbar.GlassSelectionPill].
  */
+/**
+ * True selama bar melipat/membuka. Bentuk glass berubah di setiap frame, dan lensa
+ * (shader AGSL) harus dibuat ulang di setiap perubahan ukuran, itu sumber patah-patah
+ * terbesar. Selama gerakan, glass memakai blur saja; lensa kembali begitu bar diam.
+ */
+val LocalGlassMotion = compositionLocalOf { false }
+
 internal val LocalGlassExport = compositionLocalOf<LayerBackdrop?> { null }
 
 /**
@@ -224,6 +231,7 @@ fun Modifier.liquidGlass(
             .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
     }
     val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
+    val glassMoving = LocalGlassMotion.current
     val backdrop = LocalAppBackdrop.current
     val exportedBackdrop = LocalGlassExport.current
     val density = LocalDensity.current
@@ -245,7 +253,7 @@ fun Modifier.liquidGlass(
         effects = {
             colorControls(saturation = 1f + 0.5f * VIBRANCY)
             blur(blurPx)
-            if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!glassPerformance && !glassMoving && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 lens(
                     refractionHeight = lensHeightPx,
                     refractionAmount = lensAmountPx,

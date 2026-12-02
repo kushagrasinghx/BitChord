@@ -446,6 +446,10 @@ class MainActivity : AppCompatActivity() {
             val customAccent by AppSettings.accentColor.collectAsStateWithLifecycle()
             val nowPlayingCover by AppSettings.nowPlayingArtwork.collectAsStateWithLifecycle()
             val iosOverscrollFactory = rememberIosOverscrollFactory()
+            val baseDensity = LocalDensity.current
+            val scaledDensity = remember(baseDensity) {
+                Density(baseDensity.density * UI_SCALE, baseDensity.fontScale)
+            }
             val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
             val composeView = LocalView.current
             LaunchedEffect(highPerformance, performanceRefreshRate, composeView) {
@@ -512,6 +516,8 @@ class MainActivity : AppCompatActivity() {
                     LocalOverscrollFactory provides iosOverscrollFactory,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalAppBackdrop provides appBackdrop,
+                    // UI sedikit lebih besar dari bawaan. Ubah angkanya untuk menyesuaikan.
+                    LocalDensity provides scaledDensity,
                 ) {
                 // The window's width, measured rather than asked for.
                 //
@@ -585,6 +591,9 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+/** Pengali ukuran seluruh UI. 1.0 = bawaan sistem. */
+private const val UI_SCALE = 1.1f
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AzmusicApp(
@@ -622,7 +631,7 @@ private fun AzmusicApp(
     // What folds [GlassNavBar] between its expanded and inline shapes. Held here
     // rather than inside the bar because the page's scroll is what drives it,
     // and the page is a sibling of the bar rather than a child.
-    val navBarScroll = rememberFloatingTabBarScrollConnection()
+    val navBarScroll = rememberFloatingTabBarScrollConnection(scrollThreshold = 72.dp)
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     // Explore loads the first time it's shown, not at launch beside Home.
     LaunchedEffect(selectedTab) {

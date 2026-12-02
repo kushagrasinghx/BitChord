@@ -121,6 +121,7 @@
     <string name="user_catalog_import_bad_link">リンクは http:// または https:// で始める必要があります</string>
     <string name="user_catalog_import_failed">インポートに失敗しました</string>
     <string name="user_catalog_import_done">%2$s に %1$d 曲をインポートしました</string>
+    <string name="user_catalog_shelf_subtitle">あなたのカタログ</string>
     <string name="login_failed">ログインに失敗しました</string>
     <string name="song_cache_cleared">曲のキャッシュを削除しました</string>
     <string name="image_cache_cleared">画像のキャッシュを削除しました</string>

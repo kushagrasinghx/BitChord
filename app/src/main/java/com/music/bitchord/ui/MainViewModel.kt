@@ -51,6 +51,7 @@ import com.music.bitchord.data.model.AccountChannel
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.ShelfLayout
 import com.music.bitchord.data.model.withoutRepeatsOf
 import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.LibraryState
@@ -1884,6 +1885,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // out: it has its own skeleton at the head of the page rather than the
         // one at the tail.
         _homePendingShelves.value = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
+        // The listener's own rows go up immediately: they are local, need no
+        // network, and claim their titles before YouTube's feed arrives so a
+        // same-named shelf never pushes them out.
+        publishHomeShelves(catalogShelves())
         loadTopPicks(identity, rebuild = false)
         viewModelScope.launch {
             launch {
@@ -2031,6 +2036,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun isCurrentHomeLoad(identity: String?, generation: Long) =
         identity == listenerKey() && generation == homeLoadGeneration.get()
 
+    /**
+     * Shelves built from imported catalogs: the listener's own rows on Home.
+     * A shelf per surviving catalog playlist, in import order — deleting the
+     * playlist drops its shelf, since there is nothing left to show.
+     */
+    private fun catalogShelves(): List<HomeShelf> =
+        AppSettings.userCatalogPlaylists.value.mapNotNull { browseId ->
+            val playlist = OfflinePlaylists.get(browseId) ?: return@mapNotNull null
+            if (playlist.songs.isEmpty()) return@mapNotNull null
+            HomeShelf(
+                title = playlist.title,
+                subtitle = text(R.string.user_catalog_shelf_subtitle),
+                items = playlist.songs.map { song ->
+                    ShelfItem(
+                        title = song.title,
+                        subtitle = song.artist,
+                        thumbnailUrl = song.thumbnailUrl,
+                        videoId = song.videoId,
+                        browseId = null,
+                        isVideo = song.isVideo,
+                    )
+                },
+                layout = ShelfLayout.LIST,
+            )
+        }
+
     private fun publishHomeShelves(shelves: List<HomeShelf>, prepend: Boolean = false) {
         val existing = (_home.value as? UiState.Success)?.data.orEmpty()
         if (prepend) {
@@ -2058,9 +2089,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (identity != listenerKey()) return@onSuccess
             homeContinuation = feed.continuation
             homeSeenTitles.clear()
+            val catalogs = catalogShelves()
+            homeSeenTitles.addAll(catalogs.map { it.title.lowercase(Locale.ROOT) })
             val shelves = feed.shelves.withoutRepeatsOf(emptyList())
                 .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-            if (shelves.isNotEmpty()) _home.value = UiState.Success(shelves)
+            val all = catalogs + shelves
+            if (all.isNotEmpty()) _home.value = UiState.Success(all)
         }
         recent?.await()?.onSuccess { shelf ->
             if (identity == listenerKey()) shelf?.let { publishHomeShelves(listOf(it), prepend = true) }

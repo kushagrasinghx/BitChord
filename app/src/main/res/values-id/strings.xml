@@ -121,6 +121,7 @@
     <string name="user_catalog_import_bad_link">Tautan itu membutuhkan http:// atau https://</string>
     <string name="user_catalog_import_failed">Impor gagal</string>
     <string name="user_catalog_import_done">%1$d trek diimpor ke %2$s</string>
+    <string name="user_catalog_shelf_subtitle">Katalog Anda</string>
     <string name="login_failed">Login gagal</string>
     <string name="song_cache_cleared">Cache lagu dibersihkan</string>
     <string name="image_cache_cleared">Cache gambar dibersihkan</string>

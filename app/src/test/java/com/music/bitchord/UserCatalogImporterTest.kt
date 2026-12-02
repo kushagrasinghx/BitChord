@@ -34,10 +34,14 @@ class UserCatalogImporterTest {
         val report = UserCatalogImporter.import(
             catalog,
             search = shelf,
-            savePlaylist = { name, songs -> saved[name] = songs },
+            savePlaylist = { name, songs ->
+                saved[name] = songs
+                "local:offline:$name"
+            },
             onProgress = { done, total -> seen.add(done to total) },
         )
         assertEquals(listOf("Drives"), report.playlistNames)
+        assertEquals(listOf("local:offline:Drives"), report.playlistBrowseIds)
         assertEquals(2, report.resolved)
         assertTrue(report.failures.isEmpty())
         assertEquals(listOf("One", "Two"), saved.getValue("Drives").map { it.title })
@@ -56,7 +60,10 @@ class UserCatalogImporterTest {
         val report = UserCatalogImporter.import(
             catalog,
             search = shelf,
-            savePlaylist = { name, songs -> saved[name] = songs },
+            savePlaylist = { name, songs ->
+                saved[name] = songs
+                "local:offline:$name"
+            },
         )
         assertEquals(listOf("Hits", "Mix (tracks)"), report.playlistNames)
         assertEquals(2, report.resolved)
@@ -71,7 +78,10 @@ class UserCatalogImporterTest {
             UserCatalogImporter.import(
                 catalog,
                 search = { emptyList() },
-                savePlaylist = { _, _ -> saved++ },
+                savePlaylist = { _, _ ->
+                    saved++
+                    "local:offline:x"
+                },
             )
         }.exceptionOrNull()?.message
         assertEquals("no tracks matched anything playable", error)

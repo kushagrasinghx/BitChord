@@ -127,6 +127,7 @@
     <string name="user_catalog_import_bad_link">Ce lien doit commencer par http:// ou https://</string>
     <string name="user_catalog_import_failed">Échec de l\'import</string>
     <string name="user_catalog_import_done">%1$d titres importés dans %2$s</string>
+    <string name="user_catalog_shelf_subtitle">Ton catalogue</string>
     <string name="login_failed">Échec de la connexion</string>
     <string name="song_cache_cleared">Cache des chansons vidé</string>
     <string name="image_cache_cleared">Cache des images vidé</string>

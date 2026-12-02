@@ -126,6 +126,7 @@
     <string name="user_catalog_import_bad_link">Dieser Link braucht http:// oder https://</string>
     <string name="user_catalog_import_failed">Import fehlgeschlagen</string>
     <string name="user_catalog_import_done">%1$d Titel in %2$s importiert</string>
+    <string name="user_catalog_shelf_subtitle">Dein Katalog</string>
     <string name="login_failed">Anmeldung fehlgeschlagen</string>
     <string name="song_cache_cleared">Song-Cache geleert</string>
     <string name="image_cache_cleared">Bild-Cache geleert</string>

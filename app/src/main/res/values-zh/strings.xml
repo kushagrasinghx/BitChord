@@ -121,6 +121,7 @@
     <string name="user_catalog_import_bad_link">该链接需要以 http:// 或 https:// 开头</string>
     <string name="user_catalog_import_failed">导入失败</string>
     <string name="user_catalog_import_done">已将 %1$d 首曲目导入 %2$s</string>
+    <string name="user_catalog_shelf_subtitle">你的目录</string>
     <string name="login_failed">登录失败</string>
     <string name="song_cache_cleared">歌曲缓存已清除</string>
     <string name="image_cache_cleared">图片缓存已清除</string>

@@ -125,6 +125,7 @@
     <string name="user_catalog_import_bad_link">ลิงก์นั้นต้องขึ้นต้นด้วย http:// หรือ https://</string>
     <string name="user_catalog_import_failed">นำเข้าล้มเหลว</string>
     <string name="user_catalog_import_done">นำเข้า %1$d เพลงไปยัง %2$s แล้ว</string>
+    <string name="user_catalog_shelf_subtitle">แคตตาล็อกของคุณ</string>
     <string name="login_failed">เข้าสู่ระบบไม่สำเร็จ</string>
     <string name="song_cache_cleared">ล้างแคชเพลงแล้ว</string>
     <string name="image_cache_cleared">ล้างแคชรูปภาพแล้ว</string>

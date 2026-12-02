@@ -177,6 +177,7 @@
     <string name="user_catalog_import_bad_link">That link needs http:// or https://</string>
     <string name="user_catalog_import_failed">Import failed</string>
     <string name="user_catalog_import_done">Imported %1$d tracks into %2$s</string>
+    <string name="user_catalog_shelf_subtitle">Your catalog</string>
     <string name="song_cache_cleared">Song cache cleared</string>
     <string name="image_cache_cleared">Image cache cleared</string>
     <string name="no_equalizer">No system equalizer on this device</string>

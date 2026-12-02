@@ -131,6 +131,7 @@
     <string name="user_catalog_import_bad_link">Bu bağlantı http:// veya https:// ile başlamalı</string>
     <string name="user_catalog_import_failed">İçe aktarma başarısız</string>
     <string name="user_catalog_import_done">%2$s içine %1$d parça aktarıldı</string>
+    <string name="user_catalog_shelf_subtitle">Kataloğun</string>
     <string name="login_failed">Giriş başarısız oldu</string>
     <string name="song_cache_cleared">Şarkı önbelleği temizlendi</string>
     <string name="image_cache_cleared">Resim önbelleği temizlendi</string>

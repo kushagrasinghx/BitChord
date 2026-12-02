@@ -128,6 +128,7 @@
     <string name="user_catalog_import_bad_link">Liên kết đó cần http:// hoặc https://</string>
     <string name="user_catalog_import_failed">Nhập thất bại</string>
     <string name="user_catalog_import_done">Đã nhập %1$d bài vào %2$s</string>
+    <string name="user_catalog_shelf_subtitle">Danh mục của bạn</string>
     <string name="login_failed">Đăng nhập thất bại</string>
     <string name="song_cache_cleared">Đã xóa bộ nhớ đệm bài hát</string>
     <string name="image_cache_cleared">Đã xóa bộ nhớ đệm hình ảnh</string>

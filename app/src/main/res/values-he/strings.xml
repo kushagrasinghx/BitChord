@@ -128,6 +128,7 @@
     <string name="user_catalog_import_bad_link">הקישור הזה צריך http:// או https://</string>
     <string name="user_catalog_import_failed">הייבוא נכשל</string>
     <string name="user_catalog_import_done">יובאו %1$d רצועות לתוך %2$s</string>
+    <string name="user_catalog_shelf_subtitle">הקטלוג שלך</string>
     <string name="login_failed">ההתחברות נכשלה</string>
     <string name="song_cache_cleared">מטמון השירים נוקה</string>
     <string name="image_cache_cleared">מטמון התמונות נוקה</string>

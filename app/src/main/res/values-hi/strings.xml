@@ -126,6 +126,7 @@
     <string name="user_catalog_import_bad_link">उस लिंक में http:// या https:// होना चाहिए</string>
     <string name="user_catalog_import_failed">इंपोर्ट विफल</string>
     <string name="user_catalog_import_done">%1$d ट्रैक %2$s में इंपोर्ट हुए</string>
+    <string name="user_catalog_shelf_subtitle">आपका कैटलॉग</string>
     <string name="login_failed">लॉगिन विफल रहा</string>
     <string name="song_cache_cleared">गाना कैश साफ़ किया गया</string>
     <string name="image_cache_cleared">इमेज कैश साफ़ किया गया</string>

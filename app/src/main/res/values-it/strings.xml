@@ -149,6 +149,7 @@
     <string name="user_catalog_import_bad_link">Quel link deve iniziare con http:// o https://</string>
     <string name="user_catalog_import_failed">Importazione non riuscita</string>
     <string name="user_catalog_import_done">%1$d brani importati in %2$s</string>
+    <string name="user_catalog_shelf_subtitle">Il tuo catalogo</string>
     <string name="login_failed">Accesso non riuscito</string>
     <string name="song_cache_cleared">Cache dei brani svuotata</string>
     <string name="image_cache_cleared">Cache delle immagini svuotata</string>

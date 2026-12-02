@@ -59,14 +59,16 @@ import okhttp3.Request
 fun UserCatalogImportHost(
     hazeState: HazeState,
     notify: (String) -> Unit,
+    onImported: (browseIds: List<String>) -> Unit,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     BackHandler(onBack = onClose)
     UserCatalogImportDialog(
         hazeState = hazeState,
-        onImported = { resolved, playlists ->
+        onImported = { resolved, playlists, browseIds ->
             onClose()
+            onImported(browseIds)
             notify(
                 context.getString(
                     R.string.user_catalog_import_done,
@@ -91,7 +93,7 @@ fun UserCatalogImportHost(
 @Composable
 fun UserCatalogImportDialog(
     hazeState: HazeState,
-    onImported: (resolved: Int, playlists: List<String>) -> Unit,
+    onImported: (resolved: Int, playlists: List<String>, browseIds: List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -139,12 +141,12 @@ fun UserCatalogImportDialog(
                             ?.map { it.song }
                             .orEmpty()
                     },
-                    savePlaylist = { name, songs -> OfflinePlaylists.create(name, songs) },
+                    savePlaylist = { name, songs -> OfflinePlaylists.create(name, songs).browseId },
                     onProgress = { done, total ->
                         status = context.getString(R.string.user_catalog_import_matching, done, total)
                     },
                 )
-                onImported(report.resolved, report.playlistNames)
+                onImported(report.resolved, report.playlistNames, report.playlistBrowseIds)
                 if (report.failures.isEmpty()) onDismiss() else failures = report.failures
             } catch (cancelled: CancellationException) {
                 throw cancelled

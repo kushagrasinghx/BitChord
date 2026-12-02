@@ -682,6 +682,13 @@ object AppSettings {
     val lyricsSources = MutableStateFlow(LyricsSource.offered.toSet())
 
     /**
+     * Offline playlists that came from a catalog import, in import order.
+     * Home renders one shelf per surviving entry; deleting the playlist
+     * drops its shelf, since there is nothing left to show.
+     */
+    val userCatalogPlaylists = MutableStateFlow<List<String>>(emptyList())
+
+    /**
      * The listener's own lyrics providers — any endpoint speaking the LRCLIB
      * API, kept in the order they were added and raced after the built-ins.
      * Plain prefs, not secrets: a URL is configuration, and it rides along in
@@ -1180,6 +1187,7 @@ object AppSettings {
         syncedLyrics.value = prefs.getBoolean(KEY_SYNCED_LYRICS, true)
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
+        userCatalogPlaylists.value = readUserCatalogPlaylists()
         customLyricsProviders.value = readCustomLyricsProviders()
         prioritizeSyllableSync.value = prefs.getBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, false)
         audioCacheLimitBytes.value = clampCacheLimit(prefs.getLong(KEY_CACHE_LIMIT, DEFAULT_CACHE_LIMIT_BYTES))
@@ -1727,6 +1735,17 @@ object AppSettings {
         syncedLyrics.value = value
         prefs.edit().putBoolean(KEY_SYNCED_LYRICS, value).apply()
     }
+
+    fun addUserCatalogPlaylists(ids: List<String>) {
+        val next = (userCatalogPlaylists.value + ids.filter { it.isNotBlank() }).distinct()
+        userCatalogPlaylists.value = next
+        prefs.edit().putString(KEY_USER_CATALOG_PLAYLISTS, next.joinToString(",")).apply()
+    }
+
+    private fun readUserCatalogPlaylists(): List<String> =
+        prefs.getString(KEY_USER_CATALOG_PLAYLISTS, null)
+            ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?: emptyList()
 
     fun setCustomLyricsProviders(value: List<CustomLyricsProvider>) {
         val cleaned = value.take(CustomLyricsProvider.MAX_PROVIDERS)
@@ -2550,6 +2569,7 @@ object AppSettings {
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
     private const val KEY_LYRICS_SOURCES = "lyrics_sources"
+    private const val KEY_USER_CATALOG_PLAYLISTS = "user_catalog_playlists"
     private const val KEY_CUSTOM_LYRICS_PROVIDERS = "custom_lyrics_providers"
     private const val KEY_LYRICS_SOURCES_SEEN = "lyrics_sources_seen"
     private const val KEY_LYRICS_SOURCE_ORDER = "lyrics_source_order"

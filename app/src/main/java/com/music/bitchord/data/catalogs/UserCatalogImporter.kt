@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 data class UserCatalogImportReport(
     val playlistNames: List<String>,
+    /** The saved playlists' browse ids, aligned with [playlistNames]. */
+    val playlistBrowseIds: List<String>,
     val resolved: Int,
     val failures: List<String>,
 )
@@ -34,7 +36,8 @@ object UserCatalogImporter {
     suspend fun import(
         catalog: UserCatalog,
         search: suspend (query: String) -> List<Song>,
-        savePlaylist: (name: String, songs: List<Song>) -> Unit,
+        /** Saves one playlist, returning its browse id for the Home shelf. */
+        savePlaylist: (name: String, songs: List<Song>) -> String,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): UserCatalogImportReport = coroutineScope {
         val entries = flatten(catalog)
@@ -90,11 +93,12 @@ object UserCatalogImporter {
         catalog: UserCatalog,
         entries: List<Entry>,
         resolved: List<Song?>,
-        savePlaylist: (name: String, songs: List<Song>) -> Unit,
+        savePlaylist: (name: String, songs: List<Song>) -> String,
     ): UserCatalogImportReport {
         val byEntry = entries.zip(resolved)
         val failures = mutableListOf<String>()
         val playlistNames = mutableListOf<String>()
+        val playlistBrowseIds = mutableListOf<String>()
         var resolvedCount = 0
 
         catalog.items.forEachIndexed { i, item ->
@@ -108,7 +112,7 @@ object UserCatalogImporter {
                     }
                 }
                 if (songs.isNotEmpty()) {
-                    savePlaylist(item.title, songs)
+                    playlistBrowseIds.add(savePlaylist(item.title, songs))
                     playlistNames.add(item.title)
                     resolvedCount += songs.size
                 } else {
@@ -127,12 +131,12 @@ object UserCatalogImporter {
         }.mapNotNull { (_, song) -> song }
         if (loose.isNotEmpty()) {
             val name = if (catalog.items.any { it.isPlaylist }) "${catalog.name} (tracks)" else catalog.name
-            savePlaylist(name, loose)
+            playlistBrowseIds.add(savePlaylist(name, loose))
             playlistNames.add(name)
             resolvedCount += loose.size
         }
 
         if (resolvedCount == 0) throw UserCatalogError("no tracks matched anything playable")
-        return UserCatalogImportReport(playlistNames, resolvedCount, failures)
+        return UserCatalogImportReport(playlistNames, playlistBrowseIds, resolvedCount, failures)
     }
 }

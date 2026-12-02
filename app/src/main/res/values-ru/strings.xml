@@ -136,6 +136,7 @@
     <string name="user_catalog_import_bad_link">Ссылка должна начинаться с http:// или https://</string>
     <string name="user_catalog_import_failed">Не удалось импортировать</string>
     <string name="user_catalog_import_done">Импортировано треков: %1$d в %2$s</string>
+    <string name="user_catalog_shelf_subtitle">Ваш каталог</string>
     <string name="login_failed">Не удалось войти</string>
     <string name="song_cache_cleared">Кэш песен очищен</string>
     <string name="image_cache_cleared">Кэш изображений очищен</string>

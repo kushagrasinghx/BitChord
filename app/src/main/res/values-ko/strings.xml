@@ -164,6 +164,7 @@
     <string name="user_catalog_import_bad_link">해당 링크에는 http:// 또는 https://가 필요합니다</string>
     <string name="user_catalog_import_failed">가져오기 실패</string>
     <string name="user_catalog_import_done">%2$s에 트랙 %1$d개를 가져왔습니다</string>
+    <string name="user_catalog_shelf_subtitle">내 카탈로그</string>
     <string name="login_failed">로그인 실패</string>
     <string name="song_cache_cleared">음악 캐시 지우기 완료</string>
     <string name="image_cache_cleared">이미지 캐시 지우기 완료</string>

@@ -129,6 +129,7 @@
     <string name="user_catalog_import_bad_link">Ten link wymaga http:// lub https://</string>
     <string name="user_catalog_import_failed">Import nie powiódł się</string>
     <string name="user_catalog_import_done">Zaimportowano %1$d utworów do %2$s</string>
+    <string name="user_catalog_shelf_subtitle">Twój katalog</string>
     <string name="login_failed">Nie udało się zalogować</string>
     <string name="song_cache_cleared">Piosenki w pamięci podręcznej zostały usunięte</string>
     <string name="image_cache_cleared">Obrazy w pamięci podręcznej zostały usunięte</string>

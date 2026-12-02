@@ -259,7 +259,7 @@ fun Modifier.liquidGlass(
         if (pressed.value) {
             press.animateTo(
                 1f,
-                androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 220f),
+                androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 260f),
             )
         } else {
             press.animateTo(
@@ -274,7 +274,7 @@ fun Modifier.liquidGlass(
             ripple.animateTo(
                 1f,
                 androidx.compose.animation.core.tween(
-                    durationMillis = 1300,
+                    durationMillis = 720,
                     easing = androidx.compose.animation.core.FastOutSlowInEasing,
                 ),
             )
@@ -299,8 +299,8 @@ fun Modifier.liquidGlass(
             blur(blurPx)
             if (!glassPerformance && !glassMoving && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 lens(
-                    refractionHeight = lensHeightPx * (1f + 1.0f * press.value),
-                    refractionAmount = lensAmountPx * (1f + 1.6f * press.value),
+                    refractionHeight = lensHeightPx,
+                    refractionAmount = lensAmountPx,
                     depthEffect = true,
                     chromaticAberration = true,
                 )
@@ -309,7 +309,7 @@ fun Modifier.liquidGlass(
         highlight = { Highlight.Default },
         shadow = { Shadow.Default },
         layerBlock = {
-            val squeeze = 0.055f * press.value
+            val squeeze = 0.03f * press.value
             scaleX = 1f - squeeze
             scaleY = 1f - squeeze * 1.4f
         },
@@ -320,63 +320,35 @@ fun Modifier.liquidGlass(
                 val c = if ((touch.value != androidx.compose.ui.geometry.Offset.Unspecified)) touch.value else center
                 drawRect(
                     brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.45f * k), Color.Black.copy(alpha = 0.12f * k), Color.Transparent),
+                        colors = listOf(Color.Black.copy(alpha = 0.26f * k), Color.Transparent),
                         center = c,
-                        radius = maxOf(size.width, size.height) * 0.7f,
+                        radius = maxOf(size.width, size.height) * 0.55f,
                     ),
                     size = size,
                 )
             }
         },
         onDrawFront = {
-            // azmusic-water-v3
             val k = press.value
             val r = ripple.value
-            val c = if ((touch.value != androidx.compose.ui.geometry.Offset.Unspecified)) touch.value else center
-            val maxR = maxOf(size.width, size.height) * 0.75f
-            if (k > 0.01f) {
-                // cekungan: tepi bawah terang seperti cahaya tertahan di dasar lekukan air
+            if (r < 0.999f && pressTick.value > 0) {
+                val c = if ((touch.value != androidx.compose.ui.geometry.Offset.Unspecified)) touch.value else center
+                val fade = (1f - r) * (1f - r)
+                val maxR = maxOf(size.width, size.height) * 0.6f
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.16f * k),
-                    radius = maxR * 0.30f,
+                    color = Color.White,
+                    radius = maxR * r,
                     center = c,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke * 1.6f),
+                    alpha = 0.30f * fade,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke),
                     blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
                 )
-            }
-            if (r < 0.999f && pressTick.value > 0) {
-                // tiga riak berurutan, tiap riak terurai warna (merah/cyan) seperti air kena cahaya
-                for (i in 0..2) {
-                    val t = ((r * 1.35f) - i * 0.2f).coerceIn(0f, 1f)
-                    if (t <= 0f || t >= 1f) continue
-                    val fade = (1f - t) * (1f - t)
-                    val rad = maxR * t
-                    val w = rimStroke * (1.6f - 0.9f * t)
-                    drawCircle(
-                        color = Color(0xFFFF6B8A),
-                        radius = rad * 1.03f,
-                        center = c,
-                        alpha = 0.34f * fade,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(w),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-                    )
-                    drawCircle(
-                        color = Color(0xFF6BE3FF),
-                        radius = rad * 0.97f,
-                        center = c,
-                        alpha = 0.34f * fade,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(w),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = rad,
-                        center = c,
-                        alpha = 0.30f * fade,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.6f),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-                    )
-                }
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.22f * fade),
+                    radius = maxR * r * 0.82f,
+                    center = c,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke * 0.6f),
+                )
             }
         },
         exportedBackdrop = exportedBackdrop,

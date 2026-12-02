@@ -130,7 +130,7 @@ half4 main(float2 coord) {
     // Dispersi spektrum penuh yang hanya muncul di pinggir kaca: warna pelangi
     // berasal dari apa yang ada di belakangnya, terbias dan terurai per panjang gelombang.
     float edge = clamp(1.0 - (-sd) / refractionHeight, 0.0, 1.0);
-    float dispersionIntensity = chromaticAberration * 1.1 * edge * sqrt(edge);
+    float dispersionIntensity = chromaticAberration * 0.9 * edge;
     float2 dv = d * grad * dispersionIntensity;
 
     half3 s0 = content.eval(refractedCoord + dv).rgb;
@@ -152,7 +152,8 @@ half4 main(float2 coord) {
     col = mix(half3(lum), col, half(1.0 + 0.6 * edge));
     float phase = dot(grad, float2(0.6, 0.8)) * 0.5;
     half3 prism = half3(0.5 + 0.5 * cos(6.2831853 * (float3(0.0, 0.33, 0.67) + phase)));
-    col = col + prism * half(0.16 * edge * edge) * (half(0.45) + lum);
+    // azmusic-spectrum-v3
+    col = col + prism * half(0.40 * edge * sqrt(edge));
     return half4(clamp(col, half3(0.0), half3(1.0)), a0);
 }"""
 

@@ -36,6 +36,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -2978,7 +2979,7 @@ private fun BitChordApp(
         else if (!navigator.pop() && !viewModel.closeMoodGenre()) selectedTab = TAB_HOME
     }
 
-    Box(
+    BitChordAppLayout(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -6409,6 +6410,12 @@ private fun BitChordApp(
         }
 
     }
+}
+
+/** Keep the render tree out of BitChordApp's JVM method; Compose's Box is inline. */
+@Composable
+private fun BitChordAppLayout(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier = modifier, content = content)
 }
 
 /**

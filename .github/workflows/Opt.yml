@@ -1,0 +1,114 @@
+name: Optimasi liquid glass dan tema
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  optimasi:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Terapkan optimasi
+      run: |
+        cat > patch_optimasi.py <<'PYTHON_END'
+        import pathlib
+
+        def find(name, root="."):
+            hits = [p for p in pathlib.Path(root).rglob(name) if "/build/" not in str(p)]
+            assert len(hits) == 1, f"{name}: ditemukan {len(hits)} file"
+            return hits[0]
+
+        def patch(p, old, new, marker):
+            s = p.read_text(encoding="utf-8")
+            if marker in s:
+                print("sudah dipatch:", p.name, "-", marker[:40]); return
+            assert s.count(old) == 1, f"{p.name}: titik sisip '{old[:50]}' ditemukan {s.count(old)}x"
+            p.write_text(s.replace(old, new, 1), encoding="utf-8")
+            print("OK:", p.name)
+
+        # 1) Shader: chromatic aberration 7 sampel -> 3 sampel
+        p = find("Shaders.kt")
+        s = p.read_text(encoding="utf-8")
+        if "Optimized: three taps" in s:
+            print("sudah dipatch: Shaders.kt")
+        else:
+            a = s.index("    float2 refractedCoord = coord + d * grad;\n    float dispersionIntensity")
+            b = s.index('    return color;\n}"""', a) + len('    return color;\n}"""')
+            new = """    float2 refractedCoord = coord + d * grad;
+            float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+            float2 dispersedCoord = d * grad * dispersionIntensity;
+
+            // Optimized: three taps (one per channel) instead of the upstream seven.
+            half4 red = content.eval(refractedCoord + dispersedCoord);
+            half4 green = content.eval(refractedCoord);
+            half4 blue = content.eval(refractedCoord - dispersedCoord);
+            return half4(red.r, green.g, blue.b, green.a);
+        }\"\"\""""
+            p.write_text(s[:a] + new + s[b:], encoding="utf-8"); print("OK: Shaders.kt")
+
+        # 2) Pill tab bar: resolusi 0.66, bukan penuh
+        p = find("GlassSelectionPill.kt")
+        patch(p, """                        refractionHeight = LENS_HEIGHT.toPx() * motion.glassPresence,
+                                refractionAmount = LENS_AMOUNT.toPx() * motion.material,""",
+        """                        refractionHeight = LENS_HEIGHT.toPx() * PILL_SCALE * motion.glassPresence,
+                                refractionAmount = LENS_AMOUNT.toPx() * PILL_SCALE * motion.material,""", "PILL_SCALE * motion.glassPresence")
+        patch(p, """                if (alpha > 0f) PILL_SHADOW.copy(alpha = alpha) else null
+                    },
+                ),
+            )
+        }
+        """, """                if (alpha > 0f) PILL_SHADOW.copy(alpha = alpha) else null
+                    },
+                    backdropScale = PILL_SCALE,
+                ),
+            )
+        }
+
+        /** Resolusi tempat pill terangkat merekam dan membiaskan latar. */
+        private const val PILL_SCALE = 0.66f
+        """, "const val PILL_SCALE")
+
+        # 3) Resolusi glass umum
+        p = find("LiquidGlass.kt")
+        patch(p, "private const val GLASS_RESOLUTION_SCALE = 0.33f", "private const val GLASS_RESOLUTION_SCALE = 0.3f", "GLASS_RESOLUTION_SCALE = 0.3f")
+
+        # 4) Tema adaptif: tanpa fade di akar aplikasi
+        p = find("ArtworkPalette.kt", "sharedUi/src")
+        patch(p, "    keyColors: ArtworkKeyColors? = null,\n): ArtworkPalette {",
+                 "    keyColors: ArtworkKeyColors? = null,\n    animate: Boolean = true,\n): ArtworkPalette {", "animate: Boolean = true")
+        patch(p, "val spec: AnimationSpec<Color> = if (reduceAnimation || knownUpFront) {",
+                 "val spec: AnimationSpec<Color> = if (!animate || reduceAnimation || knownUpFront) {", "!animate ||")
+
+        p = find("MainActivity.kt", "app/src/main")
+        patch(p, "rememberArtworkPalette(if (adaptiveTheme) nowPlayingCover else null, dark = darkTheme)",
+                 "rememberArtworkPalette(if (adaptiveTheme) nowPlayingCover else null, dark = darkTheme, animate = false)", "animate = false)")
+        patch(p, "    LaunchedEffect(coverUrl) { AppSettings.setNowPlayingArtwork(coverUrl) }",
+        """    val adaptiveThemeOn by AppSettings.adaptiveTheme.collectAsStateWithLifecycle()
+            LaunchedEffect(coverUrl, adaptiveThemeOn) {
+                AppSettings.setNowPlayingArtwork(if (adaptiveThemeOn) coverUrl else null)
+            }""", "adaptiveThemeOn")
+
+        # 5) Slider aksen: pasang tema saat jari diangkat
+        p = find("AccentColorPicker.kt", "app/src/main")
+        patch(p, """            onValueChange = { value ->
+                        hue = value
+                        onSelect(android.graphics.Color.HSVToColor(floatArrayOf(value, 0.55f, 0.95f)))
+                    },""", """            onValueChange = { value -> hue = value },
+                    onValueChangeFinished = {
+                        onSelect(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.55f, 0.95f)))
+                    },""", "onValueChangeFinished")
+        PYTHON_END
+        python3 patch_optimasi.py
+        rm patch_optimasi.py
+
+    - name: Commit changes
+      run: |
+        git config user.name "GitHub Actions"
+        git config user.email "actions@github.com"
+        git add -A
+        git commit -m "Optimasi liquid glass dan tema" || echo "Nothing to commit"
+        git push

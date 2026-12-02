@@ -117,9 +117,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -474,6 +476,8 @@ class MainActivity : AppCompatActivity() {
                     LocalOverscrollFactory provides iosOverscrollFactory,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalAppBackdrop provides appBackdrop,
+                    // Keep the app's structure LTR without changing its locale or text.
+                    LocalLayoutDirection provides LayoutDirection.Ltr,
                 ) {
                 // The window's width, measured rather than asked for.
                 //
@@ -584,8 +588,9 @@ private fun BitChordApp(
     // and the page is a sibling of the bar rather than a child.
     val navBarScroll = rememberFloatingTabBarScrollConnection()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    // Explore loads the first time it's shown, not at launch beside Home.
-    LaunchedEffect(selectedTab) {
+    // Ask again when Android applies a locale change while Explore is visible.
+    val configurationLocales = LocalConfiguration.current.locales.toLanguageTags()
+    LaunchedEffect(selectedTab, configurationLocales) {
         if (selectedTab == TAB_EXPLORE) viewModel.onExploreShown()
     }
     /**

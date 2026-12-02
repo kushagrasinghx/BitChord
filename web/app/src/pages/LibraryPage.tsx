@@ -5,6 +5,7 @@ import { CircleLockup, SquareLockup, VideoLockup } from '@/components/music/Lock
 import { EmptyState, LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
 import { isLibrarySection, LIBRARY_SECTIONS } from '@/data/music/library';
+import { pinnedFirst, usePinnedPlaylists } from '@/data/music/pinnedPlaylists';
 import { useLibrary, useSignedIn, useYouTubeReady } from '@/data/music/queries';
 import { useYtAuth } from '@/extension/useYtAuth';
 import { PlainSkeleton } from '@/skeletons/PageSkeletons';
@@ -32,6 +33,7 @@ export default function LibraryPage() {
   const auth = useYtAuth();
   const signedIn = useSignedIn();
   const library = useLibrary(isLibrarySection(section) ? section : 'playlists');
+  const pins = usePinnedPlaylists((s) => s.ids);
   const loadMore = useLoadMore(
     library.hasNextPage && !library.isFetchingNextPage && !library.isFetchNextPageError
       ? () => void library.fetchNextPage()
@@ -55,7 +57,8 @@ export default function LibraryPage() {
   if (library.isError && !library.data) return <LoadError error={library.error} onRetry={() => void library.refetch()} />;
   if (!library.data) return <PlainSkeleton />;
 
-  const grid = library.data.pages.flatMap((page) => page.data.grid);
+  // Pinned playlists first, as in the sidebar; any other section has none to move.
+  const grid = pinnedFirst(library.data.pages.flatMap((page) => page.data.grid), pins);
   const tracks = library.data.pages.flatMap((page) => page.data.tracks);
   return (
     <>

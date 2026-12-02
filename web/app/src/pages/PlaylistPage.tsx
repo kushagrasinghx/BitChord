@@ -1,10 +1,12 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams } from 'react-router';
 import { DetailHeader } from '@/components/music/DetailHeader';
+import { PlaylistMenu, ReorderSongs } from '@/components/music/PlaylistActions';
 import { playList, shuffleList } from '@/components/music/play';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
-import { usePlaylist, useYouTubeReady } from '@/data/music/queries';
+import { isOwnedPlaylist } from '@/data/music/playlistEdit';
+import { usePlaylist, useSignedIn, useYouTubeReady } from '@/data/music/queries';
 import { useArtworkColor } from '@/lib/artworkColor';
 import { usePageTint } from '@/lib/usePageTint';
 import { PlaylistSkeleton } from '@/skeletons/PageSkeletons';
@@ -14,7 +16,10 @@ import { detailFooter } from './pageStyles';
 export default function PlaylistPage() {
   const id = decodeURIComponent(useParams().id ?? '');
   const { missing } = useYouTubeReady();
+  const signedIn = useSignedIn();
   const playlist = usePlaylist(id);
+  // Which playlist is being reordered: moving on to another playlist's page leaves it.
+  const [reorderingId, setReorderingId] = useState<string | null>(null);
   const header = playlist.data?.pages[0]?.header ?? null;
   usePageTint(useArtworkColor(header?.thumbnail));
 
@@ -36,10 +41,19 @@ export default function PlaylistPage() {
         canPlay={tracks.length > 0}
         onPlay={() => playList(tracks, 0, context)}
         onShuffle={() => shuffleList(tracks, context)}
+        extra={
+          <PlaylistMenu id={id} title={header.title} owned={isOwnedPlaylist(id, header, signedIn)} signedIn={signedIn} onReorder={() => setReorderingId(id)} />
+        }
       />
-      <TrackList tracks={tracks} variant="playlist" onNearEnd={onNearEnd} source={context.source} />
-      {isFetchingNextPage && <div className="flex justify-center py-5 type-callout text-secondary">Loading more songs…</div>}
-      {playlist.isFetchNextPageError && <LoadMoreError onRetry={() => void fetchNextPage()} />}
+      {reorderingId === id ? (
+        <ReorderSongs id={id} onClose={() => setReorderingId(null)} />
+      ) : (
+        <>
+          <TrackList tracks={tracks} variant="playlist" onNearEnd={onNearEnd} source={context.source} />
+          {isFetchingNextPage && <div className="flex justify-center py-5 type-callout text-secondary">Loading more songs…</div>}
+          {playlist.isFetchNextPageError && <LoadMoreError onRetry={() => void fetchNextPage()} />}
+        </>
+      )}
       <footer className={detailFooter}>
         <p>{header.meta}</p>
       </footer>

@@ -1,3 +1,4 @@
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
@@ -13,7 +14,7 @@ import { LoadError, NeedsExtension } from '@/components/music/States';
 import { requestAppleAccess, useAppleArtistArt, useUngrantedAppleOrigins, type AppleArtistArt } from '@/data/apple/artistArt';
 import { useAppleSettings } from '@/data/apple/motionArt';
 import { metered, useReducedMotion } from '@/data/spotify/canvas';
-import { useArtist, useYouTubeReady } from '@/data/music/queries';
+import { albumQuery, playlistQuery, useArtist, useYouTubeReady } from '@/data/music/queries';
 import type { MusicItem, Shelf } from '@/data/music/types';
 import type { ArtworkColor } from '@/lib/artworkColor';
 import { usePageTint, useArtistIconColor } from '@/lib/usePageTint';
@@ -61,37 +62,72 @@ function pickLatestRelease(shelves: Shelf[]): MusicItem | null {
   return best;
 }
 
+function extractSongCount(meta: string | undefined, trackCount: number | undefined): string | null {
+  const match = meta?.match(/\b(\d+)\s+songs?\b/i);
+  if (match) {
+    const count = Number(match[1]);
+    return `${count} ${count === 1 ? 'song' : 'songs'}`;
+  }
+  if (trackCount && trackCount > 0) {
+    return `${trackCount} ${trackCount === 1 ? 'song' : 'songs'}`;
+  }
+  return null;
+}
+
+function useLatestReleaseSongCount(item: MusicItem): string | null {
+  const { ready } = useYouTubeReady();
+  const album = useQuery({
+    ...albumQuery(item.id),
+    enabled: ready && item.kind === 'album' && item.id.length > 0,
+  });
+  const playlist = useInfiniteQuery({
+    ...playlistQuery(item.id),
+    enabled: ready && item.kind === 'playlist' && item.id.length > 0,
+  });
+
+  if (item.kind === 'album' && album.data) {
+    return extractSongCount(album.data.meta, album.data.tracks.length);
+  }
+  if (item.kind === 'playlist' && playlist.data) {
+    const firstPage = playlist.data.pages[0];
+    return extractSongCount(firstPage?.header?.meta, firstPage?.tracks.length);
+  }
+  return null;
+}
+
 function LatestReleaseCard({ item }: { item: MusicItem }) {
   const href = hrefFor(item);
+  const songCount = useLatestReleaseSongCount(item);
   const content = (
     <>
       <div className="relative size-[144px] sm:size-[152px] shrink-0 overflow-hidden rounded-artwork-md shadow-[0_6px_18px_-6px_#00000059] transition-transform duration-150 group-hover/release:scale-[1.02]">
         <Artwork src={item.thumbnail} displayWidth={320} aspect={1} radius="var(--radius-artwork-medium)" />
         <div className="pointer-events-none absolute inset-0 rounded-[inherit] bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-hover/release:opacity-100" />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-0 max-w-[168px] flex-col gap-0.5">
         {item.subtitle && <span className="truncate type-callout text-secondary">{item.subtitle}</span>}
         <span className="flex min-w-0 items-baseline type-body-emphasized text-primary">
-          <span className="line-clamp-2">{item.title}</span>
+          <span className="min-w-0 line-clamp-2 break-words">{item.title}</span>
           {item.explicit && <ExplicitBadge />}
         </span>
+        {songCount && <span className="truncate type-callout text-secondary">{songCount}</span>}
       </div>
     </>
   );
 
   return (
-    <section className="min-w-0" aria-label="Latest Release">
+    <section className="min-w-0 w-fit max-w-full" aria-label="Latest Release">
       <div className="mb-3.5 flex min-h-[22px] items-center">
         <h2 className="type-title-2-emphasized">Latest Release</h2>
       </div>
       {href ? (
-        <PrefetchLink to={href} className="group/release flex items-center gap-3.5 rounded-artwork-md">
+        <PrefetchLink to={href} className="group/release inline-flex max-w-full items-center gap-3.5 rounded-artwork-md">
           {content}
         </PrefetchLink>
       ) : (
         <button
           type="button"
-          className="group/release flex w-full items-center gap-3.5 rounded-artwork-md text-left"
+          className="group/release inline-flex max-w-full items-center gap-3.5 rounded-artwork-md text-left"
           onClick={() => playTrack(item)}
         >
           {content}
@@ -194,14 +230,19 @@ export default function ArtistPage() {
             />
           )}
         </div>
-        {/* Compact frosted glassmorphism edge strips along the left and right sides. */}
+        {/* Rich liquid-glass blur along the compact left and right edge strips. */}
         <div
-          className="pointer-events-none absolute inset-0 z-1 [backdrop-filter:blur(22px)_saturate(170%)_brightness(1.06)] [mask-image:linear-gradient(90deg,#000_0%,#000a_3%,transparent_11%,transparent_89%,#000a_97%,#000_100%)]"
+          className="pointer-events-none absolute inset-0 z-1 [backdrop-filter:blur(36px)_saturate(200%)_brightness(1.12)] [mask-image:linear-gradient(90deg,#000_0%,#000e_4%,transparent_12%,transparent_88%,#000e_96%,#000_100%)]"
           aria-hidden="true"
         />
-        {/* Translucent glass sheen + gentle edge tint keeping the frosted glass visible. */}
+        {/* Specular liquid-glass surface highlight + crisp frosted rim sheen masked cleanly to the sides. */}
         <div
-          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(90deg,rgba(255,255,255,0.08)_0%,rgba(255,255,255,0.02)_4%,transparent_9%,transparent_91%,rgba(255,255,255,0.02)_96%,rgba(255,255,255,0.08)_100%),linear-gradient(90deg,color-mix(in_srgb,var(--page-tint,var(--pageBG))_58%,transparent)_0%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_18%,transparent)_4.5%,transparent_11%,transparent_89%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_18%,transparent)_95.5%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_58%,transparent)_100%)] shadow-[inset_1px_0_0_rgba(255,255,255,0.08),inset_-1px_0_0_rgba(255,255,255,0.08),inset_18px_0_32px_-20px_color-mix(in_srgb,var(--page-tint,var(--pageBG))_80%,transparent),inset_-18px_0_32px_-20px_color-mix(in_srgb,var(--page-tint,var(--pageBG))_80%,transparent)]"
+          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(180deg,rgba(255,255,255,0.22)_0%,rgba(255,255,255,0.08)_38%,rgba(255,255,255,0.02)_100%),linear-gradient(90deg,rgba(255,255,255,0.18)_0%,rgba(255,255,255,0.06)_5%,transparent_12%,transparent_88%,rgba(255,255,255,0.06)_95%,rgba(255,255,255,0.18)_100%)] shadow-[inset_1px_0_0_rgba(255,255,255,0.25),inset_-1px_0_0_rgba(255,255,255,0.25),inset_18px_0_30px_-14px_rgba(255,255,255,0.16),inset_-18px_0_30px_-14px_rgba(255,255,255,0.16)] [mask-image:linear-gradient(90deg,#000_0%,#000c_4%,transparent_12%,transparent_88%,#000c_96%,#000_100%)]"
+          aria-hidden="true"
+        />
+        {/* Soft translucent page-tint melt so the frosted artist colours glow through the glass. */}
+        <div
+          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--page-tint,var(--pageBG))_46%,transparent)_0%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_14%,transparent)_5%,transparent_12%,transparent_88%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_14%,transparent)_95%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_46%,transparent)_100%)]"
           aria-hidden="true"
         />
         {/* The image melts into the page at the bottom (Apple's masked blur frame), into Apple's colour when the page is tinted with it. */}
@@ -245,7 +286,7 @@ export default function ArtistPage() {
       </header>
 
       {latestRelease && data.topSongs.length > 0 ? (
-        <div className="mx-(--body-gutter) grid grid-cols-1 gap-x-5 gap-y-8 pt-9 lg:grid-cols-[minmax(270px,300px)_minmax(0,1fr)] lg:items-start">
+        <div className="mx-(--body-gutter) grid grid-cols-1 gap-x-5 gap-y-8 pt-9 lg:grid-cols-[max-content_minmax(0,1fr)] lg:items-start">
           <LatestReleaseCard item={latestRelease} />
           <TrackShelf
             embedded

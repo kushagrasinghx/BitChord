@@ -94,6 +94,17 @@
     <string name="selected">選択済み</string>
     <string name="password">パスワード</string>
     <string name="username">ユーザー名</string>
+    <string name="custom_lyrics_row">カスタムプロバイダー</string>
+    <string name="custom_lyrics_manage">自分の歌詞サーバーを追加</string>
+    <string name="custom_lyrics_title">カスタムプロバイダー</string>
+    <string name="custom_lyrics_description">LRCLIB APIを話す自前の歌詞サーバー。組み込みの後に問い合わせます。</string>
+    <string name="custom_lyrics_name_hint">名前（例: 自宅サーバー）</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">テスト</string>
+    <string name="custom_lyrics_reached">サーバーが応答しました</string>
+    <string name="custom_lyrics_unreachable">応答がありません — アドレスを確認してください</string>
+    <string name="custom_lyrics_wrong_api">歌詞APIではなく HTTP %1$d が返りました</string>
+    <string name="custom_lyrics_full">このリストは最大10件です</string>
     <string name="user_catalog_import_row">カタログをインポート</string>
     <string name="user_catalog_import_title">カタログをインポート</string>
     <string name="user_catalog_import_description">カタログまたはそのリンクを貼り付けると、収録曲がこのデバイスのプレイリストになります。</string>

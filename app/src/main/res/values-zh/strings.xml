@@ -94,6 +94,17 @@
     <string name="selected">已选择</string>
     <string name="password">密码</string>
     <string name="username">用户名</string>
+    <string name="custom_lyrics_row">自定义提供方</string>
+    <string name="custom_lyrics_manage">添加你自己的歌词服务器</string>
+    <string name="custom_lyrics_title">自定义提供方</string>
+    <string name="custom_lyrics_description">你自己的歌词服务器，说 LRCLIB API。在内置之后被询问。</string>
+    <string name="custom_lyrics_name_hint">名称（例如家庭服务器）</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">测试</string>
+    <string name="custom_lyrics_reached">服务器有响应</string>
+    <string name="custom_lyrics_unreachable">没有响应 — 检查地址</string>
+    <string name="custom_lyrics_wrong_api">返回的是 HTTP %1$d，不是歌词 API</string>
+    <string name="custom_lyrics_full">此列表最多十个</string>
     <string name="user_catalog_import_row">导入目录</string>
     <string name="user_catalog_import_title">导入目录</string>
     <string name="user_catalog_import_description">粘贴目录或其链接，其中的曲目将成为此设备上的播放列表。</string>

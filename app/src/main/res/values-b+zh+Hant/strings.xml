@@ -94,6 +94,17 @@
     <string name="selected">已選擇</string>
     <string name="password">密碼</string>
     <string name="username">使用者名稱</string>
+    <string name="custom_lyrics_row">自訂提供者</string>
+    <string name="custom_lyrics_manage">加入你自己的歌詞伺服器</string>
+    <string name="custom_lyrics_title">自訂提供者</string>
+    <string name="custom_lyrics_description">你自己的歌詞伺服器，說 LRCLIB API。在內建之後被詢問。</string>
+    <string name="custom_lyrics_name_hint">名稱（例如家庭伺服器）</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">測試</string>
+    <string name="custom_lyrics_reached">伺服器有回應</string>
+    <string name="custom_lyrics_unreachable">沒有回應 — 檢查位址</string>
+    <string name="custom_lyrics_wrong_api">傳回的是 HTTP %1$d，不是歌詞 API</string>
+    <string name="custom_lyrics_full">此清單最多十個</string>
     <string name="user_catalog_import_row">匯入目錄</string>
     <string name="user_catalog_import_title">匯入目錄</string>
     <string name="user_catalog_import_description">貼上目錄或其連結，其中的曲目將成為此裝置上的播放清單。</string>

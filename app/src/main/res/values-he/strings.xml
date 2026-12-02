@@ -101,6 +101,17 @@
     <string name="selected">נבחר</string>
     <string name="password">סיסמה</string>
     <string name="username">שם משתמש</string>
+    <string name="custom_lyrics_row">ספקים שלי</string>
+    <string name="custom_lyrics_manage">הוסף שרת מילים משלך</string>
+    <string name="custom_lyrics_title">ספקים שלי</string>
+    <string name="custom_lyrics_description">שרתי המילים שלך, מדברים את API של LRCLIB. נשאלים אחרי המובנים.</string>
+    <string name="custom_lyrics_name_hint">שם (למשל שרת ביתי)</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">בדוק</string>
+    <string name="custom_lyrics_reached">השרת עונה</string>
+    <string name="custom_lyrics_unreachable">אין תשובה — בדוק את הכתובת</string>
+    <string name="custom_lyrics_wrong_api">ענה HTTP %1$d, לא API המילים</string>
+    <string name="custom_lyrics_full">עשרה הם המקסימום לרשימה הזו</string>
     <string name="user_catalog_import_row">ייבוא קטלוג</string>
     <string name="user_catalog_import_title">ייבוא קטלוג</string>
     <string name="user_catalog_import_description">הדבק קטלוג או קישור אליו, והרצועות שלו יהפכו לפלייליסטים במכשיר הזה.</string>

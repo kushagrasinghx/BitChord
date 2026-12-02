@@ -337,6 +337,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val lyricsSource: StateFlow<LyricsSource?> = _lyricsSource.asStateFlow()
 
     /**
+     * Names the listener's own provider when it supplied [lyrics], for the
+     * same credit. Null whenever a built-in source won — the enum above is
+     * then the whole story.
+     */
+    private val _lyricsCustomLabel = MutableStateFlow<String?>(null)
+    val lyricsCustomLabel: StateFlow<String?> = _lyricsCustomLabel.asStateFlow()
+
+    /**
      * Whether the lookup for the current track has finished. [lyrics] alone
      * can't tell "still looking" apart from "looked, found nothing" — both
      * are null — and the player needs that distinction to show "Lyrics not
@@ -424,6 +432,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
         _lyrics.value = null
         _lyricsSource.value = null
+        _lyricsCustomLabel.value = null
         lyricsJob?.cancel()
         if (sources.isEmpty()) {
             // Switched off, or every source unticked. Nothing to look up, and
@@ -463,6 +472,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val found = LyricsRepository.lyrics(
                 videoId, title, artist, durationMs, album, sources,
                 AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
+                customProviders = AppSettings.enabledCustomLyricsProviders(),
                 onSourceStarted = { source -> providerStarted(generation, source) },
                 onSourceResult = { source, result ->
                     providerFinished(generation, source, result)
@@ -477,9 +487,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (selected == null && embeddedPlain != null) {
                 _lyrics.value = embeddedPlain
                 _lyricsSource.value = null
+                _lyricsCustomLabel.value = null
             } else {
                 _lyrics.value = selected?.lines
                 _lyricsSource.value = selected?.source
+                _lyricsCustomLabel.value = selected?.customLabel
             }
             _lyricsChecked.value = true
         }
@@ -573,6 +585,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun showLyricsResult(result: LyricsRepository.Result) {
         _lyrics.value = result.lines
         _lyricsSource.value = result.source
+        _lyricsCustomLabel.value = result.customLabel
         _lyricsChecked.value = true
     }
 

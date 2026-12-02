@@ -109,6 +109,17 @@
     <string name="selected">Выбрано</string>
     <string name="password">Пароль</string>
     <string name="username">Имя пользователя</string>
+    <string name="custom_lyrics_row">Свои провайдеры</string>
+    <string name="custom_lyrics_manage">Добавить свой сервер текстов</string>
+    <string name="custom_lyrics_title">Свои провайдеры</string>
+    <string name="custom_lyrics_description">Ваши серверы текстов, говорят на API LRCLIB. Опрашиваются после встроенных.</string>
+    <string name="custom_lyrics_name_hint">Название (напр. домашний сервер)</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">Проверить</string>
+    <string name="custom_lyrics_reached">Сервер отвечает</string>
+    <string name="custom_lyrics_unreachable">Нет ответа — проверьте адрес</string>
+    <string name="custom_lyrics_wrong_api">Ответил HTTP %1$d, а не API текстов</string>
+    <string name="custom_lyrics_full">Максимум этого списка — десять</string>
     <string name="user_catalog_import_row">Импорт каталога</string>
     <string name="user_catalog_import_title">Импорт каталога</string>
     <string name="user_catalog_import_description">Вставьте каталог или ссылку на него, и его треки станут плейлистами на этом устройстве.</string>

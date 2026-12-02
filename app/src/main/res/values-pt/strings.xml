@@ -101,6 +101,17 @@
     <string name="selected">Selecionado</string>
     <string name="password">Senha</string>
     <string name="username">Nome de usuário</string>
+    <string name="custom_lyrics_row">Provedores próprios</string>
+    <string name="custom_lyrics_manage">Adicione seu servidor de letras</string>
+    <string name="custom_lyrics_title">Provedores próprios</string>
+    <string name="custom_lyrics_description">Seus próprios servidores de letras, falam a API LRCLIB. São consultados após os integrados.</string>
+    <string name="custom_lyrics_name_hint">Nome (ex. Servidor de casa)</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">Testar</string>
+    <string name="custom_lyrics_reached">O servidor responde</string>
+    <string name="custom_lyrics_unreachable">Sem resposta — verifique o endereço</string>
+    <string name="custom_lyrics_wrong_api">Respondeu HTTP %1$d, não a API de letras</string>
+    <string name="custom_lyrics_full">Dez é o máximo desta lista</string>
     <string name="user_catalog_import_row">Importar catálogo</string>
     <string name="user_catalog_import_title">Importar catálogo</string>
     <string name="user_catalog_import_description">Cole um catálogo ou um link para ele, e suas faixas viram playlists neste dispositivo.</string>

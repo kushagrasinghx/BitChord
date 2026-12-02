@@ -94,6 +94,17 @@
     <string name="selected">Dipilih</string>
     <string name="password">Kata sandi</string>
     <string name="username">Nama pengguna</string>
+    <string name="custom_lyrics_row">Penyedia sendiri</string>
+    <string name="custom_lyrics_manage">Tambahkan server lirik Anda</string>
+    <string name="custom_lyrics_title">Penyedia sendiri</string>
+    <string name="custom_lyrics_description">Server lirik Anda sendiri, berbicara API LRCLIB. Ditanya setelah yang bawaan.</string>
+    <string name="custom_lyrics_name_hint">Nama (mis. Server rumah)</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">Uji</string>
+    <string name="custom_lyrics_reached">Server menjawab</string>
+    <string name="custom_lyrics_unreachable">Tidak ada jawaban — periksa alamatnya</string>
+    <string name="custom_lyrics_wrong_api">Menjawab HTTP %1$d, bukan API lirik</string>
+    <string name="custom_lyrics_full">Sepuluh adalah batas daftar ini</string>
     <string name="user_catalog_import_row">Impor katalog</string>
     <string name="user_catalog_import_title">Impor katalog</string>
     <string name="user_catalog_import_description">Tempel katalog, atau tautan ke katalog, dan treknya menjadi playlist di perangkat ini.</string>

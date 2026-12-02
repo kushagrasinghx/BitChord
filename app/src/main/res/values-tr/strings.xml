@@ -104,6 +104,17 @@
     <string name="select_all">Tümünü seç</string>
     <string name="password">Parola</string>
     <string name="username">Kullanıcı adı</string>
+    <string name="custom_lyrics_row">Özel sağlayıcılar</string>
+    <string name="custom_lyrics_manage">Kendi şarkı sözü sunucunu ekle</string>
+    <string name="custom_lyrics_title">Özel sağlayıcılar</string>
+    <string name="custom_lyrics_description">LRCLIB API\'sini konuşan kendi sunucuların. Yerleşiklerden sonra sorulur.</string>
+    <string name="custom_lyrics_name_hint">Ad (örn. Ev sunucusu)</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">Test et</string>
+    <string name="custom_lyrics_reached">Sunucu yanıt veriyor</string>
+    <string name="custom_lyrics_unreachable">Yanıt yok — adresi kontrol et</string>
+    <string name="custom_lyrics_wrong_api">Şarkı sözü API\'si değil, HTTP %1$d yanıtı verdi</string>
+    <string name="custom_lyrics_full">Bu listenin sınırı on</string>
     <string name="user_catalog_import_row">Kataloğu içe aktar</string>
     <string name="user_catalog_import_title">Kataloğu içe aktar</string>
     <string name="user_catalog_import_description">Bir kataloğu veya bağlantısını yapıştır, parçaları bu cihazda çalma listesi olsun.</string>

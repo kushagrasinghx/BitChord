@@ -99,6 +99,17 @@
     <string name="selected">Ausgewählt</string>
     <string name="password">Passwort</string>
     <string name="username">Benutzername</string>
+    <string name="custom_lyrics_row">Eigene Anbieter</string>
+    <string name="custom_lyrics_manage">Eigenen Lyrics-Server einbinden</string>
+    <string name="custom_lyrics_title">Eigene Anbieter</string>
+    <string name="custom_lyrics_description">Deine eigenen Lyrics-Server, sie sprechen die LRCLIB-API. Sie werden nach den eingebauten gefragt.</string>
+    <string name="custom_lyrics_name_hint">Name (z. B. Heimserver)</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">Testen</string>
+    <string name="custom_lyrics_reached">Server antwortet</string>
+    <string name="custom_lyrics_unreachable">Keine Antwort — prüfe die Adresse</string>
+    <string name="custom_lyrics_wrong_api">Antwortete HTTP %1$d, nicht die Lyrics-API</string>
+    <string name="custom_lyrics_full">Zehn ist das Maximum für diese Liste</string>
     <string name="user_catalog_import_row">Katalog importieren</string>
     <string name="user_catalog_import_title">Katalog importieren</string>
     <string name="user_catalog_import_description">Füge einen Katalog oder einen Link dazu ein, und seine Titel werden zu Playlists auf diesem Gerät.</string>

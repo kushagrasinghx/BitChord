@@ -101,6 +101,17 @@
     <string name="select_all">Chọn tất cả</string>
     <string name="password">Mật khẩu</string>
     <string name="username">Tên người dùng</string>
+    <string name="custom_lyrics_row">Nhà cung cấp riêng</string>
+    <string name="custom_lyrics_manage">Thêm máy chủ lời bài hát của bạn</string>
+    <string name="custom_lyrics_title">Nhà cung cấp riêng</string>
+    <string name="custom_lyrics_description">Máy chủ lời bài hát của bạn, nói API LRCLIB. Được hỏi sau các máy chủ tích hợp.</string>
+    <string name="custom_lyrics_name_hint">Tên (vd. Máy chủ nhà)</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">Kiểm tra</string>
+    <string name="custom_lyrics_reached">Máy chủ phản hồi</string>
+    <string name="custom_lyrics_unreachable">Không có phản hồi — kiểm tra địa chỉ</string>
+    <string name="custom_lyrics_wrong_api">Trả về HTTP %1$d, không phải API lời bài hát</string>
+    <string name="custom_lyrics_full">Danh sách này tối đa mười</string>
     <string name="user_catalog_import_row">Nhập danh mục</string>
     <string name="user_catalog_import_title">Nhập danh mục</string>
     <string name="user_catalog_import_description">Dán danh mục hoặc liên kết tới danh mục, các bản nhạc sẽ thành playlist trên thiết bị này.</string>

@@ -2279,6 +2279,7 @@ class PlaybackService : MediaLibraryService() {
                     album = song.albumName,
                     sources = AppSettings.lyricsSources.value,
                     order = AppSettings.lyricsSourceOrder.value,
+                    customProviders = AppSettings.enabledCustomLyricsProviders(),
                 )?.lines
         }
     }
@@ -8793,6 +8794,7 @@ class PlaybackService : MediaLibraryService() {
                     sources = AppSettings.lyricsSources.value,
                     order = AppSettings.lyricsSourceOrder.value,
                     prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
+                    customProviders = AppSettings.enabledCustomLyricsProviders(),
                 )
                 lines = found?.lines?.takeIf(EmbeddedLyrics::isSynced) ?: embedded ?: found?.lines
             }

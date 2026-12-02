@@ -99,6 +99,17 @@
     <string name="selected">चयनित</string>
     <string name="password">पासवर्ड</string>
     <string name="username">यूज़रनेम</string>
+    <string name="custom_lyrics_row">अपने प्रोवाइडर</string>
+    <string name="custom_lyrics_manage">अपना लिरिक्स सर्वर जोड़ें</string>
+    <string name="custom_lyrics_title">अपने प्रोवाइडर</string>
+    <string name="custom_lyrics_description">आपके अपने लिरिक्स सर्वर, LRCLIB API बोलते हैं। बिल्ट-इन के बाद इनसे पूछा जाता है।</string>
+    <string name="custom_lyrics_name_hint">नाम (जैसे होम सर्वर)</string>
+    <string name="custom_lyrics_url_hint">https://lyrics.example.com</string>
+    <string name="custom_lyrics_test">जांचें</string>
+    <string name="custom_lyrics_reached">सर्वर जवाब दे रहा है</string>
+    <string name="custom_lyrics_unreachable">कोई जवाब नहीं — पता जांचें</string>
+    <string name="custom_lyrics_wrong_api">HTTP %1$d मिला, लिरिक्स API नहीं</string>
+    <string name="custom_lyrics_full">इस सूची में अधिकतम दस</string>
     <string name="user_catalog_import_row">कैटलॉग इंपोर्ट करें</string>
     <string name="user_catalog_import_title">कैटलॉग इंपोर्ट करें</string>
     <string name="user_catalog_import_description">कैटलॉग या उसका लिंक पेस्ट करें, और उसके ट्रैक इस डिवाइस पर प्लेलिस्ट बन जाएंगे।</string>

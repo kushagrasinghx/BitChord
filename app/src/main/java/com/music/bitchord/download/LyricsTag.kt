@@ -85,6 +85,7 @@ internal object LyricsTag {
                     sources = sources,
                     order = AppSettings.lyricsSourceOrder.value,
                     prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
+                    customProviders = AppSettings.enabledCustomLyricsProviders(),
                 )
             }
         } catch (e: CancellationException) {

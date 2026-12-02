@@ -65,8 +65,8 @@ function LatestReleaseCard({ item }: { item: MusicItem }) {
   const href = hrefFor(item);
   const content = (
     <>
-      <div className="relative size-[122px] shrink-0 overflow-hidden rounded-artwork-md shadow-[0_6px_18px_-6px_#00000059] transition-transform duration-150 group-hover/release:scale-[1.02]">
-        <Artwork src={item.thumbnail} displayWidth={260} aspect={1} radius="var(--radius-artwork-medium)" />
+      <div className="relative size-[144px] sm:size-[152px] shrink-0 overflow-hidden rounded-artwork-md shadow-[0_6px_18px_-6px_#00000059] transition-transform duration-150 group-hover/release:scale-[1.02]">
+        <Artwork src={item.thumbnail} displayWidth={320} aspect={1} radius="var(--radius-artwork-medium)" />
         <div className="pointer-events-none absolute inset-0 rounded-[inherit] bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-hover/release:opacity-100" />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -85,13 +85,13 @@ function LatestReleaseCard({ item }: { item: MusicItem }) {
         <h2 className="type-title-2-emphasized">Latest Release</h2>
       </div>
       {href ? (
-        <PrefetchLink to={href} className="group/release flex items-center gap-4 rounded-artwork-md">
+        <PrefetchLink to={href} className="group/release flex items-center gap-3.5 rounded-artwork-md">
           {content}
         </PrefetchLink>
       ) : (
         <button
           type="button"
-          className="group/release flex w-full items-center gap-4 rounded-artwork-md text-left"
+          className="group/release flex w-full items-center gap-3.5 rounded-artwork-md text-left"
           onClick={() => playTrack(item)}
         >
           {content}
@@ -194,14 +194,14 @@ export default function ArtistPage() {
             />
           )}
         </div>
-        {/* Frosted glass blur along the left and right edges, mimicking Apple Music on Mac/TV. */}
+        {/* Compact frosted glassmorphism edge strips along the left and right sides. */}
         <div
-          className="pointer-events-none absolute inset-0 z-1 [backdrop-filter:blur(28px)_saturate(1.35)] [mask-image:linear-gradient(90deg,#000_0%,#000c_5%,transparent_18%,transparent_82%,#000c_95%,#000_100%)]"
+          className="pointer-events-none absolute inset-0 z-1 [backdrop-filter:blur(22px)_saturate(170%)_brightness(1.06)] [mask-image:linear-gradient(90deg,#000_0%,#000a_3%,transparent_11%,transparent_89%,#000a_97%,#000_100%)]"
           aria-hidden="true"
         />
-        {/* Soft horizontal glass sheen + vignette melting the left/right edges into the page tint. */}
+        {/* Translucent glass sheen + gentle edge tint keeping the frosted glass visible. */}
         <div
-          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--page-tint,var(--pageBG))_88%,transparent)_0%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_38%,transparent)_7%,transparent_19%,transparent_81%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_38%,transparent)_93%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_88%,transparent)_100%)] shadow-[inset_24px_0_48px_-24px_color-mix(in_srgb,var(--page-tint,var(--pageBG))_95%,transparent),inset_-24px_0_48px_-24px_color-mix(in_srgb,var(--page-tint,var(--pageBG))_95%,transparent)]"
+          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(90deg,rgba(255,255,255,0.08)_0%,rgba(255,255,255,0.02)_4%,transparent_9%,transparent_91%,rgba(255,255,255,0.02)_96%,rgba(255,255,255,0.08)_100%),linear-gradient(90deg,color-mix(in_srgb,var(--page-tint,var(--pageBG))_58%,transparent)_0%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_18%,transparent)_4.5%,transparent_11%,transparent_89%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_18%,transparent)_95.5%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_58%,transparent)_100%)] shadow-[inset_1px_0_0_rgba(255,255,255,0.08),inset_-1px_0_0_rgba(255,255,255,0.08),inset_18px_0_32px_-20px_color-mix(in_srgb,var(--page-tint,var(--pageBG))_80%,transparent),inset_-18px_0_32px_-20px_color-mix(in_srgb,var(--page-tint,var(--pageBG))_80%,transparent)]"
           aria-hidden="true"
         />
         {/* The image melts into the page at the bottom (Apple's masked blur frame), into Apple's colour when the page is tinted with it. */}
@@ -245,7 +245,7 @@ export default function ArtistPage() {
       </header>
 
       {latestRelease && data.topSongs.length > 0 ? (
-        <div className="mx-(--body-gutter) grid grid-cols-1 gap-x-8 gap-y-8 pt-9 lg:grid-cols-[minmax(280px,330px)_minmax(0,1fr)] lg:items-start">
+        <div className="mx-(--body-gutter) grid grid-cols-1 gap-x-5 gap-y-8 pt-9 lg:grid-cols-[minmax(270px,300px)_minmax(0,1fr)] lg:items-start">
           <LatestReleaseCard item={latestRelease} />
           <TrackShelf
             embedded

@@ -3732,14 +3732,33 @@ class PlaybackService : MediaLibraryService() {
             materialized = existingEntries,
             repeatAll = repeatAll,
         )
-        if (additions.isEmpty()) return
-        val autoplayIndex = (now + 1 until exoPlayer.mediaItemCount)
-            .firstOrNull { exoPlayer.getMediaItemAt(it).queueTier == QueueTier.AUTOPLAY }
-            ?: exoPlayer.mediaItemCount
-        val items = additions.map { entry ->
-            boundedMediaItem(snapshot.songs[entry.canonicalIndex], entry.canonicalIndex, entry.cycleId)
+        if (additions.isNotEmpty()) {
+            val autoplayIndex = (now + 1 until exoPlayer.mediaItemCount)
+                .firstOrNull { exoPlayer.getMediaItemAt(it).queueTier == QueueTier.AUTOPLAY }
+                ?: exoPlayer.mediaItemCount
+            val items = additions.map { entry ->
+                boundedMediaItem(snapshot.songs[entry.canonicalIndex], entry.canonicalIndex, entry.cycleId)
+            }
+            exoPlayer.addMediaItems(autoplayIndex, items)
         }
-        exoPlayer.addMediaItems(autoplayIndex, items)
+        // History trimmed past MAX_QUEUE_HISTORY comes back from the window as
+        // Previous walks toward it, so the playlist's first song stays
+        // reachable. Prepended last: it shifts every index used above.
+        val head = exoPlayer.takeIf { it.mediaItemCount > 0 }?.getMediaItemAt(0)
+        if (head?.queueTier != QueueTier.CONTEXT) return
+        val headIndex = QueueShuffle.getCanonicalIndex(head) ?: return
+        val earlier = BoundedQueuePlanner.backfillEntries(
+            window = window,
+            earliest = QueueWindowEntry(headIndex, head.contextCycleId ?: window.cycleId),
+            room = MAX_QUEUE_HISTORY - exoPlayer.currentMediaItemIndex,
+        )
+        if (earlier.isEmpty()) return
+        exoPlayer.addMediaItems(
+            0,
+            earlier.map { entry ->
+                boundedMediaItem(snapshot.songs[entry.canonicalIndex], entry.canonicalIndex, entry.cycleId)
+            },
+        )
     }
 
     private fun boundedContextAnchor(exoPlayer: ExoPlayer): Int? {

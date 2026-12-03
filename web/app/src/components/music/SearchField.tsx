@@ -1,12 +1,14 @@
-import { Search, X } from 'lucide-react';
+import { Mic, Search, Square, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useSuggestions } from '@/data/music/queries';
 import type { MusicItem } from '@/data/music/types';
+import { desktop } from '@/desktop';
 import { Artwork } from './Artwork';
 import { hrefFor } from './links';
 import { playTrack, toTrack } from './play';
 import { TrackMenu } from './TrackMenu';
+import { useVoiceSearch } from '@/components/music/voiceSearch';
 
 type Option = { kind: 'query'; text: string; typed: string; rest: string } | { kind: 'item'; item: MusicItem };
 
@@ -23,6 +25,14 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
   const listId = useId();
   const navigate = useNavigate();
   const suggestions = useSuggestions(open ? value : '');
+  const voiceEnabled = !!desktop && typeof navigator.mediaDevices?.getUserMedia === 'function' &&
+    typeof MediaRecorder !== 'undefined' && typeof AudioContext !== 'undefined';
+  const voice = useVoiceSearch(voiceEnabled, (query) => {
+    setValue(query);
+    setOpen(false);
+    setActive(-1);
+    onSearch(query);
+  });
   // A suggestion's track menu takes focus when it opens (Menu focuses its
   // first item), which would otherwise read as the field blurring and close
   // the dropdown under the open menu. While a menu is open the blur close is
@@ -45,6 +55,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
 
   const pick = (option: Option | undefined) => {
     if (menuOpen.current) return;
+    voice.cancel();
     setOpen(false);
     setActive(-1);
     if (!option) return onSearch(value.trim());
@@ -62,6 +73,12 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
       <form
         className="relative flex items-center"
         role="search"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && voice.busy) {
+            e.stopPropagation();
+            voice.cancel();
+          }
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           pick(active >= 0 ? options[active] : undefined);
@@ -70,7 +87,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
         <Search size={15} strokeWidth={2.4} className="pointer-events-none absolute left-2.5 text-secondary" aria-hidden="true" />
         <input
           ref={input}
-          className="h-[38px] w-full rounded-pill border border-search-border bg-page pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
+          className={`h-[38px] w-full rounded-pill border border-search-border bg-page pt-1.5 pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden ${voiceEnabled ? 'pr-[64px]' : 'pr-[30px]'}`}
           type="search"
           value={value}
           placeholder="Artists, Songs, Lyrics, and More"
@@ -82,6 +99,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => {
+            voice.cancel();
             setValue(e.target.value);
             setOpen(true);
             setActive(-1);
@@ -103,9 +121,10 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
         {value && (
           <button
             type="button"
-            className="absolute right-[9px] grid size-4 place-items-center rounded-full bg-tertiary text-page"
+            className={`absolute grid size-4 place-items-center rounded-full bg-tertiary text-page ${voiceEnabled ? 'right-11' : 'right-[9px]'}`}
             aria-label="Clear"
             onClick={() => {
+              voice.cancel();
               setValue('');
               input.current?.focus();
             }}
@@ -113,7 +132,31 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
             <X size={12} strokeWidth={3} />
           </button>
         )}
+        {voiceEnabled && (
+          <button
+            type="button"
+            className="absolute right-1 grid size-8 place-items-center rounded-full text-secondary hover:bg-quinary"
+            aria-label={voice.state === 'recording' ? 'Finish recording' : voice.busy ? 'Cancel voice search' : 'Voice search'}
+            title={voice.busy ? undefined : 'Voice search · downloads a speech model on first use'}
+            onClick={() => {
+              if (voice.state === 'recording') voice.stop();
+              else if (voice.busy) voice.cancel();
+              else {
+                setOpen(false);
+                setActive(-1);
+                void voice.start();
+              }
+            }}
+          >
+            {voice.state === 'recording' ? <Square size={15} /> : voice.busy ? <X size={16} /> : <Mic size={16} />}
+          </button>
+        )}
       </form>
+      {voice.state !== 'idle' && !showList && (
+        <p role="status" className="pt-1 pl-3 type-callout text-secondary">
+          {voiceMessages[voice.state]}
+        </p>
+      )}
       {showList && (
         // The dropdown: 302px of glass, 3px under the field.
         <ul
@@ -174,6 +217,16 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
     </div>
   );
 }
+
+const voiceMessages = {
+  permission: 'Waiting for microphone access…',
+  recording: 'Listening… Select the stop button when you’re done.',
+  preparing: 'Preparing speech recognition. First use downloads the model.',
+  transcribing: 'Recognizing speech…',
+  empty: 'No speech recognized. Try again.',
+  unavailable: 'Microphone unavailable. Check microphone permissions and connections.',
+  failed: 'Voice search couldn’t finish. Try again.',
+};
 
 // A suggestion row; hover or keyboard selection paints it in the key colour, white text.
 const optionRow = 'group/option mx-1.5 cursor-default rounded-[3px] data-active:bg-key-bg data-active:text-white';

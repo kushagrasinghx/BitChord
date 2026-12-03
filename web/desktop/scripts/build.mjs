@@ -15,6 +15,7 @@ const appDir = fileURLToPath(new URL('../../app/', import.meta.url));
 const extensionPackage = JSON.parse(readFileSync(new URL('../../extension/package.json', import.meta.url), 'utf8'));
 
 if (process.argv.includes('--with-app')) {
+  process.env.BITCHORD_DESKTOP_RENDERER = '1';
   // web/app's own Vite, with its own config (and its check for the party server).
   const vitePath = createRequire(`${appDir}package.json`).resolve('vite');
   const vite = await import(pathToFileURL(vitePath).href);

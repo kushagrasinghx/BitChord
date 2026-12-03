@@ -78,6 +78,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.rememberArtworkColors
 import com.music.bitchord.ui.replay.BACK_ZONE
+import com.music.bitchord.ui.replay.RealTime
 import com.music.bitchord.ui.replay.Segment
 import com.music.bitchord.ui.replay.StoryFrame
 import com.music.bitchord.ui.replay.rotated
@@ -85,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
@@ -212,7 +214,9 @@ fun ReplayYearStories(
     LaunchedEffect(index, held, paused, hidden, ready) {
         if (!ready || held || paused || hidden) return@LaunchedEffect
         val remaining = ((1f - progress) * PAGE_MS).toInt().coerceAtLeast(0)
-        animate(progress, 1f, animationSpec = tween(remaining, easing = LinearEasing)) { value, _ -> progress = value }
+        withContext(RealTime) {
+            animate(progress, 1f, animationSpec = tween(remaining, easing = LinearEasing)) { value, _ -> progress = value }
+        }
         // The last card waits out its time and then closes, as the Replay story does.
         if (index == slides.lastIndex) onClose() else goTo(index + 1)
     }

@@ -3749,7 +3749,7 @@ class PlaybackService : MediaLibraryService() {
         val headIndex = QueueShuffle.getCanonicalIndex(head) ?: return
         val earlier = BoundedQueuePlanner.backfillEntries(
             window = window,
-            earliest = QueueWindowEntry(headIndex, head.contextCycleId ?: window.cycleId),
+            earliest = QueueWindowEntry(headIndex, head.contextCycleId ?: return),
             room = MAX_QUEUE_HISTORY - exoPlayer.currentMediaItemIndex,
         )
         if (earlier.isEmpty()) return

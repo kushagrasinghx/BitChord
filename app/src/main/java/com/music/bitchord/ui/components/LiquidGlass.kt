@@ -259,12 +259,12 @@ fun Modifier.liquidGlass(
         if (pressed.value) {
             press.animateTo(
                 1f,
-                androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 260f),
+                androidx.compose.animation.core.spring(dampingRatio = 0.38f, stiffness = 300f),
             )
         } else {
             press.animateTo(
                 0f,
-                androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 180f),
+                androidx.compose.animation.core.spring(dampingRatio = 0.3f, stiffness = 200f),
             )
         }
     }
@@ -309,9 +309,15 @@ fun Modifier.liquidGlass(
         highlight = { Highlight.Default },
         shadow = { Shadow.Default },
         layerBlock = {
-            val squeeze = 0.03f * press.value
-            scaleX = 1f - squeeze
-            scaleY = 1f - squeeze * 1.4f
+            // azmusic-jelly: kaca menyusut, condong ke jari, lalu bergoyang seperti agar-agar saat dilepas
+            val k = press.value
+            scaleX = 1f - 0.045f * k
+            scaleY = 1f - 0.07f * k
+            val t = touch.value
+            if (t != androidx.compose.ui.geometry.Offset.Unspecified) {
+                translationX = (t.x - size.width / 2f) * 0.05f * k
+                translationY = (t.y - size.height / 2f) * 0.05f * k
+            }
         },
         onDrawSurface = {
             drawRect(color = surfaceTintColor, size = size)

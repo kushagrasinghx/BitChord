@@ -106,6 +106,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -224,6 +225,21 @@ fun FloatingTabBar(
 
     val isAccessoryShared = inlineAccessory != null && expandedAccessory != null
 
+    // Selama menggulir, shader lensa (bagian paling berat dari kaca) dilewati dan
+    // kembali ~0,2 detik setelah berhenti. Ubah ke false untuk selalu menyalakan lensa.
+    val freezeLensWhileScrolling = true
+    var scrolling by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(scrollConnection) {
+        androidx.compose.runtime.snapshotFlow { scrollConnection.scrollTick }
+            .collectLatest { tick ->
+                if (tick != 0L && freezeLensWhileScrolling) {
+                    scrolling = true
+                    kotlinx.coroutines.delay(200)
+                    scrolling = false
+                }
+            }
+    }
+
     SharedTransitionLayout(modifier = modifier) {
         AnimatedContent(
             targetState = scrollConnection.isInline,
@@ -235,7 +251,7 @@ fun FloatingTabBar(
         ) { isInline ->
             val folding = transition.currentState != transition.targetState
             androidx.compose.runtime.CompositionLocalProvider(
-                com.music.azmusic.ui.components.LocalGlassMotion provides folding,
+                com.music.azmusic.ui.components.LocalGlassMotion provides (folding || scrolling),
             ) {
             if (isInline) {
                 InlineBar(
@@ -288,6 +304,11 @@ class FloatingTabBarScrollConnection(
 
     private var accumulatedScroll = 0f
 
+    // azmusic-scroll-glass
+    /** Berubah tiap ada gerakan scroll; dibaca [FloatingTabBar] untuk menahan lensa selama menggulir. */
+    var scrollTick by mutableStateOf(0L)
+        private set
+
     fun expand() {
         isInline = false
         accumulatedScroll = 0f
@@ -299,6 +320,7 @@ class FloatingTabBarScrollConnection(
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y != 0f) scrollTick = System.nanoTime()
         // If behavior is Never, don't change state
         if (inlineBehavior == FloatingTabBarInlineBehavior.Never) {
             return Offset.Zero

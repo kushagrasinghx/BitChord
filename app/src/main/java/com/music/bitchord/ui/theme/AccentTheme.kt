@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 
 /** Pilihan warna aksen siap pakai (ARGB). Nilai 0 dipakai untuk "bawaan". */
 val AccentPresets: List<Int> = listOf(
@@ -65,31 +66,44 @@ class ThemeGradient(
     private val strength: androidx.compose.runtime.State<Float>,
     private val dark: Boolean,
 ) {
+    // azmusic-grad-v2
+    private var cachedRaw: Color = Color.Unspecified
+    private var cachedTone: Color = Color.Unspecified
+
+    /** Warna sampul dirapikan: rona dipertahankan, kejenuhan dan kecerahan dijaga supaya serasi dengan latar. */
+    private fun harmonised(raw: Color): Color {
+        if (raw == cachedRaw) return cachedTone
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(raw.toArgb(), hsv)
+        hsv[1] = hsv[1].coerceIn(0.30f, 0.75f)
+        hsv[2] = if (dark) hsv[2].coerceIn(0.32f, 0.55f) else hsv[2].coerceIn(0.80f, 0.97f)
+        val out = Color(android.graphics.Color.HSVToColor(hsv))
+        cachedRaw = raw
+        cachedTone = out
+        return out
+    }
+
+    // Titik-titik kurva halus (cosine) dari kuat di atas sampai hilang di bawah,
+    // sehingga tidak ada garis batas yang terlihat.
+    private val stops = floatArrayOf(0f, 0.12f, 0.25f, 0.4f, 0.55f, 0.7f, 0.85f, 1f)
+
+    /** Digambar dalam koordinat layar (bukan isi yang di-scroll), jadi selalu atas ke bawah. */
     fun paint(scope: androidx.compose.ui.graphics.drawscope.DrawScope, base: Color) = with(scope) {
         drawRect(base)
         val s = strength.value
         if (s <= 0.01f) return@with
-        // Sampul yang terlalu terang membuat latar gelap jadi keabu-abuan, dan
-        // sampul yang terlalu gelap membuat latar terang kotor: dinormalkan dulu.
-        val raw = tone.value
-        val t = when {
-            dark && raw.luminance() > 0.30f -> lerp(raw, Color.Black, 0.45f)
-            !dark && raw.luminance() < 0.45f -> lerp(raw, Color.White, 0.35f)
-            else -> raw
-        }
-        val k = (if (dark) 0.34f else 0.22f) * s
-        drawRect(
-            androidx.compose.ui.graphics.Brush.verticalGradient(
-                0f to lerp(base, t, k),
-                0.45f to lerp(base, t, k * 0.45f),
-                1f to base,
-            ),
-        )
+        val t = harmonised(tone.value)
+        val k = (if (dark) 0.40f else 0.26f) * s
+        val pairs = stops.map { x ->
+            val fall = 0.5f + 0.5f * kotlin.math.cos(Math.PI.toFloat() * x)
+            x to lerp(base, t, k * fall * fall)
+        }.toTypedArray()
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(colorStops = pairs))
         drawRect(
             androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = listOf(t.copy(alpha = (if (dark) 0.20f else 0.14f) * s), Color.Transparent),
-                center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, 0f),
-                radius = size.width * 0.95f,
+                colors = listOf(t.copy(alpha = (if (dark) 0.16f else 0.10f) * s), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.04f),
+                radius = size.width * 1.1f,
             ),
         )
     }

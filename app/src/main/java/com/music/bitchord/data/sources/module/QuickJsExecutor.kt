@@ -1,5 +1,6 @@
 package com.music.bitchord.data.sources.module
 
+import com.music.bitchord.data.appTls
 import android.util.Log
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.sources.readBounded
@@ -126,6 +127,7 @@ internal object QuickJsExecutor {
             .readTimeout(20, TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
+            .appTls()
             .build()
     }
 

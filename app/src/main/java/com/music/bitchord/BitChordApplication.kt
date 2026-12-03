@@ -1,5 +1,6 @@
 package com.music.bitchord
 
+import com.music.bitchord.data.appTls
 import android.app.Application
 import androidx.annotation.OptIn
 import androidx.compose.ui.ComposeUiFlags
@@ -263,7 +264,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
      */
     internal val coilHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .apply { com.music.bitchord.data.Http.tls?.let { (factory, trust) -> sslSocketFactory(factory, trust) } }
+            .appTls()
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()

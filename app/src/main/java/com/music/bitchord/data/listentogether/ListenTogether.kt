@@ -1,5 +1,6 @@
 package com.music.bitchord.data.listentogether
 
+import com.music.bitchord.data.appTls
 import android.content.Context
 import android.os.SystemClock
 import android.content.SharedPreferences
@@ -232,6 +233,7 @@ object ListenTogether {
                 connectTimeout(15, TimeUnit.SECONDS)
                 pingInterval(20, TimeUnit.SECONDS)
                 retryOnConnectionFailure(true)
+                appTls()
             }
         }
         install(ContentNegotiation) { json(json) }

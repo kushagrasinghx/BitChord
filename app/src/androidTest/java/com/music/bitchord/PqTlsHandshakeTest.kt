@@ -3,7 +3,9 @@ package com.music.bitchord
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.appTls
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
@@ -44,6 +46,16 @@ class PqTlsHandshakeTest {
 
     @Test
     fun transportClientNegotiatesHybridMlKem() = assertEquals(PQ_GROUP, kex(Http.transportClient))
+
+    /** Listen Together, Last.fm, JioSaavn and the module fetcher build their own OkHttp. */
+    @Test
+    fun clientBuiltOutsideHttpNegotiatesHybridMlKem() = assertEquals(PQ_GROUP, kex(OkHttpClient.Builder().appTls().build()))
+
+    /** Conscrypt's sockets must still carry ALPN, or every stream drops to HTTP/1.1. */
+    @Test
+    fun sharedClientKeepsHttp2() = Http.client.newCall(Request.Builder().url(TRACE_URL).build()).execute().use {
+        assertEquals(Protocol.HTTP_2, it.protocol)
+    }
 
     @Test
     fun artworkClientNegotiatesHybridMlKem() = assertEquals(

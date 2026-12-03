@@ -1,5 +1,6 @@
 package com.music.bitchord.data.jiosaavn
 
+import com.music.bitchord.data.appTls
 import android.util.Base64
 import com.music.bitchord.data.TrackLog
 import io.ktor.client.HttpClient
@@ -130,6 +131,7 @@ object JioSaavnService {
     // Note: BitChord uses OkHttp engine for ktor
     private val client by lazy {
         HttpClient(OkHttp) {
+            engine { config { appTls() } }
             install(ContentNegotiation) { json(json) }
             install(HttpTimeout) {
                 requestTimeoutMillis = 6_000

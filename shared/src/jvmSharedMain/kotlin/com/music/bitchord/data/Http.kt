@@ -150,7 +150,7 @@ object Http {
             .retryOnConnectionFailure(true)
             .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
             .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
-            .apply { tls?.let { (factory, trust) -> sslSocketFactory(factory, trust) } }
+            .appTls()
             .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
             .build()
     }
@@ -174,4 +174,12 @@ object Http {
             .addInterceptor(webDavInterceptor)
             .build()
     }
+}
+
+/**
+ * Gives a client built outside [Http] the same TLS as [Http.client]. Use it on every
+ * `OkHttpClient.Builder()`, and in Ktor's `engine { config { appTls() } }`.
+ */
+fun OkHttpClient.Builder.appTls(): OkHttpClient.Builder = apply {
+    Http.tls?.let { (factory, trust) -> sslSocketFactory(factory, trust) }
 }

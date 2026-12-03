@@ -4570,7 +4570,10 @@ fun NowPlayingScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(lyricSlotHeight),
+                            // When lyrics preview is switched off there is nothing
+                            // to put in the slot, so collapse it rather than leave
+                            // an empty gap where the line would be.
+                            .height(if (hideLyricsPreview && syncedLyricsEnabled && !lyricsOpen) 0.dp else lyricSlotHeight),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                     if (!lyricsOpen && syncedLyricsEnabled && !hideLyricsPreview) {

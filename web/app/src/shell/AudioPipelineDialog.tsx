@@ -424,7 +424,10 @@ function AudioPipelineModal() {
   const maxScroll = Math.max(0, scrollBox.content - scrollBox.height);
   const trackPad = 16; // inset-y-2 = 8px top + 8px bottom
   const trackHeight = Math.max(0, scrollBox.height - trackPad);
-  const thumbHeight = maxScroll > 0 && trackHeight > 0 ? Math.max(32, Math.round((scrollBox.height / scrollBox.content) * trackHeight)) : 0;
+  const thumbHeight =
+    maxScroll > 0 && trackHeight > 0
+      ? Math.min(52, Math.max(28, Math.round((scrollBox.height / scrollBox.content) * trackHeight)))
+      : 0;
   const thumbTop = maxScroll > 0 && trackHeight > thumbHeight ? Math.round((scrollBox.top / maxScroll) * (trackHeight - thumbHeight)) : 0;
   const showPill = edgeActive || scrollingActive || draggingScroll;
 
@@ -569,8 +572,8 @@ function AudioPipelineModal() {
               }}
             >
               <div
-                className={`rounded-full transition-[width,background-color] duration-150 ${
-                  draggingScroll ? 'w-1.5 bg-white/50' : 'w-[5px] bg-white/28 hover:w-1.5 hover:bg-white/45'
+                className={`self-start shrink-0 rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.28)] transition-[width,background-color] duration-150 ${
+                  draggingScroll ? 'w-1.5 bg-white/55' : 'w-1.5 bg-white/32 hover:bg-white/48'
                 }`}
                 style={{ height: `${thumbHeight}px`, transform: `translateY(${thumbTop}px)` }}
               />

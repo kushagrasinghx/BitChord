@@ -50,18 +50,34 @@ export function PlayerBar() {
   const hasNext = usePlayer((s) => s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0));
   const shuffle = usePlayer((s) => s.shuffle);
   const repeat = usePlayer((s) => s.repeat);
+  const prevPulse = usePlayer((s) => s.prevPulse);
+  const nextPulse = usePlayer((s) => s.nextPulse);
   const { togglePlay, next, previous, toggleShuffle, cycleRepeat } = usePlayer.getState();
+  const volumeRevealToken = useUi((s) => s.volumeRevealToken);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [shufflePulse, setShufflePulse] = useState(0);
-  const [prevPulse, setPrevPulse] = useState(0);
-  const [nextPulse, setNextPulse] = useState(0);
   const [repeatPulse, setRepeatPulse] = useState(0);
   const [catching, setCatching] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [contentHidden, setContentHidden] = useState(false);
   const [pressed, setPressed] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const volumeHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const revealRafRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!volumeRevealToken) return;
+    setVolumeOpen(true);
+    if (volumeHideTimerRef.current) clearTimeout(volumeHideTimerRef.current);
+    volumeHideTimerRef.current = setTimeout(() => {
+      volumeHideTimerRef.current = null;
+      setVolumeOpen(false);
+    }, 1400);
+  }, [volumeRevealToken]);
+
+  useEffect(() => () => {
+    if (volumeHideTimerRef.current) clearTimeout(volumeHideTimerRef.current);
+  }, []);
 
   // Preload the full-screen chunk, WebGL mesh, palette, and 600px artwork once a track is loaded.
   useEffect(() => {
@@ -176,7 +192,7 @@ export function PlayerBar() {
               className={transport}
               disabled={!hasTrack}
               aria-label="Previous"
-              onClick={() => (setPrevPulse((n) => n + 1), previous())}
+              onClick={previous}
             >
               <BackwardIcon size={26} pulse={prevPulse} />
             </button>
@@ -187,7 +203,7 @@ export function PlayerBar() {
               className={transport}
               disabled={!hasTrack || !hasNext}
               aria-label="Next"
-              onClick={() => (setNextPulse((n) => n + 1), next())}
+              onClick={next}
             >
               <ForwardIcon size={26} pulse={nextPulse} />
             </button>
@@ -209,7 +225,13 @@ export function PlayerBar() {
         <div
           className="group/actions relative flex items-center justify-end gap-[9px]"
           data-volume-open={volumeOpen || undefined}
-          onPointerLeave={() => setVolumeOpen(false)}
+          onPointerLeave={() => {
+            if (volumeHideTimerRef.current) {
+              clearTimeout(volumeHideTimerRef.current);
+              volumeHideTimerRef.current = null;
+            }
+            setVolumeOpen(false);
+          }}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setVolumeOpen(false);
           }}
@@ -228,7 +250,17 @@ export function PlayerBar() {
           >
             <UpNextIcon size={18} />
           </button>
-          <VolumeControl open={volumeOpen} onOpen={() => setVolumeOpen(true)} className={action} />
+          <VolumeControl
+            open={volumeOpen}
+            onOpen={() => {
+              if (volumeHideTimerRef.current) {
+                clearTimeout(volumeHideTimerRef.current);
+                volumeHideTimerRef.current = null;
+              }
+              setVolumeOpen(true);
+            }}
+            className={action}
+          />
         </div>
           </div>
         </div>

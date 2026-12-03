@@ -154,9 +154,9 @@ function Transport() {
   const hasNext = usePlayer((s) => s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0));
   const shuffle = usePlayer((s) => s.shuffle);
   const repeat = usePlayer((s) => s.repeat);
+  const prevPulse = usePlayer((s) => s.prevPulse);
+  const nextPulse = usePlayer((s) => s.nextPulse);
   const [shufflePulse, setShufflePulse] = useState(0);
-  const [prevPulse, setPrevPulse] = useState(0);
-  const [nextPulse, setNextPulse] = useState(0);
   const [repeatPulse, setRepeatPulse] = useState(0);
   const { togglePlay, next, previous, toggleShuffle, cycleRepeat } = usePlayer.getState();
 
@@ -174,7 +174,7 @@ function Transport() {
         className={skip}
         disabled={!hasTrack}
         aria-label="Previous"
-        onClick={() => (setPrevPulse((n) => n + 1), previous())}
+        onClick={previous}
       >
         <BackwardIcon size={40} pulse={prevPulse} />
       </button>
@@ -190,7 +190,7 @@ function Transport() {
         className={skip}
         disabled={!hasTrack || !hasNext}
         aria-label="Next"
-        onClick={() => (setNextPulse((n) => n + 1), next())}
+        onClick={next}
       >
         <ForwardIcon size={40} pulse={nextPulse} />
       </button>
@@ -341,6 +341,7 @@ export function FullScreenPlayer() {
   const modalOpen = useUi((s) => s.modalDepth > 0);
   const panel = useUi((s) => s.fullScreenPanel);
   const setPanel = useUi((s) => s.setFullScreenPanel);
+  const volumeRevealToken = useUi((s) => s.volumeRevealToken);
   const setFullScreen = useUi((s) => s.setFullScreen);
   const setFullScreenPhase = useUi((s) => s.setFullScreenPhase);
   const finishCloseFullScreen = useUi((s) => s.finishCloseFullScreen);
@@ -350,6 +351,7 @@ export function FullScreenPlayer() {
   const [settled, setSettled] = useState(false);
   const [blurReady, setBlurReady] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const volumeHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { maximized: windowMaximized, fullscreen: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen(
     fullScreenPhase === 'open',
   );
@@ -358,6 +360,7 @@ export function FullScreenPlayer() {
   const rootRef = useRef<HTMLDivElement>(null);
   const playerColRef = useRef<HTMLElement>(null);
   const prevPlayerLeftRef = useRef<number | null>(null);
+  const settledPlayerLeftRef = useRef<number | null>(null);
   const artSlotRef = useRef<HTMLDivElement>(null);
   const artFlyRef = useRef<HTMLDivElement>(null);
   const animsRef = useRef<Animation[]>([]);
@@ -531,15 +534,33 @@ export function FullScreenPlayer() {
     setPanel(panel === p ? null : p);
   };
 
-  // Glide the artwork column horizontally when toggling Lyrics or Up Next.
-  useLayoutEffect(() => {
-    const prevLeft = prevPlayerLeftRef.current;
-    prevPlayerLeftRef.current = null;
+  // Glide the artwork column horizontally when toggling Lyrics or Up Next (via click OR L shortcut).
+  useEffect(() => {
     const el = playerColRef.current;
-    if (prevLeft === null || !el) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!el) return;
+    const syncSettled = () => {
+      settledPlayerLeftRef.current = !video ? el.getBoundingClientRect().left : null;
+    };
+    const ro = new ResizeObserver(syncSettled);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [video]);
+
+  useLayoutEffect(() => {
+    const el = playerColRef.current;
+    const prevLeft = prevPlayerLeftRef.current ?? settledPlayerLeftRef.current;
+    prevPlayerLeftRef.current = null;
+    if (!el || prevLeft === null || video) {
+      settledPlayerLeftRef.current = !video && el ? el.getBoundingClientRect().left : null;
+      return;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      settledPlayerLeftRef.current = el.getBoundingClientRect().left;
+      return;
+    }
 
     const nextLeft = el.getBoundingClientRect().left;
+    settledPlayerLeftRef.current = nextLeft;
     const dx = prevLeft - nextLeft;
     if (Math.abs(dx) < 1) return;
 
@@ -556,13 +577,29 @@ export function FullScreenPlayer() {
         el.style.willChange = 'auto';
         el.style.transition = '';
         el.style.transform = '';
+        settledPlayerLeftRef.current = el.getBoundingClientRect().left;
       }, 660);
     });
     return () => {
       cancelAnimationFrame(raf);
       if (settleTimer) clearTimeout(settleTimer);
     };
-  }, [showLyrics, showQueue]);
+  }, [showLyrics, showQueue, video]);
+
+  useEffect(() => {
+    if (!volumeRevealToken) return;
+    wake();
+    setVolumeOpen(true);
+    if (volumeHideTimer.current) clearTimeout(volumeHideTimer.current);
+    volumeHideTimer.current = setTimeout(() => {
+      volumeHideTimer.current = null;
+      setVolumeOpen(false);
+    }, 1400);
+  }, [volumeRevealToken]);
+
+  useEffect(() => () => {
+    if (volumeHideTimer.current) clearTimeout(volumeHideTimer.current);
+  }, []);
 
   const wake = () => {
     setIdle(false);
@@ -996,13 +1033,30 @@ export function FullScreenPlayer() {
           videoLyricsOpen ? ' right-5 sm:right-[360px]' : ' right-5'
         }`}
         data-volume-open={volumeOpen || undefined}
-        onPointerLeave={() => setVolumeOpen(false)}
+        onPointerLeave={() => {
+          if (volumeHideTimer.current) {
+            clearTimeout(volumeHideTimer.current);
+            volumeHideTimer.current = null;
+          }
+          setVolumeOpen(false);
+        }}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setVolumeOpen(false);
         }}
       >
         <div className="relative">
-          <VolumeControl open={volumeOpen} onOpen={() => setVolumeOpen(true)} className={chromeStyle} iconSize={18} />
+          <VolumeControl
+            open={volumeOpen}
+            onOpen={() => {
+              if (volumeHideTimer.current) {
+                clearTimeout(volumeHideTimer.current);
+                volumeHideTimer.current = null;
+              }
+              setVolumeOpen(true);
+            }}
+            className={chromeStyle}
+            iconSize={18}
+          />
         </div>
         <button
           className={`${chromeStyle} aria-pressed:text-primary`}

@@ -90,6 +90,9 @@ interface PlayerState extends Settings {
   error: string | null;
   /** Bumped whenever the audio element in front changes (crossfade swaps them). */
   deck: number;
+  /** Monotonic counters bumped by previous()/next() so UI skip icons animate on keyboard/thumbar skips too. */
+  prevPulse: number;
+  nextPulse: number;
   /** AutoMix's loop, while it runs: what it plans and when. */
   automixState: AutoDJSnapshot | null;
   /** A loop mix is playing from its decks: read the position from getPlayhead(), not the element. */
@@ -632,6 +635,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   status: 'idle',
   error: null,
   deck: 0,
+  prevPulse: 0,
+  nextPulse: 0,
   automixState: null,
   mixing: false,
 
@@ -722,10 +727,12 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   next() {
+    set((s) => ({ nextPulse: s.nextPulse + 1 }));
     void advance(false).then(intent);
   },
 
   previous() {
+    set((s) => ({ prevPulse: s.prevPulse + 1 }));
     const { index, queue, repeat } = get();
     const audio = getAudio();
     if (audio && audio.currentTime > BACK_RESTARTS_AFTER_SEC) return get().seek(0);

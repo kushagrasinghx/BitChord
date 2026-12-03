@@ -39,6 +39,9 @@ interface UiState {
   /** Audio Pipeline telemetry sheet opened from QualityBadge (miniplayer or full-screen). */
   audioPipelineOpen: boolean;
   setAudioPipelineOpen: (open: boolean) => void;
+  /** Monotonic token bumped by keyboard volume/mute shortcuts to briefly slide out the VolumeControl. */
+  volumeRevealToken: number;
+  revealVolume: () => void;
 }
 
 const BANNER_KEY = 'bitchord:install-banner-dismissed';
@@ -129,6 +132,8 @@ export const useUi = create<UiState>()((set) => ({
   popModalDepth: () => set((s) => ({ modalDepth: Math.max(0, s.modalDepth - 1) })),
   audioPipelineOpen: false,
   setAudioPipelineOpen: (audioPipelineOpen) => set({ audioPipelineOpen }),
+  volumeRevealToken: 0,
+  revealVolume: () => set((s) => ({ volumeRevealToken: s.volumeRevealToken + 1 })),
 }));
 
 darkMedia.addEventListener('change', () => {

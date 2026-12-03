@@ -30,6 +30,9 @@
     <string name="downloaded_songs">已下载的歌曲</string>
     <string name="local_music">本地音乐</string>
     <string name="audio_files_on_device">设备上的音频文件</string>
+    <string name="offline_library">离线音乐库</string>
+    <string name="offline_mode">离线模式</string>
+    <string name="offline_mode_subtitle">无需在线请求即可使用已下载和设备上的音乐</string>
     <string name="on_device">设备内</string>
     <string name="playlists">播放列表</string>
     <string name="new_playlist">新建播放列表</string>

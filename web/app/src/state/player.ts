@@ -35,6 +35,22 @@ export interface NowPlaying {
   streamInfo: string | null;
   /** The audio stream field by field, once known; for stats for nerds. */
   stream: (StreamStats & { client: string }) | null;
+  /** Human format summary returned by the engine (e.g. "FLAC 24-bit / 96kHz"). */
+  format?: string | null;
+  /** Source loudness metadata from YouTube player_config, in dB. */
+  loudnessDb?: number | null;
+}
+
+export interface AudioPipelineRuntime {
+  webAudioActive: boolean;
+  audioContextState: AudioContextState | null;
+  outputSampleRateHz: number | null;
+  baseLatencyMs: number | null;
+  outputLatencyMs: number | null;
+  sinkId: string | null;
+  bufferedAheadSec: number | null;
+  playbackRate: number | null;
+  deckGain: number;
 }
 
 export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'buffering' | 'error';
@@ -199,6 +215,48 @@ export function getPlayhead(): { sec: number; paused: boolean } | null {
   if (audio && (!prefetching || prefetching.startPlay)) return { sec: audio.currentTime, paused: audio.paused };
   if (nowPlaying && restoredPositionSec !== null) return { sec: restoredPositionSec, paused: true };
   return null;
+}
+
+/** Live runtime snapshot of the active Web Audio / HTMLAudioElement graph for the Audio Pipeline dialog. */
+export function getAudioPipelineRuntime(): AudioPipelineRuntime {
+  const deck = decks?.[active] ?? null;
+  const audio = deck?.audio ?? null;
+  const ctx = graph?.ctx ?? null;
+
+  let bufferedAheadSec: number | null = null;
+  if (audio && audio.buffered.length > 0) {
+    const t = audio.currentTime;
+    for (let i = 0; i < audio.buffered.length; i++) {
+      const start = audio.buffered.start(i);
+      const end = audio.buffered.end(i);
+      if (t >= start - 0.1 && t <= end) {
+        bufferedAheadSec = Math.max(0, end - t);
+        break;
+      }
+    }
+  }
+
+  const sinkFromCtx = ctx && 'sinkId' in ctx && typeof (ctx as AudioContext & { sinkId?: unknown }).sinkId === 'string'
+    ? ((ctx as AudioContext & { sinkId: string }).sinkId || 'default')
+    : null;
+  const sinkFromAudio = audio && 'sinkId' in audio && typeof (audio as HTMLAudioElement & { sinkId?: unknown }).sinkId === 'string'
+    ? ((audio as HTMLAudioElement & { sinkId: string }).sinkId || 'default')
+    : null;
+
+  const baseLatencySec = ctx?.baseLatency;
+  const outputLatencySec = ctx && 'outputLatency' in ctx ? (ctx as AudioContext & { outputLatency?: number }).outputLatency : undefined;
+
+  return {
+    webAudioActive: ctx !== null,
+    audioContextState: ctx?.state ?? null,
+    outputSampleRateHz: ctx?.sampleRate ?? null,
+    baseLatencyMs: typeof baseLatencySec === 'number' && Number.isFinite(baseLatencySec) && baseLatencySec > 0 ? Math.round(baseLatencySec * 1000) : null,
+    outputLatencyMs: typeof outputLatencySec === 'number' && Number.isFinite(outputLatencySec) && outputLatencySec > 0 ? Math.round(outputLatencySec * 1000) : null,
+    sinkId: sinkFromCtx ?? sinkFromAudio,
+    bufferedAheadSec: bufferedAheadSec !== null ? Math.round(bufferedAheadSec * 10) / 10 : null,
+    playbackRate: audio && Number.isFinite(audio.playbackRate) ? audio.playbackRate : null,
+    deckGain: deck?.gain ?? 1,
+  };
 }
 
 /** The running Automix blend's beat (phase 0 on the beat), for the seek bar's pulse; null between blends. */
@@ -434,6 +492,8 @@ function hintOf(track: Track): NowPlaying {
     durationSec: track.durationSec ?? 0,
     streamInfo: null,
     stream: null,
+    format: null,
+    loudnessDb: null,
   };
 }
 
@@ -1294,6 +1354,8 @@ function applyTrack(track: LoadedTrack, from?: Track) {
     durationSec: track.durationSec || from?.durationSec || 0,
     streamInfo: `${track.format} via ${track.client}`,
     stream: { ...track.stream, client: track.client },
+    format: track.format,
+    loudnessDb: track.loudnessDb,
   };
   usePlayer.setState({ nowPlaying, error: null });
   updateMediaSession(nowPlaying);

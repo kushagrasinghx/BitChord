@@ -36,6 +36,9 @@ interface UiState {
   modalDepth: number;
   pushModalDepth: () => void;
   popModalDepth: () => void;
+  /** Audio Pipeline telemetry sheet opened from QualityBadge (miniplayer or full-screen). */
+  audioPipelineOpen: boolean;
+  setAudioPipelineOpen: (open: boolean) => void;
 }
 
 const BANNER_KEY = 'bitchord:install-banner-dismissed';
@@ -124,6 +127,8 @@ export const useUi = create<UiState>()((set) => ({
   modalDepth: 0,
   pushModalDepth: () => set((s) => ({ modalDepth: s.modalDepth + 1 })),
   popModalDepth: () => set((s) => ({ modalDepth: Math.max(0, s.modalDepth - 1) })),
+  audioPipelineOpen: false,
+  setAudioPipelineOpen: (audioPipelineOpen) => set({ audioPipelineOpen }),
 }));
 
 darkMedia.addEventListener('change', () => {

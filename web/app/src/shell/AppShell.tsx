@@ -19,6 +19,7 @@ import { PlayerBar } from './PlayerBar';
 import { SidePanel } from './SidePanel';
 import { Sidebar } from './Sidebar';
 import { WindowControls } from './WindowControls';
+import { AudioPipelineDialog } from './AudioPipelineDialog';
 import { FullScreenPlayer } from './fullScreenLoader';
 
 const mobile = isMobileBrowser();
@@ -159,6 +160,7 @@ export function AppShell() {
       </div>
       {banner}
 <FullScreenHost />
+      <AudioPipelineDialog />
     </div>
   );
 }

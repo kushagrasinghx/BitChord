@@ -2,6 +2,7 @@ import { Headphones } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useUpgrades } from '@/addons/upgrade';
 import { usePlayer } from '@/state/player';
+import { useUi } from '@/state/ui';
 import { qualityOf } from './quality';
 
 /** The phone's lossless wave (ic_lossless.xml, traced from Apple Music's glyph), at its own 15×8 size. */
@@ -77,22 +78,34 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
       <LosslessWave className={iconClass} />
     );
 
+  const openPipeline = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    useUi.getState().setAudioPipelineOpen(true);
+  };
+
   if (compact) {
     return (
-      <span
-        className={`inline-flex shrink-0 items-center ${quality === 'upgrading' ? 'animate-badge-pulse' : ''} ${className}`}
-        title={label}
-        aria-label={label}
+      <button
+        type="button"
+        onClick={openPipeline}
+        className={`pointer-events-auto inline-flex shrink-0 cursor-pointer items-center rounded-xs transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 active:scale-95 ${quality === 'upgrading' ? 'animate-badge-pulse' : ''} ${className}`}
+        title={`${label} — Audio Pipeline`}
+        aria-label={`${label} — Open Audio Pipeline`}
+        aria-haspopup="dialog"
       >
         {glyph}
-      </span>
+      </button>
     );
   }
 
   return (
-    <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap ${quality === 'upgrading' ? 'animate-badge-pulse' : ''} ${className}`}
-      aria-label={label}
+    <button
+      type="button"
+      onClick={openPipeline}
+      className={`pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded-xs whitespace-nowrap transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 active:scale-[0.98] ${quality === 'upgrading' ? 'animate-badge-pulse' : ''} ${className}`}
+      title={`${label} — Audio Pipeline`}
+      aria-label={`${label} — Open Audio Pipeline`}
+      aria-haspopup="dialog"
     >
       {glyph}
       {confirmed ? (
@@ -102,6 +115,6 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
       ) : (
         <span className="text-white/45">{label}</span>
       )}
-    </span>
+    </button>
   );
 }

@@ -1,6 +1,5 @@
 package com.music.bitchord.data.listentogether
 
-import com.music.bitchord.data.appTls
 import android.content.Context
 import android.os.SystemClock
 import android.content.SharedPreferences
@@ -10,6 +9,7 @@ import com.music.bitchord.BitChordApplication
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.auth.EncryptedPrefs
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.appTls
 import com.music.bitchord.data.settings.AppSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body

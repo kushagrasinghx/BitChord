@@ -1,6 +1,5 @@
 package com.music.bitchord
 
-import com.music.bitchord.data.appTls
 import android.app.Application
 import androidx.annotation.OptIn
 import androidx.compose.ui.ComposeUiFlags
@@ -19,6 +18,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.OkHttpClient
 import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.data.DebugLog
+import com.music.bitchord.data.appTls
 import com.music.bitchord.data.YouTubeThumbnailFallback
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate

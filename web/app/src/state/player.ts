@@ -20,8 +20,11 @@ import {
   type QueueEntry,
   type QueueSource,
 } from '@/playback/queue/timeline';
+import { summary } from '@/addons/format';
+import type { ResolvedAddonStream } from '@/addons/resolve';
+import { equalPowerCrossfade } from '@/playback/equalPowerFade';
 import { trackLog } from '@/playback/trackLog';
-import type { LoadedTrack, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
+import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
 
 export interface NowPlaying {
@@ -290,6 +293,7 @@ function getDecks(): Promise<Deck[]> {
         const entry = queue[index];
         applyTrack(track, entry?.track.videoId === track.videoId ? entry.track : undefined);
       };
+      engine.onMergeSource = (videoId, meta, stream) => swapSourceUpgrade(deck, videoId, meta, stream);
       bindElement(deck, n);
       return deck;
     });
@@ -1341,6 +1345,151 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
     else finish();
   };
   step();
+}
+
+// ---- Seamless Source Upgrade Merger (Equal-Power Crossfade) ---------------------------
+
+/** Transition duration T (in seconds) for merging a normal source into an upgraded lossless source. */
+const SOURCE_MERGE_DURATION_SEC = 0.75;
+const MERGE_STEP_MS = 16;
+
+function waitForAudioSeek(audio: HTMLAudioElement, targetSec: number, timeoutMs = 2500): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      audio.removeEventListener('seeked', finish);
+      audio.removeEventListener('canplay', finish);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    audio.addEventListener('seeked', finish, { once: true });
+    audio.currentTime = Math.max(0, targetSec);
+    if (!audio.seeking && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) finish();
+  });
+}
+
+async function swapSourceUpgrade(
+  fromDeck: Deck,
+  videoId: string,
+  meta: TrackMeta,
+  stream: ResolvedAddonStream,
+): Promise<SourceMergeResult> {
+  if (!decks || decks[active] !== fromDeck || fade || graph?.dj.mixing || mixLoaded) {
+    return 'unavailable';
+  }
+  const front = fromDeck;
+  const back = decks[1 - active]!;
+  const token = ++loadToken;
+  fade = { token, frame: 0, pending: true };
+  back.gain = 0;
+  applyVolumes();
+
+  const initialAt = front.audio.currentTime;
+  trackLog.i(`merging ${summary(stream.format)} from ${stream.sourceName} via equal-power crossfade at ${initialAt.toFixed(1)}s`, videoId);
+
+  let track: LoadedTrack;
+  try {
+    track = await back.engine.loadAddonStream(videoId, stream, meta, initialAt, false);
+  } catch (error) {
+    if (fade?.token === token) {
+      fade = null;
+      back.gain = 1;
+      void back.engine.stop().catch(() => {});
+      applyVolumes();
+      return 'failed';
+    }
+    trackLog.d(`source merge aborted during load (${String(error)})`, videoId);
+    return 'cancelled';
+  }
+
+  if (!fade || fade.token !== token || !decks || decks[active] !== front) {
+    back.gain = 1;
+    void back.engine.stop().catch(() => {});
+    applyVolumes();
+    return 'cancelled';
+  }
+
+  const wasPlaying = !front.audio.paused;
+  // Re-align the newly buffered lossless deck to the normal deck's live playhead before fading.
+  const driftSec = Math.abs(back.audio.currentTime - front.audio.currentTime);
+  if (driftSec > 0.04) {
+    await waitForAudioSeek(back.audio, front.audio.currentTime);
+  }
+
+  if (!fade || fade.token !== token || !decks || decks[active] !== front) {
+    back.gain = 1;
+    void back.engine.stop().catch(() => {});
+    applyVolumes();
+    return 'cancelled';
+  }
+
+  const stillPlaying = !front.audio.paused;
+  if (stillPlaying) {
+    try {
+      await back.audio.play();
+    } catch (error: unknown) {
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        trackLog.w('autoplay was blocked by the browser during source merge', videoId);
+      } else {
+        if (fade?.token === token) {
+          fade = null;
+          back.gain = 1;
+          void back.engine.stop().catch(() => {});
+          applyVolumes();
+          return 'failed';
+        }
+        return 'cancelled';
+      }
+    }
+    const postPlayDrift = Math.abs(back.audio.currentTime - front.audio.currentTime);
+    if (postPlayDrift > 0.045) {
+      back.audio.currentTime = Math.max(0, front.audio.currentTime);
+    }
+  }
+
+  fade.pending = false;
+  const from = front;
+  const to = back;
+  active = 1 - active;
+  const { queue, index } = usePlayer.getState();
+  const entry = queue[index];
+  usePlayer.setState((s) => ({ deck: s.deck + 1, status: stillPlaying ? 'playing' : 'paused' }));
+  applyTrack(track, entry?.track.videoId === track.videoId ? entry.track : undefined);
+
+  const finish = () => {
+    fade = null;
+    to.gain = 1;
+    from.gain = 1;
+    void from.engine.stop().catch(() => {});
+    applyVolumes();
+  };
+
+  if (!stillPlaying || !wasPlaying) {
+    finish();
+    return 'merged';
+  }
+
+  const t0 = to.audio.currentTime;
+  const wallStarted = performance.now();
+  const maxWallMs = (SOURCE_MERGE_DURATION_SEC + 2) * 1000;
+
+  const step = () => {
+    if (!fade || fade.token !== token) return;
+    const { u, gainA, gainB } = equalPowerCrossfade(to.audio.currentTime, t0, SOURCE_MERGE_DURATION_SEC);
+    from.gain = gainA;
+    to.gain = gainB;
+    applyVolumes();
+    if (u < 1 && !from.audio.ended && performance.now() - wallStarted < maxWallMs) {
+      fade.frame = window.setTimeout(step, MERGE_STEP_MS);
+    } else {
+      finish();
+    }
+  };
+  step();
+  return 'merged';
 }
 
 function applyTrack(track: LoadedTrack, from?: Track) {

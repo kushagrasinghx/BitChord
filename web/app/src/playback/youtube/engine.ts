@@ -125,6 +125,8 @@ export interface VideoStream {
  */
 const MIN_VIDEO_ASPECT = 1.2;
 
+export type SourceMergeResult = 'merged' | 'cancelled' | 'unavailable' | 'failed';
+
 export class SupersededError extends Error {
   override readonly name = 'SupersededError';
 }
@@ -169,6 +171,8 @@ export class YouTubeEngine {
   onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
   /** Raised when the engine moved a track to another client mid-playback. */
   onRecovered: (track: LoadedTrack) => void = () => {};
+  /** Optional dual-deck equal-power crossfade hook for upgrading seamlessly from normal to lossless. */
+  onMergeSource: ((videoId: string, meta: TrackMeta, stream: ResolvedAddonStream) => Promise<SourceMergeResult>) | null = null;
 
   constructor(audio: HTMLAudioElement) {
     this.audio = audio;
@@ -413,10 +417,11 @@ export class YouTubeEngine {
       for (let pass = 0; pass < 2; pass++) {
         const found = await this.findBetter(videoId, meta, floor, pass === 0 ? inFlight : null, abort.signal);
         if (!found || abort.signal.aborted || generation !== this.generation) return swapped;
-        if (!(await this.swapIn(videoId, meta, found))) return swapped;
+        const result = await this.swapIn(videoId, meta, found);
+        if (result === 'stopped') return swapped;
         swapped = true;
+        if (result === 'merged' || isLossless(found.format) === true) return true;
         generation = this.generation;
-        if (isLossless(found.format) === true) return true;
         floor = { kbps: found.format.kbps, servedBy: found.configId };
       }
       return swapped;
@@ -471,8 +476,39 @@ export class YouTubeEngine {
     return fresh;
   }
 
-  /** Cuts over to [stream] where the track is. Back to YouTube, for good this launch, if it won't play. */
-  private async swapIn(videoId: string, meta: TrackMeta, stream: ResolvedAddonStream): Promise<boolean> {
+  /** Loads an already-resolved addon stream onto this engine's deck at [startSec]. */
+  async loadAddonStream(
+    videoId: string,
+    stream: ResolvedAddonStream,
+    meta: TrackMeta | null,
+    startSec: number,
+    autoplay: boolean,
+  ): Promise<LoadedTrack> {
+    const generation = ++this.generation;
+    this.loading = true;
+    this.abandonTrack();
+    try {
+      return await this.startAddonStream(await this.ensurePlayer(), videoId, stream, meta, startSec, autoplay, generation);
+    } finally {
+      if (generation === this.generation) this.loading = false;
+    }
+  }
+
+  /** Merges or cuts over to [stream] where the track is. Back to YouTube, for good this launch, if it won't play. */
+  private async swapIn(videoId: string, meta: TrackMeta, stream: ResolvedAddonStream): Promise<'swapped' | 'merged' | 'stopped'> {
+    if (this.onMergeSource) {
+      const merged = await this.onMergeSource(videoId, meta, stream);
+      if (merged === 'merged') {
+        this.onYouTube = null;
+        return 'merged';
+      }
+      if (merged === 'cancelled') return 'stopped';
+      if (merged === 'failed') {
+        refuseUpgrades(videoId);
+        return 'stopped';
+      }
+    }
+
     const at = this.audio.currentTime;
     const wasPlaying = !this.audio.paused;
     const generation = ++this.generation;
@@ -481,13 +517,13 @@ export class YouTubeEngine {
     try {
       const track = await this.startAddonStream(await this.ensurePlayer(), videoId, stream, meta, at, wasPlaying, generation);
       this.onRecovered(track);
-      return true;
+      return 'swapped';
     } catch (error) {
-      if (error instanceof SupersededError) return false;
+      if (error instanceof SupersededError) return 'stopped';
       trackLog.w(`the upgrade to ${stream.sourceName} wouldn't play (${describe(error)}); back to YouTube`, videoId);
       refuseUpgrades(videoId);
       this.resumeOnYouTube(videoId, meta, at, wasPlaying);
-      return false;
+      return 'stopped';
     } finally {
       if (generation === this.generation) this.loading = false;
     }

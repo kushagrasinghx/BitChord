@@ -23,11 +23,7 @@ import com.music.bitchord.R
 internal fun VoiceSearchAction(onQuery: (String) -> Unit) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val intent = remember {
-        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        }
-    }
+    val intent = remember { voiceSearchIntent() }
     val available = remember(context, intent) { intent.resolveActivity(context.packageManager) != null }
     if (!available) return
 
@@ -56,6 +52,11 @@ internal fun VoiceSearchAction(onQuery: (String) -> Unit) {
         )
     }
 }
+
+internal fun voiceSearchIntent(): Intent =
+    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+    }
 
 internal fun recognizedSearchQuery(alternatives: List<String>?): String? =
     alternatives.orEmpty().firstNotNullOfOrNull { it.trim().takeIf(String::isNotEmpty) }

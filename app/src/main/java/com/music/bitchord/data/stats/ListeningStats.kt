@@ -824,7 +824,12 @@ object ListeningStats {
             return ReplaySummary(
                 period = period,
                 label = period.label(today),
-                totalMs = rankedSongs.sumOf { it.ms },
+                // The days, not the songs: a month keeps only its MAX_TRACKS most played
+                // tracks, trimmed on every launch, and summing what is left lost the rest
+                // of the month's minutes each time the app opened (#2079). The day totals
+                // are never trimmed. The songs still win for a month from a build that
+                // wrote no days.
+                totalMs = maxOf(days.values.sum(), rankedSongs.sumOf { it.ms }),
                 totalPlays = rankedSongs.sumOf { it.plays },
                 songs = rankedSongs,
                 artists = rankedArtists,

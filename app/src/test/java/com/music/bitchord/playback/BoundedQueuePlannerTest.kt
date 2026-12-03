@@ -47,6 +47,27 @@ class BoundedQueuePlannerTest {
     }
 
     @Test
+    fun `history trimmed from the player is backfilled back to the first song`() {
+        val window = QueueWindow(80).startAt(0)
+        repeat(30) { window.next() }
+        // 30 songs in: the player kept rows 5..29 behind the current song, 30.
+        val head = QueueWindowEntry(5, window.cycleId)
+
+        assertEquals(
+            (0 until 5).map { QueueWindowEntry(it, window.cycleId) },
+            BoundedQueuePlanner.backfillEntries(window, head, room = MAX_QUEUE_HISTORY),
+        )
+        assertEquals(
+            listOf(QueueWindowEntry(4, window.cycleId)),
+            BoundedQueuePlanner.backfillEntries(window, head, room = 1),
+        )
+        assertTrue(BoundedQueuePlanner.backfillEntries(window, head, room = 0).isEmpty())
+        assertTrue(
+            BoundedQueuePlanner.backfillEntries(window, QueueWindowEntry(0, window.cycleId), room = 5).isEmpty(),
+        )
+    }
+
+    @Test
     fun `top up reaches target only below low water and is idempotent`() {
         val window = QueueWindow(80).startAt(0)
         val desired = window.upcoming(WINDOW_AHEAD, repeatAll = false)

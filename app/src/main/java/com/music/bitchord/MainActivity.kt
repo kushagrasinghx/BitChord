@@ -297,6 +297,7 @@ import com.music.bitchord.ui.components.QueueActionNoticeHost
 import com.music.bitchord.ui.components.TopBarAccountButton
 import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.components.SearchField
+import com.music.bitchord.ui.components.VoiceSearchAction
 import com.music.bitchord.sharedui.resources.Res as SharedRes
 import com.music.bitchord.sharedui.resources.search_hint
 import com.music.bitchord.sharedui.resources.search_addons_hint
@@ -4077,6 +4078,7 @@ private fun BitChordApp(
                                         SharedRes.string.search_hint
                                     },
                                 ),
+                                trailingContent = { VoiceSearchAction(onQuery = viewModel::submitSearch) },
                             )
                         }
                     } else null,

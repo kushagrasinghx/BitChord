@@ -23,6 +23,8 @@
     <string name="back">Cofnij</string>
     <string name="settings">Ustawienia</string>
     <string name="search">Szukaj</string>
+    <string name="voice_search">Wyszukiwanie głosowe</string>
+    <string name="voice_search_unavailable">Wyszukiwanie głosowe jest niedostępne na tym urządzeniu</string>
     <string name="clear_search">Wyczyść wyszukiwanie</string>
     <string name="library">Biblioteka</string>
     <string name="radio">Radio</string>

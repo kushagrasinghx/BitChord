@@ -22,6 +22,8 @@
     <string name="back">Назад</string>
     <string name="settings">Настройки</string>
     <string name="search">Поиск</string>
+    <string name="voice_search">Голосовой поиск</string>
+    <string name="voice_search_unavailable">Голосовой поиск недоступен на этом устройстве</string>
     <string name="clear_search">Очистить поиск</string>
     <string name="library">Библиотека</string>
     <string name="radio">Радио</string>

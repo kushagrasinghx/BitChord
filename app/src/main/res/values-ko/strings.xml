@@ -20,6 +20,8 @@
     <string name="back">뒤로</string>
     <string name="settings">설정</string>
     <string name="search">검색</string>
+    <string name="voice_search">음성 검색</string>
+    <string name="voice_search_unavailable">이 기기에서는 음성 검색을 사용할 수 없습니다</string>
     <string name="clear_search">검색 지우기</string>
     <string name="library">라이브러리</string>
     <string name="radio">라디오</string>

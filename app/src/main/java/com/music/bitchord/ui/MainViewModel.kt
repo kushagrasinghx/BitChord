@@ -2306,9 +2306,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Commits the current query text: clears suggestions/typeahead, runs the
      * full search, and records the term in history for future recall.
      */
-    fun submitSearch() {
-        val q = _query.value.trim()
-        if (q.isEmpty() || _searchSource.value == SearchSource.LIBRARY) return
+    fun submitSearch() = submitSearch(_query.value)
+
+    fun submitSearch(term: String) {
+        val q = term.trim()
+        if (q.isEmpty()) return
+        val queryChanged = term != _query.value
+        _query.value = term
+        if (_searchSource.value == SearchSource.LIBRARY) {
+            if (queryChanged) _searchScrollReset.value += 1
+            return
+        }
         searchSubmitted = true
         _suggestions.value = emptyList()
         _typeaheadResults.value = emptyList()

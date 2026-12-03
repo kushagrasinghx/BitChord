@@ -19,6 +19,8 @@
     <string name="back">กลับ</string>
     <string name="settings">การตั้งค่า</string>
     <string name="search">ค้นหา</string>
+    <string name="voice_search">ค้นหาด้วยเสียง</string>
+    <string name="voice_search_unavailable">อุปกรณ์นี้ไม่รองรับการค้นหาด้วยเสียง</string>
     <string name="clear_search">ล้างการค้นหา</string>
     <string name="library">คลังเพลง</string>
     <string name="radio">วิทยุ</string>

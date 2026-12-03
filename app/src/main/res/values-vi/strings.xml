@@ -20,6 +20,8 @@
     <string name="back">Quay lại</string>
     <string name="settings">Cài đặt</string>
     <string name="search">Tìm kiếm</string>
+    <string name="voice_search">Tìm kiếm bằng giọng nói</string>
+    <string name="voice_search_unavailable">Thiết bị này không hỗ trợ tìm kiếm bằng giọng nói</string>
     <string name="clear_search">Xóa tìm kiếm</string>
     <string name="library">Thư viện</string>
     <string name="radio">Radio</string>

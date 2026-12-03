@@ -20,6 +20,8 @@
     <string name="back">Geri</string>
     <string name="settings">Ayarlar</string>
     <string name="search">Ara</string>
+    <string name="voice_search">Sesli arama</string>
+    <string name="voice_search_unavailable">Bu cihazda sesli arama kullanılamıyor</string>
     <string name="clear_search">Aramayı temizle</string>
     <string name="library">Kitaplık</string>
     <string name="radio">Radyo</string>

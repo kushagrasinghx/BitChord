@@ -19,6 +19,8 @@
     <string name="back">返回</string>
     <string name="settings">設定</string>
     <string name="search">搜尋</string>
+    <string name="voice_search">語音搜尋</string>
+    <string name="voice_search_unavailable">此裝置無法使用語音搜尋</string>
     <string name="clear_search">清除搜尋</string>
     <string name="library">資料庫</string>
     <string name="radio">電台</string>

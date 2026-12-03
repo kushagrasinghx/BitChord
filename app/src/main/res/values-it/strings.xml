@@ -21,6 +21,8 @@
     <string name="back">Indietro</string>
     <string name="settings">Impostazioni</string>
     <string name="search">Cerca</string>
+    <string name="voice_search">Ricerca vocale</string>
+    <string name="voice_search_unavailable">La ricerca vocale non è disponibile su questo dispositivo</string>
     <string name="clear_search">Cancella ricerca</string>
     <string name="library">Libreria</string>
     <string name="radio">Radio</string>

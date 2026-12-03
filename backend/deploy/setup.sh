@@ -58,6 +58,12 @@ if ! command -v caddy >/dev/null; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update -y && apt-get install -y caddy
 fi
+# Caddy 2.10+ offers the post-quantum X25519MLKEM768 key exchange to Cloudflare.
+# An install older than that is upgraded once; newer ones are left alone.
+CADDY_VERSION="$(caddy version | awk '{print $1}' | tr -d v)"
+if [ "$(printf '%s\n' 2.10 "$CADDY_VERSION" | sort -V | head -n1)" != 2.10 ]; then
+  apt-get update -y && apt-get install -y --only-upgrade caddy
+fi
 sed "s/{\$DOMAIN}/$DOMAIN/" "$BACKEND_DIR/deploy/Caddyfile" > /tmp/Caddyfile
 if ! cmp -s /tmp/Caddyfile /etc/caddy/Caddyfile; then
   mv /tmp/Caddyfile /etc/caddy/Caddyfile

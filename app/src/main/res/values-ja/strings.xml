@@ -19,6 +19,8 @@
     <string name="back">戻る</string>
     <string name="settings">設定</string>
     <string name="search">検索</string>
+    <string name="voice_search">音声検索</string>
+    <string name="voice_search_unavailable">このデバイスでは音声検索を利用できません</string>
     <string name="clear_search">検索をクリア</string>
     <string name="library">ライブラリ</string>
     <string name="radio">ラジオ</string>

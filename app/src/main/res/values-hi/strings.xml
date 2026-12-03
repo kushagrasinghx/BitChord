@@ -20,6 +20,8 @@
     <string name="back">वापस</string>
     <string name="settings">सेटिंग्स</string>
     <string name="search">खोजें</string>
+    <string name="voice_search">आवाज़ से खोजें</string>
+    <string name="voice_search_unavailable">इस डिवाइस पर आवाज़ से खोज उपलब्ध नहीं है</string>
     <string name="clear_search">खोज साफ़ करें</string>
     <string name="library">लाइब्रेरी</string>
     <string name="radio">रेडियो</string>

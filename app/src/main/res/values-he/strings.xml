@@ -22,6 +22,8 @@
     <string name="back">חזרה</string>
     <string name="settings">הגדרות</string>
     <string name="search">חיפוש</string>
+    <string name="voice_search">חיפוש קולי</string>
+    <string name="voice_search_unavailable">חיפוש קולי אינו זמין במכשיר הזה</string>
     <string name="clear_search">ניקוי חיפוש</string>
     <string name="library">ספרייה</string>
     <string name="radio">רדיו</string>

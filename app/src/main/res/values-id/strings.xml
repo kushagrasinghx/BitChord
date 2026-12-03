@@ -19,6 +19,8 @@
     <string name="back">Kembali</string>
     <string name="settings">Pengaturan</string>
     <string name="search">Cari</string>
+    <string name="voice_search">Penelusuran suara</string>
+    <string name="voice_search_unavailable">Penelusuran suara tidak tersedia di perangkat ini</string>
     <string name="clear_search">Hapus pencarian</string>
     <string name="library">Perpustakaan</string>
     <string name="radio">Radio</string>

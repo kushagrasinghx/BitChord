@@ -19,6 +19,8 @@
     <string name="back">返回</string>
     <string name="settings">设置</string>
     <string name="search">搜索</string>
+    <string name="voice_search">语音搜索</string>
+    <string name="voice_search_unavailable">此设备无法使用语音搜索</string>
     <string name="clear_search">清除搜索</string>
     <string name="library">资料库</string>
     <string name="radio">电台</string>

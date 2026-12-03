@@ -20,6 +20,8 @@
     <string name="back">Zurück</string>
     <string name="settings">Einstellungen</string>
     <string name="search">Suchen</string>
+    <string name="voice_search">Sprachsuche</string>
+    <string name="voice_search_unavailable">Die Sprachsuche ist auf diesem Gerät nicht verfügbar</string>
     <string name="clear_search">Suche löschen</string>
     <string name="library">Bibliothek</string>
     <string name="radio">Radio</string>

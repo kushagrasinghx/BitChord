@@ -21,6 +21,8 @@
     <string name="back">Volver</string>
     <string name="settings">Ajustes</string>
     <string name="search">Buscar</string>
+    <string name="voice_search">Búsqueda por voz</string>
+    <string name="voice_search_unavailable">La búsqueda por voz no está disponible en este dispositivo</string>
     <string name="clear_search">Borrar búsqueda</string>
     <string name="library">Biblioteca</string>
     <string name="radio">Radio</string>

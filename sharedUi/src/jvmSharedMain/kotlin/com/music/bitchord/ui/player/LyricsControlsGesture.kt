@@ -23,8 +23,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 private const val TAP_SLOP_FACTOR = 2.5f
 
 /**
- * Intercept a lower-half tap before a lyric row can seek; leave real drags to
- * the list.
+ * Reveal the controls on a lower-half tap that no lyric row claimed.
+ *
+ * A tap on a line is that line's seek, so this detector waits for the main pass
+ * and steps aside when a row's clickable consumed the down. Only a tap on the
+ * empty space below the lines — or on an unsynced row, which has nothing to
+ * seek — pulls the controls back.
  *
  * Runs on [PointerEventPass.Initial], which is what makes the disambiguation
  * possible at all: this sees each event before the list does, and while the
@@ -56,6 +60,14 @@ internal fun Modifier.revealLyricsControlsOnTap(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (down.position.y < size.height / 2f) return@awaitEachGesture
+            // A lyric row's clickable consumes the down on the main pass. If
+            // it did, this tap is a seek: consuming the movement here would
+            // cancel the row's tap and pull the controls back instead, which
+            // is exactly what a tap on a line in the lower half must not do.
+            val claimedDown = awaitPointerEvent(PointerEventPass.Final)
+                .changes.firstOrNull { it.id == down.id }
+                ?.isConsumed == true
+            if (claimedDown) return@awaitEachGesture
             if (down.type == PointerType.Mouse) {
                 var claimed = down.isConsumed
                 do {

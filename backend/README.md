@@ -340,6 +340,33 @@ Every one of these is optional — `config/config.go` carries the same defaults.
 | `JAM_PUBLIC_ORIGIN` | *(none)* | Public origin emitted verbatim in invite deep links, e.g. `https://party.example.com`. Set it when TLS terminates upstream and `X-Forwarded-Proto` may be rewritten or dropped along the way. |
 | `PORT` | `8000` | Port the server listens on. |
 
+## Encryption in transit
+
+The Go server speaks plain HTTP on `127.0.0.1:8000`, and a proxy in front of it
+terminates TLS. Every hop that leaves the machine should use the hybrid
+post-quantum key exchange `X25519MLKEM768`, so party traffic recorded today
+can't be decrypted later by a quantum computer.
+
+| Hop | TLS | Post-quantum |
+|---|---|---|
+| App → Cloudflare edge | Cloudflare | Yes (measured) |
+| Cloudflare → Caddy on the VM | Caddy | Yes with Caddy 2.10+, which `deploy/setup.sh` makes sure of. Cloudflare's [Automatic Key Exchange](https://developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange/) prefers it when the origin offers it |
+| Caddy → Go server | none | Loopback only |
+| App → Render's edge | Render | Yes (measured on `*.onrender.com`). Render's edge → instance hop is internal to Render |
+
+Check any hop with `tools/pqcheck`, which exits non-zero unless the server agrees
+`X25519MLKEM768`. It works where the system OpenSSL is too old to offer ML-KEM
+(Ubuntu 24.04 ships 3.0):
+
+```sh
+go run ./tools/pqcheck api.bitchord.kushagrasingh.in
+go run ./tools/pqcheck 127.0.0.1:443 -servername "$DOMAIN"   # on the VM: Caddy itself
+```
+
+Self-hosting: put Caddy 2.10+ in front (or nginx/HAProxy built on OpenSSL 3.5+),
+and don't set an explicit `curves` list. `deploy_test.go` fails if the
+Caddyfile ever sets one without `x25519mlkem768`.
+
 ## Layout
 
 ```

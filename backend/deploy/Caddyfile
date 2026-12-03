@@ -13,6 +13,8 @@
 }
 
 {$DOMAIN} {
+	# Leave TLS curves unset: Caddy 2.10+ leads with the post-quantum
+	# X25519MLKEM768, which Cloudflare prefers for this hop. deploy_test.go checks it.
 	# Over 90% of requests are the apps' /healthz probe. Answer it here instead
 	# of proxying it: no upstream dial, no extra goroutine and buffers per probe.
 	# The apps only check for a 2xx whose body contains "ok":true.

@@ -107,6 +107,14 @@ class AzmusicApplication : Application(), SingletonImageLoader.Factory, Configur
         // The per-app language picker, which YouTube Music's `hl` follows.
         // Full tag (zh-Hant / zh-Hans preserved); Innertube maps to hl/gl.
         Innertube.appLanguage = { AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag() }
+        // Where the listener is, so Home, charts and new releases are ranked for
+        // their country whatever language the app is shown in.
+        Innertube.deviceRegion = {
+            val telephony = getSystemService(android.content.Context.TELEPHONY_SERVICE)
+                as? android.telephony.TelephonyManager
+            listOf(telephony?.simCountryIso, telephony?.networkCountryIso, java.util.Locale.getDefault().country)
+                .firstOrNull { !it.isNullOrBlank() }
+        }
         migrateScriptOnlyAppLocale()
         LyricsTranslation.cacheDir = cacheDir
         // PlaybackService shares this process, so seeding the cookie here means

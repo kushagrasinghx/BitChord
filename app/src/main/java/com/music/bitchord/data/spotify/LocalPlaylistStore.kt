@@ -72,6 +72,40 @@ object LocalPlaylistStore {
         return playlist
     }
 
+    /** An empty (or pre-filled) playlist made on this device, no account involved. */
+    fun createPlaylist(title: String, songs: List<Song> = emptyList()): LocalPlaylist {
+        val id = "local_" + System.currentTimeMillis()
+        val playlist = LocalPlaylist(id = id, title = title, songs = songs.distinctBy { it.videoId })
+        val updated = listOf(playlist) + _playlists.value
+        _playlists.value = updated
+        persist(updated)
+        return playlist
+    }
+
+    /**
+     * Files [songs] into each playlist in [ids]. Returns how many playlists
+     * took something new and how many already held all of it.
+     */
+    fun addSongs(ids: Collection<String>, songs: List<Song>): Pair<Int, Int> {
+        var changed = 0
+        var alreadyThere = 0
+        val updated = _playlists.value.map { playlist ->
+            if (playlist.id !in ids) return@map playlist
+            val known = playlist.songs.mapTo(HashSet()) { it.videoId }
+            val fresh = songs.filter { known.add(it.videoId) }
+            if (fresh.isEmpty()) {
+                alreadyThere++
+                playlist
+            } else {
+                changed++
+                playlist.copy(songs = playlist.songs + fresh)
+            }
+        }
+        _playlists.value = updated
+        persist(updated)
+        return changed to alreadyThere
+    }
+
     fun deletePlaylist(id: String) {
         val updated = _playlists.value.filterNot { it.id == id || it.browseId == id || it.id == id.removePrefix("local:playlist:") }
         _playlists.value = updated

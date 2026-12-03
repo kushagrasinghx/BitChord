@@ -379,3 +379,26 @@ private fun Modifier.androidxPointerWatch(
         }
     }
 }
+
+/**
+ * Home's tiles, chips and cards: the lightweight glass, plus a soft sheen from
+ * the top edge so they read as lit glass rather than a tinted box. Off or
+ * unsupported, it is the plain filled surface Home always had.
+ */
+val HomeGlassSurface: @Composable (Modifier, CornerBasedShape) -> Modifier = { modifier, shape ->
+    val glass = LocalLiquidGlassEnabled.current && isGlassSupported()
+    modifier
+        .lightweightLiquidGlass(shape, MaterialTheme.colorScheme.surfaceVariant)
+        .then(
+            if (glass) {
+                Modifier.background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
+                    ),
+                    shape,
+                )
+            } else {
+                Modifier
+            },
+        )
+}

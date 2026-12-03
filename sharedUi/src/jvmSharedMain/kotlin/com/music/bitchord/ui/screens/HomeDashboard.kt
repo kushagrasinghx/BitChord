@@ -1,5 +1,7 @@
 package com.music.azmusic.ui.screens
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +56,16 @@ import java.util.Locale
  * old feed (Top Picks, Find Your Mood, every shelf, endless paging) back.
  */
 internal const val SIMPLE_HOME = true
+
+/**
+ * How Home draws a tile, chip or card. The host supplies liquid glass when it is on;
+ * this default is the plain filled surface.
+ */
+val LocalHomeSurface = staticCompositionLocalOf<@Composable (Modifier, CornerBasedShape) -> Modifier> {
+    { modifier, shape ->
+        modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant, shape)
+    }
+}
 
 private const val QUICK_TILES = 6
 private const val CONTINUE_ITEMS = 10
@@ -175,14 +187,14 @@ internal fun LazyListScope.homeDashboardItems(
             ) {
                 items(HOME_MOODS) { mood ->
                     val title = stringResource(mood.titleRes())
+                    val surface = LocalHomeSurface.current
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .then(surface(Modifier, RoundedCornerShape(50)))
                             .longPressMenuClickable(onClick = { onMoodClick(mood, title) }, onLongClick = null)
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                     )
@@ -239,8 +251,7 @@ private fun QuickTile(
     Row(
         modifier = modifier
             .height(56.dp)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(LocalHomeSurface.current(Modifier, shape))
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
         verticalAlignment = Alignment.CenterVertically,
@@ -288,8 +299,7 @@ private fun StreakCard(days: Int, todayMs: Long) {
             .padding(horizontal = PAGE_GUTTER)
             .padding(bottom = 18.dp)
             .fillMaxWidth()
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(LocalHomeSurface.current(Modifier, shape))
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

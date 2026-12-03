@@ -75,8 +75,23 @@ object Innertube {
     val currentLanguage: String
         get() = com.music.azmusic.data.LocaleTags.ytHl(currentLocaleTag)
 
+    /**
+     * The country the listener is in (SIM, then network, then the system locale's
+     * region), supplied by the host. Null when it cannot tell.
+     *
+     * [LocaleTags.ytGl] guesses the country from the language alone, which puts
+     * everyone not reading Chinese in the US: an Indonesian listener with the app
+     * in English got US charts, US releases and US-flavoured Home shelves.
+     */
+    @Volatile
+    var deviceRegion: () -> String? = { null }
+
     val currentRegion: String
-        get() = com.music.azmusic.data.LocaleTags.ytGl(currentLocaleTag)
+        get() = deviceRegion()
+            ?.trim()
+            ?.uppercase(Locale.ROOT)
+            ?.takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } }
+            ?: com.music.azmusic.data.LocaleTags.ytGl(currentLocaleTag)
 
     /** [currentRegion] for search, where null lets YouTube place us — see [LocaleTags.ytSearchGl]. */
     private val searchRegion: String?

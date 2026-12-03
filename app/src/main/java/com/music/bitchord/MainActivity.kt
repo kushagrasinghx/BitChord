@@ -517,6 +517,7 @@ class MainActivity : AppCompatActivity() {
                 val appBackdrop = rememberLayerBackdrop(onDraw = paintBackdrop)
                 CompositionLocalProvider(
                     LocalOverscrollFactory provides iosOverscrollFactory,
+                    com.music.azmusic.ui.screens.LocalHomeSurface provides com.music.azmusic.ui.components.HomeGlassSurface,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalAppBackdrop provides appBackdrop,
                     // UI sedikit lebih besar dari bawaan. Ubah angkanya untuk menyesuaikan.
@@ -781,6 +782,7 @@ private fun AzmusicApp(
      * question has to be answered by whoever opened the menu.
      */
     var menuFromPlayer by remember { mutableStateOf(false) }
+    var menuStartsOnSleepTimer by remember { mutableStateOf(false) }
     /** Whether the track menu was opened from a row in the player's queue. */
     var menuFromQueue by remember { mutableStateOf(false) }
     /** Whether the track menu was opened from the History screen. */
@@ -817,6 +819,7 @@ private fun AzmusicApp(
     val pageBackdrop = rememberSnapshotBackdrop()
     /** Holding a row anywhere but the player — the menu without the player's rows. */
     val openSongMenu: (Song) -> Unit = { song ->
+        menuStartsOnSleepTimer = false
         menuFromPlayer = false
         menuFromQueue = false
         songMenuOrigin = LongPressOrigin.consume()
@@ -2860,6 +2863,7 @@ private fun AzmusicApp(
             onMoveInQueue = { from, to -> controller?.moveMediaItem(from, to) },
             onQueueDragActiveChange = { active -> controller?.setQueueDragActive(active) },
             onQueueSongMenu = { _, queueSong ->
+                menuStartsOnSleepTimer = false
                 menuFromQueue = true
                 menuFromPlayer = true
                 songMenuOrigin = LongPressOrigin.consume()
@@ -2870,7 +2874,17 @@ private fun AzmusicApp(
             // The enriched copy, not player.song — otherwise the menu
             // hides the album and artist rows even once their browse
             // ids have been resolved.
+            onOpenSleepTimer = {
+                menuStartsOnSleepTimer = true
+                menuFromQueue = false
+                menuFromPlayer = true
+                songMenuOrigin = null
+                songMenuAnchor = MenuAnchor.consume()
+                songActions = song
+                if (!AppSettings.reduceDynamicBlur.value && !playerLiveCanvas) playerBackdrop.capture()
+            },
             onOpenMenu = {
+                menuStartsOnSleepTimer = false
                 menuFromQueue = false
                 menuFromPlayer = true
                 songMenuOrigin = null
@@ -4794,7 +4808,7 @@ private fun AzmusicApp(
                     if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
                         offlinePlaylistTarget = song
                     } else {
-                        viewModel.loadPlaylists()
+                        if (signedIn) viewModel.loadPlaylists()
                         playlistTarget = song
                     }
                 },
@@ -4850,6 +4864,7 @@ private fun AzmusicApp(
                 // looked up as the menu opens — see `needsLinks` above.
                 resolvingLinks = if (fromPlayer && !fromQueue) linksLoading else needsLinks && menuLinksLoading,
                 showSleepTimer = fromPlayer && !fromQueue,
+                startOnSleepTimer = menuStartsOnSleepTimer,
                 // Offered for every playing track with a YouTube upload
                 // behind it, not only for one an upgrade visibly swapped:
                 // a source ranked above YouTube can be playing its own
@@ -5274,13 +5289,45 @@ private fun AzmusicApp(
                 playlistTarget = null
                 creatingPlaylist = false
             }
+            val localChoices = remember(localPlaylists) {
+                localPlaylists.map { p ->
+                    UserPlaylist(
+                        playlistId = p.id,
+                        title = p.title,
+                        subtitle = context.resources.getQuantityString(
+                            R.plurals.song_count_plural,
+                            p.songs.size,
+                            p.songs.size,
+                        ),
+                        thumbnailUrl = p.songs.firstNotNullOfOrNull { it.thumbnailUrl },
+                    )
+                }
+            }
             PlaylistPickerSheet(
-                playlists = playlists,
-                loading = playlistsLoading,
+                playlists = if (signedIn) playlists else localChoices,
+                loading = signedIn && playlistsLoading,
                 song = target,
                 startCreating = target == null,
+                offline = !signedIn,
                 onDismiss = dismiss,
-                onAdd = { picked ->
+                onAdd = onAdd@{ picked ->
+                    if (!signedIn) {
+                        target?.let { song ->
+                            val (changed, alreadyThere) = com.music.azmusic.data.spotify.LocalPlaylistStore
+                                .addSongs(picked.mapTo(HashSet()) { it.playlistId }, listOf(song))
+                            showQueueNotice(
+                                when {
+                                    changed > 1 -> context.resources.getQuantityString(
+                                        R.plurals.added_to_playlists_notice, changed, changed,
+                                    )
+                                    changed == 1 -> context.getString(R.string.song_added_to_playlist)
+                                    alreadyThere > 0 -> context.getString(R.string.song_already_in_playlist)
+                                    else -> context.getString(R.string.failed)
+                                },
+                            )
+                        }
+                        return@onAdd
+                    }
                     target?.let { song ->
                         viewModel.addToPlaylists(picked, song) { added, alreadyThere, failed ->
                             // One line for the whole batch, saying the outcome
@@ -5301,7 +5348,12 @@ private fun AzmusicApp(
                     }
                 },
                 onCreate = { title, privacy ->
-                    viewModel.createPlaylist(title, privacy, target)
+                    if (!signedIn) {
+                        com.music.azmusic.data.spotify.LocalPlaylistStore.createPlaylist(title, listOfNotNull(target))
+                        if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
+                    } else {
+                        viewModel.createPlaylist(title, privacy, target)
+                    }
                 },
             )
         }

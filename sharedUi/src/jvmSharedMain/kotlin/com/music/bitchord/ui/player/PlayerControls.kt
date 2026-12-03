@@ -1,5 +1,6 @@
 package com.music.azmusic.ui.player
 
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
@@ -2396,4 +2397,28 @@ private fun TrackAnalysisState.localizedLabel(): String = when (this) {
     TrackAnalysisState.ANALYSING -> stringResource(Res.string.analysis_in_progress)
     TrackAnalysisState.WAITING -> stringResource(Res.string.waiting)
     TrackAnalysisState.FAILED -> stringResource(Res.string.failed)
+}
+
+/** The moon beside the output caption: opens the sleep timer without going through the menu. */
+@Composable
+internal fun SleepTimerGlyph(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val chrome = LocalPlayerChrome.current
+    val haptics = rememberHaptics()
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier
+            .size(32.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable {
+                haptics.play(Haptic.Tap)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = androidx.compose.material.icons.Icons.Rounded.Bedtime,
+            contentDescription = "Sleep timer",
+            tint = if (chrome) brightRowInk() else chromeWhite(0.5f),
+            modifier = Modifier.size(18.dp).brightRowChrome(chrome),
+        )
+    }
 }

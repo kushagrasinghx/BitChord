@@ -930,6 +930,8 @@ fun NowPlayingScreen(
     onQueueRemoveEntries: suspend (List<QueueEntryIdentity>) -> Unit = {},
     onQueueAddAllToPlaylist: (List<Song>) -> Unit = {},
     onOpenMenu: () -> Unit,
+    /** Shows a sleep timer button under the output caption when set. */
+    onOpenSleepTimer: (() -> Unit)? = null,
     onOpenAlbum: (String) -> Unit,
     /**
      * Opens an artist's page. [browseId] is null for anyone but the lead credit:
@@ -1913,7 +1915,7 @@ fun NowPlayingScreen(
         if (!(sideways && !fullscreenInPlace)) {
             Spacer(Modifier.height(18.dp))
             Box(
-                modifier = Modifier.fillMaxWidth().height(20.dp),
+                modifier = Modifier.fillMaxWidth().height(if (onOpenSleepTimer != null) 32.dp else 20.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 OutputCaption(
@@ -1921,6 +1923,12 @@ fun NowPlayingScreen(
                     onOpenOutput = openAudioOutput,
                     onOpenMembers = openListenTogetherMembers,
                 )
+                if (onOpenSleepTimer != null) {
+                    SleepTimerGlyph(
+                        onClick = onOpenSleepTimer,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
+                }
             }
         }
     }

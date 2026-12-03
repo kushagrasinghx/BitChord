@@ -471,7 +471,8 @@ dependencies {
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1") {
         exclude(group = "org.bouncycastle")
     }
-    implementation("org.conscrypt:conscrypt-android:2.5.3")
+    // Also the app's HTTPS handshake (data/HybridTls.kt): 2.7+ offers X25519MLKEM768 by default.
+    implementation("org.conscrypt:conscrypt-android:2.10.0")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.85")
 
     testImplementation("junit:junit:4.13.2")

@@ -12,6 +12,8 @@ import okio.buffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.X509TrustManager
 
 /**
  * One shared OkHttp transport for the whole app, with a WebDAV-authenticated
@@ -133,14 +135,25 @@ object Http {
         chain.proceed(request)
     }
 
-    private val baseClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
-        .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
-        .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
-        .build()
+    /**
+     * TLS stack for every client here, set by the app before the first request.
+     * Android passes one that offers the post-quantum X25519MLKEM768 key exchange,
+     * with the platform trust manager, so trust is unchanged. Null keeps the platform stack.
+     */
+    @Volatile
+    var tls: Pair<SSLSocketFactory, X509TrustManager>? = null
+
+    private val baseClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
+            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+            .apply { tls?.let { (factory, trust) -> sslSocketFactory(factory, trust) } }
+            .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
+            .build()
+    }
 
     /**
      * Shared transport without ambient WebDAV credentials.
@@ -149,14 +162,16 @@ object Http {
      * happens to match the configured WebDAV server must not receive its Basic
      * credential just because another subsystem is making the request.
      */
-    val transportClient: OkHttpClient = baseClient
+    val transportClient: OkHttpClient get() = baseClient
 
     /**
      * The shared client plus the WebDAV credential for requests aimed at the
      * configured server. WebDAV listings, its media fetches and WebDAV cover
      * loads use this client; addon and module endpoints use [transportClient].
      */
-    val client: OkHttpClient = baseClient.newBuilder()
-        .addInterceptor(webDavInterceptor)
-        .build()
+    val client: OkHttpClient by lazy {
+        baseClient.newBuilder()
+            .addInterceptor(webDavInterceptor)
+            .build()
+    }
 }

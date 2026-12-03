@@ -2,6 +2,7 @@ package com.music.bitchord.data.sources.module
 
 import android.util.Log
 import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.appTls
 import com.music.bitchord.data.sources.readBounded
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.AsyncFunctionBinding
@@ -126,6 +127,7 @@ internal object QuickJsExecutor {
             .readTimeout(20, TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
+            .appTls()
             .build()
     }
 

@@ -18,6 +18,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.OkHttpClient
 import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.data.DebugLog
+import com.music.bitchord.data.appTls
 import com.music.bitchord.data.YouTubeThumbnailFallback
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
@@ -67,6 +68,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
+        // Before anything builds Http's clients: they read this once.
+        com.music.bitchord.data.Http.tls = com.music.bitchord.data.hybridTls()
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
         AndroidStreamHooks.installEarly()
@@ -259,8 +262,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
      * HTTP 403 under its User-Agent policy, so every image request carries an
      * identifying agent. Anything else falls through to Coil's own fetchers.
      */
-    private val coilHttpClient: OkHttpClient by lazy {
+    internal val coilHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .appTls()
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()

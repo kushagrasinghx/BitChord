@@ -44,6 +44,10 @@ Out of scope:
 - Outdated dependencies without a working exploit against BitChord
 - Denial of service by flooding the public server with traffic
 
+## Encryption in transit
+
+The Android phone app's own network clients offer the hybrid post-quantum key exchange X25519MLKEM768 (through the bundled Conscrypt). Connections that agree it can't be decrypted later by a quantum computer, even if they were recorded today. Servers without it, and TLS 1.2 servers, use a classical key exchange. In-app web sign-in pages and Google Play services use their own TLS. If the bundled Conscrypt can't load, the app uses Android's built-in TLS. Certificates are always checked by Android's own trust store. The TV app uses Android's built-in TLS for now.
+
 ## Safe harbor
 
 We won't pursue or support legal action against anyone who researches in good faith under this policy: stay within scope, don't access or change other users' data, don't degrade the public Listen Together server, and give us reasonable time to fix the problem before you disclose it.

@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.music.bitchord.data.Http
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -43,6 +44,12 @@ class PqTlsHandshakeTest {
 
     @Test
     fun transportClientNegotiatesHybridMlKem() = assertEquals(PQ_GROUP, kex(Http.transportClient))
+
+    @Test
+    fun artworkClientNegotiatesHybridMlKem() = assertEquals(
+        PQ_GROUP,
+        kex((InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BitChordApplication).coilHttpClient),
+    )
 
     /**
      * AC2 + AC3 in one handshake. The server is this device's platform TLS, which offers classical

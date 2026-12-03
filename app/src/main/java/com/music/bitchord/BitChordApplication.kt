@@ -261,8 +261,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
      * HTTP 403 under its User-Agent policy, so every image request carries an
      * identifying agent. Anything else falls through to Coil's own fetchers.
      */
-    private val coilHttpClient: OkHttpClient by lazy {
+    internal val coilHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .apply { com.music.bitchord.data.Http.tls?.let { (factory, trust) -> sslSocketFactory(factory, trust) } }
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()

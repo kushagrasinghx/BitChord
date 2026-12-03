@@ -46,7 +46,7 @@ Out of scope:
 
 ## Encryption in transit
 
-The Android phone app's HTTPS offers the hybrid post-quantum key exchange X25519MLKEM768 (through the bundled Conscrypt), so traffic recorded today can't be decrypted later with a quantum computer. Servers that don't support it fall back to X25519. Certificates are still checked by Android's own trust store. The TV app uses Android's built-in TLS for now.
+The Android phone app's HTTPS offers the hybrid post-quantum key exchange X25519MLKEM768 (through the bundled Conscrypt), so traffic recorded today can't be decrypted later with a quantum computer. Servers that don't support it fall back to a classical key exchange. Certificates are still checked by Android's own trust store. The TV app uses Android's built-in TLS for now.
 
 ## Safe harbor
 

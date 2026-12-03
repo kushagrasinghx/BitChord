@@ -14,6 +14,7 @@ import { useUi } from '@/state/ui';
 import { useHasVideo } from '@/state/video';
 import { albumPageFor, artistPageFor } from './nowPlayingLinks';
 import { MixWindowHighlight } from './NerdStats';
+import { QualityBadge } from './QualityBadge';
 import { useScrubber } from './useScrubber';
 
 // The title and each artist: plain until hovered, then underlined on their own.
@@ -153,7 +154,7 @@ export function Lcd() {
       {/* Over the seek line, the names soften into the background so the times can sit over them. */}
       <div className="flex min-w-0 flex-col transition-[filter,opacity] group-has-[[data-scrubber]:hover]/lcd:opacity-30 group-has-[[data-scrubber]:hover]/lcd:blur-[3px] group-has-[[data-dragging]]/lcd:opacity-30 group-has-[[data-dragging]]/lcd:blur-[3px]">
         {title ? (
-          // The song's name opens its album; an explicit song carries the E after it.
+          // The song's name opens its album; an explicit song carries the E and quality symbol after it.
           <div className="flex min-w-0 items-center">
             <PageLink
               className={`${titleClass} ${pageLink}`}
@@ -163,6 +164,7 @@ export function Lcd() {
               {title}
             </PageLink>
             {track?.explicit && <ExplicitBadge size={11} />}
+            <QualityBadge compact className="ms-1.5" />
           </div>
         ) : (
           <span className={titleClass}>

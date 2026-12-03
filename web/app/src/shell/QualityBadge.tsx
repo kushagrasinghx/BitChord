@@ -16,6 +16,18 @@ export function LosslessWave({ className }: { className?: string }) {
   );
 }
 
+/** The phone's Dolby Atmos double-D glyph (ic_dolby_atmos.xml), at its own 13x9 size. */
+const DOLBY_D =
+  'M12.882,9.987 L25.264,9.987 C38.156,9.987 48.932,22.857 48.932,38.151 C48.935,53.883 38.156,66.612 25.264,66.612 L12.882,66.612 L12.882,9.987 z M83.688,9.987 L96.17,9.987 L96.17,66.612 L83.688,66.612 C70.79,66.612 60.017,53.883 60.017,38.151 C60.017,22.857 70.79,9.987 83.688,9.987 z';
+
+export function DolbyMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="12.882 9.987 83.288 56.625" width={13} height={9} aria-hidden="true" className={className}>
+      <path fill="currentColor" d={DOLBY_D} />
+    </svg>
+  );
+}
+
 /** The white band crossing a confirmed badge's word (the phone's ShimmerText). */
 const shine: CSSProperties = {
   backgroundImage:
@@ -26,32 +38,63 @@ const shine: CSSProperties = {
   color: 'transparent',
 };
 
+const LABELS = {
+  upgrading: 'Upgrading quality',
+  dolby: 'Dolby Atmos',
+  'hi-res': 'Hi-Res Lossless',
+  lossless: 'Lossless',
+  high: 'High quality',
+} as const;
+
 /**
- * The quality badge between the timestamps under the seek bar, as on the
- * phone: "Hi-Res Lossless" or "Lossless" with the wave, shining, for a
- * lossless stream; "High quality" with headphones for a 256 kbps+ lossy one;
- * "Upgrading quality", breathing, while the addons are being asked for a
- * better copy. Nothing below that: the space is kept for what's worth saying.
+ * The quality badge: full label under the full-screen seek bar, or a compact
+ * icon indicator inside the miniplayer (`compact`).
  */
-export function QualityBadge({ className = '' }: { className?: string }) {
+export function QualityBadge({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   const stream = usePlayer((s) => s.nowPlaying?.stream ?? null);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
   const mixing = usePlayer((s) => s.mixing);
   const upgrading = useUpgrades((s) => !!videoId && s.upgrading.includes(videoId));
   const quality = mixing ? null : qualityOf(stream, upgrading);
   if (!quality) return null;
-  const confirmed = quality === 'hi-res' || quality === 'lossless';
-  const label = { upgrading: 'Upgrading quality', 'hi-res': 'Hi-Res Lossless', lossless: 'Lossless', high: 'High quality' }[quality];
+  const confirmed = quality === 'dolby' || quality === 'hi-res' || quality === 'lossless';
+  const label = LABELS[quality];
+
+  const iconClass = compact
+    ? confirmed
+      ? 'text-primary/75'
+      : 'text-secondary'
+    : confirmed
+      ? 'text-white/70'
+      : 'text-white/45';
+
+  const glyph =
+    quality === 'dolby' ? (
+      <DolbyMark className={iconClass} />
+    ) : quality === 'high' ? (
+      <Headphones size={12} strokeWidth={2.4} className={iconClass} aria-hidden="true" />
+    ) : (
+      <LosslessWave className={iconClass} />
+    );
+
+  if (compact) {
+    return (
+      <span
+        className={`inline-flex shrink-0 items-center ${quality === 'upgrading' ? 'animate-badge-pulse' : ''} ${className}`}
+        title={label}
+        aria-label={label}
+      >
+        {glyph}
+      </span>
+    );
+  }
+
   return (
     <span
       className={`inline-flex items-center gap-1 whitespace-nowrap ${quality === 'upgrading' ? 'animate-badge-pulse' : ''} ${className}`}
       aria-label={label}
     >
-      {quality === 'high' ? (
-        <Headphones size={12} strokeWidth={2.4} className="text-white/45" aria-hidden="true" />
-      ) : (
-        <LosslessWave className={confirmed ? 'text-white/70' : 'text-white/45'} />
-      )}
+      {glyph}
       {confirmed ? (
         <span className="animate-badge-shine" style={shine}>
           {label}

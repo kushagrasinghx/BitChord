@@ -384,6 +384,50 @@ function AudioPipelineModal() {
     };
   }, []);
 
+  // Custom overlay pill-shaped vertical scroll thumb: hidden when idle/away, fades in near the right edge or while scrolling.
+  const scrollWrapRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ startY: number; startTop: number } | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+  const [edgeActive, setEdgeActive] = useState(false);
+  const [scrollingActive, setScrollingActive] = useState(false);
+  const [draggingScroll, setDraggingScroll] = useState(false);
+  const [scrollBox, setScrollBox] = useState({ top: 0, height: 0, content: 0 });
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const sync = () => {
+      setScrollBox({ top: el.scrollTop, height: el.clientHeight, content: el.scrollHeight });
+    };
+    const onScroll = () => {
+      sync();
+      setScrollingActive(true);
+      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+      scrollTimerRef.current = window.setTimeout(() => {
+        scrollTimerRef.current = null;
+        setScrollingActive(false);
+      }, 900);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    if (hostRef.current) ro.observe(hostRef.current);
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+      el.removeEventListener('scroll', onScroll);
+      ro.disconnect();
+    };
+  }, [model]);
+
+  const maxScroll = Math.max(0, scrollBox.content - scrollBox.height);
+  const trackPad = 16; // inset-y-2 = 8px top + 8px bottom
+  const trackHeight = Math.max(0, scrollBox.height - trackPad);
+  const thumbHeight = maxScroll > 0 && trackHeight > 0 ? Math.max(32, Math.round((scrollBox.height / scrollBox.content) * trackHeight)) : 0;
+  const thumbTop = maxScroll > 0 && trackHeight > thumbHeight ? Math.round((scrollBox.top / maxScroll) * (trackHeight - thumbHeight)) : 0;
+  const showPill = edgeActive || scrollingActive || draggingScroll;
+
   return createPortal(
     <div
       className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-black/28 p-4 backdrop-blur-[2px]"
@@ -405,64 +449,133 @@ function AudioPipelineModal() {
           </p>
         </div>
 
-        <div className="max-h-[min(430px,calc(100vh-190px))] overflow-y-auto overscroll-contain pt-2 pb-3 [scrollbar-color:rgba(255,255,255,0.22)_transparent] [scrollbar-width:thin]">
-          <div ref={hostRef} className="relative">
-            <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-0" />
+        <div
+          ref={scrollWrapRef}
+          className="relative"
+          onPointerMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            setEdgeActive(rect.right - e.clientX <= 64);
+          }}
+          onPointerLeave={() => {
+            if (!dragRef.current) setEdgeActive(false);
+          }}
+        >
+          <div
+            ref={scrollRef}
+            className="max-h-[min(430px,calc(100vh-190px))] overflow-x-hidden overflow-y-auto overscroll-contain pt-2 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <div ref={hostRef} className="relative overflow-hidden">
+              <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-0" />
 
-            {model.stages.map((stage, idx) => {
-              const Icon = STAGE_ICONS[stage.id];
-              return (
-                <div key={stage.id} className="relative z-10">
-                  <div className="relative flex items-start pr-4 pl-[54px]">
-                    <div
-                      ref={(el) => {
-                        iconSlotRefs.current[idx] = el;
-                      }}
-                      className="pointer-events-none absolute top-0 left-4 flex size-6 items-center justify-center text-white"
-                      style={{ opacity: 0.8 }}
-                    >
-                      <Icon className="size-[13px] stroke-[2]" aria-hidden="true" />
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex h-6 items-center">
-                        <span
-                          ref={(el) => {
-                            titleRefs.current[idx] = el;
-                          }}
-                          className="text-[11px] font-semibold tracking-[0.06em] uppercase"
-                          style={{ color: 'rgba(255, 255, 255, 0.65)' }}
-                        >
-                          {stage.title}
-                        </span>
+              {model.stages.map((stage, idx) => {
+                const Icon = STAGE_ICONS[stage.id];
+                return (
+                  <div key={stage.id} className="relative z-10">
+                    <div className="relative flex items-start pr-4 pl-[54px]">
+                      <div
+                        ref={(el) => {
+                          iconSlotRefs.current[idx] = el;
+                        }}
+                        className="pointer-events-none absolute top-0 left-4 flex size-6 items-center justify-center text-white"
+                        style={{ opacity: 0.8 }}
+                      >
+                        <Icon className="size-[13px] stroke-[2]" aria-hidden="true" />
                       </div>
 
-                      <div className="mt-1.5 flex flex-col gap-0.5">
-                        {stage.rows.map((row) => (
-                          <div key={row.label} className="flex items-baseline justify-between gap-3 py-[2px] text-[12px] leading-[17px]">
-                            <span className="shrink-0 text-white/58">{row.label}</span>
-                            <span
-                              className={`min-w-0 text-right font-medium tabular-nums break-words ${
-                                row.accent === 'good'
-                                  ? 'text-emerald-300/95'
-                                  : row.accent === 'muted'
-                                    ? 'text-white/75'
-                                    : 'text-white/95'
-                              }`}
-                            >
-                              {row.value}
-                            </span>
-                          </div>
-                        ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex h-6 items-center">
+                          <span
+                            ref={(el) => {
+                              titleRefs.current[idx] = el;
+                            }}
+                            className="text-[11px] font-semibold tracking-[0.06em] uppercase"
+                            style={{ color: 'rgba(255, 255, 255, 0.65)' }}
+                          >
+                            {stage.title}
+                          </span>
+                        </div>
+
+                        <div className="mt-1.5 flex flex-col gap-0.5">
+                          {stage.rows.map((row) => (
+                            <div key={row.label} className="flex items-baseline justify-between gap-3 py-[2px] text-[12px] leading-[17px]">
+                              <span className="shrink-0 text-white/58">{row.label}</span>
+                              <span
+                                className={`min-w-0 text-right font-medium tabular-nums [overflow-wrap:anywhere] ${
+                                  row.accent === 'good'
+                                    ? 'text-emerald-300/95'
+                                    : row.accent === 'muted'
+                                      ? 'text-white/75'
+                                      : 'text-white/95'
+                                }`}
+                              >
+                                {row.value}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
+
+                    {idx < model.stages.length - 1 && <div className="my-3 mr-4 ml-[54px] h-px bg-white/12" />}
                   </div>
-
-                  {idx < model.stages.length - 1 && <div className="my-3 mr-4 ml-[54px] h-px bg-white/12" />}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
+
+          {maxScroll > 0 && thumbHeight > 0 && (
+            <div
+              aria-hidden="true"
+              className={`absolute inset-y-2 right-1.5 z-20 flex w-2.5 justify-end transition-opacity duration-200 ${
+                showPill ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+              }`}
+              onPointerDown={(e) => {
+                const el = scrollRef.current;
+                if (!el) return;
+                e.preventDefault();
+                const trackRect = e.currentTarget.getBoundingClientRect();
+                const localY = e.clientY - trackRect.top;
+                if ((localY < thumbTop || localY > thumbTop + thumbHeight) && trackHeight > thumbHeight) {
+                  const targetRatio = Math.max(0, Math.min(1, (localY - thumbHeight / 2) / (trackHeight - thumbHeight)));
+                  el.scrollTop = targetRatio * maxScroll;
+                }
+                e.currentTarget.setPointerCapture(e.pointerId);
+                dragRef.current = { startY: e.clientY, startTop: el.scrollTop };
+                setDraggingScroll(true);
+              }}
+              onPointerMove={(e) => {
+                const drag = dragRef.current;
+                const el = scrollRef.current;
+                if (!drag || !el || trackHeight <= thumbHeight) return;
+                const deltaY = e.clientY - drag.startY;
+                el.scrollTop = drag.startTop + (deltaY / (trackHeight - thumbHeight)) * maxScroll;
+              }}
+              onPointerUp={(e) => {
+                dragRef.current = null;
+                setDraggingScroll(false);
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+                const wrap = scrollWrapRef.current;
+                if (wrap) {
+                  const rect = wrap.getBoundingClientRect();
+                  setEdgeActive(e.clientX >= rect.left && e.clientX <= rect.right && rect.right - e.clientX <= 64);
+                }
+              }}
+              onPointerCancel={() => {
+                dragRef.current = null;
+                setDraggingScroll(false);
+                setEdgeActive(false);
+              }}
+            >
+              <div
+                className={`rounded-full transition-[width,background-color] duration-150 ${
+                  draggingScroll ? 'w-1.5 bg-white/50' : 'w-[5px] bg-white/28 hover:w-1.5 hover:bg-white/45'
+                }`}
+                style={{ height: `${thumbHeight}px`, transform: `translateY(${thumbTop}px)` }}
+              />
+            </div>
+          )}
         </div>
 
         <div className="h-px bg-white/16" />

@@ -620,7 +620,7 @@ object InnertubeParser {
         val knownSongs = songs.mapTo(HashSet()) { it.videoId }
         val suggested = suggestionShelves
             .flatMap { collectRenderers(it, "musicResponsiveListItemRenderer") }
-            .mapNotNull { parseResponsiveListItem(it, pageCredit) }
+            .mapNotNull { parseResponsiveListItem(it) }
             .filterNot { it.videoId in knownSongs }
             .distinctBy { it.videoId }
         // The "Suggestions" shelf's own continuation reloads it with a fresh
@@ -753,6 +753,14 @@ object InnertubeParser {
         // neither credit reader above finds it and the date stood in instead.
         val episode = rowType == "episode" || renderer.isPodcastEpisode()
         val show = if (episode) showNameFromRuns(subtitleRuns) else null
+        // The row's byline also determines whether a header artist link applies.
+        val rowArtist = creditedArtists
+            ?: credits.artistName?.takeIf { it.isNotBlank() }
+            ?: show
+            ?: artist
+        val artistFallback = fallback.takeIf {
+            rowArtist == null || rowArtist.equals(it.artistName, ignoreCase = true)
+        }
 
         val thumbnails = renderer.o("thumbnail").o("musicThumbnailRenderer")
             .o("thumbnail").a("thumbnails")
@@ -764,16 +772,14 @@ object InnertubeParser {
             // names link to artist pages. The "All" tab can list only
             // "Song • 4:30" instead, and an album's own rows can carry no
             // credit at all, so retain the linked and page-level fallbacks.
-            artist = creditedArtists
-                ?: credits.artistName?.takeIf { it.isNotBlank() }
-                ?: show
-                ?: artist
-                ?: fallback.artistName
-                ?: "Unknown artist",
+            artist = rowArtist ?: fallback.artistName ?: "Unknown artist",
             thumbnailUrl = thumbnails.best(),
             durationText = duration,
-            artistId = credits.artistId ?: fallback.artistId,
-            artists = completeArtistCredits(artist.orEmpty(), credits.artists.ifEmpty { fallback.artists }),
+            artistId = credits.artistId ?: artistFallback?.artistId,
+            artists = completeArtistCredits(
+                artist.orEmpty(),
+                credits.artists.ifEmpty { artistFallback?.artists.orEmpty() },
+            ),
             albumId = credits.albumId ?: fallback.albumId,
             albumName = credits.albumName ?: fallback.albumName,
             // Only playlist rows carry one; on an album or a search hit this
@@ -1066,7 +1072,8 @@ object InnertubeParser {
     private fun artistNamesFromRuns(runs: List<JsonElement>): String? {
         val groups = mutableListOf<MutableList<JsonElement>>(mutableListOf())
         runs.forEach { run ->
-            if (run.s("text")?.trim() == "•") {
+            val text = run.s("text")?.trim()
+            if (text == "•" || text == "·") {
                 groups += mutableListOf<JsonElement>()
             } else {
                 groups.last() += run
@@ -1100,27 +1107,38 @@ object InnertubeParser {
      * their own credits anyway.
      */
     private fun pageCredit(root: JsonElement): Credits {
-        val header = HEADER_RENDERERS.firstNotNullOfOrNull {
-            collectRenderers(root, it).firstOrNull()
-        } ?: return Credits()
+        val header = browseHeaderRenderer(root) ?: return Credits()
         // The current header hangs the artist off a strapline above the title;
         // the older one packs it into the subtitle, "Album • Artist • 2024".
         val lines = HEADER_CREDIT_LINES.map { header.o(it).a("runs").orEmpty() }
         // Split per line, not across them: the strapline and the subtitle are
         // separate sentences, and running them together would weld the artist
         // onto the word that says this is a release at all.
-        val parts = lines.flatMap { line ->
-            line.joinToString("") { it.s("text").orEmpty() }.split(" • ", " · ").map(String::trim)
+        val (straplineParts, subtitleParts) = lines.map { line ->
+            line.joinToString("") { it.s("text").orEmpty() }
+                .split(" • ", " · ")
+                .map(String::trim)
+                .filter(String::isNotEmpty)
         }
-        if (parts.none { it.lowercase(Locale.ROOT) in RELEASE_WORDS }) return Credits()
+        val parts = straplineParts + subtitleParts
+        val hasReleaseWord = parts.any { it.lowercase(Locale.ROOT) in RELEASE_WORDS }
+        val isAlbumPlaylist = parseAlbumPlaylistId(root, header)?.removePrefix("VL")?.startsWith("OLAK") == true
+        if (!hasReleaseWord && !isAlbumPlaylist) return Credits()
 
         val credits = creditsOf(lines.flatten())
         val creditedArtists = lines.firstNotNullOfOrNull(::artistNamesFromRuns)
         if (creditedArtists != null) return credits.copy(artistName = creditedArtists)
         // An artist YouTube has no page for is named in the same line without
         // a link to follow, leaving the name as the only thing to go on.
-        val name = parts.firstOrNull {
-            it.isNotBlank() && it.lowercase(Locale.ROOT) !in TYPE_WORDS && !it.matches(TALLY) &&
+        // A localized type can be any word. In the older inline layout it
+        // occupies the first segment; the current layout has a separate byline.
+        val nameParts = if (hasReleaseWord) {
+            parts
+        } else {
+            listOfNotNull(straplineParts.firstOrNull() ?: subtitleParts.getOrNull(1))
+        }
+        val name = nameParts.firstOrNull {
+            it.lowercase(Locale.ROOT) !in TYPE_WORDS && !it.matches(TALLY) &&
                 !it.matches(YEAR) && !it.matches(DURATION)
         }
         return credits.copy(artistName = name)
@@ -1144,9 +1162,7 @@ object InnertubeParser {
      * over a track list reads as the app having half-loaded.
      */
     fun parseBrowseHeader(root: JsonElement): BrowseHeader? {
-        val header = HEADER_RENDERERS.firstNotNullOfOrNull {
-            collectRenderers(root, it).firstOrNull()
-        } ?: return null
+        val header = browseHeaderRenderer(root) ?: return null
         val title = header.o("title").runs()
         if (title.isBlank()) return null
         // Current headers split the artist and release details across these two
@@ -1178,10 +1194,13 @@ object InnertubeParser {
      * Keep the search scoped to the page header: recommendation shelves contain
      * play actions for other releases too.
      */
-    fun parseAlbumPlaylistId(root: JsonElement): String? {
-        val header = HEADER_RENDERERS.firstNotNullOfOrNull {
-            collectRenderers(root, it).firstOrNull()
-        }
+    fun parseAlbumPlaylistId(root: JsonElement): String? =
+        parseAlbumPlaylistId(root, browseHeaderRenderer(root))
+
+    private fun browseHeaderRenderer(root: JsonElement): JsonObject? =
+        HEADER_RENDERERS.firstNotNullOfOrNull { collectRenderers(root, it).firstOrNull() }
+
+    private fun parseAlbumPlaylistId(root: JsonElement, header: JsonObject?): String? {
         if (header != null) {
             collectRenderers(header, "musicPlayButtonRenderer")
                 .firstNotNullOfOrNull { it.playlistIdFromPlayAction() }

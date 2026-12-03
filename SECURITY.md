@@ -44,6 +44,10 @@ Out of scope:
 - Outdated dependencies without a working exploit against BitChord
 - Denial of service by flooding the public server with traffic
 
+## Encryption in transit
+
+The Android phone app's HTTPS offers the hybrid post-quantum key exchange X25519MLKEM768 (through the bundled Conscrypt), so traffic recorded today can't be decrypted later with a quantum computer. Servers that don't support it fall back to X25519. Certificates are still checked by Android's own trust store. The TV app uses Android's built-in TLS for now.
+
 ## Safe harbor
 
 We won't pursue or support legal action against anyone who researches in good faith under this policy: stay within scope, don't access or change other users' data, don't degrade the public Listen Together server, and give us reasonable time to fix the problem before you disclose it.

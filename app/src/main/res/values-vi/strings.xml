@@ -1530,4 +1530,6 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="sync_across_desktop">Đồng bộ với máy tính</string>
+    <string name="sync_across_desktop_subtitle">Khi kết nối cùng một tài khoản Google trên ứng dụng di động và máy tính, bật tính năng này sẽ đồng bộ bài hát phát gần nhất giữa các thiết bị.</string>
 </resources>

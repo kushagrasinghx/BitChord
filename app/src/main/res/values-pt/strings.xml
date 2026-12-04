@@ -1629,4 +1629,6 @@
     <string name="replay_year_summary_minutes">Minutos ouvidos</string>
     <string name="replay_year_mute">Silenciar a história</string>
     <string name="replay_year_unmute">Ativar o som da história</string>
+    <string name="sync_across_desktop">Sincronizar com o desktop</string>
+    <string name="sync_across_desktop_subtitle">Quando conectado à mesma conta Google nos apps móvel e para desktop, ativar esta opção sincroniza sua última reprodução entre dispositivos.</string>
 </resources>

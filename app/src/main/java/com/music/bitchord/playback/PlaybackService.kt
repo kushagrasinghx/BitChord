@@ -242,6 +242,10 @@ const val ACTION_COMMIT_RADIO_QUEUE = "com.music.bitchord.action.COMMIT_RADIO_QU
 /** Session command behind the player menu's "Upgrade quality". */
 const val ACTION_UPGRADE_QUALITY = "com.music.bitchord.action.UPGRADE_QUALITY"
 
+/** Session command to fetch and preload the latest played track on the signed-in account. */
+const val ACTION_SYNC_LATEST_PLAYED = "com.music.bitchord.action.SYNC_LATEST_PLAYED"
+const val EXTRA_SYNC_IDENTITY_KEY = "bitchord.sync.identityKey"
+
 /**
  * App-side gate for explicit quality retries.
  *
@@ -864,6 +868,7 @@ class PlaybackService : MediaLibraryService() {
     private val beginRadioQueueCommand = SessionCommand(ACTION_BEGIN_RADIO_QUEUE, Bundle.EMPTY)
     private val commitRadioQueueCommand = SessionCommand(ACTION_COMMIT_RADIO_QUEUE, Bundle.EMPTY)
     private val upgradeQualityCommand = SessionCommand(ACTION_UPGRADE_QUALITY, Bundle.EMPTY)
+    private val syncLatestPlayedCommand = SessionCommand(ACTION_SYNC_LATEST_PLAYED, Bundle.EMPTY)
     private val swapVersionCommand = SessionCommand(ACTION_SWAP_VERSION, Bundle.EMPTY)
     private val queueDragCommand = SessionCommand(ACTION_QUEUE_DRAG, Bundle.EMPTY)
     private val queueMoveToUserCommand = SessionCommand(ACTION_QUEUE_MOVE_TO_USER, Bundle.EMPTY)
@@ -927,6 +932,10 @@ class PlaybackService : MediaLibraryService() {
     private var favoriteActionJob: Job? = null
     private var stationActionJob: Job? = null
     private var autoplayLoadJob: Job? = null
+    private var desktopSyncJob: Job? = null
+    private var lastDesktopSyncAt: Long = 0L
+    private var lastDesktopSyncIdentity: String? = null
+    private var preloadingMediaId: String? = null
     /** Rate limit for listener-requested retries; automatic upgrades do not touch it. */
     private val manualUpgradeThrottle = ManualUpgradeThrottle(MANUAL_UPGRADE_COOLDOWN_MS)
     /** The upcoming ids read-ahead was last asked to warm, so an unchanged queue isn't asked again. */
@@ -1199,6 +1208,22 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            val item = exoPlayer.currentMediaItem
+            if (item != null && item.mediaId == preloadingMediaId && !exoPlayer.playWhenReady) {
+                preloadingMediaId = null
+                TrackLog.w(
+                    "BitChord",
+                    "preload failed for ${item.mediaId}: ${error.errorCodeName}",
+                    about = item.mediaId,
+                )
+                val index = exoPlayer.currentMediaItemIndex.coerceAtLeast(0)
+                val position = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val items = (0 until exoPlayer.mediaItemCount).map { exoPlayer.getMediaItemAt(it) }
+                if (items.isNotEmpty()) {
+                    exoPlayer.setMediaItems(items, index, position)
+                }
+                return
+            }
             recoverFrom(error, exoPlayer)
         }
 
@@ -2026,6 +2051,7 @@ class PlaybackService : MediaLibraryService() {
         // whose queue is already restored.
         CastController.ensureStarted(this)
         CastController.attach(castPlayback)
+        syncLatestPlayedFromAccount()
     }
 
     /**
@@ -2051,7 +2077,12 @@ class PlaybackService : MediaLibraryService() {
     private fun newSessionPlayer(player: Player, crossfade: CrossfadeController) = SessionPlayer(
         player,
         crossfade,
-        onUserIntent = { invalidateQueueUndo(); partySync?.onLocalIntent() },
+        onUserIntent = {
+            preloadingMediaId = null
+            desktopSyncJob?.cancel()
+            invalidateQueueUndo()
+            partySync?.onLocalIntent()
+        },
         onQueueUndoRouteChanged = { queueUndoRouteRevision++; invalidateQueueUndo() },
         deferPlayToParty = { partySync?.shouldDeferPlay() == true },
         lockedTransport = { playing -> partySync?.onLockedTransport(playing) == true },
@@ -6883,6 +6914,79 @@ class PlaybackService : MediaLibraryService() {
         if (immediately) BoundedContextPersistence.saveImmediately(state) else BoundedContextPersistence.save(state)
     }
 
+    /**
+     * Fetches the latest played song on the signed-in YouTube account and preloads it
+     * paused so playback can start immediately when the user taps play.
+     */
+    private fun syncLatestPlayedFromAccount(identityKey: String? = null) {
+        if (!AppSettings.syncAcrossDesktop.value) return
+        if (!SignedIn.state(this).value) return
+        if (ListenTogether.state.value.inParty || speakers.active) return
+        val exoPlayer = player ?: return
+        if (exoPlayer.isPlaying || exoPlayer.playWhenReady) return
+
+        val cookie = com.music.bitchord.data.innertube.Innertube.cookie ?: return
+        val profileKey = identityKey ?: run {
+            val auth = com.music.bitchord.auth.AuthStore(this)
+            "${auth.activeAccountId.orEmpty()}:${auth.activeProfileId.orEmpty()}"
+        }
+        val fullIdentity = "$cookie|$profileKey"
+        val now = SystemClock.elapsedRealtime()
+        if (lastDesktopSyncIdentity == fullIdentity) {
+            if (desktopSyncJob?.isActive == true) return
+            if (now - lastDesktopSyncAt < DESKTOP_SYNC_DEBOUNCE_MS) return
+        }
+
+        desktopSyncJob?.cancel()
+        lastDesktopSyncIdentity = fullIdentity
+        lastDesktopSyncAt = now
+        desktopSyncJob = scope.launch {
+            val latest = withContext(Dispatchers.IO) {
+                if (com.music.bitchord.data.innertube.Innertube.cookie != cookie) return@withContext null
+                // Bypass the short-lived memo when opening so tracks played on desktop
+                // are picked up immediately while sharing the fresh result with Home.
+                YtMusicRepository.invalidateHistoryCache()
+                YtMusicRepository.history().getOrNull()?.firstOrNull()
+            } ?: return@launch
+
+            if (latest.videoId.isBlank()) return@launch
+            if (!AppSettings.syncAcrossDesktop.value || !SignedIn.state(this@PlaybackService).value) return@launch
+            if (com.music.bitchord.data.innertube.Innertube.cookie != cookie) return@launch
+            if (ListenTogether.state.value.inParty || speakers.active) return@launch
+
+            val activePlayer = player ?: return@launch
+            if (activePlayer.isPlaying || activePlayer.playWhenReady) return@launch
+
+            if (activePlayer.currentMediaItem?.mediaId == latest.videoId) {
+                if (activePlayer.playbackState == Player.STATE_IDLE) {
+                    preloadingMediaId = latest.videoId
+                    activePlayer.playWhenReady = false
+                    activePlayer.prepare()
+                }
+                return@launch
+            }
+
+            val mediaItem = withContext(Dispatchers.Default) {
+                latest.copy(
+                    queueEntryId = UUID.randomUUID().toString(),
+                    playbackSourceType = PlaybackSourceType.HISTORY,
+                ).toMediaItem()
+            }
+            val livePlayer = player ?: return@launch
+            if (livePlayer.isPlaying || livePlayer.playWhenReady) return@launch
+            if (!AppSettings.syncAcrossDesktop.value || !SignedIn.state(this@PlaybackService).value) return@launch
+            if (ListenTogether.state.value.inParty || speakers.active) return@launch
+
+            beginRadioQueue()
+            preloadingMediaId = latest.videoId
+            livePlayer.playWhenReady = false
+            livePlayer.setMediaItems(listOf(mediaItem), 0, 0L)
+            livePlayer.prepare()
+            saveQueueSnapshotImmediately(livePlayer)
+            publishWidgetState(playing = false)
+        }
+    }
+
     /** Drop every service-side reference that could resurrect the former queue. */
     private fun beginRadioQueue() {
         crossfade?.onSkipRequested()
@@ -9540,6 +9644,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(beginRadioQueueCommand)
                 .add(commitRadioQueueCommand)
                 .add(upgradeQualityCommand)
+                .add(syncLatestPlayedCommand)
                 .add(swapVersionCommand)
                 .add(queueDragCommand)
                 .add(queueMoveToUserCommand)
@@ -9623,6 +9728,7 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()
                 ACTION_COMMIT_RADIO_QUEUE -> player?.let(::saveQueueSnapshotImmediately)
                 ACTION_UPGRADE_QUALITY -> upgradeQualityNow()
+                ACTION_SYNC_LATEST_PLAYED -> syncLatestPlayedFromAccount(args.getString(EXTRA_SYNC_IDENTITY_KEY))
                 ACTION_SWAP_VERSION -> {
                     val bundle = args.getBundle(EXTRA_SWAP_MEDIA_ITEM)
                     if (bundle != null) {
@@ -10851,6 +10957,9 @@ class PlaybackService : MediaLibraryService() {
          * would throw away a top-up that did land.
          */
         const val PARTY_QUEUE_ECHO_TIMEOUT_MS = 5_000L
+
+        /** Coalesces cold-start service sync with the initial UI foreground check. */
+        const val DESKTOP_SYNC_DEBOUNCE_MS = 2_000L
     }
 }
 

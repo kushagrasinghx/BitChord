@@ -207,6 +207,18 @@ fun MediaController.upgradeQuality() {
 }
 
 /**
+ * Asks the service to fetch and preload the latest played track on the signed-in account
+ * when Sync Across Desktop is enabled and nothing is actively playing.
+ */
+fun MediaController.syncLatestPlayed(identityKey: String? = null) {
+    val args = if (identityKey != null) bundleOf(EXTRA_SYNC_IDENTITY_KEY to identityKey) else Bundle.EMPTY
+    sendCustomCommand(
+        SessionCommand(ACTION_SYNC_LATEST_PLAYED, Bundle.EMPTY),
+        args,
+    )
+}
+
+/**
  * Asks the service to revert the playing track to YouTube's original stream.
  */
 fun MediaController.revertToOriginal() {

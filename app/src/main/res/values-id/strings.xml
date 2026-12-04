@@ -1590,4 +1590,6 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="sync_across_desktop">Sinkronkan dengan Desktop</string>
+    <string name="sync_across_desktop_subtitle">Saat terhubung ke akun Google yang sama di aplikasi seluler dan desktop, mengaktifkan fitur ini menyinkronkan lagu terakhir diputar di seluruh perangkat.</string>
 </resources>

@@ -27,7 +27,7 @@ import { metered, useReducedMotion } from '@/data/spotify/canvas';
 import { albumQuery, playlistQuery, useArtist, useYouTubeReady } from '@/data/music/queries';
 import type { BrowseLink, MusicItem, Shelf, Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
-import { useArtworkColor, type ArtworkColor } from '@/lib/artworkColor';
+import { useArtworkColor, useHeroEdgeColors, type ArtworkColor } from '@/lib/artworkColor';
 import { useArtistIconColor, useIsDarkTheme, usePageTint } from '@/lib/usePageTint';
 import { queryClient } from '@/lib/queryClient';
 import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
@@ -396,6 +396,19 @@ export default function ArtistPage() {
   const [ytHeroSize, setYtHeroSize] = useState<{ url: string; width: number; height: number } | null>(null);
   const [appleHeroSize, setAppleHeroSize] = useState<{ url: string; width: number; height: number } | null>(null);
   const allowMotion = motionEnabled && !reducedMotion && !metered();
+  const activeMotion = Boolean(apple?.motion && allowMotion);
+  const ytMatch = artist.data?.heroImage && ytHeroSize?.url === artist.data.heroImage ? ytHeroSize : null;
+  const appleMatch = apple && appleHeroSize?.url === apple.heroUrl ? appleHeroSize : null;
+  const appleActualAspect = appleMatch ? appleMatch.width / appleMatch.height : (apple?.heroAspect ?? null);
+  const ytActualAspect = ytMatch ? ytMatch.width / ytMatch.height : null;
+  const portraitHeroUrl = !activeMotion
+    ? apple && appleActualAspect !== null && appleActualAspect < 1.35
+      ? apple.heroUrl
+      : !apple && ytActualAspect !== null && ytActualAspect < 1.35
+        ? artist.data?.heroImage ?? null
+        : null
+    : null;
+  const portraitEdgeColors = useHeroEdgeColors(portraitHeroUrl, Boolean(portraitHeroUrl));
 
   useEffect(() => {
     if (!heroEl) return;
@@ -427,15 +440,14 @@ export default function ArtistPage() {
   const aboutSignature = apple?.logoUrl ? signature : null;
   const topSongs = { title: `${data.name}: Top Songs`, type: 'artist' as const, id: data.id };
   const latestRelease = pickLatestRelease(data.shelves);
-  const ytMatch = data.heroImage && ytHeroSize?.url === data.heroImage ? ytHeroSize : null;
-  const appleMatch = apple && appleHeroSize?.url === apple.heroUrl ? appleHeroSize : null;
-  const activeMotion = Boolean(apple?.motion && allowMotion);
-  const staticAspect = appleMatch
-    ? appleMatch.width / appleMatch.height
+  const ytMatchNow = data.heroImage && ytHeroSize?.url === data.heroImage ? ytHeroSize : null;
+  const appleMatchNow = apple && appleHeroSize?.url === apple.heroUrl ? appleHeroSize : null;
+  const staticAspect = appleMatchNow
+    ? appleMatchNow.width / appleMatchNow.height
     : apple
       ? apple.heroAspect
-      : ytMatch
-        ? ytMatch.width / ytMatch.height
+      : ytMatchNow
+        ? ytMatchNow.width / ytMatchNow.height
         : null;
   const heroAspect =
     activeMotion && motionAspect && motionAspect >= 1.35
@@ -475,9 +487,9 @@ export default function ArtistPage() {
     };
   };
 
-  const ytHeroStyle = staticHeroStyle(ytMatch);
+  const ytHeroStyle = staticHeroStyle(ytMatchNow);
   const appleHeroStyle = staticHeroStyle(
-    appleMatch ?? (apple ? { width: apple.heroAspect, height: 1 } : null),
+    appleMatchNow ?? (apple ? { width: apple.heroAspect, height: 1 } : null),
   );
 
   return (
@@ -489,6 +501,17 @@ export default function ArtistPage() {
       >
         <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
         <div ref={setHeroEl} className="relative size-full">
+          {portraitHeroUrl && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 transition-opacity duration-400 ease-in"
+              style={{
+                background: portraitEdgeColors
+                  ? `linear-gradient(90deg, ${portraitEdgeColors.left} 0%, ${portraitEdgeColors.left} 22%, ${portraitEdgeColors.mid} 50%, ${portraitEdgeColors.right} 78%, ${portraitEdgeColors.right} 100%)`
+                  : (tint?.background ?? 'var(--page-tint, var(--pageBG))'),
+              }}
+            />
+          )}
           {data.heroImage && (
             <img
               key={data.heroImage}
@@ -498,7 +521,7 @@ export default function ArtistPage() {
                 }
               }}
               className={`absolute inset-0 size-full opacity-0 transition-opacity duration-250 ease-in ${
-                appleMatch ? 'opacity-0' : 'data-loaded:opacity-100'
+                appleMatchNow ? 'opacity-0' : 'data-loaded:opacity-100'
               }`}
               style={ytHeroStyle}
               src={data.heroImage}

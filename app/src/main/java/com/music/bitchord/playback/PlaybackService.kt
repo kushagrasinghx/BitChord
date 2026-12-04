@@ -139,6 +139,7 @@ import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.model.youTubeThumbnailFallback
 import com.music.bitchord.data.remote.RemoteArtworkStore
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.scrobbling.ListenBrainzManager
@@ -407,9 +408,8 @@ class PlaybackService : MediaLibraryService() {
     /**
      * [YtMusicRepository.browseSongs] for Liked Music cached for Android Auto's browse tree.
      */
-    private var cachedLiked: Pair<Long, List<Song>>? = null
+    private var cachedLiked: Pair<Long, YtMusicRepository.SongPage>? = null
     private var cachedLikedCookie: String? = null
-    private var cachedLikedPage: YtMusicRepository.SongPage? = null
 
     private class ExpiredBrowseContextException :
         IllegalArgumentException("Browse context expired; reopen the folder")
@@ -428,6 +428,7 @@ class PlaybackService : MediaLibraryService() {
         source: QueueSource,
         continuation: String? = null,
         cookie: String? = com.music.bitchord.data.innertube.Innertube.cookie,
+        compactMetadata: Boolean = false,
     ): List<MediaItem> {
         if (songs.isEmpty()) return emptyList()
         val context = AutoBrowseContext(YtMusicRepository.SongPage(songs, continuation), cookie, source)
@@ -446,11 +447,53 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         return songs.mapIndexed { index, song ->
-            song.toMediaItem().buildUpon()
-                .setMediaId("auto-browse:$token:$index")
-                .build()
+            val item = if (compactMetadata) {
+                // Send the artwork URI without embedding image data in the browse response.
+                // Playback resolves this ID against the full song in the context.
+                val artworkUri = song.artworkAt(NOTIFICATION_ART_PX)
+                    ?.let { youTubeThumbnailFallback(it) ?: it }
+                    ?.let(Uri::parse)
+                MediaItem.Builder().setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(song.title)
+                        .setArtist(song.artist)
+                        .setArtworkUri(artworkUri)
+                        .setIsBrowsable(false)
+                        .setIsPlayable(true)
+                        .build(),
+                )
+            } else {
+                song.toMediaItem().buildUpon()
+            }
+            item.setMediaId("auto-browse:$token:$index").build()
         }
     }
+
+    private suspend fun completeAutoSongPage(
+        firstPage: YtMusicRepository.SongPage,
+        cookie: String?,
+    ): YtMusicRepository.SongPage? {
+        val songs = firstPage.songs.toMutableList()
+        val seen = HashSet<String>()
+        var continuation = firstPage.continuation
+        while (true) {
+            if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
+            val token = continuation ?: break
+            if (!seen.add(token)) {
+                continuation = null
+                break
+            }
+            val page = withTimeoutOrNull(4000L) {
+                YtMusicRepository.moreSongs(token).getOrNull()
+            } ?: break
+            songs.addAll(page.songs)
+            continuation = page.continuation
+        }
+        if (cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
+        if (songs.isEmpty() && continuation != null) return null
+        return firstPage.copy(songs = songs, continuation = continuation)
+    }
+
     private val likedMutex = Mutex()
     private val LIKED_CACHE_TTL_MS = 60_000L
 
@@ -458,16 +501,14 @@ class PlaybackService : MediaLibraryService() {
         val cookie = com.music.bitchord.data.innertube.Innertube.cookie
         if (cookie == null) {
             cachedLiked = null
-            cachedLikedPage = null
             cachedLikedCookie = null
             return emptyList()
         }
         if (cachedLikedCookie != null && cachedLikedCookie != cookie) {
-            cachedLikedPage = null
             cachedLiked = null
         }
-        cachedLiked?.let { (at, songs) ->
-            if (SystemClock.elapsedRealtime() - at < LIKED_CACHE_TTL_MS && songs.isNotEmpty()) return songs
+        cachedLiked?.let { (at, page) ->
+            if (SystemClock.elapsedRealtime() - at < LIKED_CACHE_TTL_MS && page.songs.isNotEmpty()) return page.songs
         }
         val page = try {
             withTimeoutOrNull(4000L) {
@@ -488,10 +529,10 @@ class PlaybackService : MediaLibraryService() {
         } catch (_: Exception) {
             null
         }
-        val songs = page?.songs.orEmpty()
+        val loadedPage = page?.let { completeAutoSongPage(it, cookie) } ?: return emptyList()
+        val songs = loadedPage.songs
         if (songs.isNotEmpty()) {
-            cachedLikedPage = page
-            cachedLiked = SystemClock.elapsedRealtime() to songs
+            cachedLiked = SystemClock.elapsedRealtime() to loadedPage
             cachedLikedCookie = cookie
             songs.forEach { songCache[it.videoId] = it }
             LikeState.seedLiked(songs.mapTo(HashSet()) { it.videoId })
@@ -566,7 +607,7 @@ class PlaybackService : MediaLibraryService() {
     private fun snapshotQuickPicks(): List<Song> = cachedQuickPicks?.second.orEmpty()
     private fun snapshotLiked(): List<Song> {
         val cookie = com.music.bitchord.data.innertube.Innertube.cookie
-        return if (cookie != null && cookie == cachedLikedCookie) cachedLiked?.second.orEmpty() else emptyList()
+        return if (cookie != null && cookie == cachedLikedCookie) cachedLiked?.second?.songs.orEmpty() else emptyList()
     }
     private fun snapshotPlaylistCards(): List<ShelfItem> {
         val cookie = com.music.bitchord.data.innertube.Innertube.cookie
@@ -9713,6 +9754,7 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.IO) {
             val isGridFolder = parentId == MEDIA_ROOT_ID || parentId == MEDIA_PLAYLISTS_ID
+            val isBrowseTrackFolder = parentId.startsWith("playlist:") || parentId.startsWith("browse:")
             val items: List<MediaItem> = when (parentId) {
                 MEDIA_ROOT_ID -> listOf(
                     createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.auto_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
@@ -9790,14 +9832,16 @@ class PlaybackService : MediaLibraryService() {
                         songs.forEach { songCache[it.videoId] = it }
                         if (songs.isNotEmpty()) {
                             likedMutex.withLock {
-                                val page = cachedLikedPage
                                 if (cachedLikedCookie != com.music.bitchord.data.innertube.Innertube.cookie) emptyList()
-                                else autoBrowseItems(
-                                    page?.songs ?: songs,
-                                    QueueSource(getString(R.string.auto_liked), PlaybackSourceType.BROWSE, YtMusicRepository.LIKED_MUSIC),
-                                    page?.continuation,
-                                    cachedLikedCookie,
-                                )
+                                else cachedLiked?.second?.let { page ->
+                                    autoBrowseItems(
+                                        page.songs,
+                                        QueueSource(getString(R.string.auto_liked), PlaybackSourceType.BROWSE, YtMusicRepository.LIKED_MUSIC),
+                                        continuation = page.continuation,
+                                        cookie = cachedLikedCookie,
+                                        compactMetadata = true,
+                                    )
+                                }.orEmpty()
                             }
                         } else {
                             listOf(
@@ -9858,22 +9902,35 @@ class PlaybackService : MediaLibraryService() {
                 }
                 else -> {
                     when {
-                        parentId.startsWith("playlist:") || parentId.startsWith("browse:") -> {
+                        isBrowseTrackFolder -> {
                             val id = parentId.substringAfter(':')
                             val browseId = if (parentId.startsWith("playlist:")) "VL$id" else id
                             val cookie = com.music.bitchord.data.innertube.Innertube.cookie
-                            val songPage = withTimeoutOrNull(2500L) {
+                            val firstPage = withTimeoutOrNull(4000L) {
                                 YtMusicRepository.browseSongs(browseId).getOrNull()
                                     ?: if (browseId != id) YtMusicRepository.browseSongs(id).getOrNull() else null
                             }
-                            if (songPage == null) emptyList() else {
+                            val songPage = firstPage?.let { completeAutoSongPage(it, cookie) }
+                            if (songPage == null) listOf(
+                                createInfoItem(
+                                    "msg:unavailable",
+                                    getString(R.string.auto_unavailable_title),
+                                    getString(R.string.auto_unavailable_subtitle),
+                                ),
+                            ) else {
                                 songPage.songs.forEach { songCache[it.videoId] = it }
                                 val source = QueueSource(
                                     songPage.header?.title ?: getString(R.string.playlists),
                                     PlaybackSourceType.BROWSE,
                                     browseId,
                                 )
-                                autoBrowseItems(songPage.songs, source, songPage.continuation, cookie)
+                                autoBrowseItems(
+                                    songPage.songs,
+                                    source,
+                                    continuation = songPage.continuation,
+                                    cookie = cookie,
+                                    compactMetadata = true,
+                                )
                             }
                         }
                         else -> {
@@ -9893,7 +9950,9 @@ class PlaybackService : MediaLibraryService() {
                     CONTENT_STYLE_LIST_ITEM_HINT_VALUE,
                 ),
             ).build()
-            LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize)), returnParams)
+            // Android Auto requests a single unpaged list for a folder.
+            val pageLimit = if (isBrowseTrackFolder || parentId == MEDIA_LIKED_ID) Int.MAX_VALUE else MAX_AUTO_PAGE_SIZE
+            LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize, pageLimit)), returnParams)
         }
 
         override fun onGetItem(
@@ -9910,6 +9969,7 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
             }
+
             val item = when (mediaId) {
                 MEDIA_ROOT_ID -> MediaItem.Builder()
                     .setMediaId(MEDIA_ROOT_ID)
@@ -10308,9 +10368,14 @@ class PlaybackService : MediaLibraryService() {
             putBoolean(EXTRA_CONTENT_STYLE_SUPPORTED_AX, true)
         }
 
-    private fun <T> paginate(items: List<T>, page: Int, pageSize: Int): List<T> {
+    private fun <T> paginate(
+        items: List<T>,
+        page: Int,
+        pageSize: Int,
+        maxPageSize: Int = MAX_AUTO_PAGE_SIZE,
+    ): List<T> {
         if (page < 0 || pageSize <= 0 || items.isEmpty()) return emptyList()
-        val safePageSize = pageSize.coerceAtMost(MAX_AUTO_PAGE_SIZE)
+        val safePageSize = pageSize.coerceAtMost(maxPageSize)
         val fromLong = page.toLong() * safePageSize.toLong()
         if (fromLong >= items.size.toLong()) return emptyList()
         val from = fromLong.toInt()

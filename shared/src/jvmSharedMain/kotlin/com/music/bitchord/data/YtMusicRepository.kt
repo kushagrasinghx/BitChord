@@ -955,8 +955,11 @@ object YtMusicRepository {
      */
     const val LIKED_MUSIC = "VLLM"
 
-    /** Songs explicitly added to the library — distinct from Liked Music. */
-    private const val LIBRARY_SONGS = "FEmusic_liked_videos"
+    /**
+     * Songs explicitly added to the library — distinct from Liked Music.
+     * Public because the phone's Library page opens it as a page of its own.
+     */
+    const val LIBRARY_SONGS = "FEmusic_liked_videos"
 
     /** Saved and own playlists; also what the "add to playlist" picker lists. */
     private const val LIBRARY_PLAYLISTS = "FEmusic_liked_playlists"

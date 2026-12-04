@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      // The extension trusts https://bitchord.in only (web/extension/site.config.ts),
+      // so www goes there before anything loads, keeping its path and query.
+      if (location.hostname === 'www.bitchord.in') location.replace('https://bitchord.in' + location.pathname + location.search + location.hash);
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1f1f1f" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <title>Hemu</title>
+    <meta name="application-name" content="Hemu" />
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- DM Sans is the app's typeface (web/docs/apple-music-dom.md, "Font"). -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&display=swap"
+    />
+    <script type="module" crossorigin src="/assets/index-TDcy8hEu.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-COiEfhsA.js">
+    <link rel="modulepreload" crossorigin href="/assets/react-Dm4kInid.js">
+    <link rel="modulepreload" crossorigin href="/assets/bridge-dx5d85Cp.js">
+    <link rel="modulepreload" crossorigin href="/assets/preload-helper-BLdHbfdN.js">
+    <link rel="modulepreload" crossorigin href="/assets/trackLog-BZmoB_vk.js">
+    <link rel="modulepreload" crossorigin href="/assets/innertube-DRXIuQn-.js">
+    <link rel="modulepreload" crossorigin href="/assets/api-Dv5Hr6Wb.js">
+    <link rel="modulepreload" crossorigin href="/assets/queries-DtP5YgRF.js">
+    <link rel="modulepreload" crossorigin href="/assets/createLucideIcon-vaYj048G.js">
+    <link rel="modulepreload" crossorigin href="/assets/PageHeader-BA_HmTnP.js">
+    <link rel="modulepreload" crossorigin href="/assets/botguard-Zm84VA-R.js">
+    <link rel="modulepreload" crossorigin href="/assets/resolver-CrGe1C-7.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-C3BxTBwD.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

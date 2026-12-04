@@ -299,6 +299,7 @@ fun SettingsScreen(
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
     val hideStatusBarInPlayer by AppSettings.hideStatusBarInPlayer.collectAsStateWithLifecycle()
     val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
+    val hidePlayerHandle by AppSettings.hidePlayerHandle.collectAsStateWithLifecycle()
     val showQueueHistory by AppSettings.showQueueHistory.collectAsStateWithLifecycle()
     val swipeToPlayNext by AppSettings.swipeToPlayNext.collectAsStateWithLifecycle()
     val dontRepeatSuggestions by AppSettings.dontRepeatSuggestions.collectAsStateWithLifecycle()
@@ -787,6 +788,22 @@ fun SettingsScreen(
                         onCheckedChange = AppSettings::setConvertForLimitedDac,
                     )
                 }
+            }
+            val hideSystemVolumePanel by AppSettings.hideSystemVolumePanelInPlayer.collectAsStateWithLifecycle()
+            val hideSystemVolumeTitle = stringResource(R.string.hide_system_volume_panel)
+            row(hideSystemVolumeTitle, "volume", "system", "panel", "hud", "slider", "player") {
+                SettingsRow(
+                    icon = SfIcons.VolumeUp,
+                    title = hideSystemVolumeTitle,
+                    subtitle = stringResource(R.string.hide_system_volume_panel_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = hideSystemVolumePanel,
+                            onCheckedChange = AppSettings::setHideSystemVolumePanelInPlayer,
+                        )
+                    },
+                    onClick = { AppSettings.setHideSystemVolumePanelInPlayer(!hideSystemVolumePanel) },
+                )
             }
             val loudnessTitle = stringResource(R.string.loudness_normalization)
             row(loudnessTitle, "loudness", "volume", "normalize", "replaygain", "lufs") {
@@ -1827,6 +1844,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setHideSongStatus(!hideSongStatus) },
+                )
+            }
+            val hidePlayerHandleTitle = stringResource(R.string.hide_player_handle)
+            row(hidePlayerHandleTitle, "player", "handle", "drag", "bar") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = hidePlayerHandleTitle,
+                    subtitle = stringResource(R.string.hide_player_handle_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = hidePlayerHandle,
+                            onCheckedChange = AppSettings::setHidePlayerHandle,
+                        )
+                    },
+                    onClick = { AppSettings.setHidePlayerHandle(!hidePlayerHandle) },
                 )
             }
             val smartAlignmentTitle = stringResource(R.string.smart_version_alignment)

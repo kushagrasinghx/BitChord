@@ -59,6 +59,7 @@ import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.discord.DiscordRPC
 import com.music.bitchord.data.discord.SuperProperties
 import com.music.bitchord.data.discord.discordAudioQualityLine
+import com.music.bitchord.data.discord.socialsdk.DiscordSocialSdk
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
@@ -182,7 +183,13 @@ fun DiscordScreen(
     val infoDismissed by AppSettings.discordInfoDismissed.collectAsStateWithLifecycle()
     val nerdStats by NerdStats.current.collectAsStateWithLifecycle()
 
+    val socialSdkEnabled by AppSettings.discordSocialSdkEnabled.collectAsStateWithLifecycle()
+
     val connected = token.isNotEmpty()
+    // The no-login route, offered only by builds that link Discord's Social SDK.
+    val socialSdkOn = DiscordSocialSdk.linked && socialSdkEnabled
+    // Whichever route is publishing, the card's own settings apply to it.
+    val presenceOn = socialSdkOn || (connected && rpcEnabled)
     val discordIcon = ImageVector.vectorResource(R.drawable.ic_discord)
 
     // Refreshes the cached profile whenever the connected account changes. A
@@ -222,6 +229,26 @@ fun DiscordScreen(
             icon = discordIcon,
             onConnect = onOpenLogin,
         )
+
+        if (DiscordSocialSdk.linked) {
+            SettingsGroup(
+                header = stringResource(R.string.discord_social_sdk_header),
+                footer = stringResource(R.string.discord_social_sdk_footer),
+            ) {
+                SettingsRow(
+                    icon = discordIcon,
+                    title = stringResource(R.string.discord_social_sdk_title),
+                    subtitle = stringResource(R.string.discord_social_sdk_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = socialSdkEnabled,
+                            onCheckedChange = AppSettings::setDiscordSocialSdkEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setDiscordSocialSdkEnabled(!socialSdkEnabled) },
+                )
+            }
+        }
 
         if (!connected) {
             SettingsGroup(
@@ -266,12 +293,12 @@ fun DiscordScreen(
                 icon = SfIcons.Label,
                 title = stringResource(R.string.lead_with_song),
                 subtitle = stringResource(R.string.lead_with_song_subtitle),
-                enabled = connected && rpcEnabled,
+                enabled = presenceOn,
                 trailing = {
                     IosSwitch(
                         checked = useDetails,
                         onCheckedChange = AppSettings::setDiscordUseDetails,
-                        enabled = connected && rpcEnabled,
+                        enabled = presenceOn,
                     )
                 },
                 onClick = { AppSettings.setDiscordUseDetails(!useDetails) },
@@ -281,12 +308,12 @@ fun DiscordScreen(
                 icon = SfIcons.GraphicEq,
                 title = stringResource(R.string.discord_show_audio_quality),
                 subtitle = stringResource(R.string.discord_show_audio_quality_subtitle),
-                enabled = connected && rpcEnabled,
+                enabled = presenceOn,
                 trailing = {
                     IosSwitch(
                         checked = showAudioQuality,
                         onCheckedChange = AppSettings::setDiscordShowAudioQuality,
-                        enabled = connected && rpcEnabled,
+                        enabled = presenceOn,
                     )
                 },
                 onClick = { AppSettings.setDiscordShowAudioQuality(!showAudioQuality) },
@@ -296,25 +323,27 @@ fun DiscordScreen(
                 icon = SfIcons.Tune,
                 title = stringResource(R.string.customize_card),
                 subtitle = stringResource(R.string.customize_card_subtitle),
-                enabled = connected && rpcEnabled,
+                enabled = presenceOn,
                 trailing = {
                     IosSwitch(
                         checked = advancedMode,
                         onCheckedChange = AppSettings::setDiscordAdvancedMode,
-                        enabled = connected && rpcEnabled,
+                        enabled = presenceOn,
                     )
                 },
                 onClick = { AppSettings.setDiscordAdvancedMode(!advancedMode) },
             )
         }
 
-        AnimatedVisibility(visible = connected && rpcEnabled && advancedMode) {
+        AnimatedVisibility(visible = presenceOn && advancedMode) {
             Column(Modifier.fillMaxWidth()) {
                 SettingsGroup(header = stringResource(R.string.presence)) {
                     SettingsRow(
                         icon = SfIcons.RadioButtonChecked,
                         title = stringResource(R.string.status),
                         value = statusOf(status).localizedLabel(),
+                        // The Social SDK can't set it: the Discord app owns the status.
+                        enabled = !socialSdkOn,
                         onClick = { onOpenDialog(DiscordDialog.STATUS) },
                     )
                     RowDivider()

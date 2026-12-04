@@ -299,6 +299,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name} ו-{album_name} מוחלפים בשיר הנוכחי.</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name} ו-{album_name} מוחלפים בשיר. הכפתור הראשון פותח את השיר ב-YouTube Music והשני פותח פרויקט זה.</string>
     <string name="discord_presence_footer">הכרטיס מתעדכן כאשר הרצועה, המיקום או מצב ההפעלה משתנים. הוא נמחק כאשר ההפעלה נפסקת.</string>
+    <string name="discord_social_sdk_header">ללא התחברות</string>
+    <string name="discord_social_sdk_title">שימוש באפליקציית Discord</string>
+    <string name="discord_social_sdk_subtitle">אין צורך בהתחברות או באסימון</string>
+    <string name="discord_social_sdk_footer">מציג מה מתנגן דרך אפליקציית Discord בטלפון הזה, בשם החשבון שמחובר בה. כשזה פעיל, החשבון שלמעלה לא בשימוש והסטטוס שלך נקבע ב-Discord.</string>
     <string name="discord_show_audio_quality">הצגת איכות השמע</string>
     <string name="discord_show_audio_quality_subtitle">מפרטי Hi-Res, Lossless ו-Dolby בכרטיס הנוכחות</string>
     <string name="discord_sign_in_footer">הכניסה פותחת את עמוד ההתחברות של דיסקורד. שום דבר אינו מוקלד ב-BitChord.</string>

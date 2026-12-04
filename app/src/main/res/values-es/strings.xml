@@ -311,6 +311,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name} y {album_name} se reemplazan por los datos de la canción actual.</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name} y {album_name} se reemplazan por los datos de la canción. El primer botón abre la canción en YouTube Music y el segundo abre este proyecto.</string>
     <string name="discord_presence_footer">La tarjeta se actualiza al cambiar la canción, la posición o el estado de reproducción. Se borra cuando la reproducción se detiene.</string>
+    <string name="discord_social_sdk_header">Sin iniciar sesión</string>
+    <string name="discord_social_sdk_title">Usar la app de Discord</string>
+    <string name="discord_social_sdk_subtitle">Sin inicio de sesión ni token</string>
+    <string name="discord_social_sdk_footer">Muestra lo que suena a través de la app de Discord de este teléfono, con la cuenta que haya iniciado sesión allí. Mientras esté activado, no se usa la cuenta de arriba y tu estado se define en Discord.</string>
     <string name="discord_show_audio_quality">Mostrar calidad de audio</string>
     <string name="discord_show_audio_quality_subtitle">Especificaciones Hi-Res, sin pérdida y Dolby en la tarjeta de estado</string>
     <string name="discord_sign_in_footer">El inicio de sesión abre la página de Discord. No se escribe nada dentro de BitChord.</string>

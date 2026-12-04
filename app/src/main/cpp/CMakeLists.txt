@@ -135,6 +135,25 @@ target_link_options(bitchord_usb PRIVATE
 set_property(TARGET bitchord_usb APPEND PROPERTY LINK_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/bitperfect/exports.map")
 
+# Discord Rich Presence without login, through Discord's Social SDK. The SDK
+# is proprietary and never committed: app/build.gradle.kts turns this on only
+# when app/libs/discord_partner_sdk.aar is present, and the AAR provides the
+# headers and libdiscord_partner_sdk.so through Prefab. Without it the same
+# library name is a stub whose nativeLinked() says so, so the Kotlin side
+# loads one library either way.
+option(BCHORD_DISCORD_SDK "Link the Discord Social SDK bridge" OFF)
+if(BCHORD_DISCORD_SDK)
+    find_package(discord_partner_sdk REQUIRED CONFIG)
+    add_library(bitchord_discord SHARED discord/discord_presence.cpp)
+    # discordpp.h needs C++20 from Social SDK 1.9 on.
+    set_target_properties(bitchord_discord PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_link_libraries(bitchord_discord PRIVATE discord_partner_sdk::discord_partner_sdk ${log-lib})
+else()
+    add_library(bitchord_discord SHARED discord/discord_presence_stub.cpp)
+endif()
+target_compile_options(bitchord_discord PRIVATE -O2 -fvisibility=hidden)
+target_link_options(bitchord_discord PRIVATE "-Wl,-z,max-page-size=16384")
+
 # Host/emulator native tests are opt-in so ordinary app builds do not grow a
 # second test executable. The policy header has no libusb dependency.
 option(BCHORD_BUILD_NATIVE_TESTS "Build BitChord native regression tests" OFF)

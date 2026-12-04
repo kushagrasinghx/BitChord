@@ -111,6 +111,11 @@ android {
         // the updater installs the TV app here, never the phone app. See
         // AppUpdateChecker.apkAssetUrl.
         buildConfigField("String", "UPDATE_APK_PREFIX", "\"BitChordTV-\"")
+        // The phone's Discord Social SDK bridge compiles here through the shared
+        // sources, but a TV has no Discord app to hand a presence to, so it is
+        // never linked. The CMake option defaults to OFF, building the stub.
+        buildConfigField("boolean", "DISCORD_SOCIAL_SDK", "false")
+        buildConfigField("String", "DISCORD_SOCIAL_SDK_APP_ID", "\"\"")
     }
 
     splits {

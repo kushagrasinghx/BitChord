@@ -35,6 +35,10 @@ keystore.properties
 *.jks
 *.keystore
 
+# Discord Social SDK: proprietary, downloaded from the Discord Developer Portal
+# by whoever builds with it, never redistributed from this repo.
+/app/libs/discord_partner_sdk*.aar
+
 # Project scratch / debug artifacts
 .shots/
 .tmp_verify/

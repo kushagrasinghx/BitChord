@@ -298,6 +298,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name} और {album_name} की जगह मौजूदा ट्रैक की जानकारी आ जाती है।</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name} और {album_name} की जगह ट्रैक की जानकारी आ जाती है। पहला बटन गाने को YouTube Music पर खोलता है और दूसरा इस प्रोजेक्ट को खोलता है।</string>
     <string name="discord_presence_footer">ट्रैक, पोज़िशन या प्लेबैक स्थिति बदलने पर कार्ड अपडेट होता है। प्लेबैक रुकने पर यह साफ़ हो जाता है।</string>
+    <string name="discord_social_sdk_header">साइन इन किए बिना</string>
+    <string name="discord_social_sdk_title">Discord ऐप इस्तेमाल करें</string>
+    <string name="discord_social_sdk_subtitle">लॉगिन या टोकन की ज़रूरत नहीं</string>
+    <string name="discord_social_sdk_footer">इस फ़ोन के Discord ऐप के ज़रिए दिखाता है कि क्या चल रहा है, उसी खाते के नाम से जो वहाँ साइन इन है। इसके चालू रहने पर ऊपर वाला खाता इस्तेमाल नहीं होता और आपकी स्थिति Discord में तय होती है।</string>
     <string name="discord_show_audio_quality">ऑडियो क्वालिटी दिखाएँ</string>
     <string name="discord_show_audio_quality_subtitle">स्टेटस कार्ड पर Hi-Res, लॉसलेस और Dolby जानकारी</string>
     <string name="discord_sign_in_footer">साइन इन करने पर Discord का लॉगिन पेज खुलता है। BitChord में कुछ भी टाइप नहीं किया जाता।</string>

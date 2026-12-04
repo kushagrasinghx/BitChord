@@ -341,6 +341,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name} e {album_name} vengono sostituiti con il brano attuale.</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name} e {album_name} vengono sostituiti con il brano. Il primo pulsante apre il brano su YouTube Music e il secondo apre questo progetto.</string>
     <string name="discord_presence_footer">La scheda si aggiorna quando cambiano il brano, la posizione o lo stato di riproduzione. Si azzera quando la riproduzione si interrompe.</string>
+    <string name="discord_social_sdk_header">Senza accedere</string>
+    <string name="discord_social_sdk_title">Usa l\'app Discord</string>
+    <string name="discord_social_sdk_subtitle">Nessun accesso o token necessario</string>
+    <string name="discord_social_sdk_footer">Mostra cosa stai ascoltando tramite l\'app Discord di questo telefono, con l\'account che vi ha effettuato l\'accesso. Quando è attivo, l\'account qui sopra non viene usato e il tuo stato si imposta in Discord.</string>
     <string name="discord_show_audio_quality">Mostra qualità audio</string>
     <string name="discord_show_audio_quality_subtitle">Specifiche Hi-Res, lossless e Dolby sulla scheda di stato</string>
     <string name="discord_sign_in_footer">L\'accesso apre la pagina di login di Discord. Nulla viene digitato in BitChord.</string>

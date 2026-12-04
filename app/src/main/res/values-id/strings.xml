@@ -293,6 +293,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name}, dan {album_name} akan digantikan dengan trek yang sedang diputar.</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name}, dan {album_name} akan digantikan dengan trek tersebut. Tombol pertama membuka lagu di YouTube Music dan tombol kedua membuka proyek ini.</string>
     <string name="discord_presence_footer">Kartu diperbarui saat trek, posisi, atau status pemutaran berubah. Kartu akan hilang saat pemutaran berhenti.</string>
+    <string name="discord_social_sdk_header">Tanpa masuk</string>
+    <string name="discord_social_sdk_title">Gunakan aplikasi Discord</string>
+    <string name="discord_social_sdk_subtitle">Tanpa login atau token</string>
+    <string name="discord_social_sdk_footer">Menampilkan yang sedang diputar lewat aplikasi Discord di ponsel ini, sebagai akun yang masuk di sana. Selama ini aktif, akun di atas tidak digunakan dan status Anda diatur di Discord.</string>
     <string name="discord_show_audio_quality">Tampilkan kualitas audio</string>
     <string name="discord_show_audio_quality_subtitle">Spesifikasi Hi-Res, lossless, dan Dolby di kartu status</string>
     <string name="discord_sign_in_footer">Masuk akan membuka halaman login Discord. Tidak ada yang diketik ke BitChord.</string>

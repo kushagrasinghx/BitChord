@@ -317,6 +317,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name} และ {album_name} จะถูกแทนที่ด้วยข้อมูลแทร็กปัจจุบัน</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name} และ {album_name} จะถูกแทนที่ด้วยข้อมูลแทร็ก ปุ่มแรกเปิดเพลงบน YouTube Music ส่วนปุ่มที่สองเปิดโปรเจกต์นี้</string>
     <string name="discord_presence_footer">การ์ดจะอัปเดตเมื่อแทร็ก ตำแหน่ง หรือสถานะการเล่นเปลี่ยนไป และจะล้างเมื่อหยุดเล่น</string>
+    <string name="discord_social_sdk_header">ไม่ต้องลงชื่อเข้าใช้</string>
+    <string name="discord_social_sdk_title">ใช้แอป Discord</string>
+    <string name="discord_social_sdk_subtitle">ไม่ต้องเข้าสู่ระบบหรือใช้โทเค็น</string>
+    <string name="discord_social_sdk_footer">แสดงเพลงที่กำลังเล่นผ่านแอป Discord ในโทรศัพท์เครื่องนี้ ในนามบัญชีที่ลงชื่อเข้าใช้อยู่ในแอปนั้น ขณะเปิดใช้ จะไม่ใช้บัญชีด้านบน และสถานะของคุณตั้งค่าใน Discord</string>
     <string name="discord_show_audio_quality">แสดงคุณภาพเสียง</string>
     <string name="discord_show_audio_quality_subtitle">ข้อมูล Hi-Res, Lossless และ Dolby บนการ์ดสถานะ</string>
     <string name="discord_sign_in_footer">การลงชื่อเข้าใช้จะเปิดหน้าเข้าสู่ระบบของ Discord ไม่มีการพิมพ์สิ่งใดลงใน BitChord</string>

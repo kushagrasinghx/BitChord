@@ -65,6 +65,30 @@ val addonAuthServer: String = (
         ?: "https://bitchord-auth.kushagrasingh.in"
     ).trim().trimEnd('/')
 
+/*
+ * Discord Rich Presence through Discord's own Social SDK, with no login: the
+ * SDK hands the presence to the Discord app installed on the phone.
+ *
+ * The SDK is proprietary and comes only from the Discord Developer Portal, so
+ * it is never committed (see .gitignore). Drop `discord_partner_sdk.aar` into
+ * app/libs/ and rebuild to link it; without it the native bridge is a no-op
+ * stub, the switch says the build doesn't include it, and nothing else changes.
+ *
+ * The application id defaults to BitChord's own (DiscordApplication.ID) and
+ * can be pointed at another Discord application with
+ * DISCORD_SOCIAL_SDK_APPLICATION_ID in local.properties or the environment.
+ * That application must have the Social SDK enabled in the portal.
+ */
+val discordSocialSdkAar = file("libs/discord_partner_sdk.aar")
+val discordSocialSdk = discordSocialSdkAar.isFile
+val discordSocialSdkAppId: String = (
+    localProps.getProperty("DISCORD_SOCIAL_SDK_APPLICATION_ID")
+        ?: System.getenv("DISCORD_SOCIAL_SDK_APPLICATION_ID")
+        ?: ""
+    ).trim().also {
+        require(it.all(Char::isDigit)) { "DISCORD_SOCIAL_SDK_APPLICATION_ID must be a numeric Discord application id" }
+    }
+
 // See the root build.gradle.kts: one version for the phone and its watch app.
 val betaSuffix = rootProject.extra["bitchordBetaSuffix"] as String
 
@@ -109,6 +133,14 @@ android {
         // the same GitHub release, told apart by file name. See
         // AppUpdateChecker.apkAssetUrl.
         buildConfigField("String", "UPDATE_APK_PREFIX", "\"BitChord-\"")
+        // See discordSocialSdk above. The id is digits only (checked there).
+        buildConfigField("boolean", "DISCORD_SOCIAL_SDK", "$discordSocialSdk")
+        buildConfigField("String", "DISCORD_SOCIAL_SDK_APP_ID", "\"$discordSocialSdkAppId\"")
+        externalNativeBuild {
+            cmake {
+                arguments += "-DBCHORD_DISCORD_SDK=${if (discordSocialSdk) "ON" else "OFF"}"
+            }
+        }
     }
 
     splits {
@@ -238,6 +270,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // The Social SDK's AAR publishes its headers and .so through Prefab.
+        prefab = discordSocialSdk
     }
     testOptions {
         unitTests {
@@ -398,6 +432,8 @@ dependencies {
 
     // ---- Discord Rich Presence: the gateway is a WebSocket, so Ktor needs the plugin ----
     implementation("io.ktor:ktor-client-websockets:3.5.2")
+    // ---- Discord Rich Presence without login: only when the SDK is present (see above) ----
+    if (discordSocialSdk) implementation(files(discordSocialSdkAar))
 
     // ---- YouTube stream extraction: live-benchmarked client catalog + cipher tiers ----
     implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.7.0")

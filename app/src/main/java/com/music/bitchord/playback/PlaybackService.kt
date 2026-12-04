@@ -132,6 +132,10 @@ import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.discord.DiscordRPC
 import com.music.bitchord.data.discord.discordAudioQualityLine
+import com.music.bitchord.data.discord.socialsdk.DiscordPresenceRoute
+import com.music.bitchord.data.discord.socialsdk.DiscordSocialSdk
+import com.music.bitchord.data.discord.socialsdk.SocialPresenceInput
+import com.music.bitchord.data.discord.socialsdk.planSocialPresence
 import com.music.bitchord.data.innertube.PlaybackTracker
 import com.music.bitchord.data.stats.ListeningRecorder
 import com.music.bitchord.data.innertube.PlayerClient
@@ -763,6 +767,13 @@ class PlaybackService : MediaLibraryService() {
      * the feature is off or no account is connected. See [DiscordRPC].
      */
     private var discordRpc: DiscordRPC? = null
+
+    /**
+     * Which way the presence goes out: through [discordRpc] with the account,
+     * through [DiscordSocialSdk] with the Discord app on this phone, or not at
+     * all. Set by [observeDiscord]; only one route runs at a time.
+     */
+    private var discordRoute = DiscordPresenceRoute.NONE
 
     /**
      * The in-flight presence push. Held so the next one can cancel it: the
@@ -8413,9 +8424,26 @@ class PlaybackService : MediaLibraryService() {
             combine(
                 AppSettings.discordToken,
                 AppSettings.discordRpcEnabled,
-            ) { token, enabled -> token.takeIf { enabled && it.isNotBlank() } }
+                AppSettings.discordSocialSdkEnabled,
+                DiscordSocialSdk.activityRegistered,
+            ) { token, enabled, sdkEnabled, activityRegistered ->
+                val route = DiscordPresenceRoute.choose(
+                    sdkLinked = DiscordSocialSdk.linked && activityRegistered,
+                    sdkEnabled = sdkEnabled,
+                    accountToken = token,
+                    accountEnabled = enabled,
+                )
+                route to token.takeIf { route == DiscordPresenceRoute.ACCOUNT }
+            }
                 .distinctUntilChanged()
-                .collectLatest { token ->
+                .collectLatest { (route, token) ->
+                    // Leaving the Social SDK takes its card down before the
+                    // account path can put one up, so a profile never shows
+                    // the track twice.
+                    if (discordRoute == DiscordPresenceRoute.SOCIAL_SDK && route != DiscordPresenceRoute.SOCIAL_SDK) {
+                        DiscordSocialSdk.stop()
+                    }
+                    discordRoute = route
                     // Torn down before anything is built, so switching accounts
                     // can't leave the old one's socket up publishing under a
                     // profile the user has just disconnected.
@@ -8444,6 +8472,10 @@ class PlaybackService : MediaLibraryService() {
                     }
                     discordRpc = null
 
+                    if (route == DiscordPresenceRoute.SOCIAL_SDK) {
+                        player?.takeIf { it.isPlaying }?.let(::pushDiscordPresence)
+                        return@collectLatest
+                    }
                     if (token == null) return@collectLatest
                     discordRpc = DiscordRPC(this@PlaybackService, token)
                     // A presence that only appeared at the next track change
@@ -8536,6 +8568,10 @@ class PlaybackService : MediaLibraryService() {
      * track change.
      */
     private fun pushDiscordPresence(exoPlayer: ExoPlayer) {
+        if (discordRoute == DiscordPresenceRoute.SOCIAL_SDK) {
+            pushSocialSdkPresence(exoPlayer)
+            return
+        }
         val rpc = discordRpc ?: return
         val song = exoPlayer.currentMediaItem?.toSong() ?: return
         // Read on the main thread, before the push is handed to IO: by the time
@@ -8582,10 +8618,45 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * [pushDiscordPresence] for the Social SDK route: the same card, built by
+     * [planSocialPresence] and handed to the Discord app on this phone. Read
+     * on the main thread for the same reason as the account path.
+     */
+    private fun pushSocialSdkPresence(exoPlayer: ExoPlayer) {
+        val activity = planSocialPresence(
+            SocialPresenceInput(
+                song = exoPlayer.currentMediaItem?.toSong(),
+                isPlaying = exoPlayer.isPlaying,
+                positionMs = exoPlayer.currentPosition,
+                durationMs = exoPlayer.duration.takeIf { it > 0 } ?: 0L,
+                // The listener's rate, not the player's: see pushDiscordPresence.
+                playbackSpeed = AppSettings.playbackSpeed.value,
+                nowMs = System.currentTimeMillis(),
+                // A side-by-side dev install should still read as BitChord.
+                appName = getString(R.string.app_name).removeSuffix(" Dev"),
+                useDetails = AppSettings.discordUseDetails.value,
+                activityType = AppSettings.discordActivityType.value,
+                activityName = AppSettings.discordActivityName.value,
+                button1Text = AppSettings.discordButton1Text.value,
+                button1Visible = AppSettings.discordButton1Visible.value,
+                button2Text = AppSettings.discordButton2Text.value,
+                button2Visible = AppSettings.discordButton2Visible.value,
+                audioQuality = discordAudioQualityLine(NerdStats.current.value)
+                    .takeIf { AppSettings.discordShowAudioQuality.value },
+            ),
+        )
+        if (activity == null) DiscordSocialSdk.clear() else DiscordSocialSdk.publish(activity)
+    }
+
+    /**
      * Takes the presence down but leaves the socket up, so resuming doesn't pay
      * for a reconnect. Discord clears the card on an activity-less presence.
      */
     private fun clearDiscordPresence() {
+        if (discordRoute == DiscordPresenceRoute.SOCIAL_SDK) {
+            DiscordSocialSdk.clear()
+            return
+        }
         val rpc = discordRpc ?: return
         if (!discordPresenceUp) return
         discordPresenceUp = false
@@ -8739,6 +8810,9 @@ class PlaybackService : MediaLibraryService() {
                 runCatching { rpc.closeRPC() }
             }
         }
+        // The Social SDK lives on its own thread, so this outlasts the scope.
+        if (discordRoute == DiscordPresenceRoute.SOCIAL_SDK) DiscordSocialSdk.stop()
+        discordRoute = DiscordPresenceRoute.NONE
         scope.cancel()
         QueueShuffle.isCrossfadeTransitioning = null
         crossfade?.release()

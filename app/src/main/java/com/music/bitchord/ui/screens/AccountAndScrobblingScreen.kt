@@ -24,6 +24,10 @@ import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
@@ -33,6 +37,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.spotify.SpotifyLikeSync
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -66,6 +72,10 @@ fun AccountAndScrobblingScreen(
     val discordUsername by AppSettings.discordUsername.collectAsStateWithLifecycle()
     val discordRpcEnabled by AppSettings.discordRpcEnabled.collectAsStateWithLifecycle()
     val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val spotifyLikeSync by AppSettings.spotifyLikeSyncEnabled.collectAsStateWithLifecycle()
+    val spotifyStatus by SpotifyLikeSync.status.collectAsStateWithLifecycle()
+    var spotifyTesting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val youtubePremiumAudio by AppSettings.youtubePremiumAudio.collectAsStateWithLifecycle()
 
     Column(
@@ -130,6 +140,38 @@ fun AccountAndScrobblingScreen(
                 onClick = onOpenSpotify,
             )
             if (spotifyConnected.isNotBlank()) {
+                FullWidthDivider()
+                SettingsRow(
+                    icon = SfIcons.Heart,
+                    title = stringResource(R.string.spotify_like_sync),
+                    subtitle = stringResource(R.string.spotify_like_sync_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = spotifyLikeSync,
+                            onCheckedChange = AppSettings::setSpotifyLikeSyncEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setSpotifyLikeSyncEnabled(!spotifyLikeSync) },
+                )
+                FullWidthDivider()
+                SettingsRow(
+                    icon = SfIcons.Check,
+                    title = stringResource(
+                        if (spotifyTesting) R.string.spotify_testing else R.string.spotify_test_connection,
+                    ),
+                    subtitle = spotifyStatus.ifBlank {
+                        stringResource(R.string.spotify_test_connection_subtitle)
+                    },
+                    onClick = {
+                        if (!spotifyTesting) {
+                            spotifyTesting = true
+                            scope.launch {
+                                SpotifyLikeSync.testConnection()
+                                spotifyTesting = false
+                            }
+                        }
+                    },
+                )
                 FullWidthDivider()
                 DestructiveRow(
                     label = stringResource(R.string.spotify_disconnect),

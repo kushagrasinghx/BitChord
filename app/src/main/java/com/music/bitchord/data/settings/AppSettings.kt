@@ -814,6 +814,13 @@ object AppSettings {
     val listenBrainzPrimaryArtistOnly = MutableStateFlow(false)
     val spotifySpdcToken = MutableStateFlow("")
 
+    /**
+     * Two-way likes with Spotify. Off until the listener asks for it: the
+     * Spotify library is a second copy of the heart, and writing to it is a
+     * decision rather than a side effect of pressing like.
+     */
+    val spotifyLikeSyncEnabled = MutableStateFlow(false)
+
     // ── Discord Rich Presence ───────────────────────────────────────────
 
     /**
@@ -1188,6 +1195,7 @@ object AppSettings {
         listenBrainzToken.value = secret(KEY_LISTENBRAINZ_TOKEN)
         listenBrainzPrimaryArtistOnly.value = prefs.getBoolean(KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY, false)
         spotifySpdcToken.value = secret(KEY_SPOTIFY_SPDC_TOKEN)
+        spotifyLikeSyncEnabled.value = prefs.getBoolean(KEY_SPOTIFY_LIKE_SYNC_ENABLED, false)
         replayGenres.value = prefs.getBoolean(KEY_REPLAY_GENRES, true)
         filterNonMusicAudio.value = prefs.getBoolean(KEY_FILTER_NON_MUSIC_AUDIO, true)
         localMusicSort.value = readLocalMusicSort(KEY_LOCAL_MUSIC_SORT)
@@ -1930,6 +1938,11 @@ object AppSettings {
         SpotifyToken.invalidate()
     }
 
+    fun setSpotifyLikeSyncEnabled(value: Boolean) {
+        spotifyLikeSyncEnabled.value = value
+        prefs.edit().putBoolean(KEY_SPOTIFY_LIKE_SYNC_ENABLED, value).apply()
+    }
+
     fun setLastfmScrobbleEnabled(value: Boolean) {
         lastfmScrobbleEnabled.value = value
         if (!value) lastfmNowPlaying.value = false
@@ -2529,6 +2542,7 @@ object AppSettings {
     private const val KEY_LISTENBRAINZ_TOKEN = "listenbrainz_token"
     private const val KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY = "listenbrainz_primary_artist_only"
     private const val KEY_SPOTIFY_SPDC_TOKEN = "spotify_spdc_token"
+    private const val KEY_SPOTIFY_LIKE_SYNC_ENABLED = "spotify_like_sync_enabled"
 
     private const val KEY_DISCORD_USERNAME = "discord_username"
     private const val KEY_DISCORD_NAME = "discord_name"

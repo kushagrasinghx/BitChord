@@ -840,6 +840,13 @@ private fun BitChordApp(
     var showSpotifyLogin by remember { mutableStateOf(false) }
     var discordDialog by remember { mutableStateOf<DiscordDialog?>(null) }
     var songActions by remember { mutableStateOf<Song?>(null) }
+    var editingTagPath by remember { mutableStateOf<String?>(null) }
+    editingTagPath?.let { path ->
+        com.music.bitchord.ui.components.TagEditorDialog(
+            filePath = path,
+            onDismiss = { editingTagPath = null },
+        )
+    }
     var showLyricsOffset by remember { mutableStateOf(false) }
     /**
      * Whether the track menu that is up was opened from the player.
@@ -3819,7 +3826,36 @@ private fun BitChordApp(
                                 pullState = explorePull,
                                 contentPadding = listPadding,
                             )
-                            TAB_SEARCH -> SearchScreen(
+                            TAB_SEARCH -> {
+                                var isRecognizing by remember { mutableStateOf(false) }
+                                val runShazam: () -> Unit = {
+                                    isRecognizing = true
+                                    Toast.makeText(context, "Listening for song…", Toast.LENGTH_SHORT).show()
+                                    scope.launch {
+                                        when (val res = com.music.bitchord.recognition.ShazamRecognizer.recordAndIdentify(context)) {
+                                            is com.music.bitchord.recognition.RecognitionResult.Match -> {
+                                                val q = "${res.track.title} ${res.track.artist}".trim()
+                                                viewModel.onQueryChange(q)
+                                                viewModel.submitSearch()
+                                                Toast.makeText(context, "Found: ${res.track.title} — ${res.track.artist}", Toast.LENGTH_SHORT).show()
+                                            }
+                                            is com.music.bitchord.recognition.RecognitionResult.NoMatch -> {
+                                                Toast.makeText(context, "No matching song found", Toast.LENGTH_SHORT).show()
+                                            }
+                                            is com.music.bitchord.recognition.RecognitionResult.Error -> {
+                                                Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        isRecognizing = false
+                                    }
+                                }
+                                val micLauncher = rememberLauncherForActivityResult(
+                                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                                ) { granted ->
+                                    if (granted) runShazam()
+                                    else Toast.makeText(context, "Microphone permission denied", Toast.LENGTH_SHORT).show()
+                                }
+                                SearchScreen(
                                 query = query,
                                 onQueryChange = viewModel::onQueryChange,
                                 filter = filter,
@@ -4001,7 +4037,16 @@ private fun BitChordApp(
                                         },
                                     )
                                 },
+                                onRecognizeClick = {
+                                    if (com.music.bitchord.recognition.ShazamRecognizer.hasMicPermission(context)) {
+                                        runShazam()
+                                    } else {
+                                        micLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                    }
+                                },
+                                isRecognizing = isRecognizing,
                             )
+                            }
                             TAB_RADIO -> MixesScreen(
                                 title = radioLabel,
                                 state = mixesState,
@@ -5026,6 +5071,12 @@ private fun BitChordApp(
                     }
                 } else {
                     null
+                },
+                onEditTags = song.localPath?.let { path ->
+                    {
+                        songActions = null
+                        editingTagPath = path
+                    }
                 },
                 onLyricsOffset = if (fromPlayer && !fromQueue) {
                     {

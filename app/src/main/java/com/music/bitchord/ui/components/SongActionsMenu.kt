@@ -170,6 +170,7 @@ fun SongActionsMenu(
      * except the player, where "this track" means something.
      */
     onCopyLog: (() -> Unit)? = null,
+    onEditTags: (() -> Unit)? = null,
     /** Opens the timing control offered only by the main player's menu. */
     onLyricsOffset: (() -> Unit)? = null,
     /**
@@ -386,7 +387,7 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
+        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null || onEditTags != null) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -420,6 +421,9 @@ fun SongActionsMenu(
             // Last: the one row here nobody reaches for by accident.
             onCopyLog?.let {
                 ActionRow(SfIcons.Bug, stringResource(R.string.copy_log), accent = palette.accent, onClick = it)
+            }
+            onEditTags?.let {
+                ActionRow(SfIcons.Tune, "Edit Local Tags", accent = palette.accent, onClick = it)
             }
         }
     }

@@ -661,7 +661,7 @@ fun SettingsScreen(
                     title = exportDownloadsTitle,
                     checked = exportDownloads,
                     onCheckedChange = AppSettings::setExportDownloads,
-                    subtitle = "Music/BitChord".takeIf { exportDownloads },
+                    subtitle = "Music/Hemu".takeIf { exportDownloads },
                 )
             }
             val syncPlaylistsTitle = stringResource(R.string.sync_downloaded_playlists)
@@ -2001,7 +2001,7 @@ fun SettingsScreen(
                         textDecoration = TextDecoration.Underline,
                     ),
                 )
-                withLink(LinkAnnotation.Url("https://github.com/HemanthU/BitChord", linkStyles)) {
+                withLink(LinkAnnotation.Url("https://github.com/HemanthU/Hemu", linkStyles)) {
                     append("GitHub")
                 }
                 append("  ")

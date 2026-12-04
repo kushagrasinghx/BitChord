@@ -6,6 +6,7 @@ import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { artistHref, hrefFor } from './links';
 import { playTrack, toTrack } from './play';
+import { isMusicItemCurrent, isTrackRowCurrent } from './nowPlayingMatch';
 import { PlayingIndicator } from './PlayingIndicator';
 import { TrackMenu } from './TrackMenu';
 
@@ -62,9 +63,24 @@ function PlayPlatter({ item }: { item: MusicItem }) {
 /** The artwork with its hover scrim, linking to the item or playing it. */
 function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number; aspect: number }) {
   const href = hrefFor(item);
+  const current = usePlayer((s) =>
+    isMusicItemCurrent(
+      s.nowPlaying?.videoId,
+      s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null,
+      item,
+      s.nowPlaying?.aliasVideoIds,
+    ),
+  );
+  const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   return (
     <div className="group/art relative rounded-artwork-md">
       <Artwork src={item.thumbnail} displayWidth={width} aspect={aspect} radius="var(--radius-artwork-medium)" />
+      {current && (
+        <PlayingIndicator
+          playing={playing}
+          className={`pointer-events-none absolute top-1/2 left-1/2 z-1 -translate-x-1/2 -translate-y-1/2${isPlayable(item) ? ' group-hover/art:invisible' : ''}`}
+        />
+      )}
       {href ? (
         <PrefetchLink to={href} className={overlayLink} aria-label={item.title} />
       ) : (
@@ -139,10 +155,17 @@ export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: n
 /** A song row inside a shelf (report §2, track lockup): 40px art, title, byline. */
 export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => void }) {
   const playable = isPlayable(item);
-  const current = usePlayer((s) => playable && s.nowPlaying?.videoId === item.id);
-  const playing = usePlayer(
-    (s) => playable && s.nowPlaying?.videoId === item.id && (s.status === 'playing' || s.status === 'buffering'),
+  const current = usePlayer(
+    (s) =>
+      playable &&
+      isTrackRowCurrent(s.nowPlaying, s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null, {
+        videoId: item.id,
+        title: item.title,
+        artists: item.artists,
+        durationSec: item.durationSec,
+      }),
   );
+  const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   const togglePlay = usePlayer((s) => s.togglePlay);
   const play = onPlay ?? (() => playTrack(item));
   const onArtClick = () => (current ? togglePlay() : play());

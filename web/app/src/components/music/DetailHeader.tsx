@@ -4,6 +4,8 @@ import { BackButton } from '@/components/BackButton';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { PlayIcon } from '@/components/icons/Transport';
 import { useSetListSaved, useSignedIn } from '@/data/music/queries';
+import type { QueueSource } from '@/playback/queue/timeline';
+import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import type { AppleMotion } from '@/data/apple/motionArt';
 import type { HeaderInfo } from '@/data/music/types';
@@ -11,6 +13,8 @@ import { HIGHEST_SQUARE_SIZE } from '@/lib/artwork';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { MotionArtwork } from './MotionArtwork';
+import { isQueueSourceCurrent } from './nowPlayingMatch';
+import { PlayingIndicator } from './PlayingIndicator';
 import { artistHref } from './links';
 
 interface DetailHeaderProps {
@@ -22,6 +26,8 @@ interface DetailHeaderProps {
   extra?: React.ReactNode;
   /** Apple's motion artwork for an album, over the cover once it plays. */
   motion?: AppleMotion | null;
+  /** Queue context source for showing the now-playing badge on this playlist/album header. */
+  source?: QueueSource;
 }
 
 /** Shuffle (circle) · Play (pill), report §14; also the Spotify playlist's Import button. */
@@ -35,13 +41,19 @@ export const detailButton = {
  * Album and playlist header (report §3, §14): artwork with its glow, title,
  * artist, metadata, a three-line description, then Shuffle · Play.
  */
-export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }: DetailHeaderProps) {
+export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion, source }: DetailHeaderProps) {
   const [expanded, setExpanded] = useState(false);
   const signedIn = useSignedIn();
   const setSaved = useSetListSaved();
   const library = signedIn ? info.library : null;
   // The full-screen player covers the page: its motion artwork holds still under it.
   const covered = useUi((s) => s.fullScreen);
+  const isCurrent = usePlayer((s) => {
+    if (!s.nowPlaying || !source || (source.type !== 'playlist' && source.type !== 'album')) return false;
+    const activeSource = s.queue[s.index]?.source ?? null;
+    return isQueueSourceCurrent(activeSource, source.type, source.id);
+  });
+  const isPlaying = usePlayer((s) => isCurrent && (s.status === 'playing' || s.status === 'buffering'));
   return (
     <>
       <div className="mx-(--body-gutter) pt-5 max-md:pt-4">
@@ -65,6 +77,9 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
               className="absolute inset-0 size-full rounded-artwork-lg object-cover opacity-0 transition-opacity duration-600 ease-in data-ready:opacity-100"
               playing={!covered}
             />
+          )}
+          {isCurrent && (
+            <PlayingIndicator playing={isPlaying} className="pointer-events-none absolute right-3 bottom-3 z-2" />
           )}
         </div>
         <div className="flex flex-col pt-[37px] [grid-area:headings] max-md:items-center max-md:pt-5">

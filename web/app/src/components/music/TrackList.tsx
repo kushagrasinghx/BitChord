@@ -8,6 +8,7 @@ import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { albumHref, artistHref, formatDuration } from './links';
 import { playList, playTrack, type ListContext } from './play';
+import { isTrackRowCurrent } from './nowPlayingMatch';
 import { PlayingIndicator } from './PlayingIndicator';
 import { TrackMenu } from './TrackMenu';
 
@@ -90,13 +91,19 @@ interface RowProps {
   variant: Variant;
   position: number;
   fallbackArtwork: string | null | undefined;
+  fallbackArtists?: ArtistRef[];
   source?: ListContext['source'];
   onPlayRow: () => void;
 }
 
-function Row({ track, variant, position, fallbackArtwork, source, onPlayRow }: RowProps) {
-  const current = usePlayer((s) => s.nowPlaying?.videoId === track.videoId);
-  const playing = usePlayer((s) => s.nowPlaying?.videoId === track.videoId && (s.status === 'playing' || s.status === 'buffering'));
+function Row({ track, variant, position, fallbackArtwork, fallbackArtists, source, onPlayRow }: RowProps) {
+  const current = usePlayer((s) =>
+    isTrackRowCurrent(s.nowPlaying, s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null, track, {
+      source,
+      fallbackArtists,
+    }),
+  );
+  const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   const togglePlay = usePlayer((s) => s.togglePlay);
   const unavailable = track.unavailable;
   const onPlay = () => (unavailable ? undefined : current ? togglePlay() : onPlayRow());
@@ -263,6 +270,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
                   variant={variant}
                   position={item.index + 1}
                   fallbackArtwork={fallbackArtwork}
+                  fallbackArtists={fallbackArtists}
                   source={source}
                   onPlayRow={() => playRow(item.index)}
                 />
@@ -277,6 +285,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
               variant={variant}
               position={i + 1}
               fallbackArtwork={fallbackArtwork}
+              fallbackArtists={fallbackArtists}
               source={source}
               onPlayRow={() => playRow(i)}
             />

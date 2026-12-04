@@ -29,6 +29,8 @@ import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
 
 export interface NowPlaying {
   videoId: string;
+  /** Original videoIds before Prefer Music Only / Convert to Audio/Video swapped the entry's cut. */
+  aliasVideoIds?: string[];
   title: string;
   artist: string;
   /** Largest available; size it for display with sizedArtwork(). */
@@ -490,9 +492,10 @@ function metaOf(track: Track): TrackMeta {
   };
 }
 
-function hintOf(track: Track): NowPlaying {
+function hintOf(track: Track, aliasVideoIds?: string[]): NowPlaying {
   return {
     videoId: track.videoId,
+    aliasVideoIds,
     title: track.title,
     artist: artistNames(track),
     artworkUrl: track.thumbnail,
@@ -575,7 +578,8 @@ function convertMusicOnly(at: number): Promise<void> {
         plays: now.track.plays,
         thumbnail: cut.thumbnail ?? now.track.thumbnail,
       };
-      usePlayer.setState({ queue: current.queue.map((e, i) => (i === at ? { ...now, track } : e)) });
+      const aliases = [...new Set([...(now.aliasVideoIds ?? []), videoId])];
+      usePlayer.setState({ queue: current.queue.map((e, i) => (i === at ? { ...now, track, aliasVideoIds: aliases } : e)) });
       musicOnlyAnswered.add(videoId);
       musicOnlyAnswered.add(cut.videoId);
       console.warn('[music-only] converted', videoId, '->', cut.videoId, cut.title);
@@ -936,7 +940,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     return;
   }
 
-  usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track), status: 'loading', error: null });
+  usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track, entry.aliasVideoIds), status: 'loading', error: null });
   updateMediaSession(usePlayer.getState().nowPlaying);
   try {
     // Prefer Music Only: the song, not the video, is what the deck loads.
@@ -947,7 +951,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
       if (!converted) return;
       if (converted.track.videoId !== entry.track.videoId) {
         entry = converted;
-        usePlayer.setState({ nowPlaying: hintOf(entry.track) });
+        usePlayer.setState({ nowPlaying: hintOf(entry.track, entry.aliasVideoIds) });
         updateMediaSession(usePlayer.getState().nowPlaying);
       }
     }
@@ -1326,11 +1330,16 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
   const to = back;
   active = 1 - active;
   usePlayer.setState((s) => ({
-    queue: s.queue.map((e) => (e.entryId === entry.entryId ? { ...e, track: target } : e)),
+    queue: s.queue.map((e) =>
+      e.entryId === entry.entryId
+        ? { ...e, track: target, aliasVideoIds: [...new Set([...(e.aliasVideoIds ?? []), entry.track.videoId])] }
+        : e,
+    ),
     deck: s.deck + 1,
     status: wasPlaying ? 'playing' : 'paused',
   }));
-  applyTrack(track, target);
+  const updatedEntry = usePlayer.getState().queue.find((e) => e.entryId === entry.entryId);
+  applyTrack(track, target, updatedEntry?.aliasVideoIds);
   syncAutomix();
 
   const finish = () => {
@@ -1499,9 +1508,12 @@ async function swapSourceUpgrade(
   return 'merged';
 }
 
-function applyTrack(track: LoadedTrack, from?: Track) {
+function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[]) {
+  const activeEntry = usePlayer.getState().queue[usePlayer.getState().index];
+  const resolvedAliases = aliasVideoIds ?? (activeEntry?.track.videoId === track.videoId ? activeEntry.aliasVideoIds : undefined);
   const nowPlaying: NowPlaying = {
     videoId: track.videoId,
+    aliasVideoIds: resolvedAliases,
     // YouTube Music metadata (from the queue) beats the video's own title.
     title: from?.title || track.title,
     // Auto-generated YouTube channels are named "Artist - Topic".

@@ -15,12 +15,15 @@ import {
   type NavIconProps,
 } from '@/components/icons/NavIcons';
 import { hrefFor } from '@/components/music/links';
+import { isQueueSourceCurrent } from '@/components/music/nowPlayingMatch';
+import { PlayingIndicator } from '@/components/music/PlayingIndicator';
 import { config } from '@/config';
 import { LIBRARY_SECTIONS, type LibrarySection } from '@/data/music/library';
 import { useLibraryPlaylists, useSignedIn } from '@/data/music/queries';
 import { useSpotifyPlaylists } from '@/data/spotify/queries';
 import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
 import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
+import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { AccountButton } from './AccountButton';
 
@@ -79,6 +82,8 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => vo
 /** Library and Playlists (report §1), once YouTube requests are made as the user. */
 function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
   const playlists = useLibraryPlaylists();
+  const activeSource = usePlayer((s) => (s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null));
+  const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   return (
     <>
       <h2 className={sectionHeader}>Library</h2>
@@ -91,16 +96,26 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
             <span className={navLabel}>{LIBRARY_SECTIONS.playlists.title}</span>
           </PrefetchNavLink>
         </li>
-        {playlists.data?.map((playlist) => (
-          <li key={playlist.id}>
-            <PrefetchNavLink to={hrefFor(playlist) ?? '/library/playlists'} className={item} onClick={onNavigate}>
-              <span className={icon}>
-                <ListMusic size={17} strokeWidth={1.8} />
-              </span>
-              <span className={navLabel}>{playlist.title}</span>
-            </PrefetchNavLink>
-          </li>
-        ))}
+        {playlists.data?.map((playlist) => {
+          const isCurrent = isQueueSourceCurrent(activeSource, 'playlist', playlist.id);
+          return (
+            <li key={playlist.id}>
+              <PrefetchNavLink to={hrefFor(playlist) ?? '/library/playlists'} className={item} onClick={onNavigate}>
+                <span className={icon}>
+                  <ListMusic size={17} strokeWidth={1.8} />
+                </span>
+                <span className={navLabel}>{playlist.title}</span>
+                {isCurrent && (
+                  <PlayingIndicator
+                    playing={playing}
+                    plate={false}
+                    className="ml-auto shrink-0 [color:var(--artist-icon,var(--keyColor))]"
+                  />
+                )}
+              </PrefetchNavLink>
+            </li>
+          );
+        })}
       </ul>
     </>
   );
@@ -109,6 +124,8 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
 /** Spotify's playlists, once the extension can read them as the user (prompt §7.1). */
 function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
   const playlists = useSpotifyPlaylists();
+  const activeSource = usePlayer((s) => (s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null));
+  const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   return (
     <>
       <h2 className={sectionHeader}>Spotify</h2>
@@ -119,16 +136,26 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
             <span className={navLabel}>All Spotify Playlists</span>
           </PrefetchNavLink>
         </li>
-        {playlists.data?.map((playlist) => (
-          <li key={playlist.id}>
-            <PrefetchNavLink to={`/spotify/playlist/${encodeURIComponent(playlist.id)}`} className={item} onClick={onNavigate}>
-              <span className={icon}>
-                <ListMusic size={17} strokeWidth={1.8} />
-              </span>
-              <span className={navLabel}>{playlist.name}</span>
-            </PrefetchNavLink>
-          </li>
-        ))}
+        {playlists.data?.map((playlist) => {
+          const isCurrent = isQueueSourceCurrent(activeSource, 'spotify-playlist', playlist.id);
+          return (
+            <li key={playlist.id}>
+              <PrefetchNavLink to={`/spotify/playlist/${encodeURIComponent(playlist.id)}`} className={item} onClick={onNavigate}>
+                <span className={icon}>
+                  <ListMusic size={17} strokeWidth={1.8} />
+                </span>
+                <span className={navLabel}>{playlist.name}</span>
+                {isCurrent && (
+                  <PlayingIndicator
+                    playing={playing}
+                    plate={false}
+                    className="ml-auto shrink-0 [color:var(--artist-icon,var(--keyColor))]"
+                  />
+                )}
+              </PrefetchNavLink>
+            </li>
+          );
+        })}
       </ul>
     </>
   );

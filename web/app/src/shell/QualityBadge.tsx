@@ -1,5 +1,5 @@
 import { Headphones } from 'lucide-react';
-import { useId, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useUpgrades } from '@/addons/upgrade';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
@@ -15,24 +15,61 @@ const LOSSLESS_ARCHES = [
     key: 'left',
     d: 'M1.7,30.5 C4.5,13.5 9.5,2.5 15.5,2.5 C22.5,2.5 28.5,20.0 33.5,34.5 C37.8,46.0 41.8,50.9 46.0,50.9 C48.8,50.9 50.5,49.4 51.8,48.2',
     delay: '0ms',
+    resolveDelay: '0ms',
   },
   {
     key: 'mid',
     d: 'M28.9,5.5 C31.2,3.4 33.0,2.5 35.0,2.5 C41.8,2.5 47.2,21.0 52.0,35.5 C56.2,46.5 60.5,50.9 65.3,50.9 C68.0,50.9 69.8,49.5 71.0,48.2',
     delay: '-1360ms',
+    resolveDelay: '75ms',
   },
   {
     key: 'right',
     d: 'M48.1,5.5 C50.4,3.4 52.2,2.5 54.2,2.5 C61.2,2.5 66.8,21.5 71.8,36.0 C76.0,46.8 80.2,50.9 84.9,50.9 C92.0,50.9 95.8,38.0 98.3,23.0',
     delay: '-1120ms',
+    resolveDelay: '150ms',
   },
 ] as const;
 
-export function LosslessWave({ className = '', animated = false }: { className?: string; animated?: boolean }) {
+const SETTLE_DURATION_MS = 800;
+
+type WavePhase = 'idle' | 'upgrading' | 'settling';
+
+export function LosslessWave({
+  className = '',
+  animated = false,
+  trackKey,
+}: {
+  className?: string;
+  animated?: boolean;
+  trackKey?: string | null;
+}) {
   const clipId = useId();
+  const [phase, setPhase] = useState<WavePhase>(() => (animated ? 'upgrading' : 'idle'));
+  const prevRef = useRef<{ animated: boolean; trackKey: string | null | undefined }>({ animated, trackKey });
+
+  useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = { animated, trackKey };
+
+    if (animated) {
+      setPhase('upgrading');
+      return;
+    }
+
+    // Only play the resolve-and-lock finale when the same track finishes upgrading.
+    if (prev.animated && prev.trackKey === trackKey) {
+      setPhase('settling');
+      const timer = window.setTimeout(() => setPhase('idle'), SETTLE_DURATION_MS);
+      return () => window.clearTimeout(timer);
+    }
+
+    setPhase('idle');
+  }, [animated, trackKey]);
+
   return (
-    <svg viewBox="0 0 100 53.36" width={15} height={8} aria-hidden="true" className={className}>
-      {animated ? (
+    <svg viewBox="0 0 100 53.36" width={15} height={8} aria-hidden="true" className={`overflow-visible ${className}`}>
+      {phase === 'upgrading' && (
         <>
           <defs>
             <clipPath id={clipId}>
@@ -56,9 +93,39 @@ export function LosslessWave({ className = '', animated = false }: { className?:
             ))}
           </g>
         </>
-      ) : (
-        <path fill="currentColor" d={WAVE} />
       )}
+      {phase === 'settling' && (
+        <>
+          <defs>
+            <clipPath id={clipId}>
+              <path d={WAVE} />
+            </clipPath>
+          </defs>
+          <g
+            className="animate-lossless-bloom motion-reduce:animate-none"
+            style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
+          >
+            <g clipPath={`url(#${clipId})`}>
+              {LOSSLESS_ARCHES.map((arch) => (
+                <path
+                  key={arch.key}
+                  d={arch.d}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={8.5}
+                  strokeLinecap="round"
+                  pathLength={1}
+                  strokeDasharray={1}
+                  className="animate-lossless-resolve motion-reduce:animate-none"
+                  style={{ animationDelay: arch.resolveDelay }}
+                />
+              ))}
+            </g>
+            <path fill="currentColor" d={WAVE} data-seal="true" className="animate-lossless-seal motion-reduce:animate-none" />
+          </g>
+        </>
+      )}
+      {phase === 'idle' && <path fill="currentColor" d={WAVE} data-solid="true" />}
     </svg>
   );
 }
@@ -118,11 +185,11 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
 
   const glyph =
     quality === 'dolby' ? (
-      <DolbyMark className={iconClass} />
+      <DolbyMark className={`animate-enter motion-reduce:animate-none ${iconClass}`} />
     ) : quality === 'high' ? (
-      <Headphones size={12} strokeWidth={2.4} className={iconClass} aria-hidden="true" />
+      <Headphones size={12} strokeWidth={2.4} className={`animate-enter motion-reduce:animate-none ${iconClass}`} aria-hidden="true" />
     ) : (
-      <LosslessWave className={iconClass} animated={upgradingWave} />
+      <LosslessWave className={iconClass} animated={upgradingWave} trackKey={videoId} />
     );
 
   const openPipeline = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -135,7 +202,7 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
       <button
         type="button"
         onClick={openPipeline}
-        className={`pointer-events-auto inline-flex shrink-0 cursor-pointer items-center rounded-xs transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 active:scale-95 ${className}`}
+        className={`pointer-events-auto inline-flex shrink-0 animate-enter motion-reduce:animate-none cursor-pointer items-center rounded-xs transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 active:scale-95 ${className}`}
         title={`${label} — Audio Pipeline`}
         aria-label={`${label} — Open Audio Pipeline`}
         aria-haspopup="dialog"
@@ -149,19 +216,21 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
     <button
       type="button"
       onClick={openPipeline}
-      className={`pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded-xs whitespace-nowrap transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 active:scale-[0.98] ${className}`}
+      className={`pointer-events-auto inline-flex animate-enter motion-reduce:animate-none cursor-pointer items-center gap-1 rounded-xs whitespace-nowrap transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 active:scale-[0.98] ${className}`}
       title={`${label} — Audio Pipeline`}
       aria-label={`${label} — Open Audio Pipeline`}
       aria-haspopup="dialog"
     >
       {glyph}
-      {confirmed ? (
-        <span className="animate-badge-shine" style={shine}>
-          {label}
-        </span>
-      ) : (
-        <span className={upgradingWave ? 'text-white/55 animate-badge-pulse' : 'text-white/45'}>{label}</span>
-      )}
+      <span key={quality} className="inline-block animate-morph motion-reduce:animate-none">
+        {confirmed ? (
+          <span className="animate-badge-shine" style={shine}>
+            {label}
+          </span>
+        ) : (
+          <span className={upgradingWave ? 'text-white/55 animate-badge-pulse' : 'text-white/45'}>{label}</span>
+        )}
+      </span>
     </button>
   );
 }

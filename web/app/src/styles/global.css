@@ -59,6 +59,9 @@
   --animate-badge-shine: badge-shine 3s linear infinite;
   --animate-badge-pulse: badge-pulse 0.9s ease-in-out infinite alternate;
   --animate-lossless-wave: lossless-wave 1.6s cubic-bezier(0.4, 0, 0.25, 1) infinite;
+  --animate-lossless-resolve: lossless-resolve 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-lossless-seal: lossless-seal 0.18s ease-out 0.44s both;
+  --animate-lossless-bloom: lossless-bloom 0.42s var(--spring-hero) 0.36s both;
 
   @keyframes menu-in {
     from {
@@ -230,6 +233,31 @@
     }
     100% {
       stroke-dashoffset: -1.04;
+    }
+  }
+  @keyframes lossless-resolve {
+    from {
+      stroke-dashoffset: 0.52;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes lossless-seal {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes lossless-bloom {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    45% {
+      transform: scale(1.09);
     }
   }
 }

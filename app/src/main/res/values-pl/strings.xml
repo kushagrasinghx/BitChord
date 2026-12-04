@@ -1671,4 +1671,7 @@
     <string name="replay_year_summary_minutes">Przesłuchane minuty</string>
     <string name="replay_year_mute">Wycisz historię</string>
     <string name="replay_year_unmute">Włącz dźwięk historii</string>
+    <string name="queue_playlist_in_order">W kolejności</string>
+    <string name="queue_playlist_shuffled">W losowej kolejności</string>
+    <string name="queue_playlist_loading">Wczytywanie playlisty…</string>
 </resources>

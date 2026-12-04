@@ -1530,4 +1530,7 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="queue_playlist_in_order">Theo thứ tự danh sách phát</string>
+    <string name="queue_playlist_shuffled">Theo thứ tự ngẫu nhiên</string>
+    <string name="queue_playlist_loading">Đang tải danh sách phát…</string>
 </resources>

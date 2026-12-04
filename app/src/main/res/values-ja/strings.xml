@@ -1591,4 +1591,7 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="queue_playlist_in_order">プレイリストの順番</string>
+    <string name="queue_playlist_shuffled">シャッフル順</string>
+    <string name="queue_playlist_loading">プレイリストを読み込み中…</string>
 </resources>

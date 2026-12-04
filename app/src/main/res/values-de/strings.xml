@@ -1619,4 +1619,7 @@
     <string name="replay_year_summary_minutes">Gehörte Minuten</string>
     <string name="replay_year_mute">Story stummschalten</string>
     <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <string name="queue_playlist_in_order">Der Reihe nach</string>
+    <string name="queue_playlist_shuffled">In zufälliger Reihenfolge</string>
+    <string name="queue_playlist_loading">Playlist wird geladen…</string>
 </resources>

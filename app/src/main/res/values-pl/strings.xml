@@ -1671,4 +1671,6 @@
     <string name="replay_year_summary_minutes">Przesłuchane minuty</string>
     <string name="replay_year_mute">Wycisz historię</string>
     <string name="replay_year_unmute">Włącz dźwięk historii</string>
+    <string name="sync_across_desktop">Synchronizuj z komputerem</string>
+    <string name="sync_across_desktop_subtitle">Po połączeniu z tym samym kontem Google w aplikacji mobilnej i na komputerze włączenie tej opcji synchronizuje ostatnio odtwarzany utwór między urządzeniami.</string>
 </resources>

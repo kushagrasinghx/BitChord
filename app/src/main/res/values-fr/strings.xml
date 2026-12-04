@@ -1625,4 +1625,6 @@
     <string name="replay_year_summary_minutes">Minutes écoutées</string>
     <string name="replay_year_mute">Couper le son de la story</string>
     <string name="replay_year_unmute">Réactiver le son de la story</string>
+    <string name="sync_across_desktop">Synchroniser avec le bureau</string>
+    <string name="sync_across_desktop_subtitle">Lorsque le même compte Google est connecté sur les applications mobile et de bureau, cette option synchronise votre dernière lecture entre les appareils.</string>
 </resources>

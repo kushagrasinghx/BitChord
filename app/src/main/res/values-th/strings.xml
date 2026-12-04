@@ -1596,4 +1596,6 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="sync_across_desktop">ซิงค์กับเดสก์ท็อป</string>
+    <string name="sync_across_desktop_subtitle">เมื่อเชื่อมต่อบัญชี Google เดียวกันในแอปมือถือและเดสก์ท็อป การเปิดใช้งานฟีเจอร์นี้จะซิงค์เพลงที่เล่นล่าสุดข้ามอุปกรณ์</string>
 </resources>

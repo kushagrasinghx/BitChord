@@ -1591,4 +1591,6 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="sync_across_desktop">デスクトップと同期</string>
+    <string name="sync_across_desktop_subtitle">モバイルアプリとデスクトップアプリで同じ Google アカウントに接続している場合、この機能をオンにすると最後に再生した曲がデバイス間で同期されます。</string>
 </resources>

@@ -1590,4 +1590,6 @@
     <string name="replay_year_summary_minutes">收聽分鐘數</string>
     <string name="replay_year_mute">將故事靜音</string>
     <string name="replay_year_unmute">取消故事靜音</string>
+    <string name="sync_across_desktop">與桌面端同步</string>
+    <string name="sync_across_desktop_subtitle">在手機端與桌面端應用程式登入同一 Google 帳號時，開啟此功能會在裝置間同步最近播放的歌曲。</string>
 </resources>

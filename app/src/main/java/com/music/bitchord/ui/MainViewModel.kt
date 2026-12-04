@@ -74,6 +74,7 @@ import com.music.bitchord.download.Downloads
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -1488,7 +1489,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Whether [browseId] is a playlist this account can be asked to edit.
      *
-     * Only ever yes for a playlist [playlistOwned] has confirmed the account
+     * Only ever yes for a playlist the ownership lookup has confirmed the account
      * made. "In this account's library" is not the same thing and cannot stand
      * in for it: `FEmusic_liked_playlists` lists a playlist saved from someone
      * else in exactly the shape it lists one this account created, so a lookup
@@ -1514,12 +1515,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * An id absent from the map is one nothing has asked about yet, which is not
      * the same as a no.
      *
-     * Observable, because the answer routinely arrives after whatever wanted it
-     * is already on screen: a card's menu opens with nothing fetched, and the
-     * rows that depend on this appear as [resolvePlaylistOwnership] answers.
+     * Shared by detail pages and by menus so ownership only has to be checked once.
      */
     private val _playlistOwned = MutableStateFlow<Map<String, Boolean>>(emptyMap())
-    val playlistOwned: StateFlow<Map<String, Boolean>> = _playlistOwned.asStateFlow()
 
     /**
      * Finds out who made the playlist at [browseId], if it isn't already known.
@@ -1534,24 +1532,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Nothing else can be renamed or deleted whatever the answer, so asking
      * would be a request spent to rule out what was never on offer.
      */
-    fun resolvePlaylistOwnership(browseId: String?) {
-        if (!_signedIn.value || browseId == null) return
-        if (browseId in _playlistOwned.value || browseId in ownershipInFlight) return
-        if (_playlists.value.none { it.browseId == browseId }) return
-        ownershipInFlight += browseId
-        viewModelScope.launch {
-            YtMusicRepository.playlistOwned(browseId).onSuccess { owned ->
-                if (owned != null) setPlaylistOwned(browseId, owned)
+    fun resolvePlaylistOwnership(browseId: String?): Job? {
+        if (!_signedIn.value || browseId == null || browseId in _playlistOwned.value) return null
+        if (_playlists.value.none { it.browseId == browseId }) return null
+        ownershipInFlight[browseId]?.let { return it }
+
+        val lookup = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val job = coroutineContext[Job]
+            try {
+                YtMusicRepository.playlistOwned(browseId).onSuccess { owned ->
+                    if (owned != null && ownershipInFlight[browseId] === job) setPlaylistOwned(browseId, owned)
+                }
+            } finally {
+                if (ownershipInFlight[browseId] === job) ownershipInFlight.remove(browseId)
             }
-            // Released either way. A failed lookup that stayed marked would
-            // never be retried, leaving Rename off the user's own playlist for
-            // the rest of the session over one dropped request.
-            ownershipInFlight -= browseId
+        }
+        ownershipInFlight[browseId] = lookup
+        lookup.start()
+        return lookup
+    }
+
+    /** Prepare the short playlist shelf in the background, one request at a time. */
+    suspend fun preloadLibraryPlaylistOwnership() {
+        val shelf = (_library.value as? UiState.Success)?.data?.shelves
+            ?.firstOrNull { it.title == YtMusicRepository.PLAYLISTS_SHELF } ?: return
+        val playlistIds = _playlists.value.mapTo(HashSet()) { it.browseId }
+        val candidates = (AppSettings.pinnedPlaylists.value + shelf.items.mapNotNull { it.browseId })
+            .distinct()
+            .filter { it in playlistIds }
+            .take(4)
+        for (browseId in candidates) {
+            resolvePlaylistOwnership(browseId)?.join()
         }
     }
 
-    /** Guards against a second lookup while the first is still out. */
-    private val ownershipInFlight = mutableSetOf<String>()
+    /** One lookup per playlist, shared by the library and the menu. */
+    private val ownershipInFlight = mutableMapOf<String, Job>()
 
     private fun setPlaylistOwned(browseId: String, owned: Boolean) {
         _playlistOwned.value = _playlistOwned.value + (browseId to owned)

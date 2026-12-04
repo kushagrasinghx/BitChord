@@ -1619,4 +1619,14 @@
     <string name="replay_year_summary_minutes">Gehörte Minuten</string>
     <string name="replay_year_mute">Story stummschalten</string>
     <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <string name="widget_remove_blur">Widget-Unschärfe entfernen</string>
+    <string name="widget_remove_blur_subtitle">Zeigt das Albumcover gestochen scharf ohne Unschärfe oder Schatten am unteren Rand</string>
+    <string name="widget_controls">Widget-Steuerung</string>
+    <string name="widget_controls_always">Immer sichtbar</string>
+    <string name="widget_controls_always_subtitle">Wiedergabetasten auf Startbildschirm-Widgets immer anzeigen</string>
+    <string name="widget_controls_while_playing">Nur bei Wiedergabe</string>
+    <string name="widget_controls_while_playing_subtitle">Tasten bei Pause ausblenden; unsichtbare Tippbereiche bleiben aktiv</string>
+    <string name="widget_controls_invisible">Unsichtbare Steuerung</string>
+    <string name="widget_controls_invisible_subtitle">Nur Cover und Titel; Ränder zum Überspringen, unten Mitte für Pause/Wiedergabe, Mitte öffnet die App</string>
+    <string name="widget_controls_footer">Gilt für 2×2-, 4×2- und 4×1-Widgets. Bei ausgeblendeten Tasten öffnet die Mitte die App, Ränder überspringen und unten Mitte pausiert.</string>
 </resources>

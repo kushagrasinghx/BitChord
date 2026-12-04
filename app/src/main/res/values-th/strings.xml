@@ -1596,4 +1596,14 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="widget_remove_blur">ลบความเบลอบนวิดเจ็ต</string>
+    <string name="widget_remove_blur_subtitle">แสดงภาพหน้าปกอัลบั้มคมชัดเต็มพื้นที่โดยไม่มีความเบลอหรือเงาด้านล่าง</string>
+    <string name="widget_controls">ปุ่มควบคุมวิดเจ็ต</string>
+    <string name="widget_controls_always">แสดงตลอดเวลา</string>
+    <string name="widget_controls_always_subtitle">แสดงปุ่มควบคุมการเล่นบนวิดเจ็ตตลอดเวลา</string>
+    <string name="widget_controls_while_playing">เฉพาะขณะเล่นเพลง</string>
+    <string name="widget_controls_while_playing_subtitle">ซ่อนปุ่มเมื่อหยุดชั่วคราว โซนแตะที่มองไม่เห็นยังคงใช้งานได้</string>
+    <string name="widget_controls_invisible">ปุ่มแบบซ่อน</string>
+    <string name="widget_controls_invisible_subtitle">แสดงเฉพาะปกและชื่อเพลง แตะขอบเพื่อข้าม แตะกลางล่างเพื่อหยุด แตะกลางปกเพื่อเปิดแอป</string>
+    <string name="widget_controls_footer">ใช้กับวิดเจ็ต 2×2, 4×2 และ 4×1 เมื่อซ่อนปุ่ม ตรงกลางจะเปิดแอป ขอบซ้าย/ขวาข้ามเพลง และกลางล่างเล่น/หยุดชั่วคราว</string>
 </resources>

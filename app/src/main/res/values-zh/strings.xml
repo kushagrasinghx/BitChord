@@ -1590,4 +1590,14 @@
     <string name="replay_year_summary_minutes">收听分钟数</string>
     <string name="replay_year_mute">将故事静音</string>
     <string name="replay_year_unmute">取消故事静音</string>
+    <string name="widget_remove_blur">移除微件模糊效果</string>
+    <string name="widget_remove_blur_subtitle">显示清晰完整的专辑封面，不带底部模糊或暗角遮罩</string>
+    <string name="widget_controls">微件控制按钮</string>
+    <string name="widget_controls_always">始终显示</string>
+    <string name="widget_controls_always_subtitle">始终在桌面微件上显示播放控制按钮</string>
+    <string name="widget_controls_while_playing">仅在播放时显示</string>
+    <string name="widget_controls_while_playing_subtitle">暂停或空闲时隐藏按钮；隐藏的点击区域仍可用</string>
+    <string name="widget_controls_invisible">隐藏按钮</string>
+    <string name="widget_controls_invisible_subtitle">仅显示封面与歌名；点击两侧切歌，底部中间暂停/播放，封面中央打开应用</string>
+    <string name="widget_controls_footer">适用于 2×2、4×2 和 4×1 微件。隐藏模式下，点击中央打开应用，左右边缘切歌，底部中央切换播放/暂停。</string>
 </resources>

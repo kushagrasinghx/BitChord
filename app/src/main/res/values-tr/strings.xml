@@ -1576,4 +1576,14 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="widget_remove_blur">Widget bulanıklığını kaldır</string>
+    <string name="widget_remove_blur_subtitle">Alt bulanıklık veya karartma olmadan keskin tam kapak resmi gösterir</string>
+    <string name="widget_controls">Widget kontrolleri</string>
+    <string name="widget_controls_always">Her zaman görünür</string>
+    <string name="widget_controls_always_subtitle">Ana ekran widgetlarında oynatma düğmelerini her zaman göster</string>
+    <string name="widget_controls_while_playing">Yalnızca çalarken</string>
+    <string name="widget_controls_while_playing_subtitle">Duraklatıldığında düğmeleri gizle; görünmez dokunma alanları aktif kalır</string>
+    <string name="widget_controls_invisible">Görünmez kontroller</string>
+    <string name="widget_controls_invisible_subtitle">Yalnızca kapak ve şarkı adı; geçmek için kenarlara, duraklatmak için alt ortaya, açmak için ortaya dokunun</string>
+    <string name="widget_controls_footer">2×2, 4×2 ve 4×1 widgetlar için geçerlidir. Gizli modlarda orta kısım uygulamayı açar, kenarlar şarkı atlar ve alt orta oynatır/duraklatır.</string>
 </resources>

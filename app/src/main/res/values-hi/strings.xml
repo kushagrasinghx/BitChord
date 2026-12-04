@@ -1619,4 +1619,14 @@
     <string name="replay_year_summary_minutes">सुने गए मिनट</string>
     <string name="replay_year_mute">स्टोरी म्यूट करें</string>
     <string name="replay_year_unmute">स्टोरी अनम्यूट करें</string>
+    <string name="widget_remove_blur">विजेट ब्लर हटाएं</string>
+    <string name="widget_remove_blur_subtitle">नीचे के ब्लर या शेड के बिना पूरा स्पष्ट एल्बम कवर दिखाता है</string>
+    <string name="widget_controls">विजेट नियंत्रण</string>
+    <string name="widget_controls_always">हमेशा दिखाएं</string>
+    <string name="widget_controls_always_subtitle">होम-स्क्रीन विजेट पर प्लेबैक बटन हमेशा दिखाएं</string>
+    <string name="widget_controls_while_playing">केवल चलते समय</string>
+    <string name="widget_controls_while_playing_subtitle">रुकने पर बटन छुपाएं; अदृश्य टैप क्षेत्र सक्रिय रहते हैं</string>
+    <string name="widget_controls_invisible">अदृश्य नियंत्रण</string>
+    <string name="widget_controls_invisible_subtitle">केवल कवर और गाना दिखाएं; बदलने को किनारे, पॉज़ को नीचे-बीच, ऐप खोलने को बीच टैप करें</string>
+    <string name="widget_controls_footer">2×2, 4×2 और 4×1 विजेट पर लागू होता है। छिपे मोड में बीच से ऐप खुलेगा, किनारों से गाना बदलेगा और नीचे-बीच से प्ले/पॉज़ होगा।</string>
 </resources>

@@ -171,6 +171,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -2255,7 +2256,7 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
             },
-            versionSwapActive = { versionSwapJob?.isActive == true },
+            versionSwapActive = { versionSwapJob?.isActive == true || audioFusionActive },
             // Direct Source Stream fetches the next track only in the last
             // seconds before the blend, so the marker waits for its audio:
             // a window shown over a track that may still fall back to YouTube
@@ -2474,6 +2475,7 @@ class PlaybackService : MediaLibraryService() {
 
     private var versionSwapJob: Job? = null
     private var versionSwapGeneration = 0
+    private var audioFusionActive = false
 
     /**
      * Seamlessly transitions between two versions/sources of the same track
@@ -2591,14 +2593,70 @@ class PlaybackService : MediaLibraryService() {
                     return@launch
                 }
 
-                // Build replacement playlist for standby player
-                val newItems = (0 until activePlayer.mediaItemCount).map { i ->
-                    if (i == currentIndex) targetMediaItem else activePlayer.getMediaItemAt(i)
+                fuseToStandbyPlayer(
+                    activePlayer = activePlayer,
+                    standbyPlayer = standbyPlayer,
+                    currentIndex = currentIndex,
+                    sourceMediaId = sourceSong.videoId,
+                    targetMediaItem = targetMediaItem,
+                    alignedPosition = alignedPosition,
+                    showMixGlow = !holdsSwitchBar,
+                    notifyTrackTransition = true,
+                    onAdopted = { onSwapCommitted?.invoke() },
+                    onFallbackDirect = {
+                        val wasPlaying = activePlayer.playWhenReady
+                        val pos = alignedPosition(activePlayer.currentPosition)
+                        activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
+                        activePlayer.seekTo(currentIndex, pos)
+                        if (wasPlaying) activePlayer.play()
+                        onSwapCommitted?.invoke()
+                        onTrackBecameCurrent(
+                            targetMediaItem,
+                            previousEnded = false,
+                            reason = Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED,
+                            alreadyAudible = true,
+                        )
+                        refreshCustomLayouts()
+                        swappingMediaId = null
+                    },
+                )
+            } finally {
+                if (generation == versionSwapGeneration) {
+                    AppSettings.versionAlignmentInProgress.value = false
                 }
-                val wasPlaying = activePlayer.playWhenReady
-                val alignedStartPos = alignedPosition(activePlayer.currentPosition)
+            }
+        }
+    }
 
-            // Reset and configure standby player
+    /**
+     * Crossfades from [activePlayer] (gain G_A) onto [standbyPlayer] (gain G_B)
+     * using the constant-power fusion curve [equalPowerFusionGains], then hands
+     * session ownership over to [standbyPlayer] without dropping audio.
+     */
+    private suspend fun fuseToStandbyPlayer(
+        activePlayer: ExoPlayer,
+        standbyPlayer: ExoPlayer,
+        currentIndex: Int,
+        sourceMediaId: String,
+        targetMediaItem: MediaItem,
+        alignedPosition: (Long) -> Long = { it },
+        durationMs: Long = AUDIO_FUSION_MS,
+        showMixGlow: Boolean = false,
+        notifyTrackTransition: Boolean = true,
+        shouldAbort: () -> Boolean = { false },
+        onReadyToAdopt: () -> Unit = {},
+        onAdopted: () -> Unit = {},
+        onFallbackDirect: (() -> Unit)? = null,
+    ): Boolean {
+        val newItems = (0 until activePlayer.mediaItemCount).map { i ->
+            if (i == currentIndex) targetMediaItem else activePlayer.getMediaItemAt(i)
+        }
+        val wasPlaying = activePlayer.playWhenReady
+        val alignedStartPos = alignedPosition(activePlayer.currentPosition)
+
+        audioFusionActive = true
+        var adopted = false
+        try {
             standbyPlayer.stop()
             standbyPlayer.clearMediaItems()
             standbyPlayer.skipSilenceEnabled = activePlayer.skipSilenceEnabled
@@ -2610,25 +2668,21 @@ class PlaybackService : MediaLibraryService() {
             standbyPlayer.setPlaybackSpeed(AppSettings.playbackSpeed.value)
             standbyPlayer.volume = 0f
             standbyPlayer.setMediaItems(newItems, currentIndex, alignedStartPos)
-            spareLoudness().track(mediaId, nextMediaIdOf(standbyPlayer))
+            spareLoudness().track(targetMediaItem.mediaId, nextMediaIdOf(standbyPlayer))
             standbyPlayer.playWhenReady = false
             standbyPlayer.prepare()
 
-            // Wait for standby to buffer and reach STATE_READY in the background
             val timeoutAt = SystemClock.elapsedRealtime() + 7_000L
             var isReady = false
-            while (isActive && SystemClock.elapsedRealtime() < timeoutAt) {
+            while (currentCoroutineContext().isActive && SystemClock.elapsedRealtime() < timeoutAt) {
                 if (player !== activePlayer ||
-                    activePlayer.currentMediaItemIndex != currentIndex
+                    activePlayer.currentMediaItemIndex != currentIndex ||
+                    activePlayer.currentMediaItem?.mediaId != sourceMediaId ||
+                    shouldAbort()
                 ) {
-                    // Active player moved to another track or was changed
-                    standbyPlayer.stop()
-                    standbyPlayer.clearMediaItems()
-                    standbyPlayer.volume = 1f
                     swappingMediaId = null
-                    return@launch
+                    return false
                 }
-
                 if (standbyPlayer.playbackState == Player.STATE_READY) {
                     isReady = true
                     break
@@ -2640,27 +2694,24 @@ class PlaybackService : MediaLibraryService() {
             }
 
             if (!isReady) {
-                TrackLog.w("BitChord", "version swap standby player failed to prepare, applying directly", about = mediaId)
-                standbyPlayer.stop()
-                standbyPlayer.clearMediaItems()
-                standbyPlayer.volume = 1f
-                swappingMediaId = null
-                val pos = alignedPosition(activePlayer.currentPosition)
-                activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
-                activePlayer.seekTo(currentIndex, pos)
-                if (wasPlaying) activePlayer.play()
-                onSwapCommitted?.invoke()
-                onTrackBecameCurrent(
-                    targetMediaItem,
-                    previousEnded = false,
-                    reason = Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED,
-                    alreadyAudible = true,
-                )
-                refreshCustomLayouts()
-                return@launch
+                TrackLog.w("BitChord", "fusion standby player failed to prepare for ${targetMediaItem.mediaId}")
+                if (onFallbackDirect != null &&
+                    player === activePlayer &&
+                    activePlayer.currentMediaItemIndex == currentIndex &&
+                    activePlayer.currentMediaItem?.mediaId == sourceMediaId &&
+                    !shouldAbort()
+                ) {
+                    standbyPlayer.stop()
+                    standbyPlayer.clearMediaItems()
+                    standbyPlayer.volume = 1f
+                    onFallbackDirect()
+                    adopted = true
+                } else {
+                    swappingMediaId = null
+                }
+                return false
             }
 
-            // Sync playback position with exact live position right before starting playback on standby
             standbyPlayer.seekTo(currentIndex, alignedPosition(activePlayer.currentPosition))
 
             val willPlay = wasPlaying && activePlayer.playWhenReady
@@ -2669,88 +2720,85 @@ class PlaybackService : MediaLibraryService() {
                 // the outgoing player keeps running through every one of these
                 // steps, so each moment the incoming one spends frozen before
                 // its audio actually starts is a moment it enters the fade
-                // behind — a few hundred reads as a doubled word rather than
-                // as an alignment.
+                // behind.
                 standbyPlayer.play()
                 val runningTimeout = SystemClock.elapsedRealtime() + 600L
-                while (isActive && !standbyPlayer.isPlaying && SystemClock.elapsedRealtime() < runningTimeout) {
+                while (currentCoroutineContext().isActive && !standbyPlayer.isPlaying && SystemClock.elapsedRealtime() < runningTimeout) {
                     delay(10)
                 }
                 if (standbyPlayer.isPlaying) {
                     // Now that it is producing audio — still at zero volume —
-                    // put it exactly where the outgoing player is *now*. The
-                    // near-seek lands inside the buffer it already holds, so
-                    // the drift accumulated above collapses to this seek's own
-                    // resume time, which is the one part that cannot go.
+                    // put it exactly where the outgoing player is *now*.
                     standbyPlayer.seekTo(currentIndex, alignedPosition(activePlayer.currentPosition))
                     val resyncTimeout = SystemClock.elapsedRealtime() + 300L
-                    while (isActive && standbyPlayer.playbackState != Player.STATE_READY && SystemClock.elapsedRealtime() < resyncTimeout) {
+                    while (currentCoroutineContext().isActive && standbyPlayer.playbackState != Player.STATE_READY && SystemClock.elapsedRealtime() < resyncTimeout) {
                         delay(10)
                     }
                 }
             } else {
-                // Paused swap: nothing is running on either side, so the first
-                // seek is already exact — it only has to finish before the
-                // fade adopts the player.
                 val seekTimeout = SystemClock.elapsedRealtime() + 400L
-                while (isActive && standbyPlayer.playbackState != Player.STATE_READY && SystemClock.elapsedRealtime() < seekTimeout) {
+                while (currentCoroutineContext().isActive && standbyPlayer.playbackState != Player.STATE_READY && SystemClock.elapsedRealtime() < seekTimeout) {
                     delay(10)
                 }
             }
 
-            // Smooth equal-power crossfade transition (~550ms audio morph)
-            val swapCrossfadeMs = 550L
-            val fadeStart = SystemClock.elapsedRealtime()
-            if (!holdsSwitchBar) {
+            val t0 = SystemClock.elapsedRealtime()
+            if (showMixGlow) {
                 AppSettings.smartMixInProgress.value = true
             }
-
             try {
-                while (isActive) {
-                    val elapsed = SystemClock.elapsedRealtime() - fadeStart
-                    val progress = (elapsed.toFloat() / swapCrossfadeMs).coerceIn(0f, 1f)
-
-                    if (player !== activePlayer || activePlayer.currentMediaItemIndex != currentIndex) {
-                        standbyPlayer.stop()
-                        standbyPlayer.clearMediaItems()
-                        standbyPlayer.volume = 1f
-                        activePlayer.volume = 1f
+                while (currentCoroutineContext().isActive) {
+                    val t = SystemClock.elapsedRealtime()
+                    if (player !== activePlayer ||
+                        activePlayer.currentMediaItemIndex != currentIndex ||
+                        activePlayer.currentMediaItem?.mediaId != sourceMediaId ||
+                        shouldAbort()
+                    ) {
                         swappingMediaId = null
-                        return@launch
+                        return false
                     }
 
                     if (standbyPlayer.playWhenReady != activePlayer.playWhenReady) {
                         standbyPlayer.playWhenReady = activePlayer.playWhenReady
                     }
 
-                    val inGain = sin(progress * (PI / 2.0)).toFloat()
-                    val outGain = cos(progress * (PI / 2.0)).toFloat()
-                    standbyPlayer.volume = inGain
-                    activePlayer.volume = outGain
-                    // The same headroom a crossfade takes, and for the same
-                    // reason — see [LoudnessProcessor]. More so here: two
-                    // versions of one song line up peak for peak.
-                    val swapTrim = 1f / sqrt((inGain + outGain).coerceAtLeast(1f))
-                    loudnessA.setBlendTrim(swapTrim)
-                    loudnessB.setBlendTrim(swapTrim)
+                    val (gainA, gainB) = equalPowerFusionGains(t, t0, durationMs)
+                    activePlayer.volume = gainA
+                    standbyPlayer.volume = gainB
+                    // Equal-power curves peak at sqrt(2) in sum; trim both sinks
+                    // symmetrically so aligned versions never clip.
+                    val fusionTrim = 1f / sqrt((gainA + gainB).coerceAtLeast(1f))
+                    loudnessA.setBlendTrim(fusionTrim)
+                    loudnessB.setBlendTrim(fusionTrim)
 
-                    if (progress >= 1f) break
+                    if (t - t0 >= durationMs) break
                     delay(16)
                 }
 
-                // Adopt incoming player cleanly
-                adoptPlayerForVersionSwap(outgoing = activePlayer, incoming = standbyPlayer)
-                onSwapCommitted?.invoke()
+                onReadyToAdopt()
+                adoptPlayerForVersionSwap(
+                    outgoing = activePlayer,
+                    incoming = standbyPlayer,
+                    notifyTrackTransition = notifyTrackTransition,
+                )
+                adopted = true
+                onAdopted()
+                return true
             } finally {
-                loudnessA.setBlendTrim(1f)
-                loudnessB.setBlendTrim(1f)
-                if (!holdsSwitchBar) {
+                if (showMixGlow) {
                     AppSettings.smartMixInProgress.value = false
                 }
             }
-            } finally {
-                if (generation == versionSwapGeneration) {
-                    AppSettings.versionAlignmentInProgress.value = false
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) {
+                audioFusionActive = false
+                loudnessA.setBlendTrim(1f)
+                loudnessB.setBlendTrim(1f)
+                if (!adopted) {
+                    standbyPlayer.stop()
+                    standbyPlayer.clearMediaItems()
+                    standbyPlayer.volume = 1f
+                    activePlayer.volume = 1f
                 }
             }
         }
@@ -2902,7 +2950,11 @@ class PlaybackService : MediaLibraryService() {
         audioFormatFor = incoming.currentMediaItem?.mediaId
     }
 
-    private fun adoptPlayerForVersionSwap(outgoing: ExoPlayer, incoming: ExoPlayer) {
+    private fun adoptPlayerForVersionSwap(
+        outgoing: ExoPlayer,
+        incoming: ExoPlayer,
+        notifyTrackTransition: Boolean = true,
+    ) {
         setSessionOwner(outgoing, owns = false)
         setSessionOwner(incoming, owns = true)
 
@@ -2933,12 +2985,25 @@ class PlaybackService : MediaLibraryService() {
         swappingMediaId = null
         refreshCustomLayouts()
 
-        onTrackBecameCurrent(
-            incoming.currentMediaItem,
-            previousEnded = false,
-            reason = Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED,
-            alreadyAudible = true,
-        )
+        if (notifyTrackTransition) {
+            onTrackBecameCurrent(
+                incoming.currentMediaItem,
+                previousEnded = false,
+                reason = Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED,
+                alreadyAudible = true,
+            )
+        } else {
+            val item = incoming.currentMediaItem
+            val id = item?.mediaId
+            activeTrackIsDolbyAtmos = id?.let { NerdStats.declaredFormat(it)?.isDolbyAtmos } == true
+            applySpatialAudioEnabled()
+            setupLoudness(id)
+            scheduleLoudnessRetry(id)
+            item?.let { AudioCache.notePlayed(it.toSong(), it.localConfiguration?.uri) }
+            if (id != null) resolveLocalBitrate(id, item)
+            publishWidgetState()
+            if (incoming.isPlaying) pushDiscordPresence(incoming)
+        }
     }
 
     /** Reopens the current song through YouTube and remembers that choice. */
@@ -5769,30 +5834,72 @@ class PlaybackService : MediaLibraryService() {
             // NerdStats cleanup for why the pre-upgrade claim has to be
             // captured here rather than looked up again on revert.
             val previousFormat = NerdStats.declaredFormat(mediaId)
-            swappingMediaId = mediaId
-            swapCutAt = SystemClock.elapsedRealtime()
             val upgradedMetadata = now.item.mediaMetadata.buildUpon()
                 .setExtras(Bundle(now.item.mediaMetadata.extras ?: Bundle()).apply {
                     putBoolean(EXTRA_QUALITY_UPGRADED, true)
                 })
                 .build()
-            player.replaceMediaItem(
-                player.currentMediaItemIndex,
-                now.item.buildUpon()
-                    .setUri(upgradedUri)
-                    .setMediaMetadata(upgradedMetadata)
-                    .withResolvedStreamType(stream.url)
-                    .build(),
-            )
+            val upgradedItem = now.item.buildUpon()
+                .setUri(upgradedUri)
+                .setMediaMetadata(upgradedMetadata)
+                .withResolvedStreamType(stream.url)
+                .build()
             val upgradedSourceName = stream.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
                 ?: "Upgrade"
-            NerdStats.onSourceStream(mediaId, stream.format, upgradedSourceName)
-            NerdStats.recordSource(mediaId, upgradedSourceName)
-            player.seekTo(player.currentMediaItemIndex, now.position)
-            player.prepare()
-            QualityUpgrade.unshelve(mediaId)
-            TrackLog.d("BitChord", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
-            watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat)
+            val standbyPlayer = spare
+            val currentIndex = player.currentMediaItemIndex
+            val canFuse = standbyPlayer != null &&
+                currentIndex in 0 until player.mediaItemCount &&
+                !ListenTogether.state.value.inParty &&
+                !speakers.active &&
+                !BitPerfectOutput.status.value.active &&
+                (player.isPlaying || player.playbackState == Player.STATE_READY)
+
+            if (canFuse && standbyPlayer != null) {
+                val fused = fuseToStandbyPlayer(
+                    activePlayer = player,
+                    standbyPlayer = standbyPlayer,
+                    currentIndex = currentIndex,
+                    sourceMediaId = mediaId,
+                    targetMediaItem = upgradedItem,
+                    notifyTrackTransition = false,
+                    shouldAbort = {
+                        OriginalVersion.isPinned(mediaId) ||
+                            BitPerfectOutput.status.value.active ||
+                            speakers.active ||
+                            ListenTogether.state.value.inParty
+                    },
+                    onReadyToAdopt = {
+                        swappingMediaId = mediaId
+                        swapCutAt = SystemClock.elapsedRealtime()
+                        NerdStats.onSourceStream(mediaId, stream.format, upgradedSourceName)
+                        NerdStats.recordSource(mediaId, upgradedSourceName)
+                        QualityUpgrade.unshelve(mediaId)
+                    },
+                    onAdopted = {
+                        TrackLog.d(
+                            "BitChord",
+                            "seamlessly fused to ${stream.format.summary} at ${standbyPlayer.currentPosition}ms ($upgradedSourceName)",
+                        )
+                        watchUpgrade(mediaId, now.uri, standbyPlayer.currentPosition, now.duration, previousFormat)
+                    },
+                )
+                if (!fused) {
+                    QualityUpgrade.forget(mediaId)
+                    return@withContext
+                }
+            } else {
+                swappingMediaId = mediaId
+                swapCutAt = SystemClock.elapsedRealtime()
+                player.replaceMediaItem(currentIndex, upgradedItem)
+                NerdStats.onSourceStream(mediaId, stream.format, upgradedSourceName)
+                NerdStats.recordSource(mediaId, upgradedSourceName)
+                player.seekTo(currentIndex, now.position)
+                player.prepare()
+                QualityUpgrade.unshelve(mediaId)
+                TrackLog.d("BitChord", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
+                watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat)
+            }
             if (QualityUpgrade.continueAfterLossySwap(mediaId)) {
                 // The immediate JioSaavn improvement stays audible while a
                 // slower lossless source is checked against its higher-quality
@@ -10960,6 +11067,9 @@ class PlaybackService : MediaLibraryService() {
 
         /** Coalesces cold-start service sync with the initial UI foreground check. */
         const val DESKTOP_SYNC_DEBOUNCE_MS = 2_000L
+
+        /** Equal-power fusion window when transforming between normal and hi-res streams. */
+        const val AUDIO_FUSION_MS = 550L
     }
 }
 
@@ -11074,6 +11184,22 @@ internal fun retireThenStart(oldActive: ExoPlayer, oldSpare: ExoPlayer, newActiv
     oldActive.release()
     oldSpare.release()
     newActive.playWhenReady = playWhenReady
+}
+
+/**
+ * Constant-power crossfade gains for seamless audio fusion at time [tMs], starting at [t0Ms]
+ * over duration [durationMs]:
+ *   G_A(t) = cos((pi / 2) * clamp((t - t0) / T, 0, 1))
+ *   G_B(t) = sin((pi / 2) * clamp((t - t0) / T, 0, 1))
+ */
+internal fun equalPowerFusionGains(tMs: Long, t0Ms: Long, durationMs: Long): Pair<Float, Float> {
+    val clamped = if (durationMs <= 0L) {
+        1.0
+    } else {
+        ((tMs - t0Ms).toDouble() / durationMs.toDouble()).coerceIn(0.0, 1.0)
+    }
+    val theta = (PI / 2.0) * clamped
+    return cos(theta).toFloat() to sin(theta).toFloat()
 }
 
 /** System/companion controllers that legitimately drive the media session. */

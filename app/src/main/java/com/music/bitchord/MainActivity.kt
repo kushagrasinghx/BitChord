@@ -944,6 +944,24 @@ private fun AzmusicApp(
             delay(60_000)
         }
     }
+    remember {
+        val prefs = context.getSharedPreferences("home_affinity", android.content.Context.MODE_PRIVATE)
+        com.music.azmusic.ui.screens.HomeAffinity.read = { prefs.getString("counts", null) }
+        com.music.azmusic.ui.screens.HomeAffinity.write = { prefs.edit().putString("counts", it).apply() }
+        true
+    }
+    val homeCreators by produceState<List<ShelfItem>>(initialValue = emptyList()) {
+        while (true) {
+            value = runCatching {
+                val month = ListeningStats.summary(com.music.azmusic.data.stats.ReplayPeriod.THIS_MONTH).artists
+                val pool = if (month.size >= 4) month else ListeningStats.summary(com.music.azmusic.data.stats.ReplayPeriod.ALL_TIME).artists
+                pool.filter { it.browseId != null }.take(10).map {
+                    ShelfItem(title = it.title, subtitle = "", thumbnailUrl = it.artworkUrl, videoId = null, browseId = it.browseId)
+                }
+            }.getOrDefault(emptyList())
+            delay(300_000)
+        }
+    }
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
         val loaded = homeState as? UiState.Success
@@ -1464,7 +1482,6 @@ private fun AzmusicApp(
         listOf(
             BottomTab(homeLabel, AzmusicIcons.Home),
             BottomTab(exploreLabel, AzmusicIcons.TabExplore),
-            BottomTab(radioLabel, AzmusicIcons.TabRadio),
             BottomTab(libraryLabel, AzmusicIcons.TabLibrary),
             BottomTab(searchLabel, AzmusicIcons.TabSearch),
         )
@@ -3683,6 +3700,12 @@ private fun AzmusicApp(
                                 replayYear = replayYearBadge,
                                 streakDays = homeStreak?.first,
                                 streakTodayMs = homeStreak?.second ?: 0L,
+                                creators = homeCreators,
+                                resumeProgress = {
+                                    val total = player.durationMs.toFloat()
+                                    if (total > 0f) (player.position.positionMs.toFloat() / total).coerceIn(0f, 1f) else 0f
+                                },
+                                onResume = { controller?.let { c -> if (c.isPlaying) c.pause() else c.play() } },
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(
@@ -6735,9 +6758,10 @@ private object PlayerSheetShape : Shape {
 
 private const val TAB_HOME = 0
 private const val TAB_EXPLORE = 1
-private const val TAB_RADIO = 2
-private const val TAB_LIBRARY = 3
-private const val TAB_SEARCH = 4
+// radio tab removed: it has no slot in the bar, so the others close up.
+private const val TAB_RADIO = 99
+private const val TAB_LIBRARY = 2
+private const val TAB_SEARCH = 3
 
 /**
  * Smoothly scroll a LazyList back to the top with eased deceleration.

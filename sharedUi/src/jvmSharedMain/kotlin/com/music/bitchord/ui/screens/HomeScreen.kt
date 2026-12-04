@@ -159,7 +159,20 @@ fun HomeScreen(
     streakDays: Int? = null,
     /** Milliseconds played today, for the streak card's progress bar. */
     streakTodayMs: Long = 0L,
+    /** The listener's own most-played artists; empty hides their share of the creators row. */
+    creators: List<ShelfItem> = emptyList(),
+    /** How far into the held song it is, 0 to 1, read only by the resume card. */
+    resumeProgress: () -> Float = { 0f },
+    /** Plays or pauses the held song; null hides the resume card. */
+    onResume: (() -> Unit)? = null,
 ) {
+    // Every tap on a shelf is a vote for its kind: see HomeAffinity.
+    val onItemClick = remember(onItemClick) {
+        { item: ShelfItem, shelfTitle: String ->
+            HomeAffinity.hit(homeKindOf(shelfTitle))
+            onItemClick(item, shelfTitle)
+        }
+    }
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
     CompositionLocalProvider(
@@ -200,7 +213,7 @@ fun HomeScreen(
                     SignInBanner(
                         onSignIn = onSignIn,
                         modifier = Modifier.padding(bottom = 8.dp),
-                        motion = LocalArtworkMotion.current && !listState.isScrollInProgress,
+                        motion = LocalArtworkMotion.current,
                     )
                 }
             }
@@ -209,6 +222,9 @@ fun HomeScreen(
                     shelves = (state as? UiState.Success)?.data.orEmpty(),
                     streakDays = streakDays,
                     streakTodayMs = streakTodayMs,
+                    creators = creators,
+                    resumeProgress = resumeProgress,
+                    onResume = onResume,
                     onItemClick = onItemClick,
                     onItemLongPress = onItemLongPress,
                     onMoodClick = onMoodClick,

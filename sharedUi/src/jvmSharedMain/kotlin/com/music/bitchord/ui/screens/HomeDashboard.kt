@@ -1,5 +1,9 @@
 package com.music.azmusic.ui.screens
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.background
@@ -126,7 +130,7 @@ internal fun List<HomeShelf>.recommendationShelves(): List<HomeShelf> {
         if (id != null) seen.add(id)
     }
     return filter { it !== played && it.layout != ShelfLayout.VIDEO && it.items.size >= 3 }
-        .sortedBy { it.relevance() }
+        .sortedWith(compareBy<HomeShelf> { it.relevance() }.thenByDescending { HomeAffinity.score(it.kindKey()) })
         .mapNotNull { shelf ->
             val fresh = shelf.items.filter { item ->
                 val id = item.videoId ?: item.browseId
@@ -146,10 +150,51 @@ internal fun LazyListScope.homeDashboardItems(
     onMoodClick: ((TopPickMood, String) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
+    /** The listener's own most-played artists, from their stats. */
+    creators: List<ShelfItem> = emptyList(),
+    resumeProgress: () -> Float = { 0f },
+    onResume: (() -> Unit)? = null,
 ) {
     item(key = "home-greeting", contentType = "home-greeting") { HomeGreeting() }
 
+    if (currentSong != null && onResume != null) {
+        item(key = "home-resume", contentType = "home-resume") {
+            ResumeCard(song = currentSong, isPlaying = isPlaying, progress = resumeProgress, onClick = onResume)
+        }
+    }
+
     val played = shelves.playedShelf()?.playableItems().orEmpty()
+    // A listener with history gets their own things first; a new one gets people to try first.
+    val returning = played.size >= 3
+    val creatorItems = buildCreators(creators, shelves)
+    val orderedMoods = moodsForNow()
+    fun creatorsRow() {
+        if (creatorItems.size < 3) return
+        item(key = "home-creators", contentType = "home-creators") {
+            Column(Modifier.padding(bottom = 22.dp)) {
+                Text(
+                    text = tr("Kreator untukmu", "Creators for you"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(horizontal = PAGE_GUTTER).padding(bottom = 12.dp),
+                )
+                ShelfRow(
+                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(creatorItems, key = { (creator, _) -> creator.browseId ?: creator.title }) { (creator, favourite) ->
+                        CreatorCard(
+                            item = creator,
+                            favourite = favourite,
+                            onClick = { onItemClick(creator, "creators") },
+                            onLongPress = onItemLongPress?.let { { it(creator) } },
+                        )
+                    }
+                }
+            }
+        }
+    }
     val quick = played.take(QUICK_TILES)
     if (quick.size >= 2) {
         item(key = "home-quick", contentType = "home-quick") {
@@ -178,6 +223,8 @@ internal fun LazyListScope.homeDashboardItems(
         item(key = "home-streak", contentType = "home-streak") { StreakCard(streakDays, streakTodayMs) }
     }
 
+    if (!returning) creatorsRow()
+
     if (onMoodClick != null) {
         item(key = "home-moods", contentType = "home-moods") {
             ShelfRow(
@@ -185,7 +232,7 @@ internal fun LazyListScope.homeDashboardItems(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(bottom = 22.dp),
             ) {
-                items(HOME_MOODS) { mood ->
+                items(orderedMoods) { mood ->
                     val title = stringResource(mood.titleRes())
                     val surface = LocalHomeSurface.current
                     Text(
@@ -195,7 +242,13 @@ internal fun LazyListScope.homeDashboardItems(
                         maxLines = 1,
                         modifier = Modifier
                             .then(surface(Modifier, RoundedCornerShape(50)))
-                            .longPressMenuClickable(onClick = { onMoodClick(mood, title) }, onLongClick = null)
+                            .longPressMenuClickable(
+                                onClick = {
+                                    HomeAffinity.hit("mood:" + mood.name)
+                                    onMoodClick(mood, title)
+                                },
+                                onLongClick = null,
+                            )
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                     )
                 }
@@ -203,11 +256,13 @@ internal fun LazyListScope.homeDashboardItems(
         }
     }
 
+    if (returning) creatorsRow()
+
     val more = played.drop(QUICK_TILES).take(CONTINUE_ITEMS)
     if (more.size >= 2) {
         item(key = "home-continue", contentType = "home-continue") {
             val shelf = HomeShelf(
-                title = tr("Lanjutkan", "Continue listening"),
+                title = tr("Dengar lagi", "Listen again"),
                 items = more,
                 layout = ShelfLayout.CARDS,
             )
@@ -340,5 +395,194 @@ private fun StreakCard(days: Int, todayMs: Long) {
                 )
             }
         }
+    }
+}
+
+/** The song the player holds, with how far in it is: one tap and it carries on. */
+@Composable
+private fun ResumeCard(song: Song, isPlaying: Boolean, progress: () -> Float, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier = Modifier
+            .padding(horizontal = PAGE_GUTTER)
+            .padding(bottom = 16.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .longPressMenuClickable(onClick = onClick, onLongClick = null)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = song.thumbnailUrl.artworkAt(ROW_ART_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)),
+        )
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(
+                text = tr("Lanjutkan", "Continue"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = song.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            ResumeProgress(progress)
+        }
+        Icon(
+            imageVector = if (isPlaying) androidx.compose.material.icons.Icons.Rounded.Pause
+            else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(32.dp),
+        )
+    }
+}
+
+/** Its own scope, so the position ticking recomposes the bar and nothing else. */
+@Composable
+private fun ResumeProgress(progress: () -> Float) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+    ) {
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(progress().coerceIn(0.01f, 1f))
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.primary),
+        )
+    }
+}
+
+/**
+ * What the listener reaches for on Home, remembered across launches. Each tap
+ * counts for its shelf's kind (see [homeKindOf]); every tap also fades the older
+ * ones, so the feed follows habits as they change rather than the first week's.
+ * The host supplies where it is kept.
+ */
+object HomeAffinity {
+    @Volatile var read: () -> String? = { null }
+    @Volatile var write: (String) -> Unit = {}
+
+    private val counts = HashMap<String, Float>()
+    private var loaded = false
+
+    private fun ensureLoaded() {
+        if (loaded) return
+        loaded = true
+        read()?.lineSequence()?.forEach { line ->
+            val parts = line.split('\t')
+            if (parts.size == 2) parts[1].toFloatOrNull()?.let { counts[parts[0]] = it }
+        }
+    }
+
+    fun hit(key: String) {
+        ensureLoaded()
+        counts.keys.toList().forEach { counts[it] = (counts[it] ?: 0f) * 0.97f }
+        counts[key] = (counts[key] ?: 0f) + 1f
+        write(counts.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+    }
+
+    fun score(key: String): Float {
+        ensureLoaded()
+        return counts[key] ?: 0f
+    }
+}
+
+/** A shelf's kind, so "Similar to X" and "Similar to Y" count as one habit. */
+internal fun homeKindOf(title: String): String {
+    val t = title.lowercase(Locale.ROOT)
+    PERSONAL_KEYS.firstOrNull { t.contains(it) }?.let { return "p:$it" }
+    GENERIC_KEYS.firstOrNull { t.contains(it) }?.let { return "g:$it" }
+    return "o:" + t.substringBefore(' ')
+}
+
+private fun HomeShelf.kindKey(): String = homeKindOf(title)
+
+/** The moods in the order the hour suggests, then the ones the listener actually taps. */
+private fun moodsForNow(): List<TopPickMood> {
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val base = when (hour) {
+        in 5..10 -> listOf(TopPickMood.ENERGY, TopPickMood.FOCUS, TopPickMood.FEEL_GOOD, TopPickMood.CHILL, TopPickMood.LOVE, TopPickMood.FEELING_BLUE)
+        in 11..16 -> listOf(TopPickMood.FOCUS, TopPickMood.ENERGY, TopPickMood.FEEL_GOOD, TopPickMood.CHILL, TopPickMood.LOVE, TopPickMood.FEELING_BLUE)
+        in 17..21 -> listOf(TopPickMood.CHILL, TopPickMood.FEEL_GOOD, TopPickMood.LOVE, TopPickMood.ENERGY, TopPickMood.FOCUS, TopPickMood.FEELING_BLUE)
+        else -> listOf(TopPickMood.CHILL, TopPickMood.FEELING_BLUE, TopPickMood.LOVE, TopPickMood.FOCUS, TopPickMood.FEEL_GOOD, TopPickMood.ENERGY)
+    }
+    return base.sortedByDescending { HomeAffinity.score("mood:" + it.name) }
+}
+
+/** Artists the feed itself offers: an item with no track and a channel page. */
+private fun List<HomeShelf>.feedCreators(): List<ShelfItem> =
+    asSequence()
+        .flatMap { it.items.asSequence() }
+        .filter { it.videoId == null && it.browseId?.startsWith("UC") == true }
+        .distinctBy { it.browseId }
+        .toList()
+
+/** Favourites first, then people the feed thinks the listener may like, no one twice. */
+private fun buildCreators(known: List<ShelfItem>, shelves: List<HomeShelf>): List<Pair<ShelfItem, Boolean>> {
+    val seen = HashSet<String>()
+    val favourites = known.filter { seen.add(it.browseId ?: it.title) }.take(CREATORS_KNOWN)
+    val discovered = shelves.feedCreators().filter { seen.add(it.browseId ?: it.title) }.take(CREATORS_NEW)
+    return favourites.map { it to true } + discovered.map { it to false }
+}
+
+private const val CREATORS_KNOWN = 5
+private const val CREATORS_NEW = 7
+
+@Composable
+private fun CreatorCard(item: ShelfItem, favourite: Boolean, onClick: () -> Unit, onLongPress: (() -> Unit)?) {
+    Column(
+        modifier = Modifier
+            .width(96.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+            .contextClick(onLongPress),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AsyncImage(
+            model = item.thumbnailUrl.artworkAt(ROW_ART_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(88.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = if (favourite) tr("Favoritmu", "Your favourite") else tr("Mungkin kamu suka", "You might like"),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
 }

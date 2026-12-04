@@ -288,6 +288,9 @@
     <string name="activity_name_message">El texto que sigue al verbo en el perfil. Déjalo vacío para usar %1$s.</string>
     <string name="activity_playing">Jugando</string>
     <string name="activity_watching">Viendo</string>
+    <string name="queue_playlist_in_order">En orden</string>
+    <string name="queue_playlist_shuffled">En orden aleatorio</string>
+    <string name="queue_playlist_loading">Cargando playlist…</string>
     <string name="add_to_queue">Agregar a la cola</string>
     <string name="after_this_song">Después de esta canción</string>
     <string name="always_on">Siempre activo</string>

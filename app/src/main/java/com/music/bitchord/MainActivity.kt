@@ -249,6 +249,7 @@ import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.BrowseActionsMenu
 import com.music.bitchord.ui.components.BrowseTarget
 import com.music.bitchord.ui.components.ConfirmationAlert
+import com.music.bitchord.ui.components.PlaylistQueueOrderAlert
 import com.music.bitchord.ui.components.InfoAlert
 import com.music.bitchord.ui.components.DownloadManagerPage
 import com.music.bitchord.ui.components.PlaylistPickerSheet
@@ -969,6 +970,10 @@ private fun BitChordApp(
     val googleAccounts by viewModel.googleAccounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
     val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
+    var playlistQueueOrderTarget by remember(activeAccountId, activeProfileId) {
+        mutableStateOf<BrowseTarget?>(null)
+    }
+    var playlistQueueJob by remember { mutableStateOf<Job?>(null) }
     val historyState by viewModel.history.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
@@ -5356,6 +5361,36 @@ private fun BitChordApp(
         // overflow. What a track's long-press menu is to one song, this is to
         // the whole release — the queue rows above all.
         // One body for every frame alike — see songMenuBody.
+        fun enqueuePlaylist(target: BrowseTarget, shuffled: Boolean) {
+            if (playlistQueueJob?.isActive == true) return
+            val browseId = target.browseId
+            val sort = songSort
+            playlistQueueJob = scope.launch {
+                if (browseId != null && (target.fromCard || detail?.browseId != browseId || detail?.continuation != null)) {
+                    Toast.makeText(context, R.string.queue_playlist_loading, Toast.LENGTH_SHORT).show()
+                }
+                val result = if (browseId != null) {
+                    viewModel.collectPlaylistForQueue(browseId, target.thumbnailUrl, fromDetail = !target.fromCard)
+                } else {
+                    Result.success(target.songs)
+                }
+                val songs = result.getOrNull()
+                if (songs.isNullOrEmpty()) {
+                    val message = if (result.isFailure) R.string.couldnt_load_tracks else R.string.no_tracks_here
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                withBrowseSongs(target.copy(songs = songs)) { loaded ->
+                    val ordered = when {
+                        shuffled -> loaded.shuffled()
+                        !target.fromCard && browseId != null -> loaded.sortedForDetail(sort)
+                        else -> loaded
+                    }
+                    addSongsToQueue(ordered)
+                }
+            }
+        }
+
         val browseMenuBody: @Composable (BrowseTarget) -> Unit = { target ->
             // Every row here closes the menu first: the tracks may still have to
             // be fetched, and leaving the sheet up over a request nothing on it
@@ -5424,7 +5459,15 @@ private fun BitChordApp(
                 },
                 startRenaming = browseRenameInSheet,
                 onPlayNext = act(playSongsNext),
-                onAddToQueue = act(addSongsToQueue),
+                onAddToQueue = {
+                    browseActions = null
+                    when {
+                        target.type != BrowseType.PLAYLIST -> withBrowseSongs(target, addSongsToQueue)
+                        playlistQueueJob?.isActive == true -> Unit
+                        (controller?.mediaItemCount ?: 0) > 0 -> playlistQueueOrderTarget = target
+                        else -> enqueuePlaylist(target, shuffled = false)
+                    }
+                },
                 onPlay = act { songs ->
                     QueueShuffle.disableForNextQueue()
                     play(songs, 0)
@@ -5647,6 +5690,21 @@ private fun BitChordApp(
                     browseMenuAnchor = null
                     browseRenameInSheet = false
                 }
+            }
+        }
+
+        Isolated {
+            playlistQueueOrderTarget?.let { target ->
+                val dismiss = { playlistQueueOrderTarget = null }
+                BackHandler(onBack = dismiss)
+                PlaylistQueueOrderAlert(
+                    hazeState = hazeState,
+                    onDismiss = dismiss,
+                    onChooseOrder = { shuffled ->
+                        dismiss()
+                        enqueuePlaylist(target, shuffled)
+                    },
+                )
             }
         }
 

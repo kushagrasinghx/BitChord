@@ -27,6 +27,7 @@ import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.VersionTimeMap
 import com.music.bitchord.data.model.WatchTarget
 import com.music.bitchord.data.sources.TrackMatcher
+import com.music.bitchord.playback.contextEntryKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -879,8 +880,8 @@ object YtMusicRepository {
      *
      * Takes as long as the list is long — see [songsPaged].
      */
-    suspend fun allSongs(browseId: String): Result<List<Song>> = call("all:$browseId") {
-        songsPaged(browseId).ifEmpty { error("No tracks here") }
+    suspend fun allSongs(browseId: String, requireComplete: Boolean = false): Result<List<Song>> = call("all:$browseId") {
+        songsPaged(browseId, requireComplete).ifEmpty { error("No tracks here") }
     }
 
     /**
@@ -888,15 +889,17 @@ object YtMusicRepository {
      *
      * A playlist page returns its first ~100 rows and a token for the rest, so
      * a long list otherwise arrives silently truncated. Capped at
-     * [MAX_PAGES] so a runaway feed can't hold the UI open forever, and a
-     * failed page keeps whatever was already collected.
+     * [MAX_PAGES] by default, with partial results on a failed page. Queue
+     * insertion requires the whole listing, so it follows every page and
+     * fails on a network error or repeated token.
      *
      * Holds its caller until the last page lands, so it belongs behind things
      * nobody is watching — the library sync, an artist's back catalogue. For
      * anything a screen is waiting on, use [browseSongs] and [moreSongs].
      */
-    private suspend fun songsPaged(browseId: String): List<Song> {
+    private suspend fun songsPaged(browseId: String, requireComplete: Boolean = false): List<Song> {
         val out = LinkedHashMap<String, Song>()
+        val seen = HashSet<String>()
         var response = Innertube.browse(browseId)
         if (browseId.startsWith("MPREb")) {
             val albumRows = InnertubeParser.collectSongsDeep(response).size
@@ -910,10 +913,19 @@ object YtMusicRepository {
             // Library Songs auto-playlist included) is read from its own
             // shelf so a trailing "Suggested tracks" shelf never joins in.
             val shelf = InnertubeParser.parsePlaylistShelf(response)
-            (shelf?.songs ?: InnertubeParser.collectSongsDeep(response, show)).forEach { out[it.videoId] = it }
+            (shelf?.songs ?: InnertubeParser.collectSongsDeep(response, show)).forEach {
+                out[if (requireComplete) it.contextEntryKey() else it.videoId] = it
+            }
+            if (requireComplete && shelf != null && shelf.continuation == null) break
             val token = shelf?.continuation ?: InnertubeParser.continuationToken(response)
-            if (token == null || page++ >= MAX_PAGES) break
-            response = runCatching { Innertube.browseContinuation(token) }.getOrNull() ?: break
+            if (token == null) break
+            response = if (requireComplete) {
+                check(seen.add(token)) { "Playlist continuation repeated" }
+                Innertube.browseContinuation(token)
+            } else {
+                if (page++ >= MAX_PAGES) break
+                runCatching { Innertube.browseContinuation(token) }.getOrNull() ?: break
+            }
         }
         return out.values.toList()
     }

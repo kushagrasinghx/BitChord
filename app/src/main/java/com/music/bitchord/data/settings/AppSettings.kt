@@ -296,7 +296,7 @@ object AppSettings {
     private val _autoMixArtwork = MutableStateFlow(AutoMixArtworkPreferences())
     val autoMixArtwork = _autoMixArtwork.asStateFlow()
     val sleepTimerFadeOut = MutableStateFlow(true)
-    val syncAcrossDesktop = MutableStateFlow(false)
+    val syncAcrossDesktop = MutableStateFlow(true)
 
     /** The CPU budget used by Beat This! and vocal analysis for Automix. */
     val automixPerformanceMode = MutableStateFlow(AutomixPerformanceMode.BALANCED)
@@ -1062,7 +1062,7 @@ object AppSettings {
             miniPlayerTransition = prefs.getBoolean(KEY_AUTOMIX_MINI_ART_TRANSITION, false),
         )
         sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
-        syncAcrossDesktop.value = prefs.getBoolean(KEY_SYNC_ACROSS_DESKTOP, false)
+        syncAcrossDesktop.value = prefs.getBoolean(KEY_SYNC_ACROSS_DESKTOP, true)
         automixPerformanceMode.value = runCatching {
             AutomixPerformanceMode.valueOf(
                 prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
@@ -1429,7 +1429,16 @@ object AppSettings {
 
     fun setSyncAcrossDesktop(value: Boolean) {
         syncAcrossDesktop.value = value
-        prefs.edit().putBoolean(KEY_SYNC_ACROSS_DESKTOP, value).apply()
+        if (this::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_SYNC_ACROSS_DESKTOP, value).apply()
+        }
+    }
+
+    fun resetSyncAcrossDesktop() {
+        syncAcrossDesktop.value = true
+        if (this::prefs.isInitialized) {
+            prefs.edit().remove(KEY_SYNC_ACROSS_DESKTOP).apply()
+        }
     }
 
     fun setAutomixPerformanceMode(value: AutomixPerformanceMode) {

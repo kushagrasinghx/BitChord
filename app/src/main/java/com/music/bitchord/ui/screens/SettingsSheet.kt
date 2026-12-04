@@ -1030,10 +1030,12 @@ fun SettingsScreen(
                     icon = SfIcons.Cached,
                     title = syncAcrossDesktopTitle,
                     subtitle = stringResource(R.string.sync_across_desktop_subtitle),
+                    enabled = signedIn,
                     trailing = {
                         IosSwitch(
-                            checked = syncAcrossDesktop,
+                            checked = signedIn && syncAcrossDesktop,
                             onCheckedChange = AppSettings::setSyncAcrossDesktop,
+                            enabled = signedIn,
                         )
                     },
                     onClick = { AppSettings.setSyncAcrossDesktop(!syncAcrossDesktop) },

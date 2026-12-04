@@ -308,6 +308,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name} и {album_name} заменяются данными текущего трека.</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name} и {album_name} заменяются данными трека. Первая кнопка открывает песню в YouTube Music, а вторая — этот проект.</string>
     <string name="discord_presence_footer">Карточка обновляется при изменении трека, позиции воспроизведения или его состояния. Она исчезает, когда воспроизведение останавливается.</string>
+    <string name="discord_social_sdk_header">Без входа в аккаунт</string>
+    <string name="discord_social_sdk_title">Через приложение Discord</string>
+    <string name="discord_social_sdk_subtitle">Без входа и токена</string>
+    <string name="discord_social_sdk_footer">Показывает, что играет, через приложение Discord на этом телефоне от имени аккаунта, который в нём авторизован. Пока это включено, аккаунт выше не используется, а статус задаётся в Discord.</string>
     <string name="discord_show_audio_quality">Показывать качество звука</string>
     <string name="discord_show_audio_quality_subtitle">Характеристики Hi-Res, lossless и Dolby в карточке статуса</string>
     <string name="discord_sign_in_footer">Вход открывает страницу входа Discord. В BitChord ничего не вводится.</string>

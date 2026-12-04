@@ -299,6 +299,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name} et {album_name} sont remplacés par la piste en cours.</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name} et {album_name} sont remplacés par la piste. Le premier bouton ouvre la chanson sur YouTube Music et le second ouvre ce projet.</string>
     <string name="discord_presence_footer">La carte se met à jour lorsque la piste, la position ou l\'état de lecture change. Elle s\'efface à l\'arrêt de la lecture.</string>
+    <string name="discord_social_sdk_header">Sans connexion</string>
+    <string name="discord_social_sdk_title">Utiliser l\'app Discord</string>
+    <string name="discord_social_sdk_subtitle">Aucune connexion ni jeton requis</string>
+    <string name="discord_social_sdk_footer">Affiche ce qui est en lecture via l\'app Discord de ce téléphone, au nom du compte qui y est connecté. Tant que c\'est activé, le compte ci-dessus n\'est pas utilisé et votre statut se règle dans Discord.</string>
     <string name="discord_show_audio_quality">Afficher la qualité audio</string>
     <string name="discord_show_audio_quality_subtitle">Caractéristiques Hi-Res, sans perte et Dolby sur la carte de statut</string>
     <string name="discord_sign_in_footer">La connexion ouvre la page de connexion de Discord. Rien n\'est saisi dans BitChord.</string>

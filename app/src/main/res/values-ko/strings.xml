@@ -453,6 +453,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name}, {album_name}은 현재 곡의 정보로 교체됩니다.</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name}, {album_name}은 현재 곡의 정보로 교체됩니다. 첫 번째 버튼은 YouTube Music에서 곡을 열고, 두 번째 버튼은 이 프로젝트를 엽니다.</string>
     <string name="discord_presence_footer">곡, 재생 위치 또는 재생 상태가 바뀌면 카드가 업데이트됩니다. 재생이 중지되면 카드가 사라집니다.</string>
+    <string name="discord_social_sdk_header">로그인 없이</string>
+    <string name="discord_social_sdk_title">Discord 앱 사용</string>
+    <string name="discord_social_sdk_subtitle">로그인이나 토큰 불필요</string>
+    <string name="discord_social_sdk_footer">이 휴대전화의 Discord 앱을 통해, 그곳에 로그인된 계정으로 재생 중인 곡을 표시합니다. 켜져 있는 동안 위의 계정은 사용되지 않으며 상태는 Discord에서 설정합니다.</string>
     <string name="discord_show_audio_quality">오디오 품질 표시</string>
     <string name="discord_show_audio_quality_subtitle">활동 카드에 고해상도 음원, 무손실 및 Dolby 사양 표시</string>
     <string name="discord_sign_in_footer">로그인 시 Discord의 로그인 페이지를 엽니다. 입력 정보가 BitChord로 넘어가지 않습니다.</string>

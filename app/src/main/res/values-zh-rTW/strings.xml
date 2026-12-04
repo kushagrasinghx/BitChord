@@ -293,6 +293,10 @@
     <string name="discord_button_variables">{song_name}、{artist_name} 和 {album_name} 會被替換為當前曲目的資訊。</string>
     <string name="discord_buttons_footer">{song_name}、{artist_name} 和 {album_name} 會被替換為該曲目的資訊。第一個按鈕會在 YouTube Music 中開啟這首歌，第二個按鈕會開啟本專案。</string>
     <string name="discord_presence_footer">當曲目、播放進度或播放狀態發生變化時，卡片會隨之更新；播放停止時會清除。</string>
+    <string name="discord_social_sdk_header">無需登入</string>
+    <string name="discord_social_sdk_title">使用 Discord 應用程式</string>
+    <string name="discord_social_sdk_subtitle">無需登入或權杖</string>
+    <string name="discord_social_sdk_footer">透過此手機上的 Discord 應用程式顯示正在播放的內容，身分為在該處登入的帳號。開啟時不會使用上方的帳號，狀態則在 Discord 中設定。</string>
     <string name="discord_show_audio_quality">顯示音質</string>
     <string name="discord_show_audio_quality_subtitle">在狀態卡片上顯示 Hi-Res、無損和 Dolby 規格</string>
     <string name="discord_sign_in_footer">登入會開啟 Discord 的登入頁面，你不會在 BitChord 中輸入任何內容。</string>

@@ -296,6 +296,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name} i {album_name} są zastępowane obecnym utworem.</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name} i {album_name} są zastępowane utworem. Pierwszy przycisk otwiera utwór w YouTube Music, a drugi otwiera ten projekt.</string>
     <string name="discord_presence_footer">Karta aktualizuje się, gdy zmieni się utwór, pozycja lub stan odtwarzania. Znika, gdy odtwarzanie się zatrzyma.</string>
+    <string name="discord_social_sdk_header">Bez logowania</string>
+    <string name="discord_social_sdk_title">Użyj aplikacji Discord</string>
+    <string name="discord_social_sdk_subtitle">Bez logowania i tokenu</string>
+    <string name="discord_social_sdk_footer">Pokazuje, co gra, przez aplikację Discord na tym telefonie, jako konto, które jest w niej zalogowane. Gdy to jest włączone, konto powyżej nie jest używane, a status ustawiasz w Discordzie.</string>
     <string name="discord_show_audio_quality">Pokaż jakość dźwięku</string>
     <string name="discord_show_audio_quality_subtitle">Parametry Hi-Res, bezstratne i Dolby na karcie statusu</string>
     <string name="discord_sign_in_footer">Logowanie otwiera stronę logowania Discord. Nic nie jest wpisywane do BitChord.</string>

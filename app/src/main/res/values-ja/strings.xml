@@ -293,6 +293,10 @@
     <string name="discord_button_variables">{song_name}、{artist_name}、{album_name}は現在の曲に置き換えられます。</string>
     <string name="discord_buttons_footer">{song_name}、{artist_name}、{album_name}は曲の情報に置き換えられます。1つ目のボタンはYouTube Musicで曲を開き、2つ目はこのプロジェクトを開きます。</string>
     <string name="discord_presence_footer">曲、再生位置、再生状態が変わるとカードが更新されます。再生が止まると消去されます。</string>
+    <string name="discord_social_sdk_header">サインインなし</string>
+    <string name="discord_social_sdk_title">Discord アプリを使う</string>
+    <string name="discord_social_sdk_subtitle">ログインやトークンは不要</string>
+    <string name="discord_social_sdk_footer">このスマートフォンの Discord アプリを通じて、そこでサインインしているアカウントとして再生中の曲を表示します。オンの間は上のアカウントは使われず、ステータスは Discord で設定します。</string>
     <string name="discord_show_audio_quality">音質を表示</string>
     <string name="discord_show_audio_quality_subtitle">ステータスカードにハイレゾ・ロスレス・Dolbyの仕様を表示</string>
     <string name="discord_sign_in_footer">ログインするとDiscordのログインページが開きます。BitChordに何かが入力されることはありません。</string>

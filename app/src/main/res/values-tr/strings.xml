@@ -323,6 +323,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name} ve {album_name} geçerli parçayla değiştirilir.</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name} ve {album_name} parçayla değiştirilir. İlk düğme şarkıyı YouTube Music\'te açar, ikincisi ise bu projeyi açar.</string>
     <string name="discord_presence_footer">Parça, konum veya çalma durumu değiştiğinde kart güncellenir. Çalma durduğunda temizlenir.</string>
+    <string name="discord_social_sdk_header">Oturum açmadan</string>
+    <string name="discord_social_sdk_title">Discord uygulamasını kullan</string>
+    <string name="discord_social_sdk_subtitle">Giriş veya token gerekmez</string>
+    <string name="discord_social_sdk_footer">Çalanı bu telefondaki Discord uygulaması üzerinden, orada oturum açmış hesap olarak gösterir. Bu açıkken yukarıdaki hesap kullanılmaz ve durumun Discord\'da ayarlanır.</string>
     <string name="discord_show_audio_quality">Ses kalitesini göster</string>
     <string name="discord_show_audio_quality_subtitle">Durum kartında Hi-Res, kayıpsız ve Dolby bilgileri</string>
     <string name="discord_sign_in_footer">Giriş yapmak Discord\'un giriş sayfasını açar. BitChord\'a hiçbir şey yazılmaz.</string>

@@ -56,6 +56,11 @@
 -keep,includedescriptorclasses class androidx.media3.decoder.ffmpeg.FfmpegAudioDecoder {
     private java.nio.ByteBuffer growOutputBuffer(androidx.media3.decoder.SimpleDecoderOutputBuffer, int);
 }
+# Discord Social SDK, present only in builds that link its AAR. DiscordSocialSdk
+# reaches DiscordSocialSdkInit by reflection, and the SDK's native half calls
+# back into its own Java classes by name.
+-keep class com.discord.socialsdk.** { *; }
+-dontwarn com.discord.socialsdk.**
 
 # ---- Serialization --------------------------------------------------------------
 # protobuf-lite reads its generated messages' fields reflectively.

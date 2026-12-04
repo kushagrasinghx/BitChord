@@ -74,11 +74,7 @@ class DiscordRPC(
         val adjustedPlaybackTime = (currentPlaybackTimeMillis / playbackSpeed).toLong()
         val calculatedStartTime = currentTime - adjustedPlaybackTime
 
-        val songTitleWithRate = if (playbackSpeed != 1.0f) {
-            "${song.title} [${String.format(Locale.ROOT, "%.2fx", playbackSpeed)}]"
-        } else {
-            song.title
-        }
+        val songTitleWithRate = titleWithRate(song, playbackSpeed)
 
         val remainingDuration = durationMillis - currentPlaybackTimeMillis
         val adjustedRemainingDuration = (remainingDuration / playbackSpeed).toLong()
@@ -159,10 +155,21 @@ class DiscordRPC(
         const val DEFAULT_BUTTON_2 = "Visit BitChord"
 
         /** Discord draws the sleeve at roughly 96dp; 480px covers it on any density. */
-        private const val ART_PX = 480
+        const val ART_PX = 480
 
         fun watchUrl(song: Song): String =
             "https://music.youtube.com/watch?v=${song.videoId}"
+
+        /**
+         * The title with the listener's rate tagged on when it isn't 1x, so a
+         * countdown that runs faster than the song's length reads as intended.
+         */
+        fun titleWithRate(song: Song, playbackSpeed: Float): String =
+            if (playbackSpeed != 1.0f) {
+                "${song.title} [${String.format(Locale.ROOT, "%.2fx", playbackSpeed)}]"
+            } else {
+                song.title
+            }
 
         /**
          * Resolves template variables in text.

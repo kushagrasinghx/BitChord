@@ -10,12 +10,13 @@ const nativeHls = () => document.createElement('video').canPlayType('application
  * shown), or by the browser itself where there's no MediaSource (iOS). It fades in once it's actually playing, so
  * the cover under it is all that shows until then, or if it never plays; the
  * second rendition is tried once when the first won't. [playing] false holds
- * it on its frame, as the music is paused.
+ * it on its frame, as the music is paused; so does being scrolled out of view.
  */
 export function MotionArtwork({ motion, className, playing = true }: { motion: AppleMotion; className?: string; playing?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [url, setUrl] = useState(motion.url);
   const [ready, setReady] = useState(false);
+  const [inView, setInView] = useState(true);
 
   useEffect(() => {
     setUrl(motion.url);
@@ -62,9 +63,18 @@ export function MotionArtwork({ motion, className, playing = true }: { motion: A
   useEffect(() => {
     const el = video.current;
     if (!el) return;
-    if (playing) void el.play().catch(() => undefined);
+    // One call can carry several changes for the element: the last is the current one.
+    const seen = new IntersectionObserver((entries) => setInView(entries[entries.length - 1]!.isIntersecting));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    if (playing && inView) void el.play().catch(() => undefined);
     else el.pause();
-  }, [playing, url]);
+  }, [playing, inView, url]);
 
   return (
     <video
@@ -74,7 +84,9 @@ export function MotionArtwork({ motion, className, playing = true }: { motion: A
       muted
       loop
       playsInline
-      autoPlay={playing}
+      // Not just play(): setting a source (hls.attachMedia, after this) restarts the load, and
+      // autoplay would start the clip again even after it was paused out of view.
+      autoPlay={playing && inView}
       disablePictureInPicture
       aria-hidden="true"
       onPlaying={() => setReady(true)}

@@ -248,7 +248,8 @@ export function FullScreenPlayer() {
       onKeyDown={wake}
       style={theater && playing && idle ? { cursor: 'none' } : undefined}
     >
-      <MeshBackdrop artworkUrl={nowPlaying.artworkUrl} playing={playing} />
+      {/* Held still under a music video on its own, which covers it. */}
+      <MeshBackdrop artworkUrl={nowPlaying.artworkUrl} playing={playing && !theater} />
       {theater && (
         <div className="absolute inset-0 animate-fade-in bg-black">
           <VideoSurface fit="contain" className="size-full" />
@@ -320,8 +321,8 @@ export function FullScreenPlayer() {
                 />
               </>
             )}
-            {/* Apple's motion artwork, over the cover once it's playing. */}
-            {motion && (
+            {/* Apple's motion artwork, over the cover once it's playing; not under a music video, which covers it. */}
+            {motion && !video && (
               <MotionArtwork
                 key={motion.url}
                 motion={motion}

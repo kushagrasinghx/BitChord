@@ -56,3 +56,45 @@ internal expect fun DrawScope.clipShiftedDown(
     dy: Float,
     block: DrawScope.() -> Unit,
 )
+
+/**
+ * Returns a launcher that opens the platform file picker for `.lrc` / `.txt`
+ * files and delivers the decoded text to [onLoaded], or invokes [onError] if
+ * the chosen file cannot be read or is not valid text. Null on targets where
+ * file picking is unsupported.
+ */
+@Composable
+internal expect fun rememberLyricsFilePicker(
+    onLoaded: (String) -> Unit,
+    onError: () -> Unit,
+): (() -> Unit)?
+
+internal fun readLyricsStream(stream: java.io.InputStream, maxBytes: Int): String? {
+    val buffer = ByteArray(8 * 1024)
+    val out = java.io.ByteArrayOutputStream()
+    var total = 0
+    while (true) {
+        val read = stream.read(buffer)
+        if (read <= 0) break
+        total += read
+        if (total > maxBytes) return null
+        out.write(buffer, 0, read)
+    }
+    return decodeLyricsBytes(out.toByteArray())
+}
+
+internal fun decodeLyricsBytes(bytes: ByteArray): String? {
+    if (bytes.isEmpty()) return null
+    val hasUtf16LeBom = bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()
+    val hasUtf16BeBom = bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()
+    val text = when {
+        hasUtf16LeBom -> String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+        hasUtf16BeBom -> String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+        else -> {
+            // Reject obvious binary files (audio, images, archives) picked by mistake.
+            if (bytes.any { it == 0.toByte() }) return null
+            String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
+        }
+    }
+    return text.takeIf { it.isNotBlank() }
+}

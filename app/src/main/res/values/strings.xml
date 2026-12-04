@@ -202,6 +202,9 @@
     <string name="widget_pill_label">Now playing 4×1</string>
     <string name="widget_pill_description">The track with Like, Shuffle and playback controls, in a single row.</string>
     <string name="widget_preview_pill">Song title - Artist</string>
+    <string name="widget_lyrics_label" translatable="false">Synced lyrics 4×2</string>
+    <string name="widget_lyrics_description" translatable="false">Displays real-time synced lyrics of the playing track with playback controls.</string>
+    <string name="widget_no_lyrics" translatable="false">♪ BitChord</string>
     <string name="download_quality">Download quality</string>
     <string name="download_wifi_only">Download over Wi-Fi only</string>
     <string name="convert_to_audio">Convert to audio</string>
@@ -1504,4 +1507,7 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="export_csv" translatable="false">Export as CSV</string>
+    <string name="export_csv_success" translatable="false">Exported %1$d tracks to CSV</string>
+    <string name="export_csv_failed" translatable="false">Failed to export CSV</string>
 </resources>

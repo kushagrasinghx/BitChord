@@ -6,15 +6,23 @@ import android.view.View
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.platform.LocalContext
+import com.music.bitchord.data.lyrics.CustomLyrics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal actual fun uptimeMillis(): Long = SystemClock.uptimeMillis()
 
@@ -116,5 +124,38 @@ internal actual fun DrawScope.clipShiftedDown(
 ) {
     clipRect(left = left, top = top, right = right, bottom = bottom) {
         translate(top = dy) { block() }
+    }
+}
+
+@Composable
+internal actual fun rememberLyricsFilePicker(
+    onLoaded: (String) -> Unit,
+    onError: () -> Unit,
+): (() -> Unit)? {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentOnLoaded = rememberUpdatedState(onLoaded)
+    val currentOnError = rememberUpdatedState(onError)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val content = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        readLyricsStream(stream, CustomLyrics.MAX_BYTES)
+                    }
+                }.getOrNull()
+            }
+            if (content != null) {
+                currentOnLoaded.value(content)
+            } else {
+                currentOnError.value()
+            }
+        }
+    }
+    return {
+        // Android file managers frequently report .lrc as application/octet-stream,
+        // so "*/*" keeps .lrc files selectable across OEM document pickers.
+        launcher.launch(arrayOf("*/*"))
     }
 }

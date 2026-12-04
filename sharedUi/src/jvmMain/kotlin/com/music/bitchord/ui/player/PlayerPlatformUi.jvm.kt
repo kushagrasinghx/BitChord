@@ -3,12 +3,21 @@ package com.music.bitchord.ui.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
+import com.music.bitchord.data.lyrics.CustomLyrics
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+import java.io.FilenameFilter
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.floor
 import kotlin.math.round
 import org.jetbrains.skia.FilterMipmap
@@ -126,4 +135,35 @@ internal actual fun DrawScope.clipShiftedDown(
     }
     canvas.restore()
     paint.close()
+}
+
+@Composable
+internal actual fun rememberLyricsFilePicker(
+    onLoaded: (String) -> Unit,
+    onError: () -> Unit,
+): (() -> Unit)? {
+    val scope = rememberCoroutineScope()
+    val currentOnLoaded = rememberUpdatedState(onLoaded)
+    val currentOnError = rememberUpdatedState(onError)
+    return {
+        scope.launch {
+            val content = withContext(Dispatchers.IO) {
+                val file = runCatching {
+                    val dialog = FileDialog(null as Frame?, "Import lyrics", FileDialog.LOAD)
+                    dialog.filenameFilter = FilenameFilter { _, name ->
+                        name.endsWith(".lrc", ignoreCase = true) || name.endsWith(".txt", ignoreCase = true)
+                    }
+                    dialog.isVisible = true
+                    val dir = dialog.directory
+                    val name = dialog.file
+                    dialog.dispose()
+                    if (dir != null && name != null) File(dir, name) else null
+                }.getOrNull() ?: return@withContext null
+                runCatching {
+                    file.inputStream().use { readLyricsStream(it, CustomLyrics.MAX_BYTES) }
+                }.getOrNull() ?: ""
+            } ?: return@launch
+            if (content.isNotEmpty()) currentOnLoaded.value(content) else currentOnError.value()
+        }
+    }
 }

@@ -78,7 +78,7 @@ function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number
       {current && (
         <PlayingIndicator
           playing={playing}
-          className={`pointer-events-none absolute top-1/2 left-1/2 z-1 -translate-x-1/2 -translate-y-1/2${isPlayable(item) ? ' group-hover/art:invisible' : ''}`}
+          className={`pointer-events-none absolute right-2.5 bottom-2.5 z-1${isPlayable(item) ? ' group-hover/art:invisible' : ''}`}
         />
       )}
       {href ? (

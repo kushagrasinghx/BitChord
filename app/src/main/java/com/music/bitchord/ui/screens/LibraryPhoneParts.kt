@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.spotify_logo
+import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.download.Downloads
@@ -32,12 +34,38 @@ import com.music.bitchord.ui.replay.ReplayStoryPage
 // sits on its "On device" shelf, and the way in to Replay at its head.
 
 /**
- * The phone's folders, drawn as a list under the Replay cards: Downloads and
- * Local Music, the song cache when Settings has it shown, and the two remote
- * libraries it can reach.
+ * Which rows the Library list shows, in order, as the page ids they open.
+ *
+ * Split out of [libraryLinks] so the rules can be tested without drawing
+ * anything. Signed in, the account's saved songs lead: YouTube Music keeps
+ * the songs added with "Save to library" in a feed of their own, apart from
+ * Liked Music, and the Artists shelf alone was the only trace of them on the
+ * phone (#2157). Then Downloads and Local Music; the song cache when Settings
+ * has it shown; the two remote libraries once set up in Sources (unconfigured,
+ * they'd only be dead ends); and Spotify while an account is connected.
+ */
+internal fun libraryLinkIds(
+    signedIn: Boolean,
+    showCacheFolder: Boolean,
+    webdavConfigured: Boolean,
+    smbConfigured: Boolean,
+    spotifyConnected: Boolean,
+): List<String> = listOfNotNull(
+    YtMusicRepository.LIBRARY_SONGS.takeIf { signedIn },
+    "local:downloads",
+    "local:all",
+    CACHE_FOLDER_BROWSE_ID.takeIf { showCacheFolder },
+    com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID.takeIf { webdavConfigured },
+    com.music.bitchord.data.smb.SmbConfig.BROWSE_ID.takeIf { smbConfigured },
+    SPOTIFY_BROWSE_ID.takeIf { spotifyConnected },
+)
+
+/**
+ * The phone's folders, drawn as a list under the Replay cards; which ones,
+ * and why, is [libraryLinkIds].
  */
 @Composable
-fun libraryLinks(): List<LibraryLink> {
+fun libraryLinks(signedIn: Boolean): List<LibraryLink> {
     val webdavConfigured by AppSettings.webdavUrl.collectAsStateWithLifecycle()
     val smbHost by AppSettings.smbHost.collectAsStateWithLifecycle()
     val smbShare by AppSettings.smbShare.collectAsStateWithLifecycle()
@@ -53,43 +81,36 @@ fun libraryLinks(): List<LibraryLink> {
         ),
         icon = icon,
     )
-    return listOfNotNull(
-        link(
-            stringResource(R.string.downloads),
-            stringResource(R.string.downloaded_songs),
-            "local:downloads",
-        ),
-        link(
-            stringResource(R.string.local_music),
-            stringResource(R.string.audio_files_on_device),
-            "local:all",
-        ),
-        // Opt-in from Settings → Storage: what the song cache is holding from
-        // YouTube and JioSaavn. See [com.music.bitchord.playback.AudioCache.cachedSongs].
-        link(
-            stringResource(R.string.cached_songs),
-            stringResource(R.string.cached_songs_subtitle),
-            CACHE_FOLDER_BROWSE_ID,
-        ).takeIf { showCacheFolder },
-        // Only once set up in Sources; unconfigured, they'd just be dead ends.
-        link(
-            stringResource(R.string.webdav),
-            stringResource(R.string.webdav_subtitle),
-            com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID,
-        ).takeIf { webdavConfigured.isNotBlank() },
-        link(
-            stringResource(R.string.smb),
-            stringResource(R.string.smb_subtitle),
-            com.music.bitchord.data.smb.SmbConfig.BROWSE_ID,
-        ).takeIf { smbHost.isNotBlank() && smbShare.isNotBlank() },
-        // Only while signed in to Spotify in Settings → Accounts; it opens that
-        // account's playlists rather than a browse page.
-        link(
-            stringResource(R.string.spotify),
-            stringResource(R.string.spotify_library_subtitle),
-            SPOTIFY_BROWSE_ID,
-        ).takeIf { spotifyConnected.isNotBlank() }?.copy(logo = Res.drawable.spotify_logo),
+    val ids = libraryLinkIds(
+        signedIn = signedIn,
+        showCacheFolder = showCacheFolder,
+        webdavConfigured = webdavConfigured.isNotBlank(),
+        smbConfigured = smbHost.isNotBlank() && smbShare.isNotBlank(),
+        spotifyConnected = spotifyConnected.isNotBlank(),
     )
+    return ids.map { id ->
+        when (id) {
+            YtMusicRepository.LIBRARY_SONGS ->
+                // An existing, already translated line rather than a new one.
+                link(stringResource(R.string.songs), stringResource(R.string.shelf_from_your_library), id)
+            "local:downloads" ->
+                link(stringResource(R.string.downloads), stringResource(R.string.downloaded_songs), id)
+            "local:all" ->
+                link(stringResource(R.string.local_music), stringResource(R.string.audio_files_on_device), id)
+            // What the song cache is holding from YouTube and JioSaavn. See
+            // [com.music.bitchord.playback.AudioCache.cachedSongs].
+            CACHE_FOLDER_BROWSE_ID ->
+                link(stringResource(R.string.cached_songs), stringResource(R.string.cached_songs_subtitle), id)
+            com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID ->
+                link(stringResource(R.string.webdav), stringResource(R.string.webdav_subtitle), id)
+            com.music.bitchord.data.smb.SmbConfig.BROWSE_ID ->
+                link(stringResource(R.string.smb), stringResource(R.string.smb_subtitle), id)
+            // Opens that account's playlists rather than a browse page.
+            else ->
+                link(stringResource(R.string.spotify), stringResource(R.string.spotify_library_subtitle), id)
+                    .copy(logo = Res.drawable.spotify_logo)
+        }
+    }
 }
 
 /**
@@ -121,9 +142,11 @@ fun libraryDeviceItems(downloadedReleases: List<SavedCollection>): List<ShelfIte
 /**
  * The glyph a device folder is drawn with — its row on the Library page, and
  * the placeholder cover its own page opens on. Null for anything that isn't
- * one of the folders.
+ * one of the folders. The account's saved songs are listed with them, so they
+ * get one too.
  */
 fun deviceFolderIcon(browseId: String): ImageVector? = when (browseId) {
+    YtMusicRepository.LIBRARY_SONGS -> Icons.Rounded.MusicNote
     "local:downloads" -> Icons.Rounded.Download
     "local:all" -> Icons.Rounded.Folder
     CACHE_FOLDER_BROWSE_ID -> Icons.Rounded.Storage

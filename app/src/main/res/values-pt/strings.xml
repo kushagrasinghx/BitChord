@@ -1564,6 +1564,8 @@
     <string name="automix_mini_art_transition">Transição de capa no miniplayer</string>
     <string name="automix_mini_art_transition_subtitle">Mostra transições de capa no miniplayer durante o AutoMix.</string>
     <string name="show_best_part">Botão Melhor parte</string>
+    <string name="hold_to_preview">Segurar para ouvir</string>
+    <string name="hold_to_preview_subtitle">Segure uma música numa lista para ouvir a melhor parte e deslize para ouvir outras. O menu da música passa para o botão Mais</string>
     <string name="show_best_part_subtitle">Um botão na capa que pula para a parte da música mais repetida</string>
     <string name="replay_year_open">Abrir seu Replay %1$s</string>
     <string name="replay_year_building">Montando seu ano…</string>

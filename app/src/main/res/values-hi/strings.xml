@@ -1559,6 +1559,8 @@
     <string name="automix_mini_art_transition">मिनी-प्लेयर आर्ट ट्रांज़िशन</string>
     <string name="automix_mini_art_transition_subtitle">AutoMix के दौरान मिनी-प्लेयर में आर्टवर्क ट्रांज़िशन दिखाता है।</string>
     <string name="show_best_part">बेस्ट पार्ट बटन</string>
+    <string name="hold_to_preview">होल्ड करके प्रीव्यू</string>
+    <string name="hold_to_preview_subtitle">सूची में किसी गाने को दबाकर रखें और उसका बेस्ट पार्ट सुनें, दूसरे गाने सुनने के लिए उंगली सरकाएँ। गाने का मेन्यू “और” बटन पर चला जाता है</string>
     <string name="show_best_part_subtitle">आर्टवर्क पर एक बटन जो गाने के उस हिस्से पर ले जाता है जिसे लोग सबसे ज़्यादा दोबारा सुनते हैं</string>
     <string name="replay_year_open">अपना Replay %1$s खोलें</string>
     <string name="replay_year_building">आपका साल तैयार हो रहा है…</string>

@@ -1535,6 +1535,8 @@
     <string name="automix_mini_art_transition">迷你播放器封面过渡</string>
     <string name="automix_mini_art_transition_subtitle">AutoMix 期间在迷你播放器中显示封面过渡。</string>
     <string name="show_best_part">精彩片段按钮</string>
+    <string name="hold_to_preview">长按试听</string>
+    <string name="hold_to_preview_subtitle">在列表中长按歌曲即可试听最精彩的部分，滑动手指可试听其他歌曲。歌曲菜单移至“更多”按钮</string>
     <string name="show_best_part_subtitle">封面上的按钮，可跳转到歌曲中被重复播放最多的部分</string>
     <string name="replay_year_open">打开你的 %1$s 年度回顾</string>
     <string name="replay_year_building">正在生成你的年度回顾…</string>

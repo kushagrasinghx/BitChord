@@ -1593,6 +1593,8 @@
     <string name="automix_mini_art_transition">Переход обложек в мини-плеере</string>
     <string name="automix_mini_art_transition_subtitle">Показывает переходы обложек в мини-плеере во время AutoMix.</string>
     <string name="show_best_part">Кнопка «Лучший момент»</string>
+    <string name="hold_to_preview">Удержание для прослушивания</string>
+    <string name="hold_to_preview_subtitle">Удерживайте трек в списке, чтобы услышать его лучшую часть, и ведите пальцем, чтобы слушать другие. Меню трека переносится на кнопку «Ещё»</string>
     <string name="show_best_part_subtitle">Кнопка на обложке, которая переходит к самому переслушиваемому моменту песни</string>
     <string name="replay_year_open">Открыть ваш Replay %1$s</string>
     <string name="replay_year_building">Собираем ваш год…</string>

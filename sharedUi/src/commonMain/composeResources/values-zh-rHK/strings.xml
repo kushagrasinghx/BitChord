@@ -100,6 +100,7 @@
     <string name="next_in_queue">佇列中的下一首</string>
     <string name="no_lyrics_for_track">此曲目沒有歌詞</string>
     <string name="no_lyrics_found">未找到歌詞</string>
+    <string name="previewing">試聽中</string>
     <string name="now_playing">正在播放</string>
     <string name="open_lyrics">Lyrics</string>
     <string name="pause">暫停</string>

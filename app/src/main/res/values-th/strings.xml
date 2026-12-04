@@ -1541,6 +1541,8 @@
     <string name="automix_mini_art_transition">การเปลี่ยนภาพปกในมินิเพลเยอร์</string>
     <string name="automix_mini_art_transition_subtitle">แสดงการเปลี่ยนภาพปกในมินิเพลเยอร์ระหว่าง AutoMix</string>
     <string name="show_best_part">ปุ่มท่อนที่ดีที่สุด</string>
+    <string name="hold_to_preview">กดค้างเพื่อฟังตัวอย่าง</string>
+    <string name="hold_to_preview_subtitle">กดเพลงในรายการค้างไว้เพื่อฟังท่อนที่ดีที่สุด แล้วเลื่อนนิ้วเพื่อฟังเพลงอื่น เมนูเพลงจะย้ายไปที่ปุ่มเพิ่มเติม</string>
     <string name="show_best_part_subtitle">ปุ่มบนภาพปกที่ข้ามไปยังท่อนของเพลงที่คนเปิดซ้ำมากที่สุด</string>
     <string name="replay_year_open">เปิด Replay %1$s ของคุณ</string>
     <string name="replay_year_building">กำลังสร้างปีของคุณ…</string>

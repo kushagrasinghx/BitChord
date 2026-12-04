@@ -1516,6 +1516,8 @@
     <string name="automix_mini_art_transition">Mini oynatıcı kapak geçişi</string>
     <string name="automix_mini_art_transition_subtitle">AutoMix sırasında mini oynatıcıda kapak geçişlerini gösterir.</string>
     <string name="show_best_part">En İyi Kısım düğmesi</string>
+    <string name="hold_to_preview">Önizlemek için basılı tut</string>
+    <string name="hold_to_preview_subtitle">Listedeki bir şarkıyı basılı tutarak en iyi kısmını dinleyin, diğerlerini dinlemek için parmağınızı kaydırın. Şarkı menüsü Daha fazla düğmesine taşınır</string>
     <string name="show_best_part_subtitle">Kapak üzerinde, şarkının en çok tekrar dinlenen kısmına atlayan bir düğme</string>
     <string name="replay_year_open">%1$s Replay’ini aç</string>
     <string name="replay_year_building">Yılın hazırlanıyor…</string>

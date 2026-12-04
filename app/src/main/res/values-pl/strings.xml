@@ -1601,6 +1601,8 @@
     <string name="automix_mini_art_transition">Przejście okładek w miniodtwarzaczu</string>
     <string name="automix_mini_art_transition_subtitle">Pokazuje przejścia okładek w miniodtwarzaczu podczas AutoMix.</string>
     <string name="show_best_part">Przycisk Najlepszy fragment</string>
+    <string name="hold_to_preview">Przytrzymaj, aby odsłuchać</string>
+    <string name="hold_to_preview_subtitle">Przytrzymaj utwór na liście, aby usłyszeć jego najlepszy fragment, i przesuń palec, aby usłyszeć inne. Menu utworu przenosi się pod przycisk Więcej</string>
     <string name="show_best_part_subtitle">Przycisk na okładce, który przeskakuje do najczęściej odtwarzanego fragmentu utworu</string>
     <string name="replay_year_open">Otwórz swój Replay %1$s</string>
     <string name="replay_year_building">Tworzymy Twój rok…</string>

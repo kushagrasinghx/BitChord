@@ -1535,6 +1535,8 @@
     <string name="automix_mini_art_transition">Transisi sampul di pemutar mini</string>
     <string name="automix_mini_art_transition_subtitle">Menampilkan transisi sampul di pemutar mini selama AutoMix.</string>
     <string name="show_best_part">Tombol Bagian Terbaik</string>
+    <string name="hold_to_preview">Tahan untuk pratinjau</string>
+    <string name="hold_to_preview_subtitle">Tahan lagu di daftar untuk mendengar bagian terbaiknya, geser untuk mendengar lagu lain. Menu lagu pindah ke tombol Lainnya</string>
     <string name="show_best_part_subtitle">Tombol pada sampul yang melompat ke bagian lagu yang paling sering diputar ulang</string>
     <string name="replay_year_open">Buka Replay %1$s kamu</string>
     <string name="replay_year_building">Menyusun tahunmu…</string>

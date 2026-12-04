@@ -1564,6 +1564,8 @@
     <string name="automix_mini_art_transition">מעבר עטיפות בנגן המוקטן</string>
     <string name="automix_mini_art_transition_subtitle">מציג מעברי עטיפות בנגן המוקטן במהלך AutoMix.</string>
     <string name="show_best_part">כפתור החלק הטוב ביותר</string>
+    <string name="hold_to_preview">החזקה להאזנה מקדימה</string>
+    <string name="hold_to_preview_subtitle">החזיקו שיר ברשימה כדי לשמוע את החלק הכי טוב שלו, והחליקו כדי לשמוע שירים אחרים. תפריט השיר עובר לכפתור עוד</string>
     <string name="show_best_part_subtitle">כפתור על העטיפה שמדלג לחלק בשיר שמשמיעים שוב הכי הרבה</string>
     <string name="replay_year_open">פתיחת ה-Replay שלך %1$s</string>
     <string name="replay_year_building">בונים את השנה שלך…</string>

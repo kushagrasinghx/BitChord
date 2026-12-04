@@ -100,6 +100,7 @@
     <string name="next_in_queue">Sıradaki</string>
     <string name="no_lyrics_for_track">Bu parça için söz yok</string>
     <string name="no_lyrics_found">Söz bulunamadı</string>
+    <string name="previewing">Önizleniyor</string>
     <string name="now_playing">Şu an çalıyor</string>
     <string name="open_lyrics">Lyrics</string>
     <string name="pause">Duraklat</string>

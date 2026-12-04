@@ -1475,6 +1475,8 @@
     <string name="automix_mini_art_transition">Chuyển ảnh bìa trên trình phát mini</string>
     <string name="automix_mini_art_transition_subtitle">Hiển thị hiệu ứng chuyển ảnh bìa trên trình phát mini khi dùng AutoMix.</string>
     <string name="show_best_part">Nút Đoạn hay nhất</string>
+    <string name="hold_to_preview">Giữ để nghe thử</string>
+    <string name="hold_to_preview_subtitle">Giữ một bài hát trong danh sách để nghe đoạn hay nhất, trượt ngón tay để nghe bài khác. Menu bài hát chuyển sang nút Thêm</string>
     <string name="show_best_part_subtitle">Nút trên ảnh bìa để nhảy tới đoạn được nghe lại nhiều nhất của bài hát</string>
     <string name="replay_year_open">Mở Replay %1$s của bạn</string>
     <string name="replay_year_building">Đang tổng hợp năm của bạn…</string>

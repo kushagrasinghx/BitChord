@@ -1498,6 +1498,8 @@
     <string name="automix_mini_art_transition">Transizione copertina nel mini player</string>
     <string name="automix_mini_art_transition_subtitle">Mostra le transizioni delle copertine nel mini player durante AutoMix.</string>
     <string name="show_best_part">Pulsante Parte migliore</string>
+    <string name="hold_to_preview">Anteprima tenendo premuto</string>
+    <string name="hold_to_preview_subtitle">Tieni premuto un brano in un elenco per ascoltarne la parte migliore, scorri per ascoltarne altri. Il menu del brano passa al pulsante Altro</string>
     <string name="show_best_part_subtitle">Un pulsante sulla copertina che salta alla parte del brano più riascoltata</string>
     <string name="replay_year_open">Apri il tuo Replay %1$s</string>
     <string name="replay_year_building">Stiamo preparando il tuo anno…</string>

@@ -1560,6 +1560,8 @@
     <string name="automix_mini_art_transition">Transition de pochette du mini-lecteur</string>
     <string name="automix_mini_art_transition_subtitle">Affiche les transitions de pochette dans le mini-lecteur pendant AutoMix.</string>
     <string name="show_best_part">Bouton Meilleur passage</string>
+    <string name="hold_to_preview">Maintenir pour écouter</string>
+    <string name="hold_to_preview_subtitle">Maintenez un titre dans une liste pour écouter son meilleur passage, glissez pour écouter les autres. Le menu du titre passe au bouton Plus</string>
     <string name="show_best_part_subtitle">Un bouton sur la pochette qui saute au passage le plus réécouté du titre</string>
     <string name="replay_year_open">Ouvrir votre Replay %1$s</string>
     <string name="replay_year_building">Création de votre année…</string>

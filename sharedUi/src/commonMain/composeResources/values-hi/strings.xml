@@ -100,6 +100,7 @@
     <string name="next_in_queue">कतार में अगला</string>
     <string name="no_lyrics_for_track">इस ट्रैक के लिए कोई लिरिक्स नहीं हैं</string>
     <string name="no_lyrics_found">कोई लिरिक्स नहीं मिले</string>
+    <string name="previewing">प्रीव्यू चल रहा है</string>
     <string name="now_playing">अभी चल रहा है</string>
     <string name="open_lyrics">Lyrics</string>
     <string name="pause">रोकें</string>

@@ -1531,6 +1531,8 @@
     <string name="automix_mini_art_transition">Transición de portada en el minirreproductor</string>
     <string name="automix_mini_art_transition_subtitle">Muestra transiciones de portada en el minirreproductor durante AutoMix.</string>
     <string name="show_best_part">Botón Mejor parte</string>
+    <string name="hold_to_preview">Mantener para escuchar</string>
+    <string name="hold_to_preview_subtitle">Mantén pulsada una canción de una lista para oír su mejor parte y desliza para oír otras. El menú de la canción pasa al botón Más</string>
     <string name="show_best_part_subtitle">Un botón en la portada que salta a la parte de la canción que más se repite</string>
     <string name="replay_year_open">Abrir tu Replay %1$s</string>
     <string name="replay_year_building">Preparando tu año…</string>

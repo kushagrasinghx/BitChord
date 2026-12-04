@@ -1411,6 +1411,8 @@
     <string name="automix_mini_art_transition">미니 플레이어 아트 전환</string>
     <string name="automix_mini_art_transition_subtitle">Automix 중 미니 플레이어에 아트워크 전환을 표시합니다.</string>
     <string name="show_best_part">베스트 파트 버튼</string>
+    <string name="hold_to_preview">길게 눌러 미리 듣기</string>
+    <string name="hold_to_preview_subtitle">목록에서 곡을 길게 누르면 가장 좋은 부분을 들을 수 있고, 손가락을 밀면 다른 곡을 들을 수 있습니다. 곡 메뉴는 더보기 버튼으로 이동합니다</string>
     <string name="show_best_part_subtitle">곡에서 가장 많이 다시 듣는 부분으로 이동하는 아트워크 위의 버튼</string>
     <string name="replay_year_open">%1$s Replay 열기</string>
     <string name="replay_year_building">올해를 정리하는 중…</string>

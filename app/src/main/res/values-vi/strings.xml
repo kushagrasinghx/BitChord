@@ -1618,4 +1618,14 @@
     <string name="disable_artist_video_subtitle">Hiển thị ảnh tĩnh thay cho video lặp trên trang nghệ sĩ và mục đề xuất hàng đầu ở Trang chủ</string>
     <string name="keep_screen_on">Giữ màn hình luôn bật</string>
     <string name="keep_screen_on_subtitle">Giữ màn hình bật khi màn hình Đang phát mở; thời gian chờ của thiết bị không thay đổi</string>
+    <string name="widget_remove_blur">Xóa làm mờ tiện ích</string>
+    <string name="widget_remove_blur_subtitle">Hiển thị ảnh bìa sắc nét toàn phần không bị mờ hoặc tối ở cạnh dưới</string>
+    <string name="widget_controls">Điều khiển tiện ích</string>
+    <string name="widget_controls_always">Luôn hiển thị</string>
+    <string name="widget_controls_always_subtitle">Luôn hiện các nút phát nhạc trên tiện ích màn hình chính</string>
+    <string name="widget_controls_while_playing">Chỉ khi đang phát</string>
+    <string name="widget_controls_while_playing_subtitle">Ẩn nút khi tạm dừng; vùng chạm ẩn vẫn hoạt động</string>
+    <string name="widget_controls_invisible">Nút điều khiển ẩn</string>
+    <string name="widget_controls_invisible_subtitle">Chỉ hiện ảnh bìa và tên bài hát; chạm hai bên để chuyển bài, giữa dưới để tạm dừng, giữa ảnh để mở app</string>
+    <string name="widget_controls_footer">Áp dụng cho tiện ích 2×2, 4×2 và 4×1. Khi ẩn nút, chạm giữa để mở ứng dụng, hai mép để chuyển bài và giữa dưới để phát/tạm dừng.</string>
 </resources>

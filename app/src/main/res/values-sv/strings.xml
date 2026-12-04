@@ -1572,4 +1572,14 @@
     <string name="disable_artist_video_subtitle">Visar ett stillbildsfoto i stället för loopvideon på artistsidor och bland toppvalen på Hem</string>
     <string name="keep_screen_on">Håll skärmen på</string>
     <string name="keep_screen_on_subtitle">Håller skärmen vaken medan Spelas nu är öppen; enhetens skärmtimeout ändras inte</string>
+    <string name="widget_remove_blur">Ta bort oskärpa i widget</string>
+    <string name="widget_remove_blur_subtitle">Visar skarp heltäckande skivbild utan nedre oskärpa eller toning</string>
+    <string name="widget_controls">Widgetkontroller</string>
+    <string name="widget_controls_always">Alltid synliga</string>
+    <string name="widget_controls_always_subtitle">Visa uppspelningsknappar på hemskärmswidgetar hela tiden</string>
+    <string name="widget_controls_while_playing">Endast vid uppspelning</string>
+    <string name="widget_controls_while_playing_subtitle">Dölj knappar när pausad eller inaktiv; osynliga tryckzoner längs kanterna &amp; nedtill förblir aktiva</string>
+    <string name="widget_controls_invisible">Osynliga kontroller</string>
+    <string name="widget_controls_invisible_subtitle">Visa endast omslag och låtnamn; tryck på kanterna för att byta låt, nedre mitten för spela/pausa och mitten för att öppna appen</string>
+    <string name="widget_controls_footer">Gäller hemskärmswidgetar i formaten 2×2, 4×2 och 4×1. I dolda lägen öppnar mittenomslaget BitChord, vänster/höger kant byter låt och nedre mitten växlar spela/pausa.</string>
 </resources>

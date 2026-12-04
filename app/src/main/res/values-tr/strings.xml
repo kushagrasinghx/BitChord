@@ -1664,4 +1664,14 @@
     <string name="disable_artist_video_subtitle">Sanatçı sayfalarında ve Ana sayfadaki en iyi seçimlerde döngü videosu yerine sabit fotoğraf gösterir</string>
     <string name="keep_screen_on">Ekranı açık tut</string>
     <string name="keep_screen_on_subtitle">Şimdi Çalıyor açıkken ekranı açık tutar; cihazınızın ekran zaman aşımı değişmez</string>
+    <string name="widget_remove_blur">Widget bulanıklığını kaldır</string>
+    <string name="widget_remove_blur_subtitle">Alt bulanıklık veya karartma olmadan keskin tam kapak resmi gösterir</string>
+    <string name="widget_controls">Widget kontrolleri</string>
+    <string name="widget_controls_always">Her zaman görünür</string>
+    <string name="widget_controls_always_subtitle">Ana ekran widgetlarında oynatma düğmelerini her zaman göster</string>
+    <string name="widget_controls_while_playing">Yalnızca çalarken</string>
+    <string name="widget_controls_while_playing_subtitle">Duraklatıldığında düğmeleri gizle; görünmez dokunma alanları aktif kalır</string>
+    <string name="widget_controls_invisible">Görünmez kontroller</string>
+    <string name="widget_controls_invisible_subtitle">Yalnızca kapak ve şarkı adı; geçmek için kenarlara, duraklatmak için alt ortaya, açmak için ortaya dokunun</string>
+    <string name="widget_controls_footer">2×2, 4×2 ve 4×1 widgetlar için geçerlidir. Gizli modlarda orta kısım uygulamayı açar, kenarlar şarkı atlar ve alt orta oynatır/duraklatır.</string>
 </resources>

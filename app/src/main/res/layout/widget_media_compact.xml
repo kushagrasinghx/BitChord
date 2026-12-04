@@ -41,6 +41,47 @@
         android:scaleType="fitXY" />
 
     <LinearLayout
+        android:id="@+id/widget_tap_zones"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/widget_zone_previous"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.22"
+            android:contentDescription="@string/widget_previous" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.56"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="0.68" />
+
+            <FrameLayout
+                android:id="@+id/widget_zone_toggle"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="0.32"
+                android:contentDescription="@string/widget_play" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/widget_zone_next"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.22"
+            android:contentDescription="@string/widget_next" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/widget_band"
         android:layout_width="match_parent"
         android:layout_height="@dimen/widget_band_compact"
@@ -68,6 +109,10 @@
             android:maxLines="1"
             android:paddingLeft="4dp"
             android:paddingRight="4dp"
+            android:shadowColor="#F2000000"
+            android:shadowDx="0"
+            android:shadowDy="1.5"
+            android:shadowRadius="8"
             android:textColor="#FFFFFFFF"
             android:textSize="13sp" />
 
@@ -80,6 +125,7 @@
           by the box — hold 22dp until there is genuinely no room.
         -->
         <LinearLayout
+            android:id="@+id/widget_transport_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal">

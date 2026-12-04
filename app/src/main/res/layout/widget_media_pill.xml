@@ -104,6 +104,7 @@
                     android:textSize="16sp" />
 
                 <LinearLayout
+                    android:id="@+id/widget_transport_row"
                     android:layout_width="match_parent"
                     android:layout_height="@dimen/widget_button_pill"
                     android:gravity="center_vertical"
@@ -175,6 +176,39 @@
                         android:src="@drawable/ic_widget_shuffle" />
                 </LinearLayout>
             </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_tap_zones"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:layout_width="74dp"
+                android:layout_height="match_parent" />
+
+            <FrameLayout
+                android:id="@+id/widget_zone_previous"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_previous" />
+
+            <FrameLayout
+                android:id="@+id/widget_zone_toggle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1.4"
+                android:contentDescription="@string/widget_play" />
+
+            <FrameLayout
+                android:id="@+id/widget_zone_next"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_next" />
         </LinearLayout>
     </FrameLayout>
 </FrameLayout>

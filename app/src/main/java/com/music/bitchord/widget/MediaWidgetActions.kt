@@ -37,6 +37,7 @@ class MediaWidgetActions : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action?.takeIf { it in ACTIONS } ?: return
         val app = context.applicationContext
+        if (action == ACTION_TOGGLE) WidgetToggleAnimator.pulseTap(app)
 
         // Held open across the connect: a controller that arrives after the
         // broadcast has returned arrives in a process that may already be gone.

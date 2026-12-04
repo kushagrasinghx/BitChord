@@ -57,8 +57,11 @@ object SpotifyLibrary {
     var auth: Auth? = null
 
     private const val GQL = "https://api-partner.spotify.com/pathfinder/v2/query"
-    private const val LIBRARY = "973e511ca44261fda7eebac8b653155e7caee3675abb4fb110cc1b8c78b091c3"
-    private const val PLAYLIST = "346811f856fb0b7e4f6c59f8ebea78dd081c6e2fb01b77c954b26259d5fc6763"
+    private const val LIBRARY = "83c39c86ce0bd2f045ba068154ef1bf7a75483951fa1c7f1bf28a77b9540f38c"
+    private const val PLAYLIST = "9d10e82a075b6d371a5a8161fc8b1b802ca55971d52bb79d127a0251a432c57e"
+    private const val SEARCH = "b02683192a98dde7966b5e6655a79eeb62713eab703eda9902c932818dd52751"
+    /** Both library writes share one persisted mutation; only the operation name differs. */
+    private const val LIBRARY_MUTATION = "896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148"
     /** The pseudo-playlist id for the Liked Songs collection, which has no playlist uri. */
     const val LIKED_ID = "liked"
     /** Spotify's own Liked Songs artwork, the purple heart; the collection has no cover of its own. */
@@ -163,6 +166,51 @@ object SpotifyLibrary {
         }
         val root = gql("fetchPlaylist", PLAYLIST, variables, authHeaders())
         largestSource(root.obj("data")?.obj("playlistV2")?.obj("images"))
+    }
+
+    /**
+     * Spotify's catalogue search, used to find the Spotify counterpart of a
+     * song that was liked here rather than opened from a Spotify page.
+     */
+    suspend fun searchTracks(query: String, limit: Int = 10): List<SpotifyTrack> = withContext(Dispatchers.IO) {
+        if (query.isBlank()) return@withContext emptyList()
+        val variables = buildJsonObject {
+            put("searchTerm", query)
+            put("offset", 0)
+            put("limit", limit)
+            put("numberOfTopResults", minOf(limit, 5))
+            put("includeAudiobooks", false)
+            put("includePreReleases", false)
+            put("includeAuthors", false)
+        }
+        parseSearchTracks(gql("searchTracks", SEARCH, variables, authHeaders()))
+    }
+
+    /** Every track id in the listener's Liked Songs, for the two-way heart. */
+    suspend fun likedTrackIds(): Set<String> = tracks(LIKED_ID).mapTo(mutableSetOf()) { it.id }
+
+    /**
+     * Adds [trackId] to, or removes it from, Spotify's Liked Songs.
+     *
+     * The web player's own `addToLibrary`/`removeFromLibrary` mutation: the
+     * same persisted query for both, and a list of URIs rather than one.
+     */
+    suspend fun setLiked(trackId: String, liked: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val variables = buildJsonObject {
+                putJsonArray("libraryItemUris") { add("spotify:track:$trackId") }
+                // The player sends an interaction id on a save and omits it on
+                // a removal; the mutation treats it as optional either way.
+                if (liked) put("interactionId", null as String?)
+            }
+            gql(
+                if (liked) "addToLibrary" else "removeFromLibrary",
+                LIBRARY_MUTATION,
+                variables,
+                authHeaders(),
+            )
+            Unit
+        }
     }
 
     private fun likedPage(headers: Map<String, String>, offset: Int): Triple<List<SpotifyTrack>, Int, Int> {
@@ -292,6 +340,26 @@ internal fun parseLikedPage(root: JsonObject): Triple<List<SpotifyTrack>, Int, I
     }
     return Triple(items, tracks.int("totalCount") ?: rawItems.size, rawItems.size)
 }
+
+/** The search page: each hit wraps its track under `item`. */
+internal fun parseSearchTracks(root: JsonObject): List<SpotifyTrack> =
+    root.obj("data")?.obj("searchV2")?.obj("tracksV2")?.arr("items").orEmpty().mapNotNull { element ->
+        val data = element.jsonObject.obj("item")?.obj("data") ?: return@mapNotNull null
+        val title = data.str("name").orEmpty()
+        if (title.isBlank()) return@mapNotNull null
+        val uri = data.str("uri") ?: data.str("_uri") ?: return@mapNotNull null
+        val album = data.obj("albumOfTrack")
+        SpotifyTrack(
+            id = uri.substringAfterLast(":"),
+            title = title,
+            artist = data.obj("artists")?.arr("items").orEmpty().mapNotNull { artist ->
+                artist.jsonObject.obj("profile")?.str("name")?.takeIf { it.isNotBlank() }
+            }.joinToString(", "),
+            album = album?.str("name"),
+            durationMs = (data.obj("trackDuration") ?: data.obj("duration"))?.int("totalMilliseconds") ?: 0,
+            imageUrl = album?.obj("coverArt")?.arr("sources")?.lastUrl(),
+        )
+    }
 
 /**
  * The widest source of an image's first entry. Spotify lists a playlist's

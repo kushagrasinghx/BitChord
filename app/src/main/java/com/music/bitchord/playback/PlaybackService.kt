@@ -146,6 +146,7 @@ import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.scrobbling.ScrobbleManager
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
+import com.music.bitchord.data.spotify.SpotifyLikeSync
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.data.settings.permits
 import com.music.bitchord.data.settings.EqualizerMode
@@ -4177,13 +4178,18 @@ class PlaybackService : MediaLibraryService() {
         // the optimistic state with YouTube in the background.
         LikeState.set(videoId, target)
         refreshCustomLayouts()
+        val song = player?.currentMediaItem?.toSong()?.takeIf { it.videoId == videoId }
         favoriteActionJob = scope.launch {
-            YtMusicRepository.rate(videoId, target)
-                .onFailure {
-                    LikeState.set(videoId, previous)
-                    refreshCustomLayouts()
-                    TrackLog.w("BitChord", "notification favorite failed: ${it.message}", about = videoId)
-                }
+            val result = YtMusicRepository.rate(videoId, target)
+            if (result.isFailure) {
+                LikeState.set(videoId, previous)
+                refreshCustomLayouts()
+                TrackLog.w("BitChord", "notification favorite failed: ${result.exceptionOrNull()?.message}", about = videoId)
+                return@launch
+            }
+            // The notification and the watch reach the heart without going
+            // through MainViewModel, so the Spotify copy is written here too.
+            song?.let { SpotifyLikeSync.setLiked(it, target == LikeStatus.LIKE) }
         }
     }
 

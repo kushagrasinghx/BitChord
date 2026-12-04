@@ -53,6 +53,29 @@ class SpotifyLibraryTest {
     }
 
     @Test
+    fun searchReadsTheWrappedTrack() {
+        val root = json.parseToJsonElement(
+            """
+            {"data":{"searchV2":{"tracksV2":{"items":[
+              {"item":{"data":{
+                "name":"Found","uri":"spotify:track:s1",
+                "artists":{"items":[{"profile":{"name":"One"}},{"profile":{"name":"Two"}}]},
+                "albumOfTrack":{"name":"Record","coverArt":{"sources":[{"url":"https://img/1"},{"url":"https://img/2"}]}},
+                "duration":{"totalMilliseconds":205000}
+              }}}
+            ]}}}}
+            """.trimIndent(),
+        ).jsonObject
+        val track = parseSearchTracks(root).single()
+        assertEquals("s1", track.id)
+        assertEquals("Found", track.title)
+        assertEquals("One, Two", track.artist)
+        assertEquals("Record", track.album)
+        assertEquals(205000, track.durationMs)
+        assertEquals("https://img/2", track.imageUrl)
+    }
+
+    @Test
     fun playlistIdsComeFromLinksAndUris() {
         val id = "37i9dQZF1DXcBWIGoYBM5M"
         assertEquals(id, SpotifyImporter.extractPlaylistId("https://open.spotify.com/playlist/$id"))

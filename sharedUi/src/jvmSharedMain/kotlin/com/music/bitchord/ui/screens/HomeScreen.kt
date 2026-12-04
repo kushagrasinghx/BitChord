@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.text.font.FontWeight
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.Surface
+import androidx.compose.ui.platform.LocalUriHandler
 import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -493,22 +496,39 @@ private fun HomeTitle(
         in 12..16 -> "Good afternoon"
         else -> "Good evening"
     }
-    val subtitle = if (title.isNotBlank() && title != "Listen Now") title else "$greeting, Hemu"
+    val subtitle = if (title.isNotBlank() && title != "Listen Now") title else "$greeting, Kavana"
+    val uriHandler = LocalUriHandler.current
 
     Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 2.dp).offset(y = (-6).dp)) {
         Row(
             modifier = Modifier.padding(bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Image(
-                painter = painterResource(Res.drawable.logo_mark),
-                contentDescription = "Hemu",
-                modifier = Modifier.size(width = 110.dp, height = 38.dp),
+            Text(
+                text = "Kavana",
+                style = MaterialTheme.typography.displayMedium,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.onBackground,
             )
             if (replayYear != null) {
                 Spacer(Modifier.width(14.dp))
                 ReplayYearButton(replayYear, height = 26.dp)
             }
+        }
+        Surface(
+            onClick = { runCatching { uriHandler.openUri("https://www.instagram.com/kavanaaaaaaa_/") } },
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
+            modifier = Modifier.padding(bottom = 8.dp),
+        ) {
+            Text(
+                text = "Instagram @kavna",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            )
         }
         Text(
             text = subtitle,

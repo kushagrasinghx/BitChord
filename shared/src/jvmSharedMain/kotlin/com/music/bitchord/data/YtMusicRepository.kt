@@ -804,7 +804,7 @@ object YtMusicRepository {
         }
         val shelf = InnertubeParser.parsePlaylistShelf(response)
         val rows = (shelf?.songs ?: InnertubeParser.collectSongsDeep(response)).size
-        val more = (shelf?.continuation ?: InnertubeParser.continuationToken(response)) != null
+        val more = if (shelf != null) shelf.continuation != null else InnertubeParser.continuationToken(response) != null
         if (rows < albumRows && !more) {
             Log.w(TAG, "album playlist $playlistId has $rows rows vs album's $albumRows, keeping album rows")
             return null
@@ -813,8 +813,9 @@ object YtMusicRepository {
     }
 
     /** The page [SongPage.continuation] points at. */
-    suspend fun moreSongs(token: String): Result<SongPage> = call("browse:more") {
-        pageOf(Innertube.browseContinuation(token), showByToken[token])
+    suspend fun moreSongs(token: String, browseId: String? = null): Result<SongPage> = call("browse:more") {
+        val playlistContinuation = browseId?.let { it.startsWith("VL") || it.startsWith("PL") } == true
+        pageOf(Innertube.browseContinuation(token), showByToken[token], playlistContinuation)
     }
 
     /**
@@ -843,14 +844,14 @@ object YtMusicRepository {
     }
 
     /** [show] is the podcast a continuation [response] pages through, if any — see [showByToken]. */
-    private fun pageOf(response: JsonObject, show: String? = null): SongPage {
+    private fun pageOf(response: JsonObject, show: String? = null, playlistContinuation: Boolean = false): SongPage {
         val library = InnertubeParser.parseLibraryState(response)
         val header = InnertubeParser.parseBrowseHeader(response)
         // A playlist page is scoped to its own shelf so its "Suggested
         // tracks" never read as songs the user added — see
         // parsePlaylistShelf. Anything else (album, library, history,
         // podcast) has no such shelf, and falls back to the layout-agnostic walk.
-        InnertubeParser.parsePlaylistShelf(response)?.let { shelf ->
+        InnertubeParser.parsePlaylistShelf(response, playlistContinuation)?.let { shelf ->
             return SongPage(shelf.songs, shelf.continuation, shelf.suggested, library, header = header)
         }
         val podcast = InnertubeParser.podcastShow(response) ?: show
@@ -905,13 +906,12 @@ object YtMusicRepository {
         var page = 1
         // Named by the first page alone; see [InnertubeParser.podcastShow].
         val show = InnertubeParser.podcastShow(response)
+        var playlistContinuation = browseId.startsWith("VL") || browseId.startsWith("PL")
         while (true) {
-            // Same shelf-scoping as pageOf: a playlist (Liked Music and the
-            // Library Songs auto-playlist included) is read from its own
-            // shelf so a trailing "Suggested tracks" shelf never joins in.
-            val shelf = InnertubeParser.parsePlaylistShelf(response)
+            val shelf = InnertubeParser.parsePlaylistShelf(response, playlistContinuation)
+            if (shelf != null) playlistContinuation = true
             (shelf?.songs ?: InnertubeParser.collectSongsDeep(response, show)).forEach { out[it.videoId] = it }
-            val token = shelf?.continuation ?: InnertubeParser.continuationToken(response)
+            val token = if (shelf != null) shelf.continuation else InnertubeParser.continuationToken(response)
             if (token == null || page++ >= MAX_PAGES) break
             response = runCatching { Innertube.browseContinuation(token) }.getOrNull() ?: break
         }
@@ -1089,7 +1089,7 @@ object YtMusicRepository {
         var response = Innertube.browse(browseId)
         var page = 1
         while (true) {
-            val shelf = InnertubeParser.parsePlaylistShelf(response) ?: break
+            val shelf = InnertubeParser.parsePlaylistShelf(response, playlistContinuation = page > 1) ?: break
             shelf.songs.forEach { song ->
                 val setVideoId = song.setVideoId ?: error("playlist entry without an id")
                 out.putIfAbsent(setVideoId, song)

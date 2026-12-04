@@ -594,7 +594,7 @@ object InnertubeParser {
      * playlist-shaped in scope (an album, say), so callers fall back to the
      * generic walk.
      */
-    fun parsePlaylistShelf(root: JsonElement): PlaylistShelfPage? {
+    fun parsePlaylistShelf(root: JsonElement, playlistContinuation: Boolean = false): PlaylistShelfPage? {
         // A later page of the playlist's own rows can also come appended by an
         // action, with no `continuationContents` at all: the shape a long
         // playlist's second page now has. Read as nothing, a reorder saw only
@@ -603,20 +603,34 @@ object InnertubeParser {
         val scope: JsonElement = root.o("continuationContents")
             ?: appended
             ?: root.o("contents").o("twoColumnBrowseResultsRenderer").o("secondaryContents")
+            ?: root.o("contents").o("singleColumnBrowseResultsRenderer")
             ?: return null
         val playlistScope = scope.o("musicPlaylistShelfContinuation")
-            ?: appended?.takeIf { scope === it }
             ?: collectRenderers(scope, "musicPlaylistShelfRenderer").firstOrNull()
+        val appendedRows = appended.a("continuationItems").orEmpty().mapNotNull { it.o("musicResponsiveListItemRenderer") }
+        val hasPlaylistEntries = appendedRows.any { it.o("playlistItemData").s("playlistSetVideoId") != null }
+        val appendedScope = appended?.takeIf { scope === it && (playlistContinuation || hasPlaylistEntries) }
+        // A playlist's section-list continuation carries recommendations. Its
+        // heading is localized, so identify it by where the token came from.
+        val suggestionContinuation = playlistContinuation && scope.o("sectionListContinuation") != null
         val suggestionShelves = collectRenderers(scope, "musicShelfRenderer")
-            .filter { it.o("title").runs() == "Suggestions" }
-        if (playlistScope == null && suggestionShelves.isEmpty()) return null
+            .filter { suggestionContinuation || it.o("title").runs() == "Suggestions" }
+        if (playlistScope == null && appendedScope == null && !suggestionContinuation && suggestionShelves.isEmpty()) {
+            return null
+        }
 
         val pageCredit = pageCredit(root)
-        val songs = playlistScope?.let { playlist ->
-            collectRenderers(playlist, "musicResponsiveListItemRenderer")
-                .mapNotNull { parseResponsiveListItem(it, pageCredit) }
-                .distinctBy { it.videoId }
-        }.orEmpty()
+        val playlistRows = if (playlistScope != null) {
+            collectRenderers(playlistScope, "musicResponsiveListItemRenderer")
+        } else if (appendedScope != null) {
+            // Nested shelves may append alongside tracks. On pages with entry
+            // IDs, exclude direct recommendations without a playlist entry too.
+            if (hasPlaylistEntries) appendedRows.filter { it.o("playlistItemData").s("playlistSetVideoId") != null }
+            else appendedRows
+        } else {
+            emptyList()
+        }
+        val songs = playlistRows.mapNotNull { parseResponsiveListItem(it, pageCredit) }.distinctBy { it.videoId }
         val knownSongs = songs.mapTo(HashSet()) { it.videoId }
         val suggested = suggestionShelves
             .flatMap { collectRenderers(it, "musicResponsiveListItemRenderer") }
@@ -627,7 +641,11 @@ object InnertubeParser {
         // batch rather than paging it (see its "Refresh" button, wired to a
         // `reloadContinuationData` token). Only the playlist shelf's own
         // continuation means more real tracks.
-        val token = playlistScope?.let { continuationToken(it) }
+        val token = when {
+            playlistScope != null -> continuationToken(playlistScope)
+            appendedScope != null && songs.isNotEmpty() -> continuationToken(appendedScope)
+            else -> null
+        }
         return PlaylistShelfPage(songs, suggested, token)
     }
 

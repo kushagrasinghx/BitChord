@@ -240,6 +240,7 @@ fun SettingsScreen(
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
+    val syncAcrossDesktop by AppSettings.syncAcrossDesktop.collectAsStateWithLifecycle()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
     val directSourceStream by AppSettings.directSourceStream.collectAsStateWithLifecycle()
     // A property of the hardware, so it is read once rather than remembered
@@ -1022,6 +1023,21 @@ fun SettingsScreen(
                         onClick = onEqualizer,
                     )
                 }
+            }
+            val syncAcrossDesktopTitle = stringResource(R.string.sync_across_desktop)
+            row(syncAcrossDesktopTitle, "sync", "desktop", "google", "account", "latest played", "device") {
+                SettingsRow(
+                    icon = SfIcons.Cached,
+                    title = syncAcrossDesktopTitle,
+                    subtitle = stringResource(R.string.sync_across_desktop_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = syncAcrossDesktop,
+                            onCheckedChange = AppSettings::setSyncAcrossDesktop,
+                        )
+                    },
+                    onClick = { AppSettings.setSyncAcrossDesktop(!syncAcrossDesktop) },
+                )
             }
         }
 

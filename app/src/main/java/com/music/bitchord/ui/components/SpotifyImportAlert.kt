@@ -39,7 +39,8 @@ import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.spotify.SpotifyImportTrack
+import com.music.bitchord.data.spotify.SpotifyMatchOutcome
+import com.music.bitchord.data.spotify.SpotifyTrack
 import com.music.bitchord.data.spotify.SpotifyImporter
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -85,7 +86,7 @@ fun SpotifyImportAlert(
     var working by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
-    var unmatched by remember { mutableStateOf<List<SpotifyImportTrack>?>(null) }
+    var unmatched by remember { mutableStateOf<List<SpotifyTrack>?>(null) }
 
     fun start() {
         val id = SpotifyImporter.extractPlaylistId(link)
@@ -105,9 +106,11 @@ fun SpotifyImportAlert(
         scope.launch {
             try {
                 val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(id)
-                val (songs, missed) = SpotifyImporter.resolveToSongs(tracks, effectiveLanguage) { done, total ->
+                val outcomes = SpotifyImporter.matchAll(tracks, effectiveLanguage) { done, total ->
                     status = context.getString(R.string.spotify_import_matching, done, total)
                 }
+                val songs = outcomes.mapNotNull { it.song }
+                val missed = tracks.filterIndexed { i, _ -> outcomes[i] is SpotifyMatchOutcome.Missing }
                 if (songs.isEmpty()) error(context.getString(R.string.spotify_import_none))
                 onImported(name, privacy, songs)
                 if (missed.isEmpty()) onDismiss() else unmatched = missed

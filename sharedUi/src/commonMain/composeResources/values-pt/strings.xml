@@ -100,6 +100,7 @@
     <string name="next_in_queue">Próxima na fila</string>
     <string name="no_lyrics_for_track">Sem letras para esta faixa</string>
     <string name="no_lyrics_found">Nenhuma letra encontrada</string>
+    <string name="previewing">Ouvindo prévia</string>
     <string name="now_playing">Tocando agora</string>
     <string name="open_lyrics">Lyrics</string>
     <string name="pause">Pausar</string>

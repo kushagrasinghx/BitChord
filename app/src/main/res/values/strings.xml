@@ -348,6 +348,8 @@
     <string name="eq_preset_custom">Custom</string>
     <string name="show_best_part">Best Part button</string>
     <string name="show_best_part_subtitle">A button on the artwork that skips to the part of the song people replay most</string>
+    <string name="hold_to_preview">Hold to preview</string>
+    <string name="hold_to_preview_subtitle">Hold a song in a list to hear its best part, slide to hear others. The song menu moves to the More button</string>
     <string name="show_nerd_stats">Show stats for nerds</string>
     <string name="show_nerd_stats_subtitle">Codec, bitrate and sample rate on the player</string>
     <string name="show_listen_together_button">Show Listen Together button</string>

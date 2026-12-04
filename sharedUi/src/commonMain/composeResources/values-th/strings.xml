@@ -100,6 +100,7 @@
     <string name="next_in_queue">ถัดไปในคิว</string>
     <string name="no_lyrics_for_track">ไม่มีเนื้อเพลงสำหรับแทร็กนี้</string>
     <string name="no_lyrics_found">ไม่พบเนื้อเพลง</string>
+    <string name="previewing">กำลังฟังตัวอย่าง</string>
     <string name="now_playing">กำลังเล่น</string>
     <string name="open_lyrics">Lyrics</string>
     <string name="pause">หยุดชั่วคราว</string>

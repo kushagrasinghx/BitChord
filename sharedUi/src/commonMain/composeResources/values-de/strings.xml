@@ -100,6 +100,7 @@
     <string name="next_in_queue">Als Nächstes in der Warteschlange</string>
     <string name="no_lyrics_for_track">Keine Songtexte für diesen Titel</string>
     <string name="no_lyrics_found">Keine Songtexte gefunden</string>
+    <string name="previewing">Vorschau läuft</string>
     <string name="now_playing">Wird wiedergegeben</string>
     <string name="open_lyrics">Lyrics</string>
     <string name="pause">Pause</string>

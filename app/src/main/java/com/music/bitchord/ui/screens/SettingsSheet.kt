@@ -249,6 +249,7 @@ fun SettingsScreen(
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val bestPart by AppSettings.showBestPart.collectAsStateWithLifecycle()
+    val holdToPreview by AppSettings.holdToPreview.collectAsStateWithLifecycle()
     val listenTogetherButton by AppSettings.showListenTogetherButton.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -1844,6 +1845,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setShowBestPart(!bestPart) },
+                )
+            }
+            val holdToPreviewTitle = stringResource(R.string.hold_to_preview)
+            row(holdToPreviewTitle, "preview", "hold", "touch", "long press", "sample") {
+                SettingsRow(
+                    icon = SfIcons.MusicNote,
+                    title = holdToPreviewTitle,
+                    subtitle = stringResource(R.string.hold_to_preview_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = holdToPreview,
+                            onCheckedChange = AppSettings::setHoldToPreview,
+                        )
+                    },
+                    onClick = { AppSettings.setHoldToPreview(!holdToPreview) },
                 )
             }
             val showNerdStatsTitle = stringResource(R.string.show_nerd_stats)

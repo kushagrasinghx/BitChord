@@ -1126,6 +1126,7 @@ private fun BitChordApp(
         }
     }
     val controller = rememberMediaController()
+    val holdPreview = com.music.bitchord.ui.preview.rememberHoldPreview(controller)
     val player = rememberPlayerState(controller)
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
@@ -3913,7 +3914,10 @@ private fun BitChordApp(
                     // the background, or this page on its way out: each frame of
                     // them redraws the page under the glass, for nobody.
                     val barsMotion = artworkMotion && transition.targetState == EnterExitState.Visible
-                    CompositionLocalProvider(LocalPlayingBarsMotion provides barsMotion) {
+                    CompositionLocalProvider(
+                        LocalPlayingBarsMotion provides barsMotion,
+                        com.music.bitchord.ui.components.LocalHoldPreview provides holdPreview,
+                    ) {
                         if (destination is AppDestination.Tab) {
                             pageContent()
                         } else {

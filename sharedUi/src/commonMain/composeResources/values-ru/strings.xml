@@ -100,6 +100,7 @@
     <string name="next_in_queue">Следующая в очереди</string>
     <string name="no_lyrics_for_track">Для этого трека нет текста</string>
     <string name="no_lyrics_found">Текст не найден</string>
+    <string name="previewing">Предпрослушивание</string>
     <string name="now_playing">Сейчас играет</string>
     <string name="open_lyrics">Lyrics</string>
     <string name="pause">Пауза</string>

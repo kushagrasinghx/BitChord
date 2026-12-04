@@ -100,6 +100,7 @@
     <string name="next_in_queue">Berikutnya di antrean</string>
     <string name="no_lyrics_for_track">Tidak ada lirik untuk trek ini</string>
     <string name="no_lyrics_found">Lirik tidak ditemukan</string>
+    <string name="previewing">Memutar pratinjau</string>
     <string name="now_playing">Sedang diputar</string>
     <string name="open_lyrics">Lyrics</string>
     <string name="pause">Jeda</string>

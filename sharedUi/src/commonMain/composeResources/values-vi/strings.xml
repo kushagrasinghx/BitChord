@@ -100,6 +100,7 @@
     <string name="next_in_queue">Tiếp theo trong hàng đợi</string>
     <string name="no_lyrics_for_track">Không có lời cho bài hát này</string>
     <string name="no_lyrics_found">Không tìm thấy lời bài hát</string>
+    <string name="previewing">Đang nghe thử</string>
     <string name="now_playing">Đang phát</string>
     <string name="open_lyrics">Lyrics</string>
     <string name="pause">Tạm dừng</string>

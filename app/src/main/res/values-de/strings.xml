@@ -1559,6 +1559,8 @@
     <string name="automix_mini_art_transition">Cover-Übergang im Mini-Player</string>
     <string name="automix_mini_art_transition_subtitle">Zeigt Cover-Übergänge im Mini-Player während AutoMix.</string>
     <string name="show_best_part">Schaltfläche „Bester Teil“</string>
+    <string name="hold_to_preview">Zum Vorhören halten</string>
+    <string name="hold_to_preview_subtitle">Halte einen Song in einer Liste gedrückt, um seinen besten Teil zu hören, und gleite weiter zu anderen. Das Songmenü liegt dann auf der Schaltfläche Mehr</string>
     <string name="show_best_part_subtitle">Eine Schaltfläche auf dem Cover, die zur meistwiederholten Stelle des Songs springt</string>
     <string name="replay_year_open">Dein Replay %1$s öffnen</string>
     <string name="replay_year_building">Dein Jahr wird erstellt…</string>

@@ -1536,6 +1536,8 @@
     <string name="automix_mini_art_transition">ミニプレーヤーのアートトランジション</string>
     <string name="automix_mini_art_transition_subtitle">AutoMix中にミニプレーヤーでアートワークのトランジションを表示します。</string>
     <string name="show_best_part">ベストパートボタン</string>
+    <string name="hold_to_preview">長押しでプレビュー</string>
+    <string name="hold_to_preview_subtitle">リストの曲を長押しすると一番の聴きどころを再生し、指をスライドすると他の曲を再生します。曲のメニューは「その他」ボタンに移ります</string>
     <string name="show_best_part_subtitle">曲の中で最もリピートされている部分にジャンプするアートワーク上のボタン</string>
     <string name="replay_year_open">%1$sのReplayを開く</string>
     <string name="replay_year_building">あなたの1年をまとめています…</string>

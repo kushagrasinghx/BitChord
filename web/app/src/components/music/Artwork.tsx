@@ -15,7 +15,7 @@ interface ArtworkProps {
 }
 
 const frame = 'relative isolate w-full overflow-hidden bg-joe artwork-stroke [contain:layout_style_paint]';
-const MAX_LOADED_ARTWORK = 1000;
+const MAX_LOADED_ARTWORK = 400;
 const loadedArtworkUrls = new Set<string>();
 
 function markArtworkLoaded(url: string) {

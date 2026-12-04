@@ -29,8 +29,18 @@ const BEAT_WINDOW_SEC = 59;
  */
 const USE_BEAT_MODEL = true;
 const USE_VOCAL_MODEL = true;
-/** BitChord: compressed audio kept for the loop mix to decode from: the playing track, the next and the last. */
-const KEEP_BYTES_FOR = 3;
+/** BitChord: compressed audio kept for the loop mix to decode from: the playing track and the next. */
+const KEEP_BYTES_FOR = 2;
+const MAX_ANALYZED_IN_MEMORY = 120;
+
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V, limit: number) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  if (map.size > limit) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
 
 
 /**
@@ -106,7 +116,7 @@ class Analyzer {
     this.setStatus(videoId, 'pending');
     void getAnalysis(videoId).then((cached) => {
       if (cached && cached.analysisVersion === ANALYSIS_VERSION) {
-        this.results.set(videoId, cached);
+        setBounded(this.results, videoId, cached, MAX_ANALYZED_IN_MEMORY);
         this.queue = this.queue.filter((q) => q.videoId !== videoId);
         this.setStatus(videoId, 'done');
       }
@@ -117,7 +127,7 @@ class Analyzer {
   }
 
   private setStatus(videoId: string, status: AnalysisStatus) {
-    this.status.set(videoId, status);
+    setBounded(this.status, videoId, status, MAX_ANALYZED_IN_MEMORY);
     for (const l of this.listeners) l();
   }
 
@@ -154,7 +164,7 @@ class Analyzer {
       const started = performance.now();
       try {
         const analysis = await this.analyzeOne(videoId, tags);
-        this.results.set(videoId, analysis);
+        setBounded(this.results, videoId, analysis, MAX_ANALYZED_IN_MEMORY);
         await putAnalysis(analysis);
         trackLog.i(
           `automix analysis: ${analysis.bpm?.toFixed(1) ?? '?'} BPM, ${analysis.keyName ?? '?'}, grid ${analysis.gridConfidence.toFixed(2)} in ${Math.round(performance.now() - started)}ms`,
@@ -163,7 +173,7 @@ class Analyzer {
         this.setStatus(videoId, 'done');
       } catch (e) {
         trackLog.w(`automix analysis failed: ${String(e)}`, videoId);
-        this.failedAt.set(videoId, Date.now());
+        setBounded(this.failedAt, videoId, Date.now(), MAX_ANALYZED_IN_MEMORY);
         this.bytes.delete(videoId);
         this.setStatus(videoId, 'error');
       }

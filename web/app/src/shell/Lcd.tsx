@@ -141,6 +141,7 @@ export function Lcd() {
           />
         )}
         <VideoSurface
+          mode="mini"
           className={`absolute inset-0 transition-opacity duration-300 ${video ? 'opacity-100' : 'opacity-0'}`}
         />
         {/* Hovering anywhere on the player pill dims the artwork and shows the expand glyph. */}

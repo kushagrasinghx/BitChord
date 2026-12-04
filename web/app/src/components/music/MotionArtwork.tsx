@@ -61,6 +61,7 @@ export function MotionArtwork({
   const [url, setUrl] = useState(motion.url);
   const [ready, setReady] = useState(false);
   const [inView, setInView] = useState(true);
+  const [visible, setVisible] = useState(() => (typeof document === 'undefined' ? true : !document.hidden));
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
 
@@ -92,7 +93,9 @@ export function MotionArtwork({
       const { quality: q, tier: t } = qualityRef.current;
       hls = new Hls({
         capLevelToPlayerSize: capToElementSize(q, t),
-        maxBufferLength: 10,
+        maxBufferLength: 8,
+        maxMaxBufferLength: 12,
+        backBufferLength: 2,
         enableWorker: true,
         abrEwmaDefaultEstimate: q === 'high' || (q === 'auto' && t === 'high') ? 20_000_000 : 1_000_000,
       });
@@ -169,11 +172,18 @@ export function MotionArtwork({
   }, []);
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisibility = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useEffect(() => {
     const el = video.current;
     if (!el) return;
-    if (playing && inView) void el.play().catch(() => undefined);
+    if (playing && inView && visible) void el.play().catch(() => undefined);
     else el.pause();
-  }, [playing, inView, url]);
+  }, [playing, inView, visible, url]);
 
   const placement = naturalSize
     ? resolveMotionPlacement({

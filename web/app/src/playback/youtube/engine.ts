@@ -1,3 +1,4 @@
+import { collectGarbage } from '@/lib/gc';
 import { SabrStreamingAdapter } from 'googlevideo/sabr-streaming-adapter';
 import { buildSabrFormat } from 'googlevideo/utils';
 import shaka from 'shaka-player/dist/shaka-player.compiled';
@@ -203,9 +204,9 @@ export class YouTubeEngine {
       // the body built at 0.4s). With no Shaka-level retries, the failure
       // callback restarts streaming instead, which builds a fresh request.
       streaming: {
-        bufferingGoal: 120,
+        bufferingGoal: 45,
         rebufferingGoal: 0.01,
-        bufferBehind: 300,
+        bufferBehind: 30,
         retryParameters: { maxAttempts: 1, baseDelay: 1000, backoffFactor: 1, fuzzFactor: 0.5, timeout: 30_000 },
         // A refusal is handled by moving to the next client (onShakaError);
         // retrying it would only collect more 403s.
@@ -787,7 +788,7 @@ export class YouTubeEngine {
    * ladder stops at 1080p, so 1440p and 2160p are only reachable with the
    * manifest cut down to them.
    */
-  async videoStream(height: number | null = null): Promise<VideoStream | null> {
+  async videoStream(height: number | null = null, maxHeight: number | null = null): Promise<VideoStream | null> {
     const resolved = this.direct;
     if (!resolved) return null;
     const { videoId, client, info } = resolved;
@@ -797,7 +798,11 @@ export class YouTubeEngine {
     const largest = pictures.sort((a, b) => b.width! * b.height! - a.width! * a.height!)[0];
     if (!largest || largest.width! / largest.height! < MIN_VIDEO_ASPECT) return null;
     const heights = [...new Set(pictures.map((f) => f.height!))].sort((a, b) => b - a);
-    const wanted = height !== null && heights.includes(height) ? height : null;
+    let wanted = height !== null && heights.includes(height) ? height : null;
+    if (wanted === null && maxHeight !== null && heights.length > 0) {
+      const capped = heights.filter((h) => h <= maxHeight);
+      wanted = capped.length > 0 ? capped[0]! : heights[heights.length - 1]!;
+    }
     const pot = usesWebPo(client) ? await botguard.mint(videoId) : undefined;
     const manifest = await info.toDash({
       // YouTube.js drops the formats this returns true for.
@@ -950,6 +955,7 @@ export class YouTubeEngine {
     await this.player?.unload();
     this.adapter?.dispose();
     this.adapter = null;
+    collectGarbage();
   }
 }
 

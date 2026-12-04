@@ -79,15 +79,10 @@ export function PlayerBar() {
     if (volumeHideTimerRef.current) clearTimeout(volumeHideTimerRef.current);
   }, []);
 
-  // Preload the full-screen chunk, WebGL mesh, palette, and 600px artwork once a track is loaded.
-  useEffect(() => {
-    if (hasTrack) {
-      void preloadFullScreenPlayer();
-      warmMeshBackdrop(artworkUrl);
-    }
-  }, [hasTrack]);
-
-  useEffect(() => {
+  const warmFullScreenAssets = () => {
+    if (!hasTrack) return;
+    void preloadFullScreenPlayer();
+    warmMeshBackdrop(artworkUrl);
     if (!artworkUrl) return;
     void meshPalette(artworkUrl)
       .then(() => warmMeshBackdrop(artworkUrl))
@@ -97,7 +92,13 @@ export function PlayerBar() {
     img.decoding = 'async';
     img.src = highestArtwork(artworkUrl);
     void img.decode().catch(() => undefined);
-  }, [artworkUrl]);
+  };
+
+  // Defer heavy 1200px decode + WebGL shader pre-warm until full-screen is open/opening or the pill is hovered.
+  useEffect(() => {
+    if (!hasTrack || fullScreenPhase === 'closed') return;
+    warmFullScreenAssets();
+  }, [hasTrack, artworkUrl, fullScreenPhase]);
 
   // Hide the pill while the full-screen overlay covers it, then reveal it as the close morph lands.
   useEffect(() => {
@@ -153,9 +154,8 @@ export function PlayerBar() {
           }}
           role="region"
           aria-label="Player"
-          onPointerEnter={() => {
-            if (hasTrack) void preloadFullScreenPlayer();
-          }}
+          onPointerEnter={warmFullScreenAssets}
+          onFocus={warmFullScreenAssets}
           onPointerDown={(e) => {
             if (!hasTrack) return;
             if ((e.target as HTMLElement).closest('button, a, input, [data-scrubber]')) return;

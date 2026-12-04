@@ -19,8 +19,18 @@ export const FALLBACK_TRIO: BackdropTrio = {
 /** The mesh is the artwork averaged into a GRID × GRID square of means. */
 export const GRID = 4;
 
+const MAX_PALETTE_CACHE = 48;
 const cache = new Map<string, Rgb[]>();
 const trioCache = new Map<string, BackdropTrio>();
+
+function setBounded<T>(map: Map<string, T>, key: string, value: T) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  if (map.size > MAX_PALETTE_CACHE) {
+    const oldest = map.keys().next().value;
+    if (oldest) map.delete(oldest);
+  }
+}
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -182,11 +192,7 @@ export async function loadBackdropTrio(url: string): Promise<BackdropTrio> {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(img, 0, 0, side, side);
   const trio = trioFromPixels(ctx.getImageData(0, 0, side, side).data);
-  trioCache.set(url, trio);
-  if (trioCache.size > 48) {
-    const oldest = trioCache.keys().next().value;
-    if (oldest) trioCache.delete(oldest);
-  }
+  setBounded(trioCache, url, trio);
   return trio;
 }
 
@@ -250,7 +256,7 @@ export function meshPalette(url: string): Promise<Rgb[]> {
   const known = cache.get(url);
   if (known) return Promise.resolve(known);
   return measure(url).then((cells) => {
-    cache.set(url, cells);
+    setBounded(cache, url, cells);
     return cells;
   });
 }

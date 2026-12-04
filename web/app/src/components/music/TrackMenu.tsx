@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ListEnd, ListPlus, ListStart, MoreHorizontal, Star } from 'lucide-react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight, ListEnd, ListPlus, ListStart, MoreHorizontal, Star } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator, type MenuPlacement } from '@/components/Menu';
 import {
@@ -82,7 +82,8 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
   if (view === 'playlists') {
     return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
   }
-  const { playNext, addToQueue } = usePlayer.getState();
+  const { playNext, addToQueue, switchCurrentStream, nowPlaying } = usePlayer.getState();
+  const isCurrent = nowPlaying?.videoId === track.videoId;
   return (
     <>
       <MenuItem icon={<ListStart size={15} />} onSelect={() => (onClose(), playNext([track]))}>
@@ -91,6 +92,21 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
       <MenuItem icon={<ListEnd size={15} />} onSelect={() => (onClose(), addToQueue([track]))}>
         Add to Queue
       </MenuItem>
+      {isCurrent && (
+        <MenuItem
+          icon={<ArrowLeftRight size={15} />}
+          onSelect={() => {
+            onClose();
+            const raw = window.prompt('Enter replacement YouTube Video ID or URL:', track.videoId);
+            if (!raw) return;
+            const match = /(?:v=|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(raw.trim());
+            const id = match?.[1] ?? raw.trim();
+            if (id && id !== track.videoId) void switchCurrentStream(id);
+          }}
+        >
+          Switch Stream (Video ID)
+        </MenuItem>
+      )}
       {signedIn && <AccountItems track={track} onClose={onClose} onPlaylists={() => setView('playlists')} />}
     </>
   );

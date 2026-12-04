@@ -1,6 +1,8 @@
+import { ListStart } from 'lucide-react';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { PlayIcon } from '@/components/icons/Transport';
 import type { MusicItem } from '@/data/music/types';
+import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { artistHref, hrefFor } from './links';
@@ -57,6 +59,23 @@ function PlayPlatter({ item }: { item: MusicItem }) {
   );
 }
 
+function PlayNextPlatter({ item }: { item: MusicItem }) {
+  return (
+    <button
+      className="pointer-events-auto absolute bottom-2.5 right-2.5 grid size-[30px] place-items-center rounded-full bg-thin-material text-white [backdrop-filter:saturate(180%)_blur(60px)] hover:bg-key-bg"
+      aria-label={`Play ${item.title} next`}
+      title="Play Next"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        usePlayer.getState().playNext([toTrack(item)]);
+      }}
+    >
+      <ListStart size={14} />
+    </button>
+  );
+}
+
 /** The artwork with its hover scrim, linking to the item or playing it. */
 function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number; aspect: number }) {
   const href = hrefFor(item);
@@ -69,7 +88,14 @@ function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number
         <button className={overlayLink} aria-label={`Play ${item.title}`} onClick={() => playTrack(item)} />
       )}
       {/* Hover scrim and platter (report §2: --lockupHoverBGColor, opacity .1s ease-in). */}
-      <div className="pointer-events-none absolute inset-0 z-2 rounded-[inherit] bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-focus-visible/art:opacity-100 group-hover/art:opacity-100">{isPlayable(item) && <PlayPlatter item={item} />}</div>
+      <div className="pointer-events-none absolute inset-0 z-2 rounded-[inherit] bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-focus-visible/art:opacity-100 group-hover/art:opacity-100">
+        {isPlayable(item) && (
+          <>
+            <PlayPlatter item={item} />
+            <PlayNextPlatter item={item} />
+          </>
+        )}
+      </div>
       {/* The track menu (report §14) for playable items: top-right, the
           platter's counterpart in the same glass, revealed with the scrim
           and held visible while its menu is open. */}

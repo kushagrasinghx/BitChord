@@ -21,6 +21,9 @@ import {
   type QueueSource,
 } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
+import { DEFAULT_DSP_SETTINGS, type DspSettings } from '@/playback/audio/dsp';
+import { useContentFilter, isTrackAllowed } from '@/state/contentFilter';
+import { useSmartLibrary } from '@/data/smartPlaylists';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
 import { clearExclusions } from '@/playback/youtube/resolver';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
@@ -61,6 +64,10 @@ interface Settings {
   /** Display discrete audio waveform spectrum bars (mobile app style) instead of a flat line. */
   waveformScrubber: boolean;
   playbackRate: number;
+  /** Keep playing if the browser/OS pauses playback without user action. */
+  autoUnpause: boolean;
+  /** Parametric/Graphic EQ, AutoEQ profile, and dynamic range compressor. */
+  dsp: DspSettings;
 }
 
 interface PlayerState extends Settings {
@@ -108,6 +115,10 @@ interface PlayerState extends Settings {
   setShowNerdStats: (on: boolean) => void;
   setWaveformScrubber: (on: boolean) => void;
   setPlaybackRate: (rate: number) => void;
+  setAutoUnpause: (on: boolean) => void;
+  setDsp: (patch: Partial<DspSettings>) => void;
+  /** Swap the currently playing track's stream to a different videoId while preserving position. */
+  switchCurrentStream: (videoId: string) => Promise<void>;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
@@ -125,21 +136,28 @@ const DEFAULT_SETTINGS: Settings = {
   showNerdStats: false,
   waveformScrubber: true,
   playbackRate: 1,
+  autoUnpause: false,
+  dsp: DEFAULT_DSP_SETTINGS,
 };
 
 function loadSettings(): Settings {
   try {
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
+    const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      dsp: { ...DEFAULT_DSP_SETTINGS, ...(parsed.dsp ?? {}) },
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, waveformScrubber, playbackRate } = state;
+  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, waveformScrubber, playbackRate, autoUnpause, dsp } = state;
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, waveformScrubber, playbackRate }),
+    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, waveformScrubber, playbackRate, autoUnpause, dsp }),
   );
 }
 
@@ -301,6 +319,7 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
       (snap) => usePlayer.setState({ automixState: snap }),
     );
     graph = built;
+    built.dsp.applySettings(usePlayer.getState().dsp);
     applyVolumes();
     if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
     return built;
@@ -376,6 +395,19 @@ function syncAutomix() {
     void g.ctx.resume();
     g.dj.transitionBars = automixBars;
     g.dj.start();
+  });
+}
+
+let userPaused = false;
+let lastAutoUnpauseAt = 0;
+
+function syncDsp() {
+  const { dsp } = usePlayer.getState();
+  if (!graph && !dsp.eqEnabled && !dsp.compressorEnabled) return;
+  void ensureAutomix().then((g) => {
+    if (!g) return;
+    void g.ctx.resume();
+    g.dsp.applySettings(usePlayer.getState().dsp);
   });
 }
 
@@ -555,12 +587,15 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     // A listener in a party the host has locked: the press moves this device alone.
     if (partyHooks?.onLockedTransport(resuming)) return;
     if (!audio || status === 'error') {
+      userPaused = false;
       // A stopped or failed track starts again from where it was.
       void startAt(index, { startSec: audio?.currentTime ?? 0 });
     } else if (audio.paused) {
+      userPaused = false;
       // In a party, a resume waits for the instant the server schedules for everyone.
       if (!partyHooks?.shouldDeferPlay()) void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
     } else {
+      userPaused = true;
       cancelCrossfade();
       audio.pause();
     }
@@ -663,6 +698,29 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       if (d.audio) d.audio.playbackRate = playbackRate;
     });
     saveSettings(get());
+  },
+
+  setAutoUnpause(autoUnpause) {
+    set({ autoUnpause });
+    saveSettings(get());
+  },
+
+  setDsp(patch) {
+    const next = { ...get().dsp, ...patch };
+    set({ dsp: next });
+    saveSettings(get());
+    syncDsp();
+  },
+
+  async switchCurrentStream(videoId) {
+    const { queue, index, nowPlaying } = get();
+    const entry = queue[index];
+    if (!entry || !nowPlaying) return;
+    const pos = getAudio()?.currentTime ?? 0;
+    const updatedTrack: Track = { ...entry.track, videoId };
+    const nextQueue = queue.map((item, i) => (i === index ? { ...item, track: updatedTrack } : item));
+    set({ queue: nextQueue });
+    await startAt(index, { startSec: pos });
   },
 }));
 
@@ -845,10 +903,12 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
     try {
       const { fetchRadio } = await import('@/data/music/api');
       const { candidates, seedIsVideo } = await fetchRadio(seed.videoId);
+      const filter = useContentFilter.getState();
+      const filtered = candidates.filter((c) => isTrackAllowed(c.track, filter));
       const current = usePlayer.getState();
       const extra = extendStation(
         current.queue.map((e) => e.track),
-        candidates,
+        filtered,
         needed,
         seedIsVideo,
       );
@@ -1005,6 +1065,7 @@ function applyTrack(track: LoadedTrack, from?: Track) {
     stream: { ...track.stream, client: track.client },
   };
   usePlayer.setState({ nowPlaying, error: null });
+  if (from) useSmartLibrary.getState().recordPlay(from);
   updateMediaSession(nowPlaying);
   followVideo();
 }
@@ -1032,10 +1093,26 @@ function bindElement(deck: Deck, n: number) {
     if (usePlayer.getState().status === 'error' && status !== 'playing') return;
     usePlayer.setState({ status });
   };
-  element.addEventListener('playing', () => set('playing'));
+  element.addEventListener('playing', () => {
+    userPaused = false;
+    set('playing');
+  });
   element.addEventListener('pause', () => {
     // player.unload() during track switching fires a synthetic pause; ignore it while loading.
     if (!element.ended && usePlayer.getState().status !== 'loading') {
+      const now = Date.now();
+      if (
+        inFront() &&
+        !holding &&
+        !userPaused &&
+        usePlayer.getState().autoUnpause &&
+        usePlayer.getState().status === 'playing' &&
+        now - lastAutoUnpauseAt > 1500
+      ) {
+        lastAutoUnpauseAt = now;
+        void element.play().catch(() => set('paused'));
+        return;
+      }
       set('paused');
     }
   });

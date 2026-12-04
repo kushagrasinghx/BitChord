@@ -523,7 +523,7 @@ private fun HomeTitle(
             modifier = Modifier.padding(bottom = 8.dp),
         ) {
             Text(
-                text = "Instagram @kavna",
+                text = "Instagram @kavna  ·  Specially yours. ♡",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,

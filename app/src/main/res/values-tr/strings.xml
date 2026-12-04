@@ -1576,4 +1576,9 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="loop_section">Bölümü döngüye al</string>
+    <string name="clear_loop">Döngüyü temizle</string>
+    <string name="loop_active">Döngü etkin</string>
+    <string name="loop_in_lyrics">Şarkı sözlerinde döngü</string>
+    <string name="loop_in_lyrics_subtitle">Bir bölümü döngüye almak için şarkı sözü satırlarını seçin</string>
 </resources>

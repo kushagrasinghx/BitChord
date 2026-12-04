@@ -18,6 +18,8 @@ import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.playback.AutoMixVisualFeed
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
+import com.music.bitchord.playback.SectionLoop
+import com.music.bitchord.playback.SectionLoopState
 import com.music.bitchord.ui.player.AutoMixArtworkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -674,6 +676,8 @@ object AppSettings {
      * a switch, and [lyricsSources] narrows which of them get asked.
      */
     val syncedLyrics = MutableStateFlow(true)
+    /** Whether section looping via synced lyrics lines is enabled in the lyrics view. */
+    val loopInLyrics = MutableStateFlow(false)
 
     /** The databases [syncedLyrics] may ask. Empty is the same as off. */
     val lyricsSources = MutableStateFlow(LyricsSource.offered.toSet())
@@ -935,6 +939,8 @@ object AppSettings {
      * a marker that slides around the bar would be worse than no marker.
      */
     val smartTransitionWindow = MutableStateFlow<TransitionWindow?>(null)
+    val activeSectionLoop = MutableStateFlow<SectionLoop?>(null)
+    val sectionLoopState = MutableStateFlow<SectionLoopState>(SectionLoopState.Idle)
 
     /**
      * A temporary cap on [effectiveAudioQuality], for as long as something other
@@ -1167,6 +1173,7 @@ object AppSettings {
             )
         }.getOrDefault(LastPlayerScreen.MAIN)
         syncedLyrics.value = prefs.getBoolean(KEY_SYNCED_LYRICS, true)
+        loopInLyrics.value = prefs.getBoolean(KEY_LOOP_IN_LYRICS, false)
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
         prioritizeSyllableSync.value = prefs.getBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, false)
@@ -1714,6 +1721,11 @@ object AppSettings {
     fun setSyncedLyrics(value: Boolean) {
         syncedLyrics.value = value
         prefs.edit().putBoolean(KEY_SYNCED_LYRICS, value).apply()
+    }
+
+    fun setLoopInLyrics(value: Boolean) {
+        loopInLyrics.value = value
+        prefs.edit().putBoolean(KEY_LOOP_IN_LYRICS, value).apply()
     }
 
     fun setLyricsSources(value: Set<LyricsSource>) {
@@ -2491,6 +2503,7 @@ object AppSettings {
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
+    private const val KEY_LOOP_IN_LYRICS = "loop_in_lyrics"
     private const val KEY_LYRICS_SOURCES = "lyrics_sources"
     private const val KEY_LYRICS_SOURCES_SEEN = "lyrics_sources_seen"
     private const val KEY_LYRICS_SOURCE_ORDER = "lyrics_source_order"

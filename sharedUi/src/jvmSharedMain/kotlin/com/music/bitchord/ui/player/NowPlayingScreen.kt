@@ -60,8 +60,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -97,6 +98,8 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.stringArrayResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import com.music.bitchord.playback.SectionLoop
+import com.music.bitchord.playback.SectionLoopState
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.DisposableEffect
@@ -947,6 +950,10 @@ fun NowPlayingScreen(
      * the sheet is the caller's business.
      */
     onListenTogether: () -> Unit,
+    onSetSectionLoopPointA: (Long?) -> Unit = {},
+    onSetSectionLoopPointB: (Long?) -> Unit = {},
+    onClearSectionLoop: () -> Unit = {},
+    onSetSectionLoop: (Long, Long) -> Unit = { _, _ -> },
     lyrics: List<LyricLine>?,
     lyricsSource: LyricsSource?,
     lyricsProviderStates: Map<LyricsSource, LyricsProviderState>,
@@ -1026,11 +1033,36 @@ fun NowPlayingScreen(
     val syncedLyricsEnabled by PlayerSettings.syncedLyrics.collectAsStateWithLifecycle()
     val hideLyricsPreview by PlayerSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val sectionLoopState by PlayerSettings.sectionLoopState.collectAsStateWithLifecycle()
+    val activeSectionLoop by PlayerSettings.activeSectionLoop.collectAsStateWithLifecycle()
+    val loopInLyrics by PlayerSettings.loopInLyrics.collectAsStateWithLifecycle()
     // A lambda, not a value: read by the lyric strip and panel in scopes of
     // their own, so a tick recomposes them and not the player around them.
     val lyricsPlayhead = rememberLyricPlayhead(position)
+    val isLyricsSynced = remember(lyrics) { lyrics?.any { it.timeMs > 0L } == true }
     val seekToLyric: (Long) -> Unit = { lineTimeMs ->
-        onSeek(adjustedLyricsSeekTarget(lineTimeMs, lyricsOffsetMs))
+        val targetAudioMs = adjustedLyricsSeekTarget(lineTimeMs, lyricsOffsetMs)
+        if (loopInLyrics && isLyricsSynced && sectionLoopState is SectionLoopState.WaitingForA) {
+            onSetSectionLoopPointA(targetAudioMs)
+            onSeek(targetAudioMs)
+        } else if (loopInLyrics && isLyricsSynced && sectionLoopState is SectionLoopState.SettingA) {
+            val lineIdx = lyrics.orEmpty().indexOfFirst { it.timeMs == lineTimeMs }
+            val rawEndMs = if (lineIdx >= 0) {
+                deriveLyricLineEndMs(lineIdx, lyrics.orEmpty(), durationMs)
+            } else {
+                lineTimeMs + 5000L
+            }
+            val targetEndAudioMs = adjustedLyricsSeekTarget(rawEndMs, lyricsOffsetMs)
+            val currentA = (sectionLoopState as SectionLoopState.SettingA).startMs
+            if (targetAudioMs < currentA) {
+                onSetSectionLoopPointA(targetAudioMs)
+                onSeek(targetAudioMs)
+            } else {
+                onSetSectionLoopPointB(targetEndAudioMs)
+            }
+        } else {
+            onSeek(targetAudioMs)
+        }
     }
     val hideVolumeBar by PlayerSettings.hideVolumeBar.collectAsStateWithLifecycle()
     val disableBlendEffects by PlayerSettings.disableBlendEffects.collectAsStateWithLifecycle()
@@ -1164,6 +1196,12 @@ fun NowPlayingScreen(
     // How often those colours are re-read — see CanvasArtworkPlayer's
     // refreshFrameEveryMs.
     val meshRefreshMs = MESH_REFRESH_MS.takeIf { tintsOffClip }
+
+    val loopRegion = remember(activeSectionLoop, durationMs) {
+        activeSectionLoop?.takeIf { durationMs > 0L }?.let {
+            (it.startMs.toFloat() / durationMs).coerceIn(0f, 1f)..(it.endMs.toFloat() / durationMs).coerceIn(0f, 1f)
+        }
+    }
 
     val scrub = rememberPlayerScrub(song.videoId, position, durationMs)
     // Read by the scrubber itself — see [PlayerScrubber.shown].
@@ -1318,6 +1356,24 @@ fun NowPlayingScreen(
             }
         },
     )
+    val loopFromPickedLyrics = remember(lyricPicker.picks, lyrics, lyricsOffsetMs, durationMs, isLyricsSynced, loopInLyrics) {
+        if (loopInLyrics && isLyricsSynced && lyricPicker.picks.isNotEmpty() && lyrics != null) {
+            mapLyricRangeToAudioRange(
+                firstLineIndex = lyricPicker.picks.min(),
+                lastLineIndex = lyricPicker.picks.max(),
+                lines = lyrics,
+                lyricsOffsetMs = lyricsOffsetMs,
+                trackDurationMs = durationMs,
+            )
+        } else null
+    }
+    val onLoopFromPickedLyrics: () -> Unit = {
+        loopFromPickedLyrics?.let { (startMs, endMs) ->
+            onSetSectionLoop(startMs, endMs)
+            onSeek(startMs)
+            lyricPicker.cancel()
+        }
+    }
     // A pick lives in the lyrics panel. Leaving it any way — the cover in the
     // header, a swipe, the queue — ends the pick, or its bar stays up over the
     // main player and keeps the transport hidden (see [SlidingPlayerDeck]).
@@ -2290,6 +2346,7 @@ fun NowPlayingScreen(
                             transitionWindow = transitionWindow
                                 ?.takeIf { !scrub.scrubbing && it.end > it.start }
                                 ?.let { it.start..it.end },
+                            loopRegion = loopRegion,
                             onScrub = onScrub,
                             onScrubFinished = onScrubFinished,
                         ) {
@@ -2569,6 +2626,7 @@ fun NowPlayingScreen(
                                     transitionWindow = transitionWindow
                                         ?.takeIf { !scrub.scrubbing && it.end > it.start }
                                         ?.let { it.start..it.end },
+                                    loopRegion = loopRegion,
                                     onScrub = onScrub,
                                     onScrubFinished = onScrubFinished,
                                 ) {
@@ -2580,6 +2638,16 @@ fun NowPlayingScreen(
                                             .padding(horizontal = 8.dp),
                                     )
                                 }
+                            },
+                            sectionLoopBar = {
+                                SectionLoopBar(
+                                    state = sectionLoopState,
+                                    activeLoop = activeSectionLoop,
+                                    onSetPointA = { onSetSectionLoopPointA(null) },
+                                    onSetPointB = { onSetSectionLoopPointB(null) },
+                                    onClearLoop = onClearSectionLoop,
+                                    modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally),
+                                )
                             },
                             transport = {
                                 TransportRow(
@@ -2625,6 +2693,8 @@ fun NowPlayingScreen(
                                         !lyricPicker.overBudget,
                                     onCancel = lyricPicker.cancel,
                                     onShare = lyricPicker.share,
+                                    loopEnabled = loopFromPickedLyrics != null,
+                                    onLoop = if (loopInLyrics && isLyricsSynced) onLoopFromPickedLyrics else null,
                                     hazeState = queueHaze,
                                 )
                             },
@@ -4422,6 +4492,8 @@ fun NowPlayingScreen(
                                         !lyricPicker.overBudget,
                                     onCancel = lyricPicker.cancel,
                                     onShare = lyricPicker.share,
+                                    loopEnabled = loopFromPickedLyrics != null,
+                                    onLoop = if (loopInLyrics && isLyricsSynced) onLoopFromPickedLyrics else null,
                                     hazeState = queueHaze,
                                     modifier = Modifier.align(Alignment.BottomCenter),
                                 )
@@ -4624,6 +4696,7 @@ fun NowPlayingScreen(
                         transitionWindow = transitionWindow
                             ?.takeIf { !scrub.scrubbing && it.end > it.start }
                             ?.let { it.start..it.end },
+                        loopRegion = loopRegion,
                         onScrub = onScrub,
                         onScrubFinished = onScrubFinished,
                     ) {
@@ -4635,6 +4708,17 @@ fun NowPlayingScreen(
                                 .padding(horizontal = 8.dp),
                         )
                     }
+
+                    SectionLoopBar(
+                        state = sectionLoopState,
+                        activeLoop = activeSectionLoop,
+                        onSetPointA = { onSetSectionLoopPointA(null) },
+                        onSetPointB = { onSetSectionLoopPointB(null) },
+                        onClearLoop = onClearSectionLoop,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 2.dp, bottom = 4.dp),
+                    )
 
                     val transport: @Composable () -> Unit = {
                         TransportRow(

@@ -3730,6 +3730,11 @@ private fun BitChordApp(
                                 isPlaying = player.isPlaying,
                                 title = stringResource(R.string.listen_now),
                                 signedIn = signedIn,
+                                showHeaderPortrait = AppSettings.showHeaderPortrait.collectAsStateWithLifecycle().value,
+                                showBackgroundPortrait = AppSettings.showBackgroundPortrait.collectAsStateWithLifecycle().value,
+                                backgroundPortraitOpacity = AppSettings.backgroundPortraitOpacity.collectAsStateWithLifecycle().value,
+                                portraitAlignmentX = AppSettings.portraitAlignmentX.collectAsStateWithLifecycle().value,
+                                portraitModel = AppSettings.customPortraitPath.collectAsStateWithLifecycle().value?.let { java.io.File(it) },
                                 onSignIn = { webSession = WebSessionMode.SIGN_IN },
                                 onItemClick = { item, shelfTitle ->
                                     val song = shelfSong(item)

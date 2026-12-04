@@ -52,9 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -160,6 +163,11 @@ fun HomeScreen(
     artworkMotion: Boolean = true,
     /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
     replayYear: ReplayYearBadge? = null,
+    showHeaderPortrait: Boolean = false,
+    showBackgroundPortrait: Boolean = false,
+    backgroundPortraitOpacity: Float = 0.16f,
+    portraitAlignmentX: Float = 0.5f,
+    portraitModel: Any? = null,
 ) {
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
@@ -171,29 +179,64 @@ fun HomeScreen(
     // LocalArtworkScrolling for why that is asked rather than provided.
     PausedWhileScrolling(listState) {
 
-    PullToRefresh(
-        refreshing = refreshing,
-        onRefresh = onRefresh,
-        state = pullState,
-        modifier = modifier,
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            // The heading sits higher than the other tabs' first row: pull the
-            // whole feed up by [HOME_TITLE_LIFT] with it.
-            contentPadding = if (title != null) {
-                PaddingValues(
-                    top = (contentPadding.calculateTopPadding() - HOME_TITLE_LIFT).coerceAtLeast(0.dp),
-                    bottom = contentPadding.calculateBottomPadding(),
+    Box(modifier = modifier.fillMaxSize()) {
+        if (showBackgroundPortrait) {
+            val bgAlign = BiasAlignment((portraitAlignmentX * 2f - 1f).coerceIn(-1f, 1f), -0.2f)
+            val bgMod = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = backgroundPortraitOpacity.coerceIn(0.05f, 0.45f) }
+            if (portraitModel != null) {
+                AsyncImage(
+                    model = portraitModel,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = bgAlign,
+                    modifier = bgMod,
                 )
             } else {
-                contentPadding
-            },
-        ) {
-            if (title != null) {
-                item { HomeTitle(title, replayYear) }
+                Image(
+                    painter = painterResource(Res.drawable.gift_portrait),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = bgAlign,
+                    modifier = bgMod,
+                )
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.65f to MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                            1f to MaterialTheme.colorScheme.background,
+                        ),
+                    ),
+            )
+        }
+        PullToRefresh(
+            refreshing = refreshing,
+            onRefresh = onRefresh,
+            state = pullState,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                // The heading sits higher than the other tabs' first row: pull the
+                // whole feed up by [HOME_TITLE_LIFT] with it.
+                contentPadding = if (title != null) {
+                    PaddingValues(
+                        top = (contentPadding.calculateTopPadding() - HOME_TITLE_LIFT).coerceAtLeast(0.dp),
+                        bottom = contentPadding.calculateBottomPadding(),
+                    )
+                } else {
+                    contentPadding
+                },
+            ) {
+                if (title != null) {
+                    item { HomeTitle(title, replayYear, showHeaderPortrait, portraitAlignmentX, portraitModel) }
+                }
             if (!signedIn && onSignIn != null) {
                 item {
                     // Read in this item, so a scroll starting or ending
@@ -250,16 +293,16 @@ fun HomeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Image(
-                                painter = painterResource(Res.drawable.logo_mark),
-                                contentDescription = "Hemu",
-                                modifier = Modifier.size(width = 86.dp, height = 30.dp),
-                                alpha = 0.65f,
+                            Text(
+                                text = "Kavana",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
                             )
                             Text(
-                                text = "Listen without limits",
+                                text = "Specially yours. ♡",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                             )
                         }
                     }
@@ -267,7 +310,7 @@ fun HomeScreen(
             }
         }
     }
-
+    }
     }
     }
 
@@ -488,6 +531,9 @@ fun CompactTrackRow(
 private fun HomeTitle(
     title: String,
     replayYear: ReplayYearBadge? = null,
+    showHeaderPortrait: Boolean = false,
+    portraitAlignmentX: Float = 0.5f,
+    portraitModel: Any? = null,
     modifier: Modifier = Modifier,
 ) {
     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
@@ -497,7 +543,6 @@ private fun HomeTitle(
         else -> "Good evening"
     }
     val subtitle = if (title.isNotBlank() && title != "Listen Now") title else "$greeting, Kavana"
-    val uriHandler = LocalUriHandler.current
 
     Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 2.dp).offset(y = (-6).dp)) {
         Row(
@@ -510,25 +555,35 @@ private fun HomeTitle(
                 fontWeight = FontWeight.Black,
                 color = MaterialTheme.colorScheme.onBackground,
             )
+            if (showHeaderPortrait) {
+                Spacer(Modifier.width(12.dp))
+                val mod = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .graphicsLayer { alpha = 0.92f }
+                val align = BiasAlignment((portraitAlignmentX * 2f - 1f).coerceIn(-1f, 1f), 0f)
+                if (portraitModel != null) {
+                    AsyncImage(
+                        model = portraitModel,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = align,
+                        modifier = mod,
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(Res.drawable.gift_portrait),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = align,
+                        modifier = mod,
+                    )
+                }
+            }
             if (replayYear != null) {
                 Spacer(Modifier.width(14.dp))
                 ReplayYearButton(replayYear, height = 26.dp)
             }
-        }
-        Surface(
-            onClick = { runCatching { uriHandler.openUri("https://www.instagram.com/kavanaaaaaaa_/") } },
-            shape = RoundedCornerShape(999.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
-            modifier = Modifier.padding(bottom = 8.dp),
-        ) {
-            Text(
-                text = "Instagram @kavna  ·  Specially yours. ♡",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-            )
         }
         Text(
             text = subtitle,

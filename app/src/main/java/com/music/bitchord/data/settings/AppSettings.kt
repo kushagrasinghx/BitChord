@@ -297,6 +297,11 @@ object AppSettings {
     val sleepTimerFadeOut = MutableStateFlow(true)
     val hideSystemVolumePanelInPlayer = MutableStateFlow(true)
     val mcpServerEnabled = MutableStateFlow(false)
+    val showHeaderPortrait = MutableStateFlow(true)
+    val showBackgroundPortrait = MutableStateFlow(true)
+    val backgroundPortraitOpacity = MutableStateFlow(0.16f)
+    val portraitAlignmentX = MutableStateFlow(0.5f)
+    val customPortraitPath = MutableStateFlow<String?>(null)
 
     /** The CPU budget used by Beat This! and vocal analysis for Automix. */
     val automixPerformanceMode = MutableStateFlow(AutomixPerformanceMode.BALANCED)
@@ -1070,6 +1075,11 @@ object AppSettings {
         sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
         hideSystemVolumePanelInPlayer.value = prefs.getBoolean(KEY_HIDE_SYSTEM_VOLUME_PANEL_IN_PLAYER, true)
         mcpServerEnabled.value = prefs.getBoolean(KEY_MCP_SERVER_ENABLED, false)
+        showHeaderPortrait.value = prefs.getBoolean(KEY_SHOW_HEADER_PORTRAIT, true)
+        showBackgroundPortrait.value = prefs.getBoolean(KEY_SHOW_BACKGROUND_PORTRAIT, true)
+        backgroundPortraitOpacity.value = prefs.getFloat(KEY_BACKGROUND_PORTRAIT_OPACITY, 0.16f).coerceIn(0.05f, 0.45f)
+        portraitAlignmentX.value = prefs.getFloat(KEY_PORTRAIT_ALIGNMENT_X, 0.5f).coerceIn(0f, 1f)
+        customPortraitPath.value = prefs.getString(KEY_CUSTOM_PORTRAIT_PATH, null)
         automixPerformanceMode.value = runCatching {
             AutomixPerformanceMode.valueOf(
                 prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
@@ -1445,6 +1455,33 @@ object AppSettings {
     fun setMcpServerEnabled(value: Boolean) {
         mcpServerEnabled.value = value
         prefs.edit().putBoolean(KEY_MCP_SERVER_ENABLED, value).apply()
+    }
+
+    fun setShowHeaderPortrait(value: Boolean) {
+        showHeaderPortrait.value = value
+        prefs.edit().putBoolean(KEY_SHOW_HEADER_PORTRAIT, value).apply()
+    }
+
+    fun setShowBackgroundPortrait(value: Boolean) {
+        showBackgroundPortrait.value = value
+        prefs.edit().putBoolean(KEY_SHOW_BACKGROUND_PORTRAIT, value).apply()
+    }
+
+    fun setBackgroundPortraitOpacity(value: Float) {
+        val clamped = value.coerceIn(0.05f, 0.45f)
+        backgroundPortraitOpacity.value = clamped
+        prefs.edit().putFloat(KEY_BACKGROUND_PORTRAIT_OPACITY, clamped).apply()
+    }
+
+    fun setPortraitAlignmentX(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        portraitAlignmentX.value = clamped
+        prefs.edit().putFloat(KEY_PORTRAIT_ALIGNMENT_X, clamped).apply()
+    }
+
+    fun setCustomPortraitPath(path: String?) {
+        customPortraitPath.value = path
+        prefs.edit().putString(KEY_CUSTOM_PORTRAIT_PATH, path).apply()
     }
 
     fun setAutomixPerformanceMode(value: AutomixPerformanceMode) {
@@ -2453,6 +2490,11 @@ object AppSettings {
     private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
     private const val KEY_HIDE_SYSTEM_VOLUME_PANEL_IN_PLAYER = "hide_system_volume_panel_in_player"
     private const val KEY_MCP_SERVER_ENABLED = "mcp_server_enabled"
+    private const val KEY_SHOW_HEADER_PORTRAIT = "show_header_portrait"
+    private const val KEY_SHOW_BACKGROUND_PORTRAIT = "show_background_portrait"
+    private const val KEY_BACKGROUND_PORTRAIT_OPACITY = "background_portrait_opacity"
+    private const val KEY_PORTRAIT_ALIGNMENT_X = "portrait_alignment_x"
+    private const val KEY_CUSTOM_PORTRAIT_PATH = "custom_portrait_path"
     private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
     private const val KEY_SKIP_SILENCE = "skip_silence"
     private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"

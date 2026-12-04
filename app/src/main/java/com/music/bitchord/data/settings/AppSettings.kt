@@ -519,6 +519,13 @@ object AppSettings {
      */
     val showBestPart = MutableStateFlow(true)
 
+    /**
+     * Holding a song in a list previews it, and sliding the finger previews the
+     * songs it passes over. Off unless turned on: a hold opens the song menu
+     * otherwise, and that menu then lives only on the row's trailing button.
+     */
+    val holdToPreview = MutableStateFlow(false)
+
     /** Show the output / Listen Together pill under the player's transport. */
     val showListenTogetherButton = MutableStateFlow(false)
 
@@ -1275,6 +1282,7 @@ object AppSettings {
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
         showNerdStats.value = prefs.getBoolean(KEY_NERD_STATS, false)
         showBestPart.value = prefs.getBoolean(KEY_BEST_PART, true)
+        holdToPreview.value = prefs.getBoolean(KEY_HOLD_TO_PREVIEW, false)
         showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
         keepScreenOn.value = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
@@ -1745,6 +1753,11 @@ object AppSettings {
     fun setShowBestPart(value: Boolean) {
         showBestPart.value = value
         prefs.edit().putBoolean(KEY_BEST_PART, value).apply()
+    }
+
+    fun setHoldToPreview(value: Boolean) {
+        holdToPreview.value = value
+        prefs.edit().putBoolean(KEY_HOLD_TO_PREVIEW, value).apply()
     }
 
     fun setShowListenTogetherButton(value: Boolean) {
@@ -2758,6 +2771,7 @@ object AppSettings {
     private const val KEY_REPEAT_MODE = "repeat_mode"
     private const val KEY_NERD_STATS = "show_nerd_stats"
     private const val KEY_BEST_PART = "show_best_part"
+    private const val KEY_HOLD_TO_PREVIEW = "hold_to_preview"
     private const val KEY_LISTEN_TOGETHER_BUTTON = "show_listen_together_button"
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
     private const val KEY_CACHE_LIMIT = "audio_cache_limit_bytes"

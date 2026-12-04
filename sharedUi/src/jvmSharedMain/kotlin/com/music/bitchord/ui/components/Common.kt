@@ -55,6 +55,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import kotlin.math.abs
@@ -334,6 +336,12 @@ fun SongRow(
      * songs folder's per-track download button. Null on every other list.
      */
     trailing: (@Composable () -> Unit)? = null,
+    /**
+     * Whether holding this row previews it, when the listener has turned
+     * hold-to-preview on (see [LocalHoldPreview]). False on lists where the
+     * hold already means something else: a local folder's multi-selection.
+     */
+    previewOnHold: Boolean = true,
 ) {
     SwipeToQueueBox(
         onSwipeToQueue = onSwipeToQueue,
@@ -355,6 +363,7 @@ fun SongRow(
             selected = selected,
             showSourceQuality = showSourceQuality,
             trailing = trailing,
+            previewOnHold = previewOnHold,
         )
     }
 }
@@ -496,27 +505,38 @@ private fun SongRowContent(
     selected: Boolean = false,
     showSourceQuality: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
+    previewOnHold: Boolean = true,
 ) {
-    val titleColor by animateColorAsState(
-        targetValue = if (isCurrent && !searchPlayingStyle) activeTint else MaterialTheme.colorScheme.onBackground,
-        label = "song row title",
-    )
-    val activeBackground by animateColorAsState(
-        targetValue = if ((isCurrent && !searchPlayingStyle) || selected) activeTint.copy(alpha = 0.14f) else Color.Transparent,
-        label = "song row background",
-    )
     // A Spotify track still being matched to a YouTube Music song, or one that
     // has no match: shown, but not something a tap or a menu can act on.
     val matching = song.isMatchPending
     val unavailable = song.isMatchMissing
+    // With hold-to-preview on, the hold previews and the menu stays on the
+    // trailing button and a right-click. Rows with nothing to preview keep
+    // their hold as the menu.
+    val holdPreview = LocalHoldPreview.current
+        ?.takeIf { previewOnHold && !matching && !unavailable && it.canPlay(song) }
+    val previewing = holdPreview?.previewing?.videoId == song.videoId
+    val previewingLabel = stringResource(Res.string.previewing)
+    val titleColor by animateColorAsState(
+        targetValue = if ((isCurrent && !searchPlayingStyle) || previewing) activeTint else MaterialTheme.colorScheme.onBackground,
+        label = "song row title",
+    )
+    val activeBackground by animateColorAsState(
+        targetValue = if ((isCurrent && !searchPlayingStyle) || selected || previewing) activeTint.copy(alpha = 0.14f) else Color.Transparent,
+        label = "song row background",
+    )
+    val previewGesture = if (holdPreview != null) Modifier.holdToPreview(holdPreview, song) else Modifier
     Row(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (unavailable) 0.45f else 1f)
             .background(activeBackground)
+            .then(previewGesture)
+            .semantics { if (previewing) stateDescription = previewingLabel }
             .longPressMenuClickable(
                 onClick = onClick,
-                onLongClick = onLongPress,
+                onLongClick = if (holdPreview != null) null else onLongPress,
                 liftPadding = PaddingValues(horizontal = PAGE_GUTTER),
             )
             .contextClick(onMore ?: onLongPress)
@@ -531,7 +551,7 @@ private fun SongRowContent(
                 Modifier.width(TRACK_NUMBER_WIDTH).height(52.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (searchPlayingStyle && isCurrent && isPlaying) {
+                if ((searchPlayingStyle && isCurrent && isPlaying) || previewing) {
                     SearchPlayingBars()
                 } else if (isCurrent) {
                     Icon(
@@ -561,7 +581,7 @@ private fun SongRowContent(
                         .thumbnailBorder(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
-                if (searchPlayingStyle && isCurrent && isPlaying) {
+                if ((searchPlayingStyle && isCurrent && isPlaying) || previewing) {
                     SearchPlayingBars(Modifier.align(Alignment.Center))
                 }
             }

@@ -1590,4 +1590,5 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="already_added">Sudah ditambahkan</string>
 </resources>

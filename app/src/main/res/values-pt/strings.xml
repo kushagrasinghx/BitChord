@@ -1629,4 +1629,5 @@
     <string name="replay_year_summary_minutes">Minutos ouvidos</string>
     <string name="replay_year_mute">Silenciar a história</string>
     <string name="replay_year_unmute">Ativar o som da história</string>
+    <string name="already_added">Já adicionada</string>
 </resources>

@@ -947,6 +947,69 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _playlistsLoading = MutableStateFlow(false)
     val playlistsLoading: StateFlow<Boolean> = _playlistsLoading.asStateFlow()
 
+    /**
+     * Maps canonical sorted videoId keys (see [membershipKey]) to the set of
+     * playlist ids (`PL…`, without `VL`) known to already contain all of those tracks.
+     */
+    private val _playlistMembership = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val playlistMembership: StateFlow<Map<String, Set<String>>> = _playlistMembership.asStateFlow()
+    private val membershipInFlight = HashSet<String>()
+    private val sessionAddedToPlaylist = HashMap<String, MutableSet<String>>()
+    private val sessionRemovedFromPlaylist = HashMap<String, MutableSet<String>>()
+
+    fun membershipKey(videoIds: List<String>): String =
+        videoIds.filter { it.isNotBlank() && !it.startsWith("content://") && !it.startsWith("file://") }
+            .distinct()
+            .sorted()
+            .joinToString(",")
+
+    private fun openPageMatchIds(videoIds: List<String>): Set<String> {
+        if (videoIds.isEmpty()) return emptySet()
+        return _detailStack.value.mapNotNullTo(HashSet()) { page ->
+            if (!page.browseId.startsWith("VL")) return@mapNotNullTo null
+            val songs = (page.songs as? UiState.Success)?.data ?: return@mapNotNullTo null
+            val ids = songs.mapTo(HashSet()) { it.videoId }
+            if (videoIds.all { it in ids }) page.browseId.removePrefix("VL") else null
+        }
+    }
+
+    private fun sessionAddedIntersection(videoIds: List<String>): Set<String> {
+        if (videoIds.isEmpty()) return emptySet()
+        var acc: MutableSet<String>? = null
+        for (id in videoIds) {
+            val set = sessionAddedToPlaylist[id] ?: return emptySet()
+            acc = if (acc == null) HashSet(set) else acc.apply { retainAll(set) }
+            if (acc.isEmpty()) return emptySet()
+        }
+        return acc ?: emptySet()
+    }
+
+    private fun sessionRemovedUnion(videoIds: List<String>): Set<String> {
+        val out = HashSet<String>()
+        for (id in videoIds) {
+            sessionRemovedFromPlaylist[id]?.let(out::addAll)
+        }
+        return out
+    }
+
+    private fun recordPlaylistMembership(videoId: String, playlistId: String, present: Boolean) {
+        if (videoId.isBlank() || playlistId.isBlank()) return
+        val cleanPid = playlistId.removePrefix("VL")
+        if (present) {
+            sessionAddedToPlaylist.getOrPut(videoId) { HashSet() }.add(cleanPid)
+            sessionRemovedFromPlaylist[videoId]?.remove(cleanPid)
+        } else {
+            sessionRemovedFromPlaylist.getOrPut(videoId) { HashSet() }.add(cleanPid)
+            sessionAddedToPlaylist[videoId]?.remove(cleanPid)
+        }
+        val key = membershipKey(listOf(videoId))
+        if (key.isNotEmpty()) {
+            val cur = _playlistMembership.value[key].orEmpty()
+            val updated = if (present) cur + cleanPid else cur - cleanPid
+            _playlistMembership.value = _playlistMembership.value + (key to updated)
+        }
+    }
+
     /** Re-fetched rather than cached for the session: playlists are edited here. */
     fun loadPlaylists() {
         if (!_signedIn.value || _playlistsLoading.value) return
@@ -955,6 +1018,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             YtMusicRepository.userPlaylists().onSuccess { if (identity == listenerKey()) _playlists.value = it }
             if (identity == listenerKey()) _playlistsLoading.value = false
+        }
+    }
+
+    /**
+     * Checks which of the user's playlists already contain every track in [videoIds].
+     * Seeds immediately from open playlist pages and recent session edits, then
+     * queries YouTube in a single `playlist/get_add_to_playlist` lookup.
+     */
+    fun loadPlaylistMembership(videoIds: List<String>) {
+        if (!_signedIn.value) return
+        val cleanIds = videoIds
+            .filter { it.isNotBlank() && !it.startsWith("content://") && !it.startsWith("file://") }
+            .distinct()
+        if (cleanIds.isEmpty()) return
+        val key = cleanIds.sorted().joinToString(",")
+        val seeded = (_playlistMembership.value[key].orEmpty() +
+            openPageMatchIds(cleanIds) +
+            sessionAddedIntersection(cleanIds)) - sessionRemovedUnion(cleanIds)
+        _playlistMembership.value = _playlistMembership.value + (key to seeded)
+        if (!membershipInFlight.add(key)) return
+        val identity = listenerKey()
+        viewModelScope.launch {
+            try {
+                YtMusicRepository.playlistsContaining(cleanIds).onSuccess { fetched ->
+                    if (identity == listenerKey()) {
+                        val merged = (fetched +
+                            openPageMatchIds(cleanIds) +
+                            sessionAddedIntersection(cleanIds)) - sessionRemovedUnion(cleanIds)
+                        _playlistMembership.value = _playlistMembership.value + (key to merged)
+                    }
+                }
+            } finally {
+                membershipInFlight.remove(key)
+            }
         }
     }
 
@@ -1075,6 +1172,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             libraryStale = true
                             addedCount += chunk.size
                             chunk.forEach { song ->
+                                recordPlaylistMembership(song.videoId, playlist.playlistId, true)
                                 appendToOpenPlaylist(playlist.browseId, song, returned[song.videoId])
                             }
                         },
@@ -1093,10 +1191,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?.songs as? UiState.Success)?.data
         val known = openSongs
             ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
-        if (known?.any { it.videoId == song.videoId } == true) return AddOutcome.ALREADY_THERE
+        if (known?.any { it.videoId == song.videoId } == true) {
+            recordPlaylistMembership(song.videoId, playlist.playlistId, true)
+            return AddOutcome.ALREADY_THERE
+        }
         return YtMusicRepository.addToPlaylist(playlist.playlistId, listOf(song.videoId)).fold(
             onSuccess = { added ->
                 libraryStale = true
+                recordPlaylistMembership(song.videoId, playlist.playlistId, true)
                 // The playlist's page may be open behind the picker — it is
                 // reachable from a row's own menu on it — so the track goes
                 // into it for the same reason [addSuggestedSong] does.
@@ -1122,6 +1224,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 videoIds = listOfNotNull(song?.videoId),
             ).fold(
                 onSuccess = { playlistId ->
+                    song?.let { recordPlaylistMembership(it.videoId, playlistId, true) }
                     publishCreatedPlaylist(
                         playlistId = playlistId,
                         title = name,
@@ -1297,6 +1400,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ).fold(
                 onSuccess = {
                     libraryStale = true
+                    recordPlaylistMembership(song.videoId, playlistId, false)
                     _detailStack.value = _detailStack.value.map { page ->
                         val songs = (page.songs as? UiState.Success)?.data
                         if (page.browseId != browseId || songs == null) {
@@ -1339,6 +1443,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             YtMusicRepository.addToPlaylist(playlistId, listOf(song.videoId)).fold(
                 onSuccess = { added ->
                     libraryStale = true
+                    recordPlaylistMembership(song.videoId, playlistId, true)
                     _detailStack.value = _detailStack.value.map { page ->
                         if (page.browseId != browseId) {
                             page
@@ -3833,6 +3938,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _playlists.value = emptyList()
         _playlistOwned.value = emptyMap()
         ownershipInFlight.clear()
+        _playlistMembership.value = emptyMap()
+        membershipInFlight.clear()
+        sessionAddedToPlaylist.clear()
+        sessionRemovedFromPlaylist.clear()
         _songMenu.value = null
         _library.value = UiState.Loading
         _history.value = UiState.Loading
@@ -3898,6 +4007,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _playlists.value = emptyList()
         _playlistOwned.value = emptyMap()
         ownershipInFlight.clear()
+        _playlistMembership.value = emptyMap()
+        membershipInFlight.clear()
+        sessionAddedToPlaylist.clear()
+        sessionRemovedFromPlaylist.clear()
         _songMenu.value = null
         loadHome()
     }

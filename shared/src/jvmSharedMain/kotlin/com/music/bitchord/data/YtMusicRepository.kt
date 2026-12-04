@@ -1038,6 +1038,26 @@ object YtMusicRepository {
     }
 
     /**
+     * Playlist ids (without `VL`) that already hold every track in [videoIds].
+     * Queries youtube.com's `WEB` endpoint first because YouTube Music's
+     * `WEB_REMIX` dialog omits `containsSelectedVideos`, falling back to
+     * `WEB_REMIX` if needed.
+     */
+    suspend fun playlistsContaining(videoIds: List<String>): Result<Set<String>> {
+        val cleanIds = videoIds.filter { it.isNotBlank() }.distinct()
+        if (cleanIds.isEmpty()) return Result.success(emptySet())
+        return call("playlist:contains:${cleanIds.sorted().joinToString(",")}") {
+            val webResponse = runCatching { Innertube.getWebAddToPlaylist(cleanIds) }.getOrNull()
+            val webMembership = webResponse?.let { InnertubeParser.parseAddToPlaylistMembership(it) }
+            if (webMembership != null && webMembership.hasContainsState) {
+                return@call webMembership.playlistIds
+            }
+            val musicResponse = Innertube.getAddToPlaylist(cleanIds)
+            InnertubeParser.parseAddToPlaylistMembership(musicResponse).playlistIds
+        }
+    }
+
+    /**
      * All playlists in user library (including Liked Music and saved playlists).
      */
     suspend fun libraryPlaylists(): Result<List<ShelfItem>> = call("libraryPlaylists") {

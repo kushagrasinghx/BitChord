@@ -1041,6 +1041,7 @@ private fun BitChordApp(
     val qualityUpgradesInFlight by NerdStats.racingLossless.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val playlistsLoading by viewModel.playlistsLoading.collectAsStateWithLifecycle()
+    val playlistMembership by viewModel.playlistMembership.collectAsStateWithLifecycle()
 
     // The Downloads page is a snapshot of the folder, taken when it was opened.
     // Saving a track or deleting one while it is on screen changes what belongs
@@ -5204,6 +5205,13 @@ private fun BitChordApp(
         // straight onto the form, which is what the Library tile means.
         if (playlistTarget != null || creatingPlaylist) {
             val target = playlistTarget
+            LaunchedEffect(target?.videoId) {
+                target?.let { viewModel.loadPlaylistMembership(listOf(it.videoId)) }
+            }
+            val membershipKey = remember(target?.videoId) {
+                target?.let { viewModel.membershipKey(listOf(it.videoId)) }.orEmpty()
+            }
+            val alreadyIn = if (membershipKey.isEmpty()) emptySet() else playlistMembership[membershipKey].orEmpty()
             val dismiss = {
                 playlistTarget = null
                 creatingPlaylist = false
@@ -5213,6 +5221,7 @@ private fun BitChordApp(
                 loading = playlistsLoading,
                 song = target,
                 startCreating = target == null,
+                alreadyInPlaylistIds = alreadyIn,
                 onDismiss = dismiss,
                 onAdd = { picked ->
                     target?.let { song ->
@@ -5241,11 +5250,18 @@ private fun BitChordApp(
         }
 
         albumPlaylistTarget?.let { target ->
+            val targetIds = remember(target.songs) { target.songs.map { it.videoId } }
+            LaunchedEffect(targetIds) {
+                viewModel.loadPlaylistMembership(targetIds)
+            }
+            val membershipKey = remember(targetIds) { viewModel.membershipKey(targetIds) }
+            val alreadyIn = if (membershipKey.isEmpty()) emptySet() else playlistMembership[membershipKey].orEmpty()
             PlaylistPickerSheet(
                 playlists = playlists,
                 loading = playlistsLoading,
                 song = target.songs.firstOrNull(),
                 headerTitle = target.title,
+                alreadyInPlaylistIds = alreadyIn,
                 onDismiss = { albumPlaylistTarget = null },
                 onAdd = { picked ->
                     viewModel.addSongsToPlaylists(picked, target.songs) { added, alreadyThere, failed ->
@@ -5294,12 +5310,19 @@ private fun BitChordApp(
                     )
                 }
             }
+            val alreadyIn = remember(offlinePlaylists, target) {
+                val uri = target?.localUri ?: return@remember emptySet()
+                offlinePlaylists
+                    .filter { pl -> pl.songs.any { it.localUri == uri } }
+                    .mapTo(HashSet()) { it.id }
+            }
             PlaylistPickerSheet(
                 playlists = choices,
                 loading = false,
                 song = target,
                 startCreating = target == null,
                 offline = true,
+                alreadyInPlaylistIds = alreadyIn,
                 onDismiss = dismiss,
                 onAdd = { picked ->
                     target?.let { song ->

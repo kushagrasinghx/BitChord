@@ -118,11 +118,18 @@ fun PlaylistPickerSheet(
     offline: Boolean = false,
     headerTitle: String? = null,
     songs: List<Song> = emptyList(),
+    alreadyInPlaylistIds: Set<String> = emptySet(),
 ) {
     var creating by remember { mutableStateOf(startCreating) }
     // By id rather than by value: the list is re-fetched under an open sheet,
     // and a refreshed row must stay ticked.
     var selected by remember { mutableStateOf(emptySet<String>()) }
+    // Drop any selection whose membership status just resolved as already present.
+    LaunchedEffect(alreadyInPlaylistIds) {
+        if (alreadyInPlaylistIds.isNotEmpty() && selected.isNotEmpty()) {
+            selected = selected - alreadyInPlaylistIds
+        }
+    }
     // Find a playlist: narrows the list as it's typed. Ticks on playlists it
     // hides are kept, so a search can't quietly drop one already chosen.
     var query by remember { mutableStateOf("") }
@@ -252,12 +259,16 @@ fun PlaylistPickerSheet(
                             contentPadding = WindowInsets.navigationBars.asPaddingValues(),
                         ) {
                             items(shown, key = { it.playlistId }) { playlist ->
+                                val alreadyAdded = playlist.playlistId in alreadyInPlaylistIds
                                 val ticked = playlist.playlistId in selected
                                 PlaylistRow(
                                     playlist = playlist,
                                     selected = ticked,
+                                    alreadyAdded = alreadyAdded,
                                     onClick = {
-                                        selected = if (ticked) selected - playlist.playlistId else selected + playlist.playlistId
+                                        if (!alreadyAdded) {
+                                            selected = if (ticked) selected - playlist.playlistId else selected + playlist.playlistId
+                                        }
                                     },
                                 )
                             }
@@ -362,11 +373,17 @@ private fun SheetTopBar(
 }
 
 @Composable
-private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -> Unit) {
+private fun PlaylistRow(
+    playlist: UserPlaylist,
+    selected: Boolean,
+    alreadyAdded: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val alreadyAddedText = if (alreadyAdded) stringResource(R.string.already_added) else null
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = !alreadyAdded, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -384,12 +401,27 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
             Text(
                 text = playlist.title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = if (alreadyAdded) {
+                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f)
+                } else {
+                    MaterialTheme.colorScheme.onBackground
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (playlist.subtitle.isNotBlank()) {
-                Text(
+            when {
+                alreadyAddedText != null -> Text(
+                    text = if (playlist.subtitle.isNotBlank()) {
+                        "${playlist.subtitle} · $alreadyAddedText"
+                    } else {
+                        alreadyAddedText
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                playlist.subtitle.isNotBlank() -> Text(
                     text = playlist.subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -400,9 +432,13 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
         }
         Spacer(Modifier.width(12.dp))
         Icon(
-            imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            imageVector = if (selected || alreadyAdded) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+            contentDescription = alreadyAddedText,
+            tint = when {
+                selected -> MaterialTheme.colorScheme.primary
+                alreadyAdded -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
             modifier = Modifier.size(24.dp),
         )
     }

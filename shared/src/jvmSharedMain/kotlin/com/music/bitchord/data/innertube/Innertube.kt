@@ -1108,6 +1108,59 @@ object Innertube {
         return response
     }
 
+    suspend fun getWebAddToPlaylist(videoIds: List<String>): JsonObject {
+        requireSession()
+        if (cookie != null) ensureSessionScope()
+        val session = scope
+        val hl = currentLanguage
+        val region = currentRegion
+        return withRetry(attempts = 2) {
+            client.post("$YOUTUBE_ORIGIN/youtubei/v1/playlist/get_add_to_playlist") {
+                contentType(ContentType.Application.Json)
+                parameter("prettyPrint", "false")
+                parameter("hl", hl)
+                header("User-Agent", WEB_USER_AGENT)
+                header("Accept-Language", acceptLanguageHeader)
+                header("Origin", YOUTUBE_ORIGIN)
+                header("X-Origin", YOUTUBE_ORIGIN)
+                header("Referer", "$YOUTUBE_ORIGIN/")
+                header("X-YouTube-Client-Name", WEB_CLIENT_ID)
+                header("X-YouTube-Client-Version", WEB_CLIENT_VERSION)
+                visitorData?.let { header("X-Goog-Visitor-Id", it) }
+                cookie?.let { c ->
+                    header("Cookie", c)
+                    header("X-Goog-AuthUser", authUserFor(session))
+                    pageIdFor(session)?.let { header("X-Goog-PageId", it) }
+                    sapisidFrom(c)?.let { header("Authorization", sapisidHash(it, YOUTUBE_ORIGIN)) }
+                }
+                setBody(
+                    buildJsonObject {
+                        putJsonObject("context") {
+                            putJsonObject("client") {
+                                put("clientName", "WEB")
+                                put("clientVersion", WEB_CLIENT_VERSION)
+                                put("hl", hl)
+                                put("gl", region)
+                                visitorData?.let { put("visitorData", it) }
+                            }
+                            putJsonObject("user") {
+                                put("lockedSafetyMode", false)
+                                dataSyncIdFor(session)?.let { put("onBehalfOfUser", it) }
+                            }
+                            putJsonObject("request") { put("useSsl", true) }
+                        }
+                        putJsonArray("videoIds") { videoIds.forEach { add(it) } }
+                    },
+                )
+            }.body<JsonObject>()
+        }
+    }
+
+    suspend fun getAddToPlaylist(videoIds: List<String>): JsonObject =
+        postMusic("playlist/get_add_to_playlist") {
+            putJsonArray("videoIds") { videoIds.forEach { add(it) } }
+        }
+
     /**
      * Adds tracks to a playlist, and reports the per-entry id each one landed
      * under — video id to set-video-id, for the tracks the response named.

@@ -1629,4 +1629,7 @@
     <string name="replay_year_summary_minutes">Minutos ouvidos</string>
     <string name="replay_year_mute">Silenciar a história</string>
     <string name="replay_year_unmute">Ativar o som da história</string>
+    <string name="queue_playlist_in_order">Na ordem da playlist</string>
+    <string name="queue_playlist_shuffled">Em ordem aleatória</string>
+    <string name="queue_playlist_loading">Carregando playlist…</string>
 </resources>

@@ -1576,4 +1576,7 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="queue_playlist_in_order">Çalma listesi sırasında</string>
+    <string name="queue_playlist_shuffled">Karışık sırada</string>
+    <string name="queue_playlist_loading">Çalma listesi yükleniyor…</string>
 </resources>

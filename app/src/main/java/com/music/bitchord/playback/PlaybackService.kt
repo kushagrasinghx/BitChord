@@ -783,6 +783,7 @@ class PlaybackService : MediaLibraryService() {
     private var discordPresenceUp = false
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var mcpServer: com.music.bitchord.mcp.HemuMcpServer? = null
 
     /** Canonical context owner for the active local bounded album/playlist. */
     private val boundedContextRegistry = ContextRegistry { snapshot ->
@@ -1468,6 +1469,21 @@ class PlaybackService : MediaLibraryService() {
                 .build()
                 .apply { setSmallIcon(R.drawable.ic_notification_logo) },
         )
+
+        scope.launch {
+            AppSettings.mcpServerEnabled.collect { enabled ->
+                if (enabled) {
+                    if (mcpServer == null) {
+                        mcpServer = com.music.bitchord.mcp.HemuMcpServer(buildMcpHost()).also {
+                            runCatching { it.start() }
+                        }
+                    }
+                } else {
+                    mcpServer?.stop()
+                    mcpServer = null
+                }
+            }
+        }
 
         // Both the player screen and notification route their Shuffle command
         // here. Observe its state so either surface's icon follows the queue
@@ -8620,7 +8636,70 @@ class PlaybackService : MediaLibraryService() {
     }
 
 
+    private fun buildMcpHost() = object : com.music.bitchord.mcp.McpPlaybackHost {
+        override fun getNowPlaying(): com.music.bitchord.mcp.NowPlayingSnapshot? {
+            val p = player ?: return null
+            val item = p.currentMediaItem ?: return null
+            val song = item.toSong()
+            return com.music.bitchord.mcp.NowPlayingSnapshot(
+                id = song?.videoId ?: item.mediaId,
+                title = song?.title ?: item.mediaMetadata.title?.toString().orEmpty(),
+                artist = song?.artist ?: item.mediaMetadata.artist?.toString().orEmpty(),
+                album = item.mediaMetadata.albumTitle?.toString(),
+                positionMs = p.currentPosition.coerceAtLeast(0L),
+                durationMs = p.duration.coerceAtLeast(0L),
+                isPlaying = p.isPlaying,
+            )
+        }
+
+        override fun getQueue(): List<com.music.bitchord.mcp.QueueTrackSnapshot> {
+            val p = player ?: return emptyList()
+            return (0 until p.mediaItemCount).map { idx ->
+                val item = p.getMediaItemAt(idx)
+                val song = item.toSong()
+                com.music.bitchord.mcp.QueueTrackSnapshot(
+                    id = song?.videoId ?: item.mediaId,
+                    title = song?.title ?: item.mediaMetadata.title?.toString().orEmpty(),
+                    artist = song?.artist ?: item.mediaMetadata.artist?.toString().orEmpty(),
+                    durationMs = p.duration.coerceAtLeast(0L),
+                )
+            }
+        }
+
+        override fun playbackControl(action: String, positionMs: Long?): Boolean {
+            scope.launch {
+                val p = player ?: return@launch
+                when (action.lowercase()) {
+                    "play" -> p.play()
+                    "pause" -> p.pause()
+                    "toggle" -> if (p.isPlaying) p.pause() else p.play()
+                    "next" -> p.seekToNextMediaItem()
+                    "previous" -> p.seekToPreviousMediaItem()
+                    "seek" -> positionMs?.let { p.seekTo(it.coerceAtLeast(0L)) }
+                }
+            }
+            return true
+        }
+
+        override fun setVolume(levelPercent: Int): Boolean {
+            val am = getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return false
+            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+            val target = ((levelPercent.coerceIn(0, 100) / 100f) * max).toInt()
+            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0)
+            return true
+        }
+
+        override fun searchTracks(query: String): List<com.music.bitchord.mcp.QueueTrackSnapshot> {
+            val q = query.lowercase()
+            return getQueue().filter {
+                it.title.lowercase().contains(q) || it.artist.lowercase().contains(q)
+            }
+        }
+    }
+
     override fun onDestroy() {
+        mcpServer?.stop()
+        mcpServer = null
         crossfade?.cancelAutoMixVisual()
         invalidateQueueUndo()
         queueUndoRestoreBatch = null

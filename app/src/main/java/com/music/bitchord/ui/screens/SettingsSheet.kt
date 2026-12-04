@@ -1987,6 +1987,64 @@ fun SettingsScreen(
             }
         }
 
+        var showMediaServers by remember { mutableStateOf(false) }
+        var checkingUpdate by remember { mutableStateOf(false) }
+        val mcpEnabled by AppSettings.mcpServerEnabled.collectAsStateWithLifecycle()
+        val settingsContext = LocalContext.current
+        val settingsScope = rememberCoroutineScope()
+
+        if (showMediaServers) {
+            com.music.bitchord.ui.components.MediaServerManagerDialog(onDismiss = { showMediaServers = false })
+        }
+
+        SearchableSettingsGroup(search, header = "Servers, MCP & Updates") {
+            row("Navidrome & Jellyfin Servers", "navidrome", "jellyfin", "subsonic", "server", "self-hosted") {
+                SettingsRow(
+                    icon = SfIcons.Storage,
+                    title = "Navidrome & Jellyfin Servers",
+                    subtitle = "Connect self-hosted OpenSubsonic or Jellyfin libraries",
+                    onClick = { showMediaServers = true },
+                )
+            }
+            row("MCP Server", "mcp", "ai", "agent", "local", "http", "control") {
+                SettingsRow(
+                    icon = SfIcons.Tune,
+                    title = "MCP Server (127.0.0.1:47821)",
+                    subtitle = "Allow local AI clients to inspect & control playback",
+                    trailing = {
+                        IosSwitch(
+                            checked = mcpEnabled,
+                            onCheckedChange = AppSettings::setMcpServerEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setMcpServerEnabled(!mcpEnabled) },
+                )
+            }
+            row("Check for updates", "update", "version", "release", "download", divided = false) {
+                SettingsRow(
+                    icon = SfIcons.Download,
+                    title = if (checkingUpdate) "Checking for updates…" else "Check for updates",
+                    subtitle = "Current version: v${com.music.bitchord.BuildConfig.VERSION_NAME}",
+                    onClick = {
+                        if (!checkingUpdate) {
+                            checkingUpdate = true
+                            settingsScope.launch {
+                                com.music.bitchord.data.AppUpdateChecker.check()
+                                checkingUpdate = false
+                                if (com.music.bitchord.data.AppUpdateChecker.available.value == null) {
+                                    android.widget.Toast.makeText(
+                                        settingsContext,
+                                        "You're up to date (v${com.music.bitchord.BuildConfig.VERSION_NAME})",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }
+
         // Read after every group above has had its turn at the query, which is
         // what makes this an accurate "nothing here" rather than a guess.
         if (searching && !search.anyMatch) {

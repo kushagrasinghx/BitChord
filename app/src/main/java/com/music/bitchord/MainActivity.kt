@@ -3171,6 +3171,16 @@ private fun BitChordApp(
                 .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
         ) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
+                val showBg = AppSettings.showBackgroundPortrait.collectAsStateWithLifecycle().value
+                val bgOpacity = AppSettings.backgroundPortraitOpacity.collectAsStateWithLifecycle().value
+                val bgAlignX = AppSettings.portraitAlignmentX.collectAsStateWithLifecycle().value
+                val bgModel = AppSettings.customPortraitPath.collectAsStateWithLifecycle().value?.let { java.io.File(it) }
+                com.music.bitchord.ui.screens.PortraitBackgroundLayer(
+                    showBackgroundPortrait = showBg,
+                    backgroundPortraitOpacity = bgOpacity,
+                    portraitAlignmentX = bgAlignX,
+                    portraitModel = bgModel,
+                )
                 AnimatedContent(
                     // Whatever is on top of the back stack — see [AppNavigator].
                     targetState = when {
@@ -3731,7 +3741,7 @@ private fun BitChordApp(
                                 title = stringResource(R.string.listen_now),
                                 signedIn = signedIn,
                                 showHeaderPortrait = AppSettings.showHeaderPortrait.collectAsStateWithLifecycle().value,
-                                showBackgroundPortrait = AppSettings.showBackgroundPortrait.collectAsStateWithLifecycle().value,
+                                showBackgroundPortrait = false,
                                 backgroundPortraitOpacity = AppSettings.backgroundPortraitOpacity.collectAsStateWithLifecycle().value,
                                 portraitAlignmentX = AppSettings.portraitAlignmentX.collectAsStateWithLifecycle().value,
                                 portraitModel = AppSettings.customPortraitPath.collectAsStateWithLifecycle().value?.let { java.io.File(it) },

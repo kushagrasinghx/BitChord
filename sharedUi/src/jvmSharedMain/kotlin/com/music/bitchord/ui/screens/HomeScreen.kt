@@ -116,6 +116,48 @@ private fun List<ShelfItem>.playingItemMatcher(song: Song?): (ShelfItem) -> Bool
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun PortraitBackgroundLayer(
+    showBackgroundPortrait: Boolean,
+    backgroundPortraitOpacity: Float,
+    portraitAlignmentX: Float,
+    portraitModel: Any?,
+) {
+    if (!showBackgroundPortrait) return
+    val bgAlign = BiasAlignment((portraitAlignmentX * 2f - 1f).coerceIn(-1f, 1f), -0.2f)
+    val bgMod = Modifier
+        .fillMaxSize()
+        .graphicsLayer { alpha = backgroundPortraitOpacity.coerceIn(0.05f, 0.45f) }
+    if (portraitModel != null) {
+        AsyncImage(
+            model = portraitModel,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = bgAlign,
+            modifier = bgMod,
+        )
+    } else {
+        Image(
+            painter = painterResource(Res.drawable.gift_portrait),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = bgAlign,
+            modifier = bgMod,
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.65f to MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                    1f to MaterialTheme.colorScheme.background,
+                ),
+            ),
+    )
+}
+
+@Composable
 fun HomeScreen(
     state: UiState<List<HomeShelf>>,
     listState: LazyListState,

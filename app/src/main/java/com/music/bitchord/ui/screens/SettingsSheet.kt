@@ -1495,6 +1495,89 @@ fun SettingsScreen(
                     )
                 }
             }
+            row("Show header portrait [Beta]", "portrait", "photo", "header", "beta") {
+                SettingsRow(
+                    icon = SfIcons.Appearance,
+                    title = "Show header portrait [Beta]",
+                    subtitle = "Display rounded photo beside the Home title",
+                    trailing = {
+                        IosSwitch(
+                            checked = showHeaderPortrait,
+                            onCheckedChange = AppSettings::setShowHeaderPortrait,
+                        )
+                    },
+                    onClick = { AppSettings.setShowHeaderPortrait(!showHeaderPortrait) },
+                )
+            }
+            row("Show background photo", "portrait", "background", "faded", "appearance") {
+                SettingsRow(
+                    icon = SfIcons.Appearance,
+                    title = "Show background photo",
+                    subtitle = "Subtle faded photo behind all screens",
+                    trailing = {
+                        IosSwitch(
+                            checked = showBackgroundPortrait,
+                            onCheckedChange = AppSettings::setShowBackgroundPortrait,
+                        )
+                    },
+                    onClick = { AppSettings.setShowBackgroundPortrait(!showBackgroundPortrait) },
+                )
+            }
+            row("Background opacity", "opacity", "fade", "background", "appearance") {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Background opacity", style = MaterialTheme.typography.bodyLarge)
+                        Text("${(bgPortraitOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Slider(
+                        value = bgPortraitOpacity,
+                        onValueChange = AppSettings::setBackgroundPortraitOpacity,
+                        valueRange = 0.05f..0.45f,
+                    )
+                }
+            }
+            row("Photo horizontal position", "align", "left", "right", "crop", "position", "appearance") {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Horizontal position", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            when {
+                                portraitAlignX < 0.35f -> "Left (${(portraitAlignX * 100).toInt()}%)"
+                                portraitAlignX > 0.65f -> "Right (${(portraitAlignX * 100).toInt()}%)"
+                                else -> "Center (${(portraitAlignX * 100).toInt()}%)"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Slider(
+                        value = portraitAlignX,
+                        onValueChange = AppSettings::setPortraitAlignmentX,
+                        valueRange = 0f..1f,
+                    )
+                }
+            }
+            row("Upload custom photo", "upload", "photo", "image", "gallery", "appearance", divided = customPortraitPath != null) {
+                SettingsRow(
+                    icon = SfIcons.Add,
+                    title = if (customPortraitPath != null) "Change background photo" else "Upload background photo",
+                    subtitle = if (customPortraitPath != null) "Tap to pick a new photo" else "Pick any photo from your gallery",
+                    onClick = { portraitPicker.launch("image/*") },
+                )
+            }
+            if (customPortraitPath != null) {
+                row("Reset portrait photo", "reset", "default", "photo", "appearance", divided = false) {
+                    SettingsRow(
+                        icon = SfIcons.DeleteSweep,
+                        title = "Reset to default photo",
+                        subtitle = "Restore original built-in portrait",
+                        onClick = {
+                            AppSettings.setCustomPortraitPath(null)
+                            android.widget.Toast.makeText(settingsContext, "Reset to default portrait", android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                }
+            }
         }
 
         if (shows(SettingsCategory.PERFORMANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.performance)) {
@@ -2023,92 +2106,6 @@ fun SettingsScreen(
 
         if (showMediaServers) {
             com.music.bitchord.ui.components.MediaServerManagerDialog(onDismiss = { showMediaServers = false })
-        }
-
-        SearchableSettingsGroup(search, header = "Portrait & Personalization [Beta]") {
-            row("Show header portrait [Beta]", "portrait", "photo", "header", "beta") {
-                SettingsRow(
-                    icon = SfIcons.Appearance,
-                    title = "Show header portrait [Beta]",
-                    subtitle = "Display rounded photo beside the Home title",
-                    trailing = {
-                        IosSwitch(
-                            checked = showHeaderPortrait,
-                            onCheckedChange = AppSettings::setShowHeaderPortrait,
-                        )
-                    },
-                    onClick = { AppSettings.setShowHeaderPortrait(!showHeaderPortrait) },
-                )
-            }
-            row("Show background portrait [Beta]", "portrait", "background", "faded", "beta") {
-                SettingsRow(
-                    icon = SfIcons.Appearance,
-                    title = "Show background portrait [Beta]",
-                    subtitle = "Subtle faded photo behind the Home screen",
-                    trailing = {
-                        IosSwitch(
-                            checked = showBackgroundPortrait,
-                            onCheckedChange = AppSettings::setShowBackgroundPortrait,
-                        )
-                    },
-                    onClick = { AppSettings.setShowBackgroundPortrait(!showBackgroundPortrait) },
-                )
-            }
-            row("Background opacity [Beta]", "opacity", "fade", "background", "beta") {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Background opacity [Beta]", style = MaterialTheme.typography.bodyLarge)
-                        Text("${(bgPortraitOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Slider(
-                        value = bgPortraitOpacity,
-                        onValueChange = AppSettings::setBackgroundPortraitOpacity,
-                        valueRange = 0.05f..0.45f,
-                    )
-                }
-            }
-            row("Portrait alignment [Beta]", "align", "left", "right", "crop", "position", "beta") {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Horizontal position [Beta]", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            when {
-                                portraitAlignX < 0.35f -> "Left (${(portraitAlignX * 100).toInt()}%)"
-                                portraitAlignX > 0.65f -> "Right (${(portraitAlignX * 100).toInt()}%)"
-                                else -> "Center (${(portraitAlignX * 100).toInt()}%)"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Slider(
-                        value = portraitAlignX,
-                        onValueChange = AppSettings::setPortraitAlignmentX,
-                        valueRange = 0f..1f,
-                    )
-                }
-            }
-            row("Upload custom photo [Beta]", "upload", "photo", "image", "gallery", "beta", divided = false) {
-                SettingsRow(
-                    icon = SfIcons.Add,
-                    title = if (customPortraitPath != null) "Change custom photo [Beta]" else "Upload custom photo [Beta]",
-                    subtitle = if (customPortraitPath != null) "Tap to pick a new photo (long-press or reset below)" else "Pick any photo from your gallery",
-                    onClick = { portraitPicker.launch("image/*") },
-                )
-            }
-            if (customPortraitPath != null) {
-                row("Reset portrait photo", "reset", "default", "photo", divided = false) {
-                    SettingsRow(
-                        icon = SfIcons.DeleteSweep,
-                        title = "Reset to default photo",
-                        subtitle = "Restore original built-in portrait",
-                        onClick = {
-                            AppSettings.setCustomPortraitPath(null)
-                            android.widget.Toast.makeText(settingsContext, "Reset to default portrait", android.widget.Toast.LENGTH_SHORT).show()
-                        },
-                    )
-                }
-            }
         }
 
         SearchableSettingsGroup(search, header = "Servers, MCP & Updates") {

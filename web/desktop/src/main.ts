@@ -19,8 +19,6 @@ import { ensureAppFolders } from './appPaths';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
-import { startExternalGoogleSignIn } from './externalAuth';
-import { flushYtCookies, readYtAuthPrefs, restoreYtCookies, watchYtCookies, writeYtAuthMeta, type SavedYtAuthPrefs } from './ytSession';
 
 
 /**
@@ -50,9 +48,6 @@ protocol.registerSchemesAsPrivileged([
 
 // Sites see Chrome; Google's sign-in windows keep Electron's own agent (windows.ts).
 app.userAgentFallback = chromeUserAgent();
-// Hide the automation flag so Google's "this browser or app may not be secure"
-// check (which keys off navigator.webdriver) doesn't trip on the sign-in window.
-app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 
 // A music player works while it's behind other windows or in the tray. Left
 // to itself, Chromium treats a window that isn't in front as backgrounded and
@@ -174,7 +169,6 @@ const CAPABILITIES: Capability[] = [
 ];
 
 function broadcast(event: BridgeEvent): void {
-  if (event.event === 'yt.authState') writeYtAuthMeta({ auth: event.data });
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-bridge:event', event);
 }
 
@@ -195,13 +189,7 @@ function serveBridge(): void {
   ipcMain.handle('bitchord-bridge:call', async (event, message: unknown) => {
     if (!isBridgeRequest(message)) return null;
     if (!fromPage(event)) return errorResponse(message.id, 'forbidden', 'Only the BitChord page may use the bridge.');
-    const response = await (isAddonRequest(message) ? handleAddonRequest(message) : dispatch(message)).catch((error: unknown) =>
-      errorResponse(message.id, 'internal', String(error)),
-    );
-    if (message.method === 'yt.authState' && response.ok) {
-      writeYtAuthMeta({ auth: response.result as import('@bitchord/shared/bridge').YtAuthState });
-    }
-    return response;
+    return (isAddonRequest(message) ? handleAddonRequest(message) : dispatch(message)).catch((error: unknown) => errorResponse(message.id, 'internal', String(error)));
   });
 
   const onCookie = createCookieWatcher(broadcast);
@@ -209,15 +197,6 @@ function serveBridge(): void {
 
   discord.onDiscordState((data) => broadcast({ event: 'discord.state', data }));
   extensionStorage().onChanged((changes) => {
-    if ('yt.prefs' in changes && changes['yt.prefs']?.newValue && typeof changes['yt.prefs'].newValue === 'object') {
-      const prefs = changes['yt.prefs'].newValue as Partial<SavedYtAuthPrefs>;
-      writeYtAuthMeta({
-        prefs: {
-          connected: prefs.connected !== false,
-          selectedChannelId: typeof prefs.selectedChannelId === 'string' ? prefs.selectedChannelId : null,
-        },
-      });
-    }
     if (!Object.keys(changes).some((key) => key.startsWith('discord.'))) return;
     void discord.discordState().then((data) => broadcast({ event: 'discord.state', data }));
   });
@@ -288,13 +267,6 @@ function createMainWindow(): void {
 
   // Sign-ins open in the app's own browser; every other link in the system's.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    // Google sign-in goes through a real external browser (Chrome/Edge) so
-    // Google's "this browser or app may not be secure" check doesn't trip;
-    // cookies are captured afterwards via CDP and injected into the session.
-    if (/accounts\.google\.com/.test(url) && /ServiceLogin|AddSession|signin|oauth/i.test(url)) {
-      void startExternalGoogleSignIn();
-      return { action: 'deny' };
-    }
     if (opensInApp(url)) openBrowserWindow(url, mainWindow);
     else openExternally(url);
     return { action: 'deny' };
@@ -344,26 +316,7 @@ async function serveDesktopSettings(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
-  session.defaultSession.setUserAgent(chromeUserAgent());
-  // Strip the "Electron" client hint so Google's secure-browser check (which
-  // keys off Sec-CH-UA containing Electron) doesn't trip on sign-in.
-  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
-    const headers = { ...details.requestHeaders };
-    if (headers['Sec-CH-UA']) headers['Sec-CH-UA'] = '"Chromium";v="130", "Not A Brand";v="99"';
-    if (headers['sec-ch-ua']) headers['sec-ch-ua'] = '"Chromium";v="130", "Not A Brand";v="99"';
-    if (headers['Sec-CH-UA-Platform']) headers['Sec-CH-UA-Platform'] = '"Windows"';
-    if (headers['sec-ch-ua-platform']) headers['sec-ch-ua-platform'] = '"Windows"';
-    callback({ requestHeaders: headers });
-  });
   ensureAppFolders();
-  // Restore saved yt-auth preferences and YouTube cookies before opening the window.
-  const storedPrefs = await extensionStorage().get('yt.prefs');
-  if (!storedPrefs['yt.prefs']) {
-    const savedPrefs = readYtAuthPrefs();
-    if (savedPrefs) await extensionStorage().set({ 'yt.prefs': savedPrefs });
-  }
-  await restoreYtCookies();
-  watchYtCookies();
   serveRenderer();
   serveAddonMedia(PAGE_ORIGIN);
   installHeaderRules();
@@ -371,10 +324,11 @@ app.whenReady().then(async () => {
   await serveDesktopSettings();
 
   // The app's own folder in the user's Music directory, and its JSON config.
-  ipcMain.handle('bitchord-app:get-root', () => ensureAppFolders());
-  ipcMain.handle('bitchord-config:get', () => configGet());
-  ipcMain.handle('bitchord-config:set', (_event, patch: unknown) => {
-    if (patch && typeof patch === 'object') configSet(patch as Record<string, unknown>);
+  ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
+  ipcMain.handle('bitchord-config:get', (event) => (fromPage(event) ? configGet() : null));
+  ipcMain.handle('bitchord-config:set', (event, patch: unknown) => {
+    if (!fromPage(event)) return null;
+    if (patch && typeof patch === 'object' && !Array.isArray(patch)) configSet(patch as Record<string, unknown>);
     return configGet();
   });
 
@@ -393,7 +347,7 @@ app.whenReady().then(async () => {
 
   // Window full screen, backed by the OS (Windows API) rather than the page's
   // document.fullscreenElement, so it remembers and restores the windowed bounds.
-  ipcMain.handle('bitchord-window:state', () => ({
+  ipcMain.handle('bitchord-window:state', (event) => (!fromPage(event) ? null : {
     maximized: mainWindow?.isMaximized() ?? false,
     fullscreen: mainWindow?.isFullScreen() ?? false,
   }));
@@ -404,12 +358,17 @@ app.whenReady().then(async () => {
   });
 
   // Window control IPC for the frameless custom title bar.
-  ipcMain.on('window:minimize', () => mainWindow?.minimize());
-  ipcMain.on('window:maximize', () => {
-    if (!mainWindow) return;
-    mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize();
+  ipcMain.on('window:minimize', (event) => {
+    if (fromPage(event)) mainWindow?.minimize();
   });
-  ipcMain.on('window:close', () => mainWindow?.close());
+  ipcMain.on('window:maximize', (event) => {
+    if (!fromPage(event) || !mainWindow) return;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  });
+  ipcMain.on('window:close', (event) => {
+    if (fromPage(event)) mainWindow?.close();
+  });
 
   createMainWindow();
   app.on('activate', showMainWindow);
@@ -421,7 +380,6 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   thumbar?.dispose();
-  flushYtCookies();
   playbackFlush();
   extensionStorage().flush();
   flushDesktopSettings();

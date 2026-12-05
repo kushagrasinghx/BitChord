@@ -248,6 +248,11 @@ import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.BrowseActionsMenu
 import com.music.bitchord.ui.components.BrowseTarget
+import com.music.bitchord.ui.components.collectionCoverKey
+import com.music.bitchord.ui.components.collectionSourceId
+import com.music.bitchord.ui.components.observeCollectionCover
+import com.music.bitchord.ui.components.rememberCollectionCover
+import com.music.bitchord.ui.components.rememberCollectionCoverEditor
 import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.components.InfoAlert
 import com.music.bitchord.ui.components.DownloadManagerPage
@@ -2538,8 +2543,11 @@ private fun BitChordApp(
         topDetail?.takeIf { it.type == BrowseType.ARTIST }
             ?.let { AppleArtistArtRepository.cached(it.browseId) }
     }
+    val detailCover = rememberCollectionCover(remember(topDetail?.browseId, topDetail?.type) {
+        collectionCoverKey(topDetail?.browseId, topDetail?.type)
+    })
     val detailPalette = rememberArtworkPalette(
-        imageUrl = detailApple?.heroUrl ?: topDetail?.thumbnailUrl,
+        imageUrl = detailApple?.heroUrl ?: detailCover?.uri ?: topDetail?.thumbnailUrl,
         keyColors = detailApple?.keyColors(),
     )
 
@@ -4248,7 +4256,14 @@ private fun BitChordApp(
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                                if (isReleaseDetail && releaseSongs.isNotEmpty()) {
+                                val emptyCoverPlaylist = if (detail.type == BrowseType.PLAYLIST && releaseSongs.isEmpty()) {
+                                    val ownership by viewModel.playlistOwned.collectAsStateWithLifecycle()
+                                    OfflinePlaylists.get(detail.browseId)?.isLiked == false ||
+                                        localPlaylists.any { it.browseId == detail.browseId } ||
+                                        (signedIn && playlists.any { it.browseId == detail.browseId } &&
+                                            ownership[detail.browseId] == true)
+                                } else false
+                                if (isReleaseDetail && (releaseSongs.isNotEmpty() || emptyCoverPlaylist)) {
                                     // The page's own tracks, in the order the page
                                     // shows them, so the sheet has them already and
                                     // Play, Shuffle and Open are the buttons beside
@@ -5356,6 +5371,7 @@ private fun BitChordApp(
         // overflow. What a track's long-press menu is to one song, this is to
         // the whole release — the queue rows above all.
         // One body for every frame alike — see songMenuBody.
+        val coverEditor = rememberCollectionCoverEditor(activeAccountId to activeProfileId)
         val browseMenuBody: @Composable (BrowseTarget) -> Unit = { target ->
             // Every row here closes the menu first: the tracks may still have to
             // be fetched, and leaving the sheet up over a request nothing on it
@@ -5409,6 +5425,32 @@ private fun BitChordApp(
             // A playlist imported onto this device (signed out, or YouTube
             // refused it) is the user's to rename and delete as well.
             val importEditable = localPlaylists.firstOrNull { it.browseId == target.browseId }
+            val sourceId = target.browseId?.let(::collectionSourceId)
+            LaunchedEffect(sourceId, target.type) {
+                if (target.type == BrowseType.ALBUM && sourceId != null) viewModel.resolveAlbumCoverIdentity(sourceId)
+            }
+            // Account membership alone isn't ownership. Use the existing ownership
+            // lookup on the library's ID even if a card supplied the bare ID.
+            val accountCoverPlaylist = sourceId?.takeIf { id ->
+                signedIn && target.type == BrowseType.PLAYLIST && !id.startsWith("local:")
+            }?.let { id -> playlists.firstOrNull { it.playlistId == id.removePrefix("VL") } }
+            val accountCoverId = accountCoverPlaylist?.browseId
+            LaunchedEffect(accountCoverId, activeAccountId, activeProfileId) {
+                viewModel.resolvePlaylistOwnership(accountCoverId)
+            }
+            val remoteCoverEditable = accountCoverId != null &&
+                (ownedPlaylists[accountCoverId] ?: ownedPlaylists[sourceId]) == true
+            val importedCoverId = sourceId?.let { id ->
+                localPlaylists.firstOrNull { it.id == id || it.browseId == id }?.browseId
+            }
+            val coverKey = when {
+                target.type == BrowseType.ALBUM -> collectionCoverKey(target.browseId, target.type)
+                offlineEditable != null -> collectionCoverKey(offlineEditable.browseId, BrowseType.PLAYLIST)
+                importedCoverId != null -> collectionCoverKey(importedCoverId, BrowseType.PLAYLIST)
+                remoteCoverEditable -> collectionCoverKey(accountCoverId, BrowseType.PLAYLIST)
+                else -> null
+            }
+            val customCover = observeCollectionCover(coverKey)
             BrowseActionsMenu(
                 // The live answer, not the one the target was built with.
                 target = target.copy(
@@ -5423,6 +5465,18 @@ private fun BitChordApp(
                     browseMenuOrigin = null
                 },
                 startRenaming = browseRenameInSheet,
+                onPickCover = coverKey?.let { key ->
+                    {
+                        browseActions = null
+                        coverEditor.pick(key, remoteCoverEditable)
+                    }
+                },
+                onRemoveCover = coverKey?.takeIf { customCover != null }?.let { key ->
+                    {
+                        browseActions = null
+                        coverEditor.remove(key)
+                    }
+                },
                 onPlayNext = act(playSongsNext),
                 onAddToQueue = act(addSongsToQueue),
                 onPlay = act { songs ->
@@ -5436,7 +5490,9 @@ private fun BitChordApp(
                     QueueShuffle.enableForNextQueue()
                     play(songs, songs.indices.random())
                 }.takeIf { target.fromCard },
-                onAddToPlaylists = if (target.type == BrowseType.ALBUM && target.browseId != null && signedIn) {
+                onAddToPlaylists = if (target.type == BrowseType.ALBUM && target.browseId != null && signedIn &&
+                    (target.fromCard || target.songs.isNotEmpty())
+                ) {
                     {
                         browseActions = null
                         viewModel.loadPlaylists()
@@ -5483,7 +5539,7 @@ private fun BitChordApp(
                                 )
                             },
                     )
-                }.takeIf { downloadable },
+                }.takeIf { downloadable && (target.fromCard || target.songs.isNotEmpty()) },
                 // The same link a share off YouTube Music's own overflow
                 // gives — built from the browse id rather than fetched,
                 // since nothing about it depends on the tracks or the
@@ -5542,7 +5598,7 @@ private fun BitChordApp(
                         viewModel.retitleDetail(p.browseId, name.trim())
                     }
                 },
-                onReorder = playlist?.let { p ->
+                onReorder = playlist?.takeIf { target.fromCard || target.songs.isNotEmpty() }?.let { p ->
                     {
                         browseActions = null
                         // Rearranged on the playlist's own page: open it first
@@ -5580,12 +5636,14 @@ private fun BitChordApp(
                         // Its page has nothing left to show; take it away too.
                         if (detail?.browseId == p.browseId) viewModel.closeDetail()
                         OfflinePlaylists.delete(p.browseId)
+                        collectionCoverKey(p.browseId, BrowseType.PLAYLIST)?.let(coverEditor.remove)
                     }
                 } ?: importEditable?.let { p ->
                     {
                         browseActions = null
                         if (detail?.browseId == p.browseId) viewModel.closeDetail()
                         com.music.bitchord.data.spotify.LocalPlaylistStore.deletePlaylist(p.browseId)
+                        collectionCoverKey(p.browseId, BrowseType.PLAYLIST)?.let(coverEditor.remove)
                     }
                 },
                 onDeleteDownload = target.downloadId?.let { id ->

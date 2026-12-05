@@ -43,6 +43,7 @@ import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.ui.AppUi
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_logo
 import com.music.bitchord.sharedui.resources.mixes_none
@@ -231,8 +232,10 @@ private fun StationTile(
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
+        val cover = AppUi.collectionArtwork(item.browseId)
         AsyncImage(
-            model = item.thumbnailUrl.artworkAt(TILE_BLUR_ART_PX),
+            model = cover?.uri ?: item.thumbnailUrl.artworkAt(TILE_BLUR_ART_PX),
+            onError = { cover?.onError?.invoke() },
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -322,7 +325,8 @@ private fun FeatureCard(
     onLongPress: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val palette = rememberArtworkPalette(item.thumbnailUrl, artPx = HEADER_ART_PX)
+    val cover = AppUi.collectionArtwork(item.browseId)
+    val palette = rememberArtworkPalette(cover?.uri ?: item.thumbnailUrl, artPx = HEADER_ART_PX)
     val shape = RoundedCornerShape(FEATURE_CORNER)
     Column(
         modifier = modifier
@@ -333,7 +337,8 @@ private fun FeatureCard(
             .contextClick(onLongPress),
     ) {
         AsyncImage(
-            model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
+            model = cover?.uri ?: item.thumbnailUrl.artworkAt(HEADER_ART_PX),
+            onError = { cover?.onError?.invoke() },
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier

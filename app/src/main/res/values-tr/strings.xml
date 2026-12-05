@@ -1576,4 +1576,8 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="set_custom_cover">Özel kapak ayarla</string>
+    <string name="change_custom_cover">Özel kapağı değiştir</string>
+    <string name="remove_custom_cover">Özel kapağı kaldır</string>
+    <string name="custom_cover_failed">Kapak güncellenemedi</string>
 </resources>

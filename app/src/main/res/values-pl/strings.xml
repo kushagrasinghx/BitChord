@@ -1671,4 +1671,8 @@
     <string name="replay_year_summary_minutes">Przesłuchane minuty</string>
     <string name="replay_year_mute">Wycisz historię</string>
     <string name="replay_year_unmute">Włącz dźwięk historii</string>
+    <string name="set_custom_cover">Ustaw własną okładkę</string>
+    <string name="change_custom_cover">Zmień własną okładkę</string>
+    <string name="remove_custom_cover">Usuń własną okładkę</string>
+    <string name="custom_cover_failed">Nie udało się zaktualizować okładki</string>
 </resources>

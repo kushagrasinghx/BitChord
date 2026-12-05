@@ -1663,4 +1663,8 @@
     <string name="replay_year_summary_minutes">Минут прослушано</string>
     <string name="replay_year_mute">Выключить звук истории</string>
     <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="set_custom_cover">Установить свою обложку</string>
+    <string name="change_custom_cover">Заменить свою обложку</string>
+    <string name="remove_custom_cover">Убрать свою обложку</string>
+    <string name="custom_cover_failed">Не удалось обновить обложку</string>
 </resources>

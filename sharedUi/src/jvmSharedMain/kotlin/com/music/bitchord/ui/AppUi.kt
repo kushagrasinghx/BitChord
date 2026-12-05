@@ -3,6 +3,7 @@ package com.music.bitchord.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.bitchord.data.canvas.CanvasArtwork
+import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.settings.LibrarySort
 import kotlinx.coroutines.flow.StateFlow
 
@@ -27,6 +28,11 @@ interface AppUiHost {
     @Composable
     fun downloadedIds(): Set<String>
 
+    /** Optional platform artwork override. Keep the collection's original model unchanged. */
+    @Composable
+    // Keep default arguments on the AppUi wrapper, not on this override point.
+    fun collectionArtwork(browseId: String?, type: BrowseType?): CollectionArtworkOverride? = null
+
     /**
      * A release's motion cover, for Home's Top Picks — the same lookup the
      * album page makes. Null is the normal answer, and the only one where the
@@ -41,6 +47,8 @@ interface AppUiHost {
     suspend fun artistMotion(browseId: String, artistName: String): CanvasArtwork? = null
 }
 
+data class CollectionArtworkOverride(val uri: String, val onError: () -> Unit)
+
 object AppUi {
     @Volatile
     private var installed: AppUiHost? = null
@@ -51,6 +59,10 @@ object AppUi {
 
     val host: AppUiHost
         get() = checkNotNull(installed) { "AppUi.install was not called" }
+
+    @Composable
+    fun collectionArtwork(browseId: String?, type: BrowseType? = null): CollectionArtworkOverride? =
+        installed?.collectionArtwork(browseId, type)
 }
 
 /**

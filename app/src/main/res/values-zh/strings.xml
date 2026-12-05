@@ -1590,4 +1590,8 @@
     <string name="replay_year_summary_minutes">收听分钟数</string>
     <string name="replay_year_mute">将故事静音</string>
     <string name="replay_year_unmute">取消故事静音</string>
+    <string name="set_custom_cover">设置自定义封面</string>
+    <string name="change_custom_cover">更换自定义封面</string>
+    <string name="remove_custom_cover">移除自定义封面</string>
+    <string name="custom_cover_failed">无法更新封面</string>
 </resources>

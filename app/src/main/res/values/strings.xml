@@ -1498,4 +1498,8 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="set_custom_cover">Set custom cover</string>
+    <string name="change_custom_cover">Change custom cover</string>
+    <string name="remove_custom_cover">Remove custom cover</string>
+    <string name="custom_cover_failed">Could not update cover artwork</string>
 </resources>

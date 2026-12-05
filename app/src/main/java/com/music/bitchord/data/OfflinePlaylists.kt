@@ -112,7 +112,7 @@ object OfflinePlaylists {
     /** A new, empty playlist — or one holding [songs], when it was made to take them. */
     fun create(title: String, songs: List<Song> = emptyList()): OfflinePlaylist {
         val playlist = OfflinePlaylist(
-            id = "p" + System.currentTimeMillis().toString(36),
+            id = "p" + java.util.UUID.randomUUID(),
             title = title.trim(),
             songs = songs.filter { it.localUri != null }.distinctBy { it.localUri }.map { it.stored() },
         )

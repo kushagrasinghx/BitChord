@@ -1619,4 +1619,8 @@
     <string name="replay_year_summary_minutes">सुने गए मिनट</string>
     <string name="replay_year_mute">स्टोरी म्यूट करें</string>
     <string name="replay_year_unmute">स्टोरी अनम्यूट करें</string>
+    <string name="set_custom_cover">कस्टम कवर सेट करें</string>
+    <string name="change_custom_cover">कस्टम कवर बदलें</string>
+    <string name="remove_custom_cover">कस्टम कवर हटाएँ</string>
+    <string name="custom_cover_failed">कवर अपडेट नहीं हो सका</string>
 </resources>

@@ -80,6 +80,7 @@ import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.DownloadedCollection
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.CoverPlaceholder
+import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.components.ExplicitSongTitle
 import com.music.bitchord.ui.components.LIBRARY_GRID_SPACING
 import com.music.bitchord.ui.components.MessageState
@@ -697,9 +698,11 @@ private fun AlbumGridCard(
                 .thumbnailBorder(CARD_SHAPE),
         ) {
             CoverPlaceholder(group.placeholderIcon(), Modifier.fillMaxSize())
-            if (art != null) {
+            val cover = AppUi.collectionArtwork(group.browseId, group.type)
+            if (art != null || cover != null) {
                 AsyncImage(
-                    model = art.artworkAt(CARD_ART_PX),
+                    model = cover?.uri ?: art.artworkAt(CARD_ART_PX),
+                    onError = { cover?.onError?.invoke() },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -749,9 +752,11 @@ private fun AlbumRow(
     ) {
         Box(Modifier.size(52.dp).clip(shape).thumbnailBorder(shape)) {
             CoverPlaceholder(group.placeholderIcon(), Modifier.fillMaxSize(), iconFraction = 0.46f)
-            if (art != null) {
+            val cover = AppUi.collectionArtwork(group.browseId, group.type)
+            if (art != null || cover != null) {
                 AsyncImage(
-                    model = art.artworkAt(ROW_ART_PX),
+                    model = cover?.uri ?: art.artworkAt(ROW_ART_PX),
+                    onError = { cover?.onError?.invoke() },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

@@ -731,6 +731,8 @@ object YtMusicRepository {
          * continuation, same as [header].
          */
         val description: String? = null,
+        /** The verified backing playlist for a catalogue album. */
+        val albumPlaylistId: String? = null,
     )
 
     /**
@@ -755,6 +757,11 @@ object YtMusicRepository {
         else page.copy(owned = InnertubeParser.parsePlaylistOwned(response))
     }
 
+    /** Lightweight identity lookup for an album card whose page was not opened. */
+    suspend fun albumPlaylistIdentity(browseId: String): Result<String?> = call("album-identity:$browseId") {
+        InnertubeParser.parseAlbumPlaylistId(Innertube.browse(browseId))
+    }
+
     /**
      * Joins an album's metadata page to its authoritative track listing.
      *
@@ -767,12 +774,13 @@ object YtMusicRepository {
      * [albumPlaylistOf]. Otherwise the album's own rows stand.
      */
     private suspend fun albumPageOf(albumResponse: JsonObject): SongPage {
-        val metadata = pageOf(albumResponse)
+        val metadata = pageOf(albumResponse).copy(albumPlaylistId = InnertubeParser.parseAlbumPlaylistId(albumResponse))
         val playlist = albumPlaylistOf(albumResponse, metadata.songs.size) ?: return metadata
         return pageOf(playlist).copy(
             library = metadata.library,
             header = metadata.header,
             description = metadata.description,
+            albumPlaylistId = metadata.albumPlaylistId,
         )
     }
 

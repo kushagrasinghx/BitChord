@@ -1596,4 +1596,8 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="set_custom_cover">ตั้งค่าภาพปกแบบกำหนดเอง</string>
+    <string name="change_custom_cover">เปลี่ยนภาพปกแบบกำหนดเอง</string>
+    <string name="remove_custom_cover">นำภาพปกแบบกำหนดเองออก</string>
+    <string name="custom_cover_failed">อัปเดตภาพปกไม่ได้</string>
 </resources>

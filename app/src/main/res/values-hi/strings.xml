@@ -1198,6 +1198,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">डाउनलोड के साथ लिरिक्स सहेजें</string>
+    <string name="download_lyrics_subtitle">ऑफ़लाइन प्लेबैक के लिए हर डाउनलोड किए गए ट्रैक के साथ लिरिक्स और अनुवाद सहेजता है। अनुवाद ऑनलाइन अनुवाद सेवा से मांगे जाते हैं।</string>
 
     <string name="search_languages">Search languages</string>
 

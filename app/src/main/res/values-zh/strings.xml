@@ -1177,6 +1177,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">随下载保存歌词</string>
+    <string name="download_lyrics_subtitle">为每个已下载的曲目保留歌词和翻译，以便离线播放。翻译由在线翻译服务提供。</string>
 
     <string name="search_languages">Search languages</string>
 

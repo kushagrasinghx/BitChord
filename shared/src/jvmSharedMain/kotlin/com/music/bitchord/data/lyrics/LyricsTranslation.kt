@@ -171,16 +171,53 @@ object LyricsTranslation {
 
         val slots = flatten(lines)
         if (slots.isEmpty()) return Result.Unavailable
+
+        // A downloaded track keeps its translation beside its lyrics, outside
+        // the bounded cache below. Read before the cache so a saved answer
+        // still works after the cache has been trimmed or the app has no
+        // connection at all.
+        DownloadedLyrics.translation(trackId, target, lines)?.let { saved ->
+            // The stored lines are the translated words; the sweep still has to
+            // follow the original vocal, exactly as [rebuild] makes it do, so
+            // the timing references are taken from the sheet on screen rather
+            // than from the file.
+            val translated = DownloadedLyrics.toLines(saved.lines).mapIndexed { index, line ->
+                val original = lines.getOrNull(index)
+                line.copy(
+                    timingSource = original?.takeIf { it.isWordSynced },
+                    background = line.background?.let { backing ->
+                        backing.copy(
+                            timingSource = original?.background?.takeIf { it.isWordSynced },
+                        )
+                    },
+                )
+            }
+            return if (sameLanguage(saved.sourceLanguage, target)) {
+                Result.SameLanguage(saved.sourceLanguage)
+            } else {
+                Result.Translated(
+                    lines = translated,
+                    sourceLanguage = saved.sourceLanguage,
+                    fromCache = true,
+                )
+            }
+        }
+
         val cacheKey = cacheKey(trackId, target, slots)
         val cached = memory.get(cacheKey) ?: readCache(cacheKey)?.also {
             memory.put(cacheKey, it)
         }
         if (cached != null && cached.version == CACHE_VERSION && cached.texts.size == slots.size) {
+            val rebuilt = rebuild(lines, slots, cached.texts)
+            // Keep the download's own copy in step even when this answer came
+            // from the shared cache: the cache may later be trimmed, and this
+            // track was asked to keep its lyrics.
+            DownloadedLyrics.saveTranslation(trackId, target, cached.sourceLanguage, rebuilt, lines)
             return if (sameLanguage(cached.sourceLanguage, target)) {
                 Result.SameLanguage(cached.sourceLanguage)
             } else {
                 Result.Translated(
-                    lines = rebuild(lines, slots, cached.texts),
+                    lines = rebuilt,
                     sourceLanguage = cached.sourceLanguage,
                     fromCache = true,
                 )
@@ -237,11 +274,16 @@ object LyricsTranslation {
         memory.put(cacheKey, entry)
         writeCache(cacheKey, entry)
 
+        val rebuilt = rebuild(lines, slots, translated)
+        // A downloaded track keeps this answer in its own store, where neither
+        // the cache's size cap nor its eviction can take it away.
+        DownloadedLyrics.saveTranslation(trackId, target, source, rebuilt, lines)
+
         return if (sameLanguage(source, target)) {
             Result.SameLanguage(source)
         } else {
             Result.Translated(
-                lines = rebuild(lines, slots, translated),
+                lines = rebuilt,
                 sourceLanguage = source,
                 fromCache = false,
             )

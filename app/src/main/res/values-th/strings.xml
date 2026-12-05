@@ -995,6 +995,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">บันทึกเนื้อเพลงพร้อมการดาวน์โหลด</string>
+    <string name="download_lyrics_subtitle">เก็บเนื้อเพลงและคำแปลไว้กับทุกแทร็กที่ดาวน์โหลดเพื่อเล่นแบบออฟไลน์ คำแปลจะถูกขอจากบริการแปลออนไลน์</string>
 
     <string name="search_languages">Search languages</string>
 

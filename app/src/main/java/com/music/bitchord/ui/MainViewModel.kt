@@ -35,6 +35,7 @@ import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTrack
+import com.music.bitchord.data.lyrics.DownloadedLyrics
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
@@ -445,11 +446,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // on them would cost every such file the synced lyrics it got
             // before the file's own words were read at all.
             var embeddedPlain: List<LyricLine>? = null
+            // The download's own copy first: it carries the word timings and
+            // the translation the download saved, and it is the one thing that
+            // is present when the connection is off and the file's container
+            // had nowhere to put them.
+            DownloadedLyrics.lyrics(videoId)?.let { saved ->
+                _lyrics.value = saved
+                // No source to name: what the download records is the lyrics,
+                // not which of the eight services they came from months ago.
+                _lyricsSource.value = null
+                _lyricsChecked.value = true
+                if (EmbeddedLyrics.isSynced(saved)) return@launch
+                embeddedPlain = saved
+            }
             if (localUri != null) {
                 EmbeddedLyrics.forUri(getApplication(), localUri)?.let { embedded ->
                     _lyrics.value = embedded
-                    // No source to name: what the file records is the lyrics,
-                    // not which of the eight services they came from months ago.
                     _lyricsSource.value = null
                     _lyricsChecked.value = true
                     if (EmbeddedLyrics.isSynced(embedded)) return@launch

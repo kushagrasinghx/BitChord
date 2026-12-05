@@ -1153,6 +1153,8 @@
     <string name="translation_language_app_default">Uygulama dili</string>
 
     <string name="translation_language_subtitle">Uygulama dilini izler</string>
+    <string name="download_lyrics">Şarkı sözlerini indirmelerle kaydet</string>
+    <string name="download_lyrics_subtitle">Çevrimdışı oynatma için indirilen her parçanın sözlerini ve çevirisini saklar. Çeviriler çevrimiçi bir çeviri hizmetinden istenir.</string>
 
     <string name="search_languages">Dil ara</string>
 

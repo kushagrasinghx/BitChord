@@ -3,6 +3,8 @@ package com.music.bitchord.download
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.LocaleTags
+import com.music.bitchord.data.lyrics.DownloadedLyrics
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.lyrics.toEnhancedLrc
@@ -23,6 +25,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * enough to pull the audio down, and they land in the file rather than in a
  * cache, so they survive the app being cleared and travel with the track if it
  * is copied off the device.
+ *
+ * The same lines are also kept in [DownloadedLyrics], keyed by video id. That
+ * is the copy the player reads: it works for a container with no lyrics field
+ * at all, and it is where the translation found here is stored, since no
+ * container has a field for one.
  *
  * Gated on [AppSettings.syncedLyrics] and [AppSettings.lyricsSources] rather
  * than on a switch of its own. Those settings are not about the player screen,
@@ -59,6 +66,7 @@ internal object LyricsTag {
     internal class Embeddable(val plain: String, val enhanced: String?)
 
     suspend fun forTrack(context: Context, track: Song): Embeddable? {
+        if (!AppSettings.downloadLyrics.value) return null
         val sources = if (AppSettings.syncedLyrics.value) {
             AppSettings.lyricsSources.value
         } else {
@@ -119,9 +127,28 @@ internal object LyricsTag {
         val enhanced = found.lines.toEnhancedLrc().takeIf {
             it.isNotBlank() && it.length <= MAX_LRC_CHARS * 2
         }
+        // The app's own copy, keyed by video id rather than by the file's path.
+        // It is what the player reads offline, and it follows the track when
+        // the file is exported or moved while the download record still names
+        // it. Written before the translation so [LyricsTranslation] can keep
+        // the translation beside it.
+        DownloadedLyrics.saveLyrics(
+            videoId = track.videoId,
+            source = found.source.label,
+            plainLrc = lrc,
+            enhancedLrc = enhanced,
+            lines = found.lines,
+        )
         try {
             val translation = withTimeoutOrNull(TRANSLATION_LOOKUP_MS) {
-                LyricsTranslation.translate(track.videoId, found.lines, appLanguageTag(context))
+                LyricsTranslation.translate(
+                    track.videoId,
+                    found.lines,
+                    LocaleTags.translationTarget(
+                        AppSettings.translationLanguage.value,
+                        appLanguageTag(context),
+                    ),
+                )
             }
             if (translation == null || translation == LyricsTranslation.Result.Unavailable) {
                 Log.d(TAG, "translation for ${track.videoId} was not saved for offline use")
@@ -133,7 +160,7 @@ internal object LyricsTag {
         }
         Log.d(
             TAG,
-            "embedding ${found.source.label} lyrics for ${track.videoId}" +
+            "saving ${found.source.label} lyrics for ${track.videoId}" +
                 if (enhanced != null) " (word-synced)" else "",
         )
         return Embeddable(plain = lrc, enhanced = enhanced)

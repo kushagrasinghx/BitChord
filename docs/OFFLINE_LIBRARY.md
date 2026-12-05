@@ -11,17 +11,31 @@ required. Device playlists remain available from the library's Playlists tab.
 
 ## Lyrics and translations
 
-Downloaded tracks keep their original lyrics in the audio file when the source
-provides them. While a download is in progress, BitChord also attempts to
-translate those lyrics to the selected app language. Successful translations
-are stored in persistent app-private storage and can be loaded alongside the
-downloaded lyrics without a connection. Translation is best-effort: if the
-provider is unavailable during download, the original lyrics are still kept and
-translation can be attempted later while online.
+With **Settings → Appearance → Save lyrics with downloads** on (the default), a
+download also keeps the lyrics lookup it makes. The plain LRC, the word-synced
+LRC when the source provides one, the source name and the line timings are saved
+in an app-private store under `noBackupFilesDir/downloaded-lyrics`, keyed by the
+track's video ID. The player reads that record before the audio file's embedded
+lyrics and before the network, so a container with no lyrics field (for example
+HLS) or a file exported to a format without one still shows its words offline.
 
-The translation cache is shared across tracks and capped at 32 MiB; least
-recently used entries are removed first when space is needed. It is not part of
-the public music file or a separate export.
+The same record keeps the translation for the language chosen in
+**Settings → Appearance → Translation language**. The download makes one
+best-effort request with an eight-second limit; it never turns a successful audio
+download into a failure. Because the translation lives beside the download rather
+than only in the shared translation cache, it survives cache trimming and the
+translate button works with the connection off.
+
+The shared translation cache remains a 32 MiB least-recently-used cache for
+everything played online. The per-download store is not evicted; it follows the
+download and is removed when the download is deleted through BitChord. Clearing
+app data or uninstalling BitChord removes it too. Neither the lyrics nor the
+translation are written into the public music file or a separate export.
+Downloads made before this store existed keep working from their embedded
+lyrics; their translation is fetched on demand when online.
+
+Turning the setting off stops both the lyrics lookup and the best-effort
+translation request. Existing records are kept until their download is deleted.
 
 ## Explicit offline mode
 

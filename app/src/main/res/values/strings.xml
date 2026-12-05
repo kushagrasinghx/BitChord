@@ -487,6 +487,8 @@
     <string name="translation_language_description">The language the translate button turns lyrics into.</string>
     <string name="translation_language_app_default">App language</string>
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">Save lyrics with downloads</string>
+    <string name="download_lyrics_subtitle">Keeps the lyrics and translation with each downloaded track for offline playback. Translations are requested from an online translation service.</string>
     <string name="search_languages">Search languages</string>
     <string name="no_languages_match">No languages match</string>
     <string name="connect_account_first">Connect an account first</string>

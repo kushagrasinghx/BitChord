@@ -1199,6 +1199,8 @@
     <string name="translation_language_app_default">Langue de l\'application</string>
 
     <string name="translation_language_subtitle">Suit la langue de l\'application</string>
+    <string name="download_lyrics">Enregistrer les paroles avec les téléchargements</string>
+    <string name="download_lyrics_subtitle">Conserve les paroles et la traduction avec chaque piste téléchargée pour la lecture hors ligne. Les traductions sont demandées à un service de traduction en ligne.</string>
 
     <string name="search_languages">Rechercher des langues</string>
 

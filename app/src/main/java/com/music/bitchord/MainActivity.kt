@@ -359,6 +359,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.music.bitchord.ui.screens.localizedLabel
+import com.music.bitchord.data.GuestLikedSongs
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.toGroup
@@ -1025,15 +1026,22 @@ private fun BitChordApp(
     val offlineLiked by OfflinePlaylists.liked.collectAsStateWithLifecycle()
     val offlinePlaylists by OfflinePlaylists.playlists.collectAsStateWithLifecycle()
     val offlinePlaylistGroups = remember(offlinePlaylists) { offlinePlaylists.map { it.toGroup() } }
+    val guestLikedIds by GuestLikedSongs.likedIds.collectAsStateWithLifecycle()
+    val guestLikedSongs by GuestLikedSongs.songs.collectAsStateWithLifecycle()
     val likeStatusOf: (Song) -> LikeStatus = { song ->
         val uri = song.localUri
         when {
             uri != null -> if (uri in offlineLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT
+            !signedIn -> if (song.videoId in guestLikedIds) LikeStatus.LIKE else LikeStatus.INDIFFERENT
             else -> likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT
         }
     }
     val toggleLikeOf: (Song) -> Unit = { song ->
-        if (song.localUri != null) OfflinePlaylists.toggleLike(song) else viewModel.toggleLike(song.videoId)
+        when {
+            song.localUri != null -> OfflinePlaylists.toggleLike(song)
+            !signedIn -> GuestLikedSongs.toggleLike(song)
+            else -> viewModel.toggleLike(song.videoId)
+        }
     }
     // Which tracks are being held on YouTube's own upload, so the player's menu
     // offers the way back out of a revert rather than the revert again.
@@ -1106,6 +1114,12 @@ private fun BitChordApp(
     LaunchedEffect(topDetail?.browseId, offlinePlaylists) {
         val openPage = topDetail ?: return@LaunchedEffect
         if (openPage.songs !is UiState.Loading && OfflinePlaylists.isOfflinePlaylist(openPage.browseId)) {
+            viewModel.reloadLocalDetail(openPage.browseId)
+        }
+    }
+    LaunchedEffect(topDetail?.browseId, guestLikedSongs) {
+        val openPage = topDetail ?: return@LaunchedEffect
+        if (openPage.songs !is UiState.Loading && GuestLikedSongs.isGuestLikedPage(openPage.browseId)) {
             viewModel.reloadLocalDetail(openPage.browseId)
         }
     }
@@ -2717,6 +2731,7 @@ private fun BitChordApp(
             shuffleEnabled = shuffleEnabled,
             autoplayEnabled = autoplayEnabled,
             signedIn = signedIn,
+            allowGuestLikes = true,
             likeStatus = likeStatusOf(song),
             onToggleLike = { toggleLikeOf(song) },
             // The service owns both the queue and the Shuffle state. Keeping
@@ -3901,6 +3916,19 @@ private fun BitChordApp(
                                 contentPadding = listPadding,
                                 links = libraryLinks(),
                                 deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+                                signedOutPlaylists = if (!signedIn && guestLikedSongs.isNotEmpty()) {
+                                    listOf(
+                                        ShelfItem(
+                                            title = stringResource(R.string.auto_liked),
+                                            subtitle = stringResource(R.string.local_playlist_subtitle, guestLikedSongs.size),
+                                            thumbnailUrl = guestLikedSongs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                                            videoId = null,
+                                            browseId = GuestLikedSongs.BROWSE_ID,
+                                        ),
+                                    )
+                                } else {
+                                    emptyList()
+                                },
                             )
                         }
                     }
@@ -4752,6 +4780,13 @@ private fun BitChordApp(
                             com.music.bitchord.data.spotify.LocalPlaylistStore.removeSong(id, song)
                             viewModel.reloadLocalDetail(id)
                         }
+                    } ?: detail?.browseId
+                    ?.takeIf { id -> !fromPlayer && GuestLikedSongs.isGuestLikedPage(id) }
+                    ?.let {
+                        {
+                            songActions = null
+                            GuestLikedSongs.remove(song.videoId)
+                        }
                     },
                 onRemoveFromCache = if (inCache) {
                     {
@@ -5401,7 +5436,8 @@ private fun BitChordApp(
             // page to be pinned to that would still mean anything off-device.
             val pinnableId = target.browseId?.takeIf {
                 target.type == BrowseType.PLAYLIST &&
-                    !it.startsWith(OfflinePlaylists.PREFIX) && !it.startsWith(LocalGroups.PREFIX)
+                    !it.startsWith(OfflinePlaylists.PREFIX) && !it.startsWith(LocalGroups.PREFIX) &&
+                    !GuestLikedSongs.isGuestLikedPage(it)
             }
             // One of the offline player's own playlists, which are the user's
             // to rename and delete — all but Liked, which is the app's.
@@ -6528,7 +6564,7 @@ private fun SongSort.localizedLabel(): String = when (this) {
 private fun String?.isDeviceFolder(): Boolean =
     this != null && startsWith("local:") &&
         !startsWith(Downloads.PLAYLIST_PREFIX) && !startsWith(LocalGroups.PREFIX) &&
-        !startsWith(OfflinePlaylists.PREFIX)
+        !startsWith(OfflinePlaylists.PREFIX) && !GuestLikedSongs.isGuestLikedPage(this)
 
 /**
  * Whether [videoId] is the track playing, and is known to be playing YouTube's

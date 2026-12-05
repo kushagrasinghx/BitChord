@@ -455,6 +455,7 @@ internal fun LandscapeCredits(
     song: Song,
     infoTransition: SongInfoTransition,
     signedIn: Boolean,
+    allowGuestLikes: Boolean = false,
     likeStatus: LikeStatus,
     /** The menu glyph is briefly the undo arrow after a quality upgrade. */
     showRevertCue: Boolean,
@@ -507,11 +508,11 @@ internal fun LandscapeCredits(
             }
         }
         Spacer(Modifier.width(10.dp))
-        // Same gate as the portrait player's: no account to like against for a
-        // guest — but a local file or a finished download is liked on the
-        // device, which needs none.
+        // Same gate as the portrait player's: local files go to the device
+        // Liked playlist, signed-in listeners rate on YouTube Music, and hosts
+        // with [allowGuestLikes] store guest likes locally until sign-in.
         GlassDiscPair(hazeState = hazeState, overlayOpen = overlayOpen) {
-            if (signedIn || song.localUri != null) {
+            if (signedIn || allowGuestLikes || song.localUri != null) {
                 val liked = likeStatus == LikeStatus.LIKE
                 CircleGlyph(
                     icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,

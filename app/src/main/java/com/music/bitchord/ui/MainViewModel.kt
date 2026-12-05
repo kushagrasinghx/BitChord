@@ -109,10 +109,13 @@ import com.music.bitchord.playback.DirectSourceGate
 import com.music.bitchord.playback.contextEntryKey
 import com.music.bitchord.playback.StreamChoice
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
+import com.music.bitchord.data.GuestLikedSongs
+import com.music.bitchord.data.GuestLikedSync
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.matchesSearch
+import com.music.bitchord.download.PlaylistSync
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -913,6 +916,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** In-flight liked-library continuation sync — see [syncLikedMusic]. */
     private var likedSyncJob: Job? = null
+    private var guestLikeSyncJob: Job? = null
 
     /**
      * Loads the account state behind an opening track menu — the library
@@ -1593,6 +1597,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loadLibrary()
             loadAccount()
             loadPlaylists()
+            syncGuestLikesIfNeeded(_activeAccountId.value, listenerKey())
         }
         // Resume or roll back an account switch that died mid-flight.
         recoverPendingAccountTransition()
@@ -2122,6 +2127,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         likedSyncJob = viewModelScope.launch {
             YtMusicRepository.syncLikedMusic(token) { next ->
                 if (identity != listenerKey()) null else YtMusicRepository.moreSongs(next).getOrNull()
+            }
+        }
+    }
+
+    /**
+     * Pushes tracks liked while signed out to the newly active YouTube Music
+     * account, then refreshes the library and downloaded Liked Music so online
+     * and offline likes stay in sync.
+     */
+    private fun syncGuestLikesIfNeeded(accountId: String?, identity: String?) {
+        val pending = GuestLikedSongs.pendingForAccount(accountId)
+        if (pending.isEmpty() || !_signedIn.value) return
+        LikeState.seedLiked(pending.mapTo(HashSet()) { it.videoId })
+        guestLikeSyncJob?.cancel()
+        guestLikeSyncJob = viewModelScope.launch {
+            val alreadyOnline = (_library.value as? UiState.Success)?.data?.likedSongs
+                ?.mapTo(HashSet()) { it.videoId }
+                .orEmpty()
+            val result = GuestLikedSync.sync(
+                pendingNewestFirst = pending,
+                alreadyOnlineIds = alreadyOnline,
+                shouldContinue = { _signedIn.value && listenerKey() == identity },
+                rate = { videoId -> YtMusicRepository.rate(videoId, LikeStatus.LIKE) },
+                onSynced = { videoId -> GuestLikedSongs.markSynced(videoId) },
+            )
+            if (result.syncedIds.isNotEmpty() && _signedIn.value && listenerKey() == identity) {
+                libraryStale = true
+                loadLibrary()
+                if (!GuestLikedSongs.hasPendingSongs()) {
+                    _detailStack.value = _detailStack.value.filterNot {
+                        GuestLikedSongs.isGuestLikedPage(it.browseId)
+                    }
+                }
+                if (AppSettings.downloadLikedSongs.value) {
+                    PlaylistSync.checkNow(getApplication())
+                }
             }
         }
     }
@@ -2827,6 +2868,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: BrowseType.PLAYLIST
             browseId.startsWith(LocalGroups.PREFIX) -> LocalGroups.typeOf(browseId) ?: fallback
             browseId.startsWith(OfflinePlaylists.PREFIX) -> BrowseType.PLAYLIST
+            GuestLikedSongs.isGuestLikedPage(browseId) -> BrowseType.PLAYLIST
             browseId.startsWith("UC") -> BrowseType.ARTIST
             browseId.startsWith("MPREb") || browseId.startsWith("VLOLAK") || browseId.startsWith("OLAK") -> BrowseType.ALBUM
             browseId.startsWith("VL") || browseId.startsWith("PL") -> BrowseType.PLAYLIST
@@ -2955,6 +2997,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Named by the store rather than by whatever opened it, which
             // may be a "Playing from" label from before a rename.
             OfflinePlaylists.get(browseId)?.let { name = it.title }
+            if (GuestLikedSongs.isGuestLikedPage(browseId)) {
+                val guestSongs = GuestLikedSongs.songs.value
+                name = text(R.string.auto_liked)
+                credit = getApplication<Application>().getString(R.string.local_playlist_subtitle, guestSongs.size)
+                artwork = guestSongs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
+            }
             val local = localPageState(browseId)
             // Reopened by id alone — the player's "Playing from" — a page off
             // the device arrives with only its title, and offline nothing from
@@ -3192,6 +3240,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return nonEmpty(LocalMediaRepository.present(context, playlist.songs)) {
                 text(if (playlist.isLiked) R.string.offline_liked_empty else R.string.offline_playlist_empty)
             }
+        }
+        if (GuestLikedSongs.isGuestLikedPage(browseId)) {
+            return nonEmpty(GuestLikedSongs.songs.value) { text(R.string.offline_liked_empty) }
         }
         com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)?.let { playlist ->
             return nonEmpty(playlist.songs) { text(R.string.spotify_import_empty_playlist) }
@@ -3610,6 +3661,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             StreamResolver.onSessionChanged()
             if (wasSignedIn) clearListenerState()
             reloadForAccount()
+            if (!wasSignedIn && GuestLikedSongs.hasPendingSongs()) {
+                GuestLikedSongs.claimForAccount(accountId)
+                syncGuestLikesIfNeeded(accountId, listenerKey())
+            }
             loadChannels(force = true)
             onComplete(true)
         }
@@ -3828,6 +3883,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun clearListenerState(restoreCached: Boolean = false) {
         _account.value = null
         likedSyncJob?.cancel()
+        guestLikeSyncJob?.cancel()
         LikeState.clear()
         _playlistsLoading.value = false
         _playlists.value = emptyList()
@@ -3894,6 +3950,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Ratings and playlists belong to the account that just left; keeping
         // them would show the next signed-in user someone else's hearts.
         likedSyncJob?.cancel()
+        guestLikeSyncJob?.cancel()
         LikeState.clear()
         _playlists.value = emptyList()
         _playlistOwned.value = emptyMap()

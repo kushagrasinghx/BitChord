@@ -130,4 +130,17 @@ class PlaylistSyncTest {
         val saved = mapOf("video" to "file:x", "track" to "file:x", "a" to "file:a")
         assertEquals(listOf("a"), Downloads.tracksOnlyIn("one", collections, saved))
     }
+
+    @Test
+    fun `guestLikedListing deduplicates tracks and uses the first cover`() {
+        val aNoThumb = song("a")
+        val bWithThumb = song("b").copy(thumbnailUrl = "https://img.example/b.jpg")
+        val aDup = song("a").copy(thumbnailUrl = "https://img.example/a.jpg")
+
+        val listing = PlaylistSync.guestLikedListing(listOf(aNoThumb, bWithThumb, aDup))
+
+        assertTrue(listing.complete)
+        assertEquals(listOf("a", "b"), ids(listing.songs))
+        assertEquals("https://img.example/b.jpg", listing.cover)
+    }
 }

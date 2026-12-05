@@ -4,7 +4,6 @@ import android.content.Context
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.data.model.youTubeThumbnailFallback
 import com.my.kizzy.rpc.KizzyRPC
 import com.my.kizzy.rpc.RpcImage
 import java.util.Locale
@@ -117,14 +116,11 @@ class DiscordRPC(
             // thumbnail our lists use is 160px and reads soft blown up to the
             // 96dp sleeve in a presence card.
             //
-            // A track with no artwork — or with artwork Discord can't reach,
-            // which is anything that isn't an http URL — sends none, and Discord
-            // draws the BitChord application's own icon in its place.
-            // Discord fetches it with no fallback, so a YouTube cover goes at
-            // the size every video has rather than one an old upload 404s on.
-            largeImage = song.artworkAt(ART_PX)
-                ?.let { youTubeThumbnailFallback(it) ?: it }
-                ?.takeIf { it.startsWith("http") }
+            // Public URLs stay public URLs (with the existing YouTube rendition
+            // fallback). Local embedded, folder, or custom covers are used only
+            // when a public copy has been registered; otherwise omit the asset
+            // so Discord draws the application's icon instead of a broken sleeve.
+            largeImage = DiscordArtwork.forSong(song.artworkAt(ART_PX), song.localUri)
                 ?.let(RpcImage::ExternalImage),
             smallImage = null,
             // The card's optional third information line. Kept absent for

@@ -26,7 +26,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.music.bitchord.R
+import com.music.bitchord.auth.SignedIn
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.GuestLikedSongs
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.LikeStatus
@@ -90,6 +92,7 @@ object PlaylistSync {
      * reached YouTube by the time its list is read.
      */
     private const val LIKED_SETTLE_SECONDS = 20L
+    private const val GUEST_LIKED_SETTLE_SECONDS = 2L
 
     /** Between requests for pages and for playlists: none of this is in a hurry. */
     private const val PAUSE_MILLIS = 400L
@@ -145,6 +148,16 @@ object PlaylistSync {
                 if (newlyLiked && AppSettings.downloadLikedSongs.value) checkLikedSoon(app)
             }
         }
+        scope.launch {
+            var beforeGuest = GuestLikedSongs.likedIds.value
+            GuestLikedSongs.likedIds.collect { now ->
+                val newlyLiked = now.any { it !in beforeGuest }
+                beforeGuest = now
+                if (newlyLiked && !SignedIn.state(app).value && AppSettings.downloadLikedSongs.value) {
+                    checkLikedSoon(app, delaySeconds = GUEST_LIKED_SETTLE_SECONDS)
+                }
+            }
+        }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 if (enabled && catchUpDue(app)) checkNow(app)
@@ -172,10 +185,10 @@ object PlaylistSync {
      * [LIKED_SETTLE_SECONDS] from now. Replaces one still waiting, so the
      * wait restarts with every like.
      */
-    private fun checkLikedSoon(context: Context) {
+    private fun checkLikedSoon(context: Context, delaySeconds: Long = LIKED_SETTLE_SECONDS) {
         val request = OneTimeWorkRequestBuilder<PlaylistSyncWorker>()
             .setConstraints(constraints(AppSettings.wifiOnlyDownloads.value))
-            .setInitialDelay(LIKED_SETTLE_SECONDS, TimeUnit.SECONDS)
+            .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
             .setInputData(workDataOf(KEY_LIKED_ONLY to true))
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(LIKED_WORK, ExistingWorkPolicy.REPLACE, request)
@@ -274,6 +287,26 @@ object PlaylistSync {
      */
     private suspend fun checkLiked(context: Context, approved: Boolean, newestOnly: Boolean): Boolean {
         val existing = Downloads.collections.value[YtMusicRepository.LIKED_MUSIC]
+        if (!SignedIn.state(context).value) {
+            val guestSongs = GuestLikedSongs.songs.value
+            if (guestSongs.isEmpty()) return true
+            val listing = guestLikedListing(guestSongs)
+            val record = existing ?: SavedCollection(
+                id = YtMusicRepository.LIKED_MUSIC,
+                title = context.getString(R.string.auto_liked),
+                thumbnailUrl = listing.cover,
+                playlist = true,
+            )
+            update(
+                context,
+                record,
+                listing,
+                approved = approved || existing == null,
+                create = existing == null,
+                announce = !newestOnly,
+            )
+            return true
+        }
         val listing = if (newestOnly && existing != null) {
             val page = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC).getOrNull()
                 ?: return false
@@ -384,6 +417,12 @@ object PlaylistSync {
      * Only the rows a page lists as its own, so the suggestions YouTube offers
      * to round a playlist out are never taken for part of it.
      */
+    internal fun guestLikedListing(songs: List<Song>): Listing = Listing(
+        songs = songs.distinctBy { it.videoId },
+        complete = true,
+        cover = songs.firstNotNullOfOrNull { it.thumbnailUrl?.takeIf(String::isNotBlank) },
+    )
+
     internal suspend fun readWholePlaylist(
         first: suspend () -> Result<YtMusicRepository.SongPage>,
         more: suspend (String) -> Result<YtMusicRepository.SongPage>,

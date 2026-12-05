@@ -878,6 +878,7 @@ fun NowPlayingScreen(
     shuffleEnabled: Boolean,
     autoplayEnabled: Boolean,
     signedIn: Boolean,
+    allowGuestLikes: Boolean = false,
     accountName: String?,
     likeStatus: LikeStatus,
     onToggleLike: () -> Unit,
@@ -2534,6 +2535,7 @@ fun NowPlayingScreen(
                                     song = song,
                                     infoTransition = infoTransition,
                                     signedIn = signedIn,
+                                    allowGuestLikes = allowGuestLikes,
                                     likeStatus = likeStatus,
                                     showRevertCue = showRevertCue,
                                     onToggleLike = onToggleLike,
@@ -4250,16 +4252,16 @@ fun NowPlayingScreen(
                             Spacer(Modifier.width(10.dp))
                             // Beside the credits rather than down in the toggle row:
                             // liking is about *this song*, and the row below is about
-                            // how the queue plays. Guests get nothing to tap, since
-                            // there's no account to record it against — except on a
-                            // local file or a finished download, whose star is the
-                            // device's own Liked playlist and needs no account.
+                            // how the queue plays. Local files use the device's own
+                            // Liked playlist, signed-in listeners rate on YouTube Music,
+                            // and hosts with [allowGuestLikes] store guest likes locally
+                            // until the listener signs in.
                             // One frost behind both discs — see [GlassDiscPair].
                             GlassDiscPair(
                                 hazeState = playerHaze,
                                 overlayOpen = { overlayOpen.value },
                             ) {
-                                if (signedIn || song.localUri != null) {
+                                if (signedIn || allowGuestLikes || song.localUri != null) {
                                     val liked = likeStatus == LikeStatus.LIKE
                                     CircleGlyph(
                                         icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,

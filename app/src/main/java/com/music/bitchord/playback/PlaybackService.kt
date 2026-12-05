@@ -102,6 +102,7 @@ import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.listentogether.partyQueueIndexOf
 import com.music.bitchord.data.listentogether.partyUpcomingAfter
 import com.music.bitchord.R
+import com.music.bitchord.data.GuestLikedSongs
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.canvas.CanvasRepository
@@ -1514,6 +1515,21 @@ class PlaybackService : MediaLibraryService() {
                     publishWidgetState()
                 }
         }
+        // A guest's heart on a streamed track, liked while signed out.
+        scope.launch {
+            GuestLikedSongs.likedIds
+                .map { liked ->
+                    player?.currentMediaItem?.toSong()
+                        ?.takeIf { it.localUri == null && !SignedIn.state(this@PlaybackService).value }
+                        ?.videoId
+                        ?.let { it in liked }
+                }
+                .distinctUntilChanged()
+                .collectLatest {
+                    refreshCustomLayouts()
+                    publishWidgetState()
+                }
+        }
 
         bluetoothTracker.start()
         scope.launch {
@@ -2284,21 +2300,19 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Whether Like is offered for [item] — the player's own rule, so no surface
-     * shows a heart the player doesn't: there has to be an account to record it
-     * against, unless it is a local file or a download, which is liked into the
-     * device's own Liked playlist instead (see [OfflinePlaylists]).
+     * Whether Like is offered for [item] — local files go to [OfflinePlaylists],
+     * signed-in streamed tracks go to YouTube Music, and signed-out streamed tracks
+     * go to [GuestLikedSongs].
      */
-    private fun canLike(item: MediaItem?): Boolean =
-        item != null && (item.toSong().localUri != null || SignedIn.state(this).value)
+    private fun canLike(item: MediaItem?): Boolean = item != null
 
-    /** Whether [item] is liked, by whichever of the two records owns it. */
+    /** Whether [item] is liked, by whichever record owns it. */
     private fun isLiked(item: MediaItem?): Boolean {
         val song = item?.toSong() ?: return false
-        return if (song.localUri != null) {
-            OfflinePlaylists.isLiked(song)
-        } else {
-            LikeState.overrides.value[song.videoId] == LikeStatus.LIKE
+        return when {
+            song.localUri != null -> OfflinePlaylists.isLiked(song)
+            SignedIn.state(this).value -> LikeState.overrides.value[song.videoId] == LikeStatus.LIKE
+            else -> GuestLikedSongs.isLiked(song.videoId)
         }
     }
 
@@ -7042,10 +7056,13 @@ class PlaybackService : MediaLibraryService() {
         // started from the widget or a restart has none until something seeds
         // it. Unknown is not "not liked", so keep what was last published for
         // this same track rather than emptying a heart that was right.
-        val liked = (if (song.localUri != null) OfflinePlaylists.isLiked(song) else null)
-            ?: LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
-            ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
-            ?: false
+        val liked = when {
+            song.localUri != null -> OfflinePlaylists.isLiked(song)
+            !SignedIn.state(this).value -> GuestLikedSongs.isLiked(song.videoId)
+            else -> LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
+                ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
+                ?: false
+        }
         val reported: Player = mediaSession?.player ?: exoPlayer
         val snapshot = MediaWidgetSnapshot(
             mediaId = song.videoId,
@@ -9649,12 +9666,14 @@ class PlaybackService : MediaLibraryService() {
                     ?.takeIf(::canLike)
                     ?.let { item ->
                         val song = item.toSong()
-                        if (song.localUri != null) {
-                            // On the device and nowhere else: nothing to
-                            // reconcile, and the button follows [OfflinePlaylists.liked].
-                            OfflinePlaylists.toggleLike(song)
-                        } else {
-                            toggleFavoriteFromNotification(item.mediaId)
+                        when {
+                            song.localUri != null -> {
+                                // On the device and nowhere else: nothing to
+                                // reconcile, and the button follows [OfflinePlaylists.liked].
+                                OfflinePlaylists.toggleLike(song)
+                            }
+                            !SignedIn.state(this@PlaybackService).value -> GuestLikedSongs.toggleLike(song)
+                            else -> toggleFavoriteFromNotification(item.mediaId)
                         }
                     }
                 else -> return Futures.immediateFuture(

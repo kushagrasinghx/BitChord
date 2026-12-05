@@ -116,6 +116,8 @@ fun LibraryScreen(
      * whole. Left off the page entirely while there are none.
      */
     deviceItems: List<ShelfItem>,
+    /** Playlists visible when signed out (e.g., local guest Liked Songs). */
+    signedOutPlaylists: List<ShelfItem> = emptyList(),
     /** The big "Library" heading; the desktop's pages carry none. */
     showTitle: Boolean = true,
 ) {
@@ -159,14 +161,14 @@ fun LibraryScreen(
             }
             if (!signedIn) {
                 item(key = "shelf:$PLAYLISTS") {
-                    val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
+                    val guestPlaylists = HomeShelf(PLAYLISTS, signedOutPlaylists)
                     PlaylistShelf(
-                        shelf = emptyPlaylists,
+                        shelf = guestPlaylists,
                         onItemClick = onShelfItemClick,
                         onItemLongPress = onShelfItemLongPress,
                         onNewPlaylist = onNewPlaylist,
                         onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                        onShowAll = { onShowAll(emptyPlaylists) },
+                        onShowAll = { onShowAll(guestPlaylists) },
                     )
                 }
                 item {

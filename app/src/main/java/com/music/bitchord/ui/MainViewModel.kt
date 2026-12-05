@@ -95,6 +95,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -1729,32 +1730,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * experience than the stale content it replaces.
      */
     fun refresh(feed: Feed) {
-        if (feed in _refreshing.value) return
+        if (feed != Feed.EXPLORE && feed in _refreshing.value) return
         if ((feed == Feed.LIBRARY || feed == Feed.MIXES) && !_signedIn.value) return
         val identity = listenerKey()
+        val fetch: suspend () -> Unit = when (feed) {
+            Feed.HOME -> ({ refreshHome(identity) })
+            Feed.EXPLORE -> return requestExplore(pullToRefresh = true)
+            Feed.LIBRARY -> ({ fetchLibrary(identity) })
+            Feed.MIXES -> ({ fetchMixes(identity) })
+        }
         _refreshing.value = _refreshing.value + feed
         viewModelScope.launch {
-            when (feed) {
-                Feed.HOME -> refreshHome(identity)
-                Feed.EXPLORE -> fetchExplore()
-                Feed.LIBRARY -> fetchLibrary(identity)
-                Feed.MIXES -> fetchMixes(identity)
-            }
+            fetch()
             _refreshing.value = _refreshing.value - feed
         }
     }
 
-    fun loadExplore() {
-        exploreRequested = true
-        _explore.value = UiState.Loading
-        viewModelScope.launch { fetchExplore() }
+    fun loadExplore() = requestExplore(pullToRefresh = false)
+
+    private var exploreRequestedFor: String? = null
+    private var exploreLoadJob: Job? = null
+    private var exploreArtworkJob: Job? = null
+
+    /** Call when Explore becomes visible, or when its locale may have changed. */
+    fun onExploreShown() {
+        if (exploreRequestedFor != Innertube.currentLocaleTag) loadExplore()
     }
 
-    private var exploreRequested = false
+    private fun requestExplore(pullToRefresh: Boolean) {
+        val language = Innertube.currentLocaleTag
+        val sameLanguage = exploreRequestedFor == language
+        if (sameLanguage && exploreLoadJob?.isActive == true) return
 
-    /** Call when the Explore tab becomes visible; loads it the first time. */
-    fun onExploreShown() {
-        if (!exploreRequested) loadExplore()
+        exploreRequestedFor = language
+        exploreLoadJob?.cancel()
+        exploreArtworkJob?.cancel()
+        if (pullToRefresh && sameLanguage) {
+            _refreshing.update { it + Feed.EXPLORE }
+        } else {
+            _refreshing.update { it - Feed.EXPLORE }
+            _explore.value = UiState.Loading
+        }
+        exploreLoadJob = viewModelScope.launch {
+            try {
+                fetchExplore(language)
+            } finally {
+                // A superseded request must not clear a newer request's refresh indicator.
+                if (isActive) _refreshing.update { it - Feed.EXPLORE }
+            }
+        }
     }
 
     /** Whose mixes are on screen, so an account switch loads the new listener's. */
@@ -1788,7 +1812,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (identity == listenerKey()) _mixes.value = state
     }
 
-    private suspend fun fetchExplore() {
+    private suspend fun fetchExplore(language: String) {
         val state = YtMusicRepository.moodAndGenres().fold(
             onSuccess = { sections ->
                 if (sections.isEmpty()) {
@@ -1799,8 +1823,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
             onFailure = { UiState.Error(it.friendly()) },
         )
+        currentCoroutineContext().ensureActive()
+        if (language != Innertube.currentLocaleTag) {
+            // The locale can switch back before Explore is next shown. Don't cache a discarded load.
+            exploreRequestedFor = null
+            return
+        }
         _explore.value = state
-        (state as? UiState.Success)?.data?.let(::loadMoodGenreArtwork)
+        if (state is UiState.Success) loadMoodGenreArtwork(language, state.data)
     }
 
     /**
@@ -1808,8 +1838,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * number at a time from the shelves they open, so the grid gains real art
      * without saturating the browse client or delaying the category list.
      */
-    private fun loadMoodGenreArtwork(sections: List<MoodGenreSection>) {
-        viewModelScope.launch {
+    private fun loadMoodGenreArtwork(language: String, sections: List<MoodGenreSection>) {
+        exploreArtworkJob = viewModelScope.launch {
             val limiter = Semaphore(4)
             coroutineScope {
                 sections.flatMap(MoodGenreSection::items).forEach { item ->
@@ -1817,6 +1847,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val artwork = limiter.withPermit {
                             YtMusicRepository.moodGenreArtwork(item.browseId, item.params).getOrNull()
                         } ?: return@launch
+                        ensureActive()
+                        if (language != Innertube.currentLocaleTag) return@launch
                         val current = (_explore.value as? UiState.Success)?.data ?: return@launch
                         _explore.value = UiState.Success(current.map { section ->
                             section.copy(items = section.items.map { currentItem ->

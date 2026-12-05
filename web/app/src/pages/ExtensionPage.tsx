@@ -5,6 +5,7 @@ import { SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
 import type { Capability } from '@bitchord/shared/bridge';
 import { PageHeader } from '@/components/PageHeader';
 import { config } from '@/config';
+import { desktop } from '@/lib/desktop';
 import { useExtension, type ExtensionStatus } from '@/extension/useExtension';
 import { downloadUrl, useExtensionUpdate, usePublishedExtension, type PublishedExtension } from '@/extension/useExtensionUpdate';
 import { useYtAuth, type YtAuthStatus } from '@/extension/useYtAuth';
@@ -107,6 +108,32 @@ function integrationStatus(status: ExtensionStatus, integration: Integration, au
 }
 
 export default function ExtensionPage() {
+  if (desktop) return <BuiltIn />;
+  return <ExtensionDownloads />;
+}
+
+/** BitChord Desktop has the extension's work built in: nothing to download. */
+function BuiltIn() {
+  return (
+    <div className={settingsUi.centered}>
+      <PageHeader title="BitChord Extension" />
+      <div className={settingsUi.body}>
+        <section className={settingsUi.group}>
+          <div className={settingsUi.row}>
+            <span>Status</span>
+            <span className={settingsUi.value}>Built into BitChord Desktop</span>
+          </div>
+        </section>
+        <p className={settingsUi.footer}>
+          Playback, YouTube Music and Spotify sign-in, lyrics and Discord all run inside the app. You don’t need to download or extract
+          anything. Sign in from Settings.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ExtensionDownloads() {
   const status = useExtension();
   const update = useExtensionUpdate();
   const DOWNLOADS = downloadsFor(usePublishedExtension());

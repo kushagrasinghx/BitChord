@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'">
+<title>BitChord Lyrics</title>
+<style>
+  @font-face { font-family: 'BC SF'; src: url('sf.woff2'); font-weight: 400; }
+  @font-face { font-family: 'BC SF'; src: url('sf-bold.woff2'); font-weight: 700; }
+  :root { color-scheme: dark; --size: 34px; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: transparent; }
+  body {
+    font-family: 'BC SF', -apple-system, 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none; -webkit-app-region: drag;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    padding: 14px 28px; text-align: center; color: #fff; border-radius: 18px;
+    transition: background .25s;
+  }
+  body:hover:not(.locked) { background: rgb(20 20 22 / .38); }
+  .line { font-weight: 700; font-size: var(--size); line-height: 1.18; letter-spacing: -.015em; max-width: 100%;
+    text-shadow: 0 2px 12px rgb(0 0 0 / .65), 0 0 2px rgb(0 0 0 / .8);
+    background: linear-gradient(90deg, #fff var(--p, 0%), rgb(255 255 255 / .55) calc(var(--p, 0%) + 6%));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 6px rgb(0 0 0 / .7));
+    transition: opacity .3s, transform .35s cubic-bezier(.2,.9,.3,1.1); }
+  .line.enter { opacity: 0; transform: translateY(10px); }
+  .next { font-weight: 600; font-size: calc(var(--size) * .55); color: rgb(255 255 255 / .6); text-shadow: 0 1px 8px rgb(0 0 0 / .8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .tools { position: fixed; top: 6px; right: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity .2s; -webkit-app-region: no-drag; }
+  body:hover:not(.locked) .tools { opacity: 1; }
+  button { appearance: none; border: 0; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: rgb(255 255 255 / .16); color: #fff; font: 600 13px/1 'BC SF', system-ui; }
+  button:hover { background: rgb(255 255 255 / .3); }
+  .empty { font-weight: 600; font-size: calc(var(--size) * .6); color: rgb(255 255 255 / .7); text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
+</style>
+</head>
+<body>
+  <div class="tools">
+    <button id="smaller" title="Smaller">A−</button>
+    <button id="bigger" title="Bigger">A+</button>
+    <button id="lock" title="Lock: clicks pass through to what’s behind">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    </button>
+    <button id="close" title="Close">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="line" id="line"></div>
+  <div class="next" id="next"></div>
+<script>
+  const line = document.getElementById('line');
+  const next = document.getElementById('next');
+  let last = null;
+  for (const id of ['lock', 'close', 'bigger', 'smaller']) document.getElementById(id).onclick = () => window.lyrics.action(id);
+  window.lyrics.onLocked((locked) => document.body.classList.toggle('locked', locked));
+  window.lyrics.onState((s) => {
+    document.documentElement.style.setProperty('--size', `${s.size || 34}px`);
+    if (!s.line) {
+      line.textContent = '';
+      next.textContent = '';
+      line.className = 'line';
+      if (s.message) { line.className = 'empty'; line.textContent = s.message; }
+      last = null;
+      return;
+    }
+    if (s.line !== last) {
+      line.className = 'line enter';
+      line.textContent = s.line;
+      requestAnimationFrame(() => requestAnimationFrame(() => (line.className = 'line')));
+      last = s.line;
+    }
+    line.style.setProperty('--p', `${Math.round((s.progress || 0) * 100)}%`);
+    next.textContent = s.next || '';
+  });
+</script>
+</body>
+</html>

@@ -13,9 +13,15 @@ export function usePageTint(color: ArtworkColor | null) {
     if (!page || !color) return;
     page.style.setProperty('--page-tint', color.background);
     page.dataset.tint = color.dark ? 'dark' : 'light';
+    // The window chrome (title bar, sidebar glass) takes the tint too: liquid.css.
+    const root = document.documentElement;
+    root.style.setProperty('--window-tint', color.background);
+    root.dataset.pageTint = color.dark ? 'dark' : 'light';
     return () => {
       page.style.removeProperty('--page-tint');
       delete page.dataset.tint;
+      root.style.removeProperty('--window-tint');
+      delete root.dataset.pageTint;
     };
   }, [color]);
 }

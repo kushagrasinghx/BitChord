@@ -17,6 +17,8 @@ import {
   type ResolvedPlayer,
 } from './resolver';
 import { ShakaPlayerAdapter } from './ShakaPlayerAdapter';
+import { audioQuality } from '@/playback/audioQuality';
+import { getDownload, type Download } from '@/playback/offline';
 
 /** What the engine knows about the track it loaded. */
 export interface LoadedTrack {
@@ -43,7 +45,7 @@ export interface StreamStats {
   sampleRateHz: number | null;
   channels: number | null;
   /** "direct" (googlevideo URLs, by range) or "SABR". */
-  mode: 'direct' | 'SABR';
+  mode: 'direct' | 'SABR' | 'downloaded';
 }
 
 /** A music video's picture: a video-only DASH manifest over the same response's direct URLs. */
@@ -163,6 +165,10 @@ export class YouTubeEngine {
     trackLog.i(`loading at ${startSec.toFixed(1)}s`, videoId);
     try {
       const player = await this.ensurePlayer();
+      // A downloaded song plays from this computer, with no network at all.
+      const saved = await getDownload(videoId).catch(() => undefined);
+      this.checkCurrent(generation);
+      if (saved) return await this.playDownload(player, saved, startSec, autoplay, generation);
       this.yt ??= await timed('InnerTube session', videoId, getInnertube);
       void botguard.init().catch((error: unknown) => trackLog.w(`BotGuard init failed: ${String(error)}`, videoId));
 
@@ -210,6 +216,43 @@ export class YouTubeEngine {
       if (generation === this.generation) this.loading = false;
     }
   }
+
+  /** Plays a downloaded file through Shaka's plain-file (src=) mode. */
+  private async playDownload(player: shaka.Player, saved: Download, startSec: number, autoplay: boolean, generation: number): Promise<LoadedTrack> {
+    await player.unload();
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.direct = null;
+    this.current = { videoId: saved.videoId, client: 'OFFLINE' as PlayerClientName, signed: false };
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    this.objectUrl = URL.createObjectURL(saved.blob);
+    await player.load(this.objectUrl, startSec, saved.blob.type);
+    this.checkCurrent(generation);
+    if (autoplay) await this.audio.play().catch(() => {});
+    await this.firstAudio(generation);
+    const t = saved.track;
+    const opus = saved.blob.type.includes('webm');
+    return {
+      videoId: saved.videoId,
+      title: t.title,
+      author: t.artists.map((a) => a.name).join(', '),
+      durationSec: t.durationSec ?? Math.round(this.audio.duration || 0),
+      thumbnails: t.thumbnail ? [{ url: t.thumbnail, width: 544, height: 544 }] : [],
+      client: 'OFFLINE' as PlayerClientName,
+      format: `${opus ? 'opus' : 'aac'} downloaded`,
+      stream: {
+        codec: opus ? 'Opus' : 'AAC',
+        itag: null,
+        bitrateKbps: this.audio.duration ? Math.round((saved.blob.size * 8) / this.audio.duration / 1000) : null,
+        sampleRateHz: null,
+        channels: 2,
+        mode: 'downloaded',
+      } as StreamStats,
+      loudnessDb: null,
+    };
+  }
+
+  private objectUrl: string | null = null;
 
   private checkCurrent(generation: number) {
     if (generation !== this.generation) throw new SupersededError('Replaced by a newer load');
@@ -390,7 +433,10 @@ export class YouTubeEngine {
     });
   }
 
-  /** Picks Opus 251 (else AAC 140): the preferred codec's highest bitrate, avoiding DRC renditions. */
+  /**
+   * Picks Opus 251 (else AAC 140): the preferred codec's highest bitrate,
+   * avoiding DRC renditions. Data Saver takes its lowest instead (Opus 249/250).
+   */
   private selectAudio(player: shaka.Player): { label: string; stats: Omit<StreamStats, 'mode'> } {
     const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
     const statsOf = (t: shaka.extern.Track) => ({
@@ -403,7 +449,7 @@ export class YouTubeEngine {
     for (const codec of this.preferredCodecs) {
       const best = tracks
         .filter((t) => t.audioCodec?.startsWith(codec))
-        .sort((a, b) => (b.audioBandwidth ?? b.bandwidth) - (a.audioBandwidth ?? a.bandwidth))[0];
+        .sort((a, b) => ((b.audioBandwidth ?? b.bandwidth) - (a.audioBandwidth ?? a.bandwidth)) * (audioQuality() === 'saver' ? -1 : 1))[0];
       if (best) {
         if (!best.active) player.selectVariantTrack(best, true);
         const itag = (best.originalAudioId ?? '').split('-')[0];

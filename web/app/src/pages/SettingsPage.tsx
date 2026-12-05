@@ -1,4 +1,7 @@
-import { ChevronRight, Users } from 'lucide-react';
+import { AudioLines, ChevronRight, Palette, Users } from 'lucide-react';
+import { useSound } from '@/playback/effects';
+import { desktop } from '@/lib/desktop';
+import { useAppearance } from '@/state/appearance';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { SiApplemusic, SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
@@ -13,6 +16,7 @@ import { Select } from '@/components/Select';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 import { AppleMusicIntegration, AppleMusicToggles, CanvasToggle, DiscordIntegration, LyricSourcesAccess, SpotifyIntegration, Toggle } from './IntegrationSettings';
+import { DesktopSettings } from './DesktopSettings';
 import { settingsUi } from './settingsStyles';
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
@@ -63,10 +67,14 @@ export default function SettingsPage() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const showNerdStats = usePlayer((s) => s.showNerdStats);
+  const audioQuality = usePlayer((s) => s.audioQuality);
+  const sound = useSound();
+  const stream = usePlayer((s) => s.nowPlaying?.stream ?? null);
   const shareHistory = useHistorySettings((s) => s.share);
   const setShareHistory = useHistorySettings((s) => s.setShare);
-  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats } = usePlayer.getState();
+  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats, setAudioQuality } = usePlayer.getState();
   const [lyrics, setLyrics] = useState(false);
+  const appStyle = useAppearance((s) => s.style);
   const present = extension.state === 'present';
   const discordText =
     discord.state === 'ready' && discord.discord.connected
@@ -81,12 +89,49 @@ export default function SettingsPage() {
     <div className={settingsUi.centered}>
       <PageHeader title="Settings" />
       <div className={settingsUi.body}>
+        <h2 className={settingsUi.sectionHeader}>Appearance</h2>
+        <section className={settingsUi.group}>
+          <LinkRow
+            to="/settings/appearance"
+            icon={<Glyph Icon={Palette} color="#5e5ce6" />}
+            title="Appearance"
+            value={appStyle === 'liquid' ? 'Liquid Glass' : 'Classic'}
+          />
+        </section>
+
+        <h2 className={settingsUi.sectionHeader}>Sound</h2>
+        <section className={settingsUi.group}>
+          <LinkRow
+            to="/settings/sound"
+            icon={<Glyph Icon={AudioLines} color="#ff375f" />}
+            title="Equalizer & Sound"
+            value={[sound.eqOn ? sound.preset : null, sound.soundCheck ? 'Sound Check' : null].filter(Boolean).join(', ') || 'Off'}
+          />
+        </section>
+
+        <DesktopSettings />
+
         <h2 className={settingsUi.sectionHeader}>Account & Integrations</h2>
         <section className={settingsUi.group}>
           <div className={settingsUi.integration}>
             <Glyph Icon={SiYoutubemusic} color="#ffffff" ink="#ff0033" />
             <span className={settingsUi.integrationName}>YouTube Music</span>
-            <span className={settingsUi.value}>{youtubeText(yt)}</span>
+            <span className={settingsUi.value}>
+              {youtubeText(yt)}
+              {desktop && yt.state === 'ready' && !yt.auth.signedIn && (
+                <button className={settingsUi.inlineButton} onClick={() => void desktop?.signIn('google')}>
+                  Sign In
+                </button>
+              )}
+              {desktop && yt.state === 'ready' && yt.auth.signedIn && (
+                <button
+                  className={settingsUi.inlineButton}
+                  onClick={() => void desktop?.signOut('google').then(() => location.reload())}
+                >
+                  Sign Out
+                </button>
+              )}
+            </span>
           </div>
           <div className={settingsUi.integration}>
             <Glyph Icon={SiSpotify} color="#1ed760" />
@@ -96,12 +141,14 @@ export default function SettingsPage() {
           {present && discord.state === 'ready' && discord.discord.available && (
             <LinkRow to="/settings/discord" icon={<Glyph Icon={SiDiscord} color="#5865f2" />} title="Discord" value={discordText} />
           )}
-          <LinkRow
-            to="/extension"
-            icon={<Glyph Icon={MdOutlineExtension} color="#636366" />}
-            title="BitChord Extension"
-            value={present ? `v${extension.extension.info.version}` : 'Not installed'}
-          />
+          {!desktop && (
+            <LinkRow
+              to="/extension"
+              icon={<Glyph Icon={MdOutlineExtension} color="#636366" />}
+              title="BitChord Extension"
+              value={present ? `v${extension.extension.info.version}` : 'Not installed'}
+            />
+          )}
         </section>
         <section className={`${settingsUi.group} mt-3 empty:hidden`}>
           <Toggle
@@ -183,6 +230,37 @@ export default function SettingsPage() {
             them. Songs it can’t read in time play to the end and crossfade. Based on AutoMix by David Finnegan (AGPL-3.0).
           </p>
         )}
+
+        <h2 className={settingsUi.sectionHeader}>Audio Quality</h2>
+        <section className={settingsUi.group}>
+          <label className={settingsUi.controlRow}>
+            <span>Streaming</span>
+            <Select<'high' | 'saver'>
+              label="Streaming Quality"
+              value={audioQuality}
+              options={[
+                { value: 'high', label: 'Highest Available' },
+                { value: 'saver', label: 'Data Saver' },
+              ]}
+              onChange={setAudioQuality}
+            />
+          </label>
+          <div className={settingsUi.controlRow}>
+            <span>Now Streaming</span>
+            <span className={settingsUi.value}>
+              {stream
+                ? [stream.codec, stream.bitrateKbps && `${stream.bitrateKbps} kbps`, stream.sampleRateHz && `${stream.sampleRateHz / 1000} kHz`]
+                    .filter(Boolean)
+                    .join(' · ')
+                : 'Nothing playing'}
+            </span>
+          </div>
+        </section>
+        <p className={settingsUi.footer}>
+          Highest Available streams YouTube Music’s best rendition: Opus at up to 160 kbps, 48 kHz. YouTube Music has no lossless
+          (ALAC or FLAC) streams, so BitChord can’t offer Lossless. Data Saver uses about a third of the data. Changes apply from the
+          next song.
+        </p>
 
         <h2 className={settingsUi.sectionHeader}>Lyrics</h2>
         <section className={settingsUi.group}>

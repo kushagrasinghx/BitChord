@@ -1,0 +1,127 @@
+{
+  "name": "bitchord-desktop",
+  "productName": "BitChord",
+  "version": "0.4.0",
+  "description": "BitChord: a premium music player for YouTube Music and Spotify",
+  "private": true,
+  "bitchordUpdates": {
+    "repo": ""
+  },
+  "main": "out/main.js",
+  "scripts": {
+    "build:web": "cd ../app && npx vite build",
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "dist": "node build.mjs && electron-builder --win",
+    "installer": "node build.mjs && electron-builder --win dir && node installer/build-installer.mjs",
+    "linux": "node build.mjs && electron-builder --linux dir && node linux/build-linux.mjs"
+  },
+  "build": {
+    "appId": "in.bitchord.desktop",
+    "productName": "BitChord",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "build/icon.png",
+      "mini/**/*",
+      "lyrics/**/*",
+      "package.json",
+      "!out/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "../app/dist",
+        "to": "web"
+      },
+      {
+        "from": "link-extension",
+        "to": "link-extension"
+      }
+    ],
+    "icon": "build/icon.png",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "legalTrademarks": "BitChord"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerHeaderIcon": "build/icon.png",
+      "license": "build/license.txt",
+      "include": "build/installer.nsh",
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "BitChord",
+      "menuCategory": false,
+      "runAfterFinish": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "BitChord-Setup-${version}.exe",
+      "uninstallDisplayName": "BitChord"
+    },
+    "portable": {
+      "artifactName": "BitChord-${version}-portable.exe"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Audio",
+      "icon": "build/icon.png",
+      "synopsis": "A beautiful music player for YouTube Music and Spotify",
+      "description": "BitChord plays YouTube Music with an Apple-style Liquid Glass interface, Spotify library import, equalizer, lyrics and more.",
+      "executableName": "bitchord",
+      "artifactName": "BitChord-${version}-linux-${arch}.${ext}",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "BitChord",
+          "Keywords": "music;player;youtube;spotify;"
+        }
+      }
+    },
+    "deb": {
+      "depends": [
+        "libnotify4",
+        "libxtst6",
+        "libnss3",
+        "libappindicator3-1 | libayatana-appindicator3-1"
+      ],
+      "packageCategory": "sound"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "homepage": "https://bitchord.in",
+  "author": {
+    "name": "BitChord",
+    "email": "noreply@bitchord.in"
+  },
+  "desktopName": "bitchord.desktop"
+}

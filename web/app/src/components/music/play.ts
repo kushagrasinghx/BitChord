@@ -51,3 +51,20 @@ export function shuffleList(tracks: Track[], context: ListContext) {
   if (!player.shuffle) player.toggleShuffle();
   player.playTracks(prepared(tracks, context), Math.floor(Math.random() * tracks.length), context.source);
 }
+
+/** Start Radio: the song, then its YouTube Music station. */
+export async function startRadio(item: Track | MusicItem): Promise<void> {
+  const track = toTrack(item);
+  const source: QueueSource = { title: `${track.title} Radio`, type: 'radio', id: `RDAMVM${track.videoId}` };
+  usePlayer.getState().playTracks([track], 0, source);
+  try {
+    const { fetchRadio } = await import('@/data/music/api');
+    const { candidates } = await fetchRadio(track.videoId);
+    const rest = candidates.map((c) => c.track).filter((t) => t.videoId !== track.videoId);
+    const { queue, index } = usePlayer.getState();
+    if (queue[index]?.track.videoId !== track.videoId || !rest.length) return;
+    usePlayer.getState().addToQueue(rest);
+  } catch {
+    // The song plays on; AutoPlay fills in as usual.
+  }
+}

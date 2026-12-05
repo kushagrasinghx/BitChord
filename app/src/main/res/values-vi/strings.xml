@@ -1358,6 +1358,8 @@
     <string name="font_default">Mặc định</string>
     <string name="font_legacy">Cổ điển</string>
     <string name="font_default_subtitle">SF Pro Display · Độ đậm của Apple Music</string>
+    <string name="font_system">Hệ thống</string>
+    <string name="font_system_subtitle">Phông chữ mặc định của thiết bị</string>
     <string name="font_legacy_subtitle">SF Pro Display · Độ đậm dày ban đầu</string>
     <string name="font_footer">Cổ điển mang lại kiểu chữ dày và khít hơn mà ứng dụng từng dùng trước khi được đồng bộ với Apple Music.</string>
     <string name="bit_perfect_output">Đầu ra bit-perfect</string>

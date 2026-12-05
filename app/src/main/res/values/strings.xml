@@ -378,8 +378,10 @@
     <string name="app_icon_pixel_neon_violet" translatable="false">Pixel Neon Violet</string>
     <string name="theme">Theme</string>
     <string name="font">Font</string>
+    <string name="font_system">System</string>
     <string name="font_default">Default</string>
     <string name="font_legacy">Legacy</string>
+    <string name="font_system_subtitle">Your device\'s default typeface</string>
     <string name="font_default_subtitle">SF Pro Display · Apple Music weights</string>
     <string name="font_legacy_subtitle">SF Pro Display · Original heavy weights</string>
     <string name="font_footer">Legacy brings back the heavier, tighter type the app used before it was matched to Apple Music.</string>

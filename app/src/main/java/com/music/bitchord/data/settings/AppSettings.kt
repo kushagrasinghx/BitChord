@@ -133,11 +133,11 @@ enum class ThemeMode(val label: String) {
 }
 
 /**
- * How the app's SF Pro Display is set. [DEFAULT] draws each weight one cut
- * lighter and spaces it to Apple Music's own screens; [LEGACY] is the cut the
- * app shipped with before that, every weight its own and spaced tight.
+ * The app's typography. [SYSTEM] uses the device's default typeface;
+ * [DEFAULT] draws SF Pro Display one weight lighter and spaces it to Apple
+ * Music's own screens; [LEGACY] is the cut the app shipped with before that.
  */
-enum class AppFont { DEFAULT, LEGACY }
+enum class AppFont { SYSTEM, DEFAULT, LEGACY }
 
 /**
  * Which of the equaliser's two tabs is driving the sound.

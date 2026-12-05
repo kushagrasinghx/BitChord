@@ -1442,6 +1442,8 @@
     <string name="font_default">Par défaut</string>
     <string name="font_legacy">Classique</string>
     <string name="font_default_subtitle">SF Pro Display · Graisses d\'Apple Music</string>
+    <string name="font_system">Système</string>
+    <string name="font_system_subtitle">Police par défaut de votre appareil</string>
     <string name="font_legacy_subtitle">SF Pro Display · Graisses épaisses d\'origine</string>
     <string name="font_footer">Classique rétablit la typographie plus épaisse et plus serrée que l\'app utilisait avant de s\'aligner sur Apple Music.</string>
     <string name="bit_perfect_output">Sortie bit-perfect</string>

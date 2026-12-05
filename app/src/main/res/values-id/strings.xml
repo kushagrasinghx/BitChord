@@ -1418,6 +1418,8 @@
     <string name="font_default">Default</string>
     <string name="font_legacy">Lama</string>
     <string name="font_default_subtitle">SF Pro Display · Ketebalan Apple Music</string>
+    <string name="font_system">Sistem</string>
+    <string name="font_system_subtitle">Jenis huruf default perangkat</string>
     <string name="font_legacy_subtitle">SF Pro Display · Ketebalan tebal asli</string>
     <string name="font_footer">Lama mengembalikan huruf yang lebih tebal dan rapat yang dipakai aplikasi sebelum disamakan dengan Apple Music.</string>
     <string name="bit_perfect_output">Output bit-perfect</string>

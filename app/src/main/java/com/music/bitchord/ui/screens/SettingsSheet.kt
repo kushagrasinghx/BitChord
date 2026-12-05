@@ -2281,6 +2281,7 @@ private fun PlayerTheme.description(): String = stringResource(
 @Composable
 private fun AppFont.localizedLabel(): String = stringResource(
     when (this) {
+        AppFont.SYSTEM -> R.string.font_system
         AppFont.DEFAULT -> R.string.font_default
         AppFont.LEGACY -> R.string.font_legacy
     },
@@ -2290,6 +2291,7 @@ private fun AppFont.localizedLabel(): String = stringResource(
 @Composable
 private fun AppFont.description(): String = stringResource(
     when (this) {
+        AppFont.SYSTEM -> R.string.font_system_subtitle
         AppFont.DEFAULT -> R.string.font_default_subtitle
         AppFont.LEGACY -> R.string.font_legacy_subtitle
     },

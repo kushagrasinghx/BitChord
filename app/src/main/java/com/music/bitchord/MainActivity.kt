@@ -142,6 +142,8 @@ import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.model.HomeLayout
+import com.music.bitchord.data.model.HomeSectionPref
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PlaybackSourceType
@@ -307,6 +309,7 @@ import com.music.bitchord.ui.components.topBarContentPadding
 import com.music.bitchord.ui.components.topBarHeight
 import com.music.bitchord.ui.components.AppLanguageDialog
 import com.music.bitchord.ui.components.TranslationLanguageDialog
+import com.music.bitchord.ui.components.HomeLayoutDialog
 import com.music.bitchord.ui.components.LyricsSourcesDialog
 import com.music.bitchord.ui.components.ServerEditorHost
 import com.music.bitchord.ui.components.UpdateAvailableDialog
@@ -701,6 +704,7 @@ private fun BitChordApp(
     var editingSignatureApi by remember { mutableStateOf(false) }
     var librarySortMenuOpen by remember { mutableStateOf(false) }
     var showLyricsSources by remember { mutableStateOf(false) }
+    var showHomeLayoutEditor by remember { mutableStateOf(false) }
     var showAppLanguage by remember { mutableStateOf(false) }
     var showTranslationLanguage by remember { mutableStateOf(false) }
     var showAccountSelector by remember { mutableStateOf(false) }
@@ -883,6 +887,7 @@ private fun BitChordApp(
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
         val loaded = homeState as? UiState.Success
@@ -899,6 +904,31 @@ private fun BitChordApp(
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
+
+    // The rows Home would draw, in the feed's own order, for the Home editor:
+    // Top Picks, the lead shelf, Find Your Mood, then the rest. Titles here are
+    // only ever seen in the editor, so they use the app's language even when
+    // YouTube names a shelf in another.
+    val homeTopPicksTitle = stringResource(R.string.home_section_top_picks)
+    val homeMoodsTitle = stringResource(R.string.find_your_mood)
+    val homeRecentsTitle = stringResource(R.string.shelf_recents)
+    val homeSections = remember(
+        visibleHomeState,
+        hideTopPicks,
+        hideHomeMoods,
+        homeTopPicksTitle,
+        homeMoodsTitle,
+        homeRecentsTitle,
+    ) {
+        homeSectionsFor(
+            state = visibleHomeState,
+            topPicksTitle = homeTopPicksTitle,
+            moodsTitle = homeMoodsTitle,
+            recentsTitle = homeRecentsTitle,
+            includeTopPicks = !hideTopPicks,
+            includeMoods = !hideHomeMoods,
+        )
+    }
 
     // The top bar's icon is the quiet, always-there nudge; this is the
     // once-per-launch popup version of the same news. `updateDialogShown`
@@ -3300,6 +3330,7 @@ private fun BitChordApp(
                                 },
                                 onDriveBackup = { navigator.push(AppRoute.DriveBackup) },
                                 onLyricsSources = { showLyricsSources = true },
+                                onCustomizeHome = { showHomeLayoutEditor = true },
                                 onTranslationLanguage = { showTranslationLanguage = true },
                                 onSources = { navigator.push(AppRoute.Sources) },
                                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
@@ -3603,6 +3634,7 @@ private fun BitChordApp(
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
+                                homeLayout = homeLayout,
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(
@@ -5806,6 +5838,15 @@ private fun BitChordApp(
             )
         }
 
+        if (showHomeLayoutEditor) {
+            BackHandler { showHomeLayoutEditor = false }
+            HomeLayoutDialog(
+                sections = homeSections,
+                hazeState = hazeState,
+                onDismiss = { showHomeLayoutEditor = false },
+            )
+        }
+
         if (songSortMenuOpen) {
             BackHandler { songSortMenuOpen = false }
             FrostedSortMenu(
@@ -6669,3 +6710,32 @@ private suspend fun LazyListState.scrollToTopEased() {
 
 /** Safely converts a nullable Float to non-null, defaulting to 0f for null. */
 private fun Float?.orZero(): Float = this ?: 0f
+
+/**
+ * The Home rows as the feed would draw them, for [HomeLayoutDialog].
+ *
+ * Held outside the composition because [BitChordApp] is already at the JVM's
+ * method-size limit; the editor only ever needs the keys and readable titles,
+ * not the row contents.
+ */
+private fun homeSectionsFor(
+    state: UiState<List<HomeShelf>>,
+    topPicksTitle: String,
+    moodsTitle: String,
+    recentsTitle: String,
+    includeTopPicks: Boolean,
+    includeMoods: Boolean,
+): List<HomeSectionPref> = buildList {
+    if (includeTopPicks) add(HomeSectionPref(HomeLayout.TOP_PICKS, topPicksTitle))
+    val shelves = (state as? UiState.Success)?.data.orEmpty()
+    shelves.forEachIndexed { index, shelf ->
+        val key = HomeLayout.keyForShelf(shelf.title, YtMusicRepository.RECENT_TITLE)
+        add(HomeSectionPref(key, if (key == HomeLayout.RECENTS) recentsTitle else shelf.title))
+        if (index == 0 && includeMoods) {
+            add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
+        }
+    }
+    if (shelves.isEmpty() && includeMoods) {
+        add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
+    }
+}.distinctBy { it.key }

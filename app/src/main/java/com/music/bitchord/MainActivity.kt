@@ -2099,8 +2099,8 @@ private fun BitChordApp(
             // "Play <something>" from the assistant, with the structured focus
             // the platform supplied. An album or playlist becomes its own
             // ordered queue; a song or free-form request becomes the catalogue
-            // results. A locked collection resolves to null on purpose, and the
-            // search page is shown instead of asking for a PIN from a pocket.
+            // results. If the request cannot be resolved, show search results
+            // rather than leaving the assistant request unanswered.
             is LinkRequest.Voice -> {
                 val resolved = VoicePlayback.resolve(request.request)
                 if (resolved != null) {

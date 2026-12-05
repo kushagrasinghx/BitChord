@@ -24,7 +24,7 @@ import com.music.bitchord.data.model.SearchResult
  * empty (some head units send only the extras).
  *
  * Live in `commonMain` on purpose: it is plain data and string handling, so
- * the phone, the desktop and the shared tests all read it the same way.
+ * Android code and shared tests use the same parser.
  */
 data class VoiceSearchRequest(
     /** The raw utterance, trimmed. May be empty when only extras were sent. */

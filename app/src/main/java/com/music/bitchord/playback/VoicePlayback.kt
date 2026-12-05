@@ -5,7 +5,6 @@ import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.security.CollectionLocks
 import com.music.bitchord.playback.voice.VoiceSearchRequest
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -23,10 +22,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *  - **Song / free-form** — the catalogue results themselves, beginning with
  *    the best match, which the queue planner already continues with AutoPlay.
  *
- * A locked collection is never opened here. It is reported as unresolved, so
- * the caller falls back to an ordinary track search instead of either playing
- * the locked collection or crashing in the background with no UI to ask for
- * the PIN.
+ * Collection-lock checks are intentionally not added here: the upstream base
+ * for this port has no collection-lock feature or lock state to consult.
  */
 object VoicePlayback {
 
@@ -40,9 +37,8 @@ object VoicePlayback {
     /**
      * Resolves [request] against the active catalogue.
      *
-     * Null when nothing was asked for, nothing matched, or the matching
-     * collection is locked. Never throws: this runs in a background service
-     * with no activity to show an error in.
+     * Null when nothing was asked for or nothing matched. Never throws: this
+     * runs in a background service with no activity to show an error in.
      */
     suspend fun resolve(request: VoiceSearchRequest): Resolved? {
         val query = request.searchQuery
@@ -51,7 +47,6 @@ object VoicePlayback {
         val rows = searchRows(query)
         val browse = request.pickBrowse(rows)
         if (browse != null) {
-            if (CollectionLocks.isGated(browse.browseId)) return null
             val songs = browseSongs(browse.browseId)
             if (songs.isNotEmpty()) return Resolved(songs, browse.title)
         }

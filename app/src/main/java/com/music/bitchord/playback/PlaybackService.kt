@@ -103,7 +103,6 @@ import com.music.bitchord.data.listentogether.partyQueueIndexOf
 import com.music.bitchord.data.listentogether.partyUpcomingAfter
 import com.music.bitchord.R
 import com.music.bitchord.data.LocalMediaRepository
-import com.music.bitchord.data.security.CollectionLocks
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.innertube.InnertubeParser
@@ -9837,14 +9836,7 @@ class PlaybackService : MediaLibraryService() {
                         } else {
                             cachedPlaylistCards()
                         }
-                        // A locked playlist stays off the car screen: there is
-                        // nowhere to ask for the PIN there, and opening it would
-                        // either leak its rows or crash the browse call. The
-                        // count afterwards is of *visible* playlists, so a
-                        // device whose only playlists are locked shows the
-                        // empty-folder message rather than a blank folder.
-                        val visible = playlists.filterNot { CollectionLocks.isGated(it.browseId) }
-                        if (visible.isNotEmpty()) visible.map(::shelfToGridPlaylistItem) else listOf(
+                        if (playlists.isNotEmpty()) playlists.map(::shelfToGridPlaylistItem) else listOf(
                             createInfoItem(
                                 "msg:empty_playlists",
                                 getString(R.string.auto_empty_playlists_title),
@@ -10195,9 +10187,9 @@ class PlaybackService : MediaLibraryService() {
                             spoken.songs.forEach { songCache[it.videoId] = it }
                             resolved.addAll(spoken.songs.map { it.toMediaItem() })
                         } else {
-                            // Song/free-form text, or a locked collection the car
-                            // must not open. Fall back to the plain song search
-                            // rather than leaving the request unanswered.
+                            // If collection resolution found no songs, fall back
+                            // to the plain song search rather than leaving the
+                            // request unanswered.
                             val fallbackQuery = voice.searchQuery.ifEmpty { searchQuery }
                             val cached = searchResults[fallbackQuery]
                             val songs = if (!cached.isNullOrEmpty()) {

@@ -33,6 +33,9 @@
     <string name="downloaded_songs">שירים שהורדו</string>
     <string name="local_music">מוזיקה מקומית</string>
     <string name="audio_files_on_device">קובצי אודיו במכשיר</string>
+    <string name="offline_library">ספרייה לא מקוונת</string>
+    <string name="offline_mode">מצב לא מקוון</string>
+    <string name="offline_mode_subtitle">שימוש במוזיקה שהורדה או נמצאת במכשיר ללא בקשות מקוונות</string>
     <string name="on_device">במכשיר</string>
     <string name="playlists">פלייליסטים</string>
     <string name="new_playlist">פלייליסט חדש</string>

@@ -30,6 +30,9 @@
     <string name="downloaded_songs">เพลงที่ดาวน์โหลดไว้</string>
     <string name="local_music">เพลงในเครื่อง</string>
     <string name="audio_files_on_device">ไฟล์เสียงในอุปกรณ์</string>
+    <string name="offline_library">คลังเพลงออฟไลน์</string>
+    <string name="offline_mode">โหมดออฟไลน์</string>
+    <string name="offline_mode_subtitle">ใช้เพลงที่ดาวน์โหลดและเพลงในอุปกรณ์โดยไม่ส่งคำขอออนไลน์</string>
     <string name="on_device">ในอุปกรณ์</string>
     <string name="playlists">เพลย์ลิสต์</string>
     <string name="new_playlist">เพลย์ลิสต์ใหม่</string>

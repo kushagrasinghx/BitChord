@@ -33,6 +33,9 @@
     <string name="downloaded_songs">Загруженные песни</string>
     <string name="local_music">Локальная музыка</string>
     <string name="audio_files_on_device">Аудиофайлы на устройстве</string>
+    <string name="offline_library">Офлайн-библиотека</string>
+    <string name="offline_mode">Офлайн-режим</string>
+    <string name="offline_mode_subtitle">Используйте загруженную музыку и музыку на устройстве без сетевых запросов</string>
     <string name="on_device">На устройстве</string>
     <string name="playlists">Плейлисты</string>
     <string name="new_playlist">Новый плейлист</string>

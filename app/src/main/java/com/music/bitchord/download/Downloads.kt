@@ -1347,7 +1347,7 @@ object Downloads {
                 // HLS has no tag container, but its private offline package has
                 // sidecars for exactly the same lyrics and full-resolution cover.
                 if (route.taggable && (route.offlineHls != null || MediaTagger.carriesTags(route.extension))) {
-                    lyrics = async { LyricsTag.forTrack(track) }
+                    lyrics = async { LyricsTag.forTrack(context, track) }
                     artwork = async { MediaTagger.artworkFor(context, track) }
                 }
 

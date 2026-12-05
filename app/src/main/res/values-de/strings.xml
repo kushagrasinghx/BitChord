@@ -31,6 +31,9 @@
     <string name="downloaded_songs">Heruntergeladene Songs</string>
     <string name="local_music">Lokale Musik</string>
     <string name="audio_files_on_device">Audiodateien auf dem Gerät</string>
+    <string name="offline_library">Offline-Bibliothek</string>
+    <string name="offline_mode">Offline-Modus</string>
+    <string name="offline_mode_subtitle">Heruntergeladene Musik und Musik auf dem Gerät ohne Online-Anfragen verwenden</string>
     <string name="on_device">Auf dem Gerät</string>
     <string name="playlists">Playlists</string>
     <string name="new_playlist">Neue Playlist</string>

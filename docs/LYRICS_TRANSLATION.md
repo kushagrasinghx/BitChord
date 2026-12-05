@@ -7,8 +7,8 @@ inside the app. The translation keeps the original lyric timestamps, scroll
 position, line activation and playback-driven highlighting. A compact button in
 the full lyrics view switches between the original and translated versions.
 
-This contribution is intentionally limited to lyrics translation. It does not
-change Automix, playback transitions, source replacement or audio processing.
+Lyrics translation is independent of Automix, playback transitions, source
+replacement and audio processing.
 
 ## User flow
 
@@ -104,14 +104,24 @@ No language packs or ML translation models are downloaded.
 Translated text uses a two-level cache:
 
 - 12 entries in memory for instant toggling and recently played songs;
-- GZIP-compressed JSON files in Android's reclaimable `cacheDir`;
-- a hard 2 MiB disk limit, trimmed least-recently-used first;
+- GZIP-compressed JSON files in Android's persistent, app-private no-backup
+  storage;
+- a hard 32 MiB disk limit, trimmed least-recently-used first;
 - SHA-256 keys derived from track, destination language and source lyrics;
 - a cache format version so incompatible entries are ignored safely.
 
-A typical cached song occupies only a few kilobytes. Clearing the application's
-cache removes all persisted translations without affecting downloaded music or
-settings.
+A typical cached song occupies only a few kilobytes. Android no longer reclaims
+these translations as temporary cache data. Existing entries are read from the
+old `cacheDir` location and copied into persistent storage the first time they
+are used. Clearing the application's cache does not remove them; clearing app
+data or uninstalling BitChord does.
+
+When a track is downloaded, BitChord also attempts to translate its lyrics into
+the app's selected language while the audio transfer is in progress. This
+best-effort request has an eight-second limit and never turns a successful audio
+download into a failure. A successful translation is available to the player
+offline; if the provider is unavailable, the original embedded lyrics remain
+usable and translation can be retried next time the track is translated online.
 
 ## Failure behaviour
 

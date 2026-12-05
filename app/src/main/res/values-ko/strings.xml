@@ -34,6 +34,9 @@
     <string name="search_source_addons">애드온</string>
     <string name="search_addons_none">켜진 애드온이 없습니다. 설정 → 소스에서 하나 켜세요.</string>
     <string name="audio_files_on_device">기기의 오디오 파일</string>
+    <string name="offline_library">오프라인 라이브러리</string>
+    <string name="offline_mode">오프라인 모드</string>
+    <string name="offline_mode_subtitle">온라인 요청 없이 다운로드했거나 기기에 저장된 음악 사용</string>
     <string name="on_device">기기 내</string>
     <string name="playlists">재생목록</string>
     <string name="new_playlist">새 재생목록</string>

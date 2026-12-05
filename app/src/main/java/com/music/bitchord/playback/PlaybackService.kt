@@ -10174,22 +10174,40 @@ class PlaybackService : MediaLibraryService() {
                         }
                     }
                     !searchQuery.isNullOrBlank() -> {
-                        val cached = searchResults[searchQuery]
-                        val songs = if (!cached.isNullOrEmpty()) {
-                            cached
+                        // What Gemini, Google Assistant, Android Auto and a
+                        // legacy MediaBrowser send for "play X": a query plus
+                        // the structured extras Media3 copied off the legacy
+                        // bundle. The extras say whether X is a song, artist,
+                        // album or playlist, so a named collection is opened
+                        // in order rather than reduced to a single search hit.
+                        // Resolved with no activity alive, which is the point.
+                        val voice = VoicePlayback.request(item.requestMetadata.extras, searchQuery)
+                        val spoken = VoicePlayback.resolve(voice)
+                        if (spoken != null) {
+                            spoken.songs.forEach { songCache[it.videoId] = it }
+                            resolved.addAll(spoken.songs.map { it.toMediaItem() })
                         } else {
-                            try {
-                                withTimeoutOrNull(3000L) {
-                                    YtMusicRepository.search(searchQuery, SearchFilter.SONGS).getOrNull()
-                                        ?.mapNotNull { if (it is SearchResult.Track) it.song else null }
-                                } ?: emptyList()
-                            } catch (_: Exception) {
-                                emptyList()
+                            // If collection resolution found no songs, fall back
+                            // to the plain song search rather than leaving the
+                            // request unanswered.
+                            val fallbackQuery = voice.searchQuery.ifEmpty { searchQuery }
+                            val cached = searchResults[fallbackQuery]
+                            val songs = if (!cached.isNullOrEmpty()) {
+                                cached
+                            } else {
+                                try {
+                                    withTimeoutOrNull(3000L) {
+                                        YtMusicRepository.search(fallbackQuery, SearchFilter.SONGS).getOrNull()
+                                            ?.mapNotNull { if (it is SearchResult.Track) it.song else null }
+                                    } ?: emptyList()
+                                } catch (_: Exception) {
+                                    emptyList()
+                                }
                             }
-                        }
-                        songs.forEach { songCache[it.videoId] = it }
-                        if (songs.isNotEmpty()) {
-                            resolved.addAll(songs.map { it.toMediaItem() })
+                            songs.forEach { songCache[it.videoId] = it }
+                            if (songs.isNotEmpty()) {
+                                resolved.addAll(songs.map { it.toMediaItem() })
+                            }
                         }
                     }
                     id.startsWith("playlist:") -> {

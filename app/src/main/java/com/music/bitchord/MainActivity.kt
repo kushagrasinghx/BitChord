@@ -207,6 +207,7 @@ import com.music.bitchord.playback.LinkRequest
 import com.music.bitchord.playback.MusicLink
 import com.music.bitchord.playback.OriginalVersion
 import com.music.bitchord.playback.PlayerDeepLink
+import com.music.bitchord.playback.VoicePlayback
 import com.music.bitchord.playback.QueueBuilder
 import com.music.bitchord.playback.QueueCoordinator
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
@@ -2093,6 +2094,31 @@ private fun BitChordApp(
                     navigator.clear()
                     selectedTab = TAB_SEARCH
                     viewModel.searchFor(request.query)
+                }
+            }
+            // "Play <something>" from the assistant, with the structured focus
+            // the platform supplied. An album or playlist becomes its own
+            // ordered queue; a song or free-form request becomes the catalogue
+            // results. If the request cannot be resolved, show search results
+            // rather than leaving the assistant request unanswered.
+            is LinkRequest.Voice -> {
+                val resolved = VoicePlayback.resolve(request.request)
+                if (resolved != null) {
+                    playFrom(
+                        resolved.songs,
+                        0,
+                        QueueSource(
+                            resolved.label,
+                            PlaybackSourceType.SEARCH,
+                            resolved.songs.firstOrNull()?.videoId,
+                        ),
+                    )
+                    showNowPlaying = true
+                } else {
+                    dismissPlayer()
+                    navigator.clear()
+                    selectedTab = TAB_SEARCH
+                    viewModel.searchFor(request.request.searchQuery)
                 }
             }
             // "Play music", nothing named. The playback service restores its

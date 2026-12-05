@@ -1,6 +1,7 @@
 import { app, Menu, nativeImage, powerMonitor, Tray, type BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import { FileStorage } from './storage';
+import { configSet } from './configStore';
 
 /**
  * Closing the window can keep BitChord running in the system tray (the menu
@@ -94,6 +95,7 @@ export async function setUpTray(
   return async (change) => {
     current = { ...current, ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }) };
     await settingsStore().set({ settings: current });
+    configSet({ desktop: current });
     syncTray(getWindow, create);
     return current;
   };

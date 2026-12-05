@@ -2,6 +2,7 @@ import type { YTMusic, YTNodes } from 'youtubei.js/web';
 import type { Candidate } from '@/playback/queue/builder';
 import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
 import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
+import { best, queries, type MatchTarget } from '@/data/match/trackMatcher';
 import { LIBRARY_SECTIONS, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
 import {
   mapAlbum,
@@ -398,6 +399,77 @@ export async function fetchTrackLinks(videoId: string): Promise<Track | null> {
 }
 
 /**
+ * The catalogue (audio) cut of a music video, if one can be found: first the
+ * version YouTube Music pairs with it (the Song/Video switch), then a search
+ * fallback for videos YouTube offers no pair for. Returns null when nothing
+ * credible turns up, so the video plays as itself.
+ */
+export async function fetchAudioVersion(videoId: string): Promise<Track | null> {
+  const yt = await getMusicClient();
+
+  // 1. The paired version (YouTube's own Song/Video switch).
+  try {
+    const panel = await yt.music.getUpNext(videoId, true);
+    const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
+    const cut = row ? panelCandidate(row, false) : null;
+    if (cut && cut.track.videoId !== videoId && !cut.isVideo) return cut.track;
+  } catch {
+    // Fall through to the search.
+  }
+
+  // 2. Search fallback: ask YouTube Music for songs matching this recording.
+  // The video's own metadata is the query; every candidate is audio-only
+  // (searchSongs filters to type 'song').
+  try {
+    // Recover the video's metadata from its watch-queue entry (automix off,
+    // which still names the title and artists).
+    const panel = await yt.music.getUpNext(videoId, false);
+    const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
+    const videoTrack = row ? panelCandidate(row, true)?.track : null;
+    const seed: Track = videoTrack ?? {
+      videoId,
+      title: '',
+      artists: [],
+      album: null,
+      durationSec: null,
+      explicit: false,
+      thumbnail: null,
+      index: null,
+      plays: null,
+    };
+    if (!seed.title) return null;
+
+    const target: MatchTarget = {
+      title: seed.title,
+      artist: seed.artists.map((a) => a.name).join(', '),
+      durationSec: seed.durationSec,
+      album: seed.album?.name ?? null,
+      isVideo: true,
+    };
+    const queriesList = queries(target);
+    for (const q of queriesList) {
+      const candidates = await searchSongs(q);
+      const candObjs = candidates.map((t) => ({
+        title: t.title,
+        artist: t.artists.map((a) => a.name).join(', '),
+        durationSec: t.durationSec,
+        album: t.album?.name ?? null,
+        explicit: t.explicit,
+      }));
+      const match = best(candObjs, target);
+      if (match) {
+        const idx = candObjs.indexOf(match);
+        const found = idx >= 0 ? candidates[idx] : undefined;
+        if (found && found.videoId !== videoId) return found;
+      }
+    }
+  } catch {
+    // Give up: the video plays as itself.
+  }
+  return null;
+}
+
+/**
  * The page of the artist called exactly [name] (YtMusicRepository.findArtistPageId):
  * a name is not an identity, so only a result that answers to it exactly is
  * opened, never the nearest one.
@@ -406,4 +478,13 @@ export async function findArtistPageId(name: string): Promise<string | null> {
   if (!normalizedArtistName(name)) return null;
   const results = await fetchSearch(name);
   return [...results.top, ...results.artists].find((item) => item.kind === 'artist' && isExactArtistMatch(item.title, name))?.id ?? null;
+}
+
+/**
+ * Reads the signed-in account's most recently played track from YouTube Music
+ * history (`FEmusic_history`) using the same signed InnerTube path as Recently Played.
+ */
+export async function fetchLastPlayedFromYouTube(): Promise<Track | null> {
+  const { data } = await fetchLibrary('recent');
+  return data.tracks[0] ?? null;
 }

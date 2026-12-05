@@ -1,7 +1,7 @@
 // First: the `browser` global the extension's lib code expects.
 import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
 
-import { app, BrowserWindow, ipcMain, net, protocol, session, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +14,10 @@ import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
 import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
+import { setUpThumbar, type ThumbarController } from './thumbar';
+import { ensureAppFolders } from './appPaths';
+import { configFlush, configGet, configSet } from './configStore';
+import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
 
 
@@ -62,6 +66,7 @@ app.commandLine.appendSwitch('js-flags', '--expose-gc');
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
+let thumbar: ThumbarController | null = null;
 
 // ---- The site, from the app's own files ------------------------------------------
 
@@ -175,7 +180,7 @@ const dispatch = createDispatcher({
 });
 
 /** Only the app's own page, at its own origin, talks to the bridge. */
-function fromPage(event: IpcMainInvokeEvent): boolean {
+function fromPage(event: { sender: Electron.WebContents; senderFrame?: Electron.WebFrameMain | null }): boolean {
   if (!mainWindow || event.sender !== mainWindow.webContents) return false;
   return originOf(event.senderFrame?.url) === PAGE_ORIGIN;
 }
@@ -226,6 +231,8 @@ function createMainWindow(): void {
     show: false,
     backgroundColor: '#000000',
     autoHideMenuBar: true,
+    frame: false,
+    titleBarStyle: 'hidden',
     icon: join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -239,6 +246,24 @@ function createMainWindow(): void {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
+  thumbar?.attach(mainWindow);
+
+  // Tell the page when the window enters or leaves OS full screen, so the
+  // full-screen player can show or hide its own toggle accordingly.
+  // The page needs both flags: a maximized window already fills the screen (so
+  // the in-app full-screen button is redundant there), while OS full screen is
+  // the state the button itself enters and exits.
+  const broadcastWindowState = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send('bitchord-desktop:window-state', {
+      maximized: mainWindow.isMaximized(),
+      fullscreen: mainWindow.isFullScreen(),
+    });
+  };
+  mainWindow.on('enter-full-screen', broadcastWindowState);
+  mainWindow.on('leave-full-screen', broadcastWindowState);
+  mainWindow.on('maximize', broadcastWindowState);
+  mainWindow.on('unmaximize', broadcastWindowState);
 
   // Sign-ins open in the app's own browser; every other link in the system's.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -291,11 +316,60 @@ async function serveDesktopSettings(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  ensureAppFolders();
   serveRenderer();
   serveAddonMedia(PAGE_ORIGIN);
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
+
+  // The app's own folder in the user's Music directory, and its JSON config.
+  ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
+  ipcMain.handle('bitchord-config:get', (event) => (fromPage(event) ? configGet() : null));
+  ipcMain.handle('bitchord-config:set', (event, patch: unknown) => {
+    if (!fromPage(event)) return null;
+    if (patch && typeof patch === 'object' && !Array.isArray(patch)) configSet(patch as Record<string, unknown>);
+    return configGet();
+  });
+
+  // Dedicated config/playback.json for resuming the last played song and its timestamp.
+  ipcMain.handle('bitchord-playback:get', (event) => (fromPage(event) ? playbackGet() : null));
+  ipcMain.handle('bitchord-playback:set', (event, state: unknown) => (fromPage(event) ? playbackSet(state) : null));
+  ipcMain.on('bitchord-playback:save-now', (event, state: unknown) => {
+    if (fromPage(event)) playbackSaveNow(state);
+  });
+
+  // Windows taskbar hover controls (Previous / Play-Pause / Next).
+  thumbar = setUpThumbar(() => mainWindow);
+  ipcMain.on('bitchord-playback:thumbar', (event, state: unknown) => {
+    if (fromPage(event)) thumbar?.update(state);
+  });
+
+  // Window full screen, backed by the OS (Windows API) rather than the page's
+  // document.fullscreenElement, so it remembers and restores the windowed bounds.
+  ipcMain.handle('bitchord-window:state', (event) => (!fromPage(event) ? null : {
+    maximized: mainWindow?.isMaximized() ?? false,
+    fullscreen: mainWindow?.isFullScreen() ?? false,
+  }));
+  ipcMain.handle('bitchord-window:set-fullscreen', (event, on: unknown) => {
+    if (!fromPage(event) || !mainWindow) return null;
+    mainWindow.setFullScreen(!!on);
+    return mainWindow.isFullScreen();
+  });
+
+  // Window control IPC for the frameless custom title bar.
+  ipcMain.on('window:minimize', (event) => {
+    if (fromPage(event)) mainWindow?.minimize();
+  });
+  ipcMain.on('window:maximize', (event) => {
+    if (!fromPage(event) || !mainWindow) return;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  });
+  ipcMain.on('window:close', (event) => {
+    if (fromPage(event)) mainWindow?.close();
+  });
+
   createMainWindow();
   app.on('activate', showMainWindow);
 });
@@ -305,6 +379,9 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  thumbar?.dispose();
+  playbackFlush();
   extensionStorage().flush();
   flushDesktopSettings();
+  configFlush();
 });

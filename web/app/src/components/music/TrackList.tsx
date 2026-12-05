@@ -8,6 +8,8 @@ import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { albumHref, artistHref, formatDuration } from './links';
 import { playList, playTrack, type ListContext } from './play';
+import { isTrackRowCurrent } from './nowPlayingMatch';
+import { PlayingIndicator } from './PlayingIndicator';
 import { TrackMenu } from './TrackMenu';
 
 type Variant = 'album' | 'playlist';
@@ -46,15 +48,15 @@ const link = 'text-inherit hover:underline group-data-current/row:text-primary';
  * a fill on hover, a stronger one for the playing row.
  */
 const row = [
-  'group/row relative grid items-center bg-transparent hover:bg-tracklist-hover data-unavailable:cursor-default',
+  'group/row relative grid items-center bg-transparent [contain:layout_style] hover:bg-tracklist-hover data-unavailable:cursor-default',
   'data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)]',
   'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider',
   'hover:before:border-t-transparent data-current:before:border-t-transparent [&:hover+&]:before:border-t-transparent [&[data-current]+&]:before:border-t-transparent',
 ].join(' ');
 
 const rowVariant: Record<Variant, string> = {
-  album: 'h-[46px] grid-cols-[minmax(0,1fr)_auto] rounded-row',
-  playlist: `h-[54px] ${playlistColumns} rounded-[12px] max-md:grid-cols-[minmax(0,1fr)_auto]`,
+  album: 'h-[46px] grid-cols-[minmax(0,1fr)_auto] rounded-row [content-visibility:auto] [contain-intrinsic-size:auto_46px]',
+  playlist: `h-[54px] ${playlistColumns} rounded-[12px] [content-visibility:auto] [contain-intrinsic-size:auto_54px] max-md:grid-cols-[minmax(0,1fr)_auto]`,
 };
 
 function Artists({ artists }: { artists: ArtistRef[] }) {
@@ -89,12 +91,19 @@ interface RowProps {
   variant: Variant;
   position: number;
   fallbackArtwork: string | null | undefined;
+  fallbackArtists?: ArtistRef[];
+  source?: ListContext['source'];
   onPlayRow: () => void;
 }
 
-function Row({ track, variant, position, fallbackArtwork, onPlayRow }: RowProps) {
-  const current = usePlayer((s) => s.nowPlaying?.videoId === track.videoId);
-  const playing = usePlayer((s) => s.nowPlaying?.videoId === track.videoId && (s.status === 'playing' || s.status === 'buffering'));
+function Row({ track, variant, position, fallbackArtwork, fallbackArtists, source, onPlayRow }: RowProps) {
+  const current = usePlayer((s) =>
+    isTrackRowCurrent(s.nowPlaying, s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null, track, {
+      source,
+      fallbackArtists,
+    }),
+  );
+  const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   const togglePlay = usePlayer((s) => s.togglePlay);
   const unavailable = track.unavailable;
   const onPlay = () => (unavailable ? undefined : current ? togglePlay() : onPlayRow());
@@ -114,21 +123,17 @@ function Row({ track, variant, position, fallbackArtwork, onPlayRow }: RowProps)
             <>
               <Artwork src={track.thumbnail ?? fallbackArtwork ?? null} displayWidth={40} radius="var(--radius-artwork-small)" />
               {current && (
-                // The playing row's marker: a still play glyph over the artwork (or where the number was).
-                <span
-                  className="absolute inset-0 grid place-items-center rounded-artwork-sm bg-[rgb(0_0_0/0.45)] text-white group-hover/row:invisible"
-                  aria-label="Now playing"
-                >
-                  <PlayIcon size={18} />
-                </span>
+                // Android's 3-bar now-playing badge centered over the artwork.
+                <PlayingIndicator
+                  playing={playing}
+                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 group-hover/row:invisible"
+                />
               )}
             </>
           ) : (
             <span className="type-body text-secondary group-hover/row:invisible">
               {current ? (
-                <span className="grid place-items-center text-primary group-hover/row:invisible" aria-label="Now playing">
-                  <PlayIcon size={14} />
-                </span>
+                <PlayingIndicator playing={playing} plate={false} className="text-primary group-hover/row:invisible" />
               ) : (
                 (track.index ?? position)
               )}
@@ -188,6 +193,7 @@ function Row({ track, variant, position, fallbackArtwork, onPlayRow }: RowProps)
         {!unavailable && (
           <TrackMenu
             track={track}
+            source={source}
             className="absolute end-2.5 hidden size-7 place-items-center rounded-full text-key group-focus-within/row:grid group-hover/row:grid hover:bg-quinary data-open:grid"
           />
         )}
@@ -256,7 +262,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
                   top: 0,
                   left: 0,
                   right: 0,
-                  transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
+                  transform: `translate3d(0, ${item.start - virtualizer.options.scrollMargin}px, 0)`,
                 }}
               >
                 <Row
@@ -264,6 +270,8 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
                   variant={variant}
                   position={item.index + 1}
                   fallbackArtwork={fallbackArtwork}
+                  fallbackArtists={fallbackArtists}
+                  source={source}
                   onPlayRow={() => playRow(item.index)}
                 />
               </div>
@@ -277,6 +285,8 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
               variant={variant}
               position={i + 1}
               fallbackArtwork={fallbackArtwork}
+              fallbackArtists={fallbackArtists}
+              source={source}
               onPlayRow={() => playRow(i)}
             />
           ))

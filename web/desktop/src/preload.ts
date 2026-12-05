@@ -28,6 +28,45 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     get: () => ipcRenderer.invoke('bitchord-desktop:settings'),
     set: (change: unknown) => ipcRenderer.invoke('bitchord-desktop:set-settings', change),
   },
+  paths: {
+    root: () => ipcRenderer.invoke('bitchord-app:get-root'),
+  },
+  config: {
+    get: () => ipcRenderer.invoke('bitchord-config:get'),
+    set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),
+  },
+  playback: {
+    get: () => ipcRenderer.invoke('bitchord-playback:get'),
+    set: (state: unknown) => ipcRenderer.invoke('bitchord-playback:set', state),
+    saveNow: (state: unknown) => ipcRenderer.send('bitchord-playback:save-now', state),
+    updateThumbar: (state: {
+      hasTrack: boolean;
+      playing: boolean;
+      hasNext: boolean;
+      shuffle: boolean;
+      repeat: 'off' | 'all' | 'one';
+    }) => ipcRenderer.send('bitchord-playback:thumbar', state),
+    onThumbarAction: (callback: (action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') => void) => {
+      const handler = (_event: unknown, action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') =>
+        callback(action);
+      ipcRenderer.on('bitchord-playback:thumbar-action', handler);
+      return () => ipcRenderer.removeListener('bitchord-playback:thumbar-action', handler);
+    },
+  },
+  windowControls: {
+    minimize: () => ipcRenderer.send('window:minimize'),
+    maximize: () => ipcRenderer.send('window:maximize'),
+    close: () => ipcRenderer.send('window:close'),
+  },
+  window: {
+    state: () => ipcRenderer.invoke('bitchord-window:state'),
+    setFullScreen: (on: boolean) => ipcRenderer.invoke('bitchord-window:set-fullscreen', on),
+    onStateChange: (callback: (state: { maximized: boolean; fullscreen: boolean }) => void) => {
+      const handler = (_event: unknown, value: { maximized: boolean; fullscreen: boolean }) => callback(value);
+      ipcRenderer.on('bitchord-desktop:window-state', handler);
+      return () => ipcRenderer.removeListener('bitchord-desktop:window-state', handler);
+    },
+  },
 });
 
 window.addEventListener('message', (event: MessageEvent) => {

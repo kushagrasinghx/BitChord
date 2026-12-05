@@ -17,8 +17,11 @@ import { TrackMenu } from '@/components/music/TrackMenu';
 import { EmptyState, LoadError, NeedsExtension } from '@/components/music/States';
 import { useCategories, useSearch, useYouTubeReady } from '@/data/music/queries';
 import type { MusicItem, SearchResults, Shelf } from '@/data/music/types';
+import { isMusicItemCurrent, isTrackRowCurrent } from '@/components/music/nowPlayingMatch';
+import { PlayingIndicator } from '@/components/music/PlayingIndicator';
 import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
+import { usePlayer } from '@/state/player';
 
 const KIND_LABEL: Record<MusicItem['kind'], string> = {
   song: 'Song',
@@ -62,10 +65,29 @@ const topText = 'flex min-w-0 flex-col gap-0.5';
 function TopResult({ item }: { item: MusicItem }) {
   const href = hrefFor(item);
   const playable = item.kind === 'song' || item.kind === 'video';
+  const current = usePlayer((s) => {
+    const activeSource = s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null;
+    if (isMusicItemCurrent(s.nowPlaying?.videoId, activeSource, item, s.nowPlaying?.aliasVideoIds)) return true;
+    return playable
+      ? isTrackRowCurrent(s.nowPlaying, activeSource, {
+          videoId: item.id,
+          title: item.title,
+          artists: item.artists,
+          durationSec: item.durationSec,
+        })
+      : false;
+  });
+  const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   const body = (
     <>
-      <div className="w-[90px]">
+      <div className="relative w-[90px]">
         <Artwork src={item.thumbnail} displayWidth={90} radius={item.kind === 'artist' ? '50%' : 'var(--radius-artwork-small)'} />
+        {current && (
+          <PlayingIndicator
+            playing={playing}
+            className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+          />
+        )}
       </div>
       <div className={playable ? `${topText} pr-9` : topText}>
         <span className="line-clamp-2 type-title-3">{item.title}</span>

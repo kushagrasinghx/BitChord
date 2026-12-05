@@ -5,6 +5,7 @@
  * displayed size). Snapping to these keeps requests on cached variants.
  */
 const SQUARE_SIZES = [60, 120, 226, 544, 1200];
+export const HIGHEST_SQUARE_SIZE = SQUARE_SIZES[SQUARE_SIZES.length - 1]!;
 
 const RESIZABLE = /googleusercontent\.com|ggpht\.com/;
 
@@ -18,8 +19,13 @@ export function sizedArtwork(url: string, cssPx: number, aspect = 1): string {
   if (!RESIZABLE.test(url) || Math.abs(aspect - 1) > 0.01) return url;
   const dpr = Math.min(typeof window === 'undefined' ? 2 : window.devicePixelRatio || 1, 3);
   const needed = cssPx * dpr;
-  const size = SQUARE_SIZES.find((s) => s >= needed) ?? SQUARE_SIZES[SQUARE_SIZES.length - 1]!;
+  const size = SQUARE_SIZES.find((s) => s >= needed) ?? HIGHEST_SQUARE_SIZE;
   return artworkAtPixels(url, size);
+}
+
+/** Always requests the highest cached variant for primary album/player artwork. */
+export function highestArtwork(url: string): string {
+  return artworkAtPixels(url, HIGHEST_SQUARE_SIZE);
 }
 
 /** A square artwork at an exact pixel size (Media Session, canvases). */

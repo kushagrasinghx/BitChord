@@ -1,3 +1,4 @@
+import { collectGarbage } from '@/lib/gc';
 import { SabrStreamingAdapter } from 'googlevideo/sabr-streaming-adapter';
 import { buildSabrFormat } from 'googlevideo/utils';
 import shaka from 'shaka-player/dist/shaka-player.compiled';
@@ -125,6 +126,8 @@ export interface VideoStream {
  */
 const MIN_VIDEO_ASPECT = 1.2;
 
+export type SourceMergeResult = 'merged' | 'cancelled' | 'unavailable' | 'failed';
+
 export class SupersededError extends Error {
   override readonly name = 'SupersededError';
 }
@@ -169,6 +172,8 @@ export class YouTubeEngine {
   onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
   /** Raised when the engine moved a track to another client mid-playback. */
   onRecovered: (track: LoadedTrack) => void = () => {};
+  /** Optional dual-deck equal-power crossfade hook for upgrading seamlessly from normal to lossless. */
+  onMergeSource: ((videoId: string, meta: TrackMeta, stream: ResolvedAddonStream) => Promise<SourceMergeResult>) | null = null;
 
   constructor(audio: HTMLAudioElement) {
     this.audio = audio;
@@ -199,9 +204,9 @@ export class YouTubeEngine {
       // the body built at 0.4s). With no Shaka-level retries, the failure
       // callback restarts streaming instead, which builds a fresh request.
       streaming: {
-        bufferingGoal: 120,
+        bufferingGoal: 45,
         rebufferingGoal: 0.01,
-        bufferBehind: 300,
+        bufferBehind: 30,
         retryParameters: { maxAttempts: 1, baseDelay: 1000, backoffFactor: 1, fuzzFactor: 0.5, timeout: 30_000 },
         // A refusal is handled by moving to the next client (onShakaError);
         // retrying it would only collect more 403s.
@@ -413,10 +418,11 @@ export class YouTubeEngine {
       for (let pass = 0; pass < 2; pass++) {
         const found = await this.findBetter(videoId, meta, floor, pass === 0 ? inFlight : null, abort.signal);
         if (!found || abort.signal.aborted || generation !== this.generation) return swapped;
-        if (!(await this.swapIn(videoId, meta, found))) return swapped;
+        const result = await this.swapIn(videoId, meta, found);
+        if (result === 'stopped') return swapped;
         swapped = true;
+        if (result === 'merged' || isLossless(found.format) === true) return true;
         generation = this.generation;
-        if (isLossless(found.format) === true) return true;
         floor = { kbps: found.format.kbps, servedBy: found.configId };
       }
       return swapped;
@@ -471,8 +477,39 @@ export class YouTubeEngine {
     return fresh;
   }
 
-  /** Cuts over to [stream] where the track is. Back to YouTube, for good this launch, if it won't play. */
-  private async swapIn(videoId: string, meta: TrackMeta, stream: ResolvedAddonStream): Promise<boolean> {
+  /** Loads an already-resolved addon stream onto this engine's deck at [startSec]. */
+  async loadAddonStream(
+    videoId: string,
+    stream: ResolvedAddonStream,
+    meta: TrackMeta | null,
+    startSec: number,
+    autoplay: boolean,
+  ): Promise<LoadedTrack> {
+    const generation = ++this.generation;
+    this.loading = true;
+    this.abandonTrack();
+    try {
+      return await this.startAddonStream(await this.ensurePlayer(), videoId, stream, meta, startSec, autoplay, generation);
+    } finally {
+      if (generation === this.generation) this.loading = false;
+    }
+  }
+
+  /** Merges or cuts over to [stream] where the track is. Back to YouTube, for good this launch, if it won't play. */
+  private async swapIn(videoId: string, meta: TrackMeta, stream: ResolvedAddonStream): Promise<'swapped' | 'merged' | 'stopped'> {
+    if (this.onMergeSource) {
+      const merged = await this.onMergeSource(videoId, meta, stream);
+      if (merged === 'merged') {
+        this.onYouTube = null;
+        return 'merged';
+      }
+      if (merged === 'cancelled') return 'stopped';
+      if (merged === 'failed') {
+        refuseUpgrades(videoId);
+        return 'stopped';
+      }
+    }
+
     const at = this.audio.currentTime;
     const wasPlaying = !this.audio.paused;
     const generation = ++this.generation;
@@ -481,13 +518,13 @@ export class YouTubeEngine {
     try {
       const track = await this.startAddonStream(await this.ensurePlayer(), videoId, stream, meta, at, wasPlaying, generation);
       this.onRecovered(track);
-      return true;
+      return 'swapped';
     } catch (error) {
-      if (error instanceof SupersededError) return false;
+      if (error instanceof SupersededError) return 'stopped';
       trackLog.w(`the upgrade to ${stream.sourceName} wouldn't play (${describe(error)}); back to YouTube`, videoId);
       refuseUpgrades(videoId);
       this.resumeOnYouTube(videoId, meta, at, wasPlaying);
-      return false;
+      return 'stopped';
     } finally {
       if (generation === this.generation) this.loading = false;
     }
@@ -751,7 +788,7 @@ export class YouTubeEngine {
    * ladder stops at 1080p, so 1440p and 2160p are only reachable with the
    * manifest cut down to them.
    */
-  async videoStream(height: number | null = null): Promise<VideoStream | null> {
+  async videoStream(height: number | null = null, maxHeight: number | null = null): Promise<VideoStream | null> {
     const resolved = this.direct;
     if (!resolved) return null;
     const { videoId, client, info } = resolved;
@@ -761,7 +798,11 @@ export class YouTubeEngine {
     const largest = pictures.sort((a, b) => b.width! * b.height! - a.width! * a.height!)[0];
     if (!largest || largest.width! / largest.height! < MIN_VIDEO_ASPECT) return null;
     const heights = [...new Set(pictures.map((f) => f.height!))].sort((a, b) => b - a);
-    const wanted = height !== null && heights.includes(height) ? height : null;
+    let wanted = height !== null && heights.includes(height) ? height : null;
+    if (wanted === null && maxHeight !== null && heights.length > 0) {
+      const capped = heights.filter((h) => h <= maxHeight);
+      wanted = capped.length > 0 ? capped[0]! : heights[heights.length - 1]!;
+    }
     const pot = usesWebPo(client) ? await botguard.mint(videoId) : undefined;
     const manifest = await info.toDash({
       // YouTube.js drops the formats this returns true for.
@@ -914,6 +955,7 @@ export class YouTubeEngine {
     await this.player?.unload();
     this.adapter?.dispose();
     this.adapter = null;
+    collectGarbage();
   }
 }
 

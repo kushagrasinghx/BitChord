@@ -45,7 +45,7 @@ export default function AddonsPage() {
   if (!config.desktop) {
     return (
       <div className={settingsUi.centered}>
-        <PageHeader title="Addons" />
+        <PageHeader title="Addons" back fallback="/settings" />
         <p className={`${settingsUi.footer} mt-5`}>Addons are available in the BitChord desktop app and the Android app.</p>
       </div>
     );
@@ -53,7 +53,7 @@ export default function AddonsPage() {
 
   return (
     <div className={settingsUi.centered}>
-      <PageHeader title="Addons" />
+      <PageHeader title="Addons" back fallback="/settings" />
       <div className={settingsUi.body}>
         <section className={settingsUi.group}>
           <Toggle

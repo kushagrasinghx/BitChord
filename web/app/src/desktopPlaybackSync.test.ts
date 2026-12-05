@@ -1,0 +1,300 @@
+// @vitest-environment happy-dom
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { StrictMode, act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Track } from './data/music/types';
+
+const song: Track = {
+  videoId: 'video123456',
+  title: 'Test Song',
+  artists: [{ name: 'Test Artist', id: null }],
+  album: null,
+  durationSec: 200,
+  explicit: false,
+  thumbnail: null,
+  index: null,
+  plays: null,
+};
+
+const phoneSong: Track = {
+  ...song,
+  videoId: 'phoneSong99',
+  title: 'Played On Phone',
+};
+
+let authStatusMock: { state: 'checking' } | { state: 'ready'; auth: { signedIn: boolean; active: { id: string } | null } } = {
+  state: 'checking',
+};
+let ytHistoryMock: () => Promise<Track | null> = async () => null;
+let localPlaybackMock: () => Promise<unknown> = async () => null;
+const savedSnapshots: unknown[] = [];
+const thumbarUpdates: Array<{
+  hasTrack: boolean;
+  playing: boolean;
+  hasNext: boolean;
+  shuffle: boolean;
+  repeat: 'off' | 'all' | 'one';
+}> = [];
+const thumbarActionListeners = new Set<
+  (action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') => void
+>();
+
+vi.mock('@/desktop', () => ({
+  desktop: {
+    platform: 'win32',
+    settings: { get: async () => ({ closeToTray: true }), set: async () => ({ closeToTray: true }) },
+    playback: {
+      get: () => localPlaybackMock(),
+      set: async (s: unknown) => {
+        savedSnapshots.push(s);
+        return null;
+      },
+      saveNow: () => {},
+      updateThumbar: (state: {
+        hasTrack: boolean;
+        playing: boolean;
+        hasNext: boolean;
+        shuffle: boolean;
+        repeat: 'off' | 'all' | 'one';
+      }) => {
+        thumbarUpdates.push(state);
+      },
+      onThumbarAction: (
+        callback: (action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') => void,
+      ) => {
+        thumbarActionListeners.add(callback);
+        return () => {
+          thumbarActionListeners.delete(callback);
+        };
+      },
+    },
+  },
+}));
+
+vi.mock('@/extension/useYtAuth', () => ({
+  useYtAuth: () => authStatusMock,
+  ytAuthSnapshot: () =>
+    authStatusMock.state === 'ready'
+      ? authStatusMock.auth
+      : { browserSignedIn: false, connected: true, signedIn: false, accounts: [], active: null, problem: null },
+}));
+
+vi.mock('@/data/music/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/data/music/api')>();
+  return {
+    ...actual,
+    fetchLastPlayedFromYouTube: () => ytHistoryMock(),
+  };
+});
+
+const { chooseSignedInResume, useDesktopPlaybackSync } = await import('./desktopPlaybackSync');
+const { usePlayer } = await import('./state/player');
+import * as playerModule from './state/player';
+
+function Harness({ tick: _tick }: { tick: number }) {
+  useDesktopPlaybackSync();
+  return null;
+}
+
+describe('chooseSignedInResume', () => {
+  it('uses YouTube track when signed in and a different song was played on phone', () => {
+    const localSaved = {
+      accountId: '0:own',
+      track: { ...song, videoId: 'olderLocal1' },
+      positionSec: 45,
+      durationSec: 200,
+      source: null,
+      savedAt: 1000,
+    };
+
+    const chosen = chooseSignedInResume(song, localSaved, '0:own');
+    expect(chosen?.track.videoId).toBe('video123456');
+    expect(chosen?.positionSec).toBe(0);
+  });
+
+  it('keeps local position when YouTube returns the same track on the same account', () => {
+    const localSaved = {
+      accountId: '0:own',
+      track: song,
+      positionSec: 112.4,
+      durationSec: 200,
+      source: null,
+      savedAt: 1000,
+    };
+
+    const chosen = chooseSignedInResume(song, localSaved, '0:own');
+    expect(chosen?.track.videoId).toBe('video123456');
+    expect(chosen?.positionSec).toBe(112.4);
+  });
+
+  it('falls back to local playback when YouTube history has no track', () => {
+    const localSaved = {
+      accountId: '0:own',
+      track: song,
+      positionSec: 55,
+      durationSec: 200,
+      source: null,
+      savedAt: 1000,
+    };
+
+    const chosen = chooseSignedInResume(null, localSaved, '0:own');
+    expect(chosen?.track.videoId).toBe('video123456');
+    expect(chosen?.positionSec).toBe(55);
+  });
+});
+
+describe('useDesktopPlaybackSync', () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeEach(() => {
+    usePlayer.setState({ queue: [], index: -1, nowPlaying: null, status: 'idle', error: null });
+    savedSnapshots.length = 0;
+    authStatusMock = { state: 'ready', auth: { signedIn: true, active: { id: '0:own' } } };
+    localPlaybackMock = async () => null;
+    ytHistoryMock = async () => phoneSong;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('shows local cached track immediately before auth settles, then syncs phone track and caches it', async () => {
+    authStatusMock = { state: 'checking' };
+    localPlaybackMock = async () => ({
+      accountId: '0:own',
+      track: song,
+      positionSec: 25,
+      durationSec: 200,
+      source: null,
+      savedAt: 1000,
+    });
+    ytHistoryMock = async () => phoneSong;
+
+    const spy = vi.spyOn(playerModule, 'prefetchRestoredTrack').mockResolvedValue();
+
+    await act(async () => {
+      root.render(createElement(StrictMode, null, createElement(Harness, { tick: 1 })));
+    });
+
+    await vi.waitFor(() => {
+      expect(usePlayer.getState().nowPlaying?.videoId).toBe('video123456');
+    });
+
+    authStatusMock = { state: 'ready', auth: { signedIn: true, active: { id: '0:own' } } };
+    await act(async () => {
+      root.render(createElement(StrictMode, null, createElement(Harness, { tick: 2 })));
+    });
+
+    await vi.waitFor(() => {
+      expect(usePlayer.getState().nowPlaying?.videoId).toBe('phoneSong99');
+    });
+    expect(usePlayer.getState().status).toBe('paused');
+    expect(savedSnapshots.length).toBeGreaterThan(0);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('survives StrictMode and parent re-renders while syncing phone playback from YouTube', async () => {
+    let resolveYt!: (value: Track) => void;
+    ytHistoryMock = () =>
+      new Promise((resolve) => {
+        resolveYt = resolve;
+      });
+
+    await act(async () => {
+      root.render(createElement(StrictMode, null, createElement(Harness, { tick: 1 })));
+    });
+
+    authStatusMock = { state: 'ready', auth: { signedIn: true, active: { id: '0:own' } } };
+    await act(async () => {
+      root.render(createElement(StrictMode, null, createElement(Harness, { tick: 2 })));
+    });
+
+    await act(async () => {
+      resolveYt(phoneSong);
+    });
+
+    await vi.waitFor(() => {
+      expect(usePlayer.getState().nowPlaying?.videoId).toBe('phoneSong99');
+    });
+    expect(usePlayer.getState().status).toBe('paused');
+  });
+
+  it('syncs taskbar thumbnail button states and routes taskbar actions to player controls', async () => {
+    authStatusMock = { state: 'checking' };
+    thumbarUpdates.length = 0;
+
+    const shuffleSpy = vi.spyOn(usePlayer.getState(), 'toggleShuffle').mockImplementation(() => {});
+    const prevSpy = vi.spyOn(usePlayer.getState(), 'previous').mockImplementation(() => {});
+    const toggleSpy = vi.spyOn(usePlayer.getState(), 'togglePlay').mockImplementation(() => {});
+    const nextSpy = vi.spyOn(usePlayer.getState(), 'next').mockImplementation(() => {});
+    const repeatSpy = vi.spyOn(usePlayer.getState(), 'cycleRepeat').mockImplementation(() => {});
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+
+    expect(thumbarUpdates.at(-1)).toEqual({
+      hasTrack: false,
+      playing: false,
+      hasNext: false,
+      shuffle: false,
+      repeat: 'off',
+    });
+
+    await act(async () => {
+      usePlayer.setState({
+        nowPlaying: {
+          videoId: 'v1',
+          title: 'Track 1',
+          artist: 'Artist',
+          artworkUrl: null,
+          durationSec: 180,
+          streamInfo: null,
+          stream: null,
+        },
+        status: 'playing',
+        shuffle: true,
+        repeat: 'all',
+        queue: [
+          { entryId: '1', track: song, tier: 'context', source: { title: 'Test', type: 'other' } },
+          { entryId: '2', track: phoneSong, tier: 'context', source: { title: 'Test', type: 'other' } },
+        ],
+        index: 0,
+      });
+    });
+
+    expect(thumbarUpdates.at(-1)).toEqual({
+      hasTrack: true,
+      playing: true,
+      hasNext: true,
+      shuffle: true,
+      repeat: 'all',
+    });
+
+    for (const listener of thumbarActionListeners) {
+      listener('toggleShuffle');
+      listener('previous');
+      listener('togglePlay');
+      listener('next');
+      listener('cycleRepeat');
+    }
+    expect(shuffleSpy).toHaveBeenCalledTimes(1);
+    expect(prevSpy).toHaveBeenCalledTimes(1);
+    expect(toggleSpy).toHaveBeenCalledTimes(1);
+    expect(nextSpy).toHaveBeenCalledTimes(1);
+    expect(repeatSpy).toHaveBeenCalledTimes(1);
+
+    shuffleSpy.mockRestore();
+    prevSpy.mockRestore();
+    toggleSpy.mockRestore();
+    nextSpy.mockRestore();
+    repeatSpy.mockRestore();
+  });
+});

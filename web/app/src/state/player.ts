@@ -20,12 +20,17 @@ import {
   type QueueEntry,
   type QueueSource,
 } from '@/playback/queue/timeline';
+import { summary } from '@/addons/format';
+import type { ResolvedAddonStream } from '@/addons/resolve';
+import { equalPowerCrossfade } from '@/playback/equalPowerFade';
 import { trackLog } from '@/playback/trackLog';
-import type { LoadedTrack, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
+import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
 
 export interface NowPlaying {
   videoId: string;
+  /** Original videoIds before Prefer Music Only / Convert to Audio/Video swapped the entry's cut. */
+  aliasVideoIds?: string[];
   title: string;
   artist: string;
   /** Largest available; size it for display with sizedArtwork(). */
@@ -35,6 +40,22 @@ export interface NowPlaying {
   streamInfo: string | null;
   /** The audio stream field by field, once known; for stats for nerds. */
   stream: (StreamStats & { client: string }) | null;
+  /** Human format summary returned by the engine (e.g. "FLAC 24-bit / 96kHz"). */
+  format?: string | null;
+  /** Source loudness metadata from YouTube player_config, in dB. */
+  loudnessDb?: number | null;
+}
+
+export interface AudioPipelineRuntime {
+  webAudioActive: boolean;
+  audioContextState: AudioContextState | null;
+  outputSampleRateHz: number | null;
+  baseLatencyMs: number | null;
+  outputLatencyMs: number | null;
+  sinkId: string | null;
+  bufferedAheadSec: number | null;
+  playbackRate: number | null;
+  deckGain: number;
 }
 
 export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'buffering' | 'error';
@@ -57,6 +78,8 @@ interface Settings {
   automixBars: number;
   /** Stats for nerds: the stream's codec, bitrate and sample rate, and what Automix is doing, under the artist. */
   showNerdStats: boolean;
+  /** Play a music video as its catalogue song (the phone's "Prefer music-only version"). */
+  preferMusicOnly: boolean;
 }
 
 interface PlayerState extends Settings {
@@ -69,6 +92,9 @@ interface PlayerState extends Settings {
   error: string | null;
   /** Bumped whenever the audio element in front changes (crossfade swaps them). */
   deck: number;
+  /** Monotonic counters bumped by previous()/next() so UI skip icons animate on keyboard/thumbar skips too. */
+  prevPulse: number;
+  nextPulse: number;
   /** AutoMix's loop, while it runs: what it plans and when. */
   automixState: AutoDJSnapshot | null;
   /** A loop mix is playing from its decks: read the position from getPlayhead(), not the element. */
@@ -102,6 +128,7 @@ interface PlayerState extends Settings {
   setAutomix: (on: boolean) => void;
   setAutomixBars: (bars: number) => void;
   setShowNerdStats: (on: boolean) => void;
+  setPreferMusicOnly: (on: boolean) => void;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
@@ -117,6 +144,7 @@ const DEFAULT_SETTINGS: Settings = {
   automix: false,
   automixBars: 16,
   showNerdStats: false,
+  preferMusicOnly: false,
 };
 
 function loadSettings(): Settings {
@@ -128,10 +156,10 @@ function loadSettings(): Settings {
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats } = state;
+  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly } = state;
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats }),
+    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly }),
   );
 }
 
@@ -147,6 +175,19 @@ interface Deck {
 let decks: Deck[] | null = null;
 let decksPromise: Promise<Deck[]> | null = null;
 let active = 0;
+/**
+ * Position in seconds for a track restored on startup before the audio deck is
+ * loaded. Cleared once `startAt` or `prefetchRestoredTrack` finishes loading.
+ */
+let restoredPositionSec: number | null = null;
+/** Background prefetch state for a restored/synced track before the user clicks Play. */
+let prefetching: { token: number; videoId: string; startPlay: boolean; seekToSec: number | null } | null = null;
+let prefetchedVideoId: string | null = null;
+let applyingPrefetch = false;
+
+export function isApplyingPrefetch(): boolean {
+  return applyingPrefetch;
+}
 
 /** The audio element in front, if playback has started at least once. */
 export function getAudio(): HTMLAudioElement | null {
@@ -179,7 +220,51 @@ export function getPlayhead(): { sec: number; paused: boolean } | null {
     const sec = graph.dj.mixPlayhead(nowPlaying.videoId);
     if (sec !== null) return { sec, paused: false };
   }
-  return audio ? { sec: audio.currentTime, paused: audio.paused } : null;
+  if (audio && (!prefetching || prefetching.startPlay)) return { sec: audio.currentTime, paused: audio.paused };
+  if (nowPlaying && restoredPositionSec !== null) return { sec: restoredPositionSec, paused: true };
+  return null;
+}
+
+/** Live runtime snapshot of the active Web Audio / HTMLAudioElement graph for the Audio Pipeline dialog. */
+export function getAudioPipelineRuntime(): AudioPipelineRuntime {
+  const deck = decks?.[active] ?? null;
+  const audio = deck?.audio ?? null;
+  const ctx = graph?.ctx ?? null;
+
+  let bufferedAheadSec: number | null = null;
+  if (audio && audio.buffered.length > 0) {
+    const t = audio.currentTime;
+    for (let i = 0; i < audio.buffered.length; i++) {
+      const start = audio.buffered.start(i);
+      const end = audio.buffered.end(i);
+      if (t >= start - 0.1 && t <= end) {
+        bufferedAheadSec = Math.max(0, end - t);
+        break;
+      }
+    }
+  }
+
+  const sinkFromCtx = ctx && 'sinkId' in ctx && typeof (ctx as AudioContext & { sinkId?: unknown }).sinkId === 'string'
+    ? ((ctx as AudioContext & { sinkId: string }).sinkId || 'default')
+    : null;
+  const sinkFromAudio = audio && 'sinkId' in audio && typeof (audio as HTMLAudioElement & { sinkId?: unknown }).sinkId === 'string'
+    ? ((audio as HTMLAudioElement & { sinkId: string }).sinkId || 'default')
+    : null;
+
+  const baseLatencySec = ctx?.baseLatency;
+  const outputLatencySec = ctx && 'outputLatency' in ctx ? (ctx as AudioContext & { outputLatency?: number }).outputLatency : undefined;
+
+  return {
+    webAudioActive: ctx !== null,
+    audioContextState: ctx?.state ?? null,
+    outputSampleRateHz: ctx?.sampleRate ?? null,
+    baseLatencyMs: typeof baseLatencySec === 'number' && Number.isFinite(baseLatencySec) && baseLatencySec > 0 ? Math.round(baseLatencySec * 1000) : null,
+    outputLatencyMs: typeof outputLatencySec === 'number' && Number.isFinite(outputLatencySec) && outputLatencySec > 0 ? Math.round(outputLatencySec * 1000) : null,
+    sinkId: sinkFromCtx ?? sinkFromAudio,
+    bufferedAheadSec: bufferedAheadSec !== null ? Math.round(bufferedAheadSec * 10) / 10 : null,
+    playbackRate: audio && Number.isFinite(audio.playbackRate) ? audio.playbackRate : null,
+    deckGain: deck?.gain ?? 1,
+  };
 }
 
 /** The running Automix blend's beat (phase 0 on the beat), for the seek bar's pulse; null between blends. */
@@ -213,6 +298,7 @@ function getDecks(): Promise<Deck[]> {
         const entry = queue[index];
         applyTrack(track, entry?.track.videoId === track.videoId ? entry.track : undefined);
       };
+      engine.onMergeSource = (videoId, meta, stream) => swapSourceUpgrade(deck, videoId, meta, stream);
       bindElement(deck, n);
       return deck;
     });
@@ -272,7 +358,14 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
         },
         next: () => {
           const plan = planNext(true);
-          return plan?.kind === 'index' ? queued(plan.queue[plan.index]!) : null;
+          if (plan?.kind !== 'index') return null;
+          const entry = plan.queue[plan.index]!;
+          // Prefer Music Only: a blend plans against the song, never the video.
+          if (musicOnlyActive() && !musicOnlyAnswered.has(entry.track.videoId)) {
+            void convertMusicOnly(plan.index);
+            return null;
+          }
+          return queued(entry);
         },
         loadBack: async (videoId) => {
           const back = all[1 - active]!;
@@ -399,16 +492,111 @@ function metaOf(track: Track): TrackMeta {
   };
 }
 
-function hintOf(track: Track): NowPlaying {
+function hintOf(track: Track, aliasVideoIds?: string[]): NowPlaying {
   return {
     videoId: track.videoId,
+    aliasVideoIds,
     title: track.title,
     artist: artistNames(track),
     artworkUrl: track.thumbnail,
     durationSec: track.durationSec ?? 0,
     streamInfo: null,
     stream: null,
+    format: null,
+    loudnessDb: null,
   };
+}
+
+// ---- Prefer Music Only --------------------------------------------------------------
+//
+// The phone's MusicOnlyPlayback: a music video plays as its catalogue song, and
+// never starts as the video first. A row's watch-queue entry pairs the two cuts,
+// so the song is one lookup away. The playing row and the next one are converted
+// ahead of time, which lets crossfade and Automix plan against the song.
+
+/** How long a row waits for its audio version before playing the video's own audio. */
+const MUSIC_ONLY_TIMEOUT_MS = 15_000;
+
+/** Videos already answered, so a crossfade waits for the answer instead of starting the video. */
+const musicOnlyAnswered = new Set<string>();
+const musicOnlyPending = new Map<string, Promise<void>>();
+
+/** Off in a party, where everyone hears the one cut. */
+function musicOnlyActive(): boolean {
+  return usePlayer.getState().preferMusicOnly && !partyHooks?.inParty();
+}
+
+/** The catalogue cut of [videoId], through the same cached lookup the player menu uses. */
+function musicOnlyCut(videoId: string): Promise<Track | null> {
+  return Promise.race([
+    queryClient.fetchQuery({
+      queryKey: ['music', 'audio-version', videoId],
+      queryFn: async () => (await import('@/data/music/api')).fetchAudioVersion(videoId),
+      staleTime: Infinity,
+      retry: 0,
+    }),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), MUSIC_ONLY_TIMEOUT_MS)),
+  ]).catch(() => null);
+}
+
+/**
+ * Replaces queue[at] with its catalogue cut when it is a music video. A lookup
+ * that finds nothing settles the row: it plays the video's own audio, without
+ * the picture. Coalesced per video id, so a crossfade waiting on the answer
+ * does not ask again on every tick.
+ */
+function convertMusicOnly(at: number): Promise<void> {
+  if (!musicOnlyActive()) {
+    console.warn('[music-only] inactive (setting off or in party)');
+    return Promise.resolve();
+  }
+  const entry = usePlayer.getState().queue[at];
+  if (!entry) return Promise.resolve();
+  if (musicOnlyAnswered.has(entry.track.videoId)) {
+    console.warn('[music-only] already answered', entry.track.videoId);
+    return Promise.resolve();
+  }
+  const videoId = entry.track.videoId;
+  const running = musicOnlyPending.get(videoId);
+  if (running) return running;
+  const run = (async () => {
+    try {
+      const cut = await musicOnlyCut(videoId);
+      if (!cut || cut.videoId === videoId) {
+        musicOnlyAnswered.add(videoId);
+        console.warn('[music-only] no audio version for', videoId);
+        return;
+      }
+      if (!musicOnlyActive()) return;
+      const current = usePlayer.getState();
+      const now = current.queue[at];
+      // The queue may have moved while the lookup ran; only replace the same row.
+      if (!now || now.entryId !== entry.entryId || now.track.videoId !== videoId) return;
+      const track: Track = {
+        ...cut,
+        index: now.track.index,
+        plays: now.track.plays,
+        thumbnail: cut.thumbnail ?? now.track.thumbnail,
+      };
+      const aliases = [...new Set([...(now.aliasVideoIds ?? []), videoId])];
+      usePlayer.setState({ queue: current.queue.map((e, i) => (i === at ? { ...now, track, aliasVideoIds: aliases } : e)) });
+      musicOnlyAnswered.add(videoId);
+      musicOnlyAnswered.add(cut.videoId);
+      console.warn('[music-only] converted', videoId, '->', cut.videoId, cut.title);
+      trackLog.i(`music only: '${now.track.title}' plays as its catalogue song`, cut.videoId);
+    } finally {
+      musicOnlyPending.delete(videoId);
+    }
+  })();
+  musicOnlyPending.set(videoId, run);
+  return run;
+}
+
+/** Converts the row after the playing one, so a crossfade or blend can start the song, not the video. */
+function convertNextMusicOnly(): void {
+  if (!musicOnlyActive()) return;
+  const { index } = usePlayer.getState();
+  if (index >= 0) void convertMusicOnly(index + 1);
 }
 
 // ---- Listen Together's two doors (playback/PartySync.kt) ----------------------------
@@ -451,6 +639,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   status: 'idle',
   error: null,
   deck: 0,
+  prevPulse: 0,
+  nextPulse: 0,
   automixState: null,
   mixing: false,
 
@@ -541,10 +731,12 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   next() {
+    set((s) => ({ nextPulse: s.nextPulse + 1 }));
     void advance(false).then(intent);
   },
 
   previous() {
+    set((s) => ({ prevPulse: s.prevPulse + 1 }));
     const { index, queue, repeat } = get();
     const audio = getAudio();
     if (audio && audio.currentTime > BACK_RESTARTS_AFTER_SEC) return get().seek(0);
@@ -560,14 +752,20 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     const audio = getAudio();
     const { nowPlaying, status, index } = get();
     if (!nowPlaying) return;
+    if (prefetching && prefetching.videoId === nowPlaying.videoId) {
+      prefetching.startPlay = !prefetching.startPlay;
+      usePlayer.setState({ status: prefetching.startPlay ? 'loading' : 'paused' });
+      intent();
+      return;
+    }
     const resuming = !audio || audio.paused || status === 'error';
     // A routed graph left suspended (no gesture when it was built) would play silence.
     if (resuming) void graph?.ctx.resume();
     // A listener in a party the host has locked: the press moves this device alone.
     if (partyHooks?.onLockedTransport(resuming)) return;
     if (!audio || status === 'error') {
-      // A stopped or failed track starts again from where it was.
-      void startAt(index, { startSec: audio?.currentTime ?? 0 });
+      // A stopped, restored, or failed track starts again from where it was.
+      void startAt(index, { startSec: audio?.currentTime ?? restoredPositionSec ?? 0 });
     } else if (audio.paused) {
       // In a party, a resume waits for the instant the server schedules for everyone.
       if (!partyHooks?.shouldDeferPlay()) void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
@@ -580,7 +778,16 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   seek(seconds) {
     const audio = getAudio();
-    if (!audio) return;
+    const { nowPlaying } = get();
+    if (!audio || (prefetching && nowPlaying && prefetching.videoId === nowPlaying.videoId)) {
+      if (!nowPlaying) return;
+      const limit = nowPlaying.durationSec > 0 ? nowPlaying.durationSec : seconds;
+      const clamped = Math.max(0, Math.min(seconds, limit));
+      restoredPositionSec = clamped;
+      if (prefetching) prefetching.seekToSec = clamped;
+      usePlayer.setState((s) => ({ deck: s.deck + 1 }));
+      return;
+    }
     cancelCrossfade();
     audio.currentTime = Math.max(0, Math.min(seconds, audio.duration || seconds));
     updatePositionState();
@@ -662,6 +869,26 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     set({ showNerdStats });
     saveSettings(get());
   },
+
+  setPreferMusicOnly(preferMusicOnly) {
+    set({ preferMusicOnly });
+    saveSettings(get());
+    if (!preferMusicOnly) return;
+    const { index, status } = get();
+    if (index < 0) return;
+    // A video already playing is swapped for its song, at the same position.
+    const audio = getAudio();
+    const swapping = !!audio && (status === 'playing' || status === 'paused' || status === 'buffering' || status === 'error');
+    const startSec = audio?.currentTime ?? 0;
+    const autoplay = status !== 'paused';
+    const before = get().queue[index]?.track.videoId;
+    void convertMusicOnly(index).then(() => {
+      const state = get();
+      if (!swapping || state.index !== index || state.queue[index]?.track.videoId === before) return;
+      void startAt(index, { startSec, autoplay });
+    });
+    void convertMusicOnly(index + 1);
+  },
 }));
 
 // For browser-driven tests, next to __bcAudio.
@@ -695,8 +922,11 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
 /** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
 async function startAt(at: number, { startSec = 0, auto = false, autoplay = true } = {}): Promise<void> {
   const state = usePlayer.getState();
-  const entry = state.queue[at];
+  let entry = state.queue[at];
   if (!entry) return;
+  prefetching = null;
+  prefetchedVideoId = null;
+  restoredPositionSec = null;
   cancelCrossfade();
   const token = ++loadToken;
 
@@ -710,9 +940,21 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     return;
   }
 
-  usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track), status: 'loading', error: null });
+  usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track, entry.aliasVideoIds), status: 'loading', error: null });
   updateMediaSession(usePlayer.getState().nowPlaying);
   try {
+    // Prefer Music Only: the song, not the video, is what the deck loads.
+    if (musicOnlyActive()) {
+      await convertMusicOnly(at);
+      if (token !== loadToken) return;
+      const converted = usePlayer.getState().queue[at];
+      if (!converted) return;
+      if (converted.track.videoId !== entry.track.videoId) {
+        entry = converted;
+        usePlayer.setState({ nowPlaying: hintOf(entry.track, entry.aliasVideoIds) });
+        updateMediaSession(usePlayer.getState().nowPlaying);
+      }
+    }
     const all = await getDecks();
     const deck = all[active]!;
     all[1 - active]!.engine.stop().catch(() => {});
@@ -723,6 +965,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     applyTrack(track, entry.track);
     if (!autoplay) usePlayer.setState({ status: 'paused' });
     afterTrackStarted();
+    convertNextMusicOnly();
     syncAutomix();
   } catch (error) {
     if (token !== loadToken || (error instanceof Error && error.name === 'SupersededError')) return;
@@ -853,7 +1096,8 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
         current.queue.map((e) => e.track),
         candidates,
         needed,
-        seedIsVideo,
+        // Music-only stations stay on catalogue cuts even when a video seeded them.
+        seedIsVideo && !musicOnlyActive(),
       );
       if (!extra.length) {
         exhaustedSeeds.add(seed.videoId);
@@ -944,8 +1188,14 @@ function maybeCrossfade() {
   const plan = planNext(true);
   if (!plan || plan.kind !== 'index') return;
 
-  const back = decks[1 - active]!;
   const entry = plan.queue[plan.index]!;
+  // Prefer Music Only: wait for the song before starting the next track, never the video.
+  if (musicOnlyActive() && !musicOnlyAnswered.has(entry.track.videoId)) {
+    void convertMusicOnly(plan.index);
+    return;
+  }
+
+  const back = decks[1 - active]!;
   const token = ++loadToken;
   fade = { token, frame: 0, pending: true };
   back.gain = 0;
@@ -1080,11 +1330,16 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
   const to = back;
   active = 1 - active;
   usePlayer.setState((s) => ({
-    queue: s.queue.map((e) => (e.entryId === entry.entryId ? { ...e, track: target } : e)),
+    queue: s.queue.map((e) =>
+      e.entryId === entry.entryId
+        ? { ...e, track: target, aliasVideoIds: [...new Set([...(e.aliasVideoIds ?? []), entry.track.videoId])] }
+        : e,
+    ),
     deck: s.deck + 1,
     status: wasPlaying ? 'playing' : 'paused',
   }));
-  applyTrack(track, target);
+  const updatedEntry = usePlayer.getState().queue.find((e) => e.entryId === entry.entryId);
+  applyTrack(track, target, updatedEntry?.aliasVideoIds);
   syncAutomix();
 
   const finish = () => {
@@ -1108,9 +1363,157 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
   step();
 }
 
-function applyTrack(track: LoadedTrack, from?: Track) {
+// ---- Seamless Source Upgrade Merger (Equal-Power Crossfade) ---------------------------
+
+/** Transition duration T (in seconds) for merging a normal source into an upgraded lossless source. */
+const SOURCE_MERGE_DURATION_SEC = 0.75;
+const MERGE_STEP_MS = 16;
+
+function waitForAudioSeek(audio: HTMLAudioElement, targetSec: number, timeoutMs = 2500): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      audio.removeEventListener('seeked', finish);
+      audio.removeEventListener('canplay', finish);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    audio.addEventListener('seeked', finish, { once: true });
+    audio.currentTime = Math.max(0, targetSec);
+    if (!audio.seeking && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) finish();
+  });
+}
+
+async function swapSourceUpgrade(
+  fromDeck: Deck,
+  videoId: string,
+  meta: TrackMeta,
+  stream: ResolvedAddonStream,
+): Promise<SourceMergeResult> {
+  if (!decks || decks[active] !== fromDeck || fade || graph?.dj.mixing || mixLoaded) {
+    return 'unavailable';
+  }
+  const front = fromDeck;
+  const back = decks[1 - active]!;
+  const token = ++loadToken;
+  fade = { token, frame: 0, pending: true };
+  back.gain = 0;
+  applyVolumes();
+
+  const initialAt = front.audio.currentTime;
+  trackLog.i(`merging ${summary(stream.format)} from ${stream.sourceName} via equal-power crossfade at ${initialAt.toFixed(1)}s`, videoId);
+
+  let track: LoadedTrack;
+  try {
+    track = await back.engine.loadAddonStream(videoId, stream, meta, initialAt, false);
+  } catch (error) {
+    if (fade?.token === token) {
+      fade = null;
+      back.gain = 1;
+      void back.engine.stop().catch(() => {});
+      applyVolumes();
+      return 'failed';
+    }
+    trackLog.d(`source merge aborted during load (${String(error)})`, videoId);
+    return 'cancelled';
+  }
+
+  if (!fade || fade.token !== token || !decks || decks[active] !== front) {
+    back.gain = 1;
+    void back.engine.stop().catch(() => {});
+    applyVolumes();
+    return 'cancelled';
+  }
+
+  const wasPlaying = !front.audio.paused;
+  // Re-align the newly buffered lossless deck to the normal deck's live playhead before fading.
+  const driftSec = Math.abs(back.audio.currentTime - front.audio.currentTime);
+  if (driftSec > 0.04) {
+    await waitForAudioSeek(back.audio, front.audio.currentTime);
+  }
+
+  if (!fade || fade.token !== token || !decks || decks[active] !== front) {
+    back.gain = 1;
+    void back.engine.stop().catch(() => {});
+    applyVolumes();
+    return 'cancelled';
+  }
+
+  const stillPlaying = !front.audio.paused;
+  if (stillPlaying) {
+    try {
+      await back.audio.play();
+    } catch (error: unknown) {
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        trackLog.w('autoplay was blocked by the browser during source merge', videoId);
+      } else {
+        if (fade?.token === token) {
+          fade = null;
+          back.gain = 1;
+          void back.engine.stop().catch(() => {});
+          applyVolumes();
+          return 'failed';
+        }
+        return 'cancelled';
+      }
+    }
+    const postPlayDrift = Math.abs(back.audio.currentTime - front.audio.currentTime);
+    if (postPlayDrift > 0.045) {
+      back.audio.currentTime = Math.max(0, front.audio.currentTime);
+    }
+  }
+
+  fade.pending = false;
+  const from = front;
+  const to = back;
+  active = 1 - active;
+  const { queue, index } = usePlayer.getState();
+  const entry = queue[index];
+  usePlayer.setState((s) => ({ deck: s.deck + 1, status: stillPlaying ? 'playing' : 'paused' }));
+  applyTrack(track, entry?.track.videoId === track.videoId ? entry.track : undefined);
+
+  const finish = () => {
+    fade = null;
+    to.gain = 1;
+    from.gain = 1;
+    void from.engine.stop().catch(() => {});
+    applyVolumes();
+  };
+
+  if (!stillPlaying || !wasPlaying) {
+    finish();
+    return 'merged';
+  }
+
+  const t0 = to.audio.currentTime;
+  const wallStarted = performance.now();
+  const maxWallMs = (SOURCE_MERGE_DURATION_SEC + 2) * 1000;
+
+  const step = () => {
+    if (!fade || fade.token !== token) return;
+    const { u, gainA, gainB } = equalPowerCrossfade(to.audio.currentTime, t0, SOURCE_MERGE_DURATION_SEC);
+    from.gain = gainA;
+    to.gain = gainB;
+    applyVolumes();
+    if (u < 1 && !from.audio.ended && performance.now() - wallStarted < maxWallMs) {
+      fade.frame = window.setTimeout(step, MERGE_STEP_MS);
+    } else {
+      finish();
+    }
+  };
+  step();
+  return 'merged';
+}
+
+function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[]) {
+  const activeEntry = usePlayer.getState().queue[usePlayer.getState().index];
+  const resolvedAliases = aliasVideoIds ?? (activeEntry?.track.videoId === track.videoId ? activeEntry.aliasVideoIds : undefined);
   const nowPlaying: NowPlaying = {
     videoId: track.videoId,
+    aliasVideoIds: resolvedAliases,
     // YouTube Music metadata (from the queue) beats the video's own title.
     title: from?.title || track.title,
     // Auto-generated YouTube channels are named "Artist - Topic".
@@ -1119,6 +1522,8 @@ function applyTrack(track: LoadedTrack, from?: Track) {
     durationSec: track.durationSec || from?.durationSec || 0,
     streamInfo: `${track.format} via ${track.client}`,
     stream: { ...track.stream, client: track.client },
+    format: track.format,
+    loudnessDb: track.loudnessDb,
   };
   usePlayer.setState({ nowPlaying, error: null });
   updateMediaSession(nowPlaying);
@@ -1145,6 +1550,7 @@ function bindElement(deck: Deck, n: number) {
   const inFront = () => active === n;
   const set = (status: PlayerStatus) => {
     if (!inFront() || holding) return;
+    if (prefetching && !prefetching.startPlay) return;
     if (usePlayer.getState().status === 'error' && status !== 'playing') return;
     usePlayer.setState({ status });
   };
@@ -1277,3 +1683,111 @@ export const partyPlayer = {
     usePlayer.setState({ queue: [...queue.slice(0, index + 1), ...tracks.map((t, i) => asEntry(t, tiers[i] ?? 'user', PARTY_SOURCE))] });
   },
 };
+
+/**
+ * Restores the last played track in a paused state at [positionSec] so the user
+ * can continue from where they left off. Does nothing if playback has already begun.
+ */
+export function restoreLastPlayback({
+  track,
+  positionSec,
+  source,
+  replace = false,
+}: {
+  track: Track;
+  positionSec: number;
+  source?: QueueSource | null;
+  replace?: boolean;
+}): boolean {
+  const state = usePlayer.getState();
+  if (!replace && (state.nowPlaying !== null || state.queue.length > 0)) return false;
+  prefetching = null;
+  prefetchedVideoId = null;
+  const duration = track.durationSec ?? 0;
+  const clamped = duration > 0 ? Math.max(0, Math.min(positionSec, duration)) : Math.max(0, positionSec);
+  restoredPositionSec = clamped;
+  const nowPlaying = hintOf(track);
+  usePlayer.setState((s) => ({
+    queue: [asEntry(track, 'context', source ?? { title: 'Continue Listening', type: 'other' })],
+    index: 0,
+    nowPlaying,
+    status: 'paused',
+    error: null,
+    deck: s.deck + 1,
+  }));
+  updateMediaSession(nowPlaying);
+  return true;
+}
+
+/**
+ * Quietly resolves and buffers the restored/synced track on the front deck
+ * (with autoplay off) so clicking Play starts playback immediately.
+ */
+export async function prefetchRestoredTrack(): Promise<void> {
+  const { queue, index, nowPlaying, status } = usePlayer.getState();
+  if (!nowPlaying || index < 0 || status !== 'paused' || !extensionReady()) return;
+  let entry = queue[index];
+  if (!entry || entry.track.videoId !== nowPlaying.videoId) return;
+  if (prefetchedVideoId === entry.track.videoId || prefetching?.videoId === entry.track.videoId) return;
+
+  const token = ++loadToken;
+  const job = { token, videoId: entry.track.videoId, startPlay: false, seekToSec: null as number | null };
+  prefetching = job;
+  const startSec = restoredPositionSec ?? 0;
+
+  try {
+    if (musicOnlyActive()) {
+      await convertMusicOnly(index);
+      if (token !== loadToken) return;
+      const converted = usePlayer.getState().queue[index];
+      if (!converted) return;
+      if (converted.track.videoId !== entry.track.videoId) {
+        entry = converted;
+        job.videoId = entry.track.videoId;
+        applyingPrefetch = true;
+        try {
+          usePlayer.setState({ nowPlaying: hintOf(entry.track) });
+          updateMediaSession(usePlayer.getState().nowPlaying);
+        } finally {
+          applyingPrefetch = false;
+        }
+      }
+    }
+
+    const all = await getDecks();
+    if (token !== loadToken) return;
+    const deck = all[active]!;
+    all[1 - active]!.engine.stop().catch(() => {});
+    deck.gain = 1;
+    applyVolumes();
+    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay: false });
+    if (token !== loadToken) return;
+
+    if (job.seekToSec !== null) deck.audio.currentTime = job.seekToSec;
+    const shouldPlay = job.startPlay;
+    prefetching = null;
+    prefetchedVideoId = entry.track.videoId;
+    restoredPositionSec = null;
+
+    applyingPrefetch = true;
+    try {
+      applyTrack(track, entry.track);
+      if (shouldPlay && !partyHooks?.shouldDeferPlay()) {
+        void deck.audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+      } else {
+        usePlayer.setState((s) => ({ status: 'paused', deck: s.deck + 1 }));
+      }
+    } finally {
+      applyingPrefetch = false;
+    }
+
+    afterTrackStarted();
+    convertNextMusicOnly();
+    syncAutomix();
+  } catch (error) {
+    if (prefetching === job) prefetching = null;
+    if (!(error instanceof Error && error.name === 'SupersededError')) {
+      trackLog.d(`prefetch skipped: ${String(error)}`, entry.track.videoId);
+    }
+  }
+}

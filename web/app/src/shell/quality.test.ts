@@ -26,4 +26,8 @@ describe('qualityOf (the phone badge)', () => {
     expect(qualityOf(stream('Opus', { bitrateKbps: 175 }), true)).toBe('upgrading');
     expect(qualityOf(stream('FLAC', { bitDepth: 16 }), true)).toBe('lossless');
   });
+  it('detects Dolby Atmos codecs directly', () => {
+    expect(qualityOf(stream('eac3-joc', { bitrateKbps: 768 }), false)).toBe('dolby');
+    expect(qualityOf(stream('Dolby Atmos'), false)).toBe('dolby');
+  });
 });

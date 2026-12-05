@@ -1,4 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import type { Track } from '@/data/music/types';
+import type { QueueSource } from '@/playback/queue/timeline';
 import { queryClient } from '@/lib/queryClient';
 
 /**
@@ -11,12 +13,59 @@ export interface DesktopSettings {
   closeToTray: boolean;
 }
 
+export interface SavedPlayback {
+  accountId: string | null;
+  track: Track;
+  positionSec: number;
+  durationSec: number;
+  source: QueueSource | null;
+  savedAt: number;
+}
+
+interface WindowControls {
+  minimize(): void;
+  maximize(): void;
+  close(): void;
+}
+
+interface DesktopWindow {
+  state(): Promise<{ maximized: boolean; fullscreen: boolean }>;
+  setFullScreen(on: boolean): Promise<boolean>;
+  onStateChange?(callback: (state: { maximized: boolean; fullscreen: boolean }) => void): () => void;
+}
+
+export type ThumbarAction = 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat';
+
+export interface ThumbarState {
+  hasTrack: boolean;
+  playing: boolean;
+  hasNext: boolean;
+  shuffle: boolean;
+  repeat: 'off' | 'all' | 'one';
+}
+
 interface DesktopApi {
   platform: string;
   settings: {
     get(): Promise<DesktopSettings>;
     set(change: Partial<DesktopSettings>): Promise<DesktopSettings>;
   };
+  paths?: {
+    root(): Promise<string>;
+  };
+  config?: {
+    get(): Promise<Record<string, unknown>>;
+    set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  };
+  playback?: {
+    get(): Promise<SavedPlayback | null>;
+    set(state: SavedPlayback): Promise<SavedPlayback | null>;
+    saveNow(state: SavedPlayback): void;
+    updateThumbar?(state: ThumbarState): void;
+    onThumbarAction?(callback: (action: ThumbarAction) => void): () => void;
+  };
+  windowControls?: WindowControls;
+  window?: DesktopWindow;
 }
 
 export const desktop: DesktopApi | null =

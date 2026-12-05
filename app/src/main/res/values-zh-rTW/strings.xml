@@ -1081,6 +1081,9 @@
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">自訂首頁</string>
+    <string name="customize_home_subtitle">顯示、隱藏並重新排列區段</string>
+    <string name="home_section_top_picks">為你精選</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="prefer_music_only">Prefer music-only version</string>

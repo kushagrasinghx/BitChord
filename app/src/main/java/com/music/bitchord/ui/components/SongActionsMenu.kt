@@ -134,6 +134,10 @@ fun SongActionsMenu(
      */
     onRemoveFromHistory: (() -> Unit)? = null,
     showSleepTimer: Boolean = false,
+    /** Never offer this song on Home again. */
+    onHide: (() -> Unit)? = null,
+    /** Leave this song off Home for a month. */
+    onSnooze: (() -> Unit)? = null,
     /** Opens straight onto the sleep timer page, for the player's own button. */
     startOnSleepTimer: Boolean = false,
     /**
@@ -348,6 +352,23 @@ fun SongActionsMenu(
             ActionRow(
                 icon = SfIcons.History,
                 label = stringResource(R.string.remove_from_history),
+                accent = palette.accent,
+                onClick = it,
+            )
+        }
+        val indonesian = java.util.Locale.getDefault().language == "id"
+        onSnooze?.let {
+            ActionRow(
+                icon = SfIcons.SleepTimer,
+                label = if (indonesian) "Tunda lagu ini 30 hari" else "Snooze this song for 30 days",
+                accent = palette.accent,
+                onClick = it,
+            )
+        }
+        onHide?.let {
+            ActionRow(
+                icon = SfIcons.Trash,
+                label = if (indonesian) "Jangan tawarkan lagu ini lagi" else "Don't offer this song again",
                 accent = palette.accent,
                 onClick = it,
             )

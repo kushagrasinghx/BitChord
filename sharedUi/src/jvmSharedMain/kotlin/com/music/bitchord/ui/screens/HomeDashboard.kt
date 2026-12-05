@@ -133,6 +133,7 @@ internal fun List<HomeShelf>.recommendationShelves(): List<HomeShelf> {
         .sortedWith(compareBy<HomeShelf> { it.relevance() }.thenByDescending { HomeAffinity.score(it.kindKey()) })
         .mapNotNull { shelf ->
             val fresh = shelf.items.filter { item ->
+                if (item.hidden()) return@filter false
                 val id = item.videoId ?: item.browseId
                 id == null || seen.add(id)
             }
@@ -144,10 +145,13 @@ internal fun List<HomeShelf>.recommendationShelves(): List<HomeShelf> {
 internal fun LazyListScope.homeDashboardItems(
     shelves: List<HomeShelf>,
     streakDays: Int?,
+    recentSongs: List<ShelfItem> = emptyList(),
     streakTodayMs: Long,
     onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
     onMoodClick: ((TopPickMood, String) -> Unit)?,
+    /** Changes when the hidden list does; read only so Home draws again. */
+    hiddenVersion: Int = 0,
     currentSong: Song?,
     isPlaying: Boolean,
     /** The listener's own most-played artists, from their stats. */
@@ -163,7 +167,7 @@ internal fun LazyListScope.homeDashboardItems(
         }
     }
 
-    val played = shelves.playedShelf()?.playableItems().orEmpty()
+    val played = shelves.playedShelf()?.playableItems().orEmpty().filterNot { it.hidden() }
     // A listener with history gets their own things first; a new one gets people to try first.
     val returning = played.size >= 3
     val creatorItems = buildCreators(creators, shelves)
@@ -258,7 +262,12 @@ internal fun LazyListScope.homeDashboardItems(
 
     if (returning) creatorsRow()
 
-    val more = played.drop(QUICK_TILES).take(CONTINUE_ITEMS)
+    // Songs only, from the listener's own plays; the account's shelf is the fallback.
+    val quickIds = quick.mapNotNull { it.videoId }.toSet()
+    val more = (if (recentSongs.isNotEmpty()) recentSongs else played.filter { it.videoId != null }.drop(QUICK_TILES))
+        .filter { it.videoId !in quickIds }
+        .distinctBy { it.videoId }
+        .take(CONTINUE_ITEMS)
     if (more.size >= 2) {
         item(key = "home-continue", contentType = "home-continue") {
             val shelf = HomeShelf(
@@ -586,3 +595,10 @@ private fun CreatorCard(item: ShelfItem, favourite: Boolean, onClick: () -> Unit
         )
     }
 }
+
+/** Asks the host whether a song was hidden or snoozed; Home never offers those. */
+object HomeHidden {
+    @Volatile var isHidden: (String) -> Boolean = { false }
+}
+
+private fun ShelfItem.hidden(): Boolean = videoId?.let { HomeHidden.isHidden(it) } == true

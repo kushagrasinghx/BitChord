@@ -445,6 +445,38 @@ object ListeningStats {
         days to todayMs
     }
 
+    /** Songs played lately, newest first, one entry each: what "listen again" offers. */
+    suspend fun recentSongs(limit: Int = 24): List<Song> = withContext(Dispatchers.IO) {
+        if (!ready) return@withContext emptyList()
+        flushAndAwait()
+        val latest = HashMap<String, TrackEntry>()
+        months().takeLast(3).forEach { month ->
+            bucketsOf(month).forEach { bucket ->
+                bucket.tracks.forEach { track ->
+                    if (track.last > 0L) {
+                        val known = latest[track.id]
+                        if (known == null || track.last > known.last) latest[track.id] = track
+                    }
+                }
+            }
+        }
+        latest.values
+            .sortedByDescending { it.last }
+            .filterNot { com.music.azmusic.data.settings.HiddenSongs.isHidden(it.id) }
+            .take(limit)
+            .map {
+                Song(
+                    videoId = it.id,
+                    title = it.title,
+                    artist = it.artist,
+                    thumbnailUrl = it.art,
+                    artistId = it.artistId,
+                    albumId = it.albumId,
+                    albumName = it.album,
+                )
+            }
+    }
+
     /** This device's copy of [month], then every other device's. See [summary]. */
     private fun bucketsOf(month: YearMonth): List<StoredBucket> =
         listOfNotNull(read(month.toString())) + PeerListening.buckets(month.toString())

@@ -75,8 +75,8 @@ class ThemeGradient(
         if (raw == cachedRaw) return cachedTone
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(raw.toArgb(), hsv)
-        hsv[1] = hsv[1].coerceIn(0.28f, 0.66f)
-        hsv[2] = if (dark) hsv[2].coerceIn(0.26f, 0.44f) else hsv[2].coerceIn(0.80f, 0.97f)
+        hsv[1] = hsv[1].coerceIn(0.30f, 0.78f)
+        hsv[2] = if (dark) hsv[2].coerceIn(0.40f, 0.66f) else hsv[2].coerceIn(0.80f, 0.97f)
         val out = Color(android.graphics.Color.HSVToColor(hsv))
         cachedRaw = raw
         cachedTone = out
@@ -93,7 +93,7 @@ class ThemeGradient(
         val s = strength.value
         if (s <= 0.01f) return@with
         val t = harmonised(tone.value)
-        val k = (if (dark) 0.32f else 0.22f) * s
+        val k = (if (dark) 0.46f else 0.30f) * s
         val pairs = stops.map { x ->
             val fall = 0.5f + 0.5f * kotlin.math.cos(Math.PI.toFloat() * x)
             x to lerp(base, t, k * fall * fall)
@@ -101,7 +101,7 @@ class ThemeGradient(
         drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(colorStops = pairs))
         drawRect(
             androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = listOf(t.copy(alpha = (if (dark) 0.11f else 0.08f) * s), Color.Transparent),
+                colors = listOf(t.copy(alpha = (if (dark) 0.20f else 0.12f) * s), Color.Transparent),
                 center = androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.04f),
                 radius = size.width * 1.1f,
             ),

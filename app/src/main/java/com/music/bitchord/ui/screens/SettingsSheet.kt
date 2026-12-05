@@ -1,5 +1,7 @@
 package com.music.azmusic.ui.screens
 
+import com.music.azmusic.ui.components.LocalLiquidGlassEnabled
+import com.music.azmusic.ui.components.lightweightLiquidGlass
 import com.music.azmusic.ui.icons.SfIcons
 import com.music.azmusic.wear.WatchInstaller
 import android.content.Context
@@ -239,6 +241,7 @@ fun SettingsScreen(
     val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
+    val smartShuffle by AppSettings.smartShuffle.collectAsStateWithLifecycle()
     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
     val directSourceStream by AppSettings.directSourceStream.collectAsStateWithLifecycle()
@@ -292,6 +295,7 @@ fun SettingsScreen(
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
+    val dataSaver by AppSettings.dataSaver.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
@@ -643,6 +647,19 @@ fun SettingsScreen(
                     badge = stringResource(R.string.blocking).takeIf { wifiOnlyDownloads && metered == true },
                 )
             }
+            val dataSaverTitle = if (java.util.Locale.getDefault().language == "id") "Hemat data" else "Data saver"
+            row(dataSaverTitle, "data", "cellular", "mobile", "hemat", divided = false) {
+                SettingsSubRow(
+                    title = dataSaverTitle,
+                    checked = dataSaver,
+                    onCheckedChange = AppSettings::setDataSaver,
+                    subtitle = if (java.util.Locale.getDefault().language == "id") {
+                        "Kualitas rendah dan tanpa unduhan di data seluler"
+                    } else {
+                        "Low quality and no downloads on mobile data"
+                    }.takeIf { dataSaver },
+                )
+            }
             val exportDownloadsTitle = stringResource(R.string.export_compatible_downloads)
             row(exportDownloadsTitle, "music folder") {
                 SettingsSubRow(
@@ -937,6 +954,19 @@ fun SettingsScreen(
                         onClick = { onOpenChoice(SettingsChoiceKind.AUTOMIX_PERFORMANCE) },
                     )
                 }
+            }
+            val smartShuffleTitle = "Smart Shuffle"
+            row(smartShuffleTitle, "shuffle", "recommend", "autoplay") {
+                SettingsSubRow(
+                    title = smartShuffleTitle,
+                    checked = smartShuffle,
+                    onCheckedChange = AppSettings::setSmartShuffle,
+                    subtitle = if (java.util.Locale.getDefault().language == "id") {
+                        "Saat acak menyala, sisipkan lagu rekomendasi tiap tiga lagu"
+                    } else {
+                        "With shuffle on, mix in a suggested song every third track"
+                    },
+                )
             }
             val skipSilenceTitle = stringResource(R.string.skip_silence)
             row(skipSilenceTitle, "silence") {
@@ -2364,8 +2394,7 @@ internal fun AccountCard(
                 } else {
                     Modifier
                         .padding(horizontal = GROUP_INSET)
-                        .clip(GroupShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .settingsCardSurface(GroupShape, MaterialTheme.colorScheme.surfaceVariant)
                 },
             )
             .then(
@@ -2705,8 +2734,7 @@ internal fun SettingsGroup(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = GROUP_INSET)
-            .clip(GroupShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)),
+            .settingsCardSurface(GroupShape, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)),
     ) {
         content()
     }
@@ -3310,3 +3338,25 @@ internal fun <T> ChoiceGroup(
 
 /** Baris pengaturan yang disembunyikan (Listen Together, Drive Backup, Wear OS). */
 private val HIDDEN_ROW_KEYWORDS = setOf<String?>("party", "drive", "wear os")
+
+/**
+ * A settings card's surface: the lightweight liquid glass with a faint sheen from the top edge
+ * when glass is on, and exactly the plain fill it always had when it is off or unsupported.
+ */
+@Composable
+private fun Modifier.settingsCardSurface(
+    shape: androidx.compose.foundation.shape.CornerBasedShape,
+    plain: androidx.compose.ui.graphics.Color,
+): Modifier =
+    if (LocalLiquidGlassEnabled.current && isGlassSupported()) {
+        this
+            .lightweightLiquidGlass(shape, plain)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f), androidx.compose.ui.graphics.Color.Transparent),
+                ),
+                shape,
+            )
+    } else {
+        this.clip(shape).background(plain)
+    }

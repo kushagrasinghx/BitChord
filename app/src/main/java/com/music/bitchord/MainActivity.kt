@@ -518,6 +518,7 @@ class MainActivity : AppCompatActivity() {
                 CompositionLocalProvider(
                     LocalOverscrollFactory provides iosOverscrollFactory,
                     com.music.azmusic.ui.screens.LocalHomeSurface provides com.music.azmusic.ui.components.HomeGlassSurface,
+                    com.music.azmusic.ui.components.LocalSearchSurface provides com.music.azmusic.ui.components.SearchGlassSurface,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalAppBackdrop provides appBackdrop,
                     // UI sedikit lebih besar dari bawaan. Ubah angkanya untuk menyesuaikan.
@@ -837,6 +838,12 @@ private fun AzmusicApp(
     // The album whose complete track list is being added to selected playlists.
     var albumPlaylistTarget by remember { mutableStateOf<BrowseTarget?>(null) }
     var queuePlaylistSongs by remember { mutableStateOf<List<Song>?>(null) }
+    remember {
+        com.music.azmusic.data.settings.HiddenSongs.init(context)
+        com.music.azmusic.ui.screens.HomeHidden.isHidden = { id -> com.music.azmusic.data.settings.HiddenSongs.isHidden(id) }
+        true
+    }
+    val hiddenVersion by com.music.azmusic.data.settings.HiddenSongs.version.collectAsStateWithLifecycle()
     var queuePlaylistCompletion by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
     // The picker opened from the Library tab, where there is no track and
     // creating the playlist is the whole errand.
@@ -937,6 +944,16 @@ private fun AzmusicApp(
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
+    val homeRecentSongs by produceState<List<ShelfItem>>(initialValue = emptyList()) {
+        while (true) {
+            value = runCatching {
+                ListeningStats.recentSongs(24).map {
+                    ShelfItem(title = it.title, subtitle = it.artist, thumbnailUrl = it.thumbnailUrl, videoId = it.videoId, browseId = null)
+                }
+            }.getOrDefault(emptyList())
+            delay(20_000)
+        }
+    }
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val homeStreak by produceState<Pair<Int, Long>?>(initialValue = null) {
         while (true) {
@@ -2566,7 +2583,20 @@ private fun AzmusicApp(
     val performQueueBulkAction: suspend (List<Song>, QueueBulkAction) -> Boolean = { songs, action ->
         try {
             when (action) {
-                QueueBulkAction.PLAYLIST -> if (queuePlaylistSongs != null) false else {
+                QueueBulkAction.PLAYLIST -> if (!signedIn && songs.none { it.localUri != null }) {
+                    val indonesian = java.util.Locale.getDefault().language == "id"
+                    val stamp = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+                    com.music.azmusic.data.spotify.LocalPlaylistStore.createPlaylist(
+                        (if (indonesian) "Antrean " else "Queue ") + stamp,
+                        songs.distinctBy { it.videoId },
+                    )
+                    Toast.makeText(
+                        context,
+                        if (indonesian) "Antrean disimpan sebagai playlist di perangkat" else "Queue saved as a playlist on this device",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    true
+                } else if (queuePlaylistSongs != null) false else {
                     val completion = CompletableDeferred<Boolean>()
                     queuePlaylistCompletion = completion
                     queuePlaylistSongs = songs
@@ -3698,6 +3728,8 @@ private fun AzmusicApp(
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
+                                recentSongs = homeRecentSongs,
+                                hiddenVersion = hiddenVersion,
                                 streakDays = homeStreak?.first,
                                 streakTodayMs = homeStreak?.second ?: 0L,
                                 creators = homeCreators,
@@ -4166,11 +4198,33 @@ private fun AzmusicApp(
                                     searchFocusRequested = false
                                 }
                             }
+                            val voiceLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                                androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                            ) { result ->
+                                val spoken = result.data
+                                    ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                                    ?.firstOrNull()
+                                if (result.resultCode == android.app.Activity.RESULT_OK && !spoken.isNullOrBlank()) {
+                                    viewModel.onQueryChange(spoken)
+                                    viewModel.submitSearch()
+                                }
+                            }
                             SearchField(
                                 query = query,
                                 onQueryChange = viewModel::onQueryChange,
                                 onSubmit = viewModel::submitSearch,
                                 focusRequester = searchFieldFocus,
+                                onVoice = {
+                                    val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(
+                                            android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                            android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                                        )
+                                    }
+                                    runCatching { voiceLauncher.launch(intent) }.onFailure {
+                                        Toast.makeText(context, "Voice search is not available on this device", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
                                 placeholder = org.jetbrains.compose.resources.stringResource(
                                     if (searchSource == SearchSource.LIBRARY) {
                                         SharedRes.string.search_library_hint
@@ -4887,6 +4941,16 @@ private fun AzmusicApp(
                 // looked up as the menu opens — see `needsLinks` above.
                 resolvingLinks = if (fromPlayer && !fromQueue) linksLoading else needsLinks && menuLinksLoading,
                 showSleepTimer = fromPlayer && !fromQueue,
+                onHide = {
+                    com.music.azmusic.data.settings.HiddenSongs.hide(song.videoId)
+                    songActions = null
+                    Toast.makeText(context, if (java.util.Locale.getDefault().language == "id") "Lagu ini tidak akan ditawarkan lagi" else "Won't be offered again", Toast.LENGTH_SHORT).show()
+                },
+                onSnooze = {
+                    com.music.azmusic.data.settings.HiddenSongs.snooze(song.videoId, 30)
+                    songActions = null
+                    Toast.makeText(context, if (java.util.Locale.getDefault().language == "id") "Lagu ini ditunda 30 hari" else "Snoozed for 30 days", Toast.LENGTH_SHORT).show()
+                },
                 startOnSleepTimer = menuStartsOnSleepTimer,
                 // Offered for every playing track with a YouTube upload
                 // behind it, not only for one an upgrade visibly swapped:
@@ -5140,7 +5204,13 @@ private fun AzmusicApp(
                             else -> Modifier.snapshotBackdropSource(playerBackdrop)
                         }.then(
                             if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerMenuHaze),
-                        ),
+                        )
+                            // The player comes up out of a slight haze rather than all at once:
+                            // fully opaque by 60% open, so it is only ever seen in transit.
+                            .graphicsLayer {
+                                alpha = if (reducePlayerMotion) 1f
+                                else 0.55f + 0.45f * (playerDock.openFraction() / 0.6f).coerceIn(0f, 1f)
+                            },
                     ) {
                         CompositionLocalProvider(LocalPlayerDock provides activeDock) {
                             nowPlaying(playerSong)

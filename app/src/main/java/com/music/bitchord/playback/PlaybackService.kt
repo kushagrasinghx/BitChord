@@ -927,6 +927,32 @@ class PlaybackService : MediaLibraryService() {
     private var favoriteActionJob: Job? = null
     private var stationActionJob: Job? = null
     private var autoplayLoadJob: Job? = null
+
+    private var smartShuffleCounter = 0
+
+    /**
+     * Smart Shuffle: with shuffle on, every third track moves the first of AutoPlay's
+     * suggestions to just after the one now playing. A move, not an insert: the queue keeps
+     * every entry it had, so nothing here can leave it with one it cannot account for. Never
+     * in a party, where everyone's queue has to agree.
+     */
+    private fun smartShuffleNudge(exoPlayer: ExoPlayer, reason: Int) {
+        if (!AppSettings.smartShuffle.value || !QueueShuffle.enabled.value) return
+        if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+            reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
+        ) return
+        if (party.inParty) return
+        smartShuffleCounter++
+        if (smartShuffleCounter % 3 != 0) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching {
+                val now = exoPlayer.currentMediaItemIndex
+                val suggestion = (now + 2 until exoPlayer.mediaItemCount)
+                    .firstOrNull { exoPlayer.getMediaItemAt(it).queueTier == QueueTier.AUTOPLAY }
+                if (suggestion != null) exoPlayer.moveMediaItem(suggestion, now + 1)
+            }
+        }
+    }
     /** Rate limit for listener-requested retries; automatic upgrades do not touch it. */
     private val manualUpgradeThrottle = ManualUpgradeThrottle(MANUAL_UPGRADE_COOLDOWN_MS)
     /** The upcoming ids read-ahead was last asked to warm, so an unchanged queue isn't asked again. */
@@ -1130,6 +1156,7 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            smartShuffleNudge(exoPlayer, reason)
             // A quality swap replaces the playing item, which Media3
             // reports here as a playlist change — indistinguishable, from
             // this callback's point of view, from the queue moving on. It

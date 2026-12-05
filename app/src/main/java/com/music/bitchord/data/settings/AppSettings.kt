@@ -450,6 +450,12 @@ object AppSettings {
     /** Keep playing similar music once the queue runs out. */
     val autoplay = MutableStateFlow(true)
 
+    /**
+     * While shuffle is on, every third track moves one of AutoPlay's suggestions up to play
+     * next, so recommendations are mixed through the queue instead of waiting at its end.
+     */
+    val smartShuffle = MutableStateFlow(false)
+
     /** Whether the queue is held in shuffled order (Mix button). */
     val shuffleEnabled = MutableStateFlow(false)
 
@@ -610,6 +616,12 @@ object AppSettings {
      * here and stays up regardless of this setting.
      */
     val canvasOverCellular = MutableStateFlow(false)
+
+    /**
+     * One switch for spending less mobile data: on a metered connection streams are held
+     * to Low, and downloads wait for an unmetered one. Wi-Fi is untouched.
+     */
+    val dataSaver = MutableStateFlow(false)
 
     val disableSpotifyCanvas = MutableStateFlow(false)
 
@@ -973,7 +985,9 @@ object AppSettings {
         metered: Boolean?,
         override: AudioQuality?,
     ): AudioQuality {
-        val chosen = if (metered == true) cellular else wifi
+        val base = if (metered == true) cellular else wifi
+        // Data saver: on a metered connection, never above Low.
+        val chosen = if (dataSaver.value && metered == true) AudioQuality.LOW else base
         val cap = override ?: return chosen
         return if (chosen.ordinal > cap.ordinal) cap else chosen
     }
@@ -987,7 +1001,7 @@ object AppSettings {
      * would blame a Wi-Fi setting for an outage.
      */
     val downloadsAllowedNow: Boolean
-        get() = !wifiOnlyDownloads.value || meteredConnection.value != true
+        get() = !(wifiOnlyDownloads.value || dataSaver.value) || meteredConnection.value != true
 
     /**
      * [authStore] is the application's own, passed in rather than opened again:
@@ -997,6 +1011,7 @@ object AppSettings {
     fun init(context: Context, authStore: AuthStore) {
         prefs = context.getSharedPreferences("azmusic_settings", Context.MODE_PRIVATE)
         this.authStore = authStore
+        deviceStrong = DeviceCapability.canHandleEffects(context)
         moveSecretsOutOfSettings()
         com.music.azmusic.data.spotify.LocalPlaylistStore.init(context)
         com.music.azmusic.data.OfflinePlaylists.init(
@@ -1006,6 +1021,12 @@ object AppSettings {
         readAll()
         watchConnection(context)
     }
+
+    /**
+     * Whether this phone suits liquid glass and the adaptive theme, which is what they default to
+     * until the listener chooses. Set before [readAll], which a backup import runs again.
+     */
+    private var deviceStrong = false
 
     /**
      * Re-reads every setting off disk.
@@ -1112,6 +1133,7 @@ object AppSettings {
             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
         }.getOrDefault(AppFont.DEFAULT)
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
+        smartShuffle.value = prefs.getBoolean("smart_shuffle", false)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
         showNerdStats.value = prefs.getBoolean(KEY_NERD_STATS, false)
@@ -1142,9 +1164,9 @@ object AppSettings {
         smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
         reduceDynamicBlur.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
-        liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
+        liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, deviceStrong)
         accentColor.value = prefs.getInt("accent_color", 0)
-        adaptiveTheme.value = prefs.getBoolean("adaptive_theme", false)
+        adaptiveTheme.value = prefs.getBoolean("adaptive_theme", deviceStrong)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
@@ -1157,6 +1179,7 @@ object AppSettings {
         }
         animatedCanvas.value = prefs.getBoolean(KEY_ANIMATED_CANVAS, true)
         canvasOverCellular.value = prefs.getBoolean(KEY_CANVAS_OVER_CELLULAR, false)
+        dataSaver.value = prefs.getBoolean("data_saver", false)
         disableSpotifyCanvas.value = prefs.getBoolean(KEY_DISABLE_SPOTIFY_CANVAS, false)
         spotifyCanvasAutoHide.value = prefs.getBoolean(KEY_SPOTIFY_CANVAS_AUTO_HIDE, true)
         prioritizeSpotifyCanvas.value = prefs.getBoolean(KEY_PRIORITIZE_SPOTIFY_CANVAS, false)
@@ -1343,6 +1366,11 @@ object AppSettings {
                 },
             )
         }
+    }
+
+    fun setSmartShuffle(value: Boolean) {
+        smartShuffle.value = value
+        prefs.edit().putBoolean("smart_shuffle", value).apply()
     }
 
     fun setAutoplay(value: Boolean) {
@@ -1833,6 +1861,11 @@ object AppSettings {
     fun setAnimatedCanvas(value: Boolean) {
         animatedCanvas.value = value
         prefs.edit().putBoolean(KEY_ANIMATED_CANVAS, value).apply()
+    }
+
+    fun setDataSaver(value: Boolean) {
+        dataSaver.value = value
+        prefs.edit().putBoolean("data_saver", value).apply()
     }
 
     fun setCanvasOverCellular(value: Boolean) {

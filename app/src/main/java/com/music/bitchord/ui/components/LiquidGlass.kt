@@ -402,3 +402,25 @@ val HomeGlassSurface: @Composable (Modifier, CornerBasedShape) -> Modifier = { m
             },
         )
 }
+
+/**
+ * The search field's fill: the lightweight glass with a soft sheen from the top edge. Off or
+ * unsupported, it is the plain filled pill the field always had.
+ */
+val SearchGlassSurface: @Composable (Modifier, CornerBasedShape) -> Modifier = { modifier, shape ->
+    val glass = LocalLiquidGlassEnabled.current && isGlassSupported()
+    modifier
+        .lightweightLiquidGlass(shape, MaterialTheme.colorScheme.surfaceVariant)
+        .then(
+            if (glass) {
+                Modifier.background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
+                    ),
+                    shape,
+                )
+            } else {
+                Modifier
+            },
+        )
+}

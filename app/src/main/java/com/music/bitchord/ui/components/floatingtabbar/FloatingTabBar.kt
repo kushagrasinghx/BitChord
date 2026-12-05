@@ -227,7 +227,7 @@ fun FloatingTabBar(
 
     // Selama menggulir, shader lensa (bagian paling berat dari kaca) dilewati dan
     // kembali ~0,2 detik setelah berhenti. Ubah ke false untuk selalu menyalakan lensa.
-    val freezeLensWhileScrolling = true
+    val freezeLensWhileScrolling = false
     var scrolling by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(scrollConnection) {
         androidx.compose.runtime.snapshotFlow { scrollConnection.scrollTick }

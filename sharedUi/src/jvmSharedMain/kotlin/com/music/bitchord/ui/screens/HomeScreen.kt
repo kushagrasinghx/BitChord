@@ -157,6 +157,10 @@ fun HomeScreen(
     replayYear: ReplayYearBadge? = null,
     /** Consecutive days at ten minutes or more, or null for no streak card. */
     streakDays: Int? = null,
+    /** Changes when songs are hidden or snoozed, so the feed redraws without them. */
+    hiddenVersion: Int = 0,
+    /** Songs the listener played before, newest first, for "listen again". */
+    recentSongs: List<ShelfItem> = emptyList(),
     /** Milliseconds played today, for the streak card's progress bar. */
     streakTodayMs: Long = 0L,
     /** The listener's own most-played artists; empty hides their share of the creators row. */
@@ -221,6 +225,7 @@ fun HomeScreen(
                 homeDashboardItems(
                     shelves = (state as? UiState.Success)?.data.orEmpty(),
                     streakDays = streakDays,
+                    recentSongs = recentSongs,
                     streakTodayMs = streakTodayMs,
                     creators = creators,
                     resumeProgress = resumeProgress,
@@ -228,6 +233,7 @@ fun HomeScreen(
                     onItemClick = onItemClick,
                     onItemLongPress = onItemLongPress,
                     onMoodClick = onMoodClick,
+                    hiddenVersion = hiddenVersion,
                     currentSong = currentSong,
                     isPlaying = isPlaying,
                 )

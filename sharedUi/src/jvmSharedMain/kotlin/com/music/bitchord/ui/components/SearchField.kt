@@ -1,5 +1,7 @@
 package com.music.azmusic.ui.components
 
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.material.icons.rounded.Mic
 import com.music.azmusic.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
@@ -47,6 +49,16 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 val LocalSearchFieldOnSurface = staticCompositionLocalOf { false }
 
 /**
+ * How the field draws its own fill. The host supplies liquid glass when it is on; this
+ * default is the plain filled pill.
+ */
+val LocalSearchSurface = staticCompositionLocalOf<@Composable (Modifier, CornerBasedShape) -> Modifier> {
+    { modifier, shape ->
+        modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant, shape)
+    }
+}
+
+/**
  * The pill-shaped search field used at the top of the search page — a
  * magnifier that doubles as the submit button, a hint that gives way to typed
  * text, and a clear button once there is something to clear. Reused wherever
@@ -61,6 +73,8 @@ fun SearchField(
     focusRequester: FocusRequester = remember { FocusRequester() },
     /** What the empty field says it is for — the one part that changes per screen. */
     placeholder: String = stringResource(Res.string.search_hint),
+    /** Shows a microphone while the field is empty; null leaves it out. */
+    onVoice: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
@@ -81,7 +95,7 @@ fun SearchField(
                     // Fixed height prevents the row from growing when text is entered
                     Modifier
                         .height(46.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                        .then(LocalSearchSurface.current(Modifier, RoundedCornerShape(11.dp)))
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch
@@ -131,6 +145,19 @@ fun SearchField(
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
             )
+        }
+        if (query.isEmpty() && onVoice != null) {
+            Box(
+                modifier = Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onVoice),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Mic,
+                    contentDescription = "Voice search",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         // Emptying the field is also how the recent searches are got back to,
         // so it needs to be one tap rather than a held backspace.

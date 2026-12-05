@@ -1466,4 +1466,8 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="set_custom_cover">맞춤 커버 설정</string>
+    <string name="change_custom_cover">맞춤 커버 변경</string>
+    <string name="remove_custom_cover">맞춤 커버 제거</string>
+    <string name="custom_cover_failed">커버를 업데이트할 수 없습니다</string>
 </resources>

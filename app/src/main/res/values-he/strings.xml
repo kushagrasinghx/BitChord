@@ -1629,4 +1629,8 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="set_custom_cover">הגדרת תמונת עטיפה מותאמת אישית</string>
+    <string name="change_custom_cover">החלפת תמונת העטיפה המותאמת</string>
+    <string name="remove_custom_cover">הסרת תמונת העטיפה המותאמת</string>
+    <string name="custom_cover_failed">לא ניתן היה לעדכן את תמונת העטיפה</string>
 </resources>

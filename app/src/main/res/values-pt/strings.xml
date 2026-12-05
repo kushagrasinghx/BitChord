@@ -1629,4 +1629,8 @@
     <string name="replay_year_summary_minutes">Minutos ouvidos</string>
     <string name="replay_year_mute">Silenciar a história</string>
     <string name="replay_year_unmute">Ativar o som da história</string>
+    <string name="set_custom_cover">Definir capa personalizada</string>
+    <string name="change_custom_cover">Alterar capa personalizada</string>
+    <string name="remove_custom_cover">Remover capa personalizada</string>
+    <string name="custom_cover_failed">Não foi possível atualizar a capa</string>
 </resources>

@@ -317,15 +317,17 @@ private fun TopPickCard(
                 branded = true
             }
             TopPickKind.LATEST_RELEASE, TopPickKind.NEW_RELEASE_MIX -> {
+                val cover = AppUi.collectionArtwork(pick.browseId)
                 ReleaseArt(
-                    pick.images.firstOrNull(),
+                    cover?.uri ?: pick.images.firstOrNull(),
                     Modifier.fillMaxSize(),
                     // A New Release Mix is a playlist; only a real release has a sleeve that moves.
-                    motion = pick.takeIf { it.kind == TopPickKind.LATEST_RELEASE }?.let { release ->
+                    motion = pick.takeIf { cover == null && it.kind == TopPickKind.LATEST_RELEASE }?.let { release ->
                         CardMotionSource(release.browseId ?: release.title) {
                             AppUi.host.releaseMotion(release.title, release.artistName.orEmpty())
                         }
                     },
+                    onError = cover?.onError,
                 )
                 eyebrowColor = PhotoEyebrow
                 branded = false
@@ -425,11 +427,17 @@ private val PhotoEyebrow = Color.White.copy(alpha = 0.62f)
  * once found, dissolving into the blur the same way the still does.
  */
 @Composable
-private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSource? = null) {
+private fun ReleaseArt(
+    url: String?,
+    modifier: Modifier,
+    motion: CardMotionSource? = null,
+    onError: (() -> Unit)? = null,
+) {
     // How much of the still the clip has covered. Two faded layers stacked
     // would leave the still showing through the clip's own fade, so the still
     // steps out as the clip comes in.
-    var covered by remember { mutableFloatStateOf(0f) }
+    var covered by remember(url, motion?.key) { mutableFloatStateOf(0f) }
+    val foreground = url.croppedAt(HEADER_ART_PX).whenArtworkReady()
     Box(modifier.background(Color.Black)) {
         AsyncImage(
             model = rememberBlurredBackdrop(url.croppedAt(BACKDROP_SOURCE_PX).whenArtworkReady()),
@@ -453,9 +461,10 @@ private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSourc
                 ),
         )
         AsyncImage(
-            model = url.croppedAt(HEADER_ART_PX).whenArtworkReady(),
+            model = foreground,
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            onError = { if (foreground != null) onError?.invoke() },
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)

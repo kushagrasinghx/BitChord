@@ -1590,4 +1590,8 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="set_custom_cover">Atur sampul kustom</string>
+    <string name="change_custom_cover">Ganti sampul kustom</string>
+    <string name="remove_custom_cover">Hapus sampul kustom</string>
+    <string name="custom_cover_failed">Sampul tidak dapat diperbarui</string>
 </resources>

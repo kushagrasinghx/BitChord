@@ -127,6 +127,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import com.music.bitchord.data.LocalGroups
+import com.music.bitchord.ui.AppUi
+import com.music.bitchord.ui.CollectionArtworkOverride
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.matchesSearch
 import com.music.bitchord.data.sortedForLibrary
@@ -436,8 +438,9 @@ fun DetailScreen(
             if (signature != null) return@LaunchedEffect
         }
     }
+    val customCover = AppUi.collectionArtwork(page.browseId, page.type)
     val palette = rememberArtworkPalette(
-        imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
+        imageUrl = appleArt?.heroUrl ?: customCover?.uri ?: page.thumbnailUrl,
         keyColors = appleArt?.keyColors(),
     )
 
@@ -598,7 +601,8 @@ fun DetailScreen(
                         palette = palette,
                         sleeveSize = sleeveSize,
                         fullBleed = fullBleedSleeve,
-                        canvas = visibleCanvas,
+                        customCover = customCover,
+                        canvas = visibleCanvas.takeIf { customCover == null },
                         songs = songs,
                         onPlay = { onPlay(songs) },
                         onShuffle = { onShuffle(songs) },
@@ -928,6 +932,7 @@ private fun ReleaseHeader(
      * one. Everything under it is unchanged.
      */
     fullBleed: Boolean,
+    customCover: CollectionArtworkOverride?,
     canvas: CanvasArtwork?,
     songs: List<Song>,
     onPlay: () -> Unit,
@@ -942,10 +947,15 @@ private fun ReleaseHeader(
     // the first one speaks for the whole page, the same source the rows'
     // own long-press "Open artist" already reads from.
     val artist = songs.firstOrNull()
-    var artFailed by remember(page.thumbnailUrl) { mutableStateOf(false) }
+    val artwork = customCover?.uri ?: page.thumbnailUrl.artworkAt(HEADER_ART_PX)
+    var artFailed by remember(artwork) { mutableStateOf(false) }
+    val onArtworkState: (AsyncImagePainter.State) -> Unit = { state ->
+        if (state is AsyncImagePainter.State.Error && customCover != null) customCover.onError()
+        artFailed = state is AsyncImagePainter.State.Error
+    }
     // A placeholder is a sleeve or it is nothing, as on the player: blown out
     // to the page's width it would only tint the top of the screen.
-    val bleed = fullBleed && page.thumbnailUrl != null && !artFailed
+    val bleed = fullBleed && artwork != null && !artFailed
 
     Column(
         modifier = Modifier
@@ -970,10 +980,10 @@ private fun ReleaseHeader(
             ) {
                 var canvasCover by remember(canvas) { mutableStateOf(0f) }
                 AsyncImage(
-                    model = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
+                    model = artwork,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    onState = { artFailed = it is AsyncImagePainter.State.Error },
+                    onState = onArtworkState,
                     modifier = Modifier
                         .matchParentSize()
                         // The mask below erases part of what this layer drew,
@@ -1026,7 +1036,7 @@ private fun ReleaseHeader(
             // placeholder sleeve rather than an empty square. Not shown while a
             // real one is still on its way, so a loading cover doesn't flash
             // a glyph first.
-            if (page.thumbnailUrl == null || artFailed) {
+            if (artwork == null || artFailed) {
                 CoverPlaceholder(
                     icon = page.placeholderIcon(),
                     base = palette.elevated,
@@ -1035,10 +1045,10 @@ private fun ReleaseHeader(
                 )
             }
             AsyncImage(
-                model = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
+                model = artwork,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                onState = { artFailed = it is AsyncImagePainter.State.Error },
+                onState = onArtworkState,
                 modifier = Modifier.matchParentSize(),
             )
             // Animated cover art, inside the same frame. Always running:
@@ -2276,8 +2286,10 @@ private fun TopReleaseCard(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val cover = AppUi.collectionArtwork(item.browseId, BrowseType.ALBUM)
         AsyncImage(
-            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+            model = cover?.uri ?: item.thumbnailUrl.artworkAt(CARD_ART_PX),
+            onError = { cover?.onError?.invoke() },
             contentDescription = null,
             modifier = Modifier
                 .size(96.dp)
@@ -2388,8 +2400,10 @@ private fun SectionCard(
         modifier = modifier
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress),
     ) {
+        val cover = AppUi.collectionArtwork(item.browseId.takeIf { item.videoId == null })
         AsyncImage(
-            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+            model = cover?.uri ?: item.thumbnailUrl.artworkAt(CARD_ART_PX),
+            onError = { cover?.onError?.invoke() },
             contentDescription = null,
             modifier = Modifier
                 .fillMaxWidth()

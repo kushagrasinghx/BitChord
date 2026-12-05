@@ -1530,4 +1530,8 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="set_custom_cover">Đặt ảnh bìa tùy chỉnh</string>
+    <string name="change_custom_cover">Đổi ảnh bìa tùy chỉnh</string>
+    <string name="remove_custom_cover">Xóa ảnh bìa tùy chỉnh</string>
+    <string name="custom_cover_failed">Không thể cập nhật ảnh bìa</string>
 </resources>

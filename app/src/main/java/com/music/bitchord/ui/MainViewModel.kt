@@ -121,6 +121,25 @@ import java.util.concurrent.atomic.AtomicLong
 enum class SearchSource { YOUTUBE, LIBRARY, ADDONS }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
+    fun resolveAlbumCoverIdentity(browseId: String) {
+        if (!browseId.startsWith("MPREb")) return
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            try {
+                com.music.bitchord.data.PlaylistCoverStore.load(context)
+                val key = com.music.bitchord.data.CollectionCoverKey.album(browseId)
+                if (com.music.bitchord.data.PlaylistCoverStore.resolveKey(key) == key) {
+                    YtMusicRepository.albumPlaylistIdentity(browseId).getOrNull()?.let { alias ->
+                        com.music.bitchord.data.PlaylistCoverStore.recordAlbumAlias(context, browseId, alias)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A failed alias lookup must not block an offline artwork edit.
+            }
+        }
+    }
 
     private val authStore = AuthStore(app)
 
@@ -1115,13 +1134,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun createPlaylist(title: String, privacy: PlaylistPrivacy, song: Song? = null) {
         if (!requireSignIn()) return
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
+        val ownerGeneration = ownershipGeneration
         viewModelScope.launch {
+            if (ownerGeneration != ownershipGeneration) return@launch
             YtMusicRepository.createPlaylist(
                 title = name,
                 privacy = privacy,
                 videoIds = listOfNotNull(song?.videoId),
             ).fold(
                 onSuccess = { playlistId ->
+                    if (ownerGeneration != ownershipGeneration) return@fold
                     publishCreatedPlaylist(
                         playlistId = playlistId,
                         title = name,
@@ -1151,7 +1173,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
         val uniqueSongs = songs.distinctBy { it.videoId }
+        val ownerGeneration = ownershipGeneration
         viewModelScope.launch {
+            if (ownerGeneration != ownershipGeneration) {
+                onResult(0, 0, songs.size)
+                return@launch
+            }
             val initial = uniqueSongs.take(50)
             val playlistId = YtMusicRepository.createPlaylist(
                 title = name,
@@ -1166,18 +1193,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Each later chunk has its own acknowledgement; a rejected chunk
             // cannot be counted merely because the initial create succeeded.
             uniqueSongs.drop(50).chunked(50).forEach { chunk ->
-                if (YtMusicRepository.addToPlaylist(playlistId, chunk.map { it.videoId }).isSuccess) {
+                if (ownerGeneration == ownershipGeneration &&
+                    YtMusicRepository.addToPlaylist(playlistId, chunk.map { it.videoId }).isSuccess
+                ) {
                     accepted.addAll(chunk.map { it.videoId })
                 }
             }
-            publishCreatedPlaylist(
-                playlistId = playlistId,
-                title = name,
-                subtitle = getApplication<Application>().resources.getQuantityString(
-                    R.plurals.song_count_plural, accepted.size, accepted.size,
-                ),
-                thumbnailUrl = uniqueSongs.firstOrNull { it.videoId in accepted }?.thumbnailUrl,
-            )
+            if (ownerGeneration == ownershipGeneration) {
+                publishCreatedPlaylist(
+                    playlistId = playlistId,
+                    title = name,
+                    subtitle = getApplication<Application>().resources.getQuantityString(
+                        R.plurals.song_count_plural, accepted.size, accepted.size,
+                    ),
+                    thumbnailUrl = uniqueSongs.firstOrNull { it.videoId in accepted }?.thumbnailUrl,
+                )
+            }
             val counted = HashSet<String>()
             var added = 0
             var alreadyThere = 0
@@ -1233,7 +1264,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onResult: ((browseId: String?, title: String, savedLocally: Boolean) -> Unit)? = null,
     ) {
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
+        val ownerGeneration = ownershipGeneration
         viewModelScope.launch {
+            if (ownerGeneration != ownershipGeneration) return@launch
             if (authStore.isSignedIn) {
                 val initialBatch = videoIds.take(50)
                 YtMusicRepository.createPlaylist(
@@ -1244,9 +1277,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     onSuccess = { playlistId ->
                         if (videoIds.size > 50) {
                             videoIds.drop(50).chunked(50).forEach { chunk ->
+                                if (ownerGeneration != ownershipGeneration) return@fold
                                 YtMusicRepository.addToPlaylist(playlistId, chunk)
                             }
                         }
+                        if (ownerGeneration != ownershipGeneration) return@fold
                         setPlaylistOwned("VL$playlistId", true)
                         libraryStale = true
                         val created = UserPlaylist(
@@ -1271,6 +1306,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         onResult?.invoke(created.browseId, created.title, false)
                     },
                     onFailure = {
+                        if (ownerGeneration != ownershipGeneration) return@fold
                         val local = com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
                         onResult?.invoke(local.browseId, local.title, true)
                     },
@@ -1538,20 +1574,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!_signedIn.value || browseId == null) return
         if (browseId in _playlistOwned.value || browseId in ownershipInFlight) return
         if (_playlists.value.none { it.browseId == browseId }) return
+        val generation = ownershipGeneration
         ownershipInFlight += browseId
         viewModelScope.launch {
-            YtMusicRepository.playlistOwned(browseId).onSuccess { owned ->
-                if (owned != null) setPlaylistOwned(browseId, owned)
+            try {
+                YtMusicRepository.playlistOwned(browseId).onSuccess { owned ->
+                    if (owned != null && generation == ownershipGeneration) setPlaylistOwned(browseId, owned)
+                }
+            } finally {
+                // Do not release a newer request for the same ID after a profile switch.
+                if (generation == ownershipGeneration) ownershipInFlight -= browseId
             }
-            // Released either way. A failed lookup that stayed marked would
-            // never be retried, leaving Rename off the user's own playlist for
-            // the rest of the session over one dropped request.
-            ownershipInFlight -= browseId
         }
     }
 
     /** Guards against a second lookup while the first is still out. */
     private val ownershipInFlight = mutableSetOf<String>()
+    private var ownershipGeneration = 0L
 
     private fun setPlaylistOwned(browseId: String, owned: Boolean) {
         _playlistOwned.value = _playlistOwned.value + (browseId to owned)
@@ -2817,6 +2856,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          */
 
         fun browseTypeOf(browseId: String, fallback: BrowseType = BrowseType.OTHER): BrowseType = when {
+            browseId.startsWith("local:playlist:sp_local_") -> BrowseType.PLAYLIST
             // Built for playlists, but an album downloaded whole opens through
             // the same prefix, and its page should read as the album it is.
             browseId.startsWith(Downloads.PLAYLIST_PREFIX) ->
@@ -2901,6 +2941,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             songs = UiState.Loading,
             type = resolved,
         )
+        val ownerGeneration = ownershipGeneration
         viewModelScope.launch {
             var sections = emptyList<HomeShelf>()
             // Callers that open an artist from a track — the player, the
@@ -2994,7 +3035,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             // the one thing that states who made the playlist,
                             // so its own menu never has to go and ask. Recorded
                             // even when the listing came back empty.
-                            page.owned?.let { setPlaylistOwned(browseId, it) }
+                            if (ownerGeneration == ownershipGeneration) {
+                                page.owned?.let { setPlaylistOwned(browseId, it) }
+                            }
                             // Only for the caller that had nothing: a card's own
                             // title is what the user just tapped, and must not
                             // be swapped for the header's wording underneath them.
@@ -3010,6 +3053,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     credit = header.subtitle
                                 }
                                 if (thumbnailUrl == null) artwork = header.thumbnailUrl
+                            }
+                            page.albumPlaylistId?.let { alias ->
+                                viewModelScope.launch {
+                                    try {
+                                        com.music.bitchord.data.PlaylistCoverStore.recordAlbumAlias(
+                                            getApplication<Application>(), browseId, alias,
+                                        )
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        // Keep the ordinary album page usable if artwork storage is unavailable.
+                                    }
+                                }
                             }
                             description = page.description
                             if (page.songs.isEmpty()) {
@@ -3832,6 +3888,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _playlistsLoading.value = false
         _playlists.value = emptyList()
         _playlistOwned.value = emptyMap()
+        ownershipGeneration++
         ownershipInFlight.clear()
         _songMenu.value = null
         _library.value = UiState.Loading
@@ -3897,6 +3954,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         LikeState.clear()
         _playlists.value = emptyList()
         _playlistOwned.value = emptyMap()
+        ownershipGeneration++
         ownershipInFlight.clear()
         _songMenu.value = null
         loadHome()

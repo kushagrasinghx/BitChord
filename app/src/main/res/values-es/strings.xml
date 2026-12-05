@@ -1596,4 +1596,8 @@
     <string name="replay_year_summary_minutes">Minutos escuchados</string>
     <string name="replay_year_mute">Silenciar la historia</string>
     <string name="replay_year_unmute">Activar el sonido de la historia</string>
+    <string name="set_custom_cover">Establecer portada personalizada</string>
+    <string name="change_custom_cover">Cambiar portada personalizada</string>
+    <string name="remove_custom_cover">Quitar portada personalizada</string>
+    <string name="custom_cover_failed">No se pudo actualizar la portada</string>
 </resources>

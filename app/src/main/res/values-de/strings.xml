@@ -1619,4 +1619,8 @@
     <string name="replay_year_summary_minutes">Gehörte Minuten</string>
     <string name="replay_year_mute">Story stummschalten</string>
     <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <string name="set_custom_cover">Eigenes Cover festlegen</string>
+    <string name="change_custom_cover">Eigenes Cover ändern</string>
+    <string name="remove_custom_cover">Eigenes Cover entfernen</string>
+    <string name="custom_cover_failed">Das Cover konnte nicht aktualisiert werden</string>
 </resources>

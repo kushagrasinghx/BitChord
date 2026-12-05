@@ -1625,4 +1625,8 @@
     <string name="replay_year_summary_minutes">Minutes écoutées</string>
     <string name="replay_year_mute">Couper le son de la story</string>
     <string name="replay_year_unmute">Réactiver le son de la story</string>
+    <string name="set_custom_cover">Définir une pochette personnalisée</string>
+    <string name="change_custom_cover">Changer la pochette personnalisée</string>
+    <string name="remove_custom_cover">Supprimer la pochette personnalisée</string>
+    <string name="custom_cover_failed">Impossible de mettre à jour la pochette</string>
 </resources>

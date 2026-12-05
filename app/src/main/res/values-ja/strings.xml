@@ -1591,4 +1591,8 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="set_custom_cover">カスタムカバーを設定</string>
+    <string name="change_custom_cover">カスタムカバーを変更</string>
+    <string name="remove_custom_cover">カスタムカバーを削除</string>
+    <string name="custom_cover_failed">カバーを更新できませんでした</string>
 </resources>

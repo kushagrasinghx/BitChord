@@ -1,100 +1,213 @@
-name: Bar bawah mulus dan UI lebih besar
+name: BitChord - Pecah AzmusicApp (Method too large) dan uji kompilasi
 
+# Menjalankan patch, mengompilasi dulu, dan baru mengirim ke branch kalau kompilasinya lolos.
+# Kalau masih "Method too large", jalankan lagi dengan min_lines lebih kecil (misalnya 15).
 on:
   workflow_dispatch:
+    inputs:
+      min_lines:
+        description: Blok minimal berapa baris yang dipindahkan keluar dari AzmusicApp
+        default: "25"
+        required: true
+      branch:
+        description: Nama branch hasil patch
+        default: claude/split-azmusicapp
+        required: true
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
-  bar:
+  split:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
 
-    - name: Terapkan perbaikan bar dan skala UI
-      run: |
-        cat > patch_bar.py <<'PYTHON_END'
-        import pathlib, re
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
-        def find(name, root="app/src/main"):
-            hits = [p for p in pathlib.Path(root).rglob(name) if "/build/" not in str(p)]
-            assert len(hits) == 1, f"{name}: ditemukan {len(hits)} file"
-            return hits[0]
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-        def edit(p, marker, fn):
-            s = p.read_text(encoding="utf-8")
-            if marker in s:
-                print("sudah dipatch:", p.name, "-", marker); return
-            s = fn(s)
-            p.write_text(s, encoding="utf-8"); print("OK:", p.name, "-", marker)
+      - name: Pecah blok besar dari AzmusicApp
+        env:
+          MIN_LINES: ${{ inputs.min_lines }}
+        run: |
+          cat > "$RUNNER_TEMP/split_azmusicapp.py" <<'PYEOF'
+          import os, pathlib, re, sys
 
-        def once(s, old, new):
-            assert s.count(old) == 1, f"titik sisip tidak cocok ({s.count(old)}x): {old[:70]}"
-            return s.replace(old, new)
+          ROOT = pathlib.Path(".").resolve()
+          MIN_LINES = int(os.environ.get("MIN_LINES", "25"))
+          MAX_BLOCKS = int(os.environ.get("MAX_BLOCKS", "60"))
 
-        # 1) LiquidGlass.kt: saat bar sedang berubah bentuk, lensa dimatikan sementara
-        def liquid(s):
-            s = once(s, "internal val LocalGlassExport =",
-                "/**\n * True selama bar melipat/membuka. Bentuk glass berubah di setiap frame, dan lensa\n * (shader AGSL) harus dibuat ulang di setiap perubahan ukuran, itu sumber patah-patah\n * terbesar. Selama gerakan, glass memakai blur saja; lensa kembali begitu bar diam.\n */\nval LocalGlassMotion = compositionLocalOf { false }\n\ninternal val LocalGlassExport =")
-            s = once(s, "    val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()\n    val backdrop = LocalAppBackdrop.current",
-                "    val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()\n    val glassMoving = LocalGlassMotion.current\n    val backdrop = LocalAppBackdrop.current")
-            s = once(s, "if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {\n                lens(",
-                "if (!glassPerformance && !glassMoving && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {\n                lens(")
-            return s
-        edit(find("LiquidGlass.kt"), "LocalGlassMotion", liquid)
 
-        # 2) FloatingTabBar.kt: transisi lebih singkat + bounds tween + penanda gerakan
-        def bar(s):
-            s = once(s, "            transitionSpec = { fadeIn() togetherWith fadeOut() },",
-                "            transitionSpec = {\n                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)) togetherWith\n                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100))\n            },")
-            # bungkus isi AnimatedContent dengan penyedia LocalGlassMotion
-            head = "        ) { isInline ->\n            if (isInline) {"
-            i = s.index(head)
-            start = i + len("        ) { isInline ->\n")
-            depth = 1; j = i + len("        ) {")
-            while depth:
-                c = s[j]; j += 1
-                if c == "{": depth += 1
-                elif c == "}": depth -= 1
-            close = j - 1                      # tanda } penutup lambda
-            inner = s[start:close]
-            wrapped = ("            val folding = transition.currentState != transition.targetState\n"
-                       "            androidx.compose.runtime.CompositionLocalProvider(\n"
-                       "                com.music.azmusic.ui.components.LocalGlassMotion provides folding,\n"
-                       "            ) {\n" + inner + "            }\n        ")
-            s = s[:start] + wrapped + s[close:]
-            # bounds transform tween untuk semua sharedElement
-            pat = re.compile(r"(sharedContentState = rememberSharedContentState\([^)]*\),\n(\s*)animatedVisibilityScope = animatedVisibilityScope)(,?)")
-            s, n = pat.subn(lambda m: m.group(1) + ",\n" + m.group(2) + "boundsTransform = BarBoundsTransform" + m.group(3), s)
-            assert n >= 4, f"sharedElement ditemukan hanya {n}"
-            s = s.rstrip("\n") + ("\n\n/** Gerak antar bentuk bar: tween pendek, bukan pegas yang ekornya panjang. */\n"
-                "private val BarBoundsTransform = androidx.compose.animation.BoundsTransform { _, _ ->\n"
-                "    androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)\n}\n")
-            print("   sharedElement dipatch:", n)
-            return s
-        edit(find("FloatingTabBar.kt"), "BarBoundsTransform", bar)
+          def find(name):
+              hits = [p for p in ROOT.rglob(name)
+                      if "/build/" not in p.as_posix() and "/test/" not in p.as_posix() and "/debug/" not in p.as_posix()]
+              if len(hits) != 1:
+                  sys.exit(f"ERROR: {name} found {len(hits)}x")
+              return hits[0]
 
-        # 3) MainActivity.kt: ambang lipat bar lebih jauh + skala UI
-        def main(s):
-            s = once(s, "val navBarScroll = rememberFloatingTabBarScrollConnection()",
-                "val navBarScroll = rememberFloatingTabBarScrollConnection(scrollThreshold = 72.dp)")
-            s = once(s, "                    LocalAppBackdrop provides appBackdrop,\n                ) {",
-                "                    LocalAppBackdrop provides appBackdrop,\n                    // UI sedikit lebih besar dari bawaan. Ubah angkanya untuk menyesuaikan.\n                    LocalDensity provides scaledDensity,\n                ) {")
-            s = once(s, "            val iosOverscrollFactory = rememberIosOverscrollFactory()\n",
-                "            val iosOverscrollFactory = rememberIosOverscrollFactory()\n            val baseDensity = LocalDensity.current\n            val scaledDensity = remember(baseDensity) {\n                Density(baseDensity.density * UI_SCALE, baseDensity.fontScale)\n            }\n")
-            s = once(s, "@OptIn(ExperimentalMaterial3Api::class)\n@Composable\nprivate fun AzmusicApp(",
-                "/** Pengali ukuran seluruh UI. 1.0 = bawaan sistem. */\nprivate const val UI_SCALE = 1.1f\n\n@OptIn(ExperimentalMaterial3Api::class)\n@Composable\nprivate fun AzmusicApp(")
-            return s
-        edit(find("MainActivity.kt"), "UI_SCALE", main)
-        PYTHON_END
-        python3 patch_bar.py
-        rm patch_bar.py
 
-    - name: Commit changes
-      run: |
-        git config user.name "GitHub Actions"
-        git config user.email "actions@github.com"
-        git add -A
-        git commit -m "Bar bawah lebih mulus dan UI lebih besar" || echo "Nothing to commit"
-        git push
+          main = find("MainActivity.kt")
+          service = find("PlaybackService.kt")
+          lines = main.read_text(encoding="utf-8").split("\n")
+
+
+          def indent(l):
+              return len(l) - len(l.lstrip(" "))
+
+
+          # ───────────── 1. The function that outgrew the JVM's 64 KB limit ─────────────
+          start = next((i for i, l in enumerate(lines) if re.match(r"(internal |private )?fun AzmusicApp\(", l)), None)
+          if start is None:
+              sys.exit("ERROR: fun AzmusicApp( not found")
+          end = next(i for i in range(start + 1, len(lines)) if lines[i] == "}")
+          print(f"AzmusicApp: lines {start + 1}-{end + 1} ({end - start + 1} lines)")
+
+          STARTS = (
+              re.compile(r"^if \("),
+              re.compile(r"^[\w.]+\?\.let \{"),
+              re.compile(r"^Isolated\b"),
+              re.compile(r"^AnimatedVisibility\("),
+          )
+          HAZARD = re.compile(r"\breturn\b|\bbreak\b|\bcontinue\b|this@|\"\"\"")
+          SKIP_TEXT = "BitChordSplit"
+
+
+          def statements(a, b, level):
+              """Direct children at exactly `level` spaces of indentation between lines a..b."""
+              out, cur = [], None
+              for i in range(a, b):
+                  l = lines[i]
+                  if not l.strip():
+                      continue
+                  if indent(l) == level and not l.strip().startswith(("}", ")", ".", "//", "/*", "*", "else")):
+                      if cur:
+                          out.append(tuple(cur))
+                      cur = [i, i]
+                  elif cur:
+                      cur[1] = i
+              if cur:
+                  out.append(tuple(cur))
+              return out
+
+
+          # The root of the UI is one huge inline Box; its body is where almost everything sits.
+          box = None
+          for s, e in statements(start + 1, end, 4):
+              if lines[s].strip().startswith("Box(") and e - s > 1000:
+                  box = (s, e)
+          if box is None:
+              sys.exit("ERROR: the root Box was not found")
+          open_i = next(i for i in range(box[0], box[1] + 1) if lines[i] == "    ) {")
+          close_i = box[1]
+          print(f"root Box body: lines {open_i + 2}-{close_i} ({close_i - open_i - 1} lines)")
+
+          candidates = []
+          for s, e in statements(open_i + 1, close_i, 8):
+              size = e - s + 1
+              text = "\n".join(lines[s:e + 1])
+              first = lines[s].strip()
+              if size < MIN_LINES or SKIP_TEXT in text:
+                  continue
+              if not any(p.match(first) for p in STARTS):
+                  continue
+              if HAZARD.search(text):
+                  continue
+              candidates.append((s, e, size, first[:60]))
+
+          candidates.sort(key=lambda c: -c[2])
+          chosen = sorted(candidates[:MAX_BLOCKS], key=lambda c: c[0])
+          if not chosen:
+              sys.exit("ERROR: nothing eligible to move out; lower MIN_LINES")
+          moved = sum(c[2] for c in chosen)
+          print(f"moving {len(chosen)} blocks, {moved} lines, out of the method body:")
+          for s, e, size, first in chosen:
+              print(f"  {size:4d} lines at {s + 1}: {first}")
+
+          # Bottom to top, so the earlier line numbers stay true.
+          for n, (s, e, size, first) in reversed(list(enumerate(chosen, start=1))):
+              pad = " " * indent(lines[s])
+              body = ["    " + l if l.strip() else l for l in lines[s:e + 1]]
+              lines[s:e + 1] = (
+                  [f"{pad}@androidx.compose.runtime.Composable", f"{pad}fun BitChordSplit{n}() {{"]
+                  + body
+                  + [f"{pad}}}", f"{pad}BitChordSplit{n}()"]
+              )
+
+          header = ("// AzmusicApp was a single 5,800-line function and had reached the JVM's 64 KB limit on one\n"
+                    "// method. Large self-contained blocks of it now live in local functions (BitChordSplitN),\n"
+                    "// which compile to methods of their own.\n")
+          text = "\n".join(lines)
+          if "BitChordSplit1()" in text and header not in text:
+              first_fun = text.index("fun AzmusicApp(")
+              line_start = text.rfind("\n", 0, first_fun) + 1
+              text = text[:line_start] + header + text[line_start:]
+          main.write_text(text, encoding="utf-8")
+          print("  ok: MainActivity.kt split")
+
+          # ───────────── 2. Smart Shuffle's party guard named the wrong thing ─────────────
+          s = service.read_text(encoding="utf-8")
+          if "private fun smartShuffleNudge(" in s:
+              if "if (party.inParty) return\n" in s:
+                  s = s.replace("        if (party.inParty) return\n", "        if (ListenTogether.state.value.inParty) return\n", 1)
+                  print("  ok: PlaybackService :: party guard now reads ListenTogether")
+              elif "ListenTogether.state.value.inParty) return\n        smartShuffleCounter++" not in s:
+                  s = s.replace("        smartShuffleCounter++\n", "        if (ListenTogether.state.value.inParty) return\n        smartShuffleCounter++\n", 1)
+                  print("  ok: PlaybackService :: party guard restored")
+              service.write_text(s, encoding="utf-8")
+          print("Done.")
+          PYEOF
+          python3 "$RUNNER_TEMP/split_azmusicapp.py"
+
+      - name: Simpan hasil patch (belum di-push)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${{ inputs.branch }}"
+          git add -A
+          git commit -m "Pecah AzmusicApp ke fungsi lokal agar tidak melewati batas 64 KB per method; panduan party Smart Shuffle memakai ListenTogether"
+
+      - name: Samakan versi Kotlin untuk uji build saja (tidak di-commit)
+        run: |
+          cat > "$RUNNER_TEMP/align_kotlin.py" <<'PYEOF'
+          import pathlib, re
+          ROOT = pathlib.Path(".").resolve()
+          toml = ROOT / "gradle" / "libs.versions.toml"
+          if toml.exists():
+              t = toml.read_text(encoding="utf-8")
+              u, n = re.subn(r'(?m)^(\s*kotlin\s*=\s*")[^"]+(")', r'\g<1>2.4.10\2', t)
+              if n and u != t:
+                  toml.write_text(u, encoding="utf-8")
+                  print("kotlin version aligned in libs.versions.toml")
+          for g in list(ROOT.rglob("build.gradle*")) + list(ROOT.rglob("settings.gradle*")):
+              if "/build/" in g.as_posix() or "/.gradle/" in g.as_posix():
+                  continue
+              s = g.read_text(encoding="utf-8")
+              u = re.sub(r'(kotlin\(["\'][^"\']+["\']\)\s+version\s+["\'])2\.[0123]\.\d+(["\'])', r'\g<1>2.4.10\2', s)
+              u = re.sub(r'(id\(["\']org\.jetbrains\.kotlin\.[^"\']+["\']\)\s+version\s+["\'])2\.[0123]\.\d+(["\'])', r'\g<1>2.4.10\2', u)
+              if u != s:
+                  g.write_text(u, encoding="utf-8")
+                  print("kotlin plugin version aligned in", g)
+          PYEOF
+          python3 "$RUNNER_TEMP/align_kotlin.py"
+
+      - name: Uji kompilasi
+        run: |
+          chmod +x ./gradlew
+          ./gradlew clean :app:compileProdReleaseKotlin --no-daemon
+
+      - name: Kirim ke branch (hanya kalau kompilasi lolos)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          git push origin "HEAD:refs/heads/$BRANCH" --force
+          gh pr create --fill --base main --head "$BRANCH" || echo "Buka PR manual dari branch $BRANCH"

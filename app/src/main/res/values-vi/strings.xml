@@ -31,6 +31,9 @@
     <string name="downloaded_songs">Bài hát đã tải</string>
     <string name="local_music">Nhạc trên thiết bị</string>
     <string name="audio_files_on_device">Tệp âm thanh trên thiết bị</string>
+    <string name="offline_library">Thư viện ngoại tuyến</string>
+    <string name="offline_mode">Chế độ ngoại tuyến</string>
+    <string name="offline_mode_subtitle">Dùng nhạc đã tải xuống và trên thiết bị mà không gửi yêu cầu trực tuyến</string>
     <string name="on_device">Trên thiết bị</string>
     <string name="playlists">Danh sách phát</string>
     <string name="new_playlist">Danh sách phát mới</string>

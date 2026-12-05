@@ -7,6 +7,7 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.logging.Logger
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.coroutines.resume
@@ -72,7 +73,7 @@ object LyricsTranslation {
     // repaired path after the app is updated.
     private const val CACHE_VERSION = 3
     private const val CACHE_DIRECTORY = "lyrics_translation_v3"
-    private const val MAX_CACHE_BYTES = 2L * 1024L * 1024L
+    private const val MAX_CACHE_BYTES = 32L * 1024L * 1024L
     private const val MAX_BATCH_CHARS = 3_500
     private const val MAX_PARALLEL_REQUESTS = 2
     // Input Tools changes ASCII digits to the destination script, so match the
@@ -86,6 +87,7 @@ object LyricsTranslation {
     /** A batch's answer, cut back into one string per line it was sent. */
     internal fun splitMarked(body: String): List<String> = body.split(markerRegex).map(String::trim)
     private val json = Json { ignoreUnknownKeys = true }
+    private val logger = Logger.getLogger(LyricsTranslation::class.java.name)
     private val diskMutex = Mutex()
     private val memory = object {
         private val entries = object : LinkedHashMap<String, CachedTranslation>(16, 0.75f, true) {
@@ -97,14 +99,30 @@ object LyricsTranslation {
         @Synchronized fun put(key: String, value: CachedTranslation) {
             entries[key] = value
         }
+
+        @Synchronized fun clear() {
+            entries.clear()
+        }
     }
 
     /**
-     * Where translated lyrics are kept between runs — the phone's cache
-     * directory, the desktop's media cache. Null keeps them in memory only.
+     * Stable root for translated lyrics. Android points this at no-backup app
+     * storage so the OS does not reclaim offline translations.
      */
     @Volatile
     var cacheDir: File? = null
+
+    /** Previous reclaimable location, read once to migrate still-present entries. */
+    @Volatile
+    var legacyCacheDir: File? = null
+
+    @Volatile
+    internal var translationEndpoint: String = ENDPOINT
+
+    internal fun clearMemoryCache() {
+        memory.clear()
+    }
+
     private val client by lazy {
         Http.client.newBuilder()
             .callTimeout(12, TimeUnit.SECONDS)
@@ -356,7 +374,7 @@ object LyricsTranslation {
             .add("q", batch.payload)
             .build()
         val request = Request.Builder()
-            .url(ENDPOINT)
+            .url(translationEndpoint)
             .header("User-Agent", "BitChord/1.7.1")
             .header("Accept", "application/json")
             .post(body)
@@ -389,7 +407,7 @@ object LyricsTranslation {
             .add("q", batch.payload)
             .build()
         val request = Request.Builder()
-            .url(ENDPOINT)
+            .url(translationEndpoint)
             .header("User-Agent", "BitChord/1.7.1")
             .header("Accept", "application/json")
             .post(body)
@@ -579,15 +597,21 @@ object LyricsTranslation {
         withContext(Dispatchers.IO) {
             diskMutex.withLock {
                 val root = cacheDir ?: return@withLock null
-                val file = File(File(root, CACHE_DIRECTORY), "$key.json.gz")
-                if (!file.isFile) return@withLock null
+                val destination = File(File(root, CACHE_DIRECTORY), "$key.json.gz")
+                readEntry(destination)?.let { cached ->
+                    destination.setLastModified(System.currentTimeMillis())
+                    return@withLock cached
+                }
+
+                val legacyRoot = legacyCacheDir ?: return@withLock null
+                val legacy = File(File(legacyRoot, CACHE_DIRECTORY), "$key.json.gz")
+                val cached = readEntry(legacy) ?: return@withLock null
                 runCatching {
-                    val value = GZIPInputStream(FileInputStream(file)).bufferedReader().use {
-                        json.decodeFromString<CachedTranslation>(it.readText())
-                    }
-                    file.setLastModified(System.currentTimeMillis())
-                    value.takeIf { it.version == CACHE_VERSION }
-                }.getOrNull()
+                    writeEntry(destination.parentFile, destination, cached)
+                    destination.parentFile?.let(::trimCache)
+                }
+                    .onFailure { logger.warning("Could not preserve cached lyric translation: ${it.message}") }
+                cached
             }
         }
 
@@ -596,21 +620,45 @@ object LyricsTranslation {
             diskMutex.withLock {
                 val root = cacheDir ?: return@withLock
                 val directory = File(root, CACHE_DIRECTORY)
-                if (!directory.exists() && !directory.mkdirs()) return@withLock
                 val destination = File(directory, "$key.json.gz")
-                val temporary = File(directory, "$key.tmp")
                 runCatching {
-                    GZIPOutputStream(FileOutputStream(temporary)).bufferedWriter().use {
-                        it.write(json.encodeToString(value))
-                    }
-                    if (!temporary.renameTo(destination)) {
-                        temporary.copyTo(destination, overwrite = true)
-                        temporary.delete()
-                    }
+                    writeEntry(directory, destination, value)
                     trimCache(directory)
-                }.onFailure { temporary.delete() }
+                }.onFailure { logger.warning("Could not persist lyric translation: ${it.message}") }
             }
         }
+
+    private fun readEntry(file: File): CachedTranslation? {
+        if (!file.isFile) return null
+        return try {
+            GZIPInputStream(FileInputStream(file)).bufferedReader().use {
+                json.decodeFromString<CachedTranslation>(it.readText())
+            }.takeIf { it.version == CACHE_VERSION }
+        } catch (e: Exception) {
+            logger.warning("Could not read lyric translation cache ${file.name}: ${e.message}")
+            null
+        }
+    }
+
+    private fun writeEntry(directory: File?, destination: File, value: CachedTranslation) {
+        requireNotNull(directory) { "Translation cache directory has no parent" }
+        if (!directory.exists() && !directory.mkdirs()) {
+            error("Could not create lyric translation directory")
+        }
+        val temporary = File(directory, "${destination.nameWithoutExtension}.tmp")
+        try {
+            GZIPOutputStream(FileOutputStream(temporary)).bufferedWriter().use {
+                it.write(json.encodeToString(value))
+            }
+            if (!temporary.renameTo(destination)) {
+                temporary.copyTo(destination, overwrite = true)
+                if (!temporary.delete()) logger.warning("Could not remove temporary lyric translation file")
+            }
+        } catch (e: Exception) {
+            temporary.delete()
+            throw e
+        }
+    }
 
     private fun trimCache(directory: File) {
         val files = directory.listFiles { file -> file.extension == "gz" }
@@ -619,7 +667,9 @@ object LyricsTranslation {
         var kept = 0L
         files.forEach { file ->
             kept += file.length()
-            if (kept > MAX_CACHE_BYTES) file.delete()
+            if (kept > MAX_CACHE_BYTES && !file.delete()) {
+                logger.warning("Could not trim lyric translation cache ${file.name}")
+            }
         }
     }
 }

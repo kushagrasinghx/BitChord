@@ -31,6 +31,9 @@
     <string name="downloaded_songs">डाउनलोड किए गए गाने</string>
     <string name="local_music">लोकल संगीत</string>
     <string name="audio_files_on_device">डिवाइस पर ऑडियो फ़ाइलें</string>
+    <string name="offline_library">ऑफ़लाइन लाइब्रेरी</string>
+    <string name="offline_mode">ऑफ़लाइन मोड</string>
+    <string name="offline_mode_subtitle">ऑनलाइन अनुरोधों के बिना डाउनलोड किया गया और डिवाइस पर मौजूद संगीत चलाएँ</string>
     <string name="on_device">डिवाइस पर</string>
     <string name="playlists">प्लेलिस्ट</string>
     <string name="new_playlist">नई प्लेलिस्ट</string>

@@ -1,7 +1,10 @@
 package com.music.bitchord.download
 
+import android.content.Context
+import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.lyrics.LyricsRepository
+import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.lyrics.toEnhancedLrc
 import com.music.bitchord.data.lyrics.toLrc
 import com.music.bitchord.data.model.Song
@@ -55,7 +58,7 @@ internal object LyricsTag {
      */
     internal class Embeddable(val plain: String, val enhanced: String?)
 
-    suspend fun forTrack(track: Song): Embeddable? {
+    suspend fun forTrack(context: Context, track: Song): Embeddable? {
         val sources = if (AppSettings.syncedLyrics.value) {
             AppSettings.lyricsSources.value
         } else {
@@ -116,6 +119,18 @@ internal object LyricsTag {
         val enhanced = found.lines.toEnhancedLrc().takeIf {
             it.isNotBlank() && it.length <= MAX_LRC_CHARS * 2
         }
+        try {
+            val translation = withTimeoutOrNull(TRANSLATION_LOOKUP_MS) {
+                LyricsTranslation.translate(track.videoId, found.lines, appLanguageTag(context))
+            }
+            if (translation == null || translation == LyricsTranslation.Result.Unavailable) {
+                Log.d(TAG, "translation for ${track.videoId} was not saved for offline use")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, "could not save translated lyrics for ${track.videoId}: ${e.message}")
+        }
         Log.d(
             TAG,
             "embedding ${found.source.label} lyrics for ${track.videoId}" +
@@ -123,6 +138,11 @@ internal object LyricsTag {
         )
         return Embeddable(plain = lrc, enhanced = enhanced)
     }
+
+    private fun appLanguageTag(context: Context): String =
+        AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag()
+            ?: context.resources.configuration.locales.get(0)?.toLanguageTag()
+            ?: java.util.Locale.getDefault().toLanguageTag()
 
     /**
      * The most LRC one track may contribute to its own file.
@@ -160,4 +180,7 @@ internal object LyricsTag {
      * Whatever this costs is paid once; the file is kept.
      */
     private const val LOOKUP_MS = 30_000L
+
+    /** A translation is small; keep a download from waiting on it indefinitely. */
+    private const val TRANSLATION_LOOKUP_MS = 8_000L
 }

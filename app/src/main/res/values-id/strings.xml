@@ -30,6 +30,9 @@
     <string name="downloaded_songs">Lagu yang diunduh</string>
     <string name="local_music">Musik Lokal</string>
     <string name="audio_files_on_device">File audio di perangkat</string>
+    <string name="offline_library">Pustaka Offline</string>
+    <string name="offline_mode">Mode offline</string>
+    <string name="offline_mode_subtitle">Gunakan musik yang diunduh dan tersimpan di perangkat tanpa permintaan online</string>
     <string name="on_device">Di Perangkat</string>
     <string name="playlists">Playlist</string>
     <string name="new_playlist">Playlist baru</string>

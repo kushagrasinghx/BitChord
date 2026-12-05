@@ -289,6 +289,7 @@ fun SettingsScreen(
     val cacheLimitBytes by AppSettings.audioCacheLimitBytes.collectAsStateWithLifecycle()
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
+    val offlineMode by AppSettings.offlineMode.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
@@ -619,6 +620,21 @@ fun SettingsScreen(
         // it be fetched" — and those two questions only make sense read
         // together, which is what puts them side by side here.
         if (shows(SettingsCategory.DOWNLOADS)) SearchableSettingsGroup(search, header = stringResource(R.string.downloads)) {
+            val offlineModeTitle = stringResource(R.string.offline_mode)
+            row(offlineModeTitle, "network", "airplane", "offline") {
+                SettingsRow(
+                    icon = SfIcons.Download,
+                    title = offlineModeTitle,
+                    subtitle = stringResource(R.string.offline_mode_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = offlineMode,
+                            onCheckedChange = AppSettings::setOfflineMode,
+                        )
+                    },
+                    onClick = { AppSettings.setOfflineMode(!offlineMode) },
+                )
+            }
             val downloadQualityTitle = stringResource(R.string.download_quality)
             row(downloadQualityTitle, "offline", "lossless") {
                 SettingsRow(

@@ -43,7 +43,7 @@ jobs:
       - run: chmod +x gradlew
 
       - name: Tests
-        run: ./gradlew testDevDebugUnitTest
+        run: ./gradlew testDevDebugUnitTest :shared:jvmTest :sharedUi:jvmTest
 
       - name: Build the dev APK
         run: ./gradlew assembleDevDebug
@@ -58,8 +58,11 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: android-test-reports
-          path: app/build/reports/tests/
+          name: test-reports
+          path: |
+            app/build/reports/tests/
+            shared/build/reports/tests/
+            sharedUi/build/reports/tests/
 
   backend:
     name: Backend · Go

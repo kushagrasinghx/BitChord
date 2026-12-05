@@ -1177,6 +1177,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">Simpan lirik bersama unduhan</string>
+    <string name="download_lyrics_subtitle">Menyimpan lirik dan terjemahan pada setiap trek yang diunduh untuk pemutaran offline. Terjemahan diminta dari layanan terjemahan online.</string>
 
     <string name="search_languages">Search languages</string>
 

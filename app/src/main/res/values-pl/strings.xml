@@ -1238,6 +1238,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">Zapisuj teksty wraz z pobraniami</string>
+    <string name="download_lyrics_subtitle">Zapisuje tekst i tłumaczenie przy każdym pobranym utworze do odtwarzania offline. Tłumaczenia są pobierane z internetowej usługi tłumaczeniowej.</string>
 
     <string name="search_languages">Search languages</string>
 

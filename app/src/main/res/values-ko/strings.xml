@@ -439,6 +439,8 @@
     <string name="translation_language_description">번역 버튼을 눌렀을 때 가사를 번역할 언어입니다.</string>
     <string name="translation_language_app_default">앱 언어</string>
     <string name="translation_language_subtitle">앱 언어 따르기</string>
+    <string name="download_lyrics">다운로드와 함께 가사 저장</string>
+    <string name="download_lyrics_subtitle">오프라인 재생을 위해 다운로드한 각 트랙의 가사와 번역을 저장합니다. 번역은 온라인 번역 서비스에 요청됩니다.</string>
     <string name="search_languages">언어 검색</string>
     <string name="no_languages_match">일치하는 언어 없음</string>
     <string name="connect_account_first">먼저 계정을 연결하세요</string>

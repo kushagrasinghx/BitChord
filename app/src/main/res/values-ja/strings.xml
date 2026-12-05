@@ -1178,6 +1178,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">ダウンロードと一緒に歌詞を保存</string>
+    <string name="download_lyrics_subtitle">オフライン再生用に、ダウンロードした各トラックの歌詞と翻訳を保存します。翻訳はオンライン翻訳サービスにリクエストされます。</string>
 
     <string name="search_languages">Search languages</string>
 

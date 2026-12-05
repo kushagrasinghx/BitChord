@@ -20,6 +20,7 @@ import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.data.DebugLog
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.YouTubeThumbnailFallback
+import com.music.bitchord.data.lyrics.DownloadedLyrics
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.ui.player.AndroidPlayerHost
@@ -112,6 +113,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         migrateScriptOnlyAppLocale()
         LyricsTranslation.cacheDir = File(noBackupFilesDir, "lyrics-translations")
         LyricsTranslation.legacyCacheDir = cacheDir
+        DownloadedLyrics.dir = File(noBackupFilesDir, "downloaded-lyrics")
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
         authStore = AuthStore(this)

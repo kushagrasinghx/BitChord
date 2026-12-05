@@ -16,6 +16,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.music.bitchord.data.innertube.StreamResolver
+import com.music.bitchord.data.lyrics.DownloadedLyrics
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DownloadQuality
@@ -550,6 +551,9 @@ object Downloads {
 
     /** Delete the file saved for [videoId] and forget it. */
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(Dispatchers.IO) {
+        // The saved lyrics belong to the download, not to the app's library:
+        // once the file is gone there is nothing for them to describe.
+        DownloadedLyrics.delete(videoId)
         val uri = _saved.value[videoId]?.toUri() ?: return@withContext false
         val deleted = DownloadStore.delete(context, uri)
         forget(videoId)
@@ -1344,10 +1348,16 @@ object Downloads {
                 // cancellation, and that contract is load-bearing here: this is a
                 // plain child of the scope, so a failure inside it would cancel the
                 // download it was only meant to decorate.
-                // HLS has no tag container, but its private offline package has
-                // sidecars for exactly the same lyrics and full-resolution cover.
-                if (route.taggable && (route.offlineHls != null || MediaTagger.carriesTags(route.extension))) {
+                // The lyrics are saved in the app's own store for every
+                // taggable route, whether or not the container can carry them:
+                // the player reads that store, and an export that lands in a
+                // format with no lyrics field still keeps its words in the app.
+                if (route.taggable && AppSettings.downloadLyrics.value) {
                     lyrics = async { LyricsTag.forTrack(context, track) }
+                }
+                // Artwork, by contrast, is only worth fetching where it can be
+                // written: HLS/DASH sidecars or a container that carries tags.
+                if (route.taggable && (route.offlineHls != null || MediaTagger.carriesTags(route.extension))) {
                     artwork = async { MediaTagger.artworkFor(context, track) }
                 }
 

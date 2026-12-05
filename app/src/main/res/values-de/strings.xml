@@ -1198,6 +1198,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">Songtexte mit Downloads speichern</string>
+    <string name="download_lyrics_subtitle">Speichert Songtext und Übersetzung bei jedem heruntergeladenen Titel für die Offline-Wiedergabe. Übersetzungen werden bei einem Online-Übersetzungsdienst angefordert.</string>
 
     <string name="search_languages">Search languages</string>
 

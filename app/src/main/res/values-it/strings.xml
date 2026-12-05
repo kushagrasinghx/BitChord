@@ -1137,6 +1137,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">Salva i testi con i download</string>
+    <string name="download_lyrics_subtitle">Mantiene il testo e la traduzione con ogni brano scaricato per la riproduzione offline. Le traduzioni vengono richieste a un servizio di traduzione online.</string>
 
     <string name="search_languages">Search languages</string>
 

@@ -27,15 +27,17 @@ not switch the strip back to the source language.
 
 ## Destination language
 
-The destination comes from
+The destination is the language chosen in **Settings → Appearance → Translation
+language**. When that choice is blank, BitChord follows the app language:
 `AppCompatDelegate.getApplicationLocales()`, which is the language explicitly
-selected in BitChord's language dialog. When the application locale list is
-empty, BitChord follows Android's effective configuration locale, matching the
-app's normal “follow system” behaviour.
+selected in BitChord's language dialog, or Android's effective configuration
+locale when the app follows the system.
 
-The translation therefore follows the language shown by BitChord, not an
-unrelated device default. Language tags are normalized to their base language,
-including legacy aliases such as `iw` → `he` and `in` → `id`.
+`LocaleTags.translationTarget` resolves both paths for the player and for the
+download, so the translation saved with a downloaded track and the one the
+player later asks for cannot be two different languages. Language tags are
+normalized to their base language, including legacy aliases such as `iw` → `he`
+and `in` → `id`, and Chinese keeps its script distinction (`zh-Hant` / `zh-Hans`).
 
 ## Translation pipeline
 
@@ -116,12 +118,27 @@ old `cacheDir` location and copied into persistent storage the first time they
 are used. Clearing the application's cache does not remove them; clearing app
 data or uninstalling BitChord does.
 
-When a track is downloaded, BitChord also attempts to translate its lyrics into
-the app's selected language while the audio transfer is in progress. This
-best-effort request has an eight-second limit and never turns a successful audio
-download into a failure. A successful translation is available to the player
-offline; if the provider is unavailable, the original embedded lyrics remain
-usable and translation can be retried next time the track is translated online.
+When a track is downloaded and **Settings → Appearance → Save lyrics with
+downloads** is on, BitChord saves the lyrics lookup and the best-effort
+translation beside the download while the audio transfer is in progress. This
+request has an eight-second limit and never turns a successful audio download
+into a failure. A successful translation is available to the player offline; if
+the provider is unavailable, the original lyrics remain usable and translation
+can be retried next time the track is translated online.
+
+### Downloaded lyrics store
+
+`DownloadedLyrics` keeps one gzip-compressed JSON record per downloaded video ID
+under `noBackupFilesDir/downloaded-lyrics`. A record holds the source name, the
+plain and word-synced LRC, the line timings the player needs for highlighting,
+and the translation for the selected language. The player checks it before the
+audio file's embedded lyrics and before the network, on the player screen, the
+lock screen, Best Parts and loop mixes.
+
+The store is not the bounded cache above: it is a record of a download the user
+asked to keep, so it is neither evicted nor shared with tracks that were never
+downloaded. `Downloads.delete` removes the record with the file. Clearing app
+data or uninstalling removes all of it.
 
 ## Failure behaviour
 
@@ -134,11 +151,16 @@ usable and translation can be retried next time the track is translated online.
 
 ## Files
 
-- `app/src/main/java/com/music/bitchord/data/lyrics/LyricsTranslation.kt`
+- `shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/lyrics/LyricsTranslation.kt`
   contains batching, source detection, timing reconstruction and bounded caching.
-- `app/src/main/java/com/music/bitchord/ui/player/NowPlayingScreen.kt`
+- `shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/lyrics/DownloadedLyrics.kt`
+  contains the per-download lyrics and translation store.
+- `shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/LocaleTags.kt`
+  resolves the destination language for the player and the download.
+- `sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt`
   contains the toggle, state handling and motion response.
-- `app/src/main/res/values-*/strings.xml` localizes the new UI messages for every
+- `sharedUi/src/commonMain/composeResources/values-*/strings.xml` and
+  `app/src/main/res/values-*/strings.xml` localize the UI messages for every
   language currently offered by BitChord.
 
 ## Manual verification checklist
@@ -156,3 +178,5 @@ usable and translation can be retried next time the track is translated online.
 - Change tracks while a translation is loading and verify no stale text appears.
 - Enable **Reduce animations** and verify the particle transition is skipped.
 - Clear the app cache and verify original lyrics continue to work normally.
+- Download a track, turn **Offline mode** on, and verify its saved lyrics and
+  translation still open without a network request.

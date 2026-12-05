@@ -1226,6 +1226,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">Сохранять текст при загрузке</string>
+    <string name="download_lyrics_subtitle">Сохраняет текст и перевод для каждого загруженного трека для воспроизведения без сети. Переводы запрашиваются у онлайн-сервиса перевода.</string>
 
     <string name="search_languages">Search languages</string>
 

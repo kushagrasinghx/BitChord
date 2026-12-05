@@ -1473,6 +1473,8 @@
     <string name="font_default">По умолчанию</string>
     <string name="font_legacy">Прежний</string>
     <string name="font_default_subtitle">SF Pro Display · Начертания Apple Music</string>
+    <string name="font_system">Системный</string>
+    <string name="font_system_subtitle">Шрифт устройства по умолчанию</string>
     <string name="font_legacy_subtitle">SF Pro Display · Исходные жирные начертания</string>
     <string name="font_footer">«Прежний» возвращает более жирный и плотный шрифт, который приложение использовало до того, как его привели в соответствие с Apple Music.</string>
     <string name="bit_perfect_output">Вывод bit-perfect</string>

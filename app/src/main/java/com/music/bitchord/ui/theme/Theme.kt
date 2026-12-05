@@ -93,6 +93,8 @@ private val BitChordTypography = Typography(
     labelSmall = TextStyle(fontWeight = FontWeight.W600, fontSize = 11.sp, letterSpacing = 0.3.sp),
 ).withFamily(SFProDisplay)
 
+private val SystemTypography = BitChordTypography.withFamily(FontFamily.Default)
+
 /**
  * SF Pro Display as the app first shipped it, before [SFProDisplay] moved every
  * weight a cut lighter: each weight draws its own cut, Heavy included. Kept for
@@ -147,6 +149,7 @@ fun BitChordTheme(
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = when (font) {
+            AppFont.SYSTEM -> SystemTypography
             AppFont.DEFAULT -> BitChordTypography
             AppFont.LEGACY -> LegacyTypography
         },

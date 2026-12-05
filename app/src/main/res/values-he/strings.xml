@@ -1450,6 +1450,8 @@
     <string name="font_default">ברירת מחדל</string>
     <string name="font_legacy">קלאסי</string>
     <string name="font_default_subtitle">SF Pro Display · משקלי Apple Music</string>
+    <string name="font_system">מערכת</string>
+    <string name="font_system_subtitle">הגופן המוגדר כברירת מחדל במכשיר</string>
     <string name="font_legacy_subtitle">SF Pro Display · המשקלים העבים המקוריים</string>
     <string name="font_footer">האפשרות קלאסי מחזירה את הגופן העבה והצפוף יותר שהאפליקציה השתמשה בו לפני שהותאמה ל-Apple Music.</string>
     <string name="bit_perfect_output">פלט Bit-perfect</string>

@@ -1424,6 +1424,8 @@
     <string name="font_default">ค่าเริ่มต้น</string>
     <string name="font_legacy">แบบเดิม</string>
     <string name="font_default_subtitle">SF Pro Display · น้ำหนักแบบ Apple Music</string>
+    <string name="font_system">ระบบ</string>
+    <string name="font_system_subtitle">แบบอักษรเริ่มต้นของอุปกรณ์</string>
     <string name="font_legacy_subtitle">SF Pro Display · น้ำหนักหนาแบบดั้งเดิม</string>
     <string name="font_footer">แบบเดิมจะนำตัวอักษรที่หนาและชิดกว่าซึ่งแอปเคยใช้ก่อนปรับให้เข้ากับ Apple Music กลับมา</string>
     <string name="bit_perfect_output">เอาต์พุต Bit-perfect</string>

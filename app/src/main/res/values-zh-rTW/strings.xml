@@ -1418,6 +1418,8 @@
     <string name="font_default">預設</string>
     <string name="font_legacy">舊版</string>
     <string name="font_default_subtitle">SF Pro Display · Apple Music 字重</string>
+    <string name="font_system">系統</string>
+    <string name="font_system_subtitle">裝置的預設字型</string>
     <string name="font_legacy_subtitle">SF Pro Display · 原始粗字重</string>
     <string name="font_footer">舊版會恢復應用程式在配合 Apple Music 之前使用的較粗、較緊湊的字型。</string>
     <string name="bit_perfect_output">位元完美輸出</string>

@@ -1294,6 +1294,8 @@
     <string name="font_default">기본</string>
     <string name="font_legacy">이전</string>
     <string name="font_default_subtitle">SF Pro Display · Apple Music 굵기</string>
+    <string name="font_system">시스템</string>
+    <string name="font_system_subtitle">기기의 기본 글꼴</string>
     <string name="font_legacy_subtitle">SF Pro Display · 기존의 굵은 글꼴</string>
     <string name="font_footer">이전 글꼴은 앱이 Apple Music에 맞춰지기 전에 쓰던 더 굵고 촘촘한 글꼴을 되돌립니다.</string>
     <string name="bit_perfect_output">비트 퍼펙트 출력</string>

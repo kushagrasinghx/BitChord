@@ -1398,6 +1398,8 @@
     <string name="font_default">Varsayılan</string>
     <string name="font_legacy">Eski</string>
     <string name="font_default_subtitle">SF Pro Display · Apple Music ağırlıkları</string>
+    <string name="font_system">Sistem</string>
+    <string name="font_system_subtitle">Cihazınızın varsayılan yazı tipi</string>
     <string name="font_legacy_subtitle">SF Pro Display · Orijinal kalın ağırlıklar</string>
     <string name="font_footer">Eski, uygulamanın Apple Music\'e uyarlanmadan önce kullandığı daha kalın ve sıkı yazı tipini geri getirir.</string>
     <string name="bit_perfect_output">Bit-perfect çıkış</string>

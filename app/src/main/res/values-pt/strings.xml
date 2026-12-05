@@ -1446,6 +1446,8 @@
     <string name="font_default">Padrão</string>
     <string name="font_legacy">Clássica</string>
     <string name="font_default_subtitle">SF Pro Display · Pesos do Apple Music</string>
+    <string name="font_system">Sistema</string>
+    <string name="font_system_subtitle">Tipo de letra predefinido do dispositivo</string>
     <string name="font_legacy_subtitle">SF Pro Display · Pesos grossos originais</string>
     <string name="font_footer">Clássica traz de volta a letra mais grossa e compacta que o app usava antes de ser alinhado ao Apple Music.</string>
     <string name="bit_perfect_output">Saída bit-perfect</string>

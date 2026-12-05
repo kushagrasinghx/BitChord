@@ -1441,6 +1441,8 @@
     <string name="font_default">डिफ़ॉल्ट</string>
     <string name="font_legacy">पुराना</string>
     <string name="font_default_subtitle">SF Pro Display · Apple Music जैसा वज़न</string>
+    <string name="font_system">सिस्टम</string>
+    <string name="font_system_subtitle">आपके डिवाइस का डिफ़ॉल्ट फ़ॉन्ट</string>
     <string name="font_legacy_subtitle">SF Pro Display · मूल मोटा वज़न</string>
     <string name="font_footer">पुराना विकल्प वह मोटा और सटा हुआ फ़ॉन्ट वापस लाता है जो ऐप Apple Music से मिलाए जाने से पहले इस्तेमाल करता था।</string>
     <string name="bit_perfect_output">बिट-परफ़ेक्ट आउटपुट</string>

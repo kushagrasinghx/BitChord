@@ -1,33 +1,167 @@
-name: Rename BitChord to Azmusic
+name: BitChord - Fix MethodTooLargeException di MainActivity ke main
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  rename:
+  fix-method-size:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
 
-    - name: Replace BitChord with Azmusic
-      run: |
-        find . -type f \( \
-          -name "*.xml" -o \
-          -name "*.kt" -o \
-          -name "*.gradle.kts" -o \
-          -name "*.md" \
-        \) \
-        ! -path "./.git/*" \
-        ! -path "*/build/*" \
-        ! -path "./.github/*" \
-        | xargs sed -i \
-          -e 's/BitChord/Azmusic/g' \
-          -e 's/bitchord/azmusic/g'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
 
-    - name: Commit changes
-      run: |
-        git config user.name "GitHub Actions"
-        git config user.email "actions@github.com"
-        git add -A
-        git commit -m "Rename BitChord to Azmusic" || echo "Nothing to commit"
-        git push
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Ekstrak blok dari AzmusicApp ke helper terpisah di MainActivity.kt
+        run: |
+          cat > "$RUNNER_TEMP/shrink_main.py" <<'PYEOF'
+          import pathlib, re, sys
+
+          ROOT = pathlib.Path(".").resolve()
+          hits = [
+              p for p in ROOT.rglob("MainActivity.kt")
+              if "/build/" not in p.as_posix() and "/.gradle/" not in p.as_posix()
+          ]
+          if len(hits) != 1:
+              sys.exit(f"ERROR: MainActivity.kt found {len(hits)}x")
+
+          main = hits[0]
+          s = main.read_text(encoding="utf-8")
+
+          # 1. Ganti blok homeCreators yang panjang di dalam composable dengan fungsi helper terpisah
+          old_creators_block = re.search(
+              r"[ \t]*val homeCreators by produceState<List<ShelfItem>>\(initialValue = emptyList\(\)\) \{.*?\n[ \t]*\}\n",
+              s,
+              re.S,
+          )
+          if old_creators_block and "private fun rememberHomeCreators(" not in s:
+              s = (
+                  s[: old_creators_block.start()]
+                  + "    val homeCreators = rememberHomeCreators()\n"
+                  + s[old_creators_block.end() :]
+              )
+              s += """
+          @Composable
+          private fun rememberHomeCreators(): List<ShelfItem> {
+              val state by produceState<List<ShelfItem>>(initialValue = emptyList()) {
+                  while (true) {
+                      value = runCatching {
+                          val month = com.music.azmusic.data.stats.ListeningStats
+                              .summary(com.music.azmusic.data.stats.ReplayPeriod.THIS_MONTH).artists
+                          val pool = if (month.size >= 4) month else com.music.azmusic.data.stats.ListeningStats
+                              .summary(com.music.azmusic.data.stats.ReplayPeriod.ALL_TIME).artists
+                          pool.filter { it.browseId != null }.take(10).map {
+                              com.music.azmusic.ui.screens.ShelfItem(
+                                  title = it.title,
+                                  subtitle = "",
+                                  thumbnailUrl = it.artworkUrl,
+                                  videoId = null,
+                                  browseId = it.browseId,
+                              )
+                          }
+                      }.getOrDefault(emptyList())
+                      kotlinx.coroutines.delay(300_000)
+                  }
+              }
+              return state
+          }
+          """
+              print("ok: extracted rememberHomeCreators()")
+
+          # 2. Ganti blok voiceLauncher yang panjang di dalam composable dengan fungsi helper terpisah
+          old_voice_block = re.search(
+              r"[ \t]*val voiceLauncher = androidx\.activity\.compose\.rememberLauncherForActivityResult\(.*?\n[ \t]*\}\n",
+              s,
+              re.S,
+          )
+          if old_voice_block and "private fun rememberVoiceSearchLauncher(" not in s:
+              s = (
+                  s[: old_voice_block.start()]
+                  + "    val voiceLauncher = rememberVoiceSearchLauncher(context, viewModel)\n"
+                  + s[old_voice_block.end() :]
+              )
+              s += """
+          @Composable
+          private fun rememberVoiceSearchLauncher(
+              context: android.content.Context,
+              viewModel: com.music.azmusic.ui.MainViewModel,
+          ) = androidx.activity.compose.rememberLauncherForActivityResult(
+              androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+          ) { result ->
+              val spoken = result.data
+                  ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                  ?.firstOrNull()
+              if (result.resultCode == android.app.Activity.RESULT_OK && !spoken.isNullOrBlank()) {
+                  viewModel.onQueryChange(spoken)
+                  viewModel.submitSearch()
+              }
+          }
+          """
+              print("ok: extracted rememberVoiceSearchLauncher()")
+
+          # 3. Ringkas blok localChoices menjadi helper terpisah
+          old_local_choices = re.search(
+              r"[ \t]*val localChoices = remember\(localPlaylists\) \{.*?\n[ \t]*\}\n",
+              s,
+              re.S,
+          )
+          if old_local_choices and "private fun buildLocalPlaylistChoices(" not in s:
+              s = (
+                  s[: old_local_choices.start()]
+                  + "    val localChoices = remember(localPlaylists) { buildLocalPlaylistChoices(context, localPlaylists) }\n"
+                  + s[old_local_choices.end() :]
+              )
+              s += """
+          private fun buildLocalPlaylistChoices(
+              context: android.content.Context,
+              localPlaylists: List<com.music.azmusic.data.spotify.LocalPlaylist>,
+          ) = localPlaylists.map { p ->
+              com.music.azmusic.data.spotify.UserPlaylist(
+                  playlistId = p.id,
+                  title = p.title,
+                  subtitle = context.resources.getQuantityString(
+                      com.music.azmusic.R.plurals.song_count_plural,
+                      p.songs.size,
+                      p.songs.size,
+                  ),
+                  thumbnailUrl = p.songs.firstNotNullOfOrNull { it.thumbnailUrl },
+              )
+          }
+          """
+              print("ok: extracted buildLocalPlaylistChoices()")
+
+          main.write_text(s, encoding="utf-8")
+          print("MainActivity shrinking complete.")
+          PYEOF
+          python3 "$RUNNER_TEMP/shrink_main.py"
+
+      - name: Bersihkan dan uji kompilasi Gradle
+        run: |
+          chmod +x ./gradlew
+          ./gradlew clean :app:compileProdReleaseKotlin --no-daemon
+
+      - name: Commit dan push perbaikan ke main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout main
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan untuk di-commit."
+          else
+            git commit -m "fix: ekstrak helper di MainActivity agar AzmusicApp tidak MethodTooLargeException"
+            git push origin main --force
+          fi

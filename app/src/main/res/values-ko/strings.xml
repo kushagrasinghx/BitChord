@@ -34,6 +34,9 @@
     <string name="search_source_addons">애드온</string>
     <string name="search_addons_none">켜진 애드온이 없습니다. 설정 → 소스에서 하나 켜세요.</string>
     <string name="audio_files_on_device">기기의 오디오 파일</string>
+    <string name="offline_library">오프라인 라이브러리</string>
+    <string name="offline_mode">오프라인 모드</string>
+    <string name="offline_mode_subtitle">온라인 요청 없이 다운로드했거나 기기에 저장된 음악 사용</string>
     <string name="on_device">기기 내</string>
     <string name="playlists">재생목록</string>
     <string name="new_playlist">새 재생목록</string>
@@ -436,6 +439,8 @@
     <string name="translation_language_description">번역 버튼을 눌렀을 때 가사를 번역할 언어입니다.</string>
     <string name="translation_language_app_default">앱 언어</string>
     <string name="translation_language_subtitle">앱 언어 따르기</string>
+    <string name="download_lyrics">다운로드와 함께 가사 저장</string>
+    <string name="download_lyrics_subtitle">오프라인 재생을 위해 다운로드한 각 트랙의 가사와 번역을 저장합니다. 번역은 온라인 번역 서비스에 요청됩니다.</string>
     <string name="search_languages">언어 검색</string>
     <string name="no_languages_match">일치하는 언어 없음</string>
     <string name="connect_account_first">먼저 계정을 연결하세요</string>

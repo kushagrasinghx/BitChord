@@ -55,6 +55,12 @@ fun libraryLinks(): List<LibraryLink> {
     )
     return listOfNotNull(
         link(
+            stringResource(R.string.offline_library),
+            stringResource(R.string.audio_files_on_device),
+            "local:offline",
+            Icons.Rounded.Storage,
+        ),
+        link(
             stringResource(R.string.downloads),
             stringResource(R.string.downloaded_songs),
             "local:downloads",
@@ -124,6 +130,7 @@ fun libraryDeviceItems(downloadedReleases: List<SavedCollection>): List<ShelfIte
  * one of the folders.
  */
 fun deviceFolderIcon(browseId: String): ImageVector? = when (browseId) {
+    "local:offline" -> Icons.Rounded.Storage
     "local:downloads" -> Icons.Rounded.Download
     "local:all" -> Icons.Rounded.Folder
     CACHE_FOLDER_BROWSE_ID -> Icons.Rounded.Storage

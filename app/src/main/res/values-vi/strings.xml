@@ -31,6 +31,9 @@
     <string name="downloaded_songs">Bài hát đã tải</string>
     <string name="local_music">Nhạc trên thiết bị</string>
     <string name="audio_files_on_device">Tệp âm thanh trên thiết bị</string>
+    <string name="offline_library">Thư viện ngoại tuyến</string>
+    <string name="offline_mode">Chế độ ngoại tuyến</string>
+    <string name="offline_mode_subtitle">Dùng nhạc đã tải xuống và trên thiết bị mà không gửi yêu cầu trực tuyến</string>
     <string name="on_device">Trên thiết bị</string>
     <string name="playlists">Danh sách phát</string>
     <string name="new_playlist">Danh sách phát mới</string>
@@ -959,6 +962,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">Lưu lời bài hát cùng bản tải xuống</string>
+    <string name="download_lyrics_subtitle">Giữ lời bài hát và bản dịch với mỗi bài đã tải xuống để phát ngoại tuyến. Bản dịch được yêu cầu từ dịch vụ dịch trực tuyến.</string>
 
     <string name="jiosaavn_mismatch_warning">Có thể khớp nhầm phiên bản bài hát. Hãy tự chịu rủi ro khi bật.</string>
     <string name="enable_jiosaavn">Bật JioSaavn?</string>

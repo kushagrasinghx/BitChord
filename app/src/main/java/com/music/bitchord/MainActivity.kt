@@ -3319,10 +3319,10 @@ private fun BitChordApp(
                             val folder = if (page.browseId.isDeviceFolder()) {
                                 val isDownloads = page.browseId == "local:downloads"
                                 val isCache = page.browseId == CACHE_FOLDER_BROWSE_ID
-                                // The whole device: the one folder that is an offline
-                                // player in its own right, with playlists of its own
-                                // and the directories the files are kept in.
-                                val isDevice = page.browseId == "local:all"
+                                // The whole device and the Offline Library both show
+                                // device playlists and directories alongside their tracks.
+                                val isDevice = page.browseId == "local:all" ||
+                                    page.browseId == "local:offline"
                                 val folderSongs = (page.songs as? UiState.Success)?.data.orEmpty()
                                 // Only the Downloads folder has releases behind it: Local
                                 // Music is files this app never asked for, so there is

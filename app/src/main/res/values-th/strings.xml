@@ -30,6 +30,9 @@
     <string name="downloaded_songs">เพลงที่ดาวน์โหลดไว้</string>
     <string name="local_music">เพลงในเครื่อง</string>
     <string name="audio_files_on_device">ไฟล์เสียงในอุปกรณ์</string>
+    <string name="offline_library">คลังเพลงออฟไลน์</string>
+    <string name="offline_mode">โหมดออฟไลน์</string>
+    <string name="offline_mode_subtitle">ใช้เพลงที่ดาวน์โหลดและเพลงในอุปกรณ์โดยไม่ส่งคำขอออนไลน์</string>
     <string name="on_device">ในอุปกรณ์</string>
     <string name="playlists">เพลย์ลิสต์</string>
     <string name="new_playlist">เพลย์ลิสต์ใหม่</string>
@@ -992,6 +995,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">บันทึกเนื้อเพลงพร้อมการดาวน์โหลด</string>
+    <string name="download_lyrics_subtitle">เก็บเนื้อเพลงและคำแปลไว้กับทุกแทร็กที่ดาวน์โหลดเพื่อเล่นแบบออฟไลน์ คำแปลจะถูกขอจากบริการแปลออนไลน์</string>
 
     <string name="search_languages">Search languages</string>
 

@@ -30,6 +30,9 @@
     <string name="downloaded_songs">已下載的歌曲</string>
     <string name="local_music">本地音樂</string>
     <string name="audio_files_on_device">裝置上的音訊檔案</string>
+    <string name="offline_library">離線音樂庫</string>
+    <string name="offline_mode">離線模式</string>
+    <string name="offline_mode_subtitle">無需線上請求即可使用已下載及裝置上的音樂</string>
     <string name="on_device">裝置內</string>
     <string name="playlists">播放列表</string>
     <string name="new_playlist">新建播放列表</string>
@@ -1174,6 +1177,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">隨下載儲存歌詞</string>
+    <string name="download_lyrics_subtitle">為每個已下載的曲目保留歌詞和翻譯，以便離線播放。翻譯由線上翻譯服務提供。</string>
 
     <string name="search_languages">Search languages</string>
 

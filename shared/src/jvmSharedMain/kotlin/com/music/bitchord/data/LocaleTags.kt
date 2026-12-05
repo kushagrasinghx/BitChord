@@ -110,6 +110,28 @@ object LocaleTags {
         }
     }
 
+    /**
+     * The language a lyric translation should be requested in.
+     *
+     * One function for both sides of a download, because the two used to
+     * disagree: the player resolved the saved choice and the download used the
+     * raw app locale (`en-US` against the player's `en`), so a translation
+     * fetched while downloading could miss the one the player then asked for.
+     *
+     * [preferred] is the explicit choice in Settings; blank means follow the
+     * app. A chosen code is already what the endpoint expects — including the
+     * script half of zh-TW — so it is passed through rather than narrowed. On
+     * the app-language path Chinese maps its script to a region, because bare
+     * "zh" comes back Simplified whichever one the app is in.
+     */
+    fun translationTarget(preferred: String, appTag: String): String {
+        val chosen = preferred.trim()
+        if (chosen.isNotEmpty()) return chosen
+        val app = appTag.trim().replace('_', '-')
+        if (isChineseTag(app)) return translationWireTarget(app)
+        return Locale.forLanguageTag(app).language.ifBlank { "en" }
+    }
+
     /** Script-aware equality: zh-Hant != zh-Hans != zh, unlike base-language compare. */
     fun sameLanguageScriptAware(first: String, second: String): Boolean {
         fun canon(tag: String): String {

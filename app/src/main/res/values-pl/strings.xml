@@ -1731,4 +1731,8 @@
     <string name="source_proxy_test">Testuj proxy tego źródła</string>
     <string name="auto_play_on_bluetooth_connection">Autoodtwarzanie po połączeniu Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Wznawia odtwarzanie po połączeniu słuchawek lub głośnika Bluetooth, chyba że sam je wstrzymałeś</string>
+    <string name="set_custom_cover">Ustaw własną okładkę</string>
+    <string name="change_custom_cover">Zmień własną okładkę</string>
+    <string name="remove_custom_cover">Usuń własną okładkę</string>
+    <string name="custom_cover_failed">Nie udało się zaktualizować okładki</string>
 </resources>

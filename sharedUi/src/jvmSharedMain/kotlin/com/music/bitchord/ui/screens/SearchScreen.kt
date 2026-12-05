@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.components.trackArtSize
+import com.music.bitchord.ui.AppUi
 import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.data.model.toSong
 import com.music.bitchord.ui.components.SwipeToQueueBox
@@ -1027,8 +1028,10 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() ->
             .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val cover = AppUi.collectionArtwork(item.browseId, item.type)
         AsyncImage(
-            model = item.thumbnailUrl.artworkAt(ROW_ART_PX),
+            model = cover?.uri ?: item.thumbnailUrl.artworkAt(ROW_ART_PX),
+            onError = { cover?.onError?.invoke() },
             contentDescription = null,
             modifier = Modifier
                 .size(52.dp)

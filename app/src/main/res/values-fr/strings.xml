@@ -1685,4 +1685,8 @@
     <string name="source_proxy_test">Tester le proxy de cette source</string>
     <string name="auto_play_on_bluetooth_connection">Lecture auto à la connexion Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Reprend la lecture quand un casque ou une enceinte Bluetooth se connecte, sauf si vous l\'avez mise en pause vous-même</string>
+    <string name="set_custom_cover">Définir une pochette personnalisée</string>
+    <string name="change_custom_cover">Changer la pochette personnalisée</string>
+    <string name="remove_custom_cover">Supprimer la pochette personnalisée</string>
+    <string name="custom_cover_failed">Impossible de mettre à jour la pochette</string>
 </resources>

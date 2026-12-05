@@ -151,6 +151,8 @@ fun BrowseActionsMenu(
      */
     onRenameInSheet: (() -> Unit)? = null,
     startRenaming: Boolean = false,
+    onPickCover: (() -> Unit)? = null,
+    onRemoveCover: (() -> Unit)? = null,
 ) {
     var renaming by remember { mutableStateOf(startRenaming) }
     var confirmingDelete by remember { mutableStateOf(false) }
@@ -193,16 +195,10 @@ fun BrowseActionsMenu(
                     )
                 }
             }
-            ActionRow(
-                SfIcons.PlayNext,
-                stringResource(R.string.play_next),
-                onClick = onPlayNext,
-            )
-            ActionRow(
-                SfIcons.PlayLast,
-                stringResource(R.string.add_to_queue),
-                onClick = onAddToQueue,
-            )
+            if (target.fromCard || target.songs.isNotEmpty()) {
+                ActionRow(SfIcons.PlayNext, stringResource(R.string.play_next), onClick = onPlayNext)
+                ActionRow(SfIcons.PlayLast, stringResource(R.string.add_to_queue), onClick = onAddToQueue)
+            }
             onDownloadAll?.let { download ->
                 // Saying which of the three it is, rather than offering the same row
                 // whatever the state — this is where a release is asked for now that
@@ -272,6 +268,16 @@ fun BrowseActionsMenu(
             }
             onReorder?.let {
                 ActionRow(SfIcons.Reorder, stringResource(R.string.reorder_songs), onClick = it)
+            }
+            onPickCover?.let {
+                ActionRow(
+                    SfIcons.Pencil,
+                    stringResource(if (onRemoveCover == null) R.string.set_custom_cover else R.string.change_custom_cover),
+                    onClick = it,
+                )
+            }
+            onRemoveCover?.let {
+                ActionRow(SfIcons.Trash, stringResource(R.string.remove_custom_cover), onClick = it)
             }
             if (onDelete != null) {
                 if (confirmingDelete) {

@@ -1650,4 +1650,8 @@
     <string name="source_proxy_test">Uji proksi sumber ini</string>
     <string name="auto_play_on_bluetooth_connection">Putar otomatis saat Bluetooth tersambung</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Melanjutkan pemutaran saat headphone atau speaker Bluetooth tersambung, kecuali Anda menjedanya sendiri</string>
+    <string name="set_custom_cover">Atur sampul kustom</string>
+    <string name="change_custom_cover">Ganti sampul kustom</string>
+    <string name="remove_custom_cover">Hapus sampul kustom</string>
+    <string name="custom_cover_failed">Sampul tidak dapat diperbarui</string>
 </resources>

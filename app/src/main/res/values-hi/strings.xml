@@ -1679,4 +1679,8 @@
     <string name="source_proxy_test">इस स्रोत की प्रॉक्सी जांचें</string>
     <string name="auto_play_on_bluetooth_connection">Bluetooth कनेक्ट होने पर ऑटो-प्ले</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Bluetooth हेडफ़ोन या स्पीकर कनेक्ट होने पर प्लेबैक फिर से शुरू करता है, जब तक आपने इसे खुद रोका न हो</string>
+    <string name="set_custom_cover">कस्टम कवर सेट करें</string>
+    <string name="change_custom_cover">कस्टम कवर बदलें</string>
+    <string name="remove_custom_cover">कस्टम कवर हटाएँ</string>
+    <string name="custom_cover_failed">कवर अपडेट नहीं हो सका</string>
 </resources>

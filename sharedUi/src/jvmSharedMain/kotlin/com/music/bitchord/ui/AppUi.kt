@@ -30,7 +30,8 @@ interface AppUiHost {
 
     /** Optional platform artwork override. Keep the collection's original model unchanged. */
     @Composable
-    fun collectionArtwork(browseId: String?, type: BrowseType? = null): CollectionArtworkOverride? = null
+    // Keep default arguments on the AppUi wrapper, not on this override point.
+    fun collectionArtwork(browseId: String?, type: BrowseType?): CollectionArtworkOverride? = null
 
     /**
      * A release's motion cover, for Home's Top Picks — the same lookup the

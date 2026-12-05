@@ -1532,7 +1532,34 @@ fun SettingsScreen(
                     Slider(
                         value = bgPortraitOpacity,
                         onValueChange = AppSettings::setBackgroundPortraitOpacity,
-                        valueRange = 0.05f..0.45f,
+                        valueRange = 0.05f..1.0f,
+                    )
+                }
+            }
+            row("Background fade layer", "fade", "scrim", "gradient", "background", "appearance") {
+                SettingsRow(
+                    icon = SfIcons.Appearance,
+                    title = "Background fade layer",
+                    subtitle = "Darken the background photo for text readability",
+                    trailing = {
+                        IosSwitch(
+                            checked = bgFadeEnabled,
+                            onCheckedChange = AppSettings::setBackgroundFadeEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setBackgroundFadeEnabled(!bgFadeEnabled) },
+                )
+            }
+            row("Background brightness", "brightness", "light", "dark", "background", "appearance") {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Background brightness", style = MaterialTheme.typography.bodyLarge)
+                        Text("${(bgBrightness * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Slider(
+                        value = bgBrightness,
+                        onValueChange = AppSettings::setBackgroundBrightness,
+                        valueRange = 0.3f..1.5f,
                     )
                 }
             }
@@ -2076,6 +2103,8 @@ fun SettingsScreen(
         val showHeaderPortrait by AppSettings.showHeaderPortrait.collectAsStateWithLifecycle()
         val showBackgroundPortrait by AppSettings.showBackgroundPortrait.collectAsStateWithLifecycle()
         val bgPortraitOpacity by AppSettings.backgroundPortraitOpacity.collectAsStateWithLifecycle()
+        val bgFadeEnabled by AppSettings.backgroundFadeEnabled.collectAsStateWithLifecycle()
+        val bgBrightness by AppSettings.backgroundBrightness.collectAsStateWithLifecycle()
         val portraitAlignX by AppSettings.portraitAlignmentX.collectAsStateWithLifecycle()
         val customPortraitPath by AppSettings.customPortraitPath.collectAsStateWithLifecycle()
         val settingsContext = LocalContext.current

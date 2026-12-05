@@ -297,9 +297,11 @@ object AppSettings {
     val sleepTimerFadeOut = MutableStateFlow(true)
     val hideSystemVolumePanelInPlayer = MutableStateFlow(true)
     val mcpServerEnabled = MutableStateFlow(false)
-    val showHeaderPortrait = MutableStateFlow(true)
-    val showBackgroundPortrait = MutableStateFlow(true)
+    val showHeaderPortrait = MutableStateFlow(false)
+    val showBackgroundPortrait = MutableStateFlow(false)
     val backgroundPortraitOpacity = MutableStateFlow(0.16f)
+    val backgroundFadeEnabled = MutableStateFlow(false)
+    val backgroundBrightness = MutableStateFlow(1.0f)
     val portraitAlignmentX = MutableStateFlow(0.5f)
     val customPortraitPath = MutableStateFlow<String?>(null)
 
@@ -1075,9 +1077,11 @@ object AppSettings {
         sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
         hideSystemVolumePanelInPlayer.value = prefs.getBoolean(KEY_HIDE_SYSTEM_VOLUME_PANEL_IN_PLAYER, true)
         mcpServerEnabled.value = prefs.getBoolean(KEY_MCP_SERVER_ENABLED, false)
-        showHeaderPortrait.value = prefs.getBoolean(KEY_SHOW_HEADER_PORTRAIT, true)
-        showBackgroundPortrait.value = prefs.getBoolean(KEY_SHOW_BACKGROUND_PORTRAIT, true)
-        backgroundPortraitOpacity.value = prefs.getFloat(KEY_BACKGROUND_PORTRAIT_OPACITY, 0.16f).coerceIn(0.05f, 0.45f)
+        showHeaderPortrait.value = prefs.getBoolean(KEY_SHOW_HEADER_PORTRAIT, false)
+        showBackgroundPortrait.value = prefs.getBoolean(KEY_SHOW_BACKGROUND_PORTRAIT, false)
+        backgroundPortraitOpacity.value = prefs.getFloat(KEY_BACKGROUND_PORTRAIT_OPACITY, 0.16f).coerceIn(0.05f, 1.0f)
+        backgroundFadeEnabled.value = prefs.getBoolean(KEY_BACKGROUND_FADE_ENABLED, false)
+        backgroundBrightness.value = prefs.getFloat(KEY_BACKGROUND_BRIGHTNESS, 1.0f).coerceIn(0.3f, 1.5f)
         portraitAlignmentX.value = prefs.getFloat(KEY_PORTRAIT_ALIGNMENT_X, 0.5f).coerceIn(0f, 1f)
         customPortraitPath.value = prefs.getString(KEY_CUSTOM_PORTRAIT_PATH, null)
         automixPerformanceMode.value = runCatching {
@@ -1468,9 +1472,20 @@ object AppSettings {
     }
 
     fun setBackgroundPortraitOpacity(value: Float) {
-        val clamped = value.coerceIn(0.05f, 0.45f)
+        val clamped = value.coerceIn(0.05f, 1.0f)
         backgroundPortraitOpacity.value = clamped
         prefs.edit().putFloat(KEY_BACKGROUND_PORTRAIT_OPACITY, clamped).apply()
+    }
+
+    fun setBackgroundFadeEnabled(value: Boolean) {
+        backgroundFadeEnabled.value = value
+        prefs.edit().putBoolean(KEY_BACKGROUND_FADE_ENABLED, value).apply()
+    }
+
+    fun setBackgroundBrightness(value: Float) {
+        val clamped = value.coerceIn(0.3f, 1.5f)
+        backgroundBrightness.value = clamped
+        prefs.edit().putFloat(KEY_BACKGROUND_BRIGHTNESS, clamped).apply()
     }
 
     fun setPortraitAlignmentX(value: Float) {
@@ -2493,6 +2508,8 @@ object AppSettings {
     private const val KEY_SHOW_HEADER_PORTRAIT = "show_header_portrait"
     private const val KEY_SHOW_BACKGROUND_PORTRAIT = "show_background_portrait"
     private const val KEY_BACKGROUND_PORTRAIT_OPACITY = "background_portrait_opacity"
+    private const val KEY_BACKGROUND_FADE_ENABLED = "background_fade_enabled"
+    private const val KEY_BACKGROUND_BRIGHTNESS = "background_brightness"
     private const val KEY_PORTRAIT_ALIGNMENT_X = "portrait_alignment_x"
     private const val KEY_CUSTOM_PORTRAIT_PATH = "custom_portrait_path"
     private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"

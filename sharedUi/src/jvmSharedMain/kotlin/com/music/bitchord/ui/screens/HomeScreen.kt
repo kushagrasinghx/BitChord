@@ -121,18 +121,26 @@ fun PortraitBackgroundLayer(
     backgroundPortraitOpacity: Float,
     portraitAlignmentX: Float,
     portraitModel: Any?,
+    backgroundFadeEnabled: Boolean = false,
+    backgroundBrightness: Float = 1.0f,
 ) {
     if (!showBackgroundPortrait) return
     val bgAlign = BiasAlignment((portraitAlignmentX * 2f - 1f).coerceIn(-1f, 1f), -0.2f)
     val bgMod = Modifier
         .fillMaxSize()
-        .graphicsLayer { alpha = backgroundPortraitOpacity.coerceIn(0.05f, 0.45f) }
+        .graphicsLayer { alpha = backgroundPortraitOpacity.coerceIn(0.05f, 1.0f) }
+    val brightFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix().apply {
+            setToScale(backgroundBrightness, backgroundBrightness, backgroundBrightness, 1f)
+        },
+    )
     if (portraitModel != null) {
         AsyncImage(
             model = portraitModel,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = bgAlign,
+            colorFilter = brightFilter,
             modifier = bgMod,
         )
     } else {
@@ -141,20 +149,23 @@ fun PortraitBackgroundLayer(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = bgAlign,
+            colorFilter = brightFilter,
             modifier = bgMod,
         )
     }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.65f to MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
-                    1f to MaterialTheme.colorScheme.background,
+    if (backgroundFadeEnabled) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.65f to MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                        1f to MaterialTheme.colorScheme.background,
+                    ),
                 ),
-            ),
-    )
+        )
+    }
 }
 
 @Composable

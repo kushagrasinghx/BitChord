@@ -7,6 +7,7 @@ import { useExtension } from '@/extension/useExtension';
 import { openSpotifySignIn, useRefreshSpotifyAuth, useSetSpotifyConnected, useSpotifyAuth } from '@/extension/useSpotifyAuth';
 import { PlainSkeleton } from '@/skeletons/PageSkeletons';
 import { seeAllGrid } from './pageStyles';
+import { SpotifyImportButton } from './SpotifyImport';
 
 /**
  * The signed-in Spotify account's playlists (SpotifyLibraryScreen): this page
@@ -33,7 +34,7 @@ export default function SpotifyPage() {
   const state = auth.auth;
   if (!state.signedIn) {
     const [title, detail, action] = !state.browserSignedIn
-      ? ['Sign in to Spotify', 'BitChord uses the Spotify account this browser is signed in to, through the extension.', 'Sign In']
+      ? ['Sign in to Spotify', 'Sign in with your browser and BitChord brings your playlists and Liked Songs here.', 'Sign In']
       : !state.connected
         ? ['Spotify is disconnected', 'You’re signed in to Spotify in this browser. Connect to see your playlists here.', 'Connect']
         : ['Couldn’t read your Spotify account', state.problem ?? 'Spotify didn’t answer.', 'Try Again'];
@@ -74,6 +75,12 @@ export default function SpotifyPage() {
   return (
     <>
       <PageHeader title="Spotify" />
+      {items.length > 0 && (
+        <div className="mx-(--body-gutter) mb-4 flex items-center gap-3">
+          <SpotifyImportButton playlists={playlists.data} />
+          <span className="type-body text-secondary">Copy Liked Songs and every playlist to YouTube Music.</span>
+        </div>
+      )}
       {!items.length && <EmptyState title="No playlists yet" />}
       <ul className={seeAllGrid}>
         {items.map((item) => (

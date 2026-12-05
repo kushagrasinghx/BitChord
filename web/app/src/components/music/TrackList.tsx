@@ -12,6 +12,9 @@ import { TrackMenu } from './TrackMenu';
 
 type Variant = 'album' | 'playlist';
 
+/** The drag type a track row carries, for dropping onto sidebar playlists and the queue. */
+export const TRACK_DRAG = 'application/x-bitchord-track';
+
 const ROW_HEIGHT: Record<Variant, number> = { album: 46, playlist: 54 };
 /** Below this, plain rows: an album or a short playlist gains nothing from virtualizing. */
 const VIRTUALIZE_FROM = 80;
@@ -107,6 +110,12 @@ function Row({ track, variant, position, fallbackArtwork, onPlayRow }: RowProps)
       data-unavailable={unavailable}
       title={unavailable === 'matching' ? 'Looking for this on YouTube Music…' : unavailable === 'missing' ? 'Not found on YouTube Music' : undefined}
       onDoubleClick={onPlay}
+      draggable={!unavailable}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'copy';
+        e.dataTransfer.setData(TRACK_DRAG, JSON.stringify(track));
+        e.dataTransfer.setData('text/plain', `${track.title}`);
+      }}
     >
       <div className={`${cell} gap-3`}>
         <div className={`relative grid w-10 shrink-0 place-items-center${variant === 'playlist' ? ' ms-[7px]' : ''}`}>

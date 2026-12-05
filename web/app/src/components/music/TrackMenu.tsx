@@ -1,5 +1,7 @@
-import { ChevronLeft, ChevronRight, ListEnd, ListPlus, ListStart, MoreHorizontal, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ListEnd, ListPlus, ListStart, MoreHorizontal, Star, Radio, ArrowDownCircle, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { startRadio } from './play';
+import { download, removeDownload, useOffline } from '@/playback/offline';
 import { Menu, MenuHeader, MenuItem, MenuSeparator, type MenuPlacement } from '@/components/Menu';
 import {
   useAddToPlaylist,
@@ -76,6 +78,21 @@ function AccountItems({ track, onClose, onPlaylists }: { track: Track; onClose: 
   );
 }
 
+/** Download for offline listening, or remove the download. */
+function DownloadItem({ track, onClose }: { track: Track; onClose: () => void }) {
+  const downloaded = useOffline((s) => s.items.some((i) => i.videoId === track.videoId));
+  const busy = useOffline((s) => track.videoId in s.active);
+  return downloaded ? (
+    <MenuItem icon={<Trash2 size={15} />} onSelect={() => (onClose(), void removeDownload(track.videoId))}>
+      Remove Download
+    </MenuItem>
+  ) : (
+    <MenuItem icon={<ArrowDownCircle size={15} />} disabled={busy} onSelect={() => (onClose(), void download(track))}>
+      {busy ? 'Downloading…' : 'Download'}
+    </MenuItem>
+  );
+}
+
 function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void }) {
   const [view, setView] = useState<'main' | 'playlists'>('main');
   const signedIn = useSignedIn();
@@ -91,6 +108,10 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
       <MenuItem icon={<ListEnd size={15} />} onSelect={() => (onClose(), addToQueue([track]))}>
         Add to Queue
       </MenuItem>
+      <MenuItem icon={<Radio size={15} />} onSelect={() => (onClose(), void startRadio(track))}>
+        Start Radio
+      </MenuItem>
+      <DownloadItem track={track} onClose={onClose} />
       {signedIn && <AccountItems track={track} onClose={onClose} onPlaylists={() => setView('playlists')} />}
     </>
   );

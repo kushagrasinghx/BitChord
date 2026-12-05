@@ -8,14 +8,22 @@ import { Outlet } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
+import { desktop } from '@/lib/desktop';
 import { isMobileBrowser } from '@/lib/platform';
+import '@/state/history';
 import { useUi } from '@/state/ui';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { Banner, bannerButtonClass } from './Banner';
+import { LiquidGlass } from './LiquidGlass';
 import { MobileTopBar } from './MobileTopBar';
 import { PlayerBar } from './PlayerBar';
 import { SidePanel } from './SidePanel';
 import { Sidebar } from './Sidebar';
+import { TitleBar } from './TitleBar';
+import { CommandPalette } from './CommandPalette';
+import { Welcome } from './Welcome';
+import { startMediaSession } from './mediaSession';
+import { DesktopLyricsFeed } from './DesktopLyricsFeed';
 
 const mobile = isMobileBrowser();
 
@@ -36,6 +44,18 @@ export function AppShell() {
   }, []);
   // Plays into the account's YouTube Music history (Settings › Share Listening Activity).
   useEffect(() => startHistoryReporting(), []);
+  // Windows' media flyout, media keys and headset buttons.
+  useEffect(() => startMediaSession(), []);
+  // Imported Spotify playlists follow Spotify: a quiet sync shortly after start, then every six hours.
+  useEffect(() => {
+    const run = () => void import('@/data/spotify/sync').then((m) => m.maybeAutoSync());
+    const first = setTimeout(run, 20_000);
+    const every = setInterval(run, 30 * 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, []);
   // Counts this tab in the "listening now" figure beside the phone and PC apps.
   useEffect(() => startLivePresence(), []);
   const extension = useExtension();
@@ -56,7 +76,7 @@ export function AppShell() {
         }
       />
     );
-  } else if (extension.state === 'missing' && !bannerDismissed) {
+  } else if (extension.state === 'missing' && !bannerDismissed && !desktop) {
     banner = (
       <Banner
         title="Play YouTube Music with the BitChord extension."
@@ -72,9 +92,11 @@ export function AppShell() {
   }
 
   return (
-    <div className="grid h-full grid-rows-[minmax(0,1fr)_auto]">
+    <div className={`isolate grid h-full ${desktop ? 'grid-rows-[auto_minmax(0,1fr)_auto]' : 'grid-rows-[minmax(0,1fr)_auto]'}`}>
+      <TitleBar />
       {/* The side panel slides in from beyond the right edge; never let it scroll the page. */}
       <div className="relative min-h-0 overflow-hidden">
+        <LiquidGlass />
         <Sidebar />
         <MobileTopBar />
         {/* The page scrolls under the fixed sidebar and the floating player. */}
@@ -91,6 +113,9 @@ export function AppShell() {
         <SidePanel />
       </div>
       {banner}
+      <CommandPalette />
+      <Welcome />
+      {desktop && <DesktopLyricsFeed />}
       {fullScreen && (
         <Suspense fallback={null}>
           <FullScreenPlayer />

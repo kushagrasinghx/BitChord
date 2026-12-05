@@ -23,6 +23,8 @@ import {
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+import { setAudioQuality as setEngineQuality, type AudioQuality } from '@/playback/audioQuality';
+import { attachEffects, setTrackLoudness, soundNeedsGraph, useSound } from '@/playback/effects';
 
 export interface NowPlaying {
   videoId: string;
@@ -57,6 +59,8 @@ interface Settings {
   automixBars: number;
   /** Stats for nerds: the stream's codec, bitrate and sample rate, and what Automix is doing, under the artist. */
   showNerdStats: boolean;
+  /** Highest available stream, or the smallest one to save data. */
+  audioQuality: AudioQuality;
 }
 
 interface PlayerState extends Settings {
@@ -102,6 +106,7 @@ interface PlayerState extends Settings {
   setAutomix: (on: boolean) => void;
   setAutomixBars: (bars: number) => void;
   setShowNerdStats: (on: boolean) => void;
+  setAudioQuality: (quality: AudioQuality) => void;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
@@ -117,21 +122,24 @@ const DEFAULT_SETTINGS: Settings = {
   automix: false,
   automixBars: 16,
   showNerdStats: false,
+  audioQuality: 'high',
 };
 
 function loadSettings(): Settings {
   try {
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
+    const settings = { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
+    setEngineQuality(settings.audioQuality);
+    return settings;
   } catch {
     return DEFAULT_SETTINGS;
   }
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats } = state;
+  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, audioQuality } = state;
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats }),
+    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, audioQuality }),
   );
 }
 
@@ -204,6 +212,8 @@ function getDecks(): Promise<Deck[]> {
       return deck;
     });
     applyVolumes();
+    // The equalizer and Sound Check live in the Web Audio graph: build it when one is on.
+    if (soundNeedsGraph() || wantsAnalyser) void ensureAutomix();
     // For browser-driven tests: the elements aren't in the DOM.
     if (import.meta.env.DEV) Object.defineProperty(window, '__bcAudio', { get: getAudio, configurable: true });
     return decks;
@@ -289,6 +299,7 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
       (snap) => usePlayer.setState({ automixState: snap }),
     );
     graph = built;
+    attachEffects(built.ctx, built.master);
     applyVolumes();
     if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
     return built;
@@ -351,6 +362,21 @@ function automixHandoff() {
   afterTrackStarted();
   intent();
 }
+
+let wantsAnalyser = false;
+
+/**
+ * Routes the sound through Web Audio for the equalizer, Sound Check or the
+ * visualizer. Once routed it stays routed (a media element can be routed once).
+ */
+export function routeThroughEffects(forAnalyser = false): void {
+  if (forAnalyser) wantsAnalyser = true;
+  if (decks) void ensureAutomix().then(() => void graph?.ctx.resume());
+}
+
+useSound.subscribe((s) => {
+  if (soundNeedsGraph(s)) routeThroughEffects();
+});
 
 /** Starts or stops the mix loop to match the setting; the first start builds the graph. */
 function syncAutomix() {
@@ -634,6 +660,12 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   setShowNerdStats(showNerdStats) {
     set({ showNerdStats });
+    saveSettings(get());
+  },
+
+  setAudioQuality(audioQuality) {
+    set({ audioQuality });
+    setEngineQuality(audioQuality);
     saveSettings(get());
   },
 }));
@@ -959,6 +991,7 @@ function maybeCrossfade() {
 }
 
 function applyTrack(track: LoadedTrack, from?: Track) {
+  setTrackLoudness(track.loudnessDb);
   const nowPlaying: NowPlaying = {
     videoId: track.videoId,
     // YouTube Music metadata (from the queue) beats the video's own title.

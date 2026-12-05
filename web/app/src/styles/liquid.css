@@ -1,0 +1,1444 @@
+/*
+ * Liquid Glass (Settings › Appearance › Style). Values come from
+ * state/appearance.ts as custom properties on <html>:
+ *   --lg-alpha     glass fill opacity          --lg-blur    backdrop blur
+ *   --lg-spec      rim-light strength (0–1)    --lg-filter  url(#bc-liquid-glass) when refracting
+ *   --lg-ambience  backdrop strength (0–1)     --lg-radius  floating pane radius
+ */
+
+:root {
+  --lg-alpha: 0.28;
+  --lg-blur: 14px;
+  --lg-spec: 0.7;
+  --lg-ambience: 0.55;
+  --lg-radius: 22px;
+  --lg-filter: url(#bc-liquid-glass);
+  --lg-tint-rgb: 250 250 252;
+  --lg-ink-rgb: 255 255 255;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lg-tint-rgb: 38 38 42;
+  }
+}
+
+html[data-glass-tint='frosted'] {
+  --lg-tint-rgb: 246 246 250;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-glass-tint='frosted'] {
+    --lg-tint-rgb: 72 72 78;
+  }
+}
+
+html[data-style='liquid'] {
+  --lg-fill: rgb(var(--lg-tint-rgb) / var(--lg-alpha));
+  --lg-backdrop: var(--lg-filter) blur(var(--lg-blur)) saturate(160%) brightness(1.03);
+
+  --glassMaterialBackground: var(--lg-fill);
+  --glassMaterialBackdropFilter: var(--lg-backdrop);
+  --systemStandardThinMaterialSover: rgb(var(--lg-tint-rgb) / calc(var(--lg-alpha) + 0.1));
+  --systemStandardThickMaterialSover: rgb(var(--lg-tint-rgb) / calc(var(--lg-alpha) + 0.3));
+  --systemHeaderMaterialSover: rgb(var(--lg-tint-rgb) / calc(var(--lg-alpha) + 0.2));
+  --glassMaterialShadowColor: #00000040;
+}
+
+html[data-style='liquid'][data-glass-tint='tinted'] {
+  --lg-fill: color-mix(in srgb, rgb(var(--keyColor-rgb)) 22%, rgb(var(--lg-tint-rgb) / var(--lg-alpha)));
+}
+
+/* ---- What the glass stands on ------------------------------------------------- */
+
+html[data-backdrop='desktop'],
+html[data-backdrop='desktop'] body {
+  background: transparent;
+}
+
+html[data-backdrop='desktop'] body {
+  /* Mica / Acrylic show through: just enough of the page colour to keep text legible. */
+  background-color: rgb(var(--pageBG-rgb) / calc(0.55 - var(--lg-ambience) * 0.45));
+}
+
+.liquid-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: calc(var(--lg-ambience) * 0.75);
+  transition: opacity 0.4s ease;
+}
+
+.liquid-ambient-art {
+  position: absolute;
+  inset: -15%;
+  width: 130%;
+  height: 130%;
+  max-width: none;
+  object-fit: cover;
+  filter: blur(90px) saturate(1.3) brightness(0.8);
+  transform: scale(1.1);
+  animation: liquid-art-in 0.9s ease both, liquid-drift 40s ease-in-out infinite alternate;
+}
+
+/* Colour even before anything plays: soft key-coloured light pools. */
+.liquid-ambient-blobs {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(40% 50% at 15% 20%, rgba(var(--keyColor-rgb), 0.35), transparent 70%),
+    radial-gradient(35% 45% at 85% 75%, rgb(10 132 255 / 0.25), transparent 70%),
+    radial-gradient(30% 40% at 60% 10%, rgb(191 90 242 / 0.2), transparent 70%);
+  mix-blend-mode: soft-light;
+}
+
+.liquid-ambient-mesh > * {
+  position: absolute;
+  inset: 0;
+}
+
+@keyframes liquid-art-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes liquid-drift {
+  to {
+    transform: scale(1.25) translate(3%, -2%) rotate(4deg);
+  }
+}
+
+/* The scrolling page is see-through, so the ambience reads behind the content. */
+html[data-backdrop='artwork'] #scrollable-page:not([data-tint]),
+html[data-backdrop='mesh'] #scrollable-page:not([data-tint]) {
+  background: transparent;
+}
+
+/* ---- The glass ------------------------------------------------------------------ */
+
+/* The rim: a bright, uneven 1px edge, brighter where the light falls (top-left). */
+html[data-style='liquid'] .glass-material,
+html[data-style='liquid'] .glass-pill,
+html[data-style='liquid'] .bg-thick-material {
+  --lg-rim: linear-gradient(
+    135deg,
+    rgb(var(--lg-ink-rgb) / calc(0.75 * var(--lg-spec))) 0%,
+    rgb(var(--lg-ink-rgb) / calc(0.12 * var(--lg-spec))) 28%,
+    rgb(var(--lg-ink-rgb) / calc(0.04 * var(--lg-spec))) 62%,
+    rgb(var(--lg-ink-rgb) / calc(0.5 * var(--lg-spec))) 100%
+  );
+}
+
+html[data-style='liquid'] .glass-material {
+  box-shadow:
+    inset 0 1px 0 rgb(var(--lg-ink-rgb) / calc(0.35 * var(--lg-spec))),
+    inset 0 0 24px rgb(var(--lg-ink-rgb) / calc(0.07 * var(--lg-spec))),
+    0 12px 40px rgb(0 0 0 / 0.22);
+}
+
+html[data-style='liquid'] .glass-pill::before {
+  background-color: var(--lg-fill);
+  backdrop-filter: var(--lg-backdrop);
+  box-shadow:
+    inset 0 1px 1px rgb(var(--lg-ink-rgb) / calc(0.3 * var(--lg-spec))),
+    inset 0 -6px 14px rgb(var(--lg-ink-rgb) / calc(0.06 * var(--lg-spec))),
+    0 14px 44px rgb(0 0 0 / 0.3);
+}
+
+html[data-style='liquid'] .glass-pill::after,
+html[data-floating='true'] nav.glass-material::after,
+html[data-style='liquid'] aside.glass-material::after,
+html[data-style='liquid'] .bg-thick-material::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  background: var(--lg-rim);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* Menus and popovers. */
+html[data-style='liquid'] .bg-thick-material {
+  background-color: rgb(var(--lg-tint-rgb) / calc(var(--lg-alpha) + 0.25));
+  backdrop-filter: var(--lg-backdrop) !important;
+  border-radius: 14px !important;
+}
+
+/* The pill lifts a little under the pointer, as glass catching the light. */
+html[data-style='liquid'] .glass-pill {
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+html[data-style='liquid'] .glass-pill:hover {
+  transform: translateY(-1px) scale(1.006);
+}
+
+/* ---- Floating sidebar ------------------------------------------------------------ */
+
+@media (min-width: 484px) {
+  html[data-floating='true'] nav.glass-material {
+    top: 10px;
+    bottom: 10px;
+    left: 10px;
+    width: calc(var(--web-navigation-width) - 18px);
+    border-radius: var(--lg-radius);
+    overflow: hidden;
+  }
+
+  html[data-style='liquid'] aside.glass-material {
+    top: 10px;
+    bottom: 10px;
+    right: 10px;
+    width: calc(var(--side-panel-width) - 10px);
+    border-radius: var(--lg-radius);
+    overflow: hidden;
+  }
+}
+
+/* ---- Desktop sign-in toast ------------------------------------------------------- */
+
+.liquid-toast {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: var(--z-modal);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  max-width: 380px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  font: var(--body);
+  color: var(--systemPrimary);
+  background: rgb(var(--lg-tint-rgb) / 0.72);
+  backdrop-filter: blur(24px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 12px 40px rgb(0 0 0 / 0.3);
+  animation: liquid-art-in 0.25s ease both;
+}
+
+.liquid-toast strong {
+  font: var(--body-emphasized);
+}
+
+.liquid-toast span {
+  grid-column: 1;
+  color: var(--systemSecondary);
+}
+
+.liquid-toast button {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: start;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--systemSecondary);
+}
+
+.liquid-toast[data-state='failed'] strong {
+  color: var(--systemRed);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-ambient-art {
+    animation: none;
+  }
+}
+
+/* ---- GPU glass (shell/GlassRenderer.tsx) ------------------------------------------ */
+
+.gpu-glass-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  display: block;
+}
+
+/* The WebGL canvas draws these panes; their own CSS glass steps aside. */
+html[data-gpu='on'] [data-gpu-glass] {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html[data-gpu='on'] [data-gpu-glass]::after {
+  display: none;
+}
+
+/* The page shows the GPU backdrop through itself. */
+html[data-gpu='on'] body,
+html[data-gpu='on'] #scrollable-page:not([data-tint]) {
+  background: transparent;
+}
+
+/* ---- Title bar (desktop) ------------------------------------------------------------ */
+
+/* Clear, like a macOS unified toolbar: the backdrop runs up under it. */
+.title-bar {
+  --tb-hover: rgb(128 128 128 / 0.16);
+  /* Clear of the window's caption buttons (Window Controls Overlay). */
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  background: transparent;
+  user-select: none;
+}
+
+html:not([data-style='liquid']) .title-bar {
+  background: var(--pageBG);
+}
+
+.title-search {
+  border-radius: 999px;
+  background: rgb(128 128 128 / 0.12);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.12),
+    inset 0 0 0 0.5px rgb(128 128 128 / 0.18);
+  transition:
+    background-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.title-search:hover {
+  background: rgb(128 128 128 / 0.17);
+}
+
+.title-search:focus-within {
+  background: rgb(128 128 128 / 0.2);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.16),
+    inset 0 0 0 1px rgba(var(--keyColor-rgb), 0.55),
+    0 0 0 4px rgba(var(--keyColor-rgb), 0.14);
+}
+
+html[data-style='liquid'] .title-search {
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+.title-search-input {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+}
+
+.title-search-input:focus,
+.title-search-input:focus-visible {
+  outline: none;
+}
+
+.title-kbd {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font: 500 10.5px/16px var(--font-family);
+  letter-spacing: 0.02em;
+  color: var(--systemTertiary);
+  background: rgb(128 128 128 / 0.14);
+  transition: opacity 0.2s;
+}
+
+.title-search:focus-within .title-kbd {
+  opacity: 0;
+}
+
+/* ---- Scrollbars ------------------------------------------------------------------- */
+
+/* Thin rounded thumbs that float over the content and swell under the pointer. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background: transparent;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: color-mix(in srgb, var(--systemPrimary) 28%, transparent);
+  min-height: 40px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  border-width: 3px;
+  background-color: color-mix(in srgb, var(--systemPrimary) 45%, transparent);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: rgba(var(--keyColor-rgb), 0.85);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* Liquid: the thumb is a sliver of glass. */
+html[data-style='liquid'] ::-webkit-scrollbar-thumb {
+  background-image: linear-gradient(90deg, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0.06));
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.25);
+}
+
+/* ---- Motion --------------------------------------------------------------------- */
+
+/* The page dissolves under the title bar rather than being cut off by it. */
+html[data-style='liquid'] #scrollable-page {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Each page rises in as it opens. */
+  #scrollable-page > div > * {
+    animation: bc-page-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes bc-page-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+}
+
+/* ---- macOS details ------------------------------------------------------------------ */
+
+/* San Francisco, as every Mac app is set in (bundled for the lyrics), DM Sans for other scripts. */
+html[data-style='liquid'] {
+  --font-family: 'BitChord SF Pro Display', 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+html[data-style='liquid'] body {
+  letter-spacing: -0.008em;
+}
+
+/* Selection in the accent colour, as with macOS's "Highlight colour: Accent". */
+html[data-style='liquid'] ::selection {
+  background: rgba(var(--keyColor-rgb), 0.35);
+}
+
+/* The macOS focus ring: a soft accent halo hugging the control's own shape. */
+html[data-style='liquid'] :is(button, a, [role='button'], [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3.5px rgba(var(--keyColor-rgb), 0.5);
+}
+
+
+/* ---- Sign-in sheet (shell/SignInSheet.tsx): a macOS sheet ----------------------------- */
+
+.signin-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.42);
+  backdrop-filter: blur(10px) saturate(120%);
+  animation: bc-fade 0.2s ease both;
+}
+
+.signin-sheet {
+  --sheet-bg: rgb(246 246 248 / 0.9);
+  --sheet-edge: rgb(0 0 0 / 0.1);
+  width: min(400px, 100%);
+  padding: 26px 22px 18px;
+  border-radius: 18px;
+  color: var(--systemPrimary);
+  background: var(--sheet-bg);
+  backdrop-filter: blur(50px) saturate(190%);
+  box-shadow:
+    0 0 0 0.5px var(--sheet-edge),
+    inset 0 0.5px 0 rgb(255 255 255 / 0.5),
+    0 24px 70px rgb(0 0 0 / 0.45),
+    0 4px 14px rgb(0 0 0 / 0.2);
+  animation: bc-sheet-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-color-scheme: dark) {
+  .signin-sheet {
+    --sheet-bg: rgb(40 40 43 / 0.9);
+    --sheet-edge: rgb(255 255 255 / 0.12);
+  }
+}
+
+html[data-theme='dark'] .signin-sheet {
+  --sheet-bg: rgb(40 40 43 / 0.9);
+  --sheet-edge: rgb(255 255 255 / 0.12);
+}
+
+@keyframes bc-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes bc-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.97);
+  }
+}
+
+.signin-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 14px;
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    0 6px 18px rgb(0 0 0 / 0.25);
+}
+
+.signin-steps {
+  margin: 22px 0 0;
+  padding: 14px 16px;
+  list-style: none;
+  border-radius: 12px;
+  background: rgb(128 128 128 / 0.1);
+  box-shadow: inset 0 0 0 0.5px rgb(128 128 128 / 0.16);
+}
+
+.signin-steps li {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 7px 0;
+}
+
+/* The thread joining the steps. */
+.signin-steps li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 30px;
+  bottom: -6px;
+  width: 1.5px;
+  border-radius: 1px;
+  background: rgb(128 128 128 / 0.25);
+}
+
+.signin-steps li[data-state='done']:not(:last-child)::before {
+  background: #34c759;
+}
+
+.signin-dot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  color: #fff;
+  box-shadow: inset 0 0 0 1.5px rgb(128 128 128 / 0.4);
+  transition:
+    background-color 0.3s,
+    box-shadow 0.3s;
+}
+
+[data-state='done'] > .signin-dot {
+  background: #34c759;
+  box-shadow: none;
+  animation: bc-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+[data-state='failed'] > .signin-dot {
+  background: #ff3b30;
+  box-shadow: none;
+}
+
+[data-state='active'] > .signin-dot {
+  box-shadow: inset 0 0 0 1.5px rgba(var(--keyColor-rgb), 0.35);
+}
+
+@keyframes bc-pop {
+  from {
+    transform: scale(0.4);
+  }
+}
+
+.signin-spin {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--keyColor);
+  border-right-color: var(--keyColor);
+  animation: spin 0.8s linear infinite;
+}
+
+.signin-label {
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--systemTertiary);
+}
+
+[data-state='done'] .signin-label,
+[data-state='active'] .signin-label,
+[data-state='failed'] .signin-label {
+  color: var(--systemPrimary);
+}
+
+[data-state='active'] .signin-label {
+  font-weight: 700;
+}
+
+.signin-detail {
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--systemSecondary);
+  animation: bc-fade 0.25s ease both;
+}
+
+[data-state='failed'] .signin-detail {
+  color: #ff453a;
+}
+
+.signin-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 5px;
+  border-radius: 12px;
+  background: rgb(128 128 128 / 0.1);
+  animation: bc-fade 0.2s ease both;
+}
+
+.signin-options button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  text-align: left;
+  color: var(--systemPrimary);
+}
+
+.signin-options button:hover {
+  background: var(--keyColor);
+  color: #fff;
+}
+
+.signin-options button:hover span {
+  color: inherit;
+}
+
+.signin-link {
+  font-size: 13px;
+  color: var(--keyColor);
+}
+
+.signin-link:hover {
+  text-decoration: underline;
+}
+
+/* AppKit push buttons. */
+.mac-button {
+  min-width: 80px;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--systemPrimary);
+  background: rgb(128 128 128 / 0.2);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.2),
+    0 0.5px 1.5px rgb(0 0 0 / 0.2);
+  transition:
+    filter 0.15s,
+    transform 0.1s;
+}
+
+.mac-button:hover {
+  filter: brightness(1.1);
+}
+
+.mac-button:active {
+  transform: scale(0.97);
+  filter: brightness(0.9);
+}
+
+.mac-default {
+  color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--keyColor) 82%, white), var(--keyColor));
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.35),
+    0 1px 2.5px rgba(var(--keyColor-rgb), 0.45);
+}
+
+/* ---- Tinted pages (album, artist, playlist): the chrome joins the tint ------------------ */
+
+/* One surface from the top of the window down, as a macOS unified toolbar. */
+html[data-page-tint] .title-bar {
+  background: var(--window-tint);
+  transition: background-color 0.3s ease-in;
+}
+
+html[data-page-tint='light'] .title-bar {
+  --tb-hover: rgb(0 0 0 / 0.08);
+  color: #1d1d1f;
+}
+
+html[data-page-tint='light'] .title-bar :is(.text-secondary, .text-tertiary, input, input::placeholder) {
+  color: rgb(0 0 0 / 0.55);
+}
+
+html[data-page-tint='dark'] .title-bar :is(.text-secondary, .text-tertiary, input::placeholder) {
+  color: rgb(255 255 255 / 0.62);
+}
+
+/* No fade at the top: under a tinted page it would show the dark canvas. */
+html[data-page-tint] #scrollable-page {
+  mask-image: none;
+}
+
+/* The sidebar floats over the tint as real frosted glass with a lit edge. */
+html[data-style='liquid'][data-page-tint] [data-gpu-glass='sidebar'] {
+  background: rgb(255 255 255 / 0.1) !important;
+  backdrop-filter: blur(34px) saturate(180%) brightness(0.92) !important;
+  box-shadow:
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.22),
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 12px 36px rgb(0 0 0 / 0.22) !important;
+}
+
+html[data-style='liquid'][data-page-tint='light'] [data-gpu-glass='sidebar'] {
+  background: rgb(255 255 255 / 0.4) !important;
+  --systemPrimary: #1d1d1f;
+  --systemSecondary: rgb(0 0 0 / 0.6);
+  color: #1d1d1f;
+}
+
+/* ---- Collapsible sidebar ----------------------------------------------------------- */
+
+/* Registered so the width animates, and with it the page and the player pill beside it. */
+@property --web-navigation-width {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 260px;
+}
+
+:root {
+  transition: --web-navigation-width 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (min-width: 484px) {
+  html[data-sidebar='collapsed'] {
+    --web-navigation-width: 86px;
+  }
+
+  nav[data-collapsed] .sidebar-label,
+  nav[data-collapsed] .sidebar-bars,
+  nav[data-collapsed] .sidebar-filter,
+  nav[data-collapsed] .sidebar-heading button + button,
+  nav[data-collapsed] .sidebar-count {
+    display: none;
+  }
+
+  nav[data-collapsed] .sidebar-head {
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    height: 96px;
+    padding-inline: 0;
+  }
+
+  nav[data-collapsed] .sidebar-scroll,
+  nav[data-collapsed] .sidebar-foot {
+    padding-inline: 10px;
+  }
+
+  nav[data-collapsed] .sidebar-row,
+  nav[data-collapsed] .sidebar-account button {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  nav[data-collapsed] .sidebar-links {
+    justify-content: center;
+  }
+
+  /* A section's name gives way to a hairline; folding still applies. */
+  nav[data-collapsed] .sidebar-heading {
+    height: 1px;
+    margin: 12px 10px 10px;
+    padding: 0;
+    background: var(--separator, rgb(128 128 128 / 0.25));
+    overflow: hidden;
+  }
+
+  nav[data-collapsed] .sidebar-heading > button {
+    visibility: hidden;
+  }
+}
+
+nav[data-collapsed] .sidebar-label {
+  opacity: 0;
+}
+
+.sidebar-label {
+  transition: opacity 0.25s ease;
+}
+
+.sidebar-fold {
+  grid-template-rows: 1fr;
+}
+
+.sidebar-fold[data-folded] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.sidebar-filter {
+  display: block;
+  width: calc(100% - 8px);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0.5px solid color-mix(in srgb, currentColor 14%, transparent);
+  outline: none;
+}
+
+.sidebar-filter:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--keyColor, #fa2d48) 45%, transparent);
+}
+
+/* The playing bars beside a playlist. */
+.sidebar-bars i {
+  display: block;
+  width: 2.5px;
+  height: 100%;
+  border-radius: 1px;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: bc-bars 0.9s ease-in-out infinite alternate;
+}
+
+.sidebar-bars i:nth-child(2) {
+  animation-delay: -0.45s;
+  animation-duration: 0.7s;
+}
+
+.sidebar-bars i:nth-child(3) {
+  animation-delay: -0.2s;
+  animation-duration: 1.05s;
+}
+
+@keyframes bc-bars {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    transition: none;
+  }
+  .sidebar-bars i {
+    animation: none;
+    transform: scaleY(0.6);
+  }
+}
+
+/* ---- Title bar search popover (Spotlight) ------------------------------------------ */
+
+.search-pop {
+  border-radius: 14px;
+  background: rgb(246 246 248 / 0.86);
+  color: var(--systemPrimary);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.18),
+    inset 0 0.5px 0 rgb(255 255 255 / 0.7),
+    0 18px 50px rgb(0 0 0 / 0.28),
+    0 4px 14px rgb(0 0 0 / 0.12);
+  backdrop-filter: blur(40px) saturate(190%);
+  animation: bc-pop-in 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.05);
+  transform-origin: top center;
+}
+
+@media (prefers-color-scheme: dark) {
+  .search-pop {
+    background: rgb(40 40 44 / 0.82);
+    box-shadow:
+      0 0 0 0.5px rgb(0 0 0 / 0.6),
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.12),
+      0 22px 60px rgb(0 0 0 / 0.55),
+      0 4px 14px rgb(0 0 0 / 0.3);
+  }
+}
+
+@keyframes bc-pop-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.search-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 4px;
+  font: 600 11px/14px var(--font-family);
+  color: var(--systemSecondary);
+}
+
+.search-pop-clear {
+  font: 500 11px/14px var(--font-family);
+  color: var(--keyColor);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.search-pop-clear:hover {
+  background: rgb(128 128 128 / 0.15);
+}
+
+.search-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font: 400 13px/17px var(--font-family);
+  cursor: default;
+}
+
+.search-pop-row b {
+  font-weight: 600;
+}
+
+.search-pop-item {
+  min-height: 48px;
+  padding-block: 6px;
+}
+
+.search-pop-sub {
+  font: 400 11.5px/15px var(--font-family);
+  color: var(--systemSecondary);
+}
+
+.search-pop-row[data-active],
+.search-pop-row:hover {
+  background: var(--keyColor);
+  color: #fff;
+}
+
+.search-pop-row[data-active] .search-pop-sub,
+.search-pop-row:hover .search-pop-sub {
+  color: rgb(255 255 255 / 0.78);
+}
+
+.search-pop-all {
+  margin-top: 4px;
+  border-top: 0.5px solid rgb(128 128 128 / 0.2);
+  border-radius: 0 0 8px 8px;
+  color: var(--systemSecondary);
+}
+
+.search-pop-empty {
+  padding: 14px 10px;
+  font: 400 12.5px/16px var(--font-family);
+  color: var(--systemSecondary);
+  text-align: center;
+}
+
+.title-search[data-open] {
+  background: rgb(128 128 128 / 0.2);
+}
+
+/* ---- Equalizer ----------------------------------------------------------------------- */
+
+.eq-panel {
+  position: relative;
+}
+
+.eq-panel::after {
+  content: '';
+  position: absolute;
+  inset: auto 16px 0;
+  height: 0.5px;
+  background: rgb(128 128 128 / 0.25);
+}
+
+.eq-guide {
+  stroke: rgb(128 128 128 / 0.16);
+  stroke-width: 1;
+}
+
+.eq-zero {
+  stroke: rgb(128 128 128 / 0.4);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.eq-curve {
+  fill: none;
+  stroke: var(--keyColor);
+  stroke-width: 2;
+  opacity: 0.35;
+  transition: opacity 0.3s;
+}
+
+.eq-fill {
+  fill: rgba(var(--keyColor-rgb), 0.08);
+  opacity: 0.4;
+  transition: opacity 0.3s;
+}
+
+.eq-panel[data-on] .eq-curve,
+.eq-panel[data-on] .eq-fill {
+  opacity: 1;
+}
+
+/* Vertical faders: a rotated range input, thin track, round knob. */
+.eq-slider {
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 22px;
+  height: 100%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.eq-slider::-webkit-slider-runnable-track {
+  width: 4px;
+  border-radius: 2px;
+  background: rgb(128 128 128 / 0.28);
+}
+
+.eq-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.2),
+    0 2px 6px rgb(0 0 0 / 0.35);
+  transition: transform 0.15s;
+}
+
+.eq-slider:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.eq-panel:not([data-on]) .eq-slider::-webkit-slider-thumb {
+  background: #d8d8dc;
+}
+
+/* ---- Command palette (Ctrl+P) ------------------------------------------------------ */
+
+.palette-scrim {
+  background: rgb(0 0 0 / 0.18);
+  animation: fade-in 0.15s ease;
+}
+
+.palette {
+  border-radius: 16px;
+  background: rgb(246 246 248 / 0.88);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.2),
+    inset 0 0.5px 0 rgb(255 255 255 / 0.7),
+    0 30px 80px rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(40px) saturate(190%);
+  animation: bc-palette-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.05);
+}
+
+@media (prefers-color-scheme: dark) {
+  .palette {
+    background: rgb(38 38 42 / 0.86);
+    box-shadow:
+      0 0 0 0.5px rgb(0 0 0 / 0.6),
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.12),
+      0 30px 90px rgb(0 0 0 / 0.6);
+  }
+}
+
+@keyframes bc-palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+}
+
+.search-pop-row[data-active] .title-kbd,
+.search-pop-row:hover .title-kbd {
+  color: #fff;
+  background: rgb(255 255 255 / 0.22);
+}
+
+/* A sidebar row a song or playlist is being dragged over. */
+nav .sidebar-row[data-drop] {
+  background: rgba(var(--keyColor-rgb), 0.22);
+  box-shadow: inset 0 0 0 1.5px var(--keyColor);
+}
+
+/* ---- Welcome ------------------------------------------------------------------------ */
+
+.welcome-sheet {
+  padding: 28px 28px 22px;
+}
+
+.welcome-body {
+  animation: bc-page-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.welcome-choice {
+  background: rgb(128 128 128 / 0.12);
+  box-shadow: inset 0 0 0 0.5px rgb(128 128 128 / 0.22);
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+
+button.welcome-choice:hover {
+  background: rgb(128 128 128 / 0.18);
+}
+
+.welcome-choice[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--keyColor);
+}
+
+.welcome-preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 9px;
+  color: rgb(255 255 255 / 0.85);
+}
+
+.welcome-preview-liquid {
+  background:
+    linear-gradient(135deg, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0.04)),
+    radial-gradient(120% 120% at 0% 0%, #ff375f, #5e5ce6);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.6);
+}
+
+.welcome-preview-classic {
+  background: #1f1f1f;
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
+}
+
+.welcome-swatch {
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.25);
+  transition: transform 0.15s;
+}
+
+.welcome-swatch:hover {
+  transform: scale(1.12);
+}
+
+.welcome-swatch[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--pageBG),
+    0 0 0 4px currentColor;
+  outline: 2px solid rgb(128 128 128 / 0.6);
+  outline-offset: 2px;
+}
+
+/* ---- Docked sidebar: flush to the window's left edge, full height, a hairline on its right. */
+
+@media (min-width: 484px) {
+  /* Flush with the left edge; the right side curves, as a sheet tucked into the window. */
+  html:not([data-floating='true']) nav.glass-material {
+    top: 6px;
+    bottom: 6px;
+    border-radius: 0 var(--lg-radius, 22px) var(--lg-radius, 22px) 0;
+    overflow: hidden;
+    box-shadow: inset -0.5px 0 0 rgb(128 128 128 / 0.22);
+  }
+
+  html[data-style='liquid']:not([data-floating='true']) nav.glass-material {
+    box-shadow:
+      inset -0.5px 0 0 rgb(255 255 255 / 0.12),
+      inset 0 0.5px 0 rgb(255 255 255 / 0.1),
+      inset 0 -0.5px 0 rgb(255 255 255 / 0.06),
+      6px 0 24px rgb(0 0 0 / 0.22);
+  }
+}
+
+/* ---- Sidebar, refined ----------------------------------------------------------------- */
+
+.sidebar-row {
+  transition:
+    background-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.12s ease;
+}
+
+.sidebar-row:hover {
+  background: rgb(128 128 128 / 0.13);
+}
+
+.sidebar-row:active {
+  transform: scale(0.985);
+}
+
+/* The page you're on: tinted with the accent, a lit bar at the edge, the label in semibold. */
+nav .sidebar-row[aria-current='page'] {
+  background: rgba(var(--keyColor-rgb), 0.16);
+  box-shadow: inset 0 0 0 0.5px rgba(var(--keyColor-rgb), 0.24);
+}
+
+nav .sidebar-row[aria-current='page'] .sidebar-label {
+  font-weight: 600;
+}
+
+nav .sidebar-row[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -10px;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 0 3px 3px 0;
+  background: var(--keyColor);
+  box-shadow: 0 0 10px rgba(var(--keyColor-rgb), 0.7);
+  animation: sidebar-mark-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+
+@keyframes sidebar-mark-in {
+  from {
+    transform: scaleY(0.2);
+    opacity: 0;
+  }
+}
+
+/* Section names: small and quiet, as macOS sidebars set them. */
+.sidebar-heading {
+  margin-top: 18px;
+  margin-bottom: 2px;
+}
+
+.sidebar-heading > button:first-child {
+  font: 600 11.5px/16px var(--font-family);
+  letter-spacing: 0.01em;
+  color: var(--systemSecondary);
+}
+
+/* The app icon, in the accent colour. */
+.sidebar-logo {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--keyColor, #fa2d48) 72%, #fff), var(--keyColor, #fa2d48) 55%, color-mix(in srgb, var(--keyColor, #fa2d48) 80%, #000));
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.45),
+    0 4px 14px rgba(var(--keyColor-rgb), 0.38);
+  transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.sidebar-brand:hover .sidebar-logo {
+  transform: rotate(-6deg) scale(1.06);
+}
+
+/* A count at the end of a row (downloads). */
+.sidebar-count {
+  flex: none;
+  min-width: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  font: 600 11px/18px var(--font-family);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--systemSecondary);
+  background: rgb(128 128 128 / 0.16);
+}
+
+.sidebar-count-busy {
+  color: #fff;
+  background: var(--keyColor);
+  animation: sidebar-busy 1.4s ease-in-out infinite;
+}
+
+@keyframes sidebar-busy {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* The list fades out under the footer instead of being cut off. */
+.sidebar-scroll {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 18px), transparent 100%);
+}
+
+/* The footer: account, Mini Player and Settings on one tray. */
+.sidebar-dock {
+  background: rgb(128 128 128 / 0.1);
+  box-shadow:
+    inset 0 0 0 0.5px rgb(128 128 128 / 0.2),
+    inset 0 0.5px 0 rgb(255 255 255 / 0.06);
+}
+
+.sidebar-dock .sidebar-row[aria-current='page']::before {
+  display: none;
+}
+
+.sidebar-dock-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: var(--systemSecondary);
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    transform 0.12s;
+}
+
+.sidebar-dock-button:hover,
+.sidebar-dock-button[aria-current='page'] {
+  background: rgb(128 128 128 / 0.17);
+  color: var(--systemPrimary);
+}
+
+.sidebar-dock-button[aria-current='page'] {
+  color: var(--keyColor);
+}
+
+.sidebar-dock-button:active {
+  transform: scale(0.92);
+}
+
+.sidebar-dock-button:hover svg {
+  transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+a.sidebar-dock-button:hover svg {
+  transform: rotate(60deg);
+}
+
+/* The collapsed rail's label bubble. */
+.rail-tip {
+  position: fixed;
+  z-index: var(--z-contextual-menus, 1000);
+  padding: 5px 10px;
+  border-radius: 8px;
+  font: 500 12.5px/16px var(--font-family);
+  white-space: pre;
+  color: var(--systemPrimary);
+  background: color-mix(in srgb, var(--pageBG) 84%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    0 0 0 0.5px rgb(128 128 128 / 0.32),
+    inset 0 0.5px 0 rgb(255 255 255 / 0.08),
+    0 8px 24px rgb(0 0 0 / 0.32);
+  pointer-events: none;
+  transform: translateY(-50%);
+  animation: rail-tip-in 0.14s ease-out both;
+}
+
+@keyframes rail-tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-4px, -50%);
+  }
+}
+
+@media (min-width: 484px) {
+  nav[data-collapsed] .sidebar-head {
+    flex-direction: row;
+    justify-content: center;
+    gap: 0;
+    height: 72px;
+    padding-inline: 0;
+  }
+
+  nav[data-collapsed] .sidebar-scroll,
+  nav[data-collapsed] .sidebar-foot {
+    padding-inline: 14px;
+  }
+
+  nav[data-collapsed] .sidebar-row {
+    height: 42px;
+    margin-bottom: 3px;
+    justify-content: center;
+    padding-inline: 0;
+    border-radius: 12px;
+  }
+
+  nav[data-collapsed] .sidebar-row[aria-current='page']::before {
+    left: -14px;
+    height: 20px;
+    margin-top: -10px;
+  }
+
+  /* Still marks the playing playlist: small bars in the tile's corner. */
+  nav[data-collapsed] .sidebar-bars {
+    display: flex;
+    position: absolute;
+    right: 5px;
+    bottom: 6px;
+    height: 8px;
+    padding: 0;
+  }
+
+  nav[data-collapsed] .sidebar-heading {
+    margin: 10px 12px;
+  }
+
+  nav[data-collapsed] .sidebar-dock {
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px;
+  }
+
+  nav[data-collapsed] .sidebar-account {
+    width: 100%;
+    flex: none;
+  }
+
+  nav[data-collapsed] .sidebar-account .sidebar-row {
+    height: 40px;
+  }
+
+  nav[data-collapsed] .sidebar-dock-button {
+    width: 100%;
+    height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  nav .sidebar-row[aria-current='page']::before,
+  .sidebar-count-busy,
+  .rail-tip {
+    animation: none;
+  }
+}

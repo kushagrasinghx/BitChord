@@ -1,13 +1,31 @@
-import { ArrowUpRight, ChevronsUpDown } from 'lucide-react';
+import { ArrowUpRight, ChevronsUpDown, UserRound } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { useRefreshYtAuth, useSelectChannel, useSetConnected, useYtAuth } from '@/extension/useYtAuth';
 
 const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com/';
 
-// The signed-out pill: Apple's red "Sign In" (report §1, .navigation__native-cta).
+// The signed-out row: a quiet sidebar row with a person glyph, not a shouting pill.
 const pill =
-  'self-start rounded-[16px] bg-key px-3.5 py-[5px] type-[600_13px/18px] text-white hover:brightness-[1.08] disabled:opacity-60';
+  'sidebar-row group flex h-10 w-full min-w-0 items-center gap-2.5 rounded-[10px] px-1.5 text-start type-body-reduced text-primary transition-colors hover:bg-quinary disabled:opacity-60';
+
+function SignInGlyph() {
+  return (
+    <span className="grid size-7 flex-none place-items-center rounded-full bg-key text-white shadow-[inset_0_0.5px_0_rgb(255_255_255/0.35)]" aria-hidden>
+      <UserRound size={15} strokeWidth={2.2} />
+    </span>
+  );
+}
+
+function PillLabel({ title, detail }: { title: string; detail: string }) {
+  return (
+    <span className="sidebar-label flex min-w-0 flex-1 flex-col leading-tight">
+      <span className="truncate type-[600_13px/17px]">{title}</span>
+      <span className="truncate type-[400_11px/14px] text-secondary">{detail}</span>
+    </span>
+  );
+}
+
 const avatar = 'inline-grid flex-none place-items-center rounded-full bg-quinary object-cover type-[600_11px/1] text-secondary';
 
 function Avatar({ src, name, size }: { src: string | null; name: string; size: number }) {
@@ -41,15 +59,17 @@ export function AccountButton() {
 
   if (!auth.browserSignedIn) {
     return (
-      <a className={pill} href={SIGN_IN_URL} target="_blank" rel="noreferrer">
-        Sign In
+      <a className={pill} href={SIGN_IN_URL} target="_blank" rel="noreferrer" data-tip="Sign In">
+        <SignInGlyph />
+        <PillLabel title="Sign In" detail="YouTube Music" />
       </a>
     );
   }
   if (!auth.connected) {
     return (
-      <button className={pill} onClick={() => connect.mutate(true)} disabled={connect.isPending}>
-        Connect YouTube Music
+      <button className={pill} onClick={() => connect.mutate(true)} disabled={connect.isPending} data-tip="Connect YouTube Music">
+        <SignInGlyph />
+        <PillLabel title="Connect" detail="YouTube Music" />
       </button>
     );
   }
@@ -59,10 +79,12 @@ export function AccountButton() {
       <button
         className={pill}
         title={auth.problem ?? undefined}
+        data-tip="Retry YouTube Sign-In"
         onClick={() => refresh.mutate()}
         disabled={refresh.isPending}
       >
-        {refresh.isPending ? 'Reading account…' : 'Retry YouTube Sign-In'}
+        <SignInGlyph />
+        <PillLabel title={refresh.isPending ? 'Reading Account…' : 'Retry Sign-In'} detail="YouTube Music" />
       </button>
     );
   }
@@ -73,14 +95,15 @@ export function AccountButton() {
     <>
       <button
         // Signed in: a 24px avatar and the name, opening the account menu.
-        className="flex w-full min-w-0 items-center gap-2 rounded-nav px-1 py-1.5 text-start type-body-reduced text-primary hover:bg-quinary aria-expanded:bg-quinary"
+        className="sidebar-row flex h-10 w-full min-w-0 items-center gap-2.5 rounded-[10px] px-1.5 text-start type-body-reduced text-primary transition-colors hover:bg-quinary aria-expanded:bg-quinary"
+        data-tip={active.name}
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
-        <Avatar src={active.avatarUrl} name={active.name} size={24} />
-        <span className="min-w-0 flex-1 truncate">{active.name}</span>
-        {multiple && <ChevronsUpDown size={14} strokeWidth={2} className="flex-none text-secondary" />}
+        <Avatar src={active.avatarUrl} name={active.name} size={28} />
+        <PillLabel title={active.name} detail={multiple ? 'Switch Account' : 'YouTube Music'} />
+        {multiple && <ChevronsUpDown size={14} strokeWidth={2} className="sidebar-label flex-none text-secondary" />}
       </button>
       {anchor && (
         <Menu anchor={anchor} placement="above-start" onClose={close} label="Account">

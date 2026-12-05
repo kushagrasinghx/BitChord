@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "BitChord Link",
+  "version": "1.0.0",
+  "description": "Signs the BitChord desktop app in with the YouTube Music or Spotify account you already use in this browser. Only runs when you click Sign In in BitChord.",
+  "icons": { "128": "icon.png" },
+  "permissions": ["cookies", "storage"],
+  "host_permissions": [
+    "*://*.google.com/*",
+    "*://*.youtube.com/*",
+    "*://*.spotify.com/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1/*"],
+      "js": ["link.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

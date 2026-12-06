@@ -1260,6 +1260,489 @@ jobs:
           edit(E,exp)
           PYEOF
 
+      - name: Apply wavr v1.3d patch 1 (5-icon bar, plus sheet, numbered cards)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          A=root+"/app/src/main/java/com/music/bitchord/"
+          def rep(s,a,b):
+              assert a in s,a[:80]
+              return s.replace(a,b,1)
+          def edit(path,fn):
+              s=open(path).read();s=fn(s);open(path,"w").write(s);print("patched",path.split("/")[-1])
+          def addimp(s,lines):
+              i=s.index("\nimport ")
+              return s[:i]+"".join("\nimport "+l for l in lines)+s[i:]
+          def main(s):
+              s=rep(s,"private const val TAB_EXPLORE = 1","private const val TAB_EXPLORE = 3")
+              s=rep(s,"private const val TAB_LIBRARY = 3","private const val TAB_LIBRARY = 1")
+              s=rep(s,"""            BottomTab(exploreLabel, BitChordIcons.TabExplore),
+                      BottomTab(radioLabel, BitChordIcons.TabRadio),
+                      BottomTab(libraryLabel, BitChordIcons.TabLibrary),""","""            BottomTab(libraryLabel, BitChordIcons.TabLibrary),
+                      BottomTab(radioLabel, BitChordIcons.TabRadio),
+                      BottomTab(exploreLabel, BitChordIcons.TabExplore),""")
+              s=rep(s,"""                val onTabSelected: (Int) -> Unit = { index ->
+                              navigator.clear()
+                              viewModel.closeMoodGenre()
+                              selectedTab = index
+          ""","""                var wavrPlus by remember { mutableStateOf(false) }
+                          val onTabSelected: (Int) -> Unit = { index ->
+                            if (index == TAB_RADIO) { wavrPlus = true } else {
+                              navigator.clear()
+                              viewModel.closeMoodGenre()
+                              selectedTab = index
+          """)
+              s=rep(s,"""                        searchFocusRequested = true
+                              }
+                          }
+          ""","""                        searchFocusRequested = true
+                              }
+                            }
+                          }
+                          if (wavrPlus) {
+                              androidx.compose.material3.AlertDialog(
+                                  onDismissRequest = { wavrPlus = false },
+                                  confirmButton = {},
+                                  title = { Text("New") },
+                                  text = {
+                                      Column {
+                                          androidx.compose.material3.TextButton(onClick = { wavrPlus = false; creatingPlaylist = true }) { Text("Create playlist") }
+                                          androidx.compose.material3.TextButton(onClick = { wavrPlus = false; navigator.push(AppRoute.Spotify) }) { Text("Import Spotify playlist") }
+                                          androidx.compose.material3.TextButton(onClick = { wavrPlus = false; navigator.clear(); viewModel.closeMoodGenre(); selectedTab = TAB_RADIO }) { Text("Open Radio") }
+                                      }
+                                  },
+                              )
+                          }
+          """)
+              return s
+          edit(A+"MainActivity.kt",main)
+          def glass(s):
+              s=rep(s,"painter = androidx.compose.ui.res.painterResource(R.drawable.ic_wavr_mark),","imageVector = androidx.compose.material.icons.Icons.Rounded.Add,")
+              return addimp(s,["androidx.compose.material.icons.rounded.Add"])
+          edit(A+"ui/components/GlassNavBar.kt",glass)
+          def det(s):
+              s=rep(s,"            val description = page.description\n","""            if (!isArtist && songs.size >= 3 && !page.browseId.startsWith("local:")) {
+                          item(key = "wavr-rank") { WavrRankRow(songs.take(8)) { i -> onSongClick(songs, i) } }
+                      }
+
+                      val description = page.description
+          """)
+              s=addimp(s,["androidx.compose.foundation.lazy.itemsIndexed"])
+              s+="""
+
+          @androidx.compose.runtime.Composable
+          private fun WavrRankRow(top: List<Song>, onClick: (Int) -> Unit) {
+              androidx.compose.foundation.lazy.LazyRow(
+                  contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  modifier = Modifier.padding(vertical = 10.dp),
+              ) {
+                  itemsIndexed(top) { i, song ->
+                      Box(
+                          Modifier
+                              .width(128.dp)
+                              .height(164.dp)
+                              .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                              .background(Color(0xFF1E1B16))
+                              .clickable { onClick(i) },
+                      ) {
+                          AsyncImage(
+                              model = song.thumbnailUrl,
+                              contentDescription = null,
+                              contentScale = ContentScale.Crop,
+                              modifier = Modifier.fillMaxSize(),
+                          )
+                          Box(
+                              Modifier.fillMaxSize().background(
+                                  androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0xCC0B0A08))),
+                              ),
+                          )
+                          Text(
+                              (i + 1).toString(),
+                              color = Color(0xFFF4EEDF),
+                              fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp),
+                              fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                              modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+                          )
+                          Text(
+                              song.title,
+                              color = Color(0xFFF4EEDF),
+                              style = MaterialTheme.typography.labelMedium,
+                              maxLines = 2,
+                              modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
+                          )
+                      }
+                  }
+              }
+          }
+          """
+              return s
+          edit(A+"ui/screens/DetailScreen.kt",det)
+          PYEOF
+
+      - name: Apply wavr v1.3d patch 2 (replay styles, home chip)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          A=root+"/app/src/main/java/com/music/bitchord/"
+          R=A+"ui/replay/year/"
+          def rep(s,a,b):
+              assert a in s,a[:80]
+              return s.replace(a,b,1)
+          def edit(path,fn):
+              s=open(path).read();s=fn(s);open(path,"w").write(s);print("patched",path.split("/")[-1])
+          def addimp(s,lines):
+              i=s.index("\nimport ")
+              return s[:i]+"".join("\nimport "+l for l in lines)+s[i:]
+          open(R+"WavrReplay.kt","w").write("""package com.music.bitchord.ui.replay.year
+
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableStateOf
+          import androidx.compose.runtime.setValue
+
+          object WavrReplay {
+              var apple by mutableStateOf(true)
+          }
+          """)
+          H=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt"
+          def home(s):
+              s=rep(s,"            modifier = Modifier.fillMaxWidth().height(0.dp),\n            horizontalArrangement = Arrangement.Center,","            modifier = Modifier.fillMaxWidth(),\n            horizontalArrangement = Arrangement.Center,")
+              s=rep(s,"                    .height(logoHeight)\n                    .aspectRatio(LOGO_ASPECT),","                    .height(0.dp)\n                    .width(0.dp),")
+              s=rep(s,"                Spacer(Modifier.width(14.dp))\n                ReplayYearButton(replayYear, height = logoHeight * 0.68f)","                ReplayYearButton(replayYear, height = 28.dp)")
+              return s
+          edit(H,home)
+          def stories(s):
+              s=rep(s,"    return rememberArtworkColors(artwork).rotated(slide.hue)","""    val base = rememberArtworkColors(artwork).rotated(slide.hue)
+              return com.music.bitchord.ui.player.MeshPalette(
+                  base.colors.map { c ->
+                      val g = c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f
+                      androidx.compose.ui.graphics.lerp(
+                          androidx.compose.ui.graphics.lerp(Color(g, g, g), Color(0xFFB8A57C), 0.55f),
+                          Color.Black, 0.28f,
+                      )
+                  },
+              )""")
+              s=rep(s,"""            Icon(
+                          imageVector = if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,""","""            Text(
+                          text = if (WavrReplay.apple) "Apple" else "Spotify",
+                          style = MaterialTheme.typography.labelLarge,
+                          color = Color.White,
+                          modifier = Modifier
+                              .clip(CircleShape)
+                              .background(Color.White.copy(alpha = 0.16f))
+                              .clickable { WavrReplay.apple = !WavrReplay.apple }
+                              .padding(horizontal = 14.dp, vertical = 6.dp),
+                      )
+                      Spacer(Modifier.width(8.dp))
+                      Icon(
+                          imageVector = if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,""")
+              return s
+          edit(R+"ReplayYearStories.kt",stories)
+          def slides(s):
+              s=rep(s,"""            YearSlide.TOP_ARTISTS -> RankList(
+                          stringResource(R.string.replay_year_top_artists),
+                          year.data.summary.artistRows(5),
+                          circular = true,
+                          accent = accent,
+                      )""","""            YearSlide.TOP_ARTISTS -> if (WavrReplay.apple) RankList(
+                          stringResource(R.string.replay_year_top_artists),
+                          year.data.summary.artistRows(5),
+                          circular = true,
+                          accent = accent,
+                      ) else WavrWrapped(year.data.summary.artistRows(5), accent)""")
+              s=rep(s,"            YearSlide.MONTHS -> Months(year, accent)","            YearSlide.MONTHS -> if (WavrReplay.apple) WavrMonthList(year, accent) else Months(year, accent)")
+              s+="""
+
+          @Composable
+          private fun ColumnScope.WavrMonthList(year: ReplayYear, accent: Color) {
+              val tops = year.data.monthTops
+              Text("Top artist by month", style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.W700), color = Color.White)
+              Spacer(Modifier.height(10.dp))
+              coil3.compose.AsyncImage(
+                  model = tops.firstOrNull()?.song?.song?.thumbnailUrl,
+                  contentDescription = null,
+                  contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                  modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(22.dp)),
+              )
+              Spacer(Modifier.height(12.dp))
+              Column(Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                  tops.forEach { top ->
+                      Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                          Text(
+                              top.month.month.getDisplayName(DateTextStyle.SHORT, java.util.Locale.getDefault()),
+                              style = TextStyle(fontSize = 17.sp),
+                              color = Color.White.copy(alpha = 0.65f),
+                              modifier = Modifier.width(56.dp),
+                          )
+                          coil3.compose.AsyncImage(
+                              model = top.song.song.thumbnailUrl,
+                              contentDescription = null,
+                              contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                              modifier = Modifier.size(38.dp).clip(CircleShape),
+                          )
+                          Spacer(Modifier.width(14.dp))
+                          Text(
+                              top.song.song.artist,
+                              style = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.W600),
+                              color = Color.White,
+                              maxLines = 1,
+                              overflow = TextOverflow.Ellipsis,
+                          )
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          private fun ColumnScope.WavrWrapped(rows: List<ReplayRow>, accent: Color) {
+              Text(
+                  "Your top artists",
+                  style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.W800),
+                  color = accent,
+                  modifier = Modifier.align(Alignment.CenterHorizontally),
+              )
+              Spacer(Modifier.height(18.dp))
+              Column(
+                  Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color.Black.copy(alpha = 0.28f)).padding(18.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+              ) {
+                  val sizes = listOf(132.dp, 108.dp, 84.dp, 70.dp, 58.dp)
+                  Box(Modifier.fillMaxWidth().height(250.dp)) {
+                      val spots = listOf(
+                          Alignment.TopStart to Modifier.padding(0.dp),
+                          Alignment.CenterEnd to Modifier.padding(0.dp),
+                          Alignment.BottomStart to Modifier.padding(start = 8.dp),
+                          Alignment.BottomCenter to Modifier.padding(0.dp),
+                          Alignment.BottomEnd to Modifier.padding(0.dp),
+                      )
+                      rows.take(5).forEachIndexed { i, row ->
+                          coil3.compose.AsyncImage(
+                              model = row.artworkUrl,
+                              contentDescription = null,
+                              contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                              modifier = Modifier
+                                  .align(spots[i].first)
+                                  .size(sizes[i])
+                                  .clip(CircleShape)
+                                  .background(Color.White.copy(alpha = 0.12f)),
+                          )
+                      }
+                  }
+                  Spacer(Modifier.height(14.dp))
+                  rows.take(5).forEachIndexed { i, row ->
+                      Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                          Text("${i + 1}", style = TextStyle(fontSize = 19.sp), color = accent.copy(alpha = 0.8f))
+                          Spacer(Modifier.width(10.dp))
+                          Text(row.title, style = TextStyle(fontSize = 21.sp, fontWeight = FontWeight.W800), color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                      }
+                  }
+              }
+          }
+          """
+              s=addimp(s,["androidx.compose.foundation.verticalScroll","androidx.compose.foundation.layout.size","androidx.compose.foundation.layout.width","androidx.compose.foundation.layout.height","androidx.compose.foundation.background","androidx.compose.ui.draw.clip","androidx.compose.foundation.shape.RoundedCornerShape"])
+              return s
+          edit(R+"ReplayYearSlides.kt",slides)
+          PYEOF
+
+      - name: Apply wavr v1.3d patch 3 (spotify search)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          A=root+"/app/src/main/java/com/music/bitchord/"
+          def rep(s,a,b):
+              assert a in s,a[:80]
+              return s.replace(a,b,1)
+          def edit(path,fn):
+              s=open(path).read();s=fn(s);open(path,"w").write(s);print("patched",path.split("/")[-1])
+          def match(s,start,open_c,close_c):
+              d=0;q=start
+              while True:
+                  c=s[q]
+                  if c==open_c:d+=1
+                  elif c==close_c:
+                      d-=1
+                      if d==0:return q
+                  q+=1
+          def lib(s):
+              return rep(s,"    private fun playlistPage(headers","""    /** Spotify's own track search, through the signed-in web-player session. */
+              suspend fun search(query: String): List<SpotifyTrack> = withContext(Dispatchers.IO) {
+                  val headers = authHeaders()
+                  val url = "https://api.spotify.com/v1/search?type=track&limit=25&q=" + java.net.URLEncoder.encode(query, "UTF-8")
+                  val request = Request.Builder().url(url).apply { headers.forEach { (n, v) -> header(n, v) } }.build()
+                  val text = Http.client.newCall(request).execute().use { r ->
+                      val p = r.body?.string().orEmpty()
+                      if (!r.isSuccessful) throw IllegalStateException("Spotify search failed (" + r.code + ")")
+                      p
+                  }
+                  val items = json.parseToJsonElement(text).jsonObject["tracks"]?.jsonObject?.get("items")?.jsonArray
+                      ?: return@withContext emptyList()
+                  items.mapNotNull { el ->
+                      val o = el.jsonObject
+                      val id = o["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                      val title = o["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                      val artists = o["artists"]?.jsonArray?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }?.joinToString(", ").orEmpty()
+                      val album = o["album"]?.jsonObject
+                      val images = album?.get("images")?.jsonArray
+                      val img = (images?.getOrNull(1) ?: images?.firstOrNull())?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+                      SpotifyTrack(id, title, artists, album?.get("name")?.jsonPrimitive?.contentOrNull, o["duration_ms"]?.jsonPrimitive?.intOrNull ?: 0, img)
+                  }
+              }
+
+              private fun playlistPage(headers""")
+          edit(root+"/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/spotify/SpotifyLibrary.kt",lib)
+          open(A+"ui/screens/WavrSpotifySearch.kt","w").write('''package com.music.bitchord.ui.screens
+
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.Arrangement
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.Row
+          import androidx.compose.foundation.layout.Spacer
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.foundation.layout.size
+          import androidx.compose.foundation.layout.width
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.LaunchedEffect
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableStateOf
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.rememberCoroutineScope
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.layout.ContentScale
+          import androidx.compose.ui.text.style.TextOverflow
+          import androidx.compose.ui.unit.dp
+          import coil3.compose.AsyncImage
+          import com.music.bitchord.data.model.Song
+          import com.music.bitchord.data.spotify.SpotifyImporter
+          import com.music.bitchord.data.spotify.SpotifyLibrary
+          import com.music.bitchord.data.spotify.SpotifyTrack
+          import kotlinx.coroutines.delay
+          import kotlinx.coroutines.launch
+
+          @Composable
+          fun WavrSpotifySearch(query: String, onConnect: () -> Unit, onPlay: (Song) -> Unit, modifier: Modifier = Modifier) {
+              var results by remember { mutableStateOf<List<SpotifyTrack>>(emptyList()) }
+              var status by remember { mutableStateOf("") }
+              var needsLogin by remember { mutableStateOf(false) }
+              var busyId by remember { mutableStateOf<String?>(null) }
+              val scope = rememberCoroutineScope()
+              val accent = Color(0xFFD6C39A)
+              LaunchedEffect(query) {
+                  if (query.isBlank()) { results = emptyList(); status = "Type to search Spotify"; needsLogin = false; return@LaunchedEffect }
+                  delay(500)
+                  status = "Searching..."
+                  try {
+                      results = SpotifyLibrary.search(query.trim())
+                      needsLogin = false
+                      status = if (results.isEmpty()) "No Spotify results" else ""
+                  } catch (e: Exception) {
+                      results = emptyList()
+                      needsLogin = (e.message ?: "").contains("sign-in", ignoreCase = true)
+                      status = if (needsLogin) "Connect Spotify to search it" else (e.message ?: "Spotify search failed")
+                  }
+              }
+              Box(modifier.background(MaterialTheme.colorScheme.background)) {
+                  if (status.isNotEmpty()) {
+                      Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                          Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                          if (needsLogin) {
+                              Spacer(Modifier.size(12.dp))
+                              Text(
+                                  "Connect Spotify",
+                                  color = Color(0xFF15110B),
+                                  modifier = Modifier.clip(RoundedCornerShape(50)).background(accent).clickable { onConnect() }
+                                      .padding(horizontal = 20.dp, vertical = 10.dp),
+                              )
+                          }
+                      }
+                  }
+                  LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                      items(results) { t ->
+                          Row(
+                              Modifier.fillMaxWidth().clickable {
+                                  busyId = t.id
+                                  scope.launch {
+                                      val song = try { SpotifyImporter.matchTrack(t) } catch (e: Exception) { null }
+                                      busyId = null
+                                      if (song != null) onPlay(song) else status = "No YouTube match for " + t.title
+                                  }
+                              }.padding(vertical = 8.dp),
+                              verticalAlignment = Alignment.CenterVertically,
+                          ) {
+                              AsyncImage(
+                                  model = t.imageUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                                  modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x22FFFFFF)),
+                              )
+                              Spacer(Modifier.width(12.dp))
+                              Column(Modifier.weight(1f)) {
+                                  Text(t.title, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                                  Text(t.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                              }
+                              if (busyId == t.id) Text("...", color = accent)
+                          }
+                      }
+                      item { Spacer(Modifier.size(160.dp)) }
+                  }
+              }
+          }
+          ''')
+          def main(s):
+              s=rep(s,"    val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()","    val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()\n    var wavrSpot by remember { mutableStateOf(false) }")
+              i=s.index("                            TAB_SEARCH -> SearchScreen(")
+              j=s.index("SearchScreen(",i)
+              p=s.index("(",j)
+              e=match(s,p,"(",")")
+              call=s[j:e+1]
+              call=rep(call,"""                                        options = listOf(
+                                                      stringResource(R.string.search_source_youtube),
+                                                      stringResource(R.string.library),
+                                                      stringResource(R.string.search_source_addons),
+                                                  ),
+                                                  selectedIndex = searchSource.ordinal,
+                                                  onSelect = { index -> onSearchSourceChange(SearchSource.entries[index]) },""","""                                        options = listOf(
+                                                      stringResource(R.string.search_source_youtube),
+                                                      "Spotify",
+                                                      stringResource(R.string.library),
+                                                      stringResource(R.string.search_source_addons),
+                                                  ),
+                                                  selectedIndex = if (wavrSpot) 1 else if (searchSource.ordinal == 0) 0 else searchSource.ordinal + 1,
+                                                  onSelect = { index ->
+                                                      if (index == 1) { wavrSpot = true } else {
+                                                          wavrSpot = false
+                                                          onSearchSourceChange(SearchSource.entries[if (index == 0) 0 else index - 1])
+                                                      }
+                                                  },""")
+              new="""                            TAB_SEARCH -> Box(Modifier.fillMaxSize()) {
+                                          %s
+                                          if (wavrSpot) {
+                                              WavrSpotifySearch(
+                                                  query = query,
+                                                  onConnect = { navigator.push(AppRoute.Spotify) },
+                                                  onPlay = { song -> playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH)) },
+                                                  modifier = Modifier.fillMaxSize().padding(top = topBarHeight() + 64.dp),
+                                              )
+                                          }
+                                      }""" % call
+              s=s[:i]+new+s[e+1:]
+              return s
+          edit(A+"MainActivity.kt",main)
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

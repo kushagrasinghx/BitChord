@@ -1038,7 +1038,10 @@ class PlaybackService : MediaLibraryService() {
 
             val song = exoPlayer.currentMediaItem?.toSong()
             val durationMs = exoPlayer.duration.takeIf { it > 0 }
-            scrobbleManager?.onPlayerStateChanged(isPlaying, song, durationMs)
+            val incognito = AppSettings.incognitoMode.value
+            if (!incognito) {
+                scrobbleManager?.onPlayerStateChanged(isPlaying, song, durationMs)
+            }
 
             // The listening record has to be told a pause happened, not merely
             // stop being told about play: its sampler measures the gap between
@@ -1049,7 +1052,7 @@ class PlaybackService : MediaLibraryService() {
             // ListenBrainz: "now playing" on play/resume too, not just on
             // transition — a track started from idle or resumed from pause
             // otherwise stays silent on the site.
-            if (isPlaying && song != null) {
+            if (isPlaying && song != null && !incognito) {
                 if (listenBrainzSong?.videoId != song.videoId || listenBrainzStartMs == 0L) {
                     listenBrainzSong = song
                     listenBrainzStartMs = System.currentTimeMillis()
@@ -4517,7 +4520,8 @@ class PlaybackService : MediaLibraryService() {
         ListeningRecorder.onStopped()
         val newSong = mediaItem?.toSong()
         val durationMs = exoPlayer.duration.takeIf { it > 0 }
-        if (exoPlayer.isPlaying) {
+        val incognito = AppSettings.incognitoMode.value
+        if (exoPlayer.isPlaying && !incognito) {
             scrobbleManager?.onSongStart(newSong, durationMs)
         }
 
@@ -4529,13 +4533,13 @@ class PlaybackService : MediaLibraryService() {
         val ended = previousEnded
         val prevSong = listenBrainzSong
         val prevStart = listenBrainzStartMs
-        if (prevSong != null && ended && prevStart > 0L) {
+        if (!incognito && prevSong != null && ended && prevStart > 0L) {
             submitListenBrainzFinished(prevSong, prevStart, listenBrainzDurationMs)
         }
-        listenBrainzSong = newSong
-        listenBrainzStartMs = if (exoPlayer.isPlaying) System.currentTimeMillis() else 0L
-        listenBrainzDurationMs = durationMs
-        if (newSong != null && exoPlayer.isPlaying) {
+        listenBrainzSong = if (incognito) null else newSong
+        listenBrainzStartMs = if (!incognito && exoPlayer.isPlaying) System.currentTimeMillis() else 0L
+        listenBrainzDurationMs = if (incognito) null else durationMs
+        if (!incognito && newSong != null && exoPlayer.isPlaying) {
             submitListenBrainzPlayingNow(newSong, 0L, durationMs)
         }
 
@@ -8109,6 +8113,18 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.bitPerfectMode.collect { mode ->
                 BitPerfectOutput.refreshReady(this@PlaybackService)
                 if (mode == BitPerfectMode.USB_DIRECT) UsbDirectDevices.requestPermission(this@PlaybackService)
+            }
+        }
+        scope.launch {
+            AppSettings.incognitoMode.drop(1).collect { incognito ->
+                if (incognito) {
+                    ListeningRecorder.onStopped()
+                    scrobbleManager?.onSongStop()
+                    PlaybackTracker.onTrackChanged(lastPositionSeconds)
+                    listenBrainzSong = null
+                    listenBrainzStartMs = 0L
+                    listenBrainzDurationMs = null
+                }
             }
         }
         scope.launch {

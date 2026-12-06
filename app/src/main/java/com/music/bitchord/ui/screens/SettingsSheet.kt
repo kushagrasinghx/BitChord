@@ -303,6 +303,7 @@ fun SettingsScreen(
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
     val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
+    val incognitoMode by AppSettings.incognitoMode.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
@@ -1053,6 +1054,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setHideRecents(!hideRecents) },
+                )
+            }
+            val incognitoTitle = stringResource(R.string.incognito_mode)
+            row(incognitoTitle, "incognito", "private", "history", "stats", "scrobble", "recommendations") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = incognitoTitle,
+                    subtitle = stringResource(R.string.incognito_mode_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = incognitoMode,
+                            onCheckedChange = AppSettings::setIncognitoMode,
+                        )
+                    },
+                    onClick = { AppSettings.setIncognitoMode(!incognitoMode) },
                 )
             }
             val hideHomeVideosTitle = stringResource(R.string.hide_home_videos)

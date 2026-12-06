@@ -1,0 +1,66 @@
+name: Build wavr APK
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '17', distribution: 'temurin' }
+      - name: Apply wavr rebrand (idempotent only on a fresh checkout)
+        run: |
+          # wavr rebrand of BitChord (GPL-3.0). Run at repo root. Keeps Kotlin package/namespace.
+          set -euo pipefail
+          NAME="wavr"; APPID="com.music.wavr"; OWNER="tharishaxkrishna-png"; REPO="wavr"
+          sed -i "s|<string name=\"app_name\">BitChord</string>|<string name=\"app_name\">${NAME}</string>|" app/src/main/res/values*/strings.xml
+          for f in app/build.gradle.kts wearos/build.gradle.kts tv/build.gradle.kts; do
+            [ -f "$f" ] || continue
+            sed -i "s|applicationId = \"com\.music\.bitchord|applicationId = \"${APPID}|; s|com\.dev\.bitchord|${APPID}.dev|g; s|\"BitChord Dev\"|\"${NAME} dev\"|g" "$f"
+          done
+          find app shared sharedUi wearos tv -name '*.kt' -print0 | xargs -0 sed -i "s|kushagrasinghx/BitChord|${OWNER}/${REPO}|g"
+          # icon: wave mark on dark violet-to-cyan gradient
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'X'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+                  android:pathData="M26,42 C34,30 42,30 50,42 S66,54 82,42"/>
+              <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+                  android:pathData="M26,56 C34,44 42,44 50,56 S66,68 82,56"/>
+              <path android:fillColor="#00000000" android:strokeColor="#CCFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+                  android:pathData="M26,70 C34,58 42,58 50,70 S66,82 82,70"/>
+          </vector>
+          X
+          cat > app/src/main/res/drawable/ic_launcher_background.xml <<'X'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:pathData="M0,0h108v108h-108z">
+                  <aapt:attr name="android:fillColor">
+                      <gradient android:startX="0" android:startY="0" android:endX="108" android:endY="108"
+                          android:startColor="#FF6A3DFF" android:endColor="#FF00C2FF"/>
+                  </aapt:attr>
+              </path>
+          </vector>
+          X
+          cat > NOTICE-BITCHORD.md <<N
+          wavr is based on BitChord (https://github.com/kushagrasinghx/BitChord) by kushagrasinghx and contributors.
+          BitChord is licensed under GPL-3.0; wavr is released under the same license. See LICENSE.
+          N
+          python3 - <<'P'
+          import re
+          s=open('README.md',encoding='utf-8').read()
+          s=s.replace('BitChord','wavr') if False else s
+          open('README.md','w',encoding='utf-8').write("# wavr\n\n> Based on [BitChord](https://github.com/kushagrasinghx/BitChord) by kushagrasinghx (GPL-3.0). wavr is free and open source under the same license.\n\nUnofficial YouTube Music client with Apple Music style UI and Spotify account import. Not affiliated with YouTube/Google or Spotify.\n\n---\n\n"+s)
+          P
+          echo rebrand done
+      - name: Throwaway signing key (no secrets needed)
+        run: |
+          keytool -genkey -v -keystore app-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias app -storepass changeit -keypass changeit -dname "CN=wavr"
+          printf 'storeFile=app-release.jks\nstorePassword=changeit\nkeyAlias=app\nkeyPassword=changeit\n' > keystore.properties
+          : > local.properties
+      - run: chmod +x gradlew
+      - run: ./gradlew assembleProdRelease --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavr-apk
+          path: app/build/outputs/apk/prod/release/*.apk

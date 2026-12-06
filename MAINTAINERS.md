@@ -70,7 +70,7 @@ This list is automatically generated from GitHub repository contributor data.
 - [@nxfu](https://github.com/nxfu)
 - [@peledson11](https://github.com/peledson11)
 - [@saliltimalsina](https://github.com/saliltimalsina)
-- [@steeben](https://github.com/steeben)
+- [@shteeeb](https://github.com/shteeeb)
 - [@yxyydev](https://github.com/yxyydev)
 - [@Om-anand-0](https://github.com/Om-anand-0)
 - [@nimalanrao](https://github.com/nimalanrao)

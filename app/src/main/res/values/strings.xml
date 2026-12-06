@@ -1498,4 +1498,6 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="incognito_mode" translatable="false">Incognito mode</string>
+    <string name="incognito_mode_subtitle" translatable="false">Pause listening history, Replay stats, YouTube Music watch history, and scrobbling</string>
 </resources>

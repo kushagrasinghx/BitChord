@@ -176,6 +176,8 @@ fun HomeScreen(
      * feed, which is YouTube's category page rather than the listener's Home.
      */
     homeLayout: HomeLayout = HomeLayout.Default,
+    /** Lets Android match the measured wordmark during the cold-boot handoff. */
+    logoModifier: Modifier = Modifier,
 ) {
     val chipFeed = selectedChip != null
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
@@ -209,7 +211,7 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, replayYear) }
+                item { HomeTitle(title, replayYear, logoModifier = logoModifier) }
             }
             if (!signedIn && onSignIn != null) {
                 item {
@@ -575,7 +577,8 @@ fun CompactTrackRow(
 @Composable
 private fun HomeTitle(
     title: String,
-    replayYear: ReplayYearBadge? = null,
+    replayYear: ReplayYearBadge?,
+    logoModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     val style = MaterialTheme.typography.displayLarge
@@ -594,7 +597,8 @@ private fun HomeTitle(
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier
                     .height(logoHeight)
-                    .aspectRatio(LOGO_ASPECT),
+                    .aspectRatio(LOGO_ASPECT)
+                    .then(logoModifier),
             )
             if (replayYear != null) {
                 Spacer(Modifier.width(14.dp))

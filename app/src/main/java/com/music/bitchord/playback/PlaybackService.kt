@@ -941,7 +941,7 @@ class PlaybackService : MediaLibraryService() {
         if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
             reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
         ) return
-        if (party.inParty) return
+        if (ListenTogether.state.value.inParty) return
         smartShuffleCounter++
         if (smartShuffleCounter % 3 != 0) return
         android.os.Handler(android.os.Looper.getMainLooper()).post {

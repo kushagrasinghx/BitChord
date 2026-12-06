@@ -1774,6 +1774,21 @@ jobs:
           print("removed dup imports",n)
           PYEOF
 
+      - name: Apply wavr v1.3e widgets (pill and corner radius)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          M=root+"/app/src/main/"
+          def rep(path,a,b):
+              s=open(path).read()
+              assert a in s,a
+              open(path,"w").write(s.replace(a,b,1))
+          rep(M+"res/drawable/widget_pill_background.xml",'<corners android:radius="200dp" />','<corners android:radius="22dp" />')
+          rep(M+"java/com/music/bitchord/widget/MediaWidgetArt.kt","composed.withRoundedCorners(heightPx / 2f, PILL_ALPHA)","composed.withRoundedCorners(heightPx * 0.3f, PILL_ALPHA)")
+          print("widgets patched")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

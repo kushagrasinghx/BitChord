@@ -1024,6 +1024,149 @@ jobs:
           edit(root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt",home)
           PYEOF
 
+      - name: Apply wavr v1.3c patch 3 (fan covers, muted page, hero crop)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          def rep(s,a,b):
+              assert a in s,a[:80]
+              return s.replace(a,b,1)
+          def edit(path,fn):
+              s=open(path).read();s=fn(s);open(path,"w").write(s);print("patched",path.split("/")[-1])
+          H=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt"
+          def home(s):
+              s=rep(s,"""            AsyncImage(
+                          model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                          contentDescription = null,
+                          contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                          modifier = Modifier.fillMaxSize(),
+                      )
+                      Box(
+                          Modifier.fillMaxSize().background(
+                              androidx.compose.ui.graphics.Brush.verticalGradient(
+                                  listOf(androidx.compose.ui.graphics.Color(0x33000000), androidx.compose.ui.graphics.Color(0xD90B0A08)),""","""            AsyncImage(
+                          model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                          contentDescription = null,
+                          contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                          modifier = Modifier.fillMaxSize().androidx_wavrBlur(),
+                      )
+                      Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x66000000)))
+                      AsyncImage(
+                          model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                          contentDescription = null,
+                          contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                          modifier = Modifier.fillMaxSize(),
+                      )
+                      Box(
+                          Modifier.fillMaxSize().background(
+                              androidx.compose.ui.graphics.Brush.verticalGradient(
+                                  listOf(androidx.compose.ui.graphics.Color(0x00000000), androidx.compose.ui.graphics.Color(0x990B0A08)),""")
+              s=rep(s,"""            Text(
+                          desc.ifBlank { item.title },
+                          style = MaterialTheme.typography.bodySmall,""","""            if (desc.isNotBlank()) Text(
+                          desc,
+                          style = MaterialTheme.typography.bodySmall,""")
+              s=rep(s,"""            .width(172.dp)
+                      .aspectRatio(0.8f)""","""            .width(172.dp)
+                      .aspectRatio(1f)""")
+              s+="""
+
+          private fun Modifier.androidx_wavrBlur(): Modifier = this.blur(24.dp)
+          """
+              i=s.index("\nimport ");s=s[:i]+"\nimport androidx.compose.ui.draw.blur"+s[i:]
+              return s
+          edit(H,home)
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          def det(s):
+              s=rep(s,"""    val palette = rememberArtworkPalette(
+                  imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
+                  keyColors = appleArt?.keyColors(),
+              )""","""    val palette = rememberArtworkPalette(
+                  imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
+                  keyColors = appleArt?.keyColors(),
+              ).let { p ->
+                  p.copy(
+                      background = p.background.wavrMute(), wash = p.wash.wavrMute(),
+                      elevated = p.elevated.wavrMute(), accent = p.accent.wavrMute(),
+                      divider = p.divider.wavrMute(),
+                  )
+              }""")
+              # fan
+              k="        } else Box(\n            Modifier\n                .size(sleeveSize)\n                .androidx_fan(palette.accent)"
+              i=s.index(k)
+              j=s.index("Box(",i)
+              # find end of this Box: matching paren then braces
+              p=s.index("(",j);d=0;q=p
+              while True:
+                  c=s[q]
+                  if c=="(":d+=1
+                  elif c==")":
+                      d-=1
+                      if d==0:break
+                  q+=1
+              b=s.index("{",q);d=0;e=b
+              while True:
+                  c=s[e]
+                  if c=="{":d+=1
+                  elif c=="}":
+                      d-=1
+                      if d==0:break
+                  e+=1
+              box=s[j:e+1].replace("                .androidx_fan(palette.accent)\n","",1)
+              urls="songs.mapNotNull { it.thumbnailUrl }.distinct().take(4)"
+              s=s[:i]+"        } else WavrFanWrap(%s, sleeveSize, palette.accent) {\n            %s\n        }"%(urls,box)+s[e+1:]
+              s+="""
+
+          private fun Color.wavrMute(): Color {
+              val hsv = FloatArray(3)
+              android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt()), hsv)
+              hsv[0] = 38f
+              hsv[1] = kotlin.math.min(hsv[1] * 0.3f, 0.2f)
+              return Color(android.graphics.Color.HSVToColor((alpha * 255).toInt(), hsv))
+          }
+
+          @androidx.compose.runtime.Composable
+          private fun WavrFanWrap(urls: List<String>, size: Dp, accent: Color, content: @androidx.compose.runtime.Composable () -> Unit) {
+              Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                  val angles = listOf(-15f, -8f, 8f, 15f)
+                  urls.take(4).forEachIndexed { i, u ->
+                      val a = angles[i]
+                      Box(
+                          Modifier
+                              .size(size)
+                              .androidx_fanTilt(a)
+                              .clip(androidx.compose.foundation.shape.RoundedCornerShape(size * 0.07f))
+                              .background(accent.copy(alpha = 0.3f)),
+                      ) {
+                          coil3.compose.AsyncImage(
+                              model = u,
+                              contentDescription = null,
+                              contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                              modifier = Modifier.fillMaxSize().androidx_dim(),
+                          )
+                      }
+                  }
+                  if (urls.size < 4) Box(Modifier.size(size).androidx_fan(accent))
+                  content()
+              }
+          }
+
+          private fun Modifier.androidx_fanTilt(deg: Float): Modifier = this.graphicsLayer {
+              rotationZ = deg
+              transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1.05f)
+          }
+
+          private fun Modifier.androidx_dim(): Modifier = this.drawWithContent {
+              drawContent()
+              drawRect(Color(0x99000000))
+          }
+          """
+              i=s.index("\nimport ");s=s[:i]+"\nimport androidx.compose.ui.graphics.graphicsLayer\nimport androidx.compose.ui.draw.drawWithContent\nimport androidx.compose.foundation.layout.size\nimport androidx.compose.ui.unit.Dp"+s[i:]
+              return s
+          edit(D,det)
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

@@ -6,8 +6,13 @@ on:
         description: 'Also boot an emulator and take screenshots'
         type: boolean
         default: false
+      run_id:
+        description: 'Reuse the APK artifact of this earlier run id (skips the build)'
+        type: string
+        default: ''
 jobs:
   build:
+    if: ${{ inputs.run_id == '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -96,37 +101,47 @@ jobs:
           path: app/build/outputs/apk/prod/release/*.apk
   screenshots:
     needs: build
-    if: ${{ inputs.screenshots }}
+    if: ${{ always() && inputs.screenshots }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: wavr-apk, path: apk }
+        with:
+          name: wavr-apk
+          path: apk
+          run-id: ${{ inputs.run_id || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Write screenshot script
+        run: |
+          cat > shots.sh <<'S'
+          set -x
+          mkdir -p shots
+          ls -la apk
+          APK=$(ls -S apk/*.apk | head -1)
+          adb install -r "$APK"
+          adb shell "screenrecord --time-limit 8 /sdcard/intro.mp4" &
+          sleep 1
+          adb shell monkey -p com.music.wavr -c android.intent.category.LAUNCHER 1
+          for i in 1 2 3 4 5 6; do adb exec-out screencap -p > shots/frame-$i.png; done
+          sleep 22
+          adb exec-out screencap -p > shots/welcome.png
+          adb shell input swipe 900 1500 200 1500 300
+          sleep 3
+          adb exec-out screencap -p > shots/welcome-2.png
+          wait
+          adb pull /sdcard/intro.mp4 shots/intro.mp4 || true
+          adb logcat -d -t 400 > shots/logcat.txt
+          S
       - name: Emulator screenshots
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
           arch: x86_64
           target: google_apis
-          script: |
-            mkdir -p shots
-            APK=$(ls apk/*universal*.apk apk/*x86_64*.apk apk/*.apk 2>/dev/null | head -1)
-            adb install -r "$APK"
-            adb shell "screenrecord --time-limit 8 /sdcard/intro.mp4" &
-            sleep 1
-            adb shell monkey -p com.music.wavr -c android.intent.category.LAUNCHER 1
-            for i in 1 2 3 4 5 6; do adb exec-out screencap -p > shots/frame-$i.png; done
-            sleep 22
-            adb exec-out screencap -p > shots/welcome.png
-            adb shell input swipe 900 1500 200 1500 300
-            sleep 3
-            adb exec-out screencap -p > shots/welcome-2.png
-            wait
-            adb pull /sdcard/intro.mp4 shots/intro.mp4 || true
-            adb logcat -d -t 400 > shots/logcat.txt
+          script: bash shots.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

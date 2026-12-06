@@ -403,6 +403,27 @@ export function extractTrackCuts(raw: Raw): TrackCuts {
   };
 }
 
+const SLOWED_VARIANT = /\bslowed(?:\s*(?:&|\+|and)\s*reverb|\s+down)\b/gi;
+
+function normalizeSlowedVariant(title: string): string {
+  return title.replace(SLOWED_VARIANT, 'slowed');
+}
+
+function matchWithSlowedFallback(
+  pool: (MatchCandidate & { track: Track })[],
+  target: MatchTarget,
+): Track | null {
+  const exact = bestTrackMatch(pool, target)?.track ?? null;
+  if (exact) return exact;
+  // Streaming audio often names these "(slowed & reverb)" while YouTube's official visualizer uses "(slowed down)".
+  const normalizedTargetTitle = normalizeSlowedVariant(target.title);
+  if (normalizedTargetTitle === target.title && !pool.some((c) => normalizeSlowedVariant(c.title) !== c.title)) {
+    return null;
+  }
+  const normalizedPool = pool.map((c) => ({ ...c, title: normalizeSlowedVariant(c.title) }));
+  return bestTrackMatch(normalizedPool, { ...target, title: normalizedTargetTitle })?.track ?? null;
+}
+
 /** Picks the best catalogue audio track matching [target] from YouTube Music song search results. */
 export function pickSongCounterpart(candidates: readonly Track[], target: MatchTarget, excludeVideoId: string): Track | null {
   const pool: (MatchCandidate & { track: Track })[] = candidates
@@ -415,7 +436,7 @@ export function pickSongCounterpart(candidates: readonly Track[], target: MatchT
       album: track.album?.name ?? null,
       explicit: track.explicit ? true : null,
     }));
-  return bestTrackMatch(pool, target)?.track ?? null;
+  return matchWithSlowedFallback(pool, target);
 }
 
 const LYRIC_VIDEO_TITLE = /\b(?:lyric|lyrics|lyrical)\s+video\b|\(lyrics?\)|\[lyrics?\]/i;
@@ -437,7 +458,7 @@ export function pickVideoCounterpart(candidates: readonly Track[], target: Match
       album: track.album?.name ?? null,
       explicit: track.explicit ? true : null,
     }));
-  return bestTrackMatch(pool, { ...target, isVideo: true })?.track ?? null;
+  return matchWithSlowedFallback(pool, { ...target, isVideo: true });
 }
 
 /** One watch-queue row as a track: the catalogue song (the cut with an album), or its music video for [wantVideo]. */

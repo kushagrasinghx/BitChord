@@ -325,6 +325,13 @@ object AppSettings {
     val convertForLimitedDac = MutableStateFlow(false)
 
     /**
+     * Allows bit-perfect / direct USB DAC output for lossy formats (AAC, MP3, Opus)
+     * that carry encoder priming/padding metadata instead of falling back to the
+     * Android mixer.
+     */
+    val bitPerfectLossy = MutableStateFlow(false)
+
+    /**
      * Level every track to the same loudness, using YouTube's own
      * normalization figure for it — see
      * [com.music.bitchord.playback.PlaybackService.setupLoudnessEnhancer].
@@ -1079,6 +1086,7 @@ object AppSettings {
         }.getOrDefault(BitPerfectMode.OFF)
         usbAllowFixedVolume.value = prefs.getBoolean(KEY_USB_ALLOW_FIXED_VOLUME, false)
         convertForLimitedDac.value = prefs.getBoolean(KEY_CONVERT_FOR_LIMITED_DAC, false)
+        bitPerfectLossy.value = prefs.getBoolean(KEY_BIT_PERFECT_LOSSY, false)
         loudnessNormalization.value = prefs.getBoolean(KEY_LOUDNESS_NORMALIZATION, true)
         loudnessOffOnSpeaker.value = prefs.getBoolean(KEY_LOUDNESS_OFF_ON_SPEAKER, true)
         dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
@@ -1970,6 +1978,11 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_CONVERT_FOR_LIMITED_DAC, value).apply()
     }
 
+    fun setBitPerfectLossy(value: Boolean) {
+        bitPerfectLossy.value = value
+        prefs.edit().putBoolean(KEY_BIT_PERFECT_LOSSY, value).apply()
+    }
+
     fun setLoudnessOffOnSpeaker(value: Boolean) {
         loudnessOffOnSpeaker.value = value
         prefs.edit().putBoolean(KEY_LOUDNESS_OFF_ON_SPEAKER, value).apply()
@@ -2426,6 +2439,7 @@ object AppSettings {
     private const val KEY_BIT_PERFECT_MODE = "bit_perfect_mode"
     private const val KEY_USB_ALLOW_FIXED_VOLUME = "usb_allow_fixed_volume"
     private const val KEY_CONVERT_FOR_LIMITED_DAC = "convert_for_limited_dac"
+    private const val KEY_BIT_PERFECT_LOSSY = "bit_perfect_lossy"
     private const val KEY_LOUDNESS_NORMALIZATION = "loudness_normalization"
     private const val KEY_LOUDNESS_OFF_ON_SPEAKER = "loudness_off_on_speaker"
     private const val KEY_DOLBY_ATMOS = "dolby_atmos"

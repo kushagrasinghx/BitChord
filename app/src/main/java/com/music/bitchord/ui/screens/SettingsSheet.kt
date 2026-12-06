@@ -281,6 +281,7 @@ fun SettingsScreen(
     val dacVolume by BitPerfectOutput.hardwareVolume.collectAsStateWithLifecycle()
     val usbAllowFixedVolume by AppSettings.usbAllowFixedVolume.collectAsStateWithLifecycle()
     val convertForLimitedDac by AppSettings.convertForLimitedDac.collectAsStateWithLifecycle()
+    val bitPerfectLossy by AppSettings.bitPerfectLossy.collectAsStateWithLifecycle()
     val loudnessNormalization by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
     val loudnessOffOnSpeaker by AppSettings.loudnessOffOnSpeaker.collectAsStateWithLifecycle()
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
@@ -772,6 +773,15 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.convert_for_limited_dac_subtitle),
                         checked = convertForLimitedDac,
                         onCheckedChange = AppSettings::setConvertForLimitedDac,
+                    )
+                }
+                val lossyDirectTitle = stringResource(R.string.bit_perfect_lossy)
+                row(lossyDirectTitle, "lossy", "aac", "mp3", "opus", "usb", "dac", "bitperfect", divided = false) {
+                    SettingsSubRow(
+                        title = lossyDirectTitle,
+                        subtitle = stringResource(R.string.bit_perfect_lossy_subtitle),
+                        checked = bitPerfectLossy,
+                        onCheckedChange = AppSettings::setBitPerfectLossy,
                     )
                 }
             }

@@ -519,7 +519,8 @@ jobs:
           patch(tp,lambda l:"MoodStyle(" in l or "TopPickMood." in l and "Color(0x" in l)
           hs=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt"
           patch(hs,lambda l:"colors = listOf(Color(0x" in l or "MeshPalette(listOf(Color(0x" in l)
-
+          mg=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/MeshGradient.kt"
+          patch(mg,lambda l:"MeshPalette(listOf(Color(0x" in l)
           PYEOF
           F=app/src/main/java/com/music/bitchord/BitChordApplication.kt
           sed -i 's/maxSizePercent(context, 0.20)/maxSizePercent(context, 0.30)/; s/maxSizeBytes(100L \* 1024 \* 1024)/maxSizeBytes(300L * 1024 * 1024)/; s/\.crossfade(200)/.crossfade(120)/' $F
@@ -565,13 +566,14 @@ jobs:
           for i in 1 2 3 4 5 6; do adb exec-out screencap -p > shots/frame-$i.png; done
           sleep 22
           adb exec-out screencap -p > shots/welcome.png
-          adb shell input tap 540 1700
+          adb shell input tap 160 450
           sleep 1
           adb shell input text Kris
           sleep 1
-          adb shell input keyevent 4
-          adb shell input tap 540 2230
-          for n in 1 2 3 4 5 6; do sleep 6; adb exec-out screencap -p > shots/step-$n.png; adb shell input tap 540 2230; done
+          adb shell input keyevent 66
+          sleep 1
+          adb exec-out screencap -p > shots/typed.png
+          for n in 1 2 3 4 5 6 7 8; do adb shell input tap 160 595; sleep 7; adb exec-out screencap -p > shots/step-$n.png; done
           adb shell input swipe 900 1500 200 1500 300
           sleep 3
           adb exec-out screencap -p > shots/welcome-2.png

@@ -29,8 +29,14 @@ import {
 
 // ---- Auth service ----------------------------------------------------------------
 
-/** The service that issues addon tokens (bitchordAddonAuth). Overridable for a staging deployment. */
-const AUTH_URL = (process.env.BITCHORD_ADDON_AUTH_URL || 'https://bitchord-auth.kushagrasingh.in').replace(/\/+$/, '');
+/**
+ * The service that issues addon tokens (bitchordAddonAuth). Set at build time
+ * from BITCHORD_ADDON_AUTH_URL (web/app/.env.local, or the CI secret), so the
+ * address isn't in the source; the same variable at run time overrides it for
+ * a staging deployment. Empty: addon auth isn't configured in this build.
+ */
+declare const __ADDON_AUTH_URL__: string;
+const AUTH_URL = (process.env.BITCHORD_ADDON_AUTH_URL || __ADDON_AUTH_URL__).trim().replace(/\/+$/, '');
 
 const TOKEN_HEADER = 'X-BitChord-Token';
 const PROOF_HEADER = 'X-BitChord-Proof';
@@ -213,6 +219,7 @@ async function currentSession(rejectedToken: string | null): Promise<Session> {
 
 /** One call to the auth service. Its refusals are AttestRefused; anything else is transient. */
 async function service(path: string, init?: RequestInit): Promise<unknown> {
+  if (!AUTH_URL) throw new AttestRefused('This build of BitChord has no addon verification service configured');
   const response = await net.fetch(`${AUTH_URL}${path}`, {
     ...init,
     headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },

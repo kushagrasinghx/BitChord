@@ -14,9 +14,16 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const appDir = fileURLToPath(new URL('../../app/', import.meta.url));
 const extensionPackage = JSON.parse(readFileSync(new URL('../../extension/package.json', import.meta.url), 'utf8'));
 
+// Build-time settings for the main process, from web/app's env files (.env,
+// .env.local) and the environment, the environment winning (CI sets secrets there).
+const vitePath = createRequire(`${appDir}package.json`).resolve('vite');
+const { loadEnv } = await import(pathToFileURL(vitePath).href);
+const appEnv = { ...loadEnv('production', appDir, 'BITCHORD_'), ...process.env };
+const addonAuthUrl = (appEnv.BITCHORD_ADDON_AUTH_URL ?? '').trim();
+if (!addonAuthUrl) console.warn('BITCHORD_ADDON_AUTH_URL is not set (web/app/.env.local): addons that ask for BitChord auth won’t work in this build.');
+
 if (process.argv.includes('--with-app')) {
   // web/app's own Vite, with its own config (and its check for the party server).
-  const vitePath = createRequire(`${appDir}package.json`).resolve('vite');
   const vite = await import(pathToFileURL(vitePath).href);
   await vite.build({ root: appDir, configFile: `${appDir}vite.config.ts`, mode: 'production' });
 
@@ -38,6 +45,7 @@ const common = {
     // The extension's lib code, as its Chromium build compiles it.
     'import.meta.env.FIREFOX': 'false',
     __DISCORD_PRESENCE__: 'true',
+    __ADDON_AUTH_URL__: JSON.stringify(addonAuthUrl),
   },
 };
 

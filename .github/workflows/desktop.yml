@@ -71,14 +71,20 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # A release ships Listen Together, so it needs the real server (the
-      # repository variable VITE_PARTY_SERVER_URL, as on Cloudflare Pages).
+      # A release ships Listen Together and addon auth, so it needs the real
+      # addresses: the repository secrets VITE_PARTY_SERVER_URL and
+      # BITCHORD_ADDON_AUTH_URL, the values web/app/.env.local holds locally.
       # Other builds fall back to a placeholder, as the Web workflow does.
-      - name: Check the party server
-        if: github.event_name == 'release' && vars.VITE_PARTY_SERVER_URL == ''
+      - name: Check the release settings
+        if: github.event_name == 'release'
+        env:
+          PARTY: ${{ secrets.VITE_PARTY_SERVER_URL || vars.VITE_PARTY_SERVER_URL }}
+          AUTH: ${{ secrets.BITCHORD_ADDON_AUTH_URL }}
         run: |
-          echo "::error::Set the repository variable VITE_PARTY_SERVER_URL (Settings → Secrets and variables → Actions → Variables) before releasing the desktop app."
-          exit 1
+          missing=0
+          if [ -z "$PARTY" ]; then echo "::error::Set the repository secret VITE_PARTY_SERVER_URL before releasing the desktop app."; missing=1; fi
+          if [ -z "$AUTH" ]; then echo "::error::Set the repository secret BITCHORD_ADDON_AUTH_URL before releasing the desktop app."; missing=1; fi
+          exit $missing
 
       - name: Version from the release tag
         if: github.event_name == 'release'
@@ -101,7 +107,8 @@ jobs:
       - name: Build the site and the app
         run: pnpm --filter @bitchord/desktop build:app
         env:
-          VITE_PARTY_SERVER_URL: ${{ vars.VITE_PARTY_SERVER_URL || 'https://party.example.com' }}
+          VITE_PARTY_SERVER_URL: ${{ secrets.VITE_PARTY_SERVER_URL || vars.VITE_PARTY_SERVER_URL || 'https://party.example.com' }}
+          BITCHORD_ADDON_AUTH_URL: ${{ secrets.BITCHORD_ADDON_AUTH_URL }}
 
       # Unsigned for now: no code-signing certificates are configured.
       # electron-builder ad-hoc signs the macOS build (electron-builder.yml).

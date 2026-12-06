@@ -299,6 +299,21 @@ export class YouTubeEngine {
     });
   }
 
+  private videoPictures(resolved: ResolvedPlayer) {
+    const pictures = (resolved.info.streaming_data?.adaptive_formats ?? []).filter(
+      (f) => f.has_video && !f.has_audio && f.width && f.height && (f.url || f.signature_cipher || f.cipher),
+    );
+    const largest = [...pictures].sort((a, b) => b.width! * b.height! - a.width! * a.height!)[0];
+    if (!largest || largest.width! / largest.height! < MIN_VIDEO_ASPECT) return null;
+    return { pictures, largest };
+  }
+
+  /** The playing track's video id when it has a widescreen music video picture, else null. */
+  availableVideoId(): string | null {
+    const resolved = this.direct;
+    return resolved && this.videoPictures(resolved) ? resolved.videoId : null;
+  }
+
   /**
    * The playing track's picture, if it's a music video: its video-only
    * renditions from the same response, as a DASH manifest for a second,
@@ -314,12 +329,10 @@ export class YouTubeEngine {
   async videoStream(height: number | null = null): Promise<VideoStream | null> {
     const resolved = this.direct;
     if (!resolved) return null;
+    const found = this.videoPictures(resolved);
+    if (!found) return null;
     const { videoId, client, info } = resolved;
-    const pictures = (info.streaming_data?.adaptive_formats ?? []).filter(
-      (f) => f.has_video && !f.has_audio && f.width && f.height && (f.url || f.signature_cipher || f.cipher),
-    );
-    const largest = pictures.sort((a, b) => b.width! * b.height! - a.width! * a.height!)[0];
-    if (!largest || largest.width! / largest.height! < MIN_VIDEO_ASPECT) return null;
+    const { pictures, largest } = found;
     const heights = [...new Set(pictures.map((f) => f.height!))].sort((a, b) => b - a);
     const wanted = height !== null && heights.includes(height) ? height : null;
     const pot = usesWebPo(client) ? await botguard.mint(videoId) : undefined;

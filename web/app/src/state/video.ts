@@ -15,6 +15,10 @@ export type VideoQuality = 'auto' | number;
 interface VideoState {
   /** The track whose picture is loaded, once its first frame is ready to show. */
   videoId: string | null;
+  /** The loaded track that has a music video picture available, even while video display is off. */
+  availableVideoId: string | null;
+  /** Whether music videos are shown; when off, video tracks keep the album cover and skip streaming video. */
+  enabled: boolean;
   /** Width over height, e.g. 16/9. */
   aspect: number;
   /** How many surfaces want the picture; with none it isn't streamed. */
@@ -28,15 +32,30 @@ interface VideoState {
 }
 
 const QUALITY_KEY = 'bitchord:video-quality';
+const ENABLED_KEY = 'bitchord:video-enabled';
 
 function storedQuality(): VideoQuality {
-  const stored = localStorage.getItem(QUALITY_KEY);
-  const height = Number(stored);
-  return stored && Number.isFinite(height) && height > 0 ? height : 'auto';
+  try {
+    const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(QUALITY_KEY) : null;
+    const height = Number(stored);
+    return stored && Number.isFinite(height) && height > 0 ? height : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+function storedEnabled(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(ENABLED_KEY) !== '0' : true;
+  } catch {
+    return true;
+  }
 }
 
 export const useVideo = create<VideoState>()(() => ({
   videoId: null,
+  availableVideoId: null,
+  enabled: storedEnabled(),
   aspect: 16 / 9,
   surfaces: 0,
   heights: [],
@@ -44,15 +63,39 @@ export const useVideo = create<VideoState>()(() => ({
   activeHeight: null,
 }));
 
+/** Turns music video playback on or off; when off, the deck unloads the video and surfaces show artwork. */
+export function setVideoEnabled(enabled: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (enabled) localStorage.removeItem(ENABLED_KEY);
+      else localStorage.setItem(ENABLED_KEY, '0');
+    }
+  } catch {
+    // Ignore storage failures in restricted contexts.
+  }
+  useVideo.setState({ enabled });
+}
+
 /** Holds the picture at [quality] from now on; the deck reloads it at the same moment. */
 export function setVideoQuality(quality: VideoQuality): void {
-  if (quality === 'auto') localStorage.removeItem(QUALITY_KEY);
-  else localStorage.setItem(QUALITY_KEY, String(quality));
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (quality === 'auto') localStorage.removeItem(QUALITY_KEY);
+      else localStorage.setItem(QUALITY_KEY, String(quality));
+    }
+  } catch {
+    // Ignore storage failures in restricted contexts.
+  }
   useVideo.setState({ quality });
 }
 
 /** Whether [videoId]'s picture is ready to show. */
-export const useHasVideo = (videoId: string | null | undefined) => useVideo((s) => !!videoId && s.videoId === videoId);
+export const useHasVideo = (videoId: string | null | undefined) =>
+  useVideo((s) => !!videoId && s.enabled && s.videoId === videoId);
+
+/** Whether [videoId] has a music video picture available to show, even if video display is currently off. */
+export const useCanShowVideo = (videoId: string | null | undefined) =>
+  useVideo((s) => !!videoId && s.availableVideoId === videoId);
 
 /** How a height is named on screen: the marketing name where there is one, the height otherwise. */
 export function qualityLabel(height: number): string {

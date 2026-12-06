@@ -97,17 +97,28 @@ export function followVideo(engine: YouTubeEngine, audio: HTMLAudioElement): voi
 /** Nothing is playing: drop the picture. */
 export function stopVideo(): void {
   source = null;
+  useVideo.setState({ availableVideoId: null });
   void refresh();
 }
 
 useVideo.subscribe((state, previous) => {
-  if (state.surfaces > 0 !== previous.surfaces > 0 || state.quality !== previous.quality) void refresh();
+  if (
+    state.surfaces > 0 !== previous.surfaces > 0 ||
+    state.quality !== previous.quality ||
+    state.enabled !== previous.enabled
+  ) {
+    void refresh();
+  }
 });
 
 async function refresh(): Promise<void> {
   const run = ++generation;
-  const quality = useVideo.getState().quality;
-  const wanted = source && useVideo.getState().surfaces > 0 ? source : null;
+  const { quality, surfaces, enabled } = useVideo.getState();
+  const availableVideoId = source?.engine.availableVideoId() ?? null;
+  if (useVideo.getState().availableVideoId !== availableVideoId) {
+    useVideo.setState({ availableVideoId });
+  }
+  const wanted = source && enabled && surfaces > 0 && availableVideoId ? source : null;
   const stream = wanted ? await wanted.engine.videoStream(quality === 'auto' ? null : quality).catch(() => null) : null;
   if (run !== generation) return;
   if (!stream) {

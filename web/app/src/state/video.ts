@@ -12,6 +12,12 @@ import { create } from 'zustand';
  */
 export type VideoQuality = 'auto' | number;
 
+/** A per-track override chosen in the full-screen player without changing global Settings. */
+export interface VideoOverride {
+  videoId: string;
+  show: boolean;
+}
+
 interface VideoState {
   /** The track whose picture is loaded, once its first frame is ready to show. */
   videoId: string | null;
@@ -21,8 +27,8 @@ interface VideoState {
   enabled: boolean;
   /** True while "Prefer Song over Music Video" is on, keeping fallback video-only tracks on the cover by default. */
   suppressAutoVideo: boolean;
-  /** A specific video id the listener explicitly chose to watch while auto-video is suppressed. */
-  overrideVideoId: string | null;
+  /** Per-track Cover/Video choice from the full-screen player, cleared automatically on track change. */
+  override: VideoOverride | null;
   /** Width over height, e.g. 16/9. */
   aspect: number;
   /** How many surfaces want the picture; with none it isn't streamed. */
@@ -72,7 +78,7 @@ export const useVideo = create<VideoState>()(() => ({
   availableVideoId: null,
   enabled: storedEnabled(),
   suppressAutoVideo: storedPreferSong(),
-  overrideVideoId: null,
+  override: null,
   aspect: 16 / 9,
   surfaces: 0,
   heights: [],
@@ -83,10 +89,10 @@ export const useVideo = create<VideoState>()(() => ({
 /** Whether [videoId] is allowed to stream and display its music video picture. */
 export function isVideoAllowed(
   videoId: string | null | undefined,
-  { enabled, suppressAutoVideo, overrideVideoId }: Pick<VideoState, 'enabled' | 'suppressAutoVideo' | 'overrideVideoId'>,
+  { enabled, suppressAutoVideo, override }: Pick<VideoState, 'enabled' | 'suppressAutoVideo' | 'override'>,
 ): boolean {
   if (!videoId) return false;
-  if (overrideVideoId === videoId) return true;
+  if (override?.videoId === videoId) return override.show;
   return enabled && !suppressAutoVideo;
 }
 
@@ -100,17 +106,17 @@ export function setVideoEnabled(enabled: boolean): void {
   } catch {
     // Ignore storage failures in restricted contexts.
   }
-  useVideo.setState({ enabled, ...(enabled ? {} : { overrideVideoId: null }) });
+  useVideo.setState({ enabled, override: null });
 }
 
 /** Syncs auto-video suppression with the "Prefer Song over Music Video" playback setting. */
 export function setSuppressAutoVideo(suppressAutoVideo: boolean): void {
-  useVideo.setState({ suppressAutoVideo, ...(suppressAutoVideo ? { overrideVideoId: null } : {}) });
+  useVideo.setState({ suppressAutoVideo, override: null });
 }
 
-/** Explicitly allows (or clears) video playback for a single track even when auto-video is suppressed. */
-export function setVideoOverride(overrideVideoId: string | null): void {
-  useVideo.setState({ overrideVideoId });
+/** Sets (or clears) a per-track Cover/Video override without modifying global playback settings. */
+export function setVideoOverride(override: VideoOverride | null): void {
+  useVideo.setState({ override });
 }
 
 /** Holds the picture at [quality] from now on; the deck reloads it at the same moment. */

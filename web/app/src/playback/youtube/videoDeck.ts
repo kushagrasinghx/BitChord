@@ -97,7 +97,7 @@ export function followVideo(engine: YouTubeEngine, audio: HTMLAudioElement): voi
 /** Nothing is playing: drop the picture. */
 export function stopVideo(): void {
   source = null;
-  useVideo.setState({ availableVideoId: null, overrideVideoId: null });
+  useVideo.setState({ availableVideoId: null, override: null });
   void refresh();
 }
 
@@ -107,7 +107,7 @@ useVideo.subscribe((state, previous) => {
     state.quality !== previous.quality ||
     state.enabled !== previous.enabled ||
     state.suppressAutoVideo !== previous.suppressAutoVideo ||
-    state.overrideVideoId !== previous.overrideVideoId
+    state.override !== previous.override
   ) {
     void refresh();
   }
@@ -117,9 +117,9 @@ async function refresh(): Promise<void> {
   const run = ++generation;
   const availableVideoId = source?.engine.availableVideoId() ?? null;
   const current = useVideo.getState();
-  const staleOverride = current.overrideVideoId && current.overrideVideoId !== availableVideoId ? null : current.overrideVideoId;
-  if (current.availableVideoId !== availableVideoId || current.overrideVideoId !== staleOverride) {
-    useVideo.setState({ availableVideoId, overrideVideoId: staleOverride });
+  const nextOverride = current.override && current.override.videoId !== availableVideoId ? null : current.override;
+  if (current.availableVideoId !== availableVideoId || current.override !== nextOverride) {
+    useVideo.setState({ availableVideoId, override: nextOverride });
   }
   const state = useVideo.getState();
   const quality = state.quality;

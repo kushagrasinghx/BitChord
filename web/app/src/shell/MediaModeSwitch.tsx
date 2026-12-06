@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { TrackCutHint } from '@/data/music/api';
 import { useTrackCuts } from '@/data/music/queries';
 import { usePlayer } from '@/state/player';
-import { isVideoAllowed, setVideoEnabled, setVideoOverride, useCanShowVideo, useVideo } from '@/state/video';
+import { isVideoAllowed, setVideoOverride, useCanShowVideo, useVideo } from '@/state/video';
 
 const pill =
   'inline-flex h-7 items-center rounded-[8px] bg-white/10 p-0.5 [backdrop-filter:saturate(1.8)_blur(18px)]';
@@ -13,12 +13,13 @@ const inactiveSegment = 'text-white/65 hover:text-white';
 
 /**
  * Switches between the audio track / album artwork and the music video in the
- * full-screen player.
+ * full-screen player without mutating the listener's global Playback settings.
  *
  * When YouTube Music pairs the track with both a studio song cut (ATV) and a
  * music video cut (OMV/UGC), switching changes the playing cut so synced lyrics
  * stay aligned with the studio audio. When a video has no song counterpart, it
- * toggles video playback on/off so the listener can still keep the album cover.
+ * toggles video playback on/off for the current track so the listener can keep
+ * the album cover.
  */
 export function MediaModeSwitch({
   videoId,
@@ -33,13 +34,13 @@ export function MediaModeSwitch({
   const canShowVideo = useCanShowVideo(videoId);
   const videoEnabled = useVideo((s) => s.enabled);
   const suppressAutoVideo = useVideo((s) => s.suppressAutoVideo);
-  const overrideVideoId = useVideo((s) => s.overrideVideoId);
+  const override = useVideo((s) => s.override);
   const [switching, setSwitching] = useState(false);
 
   const hasBothCuts = !!(cuts?.song && cuts?.video && cuts.song.videoId !== cuts.video.videoId);
   if (!hasBothCuts && !canShowVideo) return null;
 
-  const videoOn = isVideoAllowed(videoId, { enabled: videoEnabled, suppressAutoVideo, overrideVideoId });
+  const videoOn = isVideoAllowed(videoId, { enabled: videoEnabled, suppressAutoVideo, override });
 
   if (hasBothCuts) {
     const song = cuts.song!;
@@ -60,7 +61,7 @@ export function MediaModeSwitch({
 
     const pickVideo = () => {
       if (switching) return;
-      if (suppressAutoVideo || !videoEnabled) setVideoOverride(video.videoId);
+      setVideoOverride({ videoId: video.videoId, show: true });
       if (isVideoCut) return;
       setSwitching(true);
       void usePlayer
@@ -93,23 +94,13 @@ export function MediaModeSwitch({
     );
   }
 
-  const pickCover = () => {
-    setVideoOverride(null);
-    if (!suppressAutoVideo) setVideoEnabled(false);
-  };
-
-  const pickVideo = () => {
-    if (suppressAutoVideo) setVideoOverride(videoId);
-    else setVideoEnabled(true);
-  };
-
   return (
     <div className={`${pill} ${className}`} role="group" aria-label="Video display">
       <button
         type="button"
         className={`${segment} ${!videoOn ? activeSegment : inactiveSegment}`}
         aria-pressed={!videoOn}
-        onClick={pickCover}
+        onClick={() => setVideoOverride({ videoId, show: false })}
       >
         Cover
       </button>
@@ -117,7 +108,7 @@ export function MediaModeSwitch({
         type="button"
         className={`${segment} ${videoOn ? activeSegment : inactiveSegment}`}
         aria-pressed={videoOn}
-        onClick={pickVideo}
+        onClick={() => setVideoOverride({ videoId, show: true })}
       >
         Video
       </button>

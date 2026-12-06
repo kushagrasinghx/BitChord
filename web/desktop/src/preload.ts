@@ -31,6 +31,11 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
   paths: {
     root: () => ipcRenderer.invoke('bitchord-app:get-root'),
   },
+  downloads: {
+    save: (name: string, extension: string, bytes: Uint8Array) =>
+      ipcRenderer.invoke('bitchord-downloads:save', name, extension, bytes),
+    reveal: (path: string | null) => ipcRenderer.invoke('bitchord-downloads:reveal', path),
+  },
   config: {
     get: () => ipcRenderer.invoke('bitchord-config:get'),
     set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),

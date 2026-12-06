@@ -254,6 +254,30 @@ export async function setTrackLiked(videoId: string, liked: boolean): Promise<vo
   await yt.actions.execute(liked ? '/like/like' : '/like/removelike', { target: { videoId }, client: 'YTMUSIC' });
 }
 
+/** Dislikes a track (YouTube Music then keeps it out of radios and mixes) or takes the dislike back. */
+export async function setTrackDisliked(videoId: string, disliked: boolean): Promise<void> {
+  const yt = await getSignedInnertube();
+  await yt.actions.execute(disliked ? '/like/dislike' : '/like/removelike', { target: { videoId }, client: 'YTMUSIC' });
+}
+
+/** Takes one entry out of an editable playlist, by the entry id its row's menu named. */
+export async function removeFromPlaylist(playlistId: string, videoId: string, setVideoId: string): Promise<void> {
+  const yt = await getSignedInnertube();
+  await yt.actions.execute('/browse/edit_playlist', {
+    playlistId: playlistId.replace(/^VL/, ''),
+    actions: [{ action: 'ACTION_REMOVE_VIDEO', setVideoId, removedVideoId: videoId }],
+    client: 'YTMUSIC',
+  });
+}
+
+/** Removes a row from the account's listening history (its menu's feedback token). */
+export async function removeFromHistory(feedbackToken: string): Promise<void> {
+  const yt = await getSignedInnertube();
+  const response = await yt.actions.execute('/feedback', { feedbackTokens: [feedbackToken], client: 'YTMUSIC' });
+  const results = (response.data as { feedbackResponses?: { isProcessed?: boolean }[] })?.feedbackResponses;
+  if (results && !results.some((r) => r.isProcessed)) throw new Error('YouTube didn’t take the removal');
+}
+
 /** Adds an album or playlist to the library, or removes it: YouTube saves both by liking the list. */
 export async function setListSaved(playlistId: string, saved: boolean): Promise<void> {
   const yt = await getSignedInnertube();

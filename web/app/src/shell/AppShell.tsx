@@ -20,6 +20,8 @@ import { SidePanel } from './SidePanel';
 import { Sidebar } from './Sidebar';
 import { WindowControls } from './WindowControls';
 import { AudioPipelineDialog } from './AudioPipelineDialog';
+import { SongInfoDialog } from './SongInfoDialog';
+import { Toaster } from '@/components/Toaster';
 import { FullScreenPlayer } from './fullScreenLoader';
 import { useRouteMemoryAndScroll } from './navigationMemory';
 
@@ -155,9 +157,9 @@ export function AppShell() {
               <Outlet />
             </div>
           </main>
-          {/* Fade page tint out into the app background as it approaches and passes under the floating sidebar. */}
+          {/* Fade page tint out into the app background as it approaches and passes under the sidebar. */}
           <div
-            className="pointer-events-none absolute inset-y-0 left-0 z-(--z-default) w-(--web-navigation-width) bg-[linear-gradient(90deg,var(--pageBG)_0%,var(--pageBG)_12%,color-mix(in_srgb,var(--pageBG)_78%,transparent)_45%,color-mix(in_srgb,var(--pageBG)_38%,transparent)_75%,color-mix(in_srgb,var(--pageBG)_12%,transparent)_95%,transparent_100%)] max-sm:hidden"
+            className="pointer-events-none absolute inset-y-0 left-0 z-(--z-default) w-(--web-navigation-width) bg-[linear-gradient(90deg_in_oklab,var(--pageBG)_0%,var(--pageBG)_12%,color-mix(in_oklab,var(--pageBG)_99.0%,transparent)_17.5%,color-mix(in_oklab,var(--pageBG)_96.2%,transparent)_23.0%,color-mix(in_oklab,var(--pageBG)_91.6%,transparent)_28.5%,color-mix(in_oklab,var(--pageBG)_85.4%,transparent)_34.0%,color-mix(in_oklab,var(--pageBG)_77.8%,transparent)_39.5%,color-mix(in_oklab,var(--pageBG)_69.1%,transparent)_45.0%,color-mix(in_oklab,var(--pageBG)_59.8%,transparent)_50.5%,color-mix(in_oklab,var(--pageBG)_50.0%,transparent)_56.0%,color-mix(in_oklab,var(--pageBG)_40.2%,transparent)_61.5%,color-mix(in_oklab,var(--pageBG)_30.9%,transparent)_67.0%,color-mix(in_oklab,var(--pageBG)_22.2%,transparent)_72.5%,color-mix(in_oklab,var(--pageBG)_14.6%,transparent)_78.0%,color-mix(in_oklab,var(--pageBG)_8.4%,transparent)_83.5%,color-mix(in_oklab,var(--pageBG)_3.8%,transparent)_89.0%,color-mix(in_oklab,var(--pageBG)_1.0%,transparent)_94.5%,transparent_100%)] max-sm:hidden"
             aria-hidden="true"
           />
           <SidePanel />
@@ -167,6 +169,8 @@ export function AppShell() {
       {banner}
 <FullScreenHost />
       <AudioPipelineDialog />
+      <SongInfoDialog />
+      <Toaster />
     </div>
   );
 }

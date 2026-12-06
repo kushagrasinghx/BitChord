@@ -53,6 +53,12 @@ interface DesktopApi {
   paths?: {
     root(): Promise<string>;
   };
+  downloads?: {
+    /** Saves into Music/BitChord/downloads; the full path, or null when refused. */
+    save(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
+    /** Shows a saved file in the file manager (the folder, given null). */
+    reveal(path: string | null): Promise<boolean>;
+  };
   config?: {
     get(): Promise<Record<string, unknown>>;
     set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;

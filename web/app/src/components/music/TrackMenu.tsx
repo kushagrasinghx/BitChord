@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minus, MoreHorizontal, Plus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
 import {
   AddToPlaylistIcon,
   AlbumIcon,
@@ -37,21 +38,48 @@ import {
   useAddToPlaylist,
   useLikeStatus,
   usePlaylistOptions,
+  useRemoveFromHistory,
+  useRemoveFromPlaylist,
+  useSetDisliked,
   useSetLiked,
   useSignedIn,
 } from '@/data/music/queries';
 import type { Track } from '@/data/music/types';
-import { useAddons } from '@/addons/store';
+import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { useUpgrades } from '@/addons/upgrade';
 import { config } from '@/config';
 import { useParty } from '@/party/listenTogether';
+import { downloadTrack, useDownloads } from '@/playback/download';
 import type { QueueSource } from '@/playback/queue/timeline';
+import {
+  cancelSleepTimer,
+  CUSTOM_MAX,
+  CUSTOM_MIN,
+  CUSTOM_STEP,
+  formatCountdown,
+  setCustomMinutes,
+  setSleepFadeOut,
+  sleepAfterThisSong,
+  sleepDuration,
+  SLEEP_PRESETS,
+  startSleepTimer,
+  useSleepTimer,
+} from '@/playback/sleepTimer';
+import { useTrackLog } from '@/playback/trackLog';
 import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
+import { describeStream } from '@/shell/NerdStats';
+import { albumPageFor, artistPageFor } from '@/shell/nowPlayingLinks';
+import { openSongInfo } from '@/shell/SongInfoDialog';
 import { convertVersion, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
+import { copyText, toast } from '@/state/toast';
+import { useUi } from '@/state/ui';
 
 export type TrackMenuVariant = 'outside' | 'now-playing';
 
-const SLEEP_PRESETS = [5, 15, 30, 45, 60] as const;
+const isAddonKey = (videoId: string) => videoId.startsWith('src:');
+
+/** The link YouTube Music's own Share gives. */
+const shareUrl = (videoId: string) => `https://music.youtube.com/watch?v=${videoId}`;
 
 function PlaylistChoices({ videoId, onDone, onBack }: { videoId: string; onDone: () => void; onBack: () => void }) {
   const options = usePlaylistOptions(videoId, true);
@@ -82,7 +110,13 @@ function PlaylistChoices({ videoId, onDone, onBack }: { videoId: string; onDone:
         <MenuItem
           key={option.playlistId}
           onSelect={() => {
-            add.mutate({ playlistId: option.playlistId, videoId });
+            add.mutate(
+              { playlistId: option.playlistId, videoId },
+              {
+                onSuccess: () => toast(`Added to ${option.title}`),
+                onError: () => toast(`Couldn’t add to ${option.title}`),
+              },
+            );
             onDone();
           }}
         >
@@ -93,73 +127,149 @@ function PlaylistChoices({ videoId, onDone, onBack }: { videoId: string; onDone:
   );
 }
 
-/** UI layout matching Android's SleepTimerPicker submenu (actions wired in Phase 4). */
-function SleepTimerChoices({ onBack }: { onBack: () => void }) {
+/** "12:04 left", ticking while the submenu is open. */
+function useSleepRemaining(): number | null {
+  const endsAt = useSleepTimer((s) => s.endsAt);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (endsAt === null) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [endsAt]);
+  return endsAt === null ? null : endsAt - now;
+}
+
+/** Android's SleepTimerPicker: presets, After this song, Custom, Fade out, and Turn off while one runs. */
+function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
+  const afterTrack = useSleepTimer((s) => s.afterTrack);
+  const fadeOut = useSleepTimer((s) => s.fadeOut);
+  const customMinutes = useSleepTimer((s) => s.customMinutes);
+  const remaining = useSleepRemaining();
+  const running = remaining !== null || afterTrack;
+  const choose = (minutes: number) => {
+    startSleepTimer(minutes);
+    toast(`Sleep timer set for ${sleepDuration(minutes)}`);
+    onDone();
+  };
+
   return (
     <>
       <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
         Back
       </MenuItem>
       <MenuSeparator />
-      <MenuHeader>Sleep timer</MenuHeader>
-      <MenuItem checked={null} onSelect={onBack}>
+      <MenuHeader>
+        {remaining !== null ? `Sleep timer · ${formatCountdown(remaining)} left` : afterTrack ? 'Sleep timer · after this song' : 'Sleep timer'}
+      </MenuHeader>
+      <MenuItem
+        checked={afterTrack}
+        onSelect={() => {
+          sleepAfterThisSong();
+          toast('Playback will stop after this song');
+          onDone();
+        }}
+      >
         After this song
       </MenuItem>
       {SLEEP_PRESETS.map((minutes) => (
-        <MenuItem key={minutes} checked={null} onSelect={onBack}>
-          {minutes === 60 ? '1 hour' : `${minutes} min`}
+        <MenuItem key={minutes} checked={false} onSelect={() => choose(minutes)}>
+          {sleepDuration(minutes)}
         </MenuItem>
       ))}
-      <MenuItem checked={null} onSelect={onBack}>
-        Custom
-      </MenuItem>
+      <div className="flex items-center gap-2 rounded-[9px] px-2 py-1">
+        <span className="inline-grid w-3.5 flex-none" />
+        <button
+          className="min-w-0 flex-1 truncate rounded-[7px] py-0.5 text-start type-body text-primary hover:bg-quinary"
+          onClick={() => choose(customMinutes)}
+        >
+          Custom · {sleepDuration(customMinutes)}
+        </button>
+        <button
+          className="grid size-6 flex-none place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary disabled:opacity-40"
+          aria-label="Shorter"
+          disabled={customMinutes <= CUSTOM_MIN}
+          onClick={() => setCustomMinutes(customMinutes - CUSTOM_STEP)}
+        >
+          <Minus size={13} />
+        </button>
+        <button
+          className="grid size-6 flex-none place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary disabled:opacity-40"
+          aria-label="Longer"
+          disabled={customMinutes >= CUSTOM_MAX}
+          onClick={() => setCustomMinutes(customMinutes + CUSTOM_STEP)}
+        >
+          <Plus size={13} />
+        </button>
+      </div>
       <MenuSeparator />
-      <MenuItem checked={false} onSelect={onBack}>
+      <MenuItem checked={fadeOut} description="Lowers the volume over the last 30 seconds" onSelect={() => setSleepFadeOut(!fadeOut)}>
         Fade out
       </MenuItem>
+      {running && (
+        <MenuItem
+          destructive
+          onSelect={() => {
+            cancelSleepTimer();
+            toast('Sleep timer off');
+            onDone();
+          }}
+        >
+          Turn off timer
+        </MenuItem>
+      )}
     </>
   );
 }
 
-function QuickActionsGroup({
-  track,
-  signedIn,
-  onClose,
-}: {
-  track: Track;
-  signedIn: boolean;
-  onClose: () => void;
-}) {
-  const status = useLikeStatus(signedIn && !track.videoId.startsWith('src:') ? track.videoId : null);
+function QuickActionsGroup({ track, signedIn, nowPlaying }: { track: Track; signedIn: boolean; nowPlaying: boolean }) {
+  const ownSong = !isAddonKey(track.videoId);
+  const status = useLikeStatus(signedIn && ownSong ? track.videoId : null);
   const setLiked = useSetLiked();
+  const setDisliked = useSetDisliked();
   const liked = status.data === 'LIKE';
   const disliked = status.data === 'DISLIKE';
-  const noopClose = onClose;
+  const rated = signedIn && ownSong;
 
   return (
     <MenuQuickActions>
-      {signedIn && !track.videoId.startsWith('src:') && (
+      {rated && (
         <MenuQuickAction
           icon={liked ? <LikeFilledIcon size={20} /> : <LikeIcon size={20} />}
-          label="Like"
+          label={liked ? 'Liked' : 'Like'}
           active={liked}
-          disabled={status.isPending}
+          disabled={status.isPending || setLiked.isPending}
+          onSelect={() =>
+            setLiked.mutate(
+              { videoId: track.videoId, liked: !liked },
+              { onError: () => toast('Couldn’t update your likes') },
+            )
+          }
+        />
+      )}
+      {rated && (
+        <MenuQuickAction
+          icon={disliked ? <DislikeFilledIcon size={20} /> : <DislikeIcon size={20} />}
+          label={disliked ? 'Disliked' : 'Dislike'}
+          active={disliked}
+          disabled={status.isPending || setDisliked.isPending}
           onSelect={() => {
-            setLiked.mutate({ videoId: track.videoId, liked: !liked });
-            onClose();
+            setDisliked.mutate(
+              { videoId: track.videoId, disliked: !disliked },
+              { onError: () => toast('Couldn’t update your rating') },
+            );
+            // The phone's rule: disliking the song that's playing moves on from it.
+            if (!disliked && nowPlaying && usePlayer.getState().nowPlaying?.videoId === track.videoId) {
+              usePlayer.getState().next();
+            }
           }}
         />
       )}
-      {signedIn && !track.videoId.startsWith('src:') && (
-        <MenuQuickAction
-          icon={disliked ? <DislikeFilledIcon size={20} /> : <DislikeIcon size={20} />}
-          label="Dislike"
-          active={disliked}
-          disabled={status.isPending}
-          onSelect={noopClose}
-        />
-      )}
-      <MenuQuickAction icon={<ShareIcon size={20} />} label="Share" onSelect={noopClose} />
+      <MenuQuickAction
+        icon={<ShareIcon size={20} />}
+        label="Share"
+        disabled={!ownSong}
+        onSelect={() => void copyText(shareUrl(track.videoId), 'Link copied')}
+      />
     </MenuQuickActions>
   );
 }
@@ -172,11 +282,13 @@ function QuickActionsGroup({
 function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void }) {
   const stream = usePlayer((s) => (s.nowPlaying?.videoId === track.videoId ? s.nowPlaying.stream : null));
   const current = usePlayer((s) => s.nowPlaying?.videoId === track.videoId);
-  const hasAddons = useAddons((s) => s.playFromAddons && s.sources.some((source) => source.enabled));
+  const addonsOn = useAddons((s) => s.playFromAddons && s.sources.some((source) => source.enabled));
   const upgrading = useUpgrades((s) => s.upgrading.includes(track.videoId));
   const noBetter = useUpgrades((s) => s.noBetter?.videoId === track.videoId);
   const inParty = useParty((s) => !!s.code);
-  const ownSong = !track.videoId.startsWith('src:');
+  const ownSong = !isAddonKey(track.videoId);
+  // The addon list loads lazily; the row needs it to know addons are set up.
+  useEffect(() => void ensureAddonsLoaded(), []);
   const versions = useQuery({
     queryKey: ['versions', track.videoId],
     queryFn: () => versionsOf(track),
@@ -189,19 +301,42 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
   if (!current || !ownSong) return null;
 
   const isVideo = versions.data?.isVideo ?? !track.album;
-  const copyRow = config.desktop && stream && hasAddons && (stream.mode === 'addon' || !isVideo);
+  const onAddon = stream?.mode === 'addon';
+  const copyRow = config.desktop && (addonsOn || onAddon);
   const versionRow = !inParty;
   if (!copyRow && !versionRow) return null;
+
+  const upgrade = async () => {
+    onClose();
+    toast('Looking for a better copy…');
+    const upgraded = await upgradeQuality();
+    if (upgraded === true) toast('Upgraded to the addon’s copy');
+    else if (upgraded === false) toast('No better copy found');
+    else toast('Nothing to upgrade right now');
+  };
+
   return (
     <>
       <MenuSeparator />
       {copyRow &&
-        (stream.mode === 'addon' ? (
-          <MenuItem icon={<UpgradeIcon size={17} />} onSelect={() => (onClose(), revertToOriginal())}>
+        (onAddon ? (
+          <MenuItem
+            icon={<UpgradeIcon size={17} />}
+            description={stream?.client ? `Playing from ${stream.client}` : null}
+            onSelect={() => {
+              onClose();
+              toast(revertToOriginal() ? 'Back to YouTube’s original' : 'Couldn’t revert right now');
+            }}
+          >
             Revert to Original
           </MenuItem>
         ) : (
-          <MenuItem icon={<UpgradeIcon size={17} />} disabled={upgrading || noBetter} onSelect={() => (onClose(), void upgradeQuality())}>
+          <MenuItem
+            icon={<UpgradeIcon size={17} />}
+            description={isVideo ? 'Music videos play from YouTube' : stream ? null : 'Waiting for the stream…'}
+            disabled={upgrading || noBetter || isVideo || !stream}
+            onSelect={() => void upgrade()}
+          >
             {upgrading ? 'Upgrading Quality…' : noBetter ? 'No Better Copy Found' : 'Upgrade Quality'}
           </MenuItem>
         ))}
@@ -226,6 +361,26 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
   );
 }
 
+/** The phone's Copy log: this track's log lines, then its stats for nerds. */
+function copyLog(track: Track) {
+  const np = usePlayer.getState().nowPlaying;
+  const ids = new Set([track.videoId, ...(np?.videoId === track.videoId ? (np.aliasVideoIds ?? []) : [])]);
+  const lines = useTrackLog.getState().lines.filter((line) => line.about && ids.has(line.about));
+  const text = [
+    `${track.title} — ${track.artists.map((a) => a.name).join(', ')} (${track.videoId})`,
+    ...lines.map((line) => `+${(line.t / 1000).toFixed(3)}s ${line.level.toUpperCase()[0]} ${line.message}`),
+  ];
+  if (np && np.videoId === track.videoId) {
+    text.push('', '— Stats for nerds —');
+    const stream = describeStream(np);
+    if (stream) text.push(`Stream: ${stream}`);
+    if (np.streamInfo) text.push(`Info: ${np.streamInfo}`);
+    if (np.format) text.push(`Format: ${np.format}`);
+    if (np.loudnessDb != null) text.push(`Loudness: ${np.loudnessDb.toFixed(1)} dB`);
+  }
+  void copyText(text.join('\n'), `Copied ${lines.length} log line${lines.length === 1 ? '' : 's'}`);
+}
+
 function TrackMenuItems({
   track,
   variant,
@@ -240,28 +395,48 @@ function TrackMenuItems({
   const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer'>('main');
   const signedIn = useSignedIn();
   const automix = usePlayer((s) => s.automix);
+  const sleepEndsAt = useSleepTimer((s) => s.endsAt);
+  const sleepAfterTrack = useSleepTimer((s) => s.afterTrack);
+  const downloading = useDownloads((s) => s.active[track.videoId]);
+  const navigate = useNavigate();
+  const removeFromPlaylist = useRemoveFromPlaylist();
+  const removeFromHistory = useRemoveFromHistory();
 
   if (view === 'playlists') {
     return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
   }
   if (view === 'sleep-timer') {
-    return <SleepTimerChoices onBack={() => setView('main')} />;
+    return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
   }
 
-  const { playNext, addToQueue } = usePlayer.getState();
+  const { playNext, addToQueue, startRadio } = usePlayer.getState();
   const nowPlaying = variant === 'now-playing';
-  const isAddonTrack = track.videoId.startsWith('src:');
-  const canRemoveFromPlaylist = !nowPlaying && signedIn && !isAddonTrack && source?.type === 'playlist';
-  const canRemoveFromHistory = !nowPlaying && signedIn && !isAddonTrack && source?.type === 'library' && source.id === 'recent';
-  const showPlaylistGroup = (signedIn && !isAddonTrack) || canRemoveFromPlaylist;
+  const isAddonTrack = isAddonKey(track.videoId);
+  const removal = !nowPlaying && signedIn && !isAddonTrack ? (track.removal ?? null) : null;
+  const historyToken =
+    !nowPlaying && signedIn && !isAddonTrack && (track.historyToken ?? null) && (!source || source.type === 'library')
+      ? track.historyToken!
+      : null;
+  const showPlaylistGroup = (signedIn && !isAddonTrack) || !!removal;
   const artistNames = track.artists.map((a) => a.name).filter(Boolean).join(', ');
-  const showAlbum = Boolean(track.album?.id || track.album?.name || nowPlaying);
-  const showArtist = track.artists.length > 0 || nowPlaying;
-  const noopClose = onClose;
+  const showAlbum = !isAddonTrack && Boolean(track.album?.id || track.album?.name || nowPlaying);
+  const showArtist = !isAddonTrack && track.artists.length > 0;
+  const fallbackQuery = [track.title, artistNames].filter(Boolean).join(' ');
+
+  /** Opens a page whose address may need a lookup first; the full player closes as the route changes. */
+  const go = (resolve: () => Promise<string>) => {
+    onClose();
+    resolve()
+      .then((href) => {
+        useUi.getState().setFullScreen(false);
+        navigate(href);
+      })
+      .catch(() => toast('Couldn’t open that page'));
+  };
 
   return (
     <>
-      <QuickActionsGroup track={track} signedIn={signedIn} onClose={onClose} />
+      <QuickActionsGroup track={track} signedIn={signedIn} nowPlaying={nowPlaying} />
 
       {nowPlaying && <NowPlayingItems track={track} onClose={onClose} />}
 
@@ -277,8 +452,20 @@ function TrackMenuItems({
               Add to playlist
             </MenuItem>
           )}
-          {canRemoveFromPlaylist && (
-            <MenuItem icon={<RemoveFromPlaylistIcon size={17} />} onSelect={noopClose}>
+          {removal && (
+            <MenuItem
+              icon={<RemoveFromPlaylistIcon size={17} />}
+              onSelect={() => {
+                onClose();
+                removeFromPlaylist.mutate(
+                  { playlistId: removal.playlistId, videoId: track.videoId, setVideoId: removal.setVideoId },
+                  {
+                    onSuccess: () => toast('Removed from playlist'),
+                    onError: () => toast('Couldn’t remove it from the playlist'),
+                  },
+                );
+              }}
+            >
               Remove from this playlist
             </MenuItem>
           )}
@@ -286,36 +473,66 @@ function TrackMenuItems({
       )}
 
       <MenuSeparator />
-      <MenuItem icon={<RadioIcon size={17} />} onSelect={noopClose}>
-        Start radio
-      </MenuItem>
-      <MenuItem icon={<PlayNextIcon size={17} />} onSelect={() => (onClose(), playNext([track]))}>
+      {!isAddonTrack && (
+        <MenuItem
+          icon={<RadioIcon size={17} />}
+          onSelect={() => {
+            onClose();
+            startRadio(track).catch(() => toast('Couldn’t start a radio for this song'));
+          }}
+        >
+          Start radio
+        </MenuItem>
+      )}
+      <MenuItem icon={<PlayNextIcon size={17} />} onSelect={() => (onClose(), playNext([track]), toast('Playing next'))}>
         Play next
       </MenuItem>
-      <MenuItem icon={<PlayLastIcon size={17} />} onSelect={() => (onClose(), addToQueue([track]))}>
+      <MenuItem icon={<PlayLastIcon size={17} />} onSelect={() => (onClose(), addToQueue([track]), toast('Added to queue'))}>
         Add to queue
       </MenuItem>
-      <MenuItem icon={<DownloadIcon size={17} />} onSelect={noopClose}>
+      <MenuItem
+        icon={<DownloadIcon size={17} />}
+        disabled={downloading !== undefined}
+        description={downloading !== undefined ? `Downloading… ${Math.round(downloading * 100)}%` : null}
+        onSelect={() => (onClose(), void downloadTrack(track))}
+      >
         Download
       </MenuItem>
-      {canRemoveFromHistory && (
-        <MenuItem icon={<HistoryIcon size={17} />} onSelect={noopClose}>
+      {historyToken && (
+        <MenuItem
+          icon={<HistoryIcon size={17} />}
+          onSelect={() => {
+            onClose();
+            removeFromHistory.mutate({ token: historyToken }, {
+              onSuccess: () => toast('Removed from history'),
+              onError: () => toast('Couldn’t remove it from history'),
+            });
+          }}
+        >
           Remove from history
         </MenuItem>
       )}
 
       <MenuSeparator />
       {showAlbum && (
-        <MenuItem icon={<AlbumIcon size={17} />} description={track.album?.name ?? null} onSelect={noopClose}>
+        <MenuItem
+          icon={<AlbumIcon size={17} />}
+          description={track.album?.name ?? null}
+          onSelect={() => go(() => albumPageFor(track.videoId, track.album, fallbackQuery))}
+        >
           Open album
         </MenuItem>
       )}
       {showArtist && (
-        <MenuItem icon={<ArtistIcon size={17} />} description={artistNames || null} onSelect={noopClose}>
+        <MenuItem
+          icon={<ArtistIcon size={17} />}
+          description={artistNames || null}
+          onSelect={() => go(() => artistPageFor(track.videoId, track.artists[0]!))}
+        >
           Open artist
         </MenuItem>
       )}
-      <MenuItem icon={<InfoIcon size={17} />} onSelect={noopClose}>
+      <MenuItem icon={<InfoIcon size={17} />} onSelect={() => (onClose(), openSongInfo(track))}>
         Song Info
       </MenuItem>
 
@@ -324,17 +541,18 @@ function TrackMenuItems({
           <MenuSeparator />
           <MenuItem
             icon={<SleepTimerIcon size={17} />}
+            description={sleepEndsAt !== null ? 'On' : sleepAfterTrack ? 'After this song' : null}
             trailing={<ChevronRight size={14} />}
             onSelect={() => setView('sleep-timer')}
           >
             Sleep timer
           </MenuItem>
           {automix && (
-            <MenuItem icon={<AutomixIcon size={17} />} onSelect={noopClose}>
+            <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAudioPipelineOpen(true))}>
               Automix overview
             </MenuItem>
           )}
-          <MenuItem icon={<CopyLogIcon size={17} />} onSelect={noopClose}>
+          <MenuItem icon={<CopyLogIcon size={17} />} onSelect={() => (onClose(), copyLog(track))}>
             Copy log
           </MenuItem>
         </>

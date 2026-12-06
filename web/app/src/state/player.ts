@@ -104,6 +104,11 @@ interface PlayerState extends Settings {
   playTracks: (tracks: Track[], startIndex: number, source: QueueSource) => void;
   /** Plays one song on its own (search, home); AutoPlay carries on after it. */
   playTrack: (track: Track, source: QueueSource) => void;
+  /**
+   * "Start radio": the song's station (YouTube Music's RDAMVM mix). A song
+   * already playing keeps playing and its station replaces what's after it.
+   */
+  startRadio: (track: Track) => Promise<void>;
   /** Plays a bare video id (the Debug page). */
   playVideo: (videoId: string, hint?: Partial<Omit<NowPlaying, 'videoId'>>) => Promise<void>;
   playNext: (tracks: Track[], source?: QueueSource | null) => void;
@@ -310,9 +315,37 @@ function getDecks(): Promise<Deck[]> {
   return decksPromise;
 }
 
+// ---- Sleep timer (playback/sleepTimer.ts drives these) -------------------------------
+
+/** The sleep timer's fade, 0–1, on top of the volume. */
+let sleepGain = 1;
+/** "After this song": called as the song ends, which then stops instead of moving on. */
+let stopAfterTrack: (() => void) | null = null;
+
+export function setSleepGain(gain: number): void {
+  const next = Math.min(1, Math.max(0, gain));
+  if (Math.abs(next - sleepGain) < 0.002) return;
+  sleepGain = next;
+  applyVolumes();
+}
+
+export function setStopAfterTrack(callback: (() => void) | null): void {
+  stopAfterTrack = callback;
+}
+
+/** The sleep timer running out: playback pauses where it is. */
+export function pauseForSleep(): void {
+  const { status } = usePlayer.getState();
+  const audio = getAudio();
+  if (graph?.dj.loopMixing) cancelCrossfade();
+  if (prefetching) prefetching.startPlay = false;
+  if (status === 'playing' || status === 'buffering' || (audio && !audio.paused)) usePlayer.getState().togglePlay();
+  else if (status === 'loading') usePlayer.setState({ status: 'paused' });
+}
+
 function applyVolumes() {
   const { volume, muted } = usePlayer.getState();
-  const level = muted ? 0 : Math.min(1, Math.max(0, volume));
+  const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
   if (graph) {
     // Routed through Web Audio: the elements stay at 1 and the graph carries volume and the fade.
     const now = graph.ctx.currentTime;
@@ -357,6 +390,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           return entry && status === 'playing' ? queued(entry) : null;
         },
         next: () => {
+          // The sleep timer stops at this song's end: nothing to blend into.
+          if (stopAfterTrack) return null;
           const plan = planNext(true);
           if (plan?.kind !== 'index') return null;
           const entry = plan.queue[plan.index]!;
@@ -666,6 +701,40 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     set({ queue: buildOneOffQueue(queue, index, track, source) });
     void startAt(0);
     intent();
+  },
+
+  async startRadio(track) {
+    const source: QueueSource = { title: `${track.title} Radio`, type: 'radio', id: `RDAMVM${track.videoId}` };
+    const before = get();
+    const alreadyPlaying = before.queue[before.index]?.track.videoId === track.videoId;
+    if (alreadyPlaying) {
+      // The song plays on; the rest of the queue is about to be its station.
+      set({ queue: before.queue.slice(0, before.index + 1) });
+    } else {
+      canonical = null;
+      set({ queue: [asEntry(track, 'context', source)] });
+      void startAt(0);
+    }
+    intent();
+    try {
+      const { fetchRadio } = await import('@/data/music/api');
+      const { candidates, seedIsVideo } = await fetchRadio(track.videoId);
+      const now = get();
+      // Moved on while the station loaded: it's no longer wanted.
+      if (now.queue[now.index]?.track.videoId !== track.videoId) return;
+      const extra = extendStation(
+        now.queue.map((e) => e.track),
+        candidates,
+        RADIO_LENGTH,
+        seedIsVideo && !musicOnlyActive(),
+      );
+      set({ queue: [...now.queue, ...extra.map((t) => asEntry(t, 'context', source))] });
+      exhaustedSeeds.delete(track.videoId);
+      trackLog.i(`radio: ${extra.length} tracks from ${track.title}`, track.videoId);
+    } catch (error) {
+      trackLog.w(`couldn't load the radio: ${String(error)}`, track.videoId);
+      throw error;
+    }
   },
 
   async playVideo(videoId, hint = {}) {
@@ -1001,7 +1070,7 @@ function planNext(auto: boolean): NextPlan | null {
   return null;
 }
 
-async function advance(auto: boolean): Promise<void> {
+async function advance(auto: boolean, autoplay = true): Promise<void> {
   let plan = planNext(auto);
   if (!plan && usePlayer.getState().autoplay) {
     await refillAutoplay(true);
@@ -1016,12 +1085,13 @@ async function advance(auto: boolean): Promise<void> {
     const audio = getAudio();
     if (audio) {
       audio.currentTime = 0;
-      void audio.play();
+      if (autoplay) void audio.play();
+      else usePlayer.setState({ status: 'paused' });
     }
     return;
   }
   usePlayer.setState({ queue: plan.queue });
-  await startAt(plan.index, { auto });
+  await startAt(plan.index, { auto, autoplay });
 }
 
 /** Once a track is under way: prune hand-queued tracks already played, and top up AutoPlay. */
@@ -1055,6 +1125,8 @@ function warmNextAddonSearch() {
  * station arriving in one burst once the queue has run dry.
  */
 const MAX_QUEUED_AUTOPLAY = 10;
+/** How many songs "Start radio" queues (the phone's radio page). */
+const RADIO_LENGTH = 25;
 let refilling: Promise<void> | null = null;
 /** The track the last top-up was seeded from, so one track isn't asked about twice. */
 let autoplaySeed: string | null = null;
@@ -1181,7 +1253,7 @@ function cancelCrossfade() {
 /** Called as the track in front plays: within the crossfade length of its end, start the next one underneath. */
 function maybeCrossfade() {
   const state = usePlayer.getState();
-  if (!decks || fade || state.automix || !state.crossfadeSec || state.status !== 'playing') return;
+  if (!decks || fade || stopAfterTrack || state.automix || !state.crossfadeSec || state.status !== 'playing') return;
   const front = decks[active]!;
   const remaining = front.audio.duration - front.audio.currentTime;
   if (!Number.isFinite(remaining) || remaining > state.crossfadeSec || remaining < 1) return;
@@ -1562,6 +1634,14 @@ function bindElement(deck: Deck, n: number) {
   element.addEventListener('ended', () => {
     if (!inFront() || holding) return;
     endedListeners.forEach((listener) => listener());
+    // The sleep timer's "After this song": the next one is loaded, paused.
+    if (stopAfterTrack) {
+      const done = stopAfterTrack;
+      stopAfterTrack = null;
+      if (fade?.pending) cancelCrossfade();
+      void advance(true, false).then(done);
+      return;
+    }
     // The track ran out before the crossfade's next one could start: give up
     // on the fade and play the next track here. Waiting on it was silence for
     // as long as that load took, which on a slow or failing load (each client

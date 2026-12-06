@@ -32,7 +32,7 @@ export function NerdStats() {
 }
 
 /** "Opus · 48 kHz · 141 kbps · Stereo · itag 251 · VISIONOS direct", as much as is known. */
-function describeStream(np: NowPlaying): string | null {
+export function describeStream(np: NowPlaying): string | null {
   const s = np.stream;
   if (!s) return null;
   const parts = [

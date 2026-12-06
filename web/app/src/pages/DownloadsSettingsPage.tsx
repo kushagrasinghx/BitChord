@@ -1,20 +1,20 @@
 import { Download } from 'lucide-react';
-import { useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
+import { setDownloadSettings, useDownloadSettings, type DownloadQuality } from '@/playback/download';
 import { Select } from '@/components/Select';
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
 const QUALITIES = [
   { value: 'auto', label: 'Auto' },
-  { value: 'high', label: 'High' },
-  { value: 'lossless', label: 'Lossless' },
+  { value: 'high', label: 'High (YouTube)' },
+  { value: 'lossless', label: 'Lossless (addons)' },
 ];
 
 /** Downloads: offline quality and network. */
 export default function DownloadsSettingsPage() {
-  const [quality, setQuality] = useState('auto');
-  const [wifiOnly, setWifiOnly] = useState(true);
+  const quality = useDownloadSettings((s) => s.quality);
+  const wifiOnly = useDownloadSettings((s) => s.wifiOnly);
 
   return (
     <div className={settingsUi.centered}>
@@ -26,13 +26,13 @@ export default function DownloadsSettingsPage() {
               <Download size={18} />
             </span>
             <span className={settingsUi.rowLabel}>Download Quality</span>
-            <Select label="Download Quality" value={quality} options={QUALITIES} onChange={setQuality} />
+            <Select label="Download Quality" value={quality} options={QUALITIES} onChange={(value) => setDownloadSettings({ quality: value as DownloadQuality })} />
           </label>
           <Toggle
             label="Download over Wi-Fi only"
             detail="Avoid using mobile data for downloads."
             checked={wifiOnly}
-            onChange={setWifiOnly}
+            onChange={(on) => setDownloadSettings({ wifiOnly: on })}
           />
         </section>
       </div>

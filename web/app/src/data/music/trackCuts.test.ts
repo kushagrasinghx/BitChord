@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from './types';
-import { extractTrackCuts, pickSongCounterpart } from './api';
+import { extractTrackCuts, pickSongCounterpart, pickVideoCounterpart } from './api';
 
 function panelVideo({
   videoId,
@@ -172,5 +172,40 @@ describe('pickSongCounterpart', () => {
       'LAUkisZLpnM',
     );
     expect(matched).toBeNull();
+  });
+});
+
+describe('pickVideoCounterpart', () => {
+  it('matches the official artist music video and ignores lyric videos and reuploaders', () => {
+    const matched = pickVideoCounterpart(
+      [
+        songCandidate({
+          videoId: 'P36BZUJM9uI',
+          title: 'Nippa - Bittersweet (Lyrics)',
+          artists: [{ name: 'Nippa', id: null }],
+          album: null,
+          isVideo: true,
+        }),
+        songCandidate({
+          videoId: 'ga4wu1vxhGg',
+          title: 'Nippa - Bittersweet',
+          artists: [{ name: 'Underrated Vibes', id: null }],
+          album: null,
+          isVideo: true,
+        }),
+        songCandidate({
+          videoId: 'LAUkisZLpnM',
+          title: 'Bittersweet',
+          artists: [{ name: 'Nippa', id: 'UC_nippa' }],
+          album: null,
+          durationSec: 178,
+          isVideo: true,
+        }),
+      ],
+      { title: 'Bittersweet', artist: 'Nippa', durationSec: 178, album: 'Homegrown', isExplicit: null },
+      'b0GQAN8DsUs',
+    );
+    expect(matched?.videoId).toBe('LAUkisZLpnM');
+    expect(matched?.isVideo).toBe(true);
   });
 });

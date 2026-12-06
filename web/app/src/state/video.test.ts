@@ -47,13 +47,17 @@ describe('video state', () => {
     expect(qualityLabel(480)).toBe('480p');
   });
 
-  it('suppresses auto-video when Prefer Song is on while allowing per-track overrides', () => {
+  it('suppresses auto-video when Prefer Song is on while allowing per-track show/hide overrides', () => {
     expect(isVideoAllowed('vid-1', useVideo.getState())).toBe(true);
+
+    setVideoOverride({ videoId: 'vid-1', show: false });
+    expect(isVideoAllowed('vid-1', useVideo.getState())).toBe(false);
+    expect(isVideoAllowed('vid-2', useVideo.getState())).toBe(true);
 
     setSuppressAutoVideo(true);
     expect(isVideoAllowed('vid-1', useVideo.getState())).toBe(false);
 
-    setVideoOverride('vid-1');
+    setVideoOverride({ videoId: 'vid-1', show: true });
     expect(isVideoAllowed('vid-1', useVideo.getState())).toBe(true);
     expect(isVideoAllowed('vid-2', useVideo.getState())).toBe(false);
 

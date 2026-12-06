@@ -1789,6 +1789,27 @@ jobs:
           print("widgets patched")
           PYEOF
 
+      - name: Apply wavr v1.3f (english UI language, bold headings, plus label)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          def rep(path,a,b):
+              s=open(path).read()
+              assert a in s,a
+              open(path,"w").write(s.replace(a,b,1))
+          rep(root+"/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/Innertube.kt",
+           "get() = com.music.bitchord.data.LocaleTags.ytHl(currentLocaleTag)",
+           'get() = "en"')
+          rep(root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt",
+           "style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.4.sp),",
+           "style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.W800, fontSize = 15.sp, letterSpacing = 0.2.sp),")
+          rep(root+"/app/src/main/java/com/music/bitchord/MainActivity.kt",
+           "BottomTab(radioLabel, BitChordIcons.TabRadio),",
+           'BottomTab(" ", BitChordIcons.TabRadio),')
+          print("ui15 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

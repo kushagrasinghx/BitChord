@@ -68,6 +68,17 @@
         android:name="android.permission.READ_PHONE_STATE"
         tools:node="remove" />
 
+    <!--
+      Allow MediaSessionManager.isTrustedForMediaControl to resolve package
+      info for apps holding NotificationListenerService (e.g. Dynamic Island,
+      widgets, third-party media controllers) on Android 11+.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.service.notification.NotificationListenerService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".BitChordApplication"
         android:allowBackup="true"

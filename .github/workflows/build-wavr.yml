@@ -1749,6 +1749,31 @@ jobs:
           edit(A+"MainActivity.kt",main)
           PYEOF
 
+      - name: Dedupe imports and add search import
+        run: |
+          python3 - <<'PYEOF'
+          import glob
+          M="app/src/main/java/com/music/bitchord/MainActivity.kt"
+          s=open(M).read()
+          imp="import com.music.bitchord.ui.screens.WavrSpotifySearch"
+          if imp not in s:
+              s=s.replace("import com.music.bitchord.ui.screens.WearOsScreen",imp+"\nimport com.music.bitchord.ui.screens.WearOsScreen",1)
+          open(M,"w").write(s)
+          n=0
+          for f in glob.glob("**/*.kt",recursive=True):
+              L=open(f).read().split("\n")
+              seen=set();out=[]
+              for l in L:
+                  if l.startswith("import "):
+                      if l in seen:
+                          n+=1
+                          continue
+                      seen.add(l)
+                  out.append(l)
+              open(f,"w").write("\n".join(out))
+          print("removed dup imports",n)
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

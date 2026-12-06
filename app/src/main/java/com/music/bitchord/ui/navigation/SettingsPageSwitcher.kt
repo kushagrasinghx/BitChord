@@ -66,7 +66,7 @@ internal fun SettingsPageSwitcher(
         } else {
             null
         }
-        var pageModifier = Modifier
+        var pageModifier: Modifier = Modifier
         if (blurProgress != null) {
             pageModifier = pageModifier.graphicsLayer {
                 val progress = blurProgress.value

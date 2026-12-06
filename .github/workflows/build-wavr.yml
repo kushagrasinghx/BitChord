@@ -69,11 +69,50 @@ jobs:
               <style name="Theme.BitChord" parent="Theme.AppCompat.DayNight.NoActionBar">
                   <item name="android:windowBackground">@drawable/wavr_splash</item>
                   <item name="android:windowSplashScreenBackground">#08080F</item>
-                  <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+                  <item name="android:windowSplashScreenAnimatedIcon">@drawable/wavr_splash_avd</item>
+                  <item name="android:windowSplashScreenAnimationDuration">1000</item>
               </style>
           </resources>
           X
           mkdir -p app/src/main/res/values-night-v31 && cp app/src/main/res/values-v31/wavr_splash.xml app/src/main/res/values-night-v31/wavr_splash.xml
+          # animated splash (Android 12+): the wave-w draws itself, a light runs along it. System-driven, so it cannot be skipped by main-thread jank.
+          cat > app/src/main/res/drawable/wavr_splash_avd.xml <<'X'
+          <animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+              android:drawable="@drawable/wavr_splash_vector">
+              <target android:name="base">
+                  <aapt:attr name="android:animation">
+                      <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1"
+                          android:duration="650" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+                  </aapt:attr>
+              </target>
+              <target android:name="shine">
+                  <aapt:attr name="android:animation">
+                      <set android:ordering="together">
+                          <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0.14" android:valueTo="1"
+                              android:startOffset="300" android:duration="650" android:interpolator="@android:interpolator/linear"/>
+                          <objectAnimator android:propertyName="trimPathStart" android:valueFrom="0" android:valueTo="1"
+                              android:startOffset="300" android:duration="650" android:interpolator="@android:interpolator/linear"/>
+                      </set>
+                  </aapt:attr>
+              </target>
+          </animated-vector>
+          X
+          cat > app/src/main/res/drawable/wavr_splash_vector.xml <<'X'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:name="base" android:fillColor="#00000000" android:strokeWidth="7.5" android:strokeLineCap="round" android:strokeLineJoin="round"
+                  android:trimPathEnd="1"
+                  android:pathData="M28,40 C34,40 36,72 41,72 C47,72 49,46 54,46 C59,46 61,72 67,72 C72,72 74,40 80,40">
+                  <aapt:attr name="android:strokeColor">
+                      <gradient android:startX="28" android:startY="0" android:endX="80" android:endY="0"
+                          android:startColor="#FF8250FF" android:endColor="#FF00D6FF"/>
+                  </aapt:attr>
+              </path>
+              <path android:name="shine" android:fillColor="#00000000" android:strokeColor="#F2FFFFFF" android:strokeWidth="7.5" android:strokeLineCap="round" android:strokeLineJoin="round"
+                  android:trimPathStart="0" android:trimPathEnd="0"
+                  android:pathData="M28,40 C34,40 36,72 41,72 C47,72 49,46 54,46 C59,46 61,72 67,72 C72,72 74,40 80,40"/>
+          </vector>
+          X
           # accent: Apple red -> wavr violet; ember -> cyan in the brand meshes
           find app shared sharedUi wearos tv -name '*.kt' -print0 | xargs -0 sed -i 's|0xFFFA2D48|0xFF8250FF|g; s|0xFFFF7A45|0xFF00D6FF|g; s|#FA2D48|#8250FF|g; s|rgba(250,45,72|rgba(130,80,255|g; s|0xFFFA2D48.toInt|0xFF8250FF.toInt|g'
           cat > NOTICE-BITCHORD.md <<N
@@ -85,6 +124,68 @@ jobs:
           s=open('README.md',encoding='utf-8').read()
           s=s.replace('BitChord','wavr') if False else s
           open('README.md','w',encoding='utf-8').write("# wavr\n\n> Based on [BitChord](https://github.com/kushagrasinghx/BitChord) by kushagrasinghx (GPL-3.0). wavr is free and open source under the same license.\n\nUnofficial YouTube Music client with Apple Music style UI and Spotify account import. Not affiliated with YouTube/Google or Spotify.\n\n---\n\n"+s)
+          P
+          python3 - <<'P'
+          import re,glob
+          for f in glob.glob('app/src/main/res/values*/strings.xml')+glob.glob('wearos/src/main/res/values*/strings.xml'):
+              t=open(f,encoding='utf-8').read()
+              t2=re.sub(r'(>[^<]*)BitChord',lambda m:m.group(1)+'wavr',t)
+              while t2!=t:
+                  t=t2; t2=re.sub(r'(>[^<]*)BitChord',lambda m:m.group(1)+'wavr',t)
+              open(f,'w',encoding='utf-8').write(t)
+          p='sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/MeshGradient.kt'
+          s=open(p,encoding='utf-8').read()
+          a=s.index('val WelcomeMeshPalettes'); b=s.index('\n)\n',a)+3
+          new="""val WelcomeMeshPalettes: List<MeshPalette> = listOf(
+              MeshPalette(listOf(Color(0xFF8250FF), Color(0xFF00D6FF), Color(0xFF3B1FA8), Color(0xFF0A0A14))),
+              MeshPalette(listOf(Color(0xFF6A3DFF), Color(0xFF00B8D4), Color(0xFF1A0F3A), Color(0xFF2979FF))),
+              MeshPalette(listOf(Color(0xFF00D6FF), Color(0xFF8250FF), Color(0xFF0D1B4A), Color(0xFF5E35B1))),
+              MeshPalette(listOf(Color(0xFF9C6BFF), Color(0xFF00E5C8), Color(0xFF241466), Color(0xFF0A0A14))),
+          )
+          """
+          s=s[:a]+new+s[b:]
+          open(p,'w',encoding='utf-8').write(s)
+          P
+          # onboarding / home / share-card / watch logo: wave-w mark replaces the bars logo (white, tinted by callers)
+          for f in app/src/main/res/drawable/ic_logo.xml sharedUi/src/commonMain/composeResources/drawable/ic_logo.xml wearos/src/main/res/drawable/ic_logo.xml; do
+          cat > $f <<'X'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="28dp" android:height="18dp" android:viewportWidth="730" android:viewportHeight="484">
+            <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="58" android:strokeLineCap="round" android:strokeLineJoin="round"
+                android:pathData="M70,100 C140,100 160,384 218,384 C284,384 306,170 365,170 C424,170 446,384 512,384 C570,384 590,100 660,100"/>
+          </vector>
+          X
+          done
+          python3 - <<'P'
+          import re,glob
+          for f in glob.glob('sharedUi/src/commonMain/composeResources/values*/strings.xml'):
+              t=open(f,encoding='utf-8').read()
+              t2=re.sub(r'(>[^<]*)BitChord',lambda m:m.group(1)+'wavr',t)
+              while t2!=t:
+                  t=t2; t2=re.sub(r'(>[^<]*)BitChord',lambda m:m.group(1)+'wavr',t)
+              open(f,'w',encoding='utf-8').write(t)
+          def sub(path,pairs):
+              t=open(path,encoding='utf-8').read()
+              for a,b in pairs: t=t.replace(a,b)
+              open(path,'w',encoding='utf-8').write(t)
+          A='app/src/main/java/com/music/bitchord/'
+          sub(A+'ui/player/LyricsShareVideo.kt',[('}/BitChord"','}/wavr"'),('"BitChord")','"wavr")')])
+          sub(A+'ui/player/LyricsShareCard.kt',[('BRAND = "BitChord"','BRAND = "wavr"')])
+          sub(A+'ui/screens/SettingsSheet.kt',[('"Music/BitChord"','"Music/wavr"')])
+          sub(A+'ui/replay/ReplayStories.kt',[('text = "BitChord"','text = "wavr"')])
+          sub(A+'ui/replay/year/ReplayYearStories.kt',[('text = "BitChord"','text = "wavr"')])
+          sub(A+'ui/replay/ReplayPoster.kt',[('"BitChord"','"wavr"')])
+          sub(A+'ui/replay/ReplayShareSheet.kt',[('}/BitChord"','}/wavr"')])
+          sub(A+'download/DownloadStore.kt',[('const val FOLDER = "BitChord"','const val FOLDER = "wavr"')])
+          sub(A+'data/discord/DiscordRPC.kt',[('"Visit BitChord"','"Visit wavr"')])
+          sub(A+'data/stats/Backup.kt',[('a BitChord backup','a wavr backup'),('version of BitChord"','version of wavr"')])
+          for f in glob.glob('tv/src/main/java/**/*.kt',recursive=True):
+              t=open(f,encoding='utf-8').read()
+              t=re.sub(r'(contentDescription = |title = |message = |blurb = |TvRemoteStatus\(false, "No Song Playing", |DefaultBlurb = |text = )("[^"\n]*)BitChord',lambda m:m.group(1)+m.group(2)+'wavr',t)
+              t=t.replace('BitChord\'s pages','wavr\'s pages').replace('new version of BitChord for TV','new version of wavr for TV').replace('on the BitChord phone app','on the wavr phone app').replace('"BitChord TV"','"wavr TV"').replace('BitChord will use','wavr will use').replace('BitChord needs permission','wavr needs permission').replace('preferences for BitChord','preferences for wavr').replace('"BitChord ${update.version}','"wavr ${update.version}')
+              open(f,'w',encoding='utf-8').write(t)
+          sub('tv/build.gradle.kts',[('"app_name", "BitChord TV"','"app_name", "wavr TV"')])
+          sub('wearos/build.gradle.kts',[('"app_name", "BitChord"','"app_name", "wavr"')])
           P
           echo rebrand done
       - name: Throwaway signing key (no secrets needed)

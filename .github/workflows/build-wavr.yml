@@ -1167,6 +1167,99 @@ jobs:
           edit(D,det)
           PYEOF
 
+      - name: Apply wavr v1.3c patch 4 (wide fan, library header and search, explore tiles)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          def rep(s,a,b):
+              assert a in s,a[:80]
+              return s.replace(a,b,1)
+          def edit(path,fn):
+              s=open(path).read();s=fn(s);open(path,"w").write(s);print("patched",path.split("/")[-1])
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          def det(s):
+              s=rep(s,"distinct().take(4)","distinct().take(6)")
+              s=rep(s,"val angles = listOf(-15f, -8f, 8f, 15f)\n        urls.take(4)","val angles = listOf(-27f, 27f, -18f, 18f, -9f, 9f)\n        urls.take(6)")
+              s=rep(s,"if (urls.size < 4)","if (urls.size < 3)")
+              return s
+          edit(D,det)
+          L=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt"
+          def lib(s):
+              s=rep(s,"    var wavrSel by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(1) }","    var wavrSel by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(1) }\n    var wavrQ by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(\"\") }")
+              s=rep(s,"    var wavrQ by","    var wavrSort by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }\n    var wavrCols by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(3) }\n    var wavrQ by")
+              s=rep(s,"WavrAlbumGrid3(shelf, onShelfItemClick)","WavrAlbumGrid3(shelf, onShelfItemClick, wavrCols)")
+              s=rep(s,"private fun WavrAlbumGrid3(shelf: HomeShelf, onItemClick: (ShelfItem) -> Unit) {","private fun WavrAlbumGrid3(shelf: HomeShelf, onItemClick: (ShelfItem) -> Unit, cols: Int = 3) {")
+              s=rep(s,"shelf.items.chunked(3).forEach { row ->","shelf.items.chunked(cols).forEach { row ->")
+              s=rep(s,"repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }","repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }")
+              s=rep(s,"""                    item(key = "wavr-pill") { WavrLibPill(wavrSel) { wavrSel = it } }
+                              shelves.filter""","""                    item(key = "wavr-pill") { WavrLibTop(wavrSel, { wavrSel = it }, wavrSort, { wavrSort = !wavrSort }, wavrCols, { wavrCols = if (wavrCols == 3) 2 else 3 }) }
+                              item(key = "wavr-search") { WavrLibSearch(wavrQ) { wavrQ = it } }
+                              shelves.map { sh -> if (wavrQ.isBlank() || (wavrIsAlbums(sh.title).not() && sh.title != PLAYLISTS)) sh else sh.copy(items = sh.items.filter { it.title.contains(wavrQ, ignoreCase = true) }) }.map { sh -> if (wavrSort && wavrIsAlbums(sh.title)) sh.copy(items = sh.items.sortedBy { it.title.lowercase() }) else sh }.filter""")
+              s+="""
+
+          @androidx.compose.runtime.Composable
+          private fun WavrLibTop(sel: Int, onSel: (Int) -> Unit, sorted: Boolean, onSort: () -> Unit, cols: Int, onCols: () -> Unit) {
+              val accent = androidx.compose.ui.graphics.Color(0xFFD6C39A)
+              Row(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                  Box(
+                      Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                          .background(if (sorted) accent else androidx.compose.ui.graphics.Color(0x22FFFFFF)).clickable { onSort() },
+                      contentAlignment = Alignment.Center,
+                  ) { Text("A-Z", color = if (sorted) androidx.compose.ui.graphics.Color(0xFF1A1610) else MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelSmall) }
+                  Box(Modifier.offset(x = (-PAGE_GUTTER))) { WavrLibPill(sel, onSel) }
+                  Box(
+                      Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                          .background(androidx.compose.ui.graphics.Color(0x22FFFFFF)).clickable { onCols() },
+                      contentAlignment = Alignment.Center,
+                  ) { Text(cols.toString(), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelLarge) }
+              }
+          }
+
+          @androidx.compose.runtime.Composable
+          private fun WavrLibSearch(query: String, onChange: (String) -> Unit) {
+              val accent = androidx.compose.ui.graphics.Color(0xFFD6C39A)
+              Box(
+                  Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = PAGE_GUTTER, vertical = 6.dp)
+                      .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                      .background(androidx.compose.ui.graphics.Color(0x22FFFFFF))
+                      .padding(horizontal = 18.dp, vertical = 12.dp),
+              ) {
+                  if (query.isEmpty()) Text("Search...", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                  androidx.compose.foundation.text.BasicTextField(
+                      value = query,
+                      onValueChange = onChange,
+                      singleLine = true,
+                      textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
+                      cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
+                      modifier = Modifier.fillMaxWidth(),
+                  )
+              }
+          }
+          """
+              return s
+          edit(L,lib)
+
+          E=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ExploreScreen.kt"
+          def exp(s):
+              s=rep(s,"    val base = item.stripeColor?.let { Color(it.toInt()) } ?: fallbackMoodColor(item.title)","""    val raw = item.stripeColor?.let { Color(it.toInt()) } ?: fallbackMoodColor(item.title)
+              val gray = raw.red * 0.299f + raw.green * 0.587f + raw.blue * 0.114f
+              val base = lerp(Color(gray, gray, gray), Color(0xFFD6C39A), 0.5f)""")
+              s=rep(s,"""            item.thumbnailUrl?.let { artwork ->""","""            if (item.thumbnailUrl == null) Text(
+                          "w",
+                          fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                          fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                          fontSize = androidx.compose.ui.unit.TextUnit(58f, androidx.compose.ui.unit.TextUnitType.Sp),
+                          color = Color.White.copy(alpha = 0.16f),
+                          modifier = Modifier.align(Alignment.Center),
+                      )
+                      item.thumbnailUrl?.let { artwork ->""")
+              return s
+          edit(E,exp)
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

@@ -31,6 +31,7 @@ import {
   setTrackLiked,
   type LikeStatus,
   type Paged,
+  type TrackCutHint,
 } from './api';
 import { isLibrarySection, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
 import type { AlbumPage, BrowseLink, BrowsePage, HeaderInfo, PlaylistPage, Shelf, Track } from './types';
@@ -53,8 +54,8 @@ export const searchQuery = (query: string) =>
   queryOptions({ queryKey: ['music', 'search', query], queryFn: () => fetchSearch(query), staleTime: STALE });
 export const browseQuery = (link: BrowseLink) =>
   queryOptions({ queryKey: ['music', 'browse', link.browseId, link.params], queryFn: () => fetchBrowse(link), staleTime: STALE });
-export const trackCutsQuery = (videoId: string) =>
-  queryOptions({ queryKey: ['music', 'cuts', videoId], queryFn: () => fetchTrackCuts(videoId), staleTime: STALE });
+export const trackCutsQuery = (videoId: string, hint?: TrackCutHint) =>
+  queryOptions({ queryKey: ['music', 'cuts', videoId], queryFn: () => fetchTrackCuts(videoId, hint), staleTime: STALE });
 
 type HomePageParam = (() => Promise<Paged<Shelf[]>>) | null;
 export const homeQuery = () =>
@@ -121,10 +122,10 @@ export function useBrowse(link: BrowseLink) {
   const { ready } = useYouTubeReady();
   return useQuery({ ...browseQuery(link), enabled: ready });
 }
-export function useTrackCuts(videoId: string | null | undefined) {
+export function useTrackCuts(videoId: string | null | undefined, hint?: TrackCutHint) {
   const { ready } = useYouTubeReady();
   return useQuery({
-    ...trackCutsQuery(videoId ?? ''),
+    ...trackCutsQuery(videoId ?? '', hint),
     enabled: ready && !!videoId,
   });
 }

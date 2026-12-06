@@ -1,4 +1,5 @@
 import type { YTMusic, YTNodes } from 'youtubei.js/web';
+import { best as bestTrackMatch, queries as trackMatchQueries, type MatchCandidate, type MatchTarget } from '@/data/match/trackMatcher';
 import type { Candidate } from '@/playback/queue/builder';
 import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
 import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
@@ -368,6 +369,15 @@ export interface TrackCuts {
   video: Track | null;
 }
 
+/** Optional metadata hint from the queue entry when resolving a counterpart cut. */
+export interface TrackCutHint {
+  title?: string;
+  artists?: Track['artists'];
+  album?: Track['album'];
+  durationSec?: number | null;
+  explicit?: boolean;
+}
+
 /** Extracts the catalogue song cut and music video cut from a watch-queue row or wrapper. */
 export function extractTrackCuts(raw: Raw): TrackCuts {
   const panelVideos = panelCuts(raw).filter((c) => !!c.video_id);
@@ -377,6 +387,21 @@ export function extractTrackCuts(raw: Raw): TrackCuts {
     song: songNode ? toPanelTrack(songNode, false) : null,
     video: videoNode ? toPanelTrack(videoNode, true) : null,
   };
+}
+
+/** Picks the best catalogue audio track matching [target] from YouTube Music song search results. */
+export function pickSongCounterpart(candidates: readonly Track[], target: MatchTarget, excludeVideoId: string): Track | null {
+  const pool: (MatchCandidate & { track: Track })[] = candidates
+    .filter((t) => !t.isVideo && t.videoId !== excludeVideoId)
+    .map((track) => ({
+      track,
+      title: track.title,
+      artist: track.artists.map((a) => a.name).join(', '),
+      durationSec: track.durationSec,
+      album: track.album?.name ?? null,
+      explicit: track.explicit ? true : null,
+    }));
+  return bestTrackMatch(pool, target)?.track ?? null;
 }
 
 /** One watch-queue row as a track: the catalogue song (the cut with an album), or its music video for [wantVideo]. */
@@ -393,14 +418,35 @@ function panelCandidate(raw: Raw, wantVideo = false): Candidate | null {
 // ---- Player links ---------------------------------------------------------------
 
 /**
- * The paired song (ATV) and music video (OMV/UGC) cuts for [videoId], from
- * YouTube Music's watch-queue entry for that track.
+ * The paired song (ATV) and music video (OMV/UGC) cuts for [videoId].
+ * Checks YouTube Music's watch-queue wrapper first; when a music video has no
+ * wrapper counterpart (common on albums/singles without Premium), falls back to
+ * matching the studio song via YouTube Music's Songs search and TrackMatcher.
  */
-export async function fetchTrackCuts(videoId: string): Promise<TrackCuts> {
+export async function fetchTrackCuts(videoId: string, hint?: TrackCutHint): Promise<TrackCuts> {
   const yt = await getMusicClient();
   const panel = await yt.music.getUpNext(videoId, false);
   const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
-  return row ? extractTrackCuts(row) : { song: null, video: null };
+  const cuts = row ? extractTrackCuts(row) : { song: null, video: null };
+  if (cuts.song || !cuts.video) return cuts;
+
+  const title = cuts.video.title || hint?.title || '';
+  const artists = cuts.video.artists.length ? cuts.video.artists : (hint?.artists ?? []);
+  const artist = artists.map((a) => a.name).join(', ');
+  const target: MatchTarget = {
+    title,
+    artist,
+    durationSec: cuts.video.durationSec ?? hint?.durationSec ?? null,
+    album: cuts.video.album?.name ?? hint?.album?.name ?? null,
+    // Music videos often omit YouTube's explicit badge even when the studio cut is explicit.
+    isExplicit: cuts.video.explicit || hint?.explicit ? true : null,
+    isVideo: true,
+  };
+  const query = trackMatchQueries(target)[0];
+  if (!query) return cuts;
+  const results = await searchSongs(query).catch(() => []);
+  const matched = pickSongCounterpart(results, target, videoId);
+  return matched ? { song: matched, video: cuts.video } : cuts;
 }
 
 /**

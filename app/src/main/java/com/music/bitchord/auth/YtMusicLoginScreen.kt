@@ -2,8 +2,11 @@ package com.music.bitchord.auth
 
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,6 +107,14 @@ fun YtMusicLoginScreen(
                 configureWebView(this)
 
                 webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
+                        val url = request.url?.toString() ?: return false
+                        return handleLoginNavigation(view, url)
+                    }
+
                     override fun onPageFinished(view: WebView?, url: String?) {
                         // Reaching the Music origin only enables confirmation.
                         // A multi-channel login can still be waiting for the
@@ -209,3 +220,51 @@ private fun String?.parseConfig(): JsonObject? =
 
 private fun JsonObject.string(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+internal sealed interface LoginUrlAction {
+    data object AllowInWebView : LoginUrlAction
+    data class LoadFallback(val url: String) : LoginUrlAction
+    data object BlockExternalScheme : LoginUrlAction
+}
+
+private fun handleLoginNavigation(view: WebView, url: String): Boolean {
+    return when (val action = classifyLoginNavigation(url)) {
+        LoginUrlAction.AllowInWebView -> false
+        is LoginUrlAction.LoadFallback -> {
+            view.loadUrl(action.url)
+            true
+        }
+        LoginUrlAction.BlockExternalScheme -> true
+    }
+}
+
+internal fun classifyLoginNavigation(url: String): LoginUrlAction {
+    val scheme = url.substringBefore(':', missingDelimiterValue = "").lowercase()
+    return when (scheme) {
+        "http", "https", "about" -> LoginUrlAction.AllowInWebView
+        "intent" -> {
+            val fallback = extractIntentFallbackUrl(url)
+            if (fallback != null) LoginUrlAction.LoadFallback(fallback)
+            else LoginUrlAction.BlockExternalScheme
+        }
+        else -> LoginUrlAction.BlockExternalScheme
+    }
+}
+
+internal fun extractIntentFallbackUrl(intentUrl: String): String? {
+    val marker = "#Intent;"
+    val start = intentUrl.indexOf(marker)
+    if (start < 0) return null
+    val fragment = intentUrl.substring(start + marker.length)
+    for (part in fragment.split(';')) {
+        if (!part.startsWith("S.browser_fallback_url=")) continue
+        val raw = part.removePrefix("S.browser_fallback_url=")
+        val decoded = runCatching { URLDecoder.decode(raw, StandardCharsets.UTF_8.name()) }.getOrNull()
+            ?: return null
+        val scheme = decoded.substringBefore(':', missingDelimiterValue = "").lowercase()
+        if (scheme == "http" || scheme == "https") {
+            return decoded
+        }
+    }
+    return null
+}

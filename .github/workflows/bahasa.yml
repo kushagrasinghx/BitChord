@@ -1,274 +1,263 @@
-name: Bahasa Inggris dan Indonesia saja
+name: BitChord - Splash startup monokrom dan gradasi layar Cari
 
+# Jalankan setelah workflow "Pecah AzmusicApp" selesai dan build-nya lolos.
 on:
   workflow_dispatch:
+    inputs:
+      branch:
+        description: Nama branch hasil patch
+        default: claude/splash-search-gradient
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
 
 jobs:
-  bahasa:
+  patch:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tulis dan jalankan patch
+        run: |
+          cat > "$RUNNER_TEMP/splash_search.py" <<'PYEOF'
+          import pathlib, re, sys
 
-    - name: Lengkapi terjemahan Indonesia
-      run: |
-        F=sharedUi/src/commonMain/composeResources/values-id/strings.xml
-        if grep -q 'name="best_part"' "$F"; then
-          echo "Terjemahan sudah ada, dilewati"
-        else
-          sed -i '/<\/resources>/d' "$F"
-          cat >> "$F" <<'EOF'
-              <string name="best_part">Bagian Terbaik</string>
-              <string name="best_part_description">Lewati ke bagian terbaik</string>
-              <string name="watch_output">Jam Tangan</string>
-              <string name="watch_output_subtitle">Putar di speaker atau headphone jam tangan Anda</string>
-              <string name="previously_played">Sebelumnya diputar</string>
-              <string name="search_addons_hint">Cari di addon Anda</string>
-              <string name="search_addons_empty">Cari di semua addon yang aktif sekaligus. Lagu diputar langsung dari addon.</string>
-              <string name="search_addons_no_results">Tidak ada addon yang memiliki “%1$s”.</string>
-              <string name="sign_in_with_google">Masuk dengan Google</string>
-              <string name="top_picks_for_you">Pilihan Teratas untuk Anda</string>
-              <string name="top_pick_made_for_you">Dibuat untuk Anda</string>
-              <string name="top_pick_mood_for_you">Suasana untuk Anda</string>
-              <string name="top_pick_featuring">Menampilkan %1$s</string>
-              <string name="top_pick_and_similar">%1$s &amp; Artis Serupa</string>
-              <string name="top_pick_named_station">Stasiun %1$s</string>
-              <string name="top_pick_your_station">Stasiun Anda</string>
-              <string name="top_pick_discovery_station">Stasiun Penemuan</string>
-              <string name="top_pick_new_from">Baru dari %1$s</string>
-              <string name="mood_energy">Energi</string>
-              <string name="mood_energy_line">Lagu bertenaga tinggi agar Anda terus bergerak.</string>
-              <string name="mood_relax">Santai</string>
-              <string name="mood_relax_line">Suara lembut dan menenangkan untuk memperlambat ritme.</string>
-              <string name="mood_feeling_blue">Lagi Galau</string>
-              <string name="mood_feeling_blue_line">Lagu sedih untuk saat Anda membutuhkannya.</string>
-              <string name="mood_feel_good">Bikin Senang</string>
-              <string name="mood_feel_good_line">Lagu ceria untuk mengangkat suasana hari.</string>
-              <string name="mood_focus">Fokus</string>
-              <string name="mood_focus_line">Musik stabil agar Anda tetap berada dalam zona fokus.</string>
-              <string name="mood_heartbreak">Patah Hati</string>
-              <string name="mood_heartbreak_line">Lagu putus cinta, satu tetes air mata demi satu.</string>
-              <string name="mood_love">Cinta</string>
-              <string name="mood_love_line">Lagu romantis untuk momen spesial.</string>
-              <string name="find_your_mood">Temukan Suasana Anda</string>
-              <string name="mood_after_hours">Larut Malam</string>
-              <string name="mood_after_hours_line">Irama malam hari saat kota mulai sunyi.</string>
-              <string name="mood_alone_time">Waktu Sendiri</string>
-              <string name="mood_alone_time_line">Lagu mellow untuk waktu bersama diri sendiri.</string>
-              <string name="mood_chill">Chill</string>
-              <string name="mood_chill_line">Suara santai untuk bersantai.</string>
-              <string name="mood_commuting">Perjalanan</string>
-              <string name="mood_commuting_line">Soundtrack yang pas untuk di jalan.</string>
-              <string name="mood_eating_cooking">Makan &amp; Masak</string>
-              <string name="mood_eating_cooking_line">Musik hangat dan nyaman untuk dapur dan meja makan.</string>
-              <string name="mood_evening">Petang</string>
-              <string name="mood_evening_line">Lagu lembut untuk menutup hari.</string>
-              <string name="mood_fitness">Kebugaran</string>
-              <string name="mood_fitness_line">Lagu menghentak untuk mendorong Anda lebih jauh.</string>
-              <string name="mood_gaming">Gaming</string>
-              <string name="mood_gaming_line">Soundtrack untuk naik level.</string>
-              <string name="mood_home">Di Rumah</string>
-              <string name="mood_home_line">Musik santai untuk hari yang tenang di rumah.</string>
-              <string name="mood_morning">Pagi</string>
-              <string name="mood_morning_line">Lagu ceria untuk memulai hari dengan baik.</string>
-              <string name="mood_motivation">Motivasi</string>
-              <string name="mood_motivation_line">Lagu penyemangat agar Anda bangkit dan bergerak.</string>
-              <string name="mood_outdoors">Luar Ruangan</string>
-              <string name="mood_outdoors_line">Musik untuk udara segar dan jalanan terbuka.</string>
-              <string name="mood_party">Pesta</string>
-              <string name="mood_party_line">Lagu andalan pemecah suasana agar malam terus berlanjut.</string>
-              <string name="mood_sleep">Tidur</string>
-              <string name="mood_sleep_line">Suara lembut dan menenangkan untuk terlelap.</string>
-              <string name="mood_social">Kumpul Bareng</string>
-              <string name="mood_social_line">Lagu yang dikenal semua orang di ruangan.</string>
-              <string name="mood_sports">Olahraga</string>
-              <string name="mood_sports_line">Energi hari pertandingan, dari awal sampai akhir.</string>
-              <string name="mood_summertime">Suasana Musim Panas</string>
-              <string name="mood_summertime_line">Lagu cerah untuk hari-hari panjang yang hangat.</string>
-              <string name="mood_holiday">Liburan</string>
-              <string name="mood_holiday_line">Lagu-lagu favorit yang meriah untuk musim ini.</string>
-              <string name="mood_weekend">Akhir Pekan</string>
-              <string name="mood_weekend_line">Musik penuh semangat untuk hari libur Anda.</string>
-              <string name="mood_wellbeing">Kesejahteraan</string>
-              <string name="mood_wellbeing_line">Musik tenang untuk mindfulness dan yoga.</string>
-              <string name="mood_work">Kerja</string>
-              <string name="mood_work_line">Instrumental stabil agar pekerjaan cepat beres.</string>
-              <string name="video_quality">Kualitas video</string>
-              <string name="video_quality_auto">Otomatis</string>
-              <string name="mix_view_bars">%1$d Bar</string>
-              <string name="mix_view_one_bar">1 Bar</string>
-              <string name="mix_view_seconds">%1$d dtk</string>
-              <string name="mix_view_bpm">%1$d bpm</string>
-              <string name="automix_overview_unavailable">Tidak ada transisi Automix berikutnya</string>
-        </resources>
-        EOF
-        fi
+          ROOT = pathlib.Path(".").resolve()
 
-    - name: Hapus bahasa selain Inggris dan Indonesia
-      run: |
-        find app sharedUi -type d -regex '.*/values-[a-z][a-z]\(-r[A-Z][A-Z]\)?' ! -name 'values-id' -prune -exec rm -rf {} +
-        rm -rf app/src/main/res/values-b+*
-        cat > app/src/main/res/xml/locales_config.xml <<'EOF'
-        <?xml version="1.0" encoding="utf-8"?>
-        <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
-            <locale android:name="en" />
-            <locale android:name="id" />
-        </locale-config>
-        EOF
 
-    - name: Rapikan daftar bahasa di pengaturan app
-      run: |
-        F=$(find . -name AppLanguageDialog.kt | head -1)
-        python3 - "$F" <<'PY'
-        import re, sys
-        p = sys.argv[1]
-        s = open(p, encoding="utf-8").read()
-        new = 'val SUPPORTED_LANGUAGES = listOf(\n    AppLanguage("en", R.string.english),\n    AppLanguage("id", R.string.indonesian),\n)'
-        s = re.sub(r'val SUPPORTED_LANGUAGES = listOf\(.*?\n\)', lambda m: new, s, count=1, flags=re.S)
-        open(p, "w", encoding="utf-8").write(s)
-        PY
+          def find(name):
+              hits = [p for p in ROOT.rglob(name)
+                      if "/build/" not in p.as_posix() and "/test/" not in p.as_posix() and "/debug/" not in p.as_posix()]
+              if len(hits) != 1:
+                  sys.exit(f"ERROR: {name} found {len(hits)}x")
+              return hits[0]
 
-    - name: Terjemahkan teks yang masih Inggris
-      run: |
-        python3 - <<'PY'
-        import re
-        A = {
-         "recent_search_edit": "Ubah “%1$s”",
-         "refresh_rate": "Kecepatan refresh",
-         "smb_server_hint": "nas.local atau 192.168.1.10:4445",
-         "lyrics_offset": "Offset lirik",
-         "auto_quick_picks": "Pilihan cepat",
-         "auto_recents": "Terbaru",
-         "auto_liked": "Lagu yang disukai",
-         "auto_login_title": "Masuk ke YouTube di ponsel Anda",
-         "auto_login_subtitle": "Buka aplikasi di ponsel Anda untuk masuk",
-         "auto_empty_recents_title": "Belum ada lagu terbaru",
-         "auto_empty_recents_subtitle": "Lagu yang Anda putar akan muncul di sini",
-         "auto_empty_quick_picks_title": "Tidak ada saran",
-         "auto_empty_quick_picks_subtitle": "Periksa koneksi Anda lalu coba lagi",
-         "auto_empty_playlists_title": "Tidak ada playlist",
-         "auto_empty_playlists_subtitle": "Periksa koneksi Anda lalu coba lagi",
-         "auto_empty_liked_title": "Belum ada lagu yang disukai",
-         "auto_empty_liked_subtitle": "Ketuk ikon hati pada lagu untuk menyimpannya di sini",
-         "auto_empty_offline_title": "Tidak ada lagu offline",
-         "auto_empty_offline_subtitle": "Unduh lagu di ponsel Anda untuk didengarkan di sini",
-         "auto_unavailable_title": "Konten tidak tersedia",
-         "auto_unavailable_subtitle": "Buka kembali folder lalu coba lagi",
-         "settings_search_hint": "Cari pengaturan",
-         "settings_search_empty": "Tidak ada pengaturan yang cocok dengan “%1$s”",
-         "content_preferences": "Preferensi Konten",
-         "hide_recents": "Sembunyikan Terbaru",
-         "hide_home_videos": "Sembunyikan video dari Beranda",
-         "hide_home_videos_subtitle": "Rak yang hanya berisi video juga disembunyikan. Pencarian, artis, dan playlist tetap menampilkannya",
-         "hide_top_picks": "Sembunyikan Pilihan Teratas untuk Anda",
-         "hide_home_moods": "Sembunyikan Temukan Suasana Anda",
-         "square_video_thumbnails": "Thumbnail video persegi",
-         "square_video_thumbnails_subtitle": "Tampilkan video musik sebagai persegi di mana pun, termasuk di pemutar",
-         "prefer_music_only": "Utamakan versi musik saja",
-         "prefer_music_only_subtitle": "Video musik diputar sebagai versi audionya, dan lagu berikutnya di antrean dikonversi lebih dulu agar Automix dan crossfade berfungsi",
-         "equalizer_footer": "Membentuk suara di dalam aplikasi, sebelum sampai ke sistem.",
-         "equalizer_dynamic": "Dinamis",
-         "equalizer_tone": "Nada",
-         "equalizer_tilt": "Kemiringan",
-         "equalizer_contour": "Kontur",
-         "equalizer_broad": "Lebar",
-         "equalizer_focused": "Terfokus",
-         "equalizer_bands": "Band",
-         "equalizer_balance": "Keseimbangan",
-         "equalizer_broad_footer": "Geser ke kiri untuk suara lebih hangat dan ke kanan untuk suara lebih cerah; ke bawah mengurangi bagian tengah, ke atas memunculkannya. Lebar menggeser rentang spektrum yang luas sekaligus.",
-         "equalizer_focused_footer": "Geser ke kiri untuk suara lebih hangat dan ke kanan untuk suara lebih cerah; ke bawah mengurangi bagian tengah, ke atas memunculkannya. Terfokus bekerja pada rentang yang lebih sempit, sehingga perubahannya lebih kecil di sekitar bagian yang digeser.",
-         "equalizer_bands_footer": "Menggeser sebuah band akan meninggalkan preset dan kurvanya menjadi milik Anda.",
-         "equalizer_reset": "Atur ulang semua band",
-         "equalizer_balance_footer": "Menggeser suara ke satu telinga dengan meredam telinga lainnya.",
-         "system_equalizer": "Ekualiser sistem",
-         "system_equalizer_subtitle": "Panel bawaan perangkat Anda",
-         "system_equalizer_footer": "Berjalan setelah ekualiser aplikasi, pada seluruh sesi audio. Jika keduanya dipakai, keduanya diterapkan.",
-         "eq_preset_flat": "Datar",
-         "eq_preset_acoustic": "Akustik",
-         "eq_preset_bass_boost": "Penguat bass",
-         "eq_preset_bass_cut": "Pemotong bass",
-         "eq_preset_vocal": "Vokal",
-         "eq_preset_treble_boost": "Penguat treble",
-         "eq_preset_treble_cut": "Pemotong treble",
-         "eq_preset_spoken_word": "Ucapan",
-         "eq_preset_electronic": "Elektronik",
-         "eq_preset_classical": "Klasik",
-         "eq_preset_small_speakers": "Speaker kecil",
-         "eq_preset_late_night": "Larut malam",
-         "eq_preset_custom": "Kustom",
-         "translation_language": "Bahasa terjemahan",
-         "translation_language_description": "Bahasa tujuan saat tombol terjemahkan mengubah lirik.",
-         "translation_language_app_default": "Bahasa aplikasi",
-         "translation_language_subtitle": "Mengikuti bahasa aplikasi",
-         "search_languages": "Cari bahasa",
-         "no_languages_match": "Tidak ada bahasa yang cocok",
-         "audio_pipeline": "Jalur Audio",
-         "cast_dialog_subtitle": "Putar di Chromecast atau speaker Google Cast",
-         "cast_searching": "Mencari perangkat…",
-         "cast_searching_hint": "Ponsel Anda dan penerima harus berada di jaringan Wi-Fi yang sama.",
-         "cast_device_connecting": "Menghubungkan…",
-         "cast_device_connected": "Sedang di-cast",
-         "cast_stop": "Hentikan cast",
-         "cast_track_unsupported": "Lagu ini tidak bisa di-cast",
-         "cast_connect_failed": "Tidak dapat terhubung ke penerima",
-         "pipeline_track_info": "Info Lagu",
-         "pipeline_output_device": "Perangkat Output",
-         "pipeline_source": "Sumber",
-         "pipeline_bit_depth": "Kedalaman Bit",
-         "pipeline_channels": "Kanal",
-         "pipeline_decoder_name": "Nama Decoder",
-         "pipeline_type": "Tipe",
-         "pipeline_quality": "Kualitas",
-         "pipeline_stereo_expand": "Perluasan Stereo",
-         "pipeline_device_name": "Nama Perangkat",
-         "shared_link": "Tautan dibagikan",
-         "song_will_play_next": "Lagu akan diputar berikutnya",
-         "song_added_to_queue": "Lagu ditambahkan ke antrean",
-         "no_audio_version": "Versi audio tidak ditemukan untuk video ini",
-         "no_video_version": "Versi video tidak ditemukan untuk lagu ini",
-         "version_switch_in_party": "Semua orang di Listen Together mendengar versi yang sama"
-        }
-        B = {
-         "audio_output": "Output audio",
-         "audio_output_playing": "Diputar di sini",
-         "audio_pipeline": "Jalur Audio",
-         "autoplay": "Putar Otomatis",
-         "cast_casting": "Sedang di-cast",
-         "cast_connecting": "Menghubungkan…",
-         "cast_row_subtitle": "Chromecast dan speaker Google Cast",
-         "data_saver": "Hemat Data",
-         "decrease_lyrics_offset": "Kurangi offset lirik",
-         "increase_lyrics_offset": "Tambah offset lirik",
-         "lyrics_offset": "Offset lirik",
-         "lyrics_offset_description": "Nilai positif menampilkan lirik lebih lambat",
-         "lyrics_offset_reset": "Atur ulang",
-         "medium_quality": "Kualitas Sedang",
-         "open_lyrics": "Lirik",
-         "played_by": "Diputar oleh %1$s",
-         "playing_from": "Diputar dari %1$s",
-         "wired_headphones": "Headphone berkabel",
-         "usb_audio": "Audio USB",
-         "personal_phone": "Ponsel %1$s",
-         "this_phone": "Ponsel ini",
-         "recent_search_edit": "Ubah “%1$s”"
-        }
-        def patch(path, d):
-            s = open(path, encoding="utf-8").read()
-            n = 0
-            for k, v in d.items():
-                pat = re.compile(r'(<string name="' + re.escape(k) + r'"[^>]*>)[^<]*(</string>)')
-                s, c = pat.subn(lambda m: m.group(1) + v + m.group(2), s, count=1)
-                n += c
-            open(path, "w", encoding="utf-8").write(s)
-            print(path, n, "teks diterjemahkan")
-        patch("app/src/main/res/values-id/strings.xml", A)
-        patch("sharedUi/src/commonMain/composeResources/values-id/strings.xml", B)
 
-        PY
+          def edit(path, old, new, marker):
+              s = path.read_text(encoding="utf-8")
+              if marker in s:
+                  print(f"  skip (already patched): {path.name} :: {marker[:50]}")
+                  return
+              if s.count(old) != 1:
+                  sys.exit(f"ERROR: {path.name}: anchor matched {s.count(old)}x (need 1): {old[:90]!r}")
+              path.write_text(s.replace(old, new), encoding="utf-8")
+              print(f"  ok: {path.name} :: {marker[:50]}")
 
-    - name: Commit changes
-      run: |
-        git config user.name "GitHub Actions"
-        git config user.email "actions@github.com"
-        git add -A
-        git commit -m "Bahasa: hanya Inggris dan Indonesia" || echo "Nothing to commit"
-        git push
+
+          def add_imports(path, lines):
+              s = path.read_text(encoding="utf-8")
+              missing = [l for l in lines if l not in s]
+              if missing:
+                  m = re.search(r"^import .*$", s, re.M)
+                  s = s[:m.start()] + "\n".join(missing) + "\n" + s[m.start():]
+                  path.write_text(s, encoding="utf-8")
+
+          search = find("SearchScreen.kt")
+          main = find("MainActivity.kt")
+          logo_hits = [p for p in ROOT.rglob("ic_logo.xml") if "/app/src/main/res/drawable/" in p.as_posix()]
+          if len(logo_hits) != 1:
+              sys.exit(f"ERROR: app ic_logo.xml found {len(logo_hits)}x")
+          logo = logo_hits[0]
+          PKG = re.search(r"^package\s+([\w.]+)", main.read_text(encoding="utf-8"), re.M).group(1)
+
+          # ───────────── 1. The search page's rows no longer paint over the gradient ─────────────
+          print("[1] search rows: let the page gradient show through")
+          # The swipe-to-queue reveal is drawn only while a row is being dragged (see QueueSwipeBackground),
+          # so a row has no need to hide it with a solid fill.
+          edit(search,
+               "            .fillMaxWidth()\n            .background(MaterialTheme.colorScheme.background)\n            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)\n",
+               "            .fillMaxWidth()\n            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)\n",
+               marker="            .fillMaxWidth()\n            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)\n")
+          edit(search,
+               "                .fillMaxWidth()\n                .background(MaterialTheme.colorScheme.background)\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(horizontal = PAGE_GUTTER),\n",
+               "                .fillMaxWidth()\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(horizontal = PAGE_GUTTER),\n",
+               marker="                .fillMaxWidth()\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(horizontal = PAGE_GUTTER),\n")
+          edit(search,
+               "                .fillMaxWidth()\n                .background(MaterialTheme.colorScheme.background)\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(start = PAGE_GUTTER, end = 8.dp),\n",
+               "                .fillMaxWidth()\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(start = PAGE_GUTTER, end = 8.dp),\n",
+               marker="                .fillMaxWidth()\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(start = PAGE_GUTTER, end = 8.dp),\n")
+
+          # ───────────── 2. Startup splash ─────────────
+          print("[2] startup splash")
+          d = re.search(r'pathData="([^"]+)"', logo.read_text(encoding="utf-8")).group(1)
+          waves = [s.strip() for s in re.split(r"(?=M)", d) if s.strip()]
+          if len(waves) != 3:
+              sys.exit(f"ERROR: the logo has {len(waves)} shapes, expected three waves")
+          vb = re.search(r'viewportWidth="([\d.]+)"[^>]*viewportHeight="([\d.]+)"', logo.read_text(encoding="utf-8"), re.S)
+          VW, VH = vb.group(1), vb.group(2)
+          paths_kt = ",\n".join(f'    "{w}"' for w in waves)
+
+          splash = main.parent / "StartupSplash.kt"
+          splash.write_text("""package __PKG__
+
+          import androidx.compose.animation.core.Animatable
+          import androidx.compose.animation.core.CubicBezierEasing
+          import androidx.compose.animation.core.tween
+          import androidx.compose.foundation.Canvas
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.gestures.detectTapGestures
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.Spacer
+          import androidx.compose.foundation.layout.aspectRatio
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.foundation.layout.height
+          import androidx.compose.foundation.layout.width
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.LaunchedEffect
+          import androidx.compose.runtime.remember
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.geometry.Offset
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.graphics.Shadow
+          import androidx.compose.ui.graphics.graphicsLayer
+          import androidx.compose.ui.graphics.drawscope.withTransform
+          import androidx.compose.ui.graphics.vector.PathParser
+          import androidx.compose.ui.input.pointer.pointerInput
+          import androidx.compose.ui.text.TextStyle
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import kotlinx.coroutines.coroutineScope
+          import kotlinx.coroutines.delay
+          import kotlinx.coroutines.launch
+
+          /** The three waves of the logo, left to right, taken from the launcher drawable. */
+          private val WAVE_PATHS = listOf(
+          __PATHS__,
+          )
+
+          private const val LOGO_W = __VW__f
+          private const val LOGO_H = __VH__f
+
+          /** How far a wave travels in, in the logo's own units (the logo is about 484 tall). */
+          private const val TRAVEL = 150f
+
+          private val Settle = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+          /**
+           * The opening screen, black and white: the logo's three waves arrive one after another, the
+           * left from above, the middle from below, the right from above, then the name and the credit.
+           * It covers the app for about two seconds and fades away.
+           */
+          @Composable
+          internal fun StartupSplash(onFinished: () -> Unit) {
+              val waves = remember { WAVE_PATHS.map { PathParser().parsePathString(it).toPath() } }
+              val progress = remember { List(3) { Animatable(0f) } }
+              val label = remember { Animatable(0f) }
+              val cover = remember { Animatable(1f) }
+
+              LaunchedEffect(Unit) {
+                  coroutineScope {
+                      progress.forEachIndexed { index, wave ->
+                          launch {
+                              delay(index * 170L)
+                              wave.animateTo(1f, tween(800, easing = Settle))
+                          }
+                      }
+                      launch {
+                          delay(850)
+                          label.animateTo(1f, tween(650))
+                      }
+                  }
+                  delay(700)
+                  cover.animateTo(0f, tween(420))
+                  onFinished()
+              }
+
+              Box(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .graphicsLayer { alpha = cover.value }
+                      .background(Color.Black)
+                      // Taps belong to the splash until it is gone, not to the app under it.
+                      .pointerInput(Unit) { detectTapGestures { } },
+                  contentAlignment = Alignment.Center,
+              ) {
+                  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                      Canvas(Modifier.width(184.dp).aspectRatio(LOGO_W / LOGO_H)) {
+                          val fit = size.width / LOGO_W
+                          withTransform({ scale(fit, fit, pivot = Offset.Zero) }) {
+                              waves.forEachIndexed { index, wave ->
+                                  val t = progress[index].value
+                                  // Left and right come down from above, the middle comes up from below.
+                                  val direction = if (index == 1) 1f else -1f
+                                  withTransform({ translate(top = direction * (1f - t) * TRAVEL) }) {
+                                      drawPath(wave, Color.White, alpha = t)
+                                  }
+                              }
+                          }
+                      }
+                      Spacer(Modifier.height(30.dp))
+                      Text(
+                          text = "Azmusic",
+                          color = Color.White,
+                          modifier = Modifier.graphicsLayer { alpha = label.value },
+                          style = TextStyle(
+                              fontSize = 30.sp,
+                              fontWeight = FontWeight.Medium,
+                              letterSpacing = 3.sp,
+                              // A thin glow: the same white, blurred, well under full strength.
+                              shadow = Shadow(color = Color.White.copy(alpha = 0.35f), offset = Offset.Zero, blurRadius = 22f),
+                          ),
+                      )
+                      Spacer(Modifier.height(10.dp))
+                      Text(
+                          text = "Made by Azka",
+                          color = Color(0xFF8C8C8C),
+                          modifier = Modifier.graphicsLayer { alpha = label.value },
+                          style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Light, letterSpacing = 1.sp),
+                      )
+                  }
+              }
+          }
+          """.replace("__PKG__", PKG).replace("__PATHS__", paths_kt).replace("__VW__", VW).replace("__VH__", VH), encoding="utf-8")
+          print("  wrote", splash.name)
+
+          edit(main, "class MainActivity : AppCompatActivity() {\n",
+               "class MainActivity : AppCompatActivity() {\n"
+               "    /**\n"
+               "     * Lays the startup splash over the app on a cold launch. Posted, because setContent replaces\n"
+               "     * whatever is already in the window, and it has to land after that has happened.\n"
+               "     */\n"
+               "    private fun showStartupSplash(savedInstanceState: Bundle?) {\n"
+               "        if (savedInstanceState != null) return\n"
+               "        window.decorView.post {\n"
+               "            val overlay = androidx.compose.ui.platform.ComposeView(this)\n"
+               "            overlay.setContent {\n"
+               "                StartupSplash { (overlay.parent as? android.view.ViewGroup)?.removeView(overlay) }\n"
+               "            }\n"
+               "            addContentView(\n"
+               "                overlay,\n"
+               "                android.view.ViewGroup.LayoutParams(\n"
+               "                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,\n"
+               "                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,\n"
+               "                ),\n"
+               "            )\n"
+               "        }\n"
+               "    }\n\n",
+               marker="private fun showStartupSplash(")
+          edit(main, "        super.onCreate(savedInstanceState)\n        enableEdgeToEdge()\n",
+               "        super.onCreate(savedInstanceState)\n        enableEdgeToEdge()\n        showStartupSplash(savedInstanceState)\n",
+               marker="showStartupSplash(savedInstanceState)\n")
+          print("Done.")
+          PYEOF
+          python3 "$RUNNER_TEMP/splash_search.py"
+      - name: Commit dan push
+        env:
+          BRANCH: ${{ inputs.branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add -A
+          git commit -m "Splash startup monokrom (tiga gelombang), baris layar Cari tidak lagi menutupi gradasi"
+          git push -u origin "$BRANCH" --force
+          gh pr create --fill --head "$BRANCH" || echo "Buka PR manual dari branch $BRANCH"

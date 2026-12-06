@@ -7,6 +7,7 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import com.music.bitchord.data.connect.ConnectApiError
 import com.music.bitchord.data.connect.ConnectHostInfo
 import com.music.bitchord.data.connect.ConnectPairLink
@@ -39,8 +40,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.util.UUID
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 
 @Serializable
@@ -170,6 +176,9 @@ object DesktopConnectController {
             }
         }.getOrNull()
 
+        synchronized(lock) {
+            discoveredDevices.entries.removeAll { !isUsableHost(it.value.host) }
+        }
         val resolveQueue = Channel<NsdServiceInfo>(Channel.UNLIMITED)
         val resolverJob = scope.launch {
             for (info in resolveQueue) {
@@ -235,7 +244,10 @@ object DesktopConnectController {
         val saved = synchronized(lock) {
             val base = savedDevices[deviceId] ?: return
             val live = discoveredDevices[deviceId]
-            if (live != null && (live.host != base.host || live.port != base.port || live.name != base.name)) {
+            if (live != null &&
+                isUsableHost(live.host) &&
+                (live.host != base.host || live.port != base.port || live.name != base.name)
+            ) {
                 val updated = base.copy(host = live.host, port = live.port, name = live.name)
                 savedDevices[deviceId] = updated
                 persistSavedDevicesLocked()
@@ -243,6 +255,14 @@ object DesktopConnectController {
             } else {
                 base
             }
+        }
+        if (!isUsableHost(saved.host)) {
+            _state.update {
+                it.copy(
+                    error = "Waiting for ${saved.name}'s IPv4 address — or use Connect by IP.",
+                )
+            }
+            return
         }
         val target = playback
         if (target == null) {
@@ -398,6 +418,13 @@ object DesktopConnectController {
     }
 
     private suspend fun performPair(host: String, port: Int, pin: String): Result<SavedDesktopDevice> = runCatching {
+        val cleanHost = host.trim().removePrefix("[").removeSuffix("]").substringBefore('%')
+        if (!isUsableHost(cleanHost)) {
+            throw IllegalArgumentException(
+                "Unsupported address ($host). Enter the PC's IPv4 address (e.g. 192.168.1.50).",
+            )
+        }
+        val urlHost = formatHostForUrl(cleanHost)
         val clientId = getOrCreateClientId()
         val clientName = deviceDisplayName()
         val requestBody = ConnectPairRequest(
@@ -406,7 +433,7 @@ object DesktopConnectController {
             clientName = clientName,
             platform = "android",
         )
-        val response = httpClient.post("http://$host:$port/connect/pair") {
+        val response = httpClient.post("http://$urlHost:$port/connect/pair") {
             contentType(ContentType.Application.Json)
             setBody(json.encodeToString(requestBody))
         }
@@ -421,8 +448,8 @@ object DesktopConnectController {
         val paired = json.decodeFromString<ConnectPairResponse>(text)
         SavedDesktopDevice(
             deviceId = paired.deviceId,
-            name = paired.deviceName.ifBlank { host },
-            host = host,
+            name = paired.deviceName.ifBlank { cleanHost },
+            host = cleanHost,
             port = port,
             token = paired.token,
             lastConnectedMs = System.currentTimeMillis(),
@@ -430,8 +457,7 @@ object DesktopConnectController {
     }
 
     private suspend fun onServiceResolved(info: NsdServiceInfo) {
-        @Suppress("DEPRECATION")
-        val host = info.host?.hostAddress ?: return
+        val host = extractPreferredHost(info) ?: return
         val port = info.port.takeIf { it in 1..65535 } ?: return
         val attrs = runCatching { info.attributes }.getOrDefault(emptyMap())
         var id = attrs["id"]?.decodeToString()?.trim().orEmpty()
@@ -439,8 +465,9 @@ object DesktopConnectController {
 
         // Fallback to HTTP /connect/info if TXT records were stripped by the router.
         if (id.isEmpty() || name.isEmpty()) {
+            val urlHost = formatHostForUrl(host)
             val hostInfo = runCatching {
-                val res = httpClient.get("http://$host:$port/connect/info")
+                val res = httpClient.get("http://$urlHost:$port/connect/info")
                 if (res.status.isSuccess()) json.decodeFromString<ConnectHostInfo>(res.bodyAsText()) else null
             }.getOrNull()
             if (hostInfo != null) {
@@ -470,8 +497,72 @@ object DesktopConnectController {
         publishDevices()
     }
 
-    @Suppress("DEPRECATION")
+    private fun extractPreferredHost(info: NsdServiceInfo): String? {
+        val addresses: List<InetAddress> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            info.hostAddresses
+        } else {
+            @Suppress("DEPRECATION")
+            listOfNotNull(info.host)
+        }
+        return pickPreferredAddress(addresses)?.takeIf(::isUsableHost)
+    }
+
     private suspend fun resolveServiceCompat(nsd: NsdManager, info: NsdServiceInfo): NsdServiceInfo? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            resolveServiceApi34(nsd, info)
+        } else {
+            resolveServiceLegacy(nsd, info)
+        }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private suspend fun resolveServiceApi34(nsd: NsdManager, info: NsdServiceInfo): NsdServiceInfo? {
+        val bestFallback = AtomicReference<NsdServiceInfo?>(null)
+        var registeredCallback: NsdManager.ServiceInfoCallback? = null
+        return try {
+            val resolved = withTimeoutOrNull(4_000L) {
+                suspendCancellableCoroutine<NsdServiceInfo?> { cont ->
+                    val callback = object : NsdManager.ServiceInfoCallback {
+                        override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+                            if (cont.isActive) cont.resume(null)
+                        }
+
+                        override fun onServiceUpdated(serviceInfo: NsdServiceInfo) {
+                            val addresses = serviceInfo.hostAddresses
+                            val preferred = pickPreferredAddress(addresses) ?: return
+                            val isIpv4 = addresses.any { it is Inet4Address && it.hostAddress == preferred }
+                            if (isIpv4) {
+                                if (cont.isActive) cont.resume(serviceInfo)
+                            } else {
+                                // Non-link-local IPv6 seen; keep waiting briefly for an IPv4 A record.
+                                bestFallback.set(serviceInfo)
+                            }
+                        }
+
+                        override fun onServiceLost() {
+                            if (cont.isActive) cont.resume(null)
+                        }
+
+                        override fun onServiceInfoCallbackUnregistered() = Unit
+                    }
+                    registeredCallback = callback
+                    try {
+                        nsd.registerServiceInfoCallback(info, Executor { it.run() }, callback)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "registerServiceInfoCallback failed", e)
+                        if (cont.isActive) cont.resume(null)
+                    }
+                }
+            }
+            resolved ?: bestFallback.get()
+        } finally {
+            registeredCallback?.let { cb ->
+                runCatching { nsd.unregisterServiceInfoCallback(cb) }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private suspend fun resolveServiceLegacy(nsd: NsdManager, info: NsdServiceInfo): NsdServiceInfo? =
         withTimeoutOrNull(4_000L) {
             suspendCancellableCoroutine { cont ->
                 try {
@@ -493,6 +584,51 @@ object DesktopConnectController {
                 }
             }
         }
+
+    /**
+     * Picks the best reachable address from an mDNS resolution result.
+     *
+     * Prefers non-loopback, non-link-local IPv4 (BitChord PC listens on IPv4 `0.0.0.0`), then
+     * any non-loopback IPv4, then a non-link-local IPv6 address (with any `%iface` scope
+     * stripped). Link-local IPv6 (`fe80::...`) is rejected because scoped addresses fail URL
+     * parsing and cannot reach an IPv4-only listener.
+     */
+    internal fun pickPreferredAddress(addresses: List<InetAddress>): String? {
+        val nonLoopbackV4 = addresses
+            .filterIsInstance<Inet4Address>()
+            .filter { !it.isLoopbackAddress && !it.isAnyLocalAddress }
+        val preferredV4 = nonLoopbackV4.firstOrNull { !it.isLinkLocalAddress } ?: nonLoopbackV4.firstOrNull()
+        if (preferredV4 != null) return preferredV4.hostAddress
+
+        val usableV6 = addresses
+            .filterIsInstance<Inet6Address>()
+            .firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress && !it.isLinkLocalAddress }
+        return usableV6?.hostAddress?.substringBefore('%')
+    }
+
+    /** Returns false for scoped (`%iface`) or link-local IPv6 (`fe80::/10`) hosts that break URLs. */
+    internal fun isUsableHost(host: String): Boolean {
+        val trimmed = host.trim().removePrefix("[").removeSuffix("]")
+        if (trimmed.isEmpty() || '%' in trimmed) return false
+        val lower = trimmed.lowercase()
+        if (lower.length >= 5 &&
+            lower[0] == 'f' &&
+            lower[1] == 'e' &&
+            lower[2] in "89ab" &&
+            lower[3] in "0123456789abcdef" &&
+            lower[4] == ':'
+        ) {
+            return false
+        }
+        if (lower == "::" || lower == "::1" || lower == "0.0.0.0") return false
+        return true
+    }
+
+    /** Formats [host] for `http://` and `ws://` URLs (stripping any `%scope` and bracketing IPv6). */
+    internal fun formatHostForUrl(host: String): String {
+        val clean = host.trim().removePrefix("[").removeSuffix("]").substringBefore('%')
+        return if (':' in clean) "[$clean]" else clean
+    }
 
     private fun publishDevices() {
         val currentState = _state.value

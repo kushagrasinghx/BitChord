@@ -43,6 +43,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 /**
@@ -94,6 +95,7 @@ class DesktopConnectPlayback(
 
     private val sendMutex = Mutex()
     @Volatile private var session: DefaultClientWebSocketSession? = null
+    private val connectGeneration = AtomicLong(0L)
     private var connectionJob: Job? = null
     private var upcomingDebounceJob: Job? = null
     private var activeDevice: SavedDesktopDevice? = null
@@ -127,14 +129,24 @@ class DesktopConnectPlayback(
     override val positionMs: Long
         get() {
             val s = remoteState
-            if (s == null || loading || SystemClock.elapsedRealtime() - requestedAt < SEEK_GRACE_MS) {
-                return requestedPositionMs.coerceAtLeast(0L)
+            val elapsedSinceSeek = SystemClock.elapsedRealtime() - requestedAt
+            if (s == null || loading || (requestedAt > 0L && elapsedSinceSeek < SEEK_GRACE_MS)) {
+                val base = requestedPositionMs.coerceAtLeast(0L)
+                return if (requestedAt > 0L && isPlaying && elapsedSinceSeek > 0L) {
+                    val max = durationMs.takeIf { it != C.TIME_UNSET && it > 0L }
+                    val advanced = base + elapsedSinceSeek
+                    if (max != null) advanced.coerceAtMost(max) else advanced
+                } else {
+                    base
+                }
             }
             return s.positionAt(System.currentTimeMillis() + clockOffsetMs)
         }
 
     override val durationMs: Long
-        get() = remoteState?.durationMs?.takeIf { it > 0L } ?: C.TIME_UNSET
+        get() = remoteState?.durationMs?.takeIf { it > 0L }
+            ?: remoteState?.track?.durationMs?.takeIf { it > 0L }
+            ?: C.TIME_UNSET
 
     override val deviceVolume: Int
         get() = ((remoteState?.volume ?: DesktopConnectController.volume.value).coerceIn(0f, 1f) * 100f).roundToInt()
@@ -143,23 +155,31 @@ class DesktopConnectPlayback(
 
     fun connectTo(device: SavedDesktopDevice) {
         disconnectInternal(resumeHere = false, notifyController = false)
+        val myGen = connectGeneration.incrementAndGet()
         activeDevice = device
         lastAppliedSeq = -1L
         clockOffsetMs = 0L
         remoteState = null
         remoteQueue = ConnectQueueState()
         expectedVideoId = null
+        requestedPositionMs = 0L
+        requestedAt = 0L
 
+        val urlHost = DesktopConnectController.formatHostForUrl(device.host)
         connectionJob = scope.launch(Dispatchers.IO) {
             var disconnectError: String? = null
             var unauthorizedId: String? = null
             try {
                 wsClient.webSocket(
-                    urlString = "ws://${device.host}:${device.port}/connect/ws",
+                    urlString = "ws://$urlHost:${device.port}/connect/ws",
                     request = {
                         header(HttpHeaders.Authorization, "Bearer ${device.token}")
                     },
                 ) {
+                    if (connectGeneration.get() != myGen) {
+                        runCatching { close(CloseReason(CloseReason.Codes.NORMAL, "superseded")) }
+                        return@webSocket
+                    }
                     session = this
                     val pingJob = launch {
                         while (isActive) {
@@ -173,7 +193,7 @@ class DesktopConnectPlayback(
                             val serverFrame = runCatching {
                                 json.decodeFromString<ConnectServerFrame>(frame.readText())
                             }.getOrNull() ?: continue
-                            handleServerFrame(device, serverFrame)
+                            handleServerFrame(myGen, device, serverFrame)
                         }
                         val reason = closeReason.await()
                         if (reason?.code == CloseReason.Codes.VIOLATED_POLICY.code) {
@@ -191,9 +211,10 @@ class DesktopConnectPlayback(
                 Log.w(TAG, "Connect WebSocket failed for ${device.host}:${device.port}", e)
                 disconnectError = "Couldn't reach ${device.name} (${device.host}:${device.port})"
             } finally {
-                if (activeDevice?.deviceId == device.deviceId) {
+                if (connectGeneration.get() == myGen) {
                     main.post {
-                        if (activeDevice?.deviceId == device.deviceId) {
+                        if (connectGeneration.get() == myGen) {
+                            activeDevice = null
                             teardownLocal(resumeHere = false)
                             DesktopConnectController.onDisconnected(
                                 errorMessage = disconnectError,
@@ -215,6 +236,7 @@ class DesktopConnectPlayback(
     }
 
     private fun disconnectInternal(resumeHere: Boolean, notifyController: Boolean) {
+        val myGen = connectGeneration.incrementAndGet()
         val prevSession = session
         if (resumeHere && prevSession != null) {
             scope.launch(Dispatchers.IO) {
@@ -240,8 +262,10 @@ class DesktopConnectPlayback(
             if (notifyController) DesktopConnectController.onDisconnected()
         } else {
             main.post {
-                teardownLocal(resumeHere)
-                if (notifyController) DesktopConnectController.onDisconnected()
+                if (connectGeneration.get() == myGen) {
+                    teardownLocal(resumeHere)
+                    if (notifyController) DesktopConnectController.onDisconnected()
+                }
             }
         }
     }
@@ -257,6 +281,8 @@ class DesktopConnectPlayback(
         loading = false
         wantsPlay = false
         expectedVideoId = null
+        requestedPositionMs = 0L
+        requestedAt = 0L
         localPlayer()?.let { player ->
             val idx = lastTrackId?.let { findIndex(player, it) }
             if (idx != null) player.seekTo(idx, handoffPosition) else player.seekTo(handoffPosition)
@@ -292,9 +318,14 @@ class DesktopConnectPlayback(
 
     override fun seekTo(positionMs: Long) {
         if (!active) return
-        val clamped = positionMs.coerceAtLeast(0L)
+        val maxDuration = durationMs.takeIf { it != C.TIME_UNSET && it > 0L }
+        val clamped = if (maxDuration != null) positionMs.coerceIn(0L, maxDuration) else positionMs.coerceAtLeast(0L)
         requestedPositionMs = clamped
         requestedAt = SystemClock.elapsedRealtime()
+        remoteState = remoteState?.copy(
+            positionMs = clamped,
+            anchorMs = System.currentTimeMillis() + clockOffsetMs,
+        )
         sendControl(ConnectClientFrame.control(ConnectProtocol.ACTION_SEEK, positionMs = clamped))
         sink?.onRemotePlaybackChanged()
         onChanged()
@@ -411,7 +442,7 @@ class DesktopConnectPlayback(
 
     // ---- Inbound PC state -------------------------------------------------------
 
-    private fun handleServerFrame(device: SavedDesktopDevice, frame: ConnectServerFrame) {
+    private fun handleServerFrame(generation: Long, device: SavedDesktopDevice, frame: ConnectServerFrame) {
         when (frame.type) {
             ConnectProtocol.FRAME_PONG -> {
                 val sent = frame.clientMs ?: return
@@ -425,14 +456,14 @@ class DesktopConnectPlayback(
                 val now = System.currentTimeMillis()
                 if (frame.serverMs > 0L) clockOffsetMs = frame.serverMs - now
                 main.post {
-                    if (activeDevice?.deviceId != device.deviceId) return@post
+                    if (connectGeneration.get() != generation) return@post
                     onWelcomeMain(device, frame)
                 }
             }
             ConnectProtocol.FRAME_QUEUE -> {
                 val q = frame.queue ?: return
                 main.post {
-                    if (!active) return@post
+                    if (connectGeneration.get() != generation || !active) return@post
                     remoteQueue = q
                     syncLocalQueueIfNeeded(q, remoteState?.track?.videoId)
                 }
@@ -440,7 +471,7 @@ class DesktopConnectPlayback(
             ConnectProtocol.FRAME_STATE -> {
                 val s = frame.state ?: return
                 main.post {
-                    if (!active) return@post
+                    if (connectGeneration.get() != generation || !active) return@post
                     applyRemoteState(s)
                 }
             }
@@ -519,7 +550,9 @@ class DesktopConnectPlayback(
 
         val prevVol = remoteState?.volume
         remoteState = s
-        if (now - requestedAt >= SEEK_GRACE_MS) {
+        if (requestedAt > 0L &&
+            (now - requestedAt >= SEEK_GRACE_MS || kotlin.math.abs(s.positionMs - requestedPositionMs) < 3_000L)
+        ) {
             requestedAt = 0L
         }
         if (!loading) {

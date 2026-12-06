@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { extractTrackCuts } from './api';
+import type { Track } from './types';
+import { extractTrackCuts, pickSongCounterpart } from './api';
 
 function panelVideo({
   videoId,
@@ -123,5 +124,53 @@ describe('extractTrackCuts', () => {
 
     expect(extractTrackCuts(songRow)).toMatchObject({ song: { videoId: 'song-3' }, video: null });
     expect(extractTrackCuts(videoRow)).toMatchObject({ song: null, video: { videoId: 'vid-3', isVideo: true } });
+  });
+});
+
+function songCandidate(partial: Partial<Track> & { videoId: string; title: string }): Track {
+  return {
+    artists: [{ name: 'Nippa', id: 'UC_nippa' }],
+    album: { name: 'Homegrown', id: 'MPREb_homegrown' },
+    durationSec: 178,
+    explicit: false,
+    thumbnail: 'https://img.example/cover.jpg',
+    index: null,
+    plays: null,
+    ...partial,
+  };
+}
+
+describe('pickSongCounterpart', () => {
+  it('matches the studio audio cut for a music video without a /next wrapper', () => {
+    const matched = pickSongCounterpart(
+      [
+        songCandidate({ videoId: 'LAUkisZLpnM', title: 'Bittersweet', isVideo: true }),
+        songCandidate({ videoId: 'b0GQAN8DsUs', title: 'Bittersweet', durationSec: 178 }),
+        songCandidate({
+          videoId: 'other-1',
+          title: 'Bittersweet (Remix)',
+          artists: [{ name: 'Nippa', id: null }],
+        }),
+      ],
+      { title: 'Bittersweet', artist: 'Nippa', durationSec: 195, album: 'Homegrown', isExplicit: null, isVideo: true },
+      'LAUkisZLpnM',
+    );
+    expect(matched?.videoId).toBe('b0GQAN8DsUs');
+  });
+
+  it('ignores songs by unrelated artists', () => {
+    const matched = pickSongCounterpart(
+      [
+        songCandidate({
+          videoId: 'wrong-1',
+          title: 'Bittersweet',
+          artists: [{ name: 'Someone Else', id: null }],
+          album: { name: 'Other Album', id: null },
+        }),
+      ],
+      { title: 'Bittersweet', artist: 'Nippa', durationSec: 178, isExplicit: null, isVideo: true },
+      'LAUkisZLpnM',
+    );
+    expect(matched).toBeNull();
   });
 });

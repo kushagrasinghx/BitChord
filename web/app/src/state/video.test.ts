@@ -1,11 +1,21 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { qualityLabel, setVideoEnabled, setVideoQuality, useVideo } from './video';
+import {
+  isVideoAllowed,
+  qualityLabel,
+  setSuppressAutoVideo,
+  setVideoEnabled,
+  setVideoOverride,
+  setVideoQuality,
+  useVideo,
+} from './video';
 
 describe('video state', () => {
   beforeEach(() => {
     localStorage.clear();
     setVideoEnabled(true);
+    setSuppressAutoVideo(false);
+    setVideoOverride(null);
     setVideoQuality('auto');
   });
 
@@ -35,5 +45,19 @@ describe('video state', () => {
     expect(qualityLabel(1080)).toBe('FullHD');
     expect(qualityLabel(720)).toBe('HD');
     expect(qualityLabel(480)).toBe('480p');
+  });
+
+  it('suppresses auto-video when Prefer Song is on while allowing per-track overrides', () => {
+    expect(isVideoAllowed('vid-1', useVideo.getState())).toBe(true);
+
+    setSuppressAutoVideo(true);
+    expect(isVideoAllowed('vid-1', useVideo.getState())).toBe(false);
+
+    setVideoOverride('vid-1');
+    expect(isVideoAllowed('vid-1', useVideo.getState())).toBe(true);
+    expect(isVideoAllowed('vid-2', useVideo.getState())).toBe(false);
+
+    setVideoOverride(null);
+    expect(isVideoAllowed('vid-1', useVideo.getState())).toBe(false);
   });
 });

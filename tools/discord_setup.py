@@ -38,7 +38,7 @@ chans={}
 exch=call("GET",f"/guilds/{G}/channels")
 def chan(name,type_=0,parent=None,topic=None,ow=None,extra=None):
     for c in exch:
-        if c["name"]==name and c["type"]==type_ and c.get("parent_id")==parent:
+        if c["name"]==name and c["type"] in (type_,5 if name=="announcements" else type_) and c.get("parent_id")==parent:
             chans[name]=c["id"];return c["id"]
     b={"name":name,"type":type_}
     if parent:b["parent_id"]=parent
@@ -49,7 +49,7 @@ def chan(name,type_=0,parent=None,topic=None,ow=None,extra=None):
 start=chan("START HERE",4,ow=[ov(everyone,0,V|1<<HIST,S)])
 chan("rules",0,start,"Read and accept to get in.",ro())
 chan("welcome",0,start,"Start here: what wavr is and where to get it.",ro())
-chan("announcements",5,start,"Releases and news.",ro())
+chan("announcements",0,start,"Releases and news.",ro())
 chan("roles-info",0,start,"Who's who in the server.",ro())
 app=chan("APP",4,ow=mem())
 chan("releases",0,app,"New builds. Download links live here.",[ov(everyone,0,0,V),ov(roles["Member"],0,V|1<<HIST,S),ov(roles["Mods"],0,S)])
@@ -85,6 +85,7 @@ post("contributing",f"Code: {GH}\nRead CONTRIBUTING.md, open an issue first for 
 patch={"verification_level":2,"default_message_notifications":1,"explicit_content_filter":2}
 call("PATCH",f"/guilds/{G}",patch)
 cm=call("PATCH",f"/guilds/{G}",{"features":sorted(set(gd.get("features",[])+["COMMUNITY"])),"rules_channel_id":chans["rules"],"public_updates_channel_id":chans["announcements"],"preferred_locale":"en-US"})
+call("PATCH",f"/channels/{chans['announcements']}",{"type":5})
 print("community:",bool(cm) and "COMMUNITY" in cm.get("features",[]))
 # default role for new members + verification gate
 call("PATCH",f"/guilds/{G}/roles/{everyone}",{"permissions":str((1<<VIEW)|(1<<HIST)|(1<<REACT)|(1<<CONNECT)|(1<<SPEAK)|(1<<38)|(1<<26)|(1<<15)|(1<<14))})

@@ -4,7 +4,7 @@
 // play/pause, Up Next and volume glyphs, and the lyrics and favorite icons.
 // All fill with currentColor.
 
-import type { SVGProps } from 'react';
+import { useState, type SVGProps } from 'react';
 
 type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'> & { size?: number };
 export type AnimatedIconProps = IconProps & { pulse?: number };
@@ -80,21 +80,36 @@ export function PlayPauseIcon({
   );
 }
 
-/** Skip Next: conveyor belt of 3 triangles when `pulse > 0`. */
+const reducedMotion = () =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Skip Next: conveyor belt of 3 triangles when `pulse` changes. Once the belt
+ * has run, the plain glyph comes back: left parked on their animated
+ * transforms, the triangles stay on compositor layers that Chromium may keep
+ * rasterised from a scaled-down frame, which reads as a blurred icon.
+ */
 export function ForwardIcon({ size = 24, pulse = 0, ...props }: AnimatedIconProps) {
+  // The pulse whose belt has finished (or that was already counted when this mounted).
+  const [settled, setSettled] = useState(pulse);
+  const animating = pulse !== settled && !reducedMotion();
   return (
     <svg width={size} height={size} viewBox={TRANSPORT} fill="currentColor" aria-hidden="true" {...props}>
-      {pulse === 0 ? (
+      {!animating ? (
         <path d={FORWARD_FULL} />
       ) : (
-        <g key={pulse}>
-          <g className="animate-skip-in motion-reduce:animate-none" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
+        <g
+          key={pulse}
+          // skip-mid is the longest of the three (with skip-in); its end is the belt's.
+          onAnimationEnd={(e) => e.animationName === 'skip-mid' && setSettled(pulse)}
+        >
+          <g className="animate-skip-in" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
             <path d={FORWARD_TRIANGLE} />
           </g>
-          <g className="animate-skip-mid motion-reduce:animate-none">
+          <g className="animate-skip-mid">
             <path d={FORWARD_TRIANGLE} />
           </g>
-          <g className="animate-skip-out motion-reduce:animate-none" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
+          <g className="animate-skip-out" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
             <path d={FORWARD_TRIANGLE} />
           </g>
         </g>

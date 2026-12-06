@@ -14,10 +14,14 @@ import { nextVolumeFromWheel } from './wheelVolume';
  * `--volume-gap` on the row where the speaker is a different size.
  */
 const slider = [
-  'group/volhit absolute top-1/2 right-[var(--volume-gap,33px)] -mt-2.5 flex h-5 w-24 items-center',
+  // h-8: the bar is 4px, but the area that takes the pointer is generous.
+  'group/volhit absolute top-1/2 right-[var(--volume-gap,33px)] -mt-4 flex h-8 w-24 items-center',
   'pointer-events-none translate-x-2 opacity-0 transition-[opacity,translate]',
   'data-open:pointer-events-auto data-open:translate-none data-open:opacity-100',
 ].join(' ');
+
+/** How long the level stays after the pointer leaves the row, in case it's on its way to the bar. */
+export const VOLUME_LEAVE_GRACE_MS = 450;
 
 /** What the level slides in over: the actions sharing the row get out of its way. */
 export const fadeForVolume =

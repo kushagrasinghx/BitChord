@@ -20,7 +20,7 @@ import { useUi } from '@/state/ui';
 import { preloadFullScreenPlayer } from './fullScreenLoader';
 import { Lcd } from './Lcd';
 import { warmMeshBackdrop } from './MeshBackdrop';
-import { fadeForVolume, VolumeControl } from './VolumeControl';
+import { fadeForVolume, VOLUME_LEAVE_GRACE_MS, VolumeControl } from './VolumeControl';
 
 const control = 'grid place-items-center rounded-[6px] transition-colors disabled:opacity-40';
 // Shuffle and repeat: secondary, and white/primary when active (never red key colour).
@@ -225,12 +225,20 @@ export function PlayerBar() {
         <div
           className="group/actions relative flex items-center justify-end gap-[9px]"
           data-volume-open={volumeOpen || undefined}
-          onPointerLeave={() => {
+          // A moment's grace: the level sits a few pixels from the speaker, and the
+          // pointer crossing that gap (or overshooting the bar) shouldn't close it.
+          onPointerEnter={() => {
             if (volumeHideTimerRef.current) {
               clearTimeout(volumeHideTimerRef.current);
               volumeHideTimerRef.current = null;
             }
-            setVolumeOpen(false);
+          }}
+          onPointerLeave={() => {
+            if (volumeHideTimerRef.current) clearTimeout(volumeHideTimerRef.current);
+            volumeHideTimerRef.current = setTimeout(() => {
+              volumeHideTimerRef.current = null;
+              setVolumeOpen(false);
+            }, VOLUME_LEAVE_GRACE_MS);
           }}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setVolumeOpen(false);

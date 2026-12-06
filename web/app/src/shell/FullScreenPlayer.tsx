@@ -35,7 +35,7 @@ import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { QualityBadge } from './QualityBadge';
 import { useScrubber } from './useScrubber';
 import { VideoQuality } from './VideoQuality';
-import { VolumeControl } from './VolumeControl';
+import { VOLUME_LEAVE_GRACE_MS, VolumeControl } from './VolumeControl';
 
 /**
  * Full screen, backed by the OS window when running in the desktop app (so it
@@ -1033,12 +1033,20 @@ export function FullScreenPlayer() {
           videoLyricsOpen ? ' right-5 sm:right-[360px]' : ' right-5'
         }`}
         data-volume-open={volumeOpen || undefined}
-        onPointerLeave={() => {
+        // A moment's grace: the level sits a few pixels from the speaker, and the
+        // pointer crossing that gap (or overshooting the bar) shouldn't close it.
+        onPointerEnter={() => {
           if (volumeHideTimer.current) {
             clearTimeout(volumeHideTimer.current);
             volumeHideTimer.current = null;
           }
-          setVolumeOpen(false);
+        }}
+        onPointerLeave={() => {
+          if (volumeHideTimer.current) clearTimeout(volumeHideTimer.current);
+          volumeHideTimer.current = setTimeout(() => {
+            volumeHideTimer.current = null;
+            setVolumeOpen(false);
+          }, VOLUME_LEAVE_GRACE_MS);
         }}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setVolumeOpen(false);

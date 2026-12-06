@@ -10,6 +10,10 @@ on:
         description: 'Reuse the APK artifact of this earlier run id (skips the build)'
         type: string
         default: ''
+      release_tag:
+        description: 'If set (e.g. v1.0), publish a GitHub Release with the APK'
+        type: string
+        default: ''
 jobs:
   build:
     if: ${{ inputs.run_id == '' }}
@@ -436,3 +440,37 @@ jobs:
           LINK=$(python3 -c "import json;print(json.load(open('up.json'))['data']['downloadPage'])")
           echo "GOFILE_LINK $LINK"
           echo "$LINK" >> $GITHUB_STEP_SUMMARY
+  release:
+    needs: build
+    if: ${{ always() && inputs.release_tag != '' && (inputs.run_id != '' || needs.build.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wavr-apk
+          path: apk
+          run-id: ${{ inputs.run_id || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          F=$(ls -S apk/*.apk | head -1)
+          cp "$F" "wavr-${TAG}.apk"
+          sha256sum "wavr-${TAG}.apk" | tee SHA256.txt
+          cat > notes.md <<'NOTES'
+          First public build of wavr, a fork of BitChord (GPL-3.0) by kushagrasinghx.
+
+          - Own name, wave-w icon and splash, dark aurora onboarding, violet and cyan accents, branded loading indicators.
+          - Plays from YouTube Music and your local library. Spotify login imports your playlists; tracks play from YouTube, not Spotify.
+          - Optional JioSaavn source, off by default (Settings > Sources).
+          - Requires Android 8.0 or newer.
+
+          Known limits: this APK is signed with a throwaway CI key, so a future build signed with another key must be installed fresh, not as an update. Home and player screens were not exercised on a device in CI.
+
+          Not affiliated with BitChord's author, YouTube, Google or Spotify.
+          NOTES
+          gh release create "$TAG" "wavr-${TAG}.apk" SHA256.txt --repo "$GITHUB_REPOSITORY" --target "${GITHUB_SHA}" --title "$TAG" --notes-file notes.md

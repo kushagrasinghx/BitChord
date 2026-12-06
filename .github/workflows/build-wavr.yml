@@ -1810,6 +1810,65 @@ jobs:
           print("ui15 ok")
           PYEOF
 
+      - name: Apply wavr v1.3g (album page parity, top bar, replay chip)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          def rep(path,a,b,count=1):
+              s=open(path).read()
+              assert a in s,a[:70]
+              open(path,"w").write(s.replace(a,b,count))
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          rep(D,'if (!isArtist && songs.size >= 3 && !page.browseId.startsWith("local:")) {','if (!isArtist && songs.size >= 3) {')
+          rep(D,'        if (!page.browseId.startsWith("local:")) {\n            Spacer(Modifier.height(12.dp))','        if (true) {\n            Spacer(Modifier.height(12.dp))')
+          rep(D,'                if (page.browseId.startsWith("local:")) {\n                    // Already on this device','                if (page.browseId.startsWith("local:") && false) {\n                    // Already on this device')
+          s=open(D).read()
+          i=s.index("@androidx.compose.runtime.Composable\nprivate fun WavrFanWrap(")
+          j=s.index("private fun Modifier.androidx_fanTilt")
+          new='''@androidx.compose.runtime.Composable
+          private fun WavrFanWrap(urls: List<String>, size: Dp, accent: Color, content: @androidx.compose.runtime.Composable () -> Unit) {
+              Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                  val n = urls.take(6).size
+                  // Furthest first, so the nearer cards sit on top of them.
+                  for (k in (n - 1) downTo 0) {
+                      val level = k / 2 + 1
+                      val side = if (k % 2 == 0) -1f else 1f
+                      val cardSize = size * (1f - 0.10f * level)
+                      Box(
+                          Modifier
+                              .offset(x = size * (0.15f * level) * side, y = size * (0.03f * level))
+                              .size(cardSize)
+                              .graphicsLayer { rotationZ = side * (6f + 5f * level) }
+                              .clip(androidx.compose.foundation.shape.RoundedCornerShape(cardSize * 0.12f))
+                              .background(accent.copy(alpha = 0.3f)),
+                      ) {
+                          coil3.compose.AsyncImage(
+                              model = urls[k],
+                              contentDescription = null,
+                              contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                              modifier = Modifier.fillMaxSize().androidx_dim(),
+                          )
+                      }
+                  }
+                  if (urls.size < 3) Box(Modifier.size(size).androidx_fan(accent))
+                  content()
+              }
+          }
+
+          '''
+          s=s[:i]+new+s[j:]
+          open(D,"w").write(s)
+          F=root+"/app/src/main/java/com/music/bitchord/ui/components/FrostedTopBar.kt"
+          rep(F,"modifier = Modifier.align(Alignment.Center).width(75.dp).height(16.dp),","modifier = Modifier.align(Alignment.Center).padding(end = if (onBack != null) 30.dp else 0.dp).width(58.dp).height(13.dp),")
+          rep(F,"private val AVATAR_SIZE = 28.dp","private val AVATAR_SIZE = 40.dp")
+          R=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ReplayYearButton.kt"
+          rep(R,"val fill = pillColor(rememberArtworkColors(badge.artworkUrl).colors)","val fill = Color(0xFF2A251C)")
+          rep(R,"fontWeight = FontWeight.W900, color = Color.White,","fontWeight = FontWeight.W900, color = Color(0xFFD6C39A),")
+          rep(R,"tint = Color.White,","tint = Color(0xFFD6C39A),")
+          print("ui16 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

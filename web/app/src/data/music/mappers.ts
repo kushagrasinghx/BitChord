@@ -164,6 +164,7 @@ export function mapTrack(node: unknown): Track | null {
     thumbnail: thumbnailOf(n),
     index: Number.isFinite(index) ? index : null,
     plays: plays ?? n.views ?? null,
+    ...(n.item_type === 'video' || isWide(n) ? { isVideo: true } : {}),
   };
 }
 

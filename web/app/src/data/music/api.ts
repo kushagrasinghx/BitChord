@@ -320,14 +320,15 @@ export interface Radio {
  *
  * Most rows carry both cuts of a track, and which one is taken follows what
  * is playing: a music video's station stays on music videos, a song's on the
- * catalogue cuts. The seed's own row says which of the two it is.
+ * catalogue cuts. When [preferSong] is set, catalogue song cuts are always
+ * preferred even when seeded on a music video.
  */
-export async function fetchRadio(videoId: string): Promise<Radio> {
+export async function fetchRadio(videoId: string, preferSong = false): Promise<Radio> {
   const yt = await getMusicClient();
   const panel = await yt.music.getUpNext(videoId, true);
   const rows = panel.contents as unknown as Raw[];
   const seedCut = rows.flatMap(panelCuts).find((cut) => cut.video_id === videoId);
-  const seedIsVideo = seedCut ? isMusicVideo(seedCut) : false;
+  const seedIsVideo = !preferSong && (seedCut ? isMusicVideo(seedCut) : false);
   return {
     candidates: rows.map((raw) => panelCandidate(raw, seedIsVideo)).filter((c): c is Candidate => c !== null),
     seedIsVideo,
@@ -345,29 +346,62 @@ function panelCuts(raw: Raw): YTNodes.PlaylistPanelVideo[] {
   return cuts.filter((c): c is YTNodes.PlaylistPanelVideo => c?.type === 'PlaylistPanelVideo');
 }
 
-/** One watch-queue row as a track: the catalogue song (the cut with an album), or its music video for [wantVideo]. */
-function panelCandidate(raw: Raw, wantVideo = false): Candidate | null {
-  const panelVideos = panelCuts(raw);
-  const item = panelVideos.find((c) => isMusicVideo(c) === wantVideo) ?? panelVideos[0];
-  if (!item?.video_id) return null;
+function toPanelTrack(item: YTNodes.PlaylistPanelVideo, video: boolean): Track {
   const thumbs = [...(item.thumbnail ?? [])].sort((a, b) => b.width - a.width);
   return {
-    track: {
-      videoId: item.video_id,
-      title: item.title?.toString() ?? '',
-      artists: (item.artists ?? []).map((a) => ({ name: a.name, id: a.channel_id ?? null })),
-      album: item.album ? { name: item.album.name, id: item.album.id ?? null } : null,
-      durationSec: item.duration?.seconds || null,
-      explicit: (item.badges ?? []).some((b) => /explicit/i.test(JSON.stringify(b))),
-      thumbnail: thumbs[0]?.url ?? null,
-      index: null,
-      plays: null,
-    },
-    isVideo: isMusicVideo(item),
+    videoId: item.video_id,
+    title: item.title?.toString() ?? '',
+    artists: (item.artists ?? []).map((a) => ({ name: a.name, id: a.channel_id ?? null })),
+    album: item.album ? { name: item.album.name, id: item.album.id ?? null } : null,
+    durationSec: item.duration?.seconds || null,
+    explicit: (item.badges ?? []).some((b) => /explicit/i.test(JSON.stringify(b))),
+    thumbnail: thumbs[0]?.url ?? null,
+    index: null,
+    plays: null,
+    ...(video ? { isVideo: true } : {}),
+  };
+}
+
+/** The paired catalogue song (ATV) and music video (OMV/UGC) cuts for a watch-queue row. */
+export interface TrackCuts {
+  song: Track | null;
+  video: Track | null;
+}
+
+/** Extracts the catalogue song cut and music video cut from a watch-queue row or wrapper. */
+export function extractTrackCuts(raw: Raw): TrackCuts {
+  const panelVideos = panelCuts(raw).filter((c) => !!c.video_id);
+  const songNode = panelVideos.find((c) => !isMusicVideo(c)) ?? null;
+  const videoNode = panelVideos.find((c) => isMusicVideo(c)) ?? null;
+  return {
+    song: songNode ? toPanelTrack(songNode, false) : null,
+    video: videoNode ? toPanelTrack(videoNode, true) : null,
+  };
+}
+
+/** One watch-queue row as a track: the catalogue song (the cut with an album), or its music video for [wantVideo]. */
+function panelCandidate(raw: Raw, wantVideo = false): Candidate | null {
+  const cuts = extractTrackCuts(raw);
+  const track = wantVideo ? (cuts.video ?? cuts.song) : (cuts.song ?? cuts.video);
+  if (!track) return null;
+  return {
+    track,
+    isVideo: !!track.isVideo,
   };
 }
 
 // ---- Player links ---------------------------------------------------------------
+
+/**
+ * The paired song (ATV) and music video (OMV/UGC) cuts for [videoId], from
+ * YouTube Music's watch-queue entry for that track.
+ */
+export async function fetchTrackCuts(videoId: string): Promise<TrackCuts> {
+  const yt = await getMusicClient();
+  const panel = await yt.music.getUpNext(videoId, false);
+  const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
+  return row ? extractTrackCuts(row) : { song: null, video: null };
+}
 
 /**
  * The album and artist pages a track links out to (YtMusicRepository.trackLinks).
@@ -375,11 +409,8 @@ function panelCandidate(raw: Raw, wantVideo = false): Candidate | null {
  * entry always names both.
  */
 export async function fetchTrackLinks(videoId: string): Promise<Track | null> {
-  const yt = await getMusicClient();
-  const panel = await yt.music.getUpNext(videoId, false);
-  // The row holding this video, by either of its cuts; its catalogue cut names the album.
-  const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
-  return (row && panelCandidate(row)?.track) ?? null;
+  const cuts = await fetchTrackCuts(videoId);
+  return cuts.song ?? cuts.video;
 }
 
 /**

@@ -23,7 +23,7 @@ import { useTrackMotion } from '@/data/apple/motionArt';
 import { sizedArtwork } from '@/lib/artwork';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
-import { useHasVideo, useVideo } from '@/state/video';
+import { isVideoAllowed, useHasVideo, useVideo } from '@/state/video';
 import { Credits, PageLink, pageLink } from './Lcd';
 import { LyricsPanel } from './LyricsPanel';
 import { MeshBackdrop } from './MeshBackdrop';
@@ -31,6 +31,7 @@ import { albumPageFor } from './nowPlayingLinks';
 import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { useScrubber } from './useScrubber';
+import { MediaModeSwitch } from './MediaModeSwitch';
 import { VideoQuality } from './VideoQuality';
 import { fadeForVolume, VolumeControl } from './VolumeControl';
 
@@ -150,9 +151,10 @@ export function FullScreenPlayer() {
   const video = useHasVideo(nowPlaying?.videoId);
   // The right-hand column: the lyrics, Up Next, or nothing. Lyrics toggle bottom left, Up Next bottom right.
   // A music video opens on its own, without the lyrics.
-  const [panel, setPanel] = useState<'lyrics' | 'queue' | null>(() =>
-    nowPlaying && useVideo.getState().videoId === nowPlaying.videoId ? null : 'lyrics',
-  );
+  const [panel, setPanel] = useState<'lyrics' | 'queue' | null>(() => {
+    const v = useVideo.getState();
+    return nowPlaying && isVideoAllowed(nowPlaying.videoId, v) && v.videoId === nowPlaying.videoId ? null : 'lyrics';
+  });
   // Once the listener picks a column, a video arriving late doesn't take it away.
   const picked = useRef(false);
   const [idle, setIdle] = useState(false);
@@ -255,19 +257,29 @@ export function FullScreenPlayer() {
       <button ref={close} className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
         <X size={20} />
       </button>
-      {/* The music video's quality, just inside the full-screen button. */}
-      {video && (
-        <VideoQuality className={`absolute top-[18px] z-1${hidden}${document.fullscreenEnabled ? ' right-15' : ' right-5'}`} />
-      )}
-      {document.fullscreenEnabled && (
-        <button
-          className={`${corner} top-4 right-5`}
-          aria-label={browserFullScreen ? 'Exit full screen' : 'Enter full screen'}
-          onClick={toggleBrowserFullScreen}
-        >
-          {browserFullScreen ? <Minimize size={18} /> : <Maximize size={18} />}
-        </button>
-      )}
+      {/* Song/Video switch, music video quality, and browser full-screen in the top-right corner. */}
+      <div className={`absolute top-4 right-5 z-1 flex items-center gap-2 transition-opacity duration-300${hidden}`}>
+        <MediaModeSwitch
+          videoId={videoId}
+          hint={
+            track ?? {
+              title,
+              artists: artist ? [{ name: artist, id: null }] : [],
+              durationSec: nowPlaying.durationSec || null,
+            }
+          }
+        />
+        {video && <VideoQuality />}
+        {document.fullscreenEnabled && (
+          <button
+            className={chromeButton}
+            aria-label={browserFullScreen ? 'Exit full screen' : 'Enter full screen'}
+            onClick={toggleBrowserFullScreen}
+          >
+            {browserFullScreen ? <Minimize size={18} /> : <Maximize size={18} />}
+          </button>
+        )}
+      </div>
 
       {/* Apple's grid areas "controls lyrics": the artwork column, then the lyrics. */}
       <div

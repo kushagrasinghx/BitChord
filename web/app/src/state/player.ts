@@ -23,6 +23,7 @@ import {
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+import { setSuppressAutoVideo } from '@/state/video';
 
 export interface NowPlaying {
   videoId: string;
@@ -57,6 +58,8 @@ interface Settings {
   automixBars: number;
   /** Stats for nerds: the stream's codec, bitrate and sample rate, and what Automix is doing, under the artist. */
   showNerdStats: boolean;
+  /** Prefer YouTube Music's catalogue audio track (ATV) over a music video when a counterpart exists. */
+  preferSong: boolean;
 }
 
 interface PlayerState extends Settings {
@@ -102,6 +105,9 @@ interface PlayerState extends Settings {
   setAutomix: (on: boolean) => void;
   setAutomixBars: (bars: number) => void;
   setShowNerdStats: (on: boolean) => void;
+  setPreferSong: (on: boolean) => void;
+  /** Switches the currently playing entry to its paired song or music video cut, keeping the playhead. */
+  switchTrackCut: (target: Track) => Promise<void>;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
@@ -117,6 +123,7 @@ const DEFAULT_SETTINGS: Settings = {
   automix: false,
   automixBars: 16,
   showNerdStats: false,
+  preferSong: false,
 };
 
 function loadSettings(): Settings {
@@ -128,10 +135,10 @@ function loadSettings(): Settings {
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats } = state;
+  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferSong } = state;
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats }),
+    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferSong }),
   );
 }
 
@@ -636,6 +643,36 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     set({ showNerdStats });
     saveSettings(get());
   },
+
+  setPreferSong(preferSong) {
+    set({ preferSong });
+    saveSettings(get());
+    setSuppressAutoVideo(preferSong);
+  },
+
+  async switchTrackCut(target) {
+    const { queue, index } = get();
+    const entry = queue[index];
+    if (!entry || entry.track.videoId === target.videoId) return;
+    const audio = getAudio();
+    const currentSec = audio?.currentTime ?? 0;
+    const wasPlaying = audio ? !audio.paused : true;
+    const startSec =
+      target.durationSec && target.durationSec > 1 ? Math.min(currentSec, target.durationSec - 1) : currentSec;
+    const merged = mergeTrackCut(entry.track, target);
+    // Keep the paired Song/Video cuts cached under the destination videoId too so toggling back stays instant.
+    const cuts = {
+      song: merged.isVideo ? entry.track : merged,
+      video: merged.isVideo ? merged : entry.track,
+    };
+    queryClient.setQueryData(['music', 'cuts', merged.videoId], cuts);
+    queryClient.setQueryData(['music', 'cuts', entry.track.videoId], cuts);
+    const updated = [...queue];
+    updated[index] = { ...entry, track: merged };
+    set({ queue: updated });
+    await startAt(index, { startSec, autoplay: wasPlaying, keepCut: true });
+    intent();
+  },
 }));
 
 // For browser-driven tests, next to __bcAudio.
@@ -666,8 +703,20 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
 
 // ---- Loading and moving through the queue -------------------------------------------
 
+/** Combines a resolved counterpart cut with queue metadata (list position, plays, fallback credits). */
+function mergeTrackCut(existing: Track, target: Track): Track {
+  return {
+    ...target,
+    artists: target.artists.length ? target.artists : existing.artists,
+    album: target.album ?? existing.album,
+    thumbnail: target.thumbnail ?? existing.thumbnail,
+    index: existing.index,
+    plays: existing.plays,
+  };
+}
+
 /** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
-async function startAt(at: number, { startSec = 0, auto = false, autoplay = true } = {}): Promise<void> {
+async function startAt(at: number, { startSec = 0, auto = false, autoplay = true, keepCut = false } = {}): Promise<void> {
   const state = usePlayer.getState();
   const entry = state.queue[at];
   if (!entry) return;
@@ -684,17 +733,45 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     return;
   }
 
-  usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track), status: 'loading', error: null });
+  let trackToPlay = entry.track;
+  usePlayer.setState({ index: at, nowPlaying: hintOf(trackToPlay), status: 'loading', error: null });
   updateMediaSession(usePlayer.getState().nowPlaying);
   try {
+    // When "Prefer Song over Music Video" is enabled, resolve the ATV catalogue cut
+    // before loading a video track so synced lyrics align and album artwork is shown.
+    if (state.preferSong && !keepCut && !partyHooks?.inParty() && (trackToPlay.isVideo || !trackToPlay.album)) {
+      const originalVideo = trackToPlay;
+      const cuts = await import('@/data/music/queries')
+        .then(({ trackCutsQuery }) => queryClient.fetchQuery(trackCutsQuery(originalVideo.videoId, originalVideo, false)))
+        .catch(() => null);
+      if (token !== loadToken) return;
+      if (cuts?.song && cuts.song.videoId !== originalVideo.videoId) {
+        trackToPlay = mergeTrackCut(originalVideo, cuts.song);
+        // Cache the paired cuts under the song id too so the player still offers Song | Video.
+        queryClient.setQueryData(['music', 'cuts', trackToPlay.videoId], {
+          song: trackToPlay,
+          video: cuts.video ?? { ...originalVideo, isVideo: true },
+        });
+        const latest = usePlayer.getState();
+        const currentEntry = latest.queue[at];
+        if (currentEntry?.entryId === entry.entryId) {
+          const updated = [...latest.queue];
+          updated[at] = { ...currentEntry, track: trackToPlay };
+          usePlayer.setState({ queue: updated, nowPlaying: hintOf(trackToPlay) });
+          updateMediaSession(usePlayer.getState().nowPlaying);
+        }
+        trackLog.i('prefer song: switched music video to catalogue song cut', trackToPlay.videoId);
+      }
+    }
+
     const all = await getDecks();
     const deck = all[active]!;
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
     applyVolumes();
-    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay });
+    const track = await deck.engine.load(trackToPlay.videoId, { startSec, autoplay });
     if (token !== loadToken) return;
-    applyTrack(track, entry.track);
+    applyTrack(track, trackToPlay);
     if (!autoplay) usePlayer.setState({ status: 'paused' });
     afterTrackStarted();
     syncAutomix();
@@ -704,7 +781,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     usePlayer.setState({ status: 'error', error: message });
     // A track the player reached on its own that can't play is skipped, as on the phone.
     if (auto && planNext(true)) {
-      trackLog.w(`skipping: ${message}`, entry.track.videoId);
+      trackLog.w(`skipping: ${message}`, trackToPlay.videoId);
       setTimeout(() => {
         if (token === loadToken) void advance(true);
       }, 1500);
@@ -810,7 +887,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
   refilling ??= (async () => {
     try {
       const { fetchRadio } = await import('@/data/music/api');
-      const { candidates, seedIsVideo } = await fetchRadio(seed.videoId);
+      const { candidates, seedIsVideo } = await fetchRadio(seed.videoId, usePlayer.getState().preferSong);
       const current = usePlayer.getState();
       const extra = extendStation(
         current.queue.map((e) => e.track),

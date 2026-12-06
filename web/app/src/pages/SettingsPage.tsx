@@ -12,6 +12,7 @@ import { useHistorySettings } from '@/playback/historyReporting';
 import { Select } from '@/components/Select';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import { setVideoEnabled, useVideo } from '@/state/video';
 import { AppleMusicIntegration, AppleMusicToggles, CanvasToggle, DiscordIntegration, LyricSourcesAccess, SpotifyIntegration, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
@@ -63,9 +64,11 @@ export default function SettingsPage() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const showNerdStats = usePlayer((s) => s.showNerdStats);
+  const preferSong = usePlayer((s) => s.preferSong);
+  const videoEnabled = useVideo((s) => s.enabled);
   const shareHistory = useHistorySettings((s) => s.share);
   const setShareHistory = useHistorySettings((s) => s.setShare);
-  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats } = usePlayer.getState();
+  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats, setPreferSong } = usePlayer.getState();
   const [lyrics, setLyrics] = useState(false);
   const present = extension.state === 'present';
   const discordText =
@@ -169,6 +172,18 @@ export default function SettingsPage() {
               />
             </label>
           )}
+          <Toggle
+            label="Prefer Song over Music Video"
+            detail="Play the studio audio track with album artwork when available, and keep the album cover instead of auto-playing music videos."
+            checked={preferSong}
+            onChange={setPreferSong}
+          />
+          <Toggle
+            label="Music Videos"
+            detail="Show the music video instead of the album cover when a video track plays."
+            checked={videoEnabled}
+            onChange={setVideoEnabled}
+          />
           <Toggle
             label="Show Stats for Nerds"
             detail="Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing."

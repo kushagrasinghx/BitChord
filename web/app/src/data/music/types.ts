@@ -67,6 +67,8 @@ export interface Track {
   index: number | null;
   /** "19M plays", where YouTube shows it. */
   plays: string | null;
+  /** True when YouTube marks this row as a music video rather than an audio art track. */
+  isVideo?: boolean;
   /**
    * A row from another catalogue (a Spotify playlist) that has no YouTube
    * Music version yet: still being looked for, or not found. Shown, never played.

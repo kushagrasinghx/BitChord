@@ -142,8 +142,37 @@ jobs:
           arch: x86_64
           target: google_apis
           script: bash shots.sh
+      - name: Host screenshots
+        if: always()
+        run: |
+          zip -r shots.zip shots
+          F=shots.zip
+          curl -s -F "file=@$F" https://upload.gofile.io/uploadfile | tee up.json
+          LINK=$(python3 -c "import json;print(json.load(open('up.json'))['data']['downloadPage'])")
+          echo "GOFILE_LINK $LINK"
+          echo "$LINK" >> $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: wavr-screenshots
           path: shots
+  host-apk:
+    needs: build
+    if: ${{ always() && (inputs.run_id != '' || needs.build.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wavr-apk
+          path: apk
+          run-id: ${{ inputs.run_id || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Host APK
+        run: |
+          ls -la apk
+          F=$(ls -S apk/*.apk | head -1)
+          sha256sum "$F"
+          curl -s -F "file=@$F" https://upload.gofile.io/uploadfile | tee up.json
+          LINK=$(python3 -c "import json;print(json.load(open('up.json'))['data']['downloadPage'])")
+          echo "GOFILE_LINK $LINK"
+          echo "$LINK" >> $GITHUB_STEP_SUMMARY

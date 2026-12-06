@@ -689,10 +689,20 @@ jobs:
           
           PYEOF
 
-      - name: Throwaway signing key (no secrets needed)
+      - name: Fixed signing key and increasing versionCode
+        env:
+          KS_B64: ${{ secrets.WAVR_KS_B64 }}
+          KS_PW: ${{ secrets.WAVR_KS_PW }}
         run: |
-          keytool -genkey -v -keystore app-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias app -storepass changeit -keypass changeit -dname "CN=wavr"
-          printf 'storeFile=app-release.jks\nstorePassword=changeit\nkeyAlias=app\nkeyPassword=changeit\n' > keystore.properties
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > app-release.jks
+            printf 'storeFile=app-release.jks\nstorePassword=%s\nkeyAlias=wavr\nkeyPassword=%s\n' "$KS_PW" "$KS_PW" > keystore.properties
+          else
+            keytool -genkey -v -keystore app-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias app -storepass changeit -keypass changeit -dname "CN=wavr"
+            printf 'storeFile=app-release.jks\nstorePassword=changeit\nkeyAlias=app\nkeyPassword=changeit\n' > keystore.properties
+          fi
+          sed -i "s|extra\[\"bitchordVersionCode\"\] = 43|extra[\"bitchordVersionCode\"] = $((1000 + ${{ github.run_number }}))|" build.gradle.kts
+          grep -n bitchordVersionCode build.gradle.kts
           : > local.properties
       - run: chmod +x gradlew
       - run: ./gradlew assembleProdRelease --no-daemon --stacktrace

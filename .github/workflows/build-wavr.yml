@@ -525,6 +525,46 @@ jobs:
           F=app/src/main/java/com/music/bitchord/BitChordApplication.kt
           sed -i 's/maxSizePercent(context, 0.20)/maxSizePercent(context, 0.30)/; s/maxSizeBytes(100L \* 1024 \* 1024)/maxSizeBytes(300L * 1024 * 1024)/; s/\.crossfade(200)/.crossfade(120)/' $F
           grep -n "maxSizePercent\|maxSizeBytes\|crossfade" $F
+      - name: Apply wavr v1.2b patch (status-bar scrim, serif wordmark in app)
+        run: |
+          python3 - . <<'PYEOF'
+          import base64,re,sys
+          root=sys.argv[1]
+          def sub(path,a,b,cnt=1):
+              s=open(path).read()
+              assert a in s,(path,a[:40])
+              s=s.replace(a,b,cnt);open(path,"w").write(s);print("patched",path.split("/")[-1])
+          dr=root+"/sharedUi/src/commonMain/composeResources/drawable/ic_wavr_wordmark.xml"
+          open(dr,"wb").write(base64.b64decode("PHZlY3RvciB4bWxuczphbmRyb2lkPSJodHRwOi8vc2NoZW1hcy5hbmRyb2lkLmNvbS9hcGsvcmVzL2FuZHJvaWQiCiAgICBhbmRyb2lkOndpZHRoPSI0NjdkcCIKICAgIGFuZHJvaWQ6aGVpZ2h0PSIxMDBkcCIKICAgIGFuZHJvaWQ6dmlld3BvcnRXaWR0aD0iNDY3LjUiCiAgICBhbmRyb2lkOnZpZXdwb3J0SGVpZ2h0PSIxMDAiPgogIDxwYXRoCiAgICAgIGFuZHJvaWQ6ZmlsbENvbG9yPSIjRkZGRkZGRkYiCiAgICAgIGFuZHJvaWQ6cGF0aERhdGE9Ik0zOS43IDAgMS42IDMuMSAwLjggMTAuNUg0LjNDMTIuOCAxMC41IDE1LjggMTIuMyAxNS44IDE3LjFDMTUuOCAxOS4xIDE1LjIgMjIuNCAxNC4yIDI1LjlMMy41IDYyLjNDMSA3MC42IDAgNzUuNSAwIDc5LjhDMCA5MiA4LjYgOTkuOCAyMiA5OS44QzMxLjEgOTkuOCAzOS4zIDk2LjEgNDYuMyA4OS4xQzUxLjQgODQgNTQuNSA4MC4yIDYxLjkgNjkuMUM2MS43IDcyLjIgNjEuNSA3NS4zIDYxLjUgNzcuNkM2MS41IDkxLjIgNzAuMiA5OS44IDgzLjcgOTkuOEM5Ny43IDk5LjggMTA4LjYgOTIuNiAxMTkuNSA3NS43QzEzMC45IDU4LjQgMTM5LjEgMzMuMSAxMzkuMSAxNi4zQzEzOS4xIDcgMTMzLjUgMCAxMjYuMyAwQzEyMSAwIDExNi45IDQuNSAxMTYuOSAxMC4zQzExNi45IDEzLjggMTE3LjkgMTYgMTIxLjIgMTkuOEMxMjYuMSAyNS4zIDEyNyAyNyAxMjcgMzEuM0MxMjcgMzkuMSAxMjMgNTIuMSAxMTcuNyA2Mi42QzEwOC42IDc5LjggOTguOCA4OC45IDg5LjEgODguOUM4Mi4xIDg4LjkgNzcuOCA4My4zIDc3LjggNzQuMUM3Ny44IDY2LjcgNzkgNTkuNSA4Mi41IDQ3LjVMOTUuOSAzLjFINzhMNjcuNyAzNy40QzY0LjIgNTAgNTggNjIuMSA0OS44IDczLjVDNDIuNCA4NCAzNS40IDg4LjkgMjguNCA4OC45QzIyLjIgODguOSAxNy43IDg0LjYgMTcuNyA3OUMxNy43IDc0LjUgMTcuOSA3My45IDIxLjggNjAuM1pNMjM1IDMuMSAyMjkuNCAyMS42QzIyOCA4LjggMjE3LjcgMCAyMDQuMyAwQzE5MS42IDAgMTgwIDYuNCAxNzAuNCAxOC45QzE1OS45IDMyLjUgMTUzLjcgNDkuOCAxNTMuNyA2Ni4zQzE1My43IDg2LjQgMTY1LjggOTkuOCAxODQuMiA5OS44QzE5Ny4xIDk5LjggMjA1LjEgOTQuNyAyMTUuNCA3OS44QzIxNC42IDgyLjkgMjE0LjQgODQuNCAyMTQuNCA4Ni40QzIxNC40IDk0LjQgMjE5LjUgOTkuOCAyMjcgOTkuOEMyMzYgOTkuOCAyNDMuOCA5NC45IDI1MSA4NC44QzI1NS4zIDc4LjggMjU4LjYgNzMgMjYxLjEgNjcuN0wyNTQuNyA2NC4yQzI0Ni45IDgwIDIzOS43IDg4LjUgMjM0LjQgODguNUMyMzEuOSA4OC41IDIzMCA4Ni4yIDIzMCA4My4zQzIzMCA4MS4xIDIzMC45IDc3LjYgMjMyLjMgNzIuMkwyNTIuOSAzLjFaTTIwNy44IDExLjNDMjE3LjUgMTEuMyAyMjMuNSAxOC4xIDIyMy41IDI5LjZDMjIzLjUgNDEuNiAyMTkuMyA1Ny44IDIxMyA3MC44QzIwNi42IDgzLjUgMTk5LjIgODkuMyAxODguOSA4OS4zQzE3OC42IDg5LjMgMTcyLjQgODEuNyAxNzIuNCA2OS4xQzE3Mi40IDUxIDE4MC41IDI5LjggMTkxLjQgMTguNUMxOTUuOSAxMy44IDIwMS42IDExLjMgMjA3LjggMTEuM1pNMzE3LjMgMCAyNzkuMiAzLjEgMjc4LjYgMTAuNUgyODIuMUMyOTAuMSAxMC41IDI5My44IDEyLjMgMjkzLjggMTYuNUMyOTMuOCAxOC4xIDI5MyAyMi4yIDI5MS44IDI1LjlMMjg0LjggNDkuNkMyODIuMyA1OCAyODAuOSA2Ni43IDI4MC45IDczQzI4MC45IDg4LjMgMjkyLjIgMTAwIDMwNy4yIDEwMEMzMjEuNCAxMDAgMzM0LjIgOTAuOSAzNDUuMyA3My4zQzM1NS42IDU2LjYgMzYzLjIgMzIuMyAzNjMuMiAxNi4zQzM2My4yIDcuMiAzNTcuNiAwIDM1MC40IDBDMzQ1LjMgMCAzNDEuMiA0LjUgMzQxLjIgMTAuM0MzNDEuMiAxMy44IDM0Mi4yIDE2LjMgMzQ1LjUgMjBDMzUwLjQgMjUuMyAzNTEuMiAyNyAzNTEuMiAzMS41QzM1MS4yIDM4LjcgMzQ3LjUgNTEgMzQyLjIgNjIuMUMzMzQuMiA3OC44IDMyMi42IDg5LjEgMzEyLjEgODkuMUMzMDQuMyA4OS4xIDI5OC42IDgyLjMgMjk4LjYgNzMuM0MyOTguNiA2Ni43IDMwMCA1OC40IDMwMy4zIDQ3LjVaTTQyNC41IDAgMzg3LjIgMy4xIDM4Ni40IDEwLjVIMzkxLjRDMzk5LjYgMTAuNSA0MDMuMyAxMi4zIDQwMy4zIDE2LjNDNDAzLjMgMTcuNyA0MDIuNSAyMiA0MDEuMiAyNS45TDM4MC4yIDk2LjdIMzk4LjFMNDA3LjggNjQuMkM0MTUuNCAzOC41IDQzMi41IDEyLjYgNDQyIDEyLjZDNDQ0LjkgMTIuNiA0NDUuNyAxNCA0NDUuNyAxOS41QzQ0NS43IDI1LjEgNDQ5LjIgMjguNCA0NTUuMyAyOC40QzQ2Mi4zIDI4LjQgNDY3LjUgMjIuOCA0NjcuNSAxNS4yQzQ2Ny41IDYuNCA0NjAuNyAwIDQ1MS4yIDBDNDM5LjcgMCA0MzAuNyA2LjggNDE5LjggMjMuOVoiLz4KPC92ZWN0b3I+Cg=="))
+          hs=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt"
+          s=open(hs).read()
+          i=s.index("private fun HomeTitle(")
+          j=s.index("Res.drawable.ic_logo",i)
+          s=s[:j]+"Res.drawable.ic_wavr_wordmark"+s[j+len("Res.drawable.ic_logo"):]
+          open(hs,"w").write(s)
+          sub(hs,"private const val LOGO_ASPECT = 730f / 484f","private const val LOGO_ASPECT = 4.675f")
+          ma=root+"/app/src/main/java/com/music/bitchord/MainActivity.kt"
+          scrim="""                // wavr: soft scrim so content never reads under the status bar.
+                          Box(
+                              modifier = Modifier
+                                  .align(Alignment.TopCenter)
+                                  .fillMaxWidth()
+                                  .height(with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() } + 14.dp)
+                                  .background(
+                                      androidx.compose.ui.graphics.Brush.verticalGradient(
+                                          listOf(
+                                              MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                                              MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
+                                              Color.Transparent,
+                                          ),
+                                      ),
+                                  ),
+                          )
+          """
+          sub(ma,"                val miniArtwork = rememberMiniAutoMixArtwork(",scrim+"\n                val miniArtwork = rememberMiniAutoMixArtwork(")
+          
+          PYEOF
+
       - name: Throwaway signing key (no secrets needed)
         run: |
           keytool -genkey -v -keystore app-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias app -storepass changeit -keypass changeit -dname "CN=wavr"

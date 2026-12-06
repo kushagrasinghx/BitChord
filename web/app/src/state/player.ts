@@ -742,7 +742,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     if (state.preferSong && !keepCut && !partyHooks?.inParty() && (trackToPlay.isVideo || !trackToPlay.album)) {
       const originalVideo = trackToPlay;
       const cuts = await import('@/data/music/queries')
-        .then(({ trackCutsQuery }) => queryClient.fetchQuery(trackCutsQuery(originalVideo.videoId, originalVideo)))
+        .then(({ trackCutsQuery }) => queryClient.fetchQuery(trackCutsQuery(originalVideo.videoId, originalVideo, false)))
         .catch(() => null);
       if (token !== loadToken) return;
       if (cuts?.song && cuts.song.videoId !== originalVideo.videoId) {

@@ -1,5 +1,11 @@
 import type { YTMusic, YTNodes } from 'youtubei.js/web';
-import { best as bestTrackMatch, queries as trackMatchQueries, type MatchCandidate, type MatchTarget } from '@/data/match/trackMatcher';
+import {
+  best as bestTrackMatch,
+  queries as trackMatchQueries,
+  sharesArtist,
+  type MatchCandidate,
+  type MatchTarget,
+} from '@/data/match/trackMatcher';
 import type { Candidate } from '@/playback/queue/builder';
 import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
 import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
@@ -89,6 +95,14 @@ export async function searchSongs(query: string): Promise<Track[]> {
   const yt = await getMusicClient();
   const search = await yt.music.search(query, { type: 'song' });
   const shelf = search.songs ?? search.contents?.find((c) => c.type === 'MusicShelf');
+  return mapPlaylistTracks((shelf as { contents?: readonly unknown[] } | undefined)?.contents ?? []);
+}
+
+/** YouTube Music's Videos shelf for [query]: used to pair a studio song with its official music video. */
+export async function searchVideos(query: string): Promise<Track[]> {
+  const yt = await getMusicClient();
+  const search = await yt.music.search(query, { type: 'video' });
+  const shelf = search.videos ?? search.contents?.find((c) => c.type === 'MusicShelf');
   return mapPlaylistTracks((shelf as { contents?: readonly unknown[] } | undefined)?.contents ?? []);
 }
 
@@ -404,6 +418,28 @@ export function pickSongCounterpart(candidates: readonly Track[], target: MatchT
   return bestTrackMatch(pool, target)?.track ?? null;
 }
 
+const LYRIC_VIDEO_TITLE = /\b(?:lyric|lyrics|lyrical)\s+video\b|\(lyrics?\)|\[lyrics?\]/i;
+
+/** Picks an official music video matching [target] from YouTube Music video search results. */
+export function pickVideoCounterpart(candidates: readonly Track[], target: MatchTarget, excludeVideoId: string): Track | null {
+  const targetArtist = target.artist ?? '';
+  const pool: (MatchCandidate & { track: Track })[] = candidates
+    .filter((t) => t.videoId !== excludeVideoId && !LYRIC_VIDEO_TITLE.test(t.title))
+    .filter((t) => {
+      if (!targetArtist.trim()) return true;
+      return sharesArtist(targetArtist, t.artists.map((a) => a.name).join(', '));
+    })
+    .map((track) => ({
+      track: { ...track, isVideo: true },
+      title: track.title,
+      artist: track.artists.map((a) => a.name).join(', '),
+      durationSec: track.durationSec,
+      album: track.album?.name ?? null,
+      explicit: track.explicit ? true : null,
+    }));
+  return bestTrackMatch(pool, { ...target, isVideo: true })?.track ?? null;
+}
+
 /** One watch-queue row as a track: the catalogue song (the cut with an album), or its music video for [wantVideo]. */
 function panelCandidate(raw: Raw, wantVideo = false): Candidate | null {
   const cuts = extractTrackCuts(raw);
@@ -419,34 +455,52 @@ function panelCandidate(raw: Raw, wantVideo = false): Candidate | null {
 
 /**
  * The paired song (ATV) and music video (OMV/UGC) cuts for [videoId].
- * Checks YouTube Music's watch-queue wrapper first; when a music video has no
- * wrapper counterpart (common on albums/singles without Premium), falls back to
- * matching the studio song via YouTube Music's Songs search and TrackMatcher.
+ * Checks YouTube Music's watch-queue wrapper first; when no wrapper counterpart
+ * is returned, falls back to matching the opposite cut via YouTube Music search
+ * and TrackMatcher. Set [findVideo] to false when only resolving a song cut.
  */
-export async function fetchTrackCuts(videoId: string, hint?: TrackCutHint): Promise<TrackCuts> {
+export async function fetchTrackCuts(
+  videoId: string,
+  hint?: TrackCutHint,
+  { findVideo = true }: { findVideo?: boolean } = {},
+): Promise<TrackCuts> {
   const yt = await getMusicClient();
   const panel = await yt.music.getUpNext(videoId, false);
   const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
   const cuts = row ? extractTrackCuts(row) : { song: null, video: null };
-  if (cuts.song || !cuts.video) return cuts;
+  if (cuts.song && cuts.video) return cuts;
 
-  const title = cuts.video.title || hint?.title || '';
-  const artists = cuts.video.artists.length ? cuts.video.artists : (hint?.artists ?? []);
+  const base = cuts.video ?? cuts.song;
+  if (!base) return cuts;
+
+  const title = base.title || hint?.title || '';
+  const artists = base.artists.length ? base.artists : (hint?.artists ?? []);
   const artist = artists.map((a) => a.name).join(', ');
   const target: MatchTarget = {
     title,
     artist,
-    durationSec: cuts.video.durationSec ?? hint?.durationSec ?? null,
-    album: cuts.video.album?.name ?? hint?.album?.name ?? null,
+    durationSec: base.durationSec ?? hint?.durationSec ?? null,
+    album: base.album?.name ?? hint?.album?.name ?? null,
     // Music videos often omit YouTube's explicit badge even when the studio cut is explicit.
-    isExplicit: cuts.video.explicit || hint?.explicit ? true : null,
+    isExplicit: base.explicit || hint?.explicit ? true : null,
     isVideo: true,
   };
   const query = trackMatchQueries(target)[0];
   if (!query) return cuts;
-  const results = await searchSongs(query).catch(() => []);
-  const matched = pickSongCounterpart(results, target, videoId);
-  return matched ? { song: matched, video: cuts.video } : cuts;
+
+  if (!cuts.song && cuts.video) {
+    const results = await searchSongs(query).catch(() => []);
+    const matched = pickSongCounterpart(results, target, videoId);
+    return matched ? { song: matched, video: cuts.video } : cuts;
+  }
+
+  if (findVideo && cuts.song && !cuts.video) {
+    const results = await searchVideos(query).catch(() => []);
+    const matched = pickVideoCounterpart(results, target, videoId);
+    return matched ? { song: cuts.song, video: matched } : cuts;
+  }
+
+  return cuts;
 }
 
 /**

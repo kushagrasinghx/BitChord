@@ -54,8 +54,12 @@ export const searchQuery = (query: string) =>
   queryOptions({ queryKey: ['music', 'search', query], queryFn: () => fetchSearch(query), staleTime: STALE });
 export const browseQuery = (link: BrowseLink) =>
   queryOptions({ queryKey: ['music', 'browse', link.browseId, link.params], queryFn: () => fetchBrowse(link), staleTime: STALE });
-export const trackCutsQuery = (videoId: string, hint?: TrackCutHint) =>
-  queryOptions({ queryKey: ['music', 'cuts', videoId], queryFn: () => fetchTrackCuts(videoId, hint), staleTime: STALE });
+export const trackCutsQuery = (videoId: string, hint?: TrackCutHint, findVideo = true) =>
+  queryOptions({
+    queryKey: ['music', 'cuts', videoId],
+    queryFn: () => fetchTrackCuts(videoId, hint, { findVideo }),
+    staleTime: STALE,
+  });
 
 type HomePageParam = (() => Promise<Paged<Shelf[]>>) | null;
 export const homeQuery = () =>

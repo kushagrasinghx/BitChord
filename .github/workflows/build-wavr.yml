@@ -565,6 +565,108 @@ jobs:
           
           PYEOF
 
+      - name: Apply wavr v1.2c patch (editorial home, glass bar centre button)
+        run: |
+          python3 - . <<'PYEOF'
+          import base64,re,sys
+          root=sys.argv[1]
+          def sub(path,a,b,cnt=1):
+              s=open(path).read()
+              assert a in s,(path,a[:60])
+              s=s.replace(a,b,cnt);open(path,"w").write(s);print("patched",path.split("/")[-1])
+          def addimp(path,lines):
+              s=open(path).read()
+              i=s.index("\nimport ")
+              s=s[:i]+"".join("\nimport "+l for l in lines)+s[i:]
+              open(path,"w").write(s)
+          open(root+"/app/src/main/res/drawable/ic_wavr_mark.xml","wb").write(base64.b64decode("PHZlY3RvciB4bWxuczphbmRyb2lkPSJodHRwOi8vc2NoZW1hcy5hbmRyb2lkLmNvbS9hcGsvcmVzL2FuZHJvaWQiCiAgICBhbmRyb2lkOndpZHRoPSIyNGRwIgogICAgYW5kcm9pZDpoZWlnaHQ9IjI0ZHAiCiAgICBhbmRyb2lkOnZpZXdwb3J0V2lkdGg9IjEwMCIKICAgIGFuZHJvaWQ6dmlld3BvcnRIZWlnaHQ9IjEwMCI+CiAgPHBhdGgKICAgICAgYW5kcm9pZDpmaWxsQ29sb3I9IiNGRkZGRkZGRiIKICAgICAgYW5kcm9pZDpwYXRoRGF0YT0iTTMyIDE5LjkgOSAyMS43IDguNSAyNi4ySDEwLjZDMTUuNyAyNi4yIDE3LjYgMjcuMyAxNy42IDMwLjJDMTcuNiAzMS40IDE3LjIgMzMuNCAxNi42IDM1LjVMMTAuMSA1Ny41QzguNiA2Mi41IDggNjUuNSA4IDY4LjFDOCA3NS40IDEzLjIgODAuMSAyMS4zIDgwLjFDMjYuOCA4MC4xIDMxLjcgNzcuOSAzNiA3My43QzM5LjEgNzAuNiA0MC45IDY4LjMgNDUuNCA2MS42QzQ1LjMgNjMuNSA0NS4yIDY1LjMgNDUuMiA2Ni43QzQ1LjIgNzQuOSA1MC40IDgwLjEgNTguNiA4MC4xQzY3IDgwLjEgNzMuNiA3NS44IDgwLjIgNjUuNkM4NyA1NS4yIDkyIDM5LjkgOTIgMjkuN0M5MiAyNC4xIDg4LjYgMTkuOSA4NC4zIDE5LjlDODEuMSAxOS45IDc4LjYgMjIuNiA3OC42IDI2LjFDNzguNiAyOC4yIDc5LjIgMjkuNiA4MS4yIDMxLjhDODQuMiAzNS4yIDg0LjcgMzYuMSA4NC43IDM4LjhDODQuNyA0My41IDgyLjMgNTEuMyA3OS4xIDU3LjZDNzMuNiA2OC4xIDY3LjYgNzMuNSA2MS44IDczLjVDNTcuNiA3My41IDU1IDcwLjIgNTUgNjQuNkM1NSA2MC4xIDU1LjcgNTUuOCA1Ny44IDQ4LjZMNjUuOSAyMS43SDU1LjFMNDguOSA0Mi41QzQ2LjggNTAuMSA0MyA1Ny40IDM4LjEgNjQuMkMzMy42IDcwLjYgMjkuNCA3My41IDI1LjEgNzMuNUMyMS40IDczLjUgMTguNyA3MC45IDE4LjcgNjcuNkMxOC43IDY0LjggMTguOCA2NC41IDIxLjIgNTYuM1oiLz4KPC92ZWN0b3I+Cg=="))
+          fb=root+"/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt"
+          addimp(fb,["androidx.compose.foundation.shape.CircleShape","androidx.compose.ui.res.painterResource","com.music.bitchord.R","com.music.bitchord.ui.icons.BitChordIcons"])
+          old="""        Icon(
+                      imageVector = tab.icon,
+                      contentDescription = tab.label,
+                      tint = tint,
+                      modifier = Modifier
+                          .size(TAB_ICON_SIZE)
+                          .graphicsLayer {
+                              scaleX = scale
+                              scaleY = scale
+                          },
+                  )
+          """
+          new="""        if (tab.icon == BitChordIcons.TabRadio) {
+                      // wavr: the centre tab wears the logo, a champagne disc with the serif w.
+                      Box(
+                          contentAlignment = Alignment.Center,
+                          modifier = Modifier
+                              .size(TAB_ICON_SIZE + 6.dp)
+                              .graphicsLayer {
+                                  scaleX = scale
+                                  scaleY = scale
+                              }
+                              .clip(CircleShape)
+                              .background(Color(0xFFD6C39A)),
+                      ) {
+                          Icon(
+                              painter = painterResource(R.drawable.ic_wavr_mark),
+                              contentDescription = tab.label,
+                              tint = Color(0xFF15110B),
+                              modifier = Modifier.size(TAB_ICON_SIZE - 2.dp),
+                          )
+                      }
+                  } else {
+                  Icon(
+                      imageVector = tab.icon,
+                      contentDescription = tab.label,
+                      tint = tint,
+                      modifier = Modifier
+                          .size(TAB_ICON_SIZE)
+                          .graphicsLayer {
+                              scaleX = scale
+                              scaleY = scale
+                          },
+                  )
+                  }
+          """
+          sub(fb,old,new)
+          hs=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt"
+          addimp(hs,["androidx.compose.ui.text.style.TextAlign","androidx.compose.foundation.layout.Row as WavrRow"])
+          s=open(hs).read()
+          i=s.index("internal fun ShelfCard(")
+          j=s.index("else -> {",i)
+          k=s.index("Spacer(Modifier.height(10.dp))",j)
+          seg=s[j:k].replace("RoundedCornerShape(12.dp)","RoundedCornerShape(24.dp)")
+          s=s[:j]+seg+s[k:]
+          open(hs,"w").write(s)
+          sub(hs,"""            items(shelf.items) { item ->
+                          if (shelf.layout == ShelfLayout.VIDEO) {""","""            items(shelf.items) { item ->
+                          if (shelf.layout != ShelfLayout.VIDEO && wavrIsCircular(shelf.title)) {
+                              WavrCircleCard(
+                                  item = item,
+                                  onClick = { onItemClick(item) },
+                                  onLongPress = onItemLongPress?.let { { it(item) } },
+                              )
+                          } else if (shelf.layout == ShelfLayout.VIDEO) {""")
+          sub(hs,"""    Column(Modifier.padding(bottom = 26.dp)) {
+                  SectionHeader(shelf.title, shelf.subtitle)
+                  val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
+                  ShelfRow(
+                      contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                      horizontalArrangement = Arrangement.spacedBy(14.dp),""","""    if (shelf.layout != ShelfLayout.VIDEO && wavrIsGrid(shelf.title) && shelf.items.size >= 4) {
+                  WavrPlaylistGrid(shelf, onItemClick, onItemLongPress)
+                  return
+              }
+              Column(Modifier.padding(bottom = 26.dp)) {
+                  SectionHeader(shelf.title, shelf.subtitle)
+                  val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
+                  ShelfRow(
+                      contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                      horizontalArrangement = Arrangement.spacedBy(14.dp),""")
+          add=base64.b64decode("CgovLyAtLS0tIHdhdnIgZWRpdG9yaWFsIGhvbWUgLS0tLQpwcml2YXRlIGZ1biB3YXZySXNDaXJjdWxhcih0aXRsZTogU3RyaW5nKTogQm9vbGVhbiB7CiAgICB2YWwgdCA9IHRpdGxlLmxvd2VyY2FzZSgpCiAgICByZXR1cm4gdC5jb250YWlucygibWl4IikgfHwgdC5jb250YWlucygicmFkaW8iKSB8fCB0LmNvbnRhaW5zKCJibGFzdCIpIHx8IHQuY29udGFpbnMoInRvZGF5IikgfHwgdC5jb250YWlucygiZGFpbHkiKQp9Cgpwcml2YXRlIGZ1biB3YXZySXNHcmlkKHRpdGxlOiBTdHJpbmcpOiBCb29sZWFuIHsKICAgIHZhbCB0ID0gdGl0bGUubG93ZXJjYXNlKCkKICAgIHJldHVybiB0LmNvbnRhaW5zKCJwbGF5bGlzdCIpIHx8IHQuY29udGFpbnMoImZlYXR1cmVkIikgfHwgdC5jb250YWlucygiY2hhcnRzIikKfQoKQE9wdEluKEV4cGVyaW1lbnRhbEZvdW5kYXRpb25BcGk6OmNsYXNzKQpAQ29tcG9zYWJsZQpwcml2YXRlIGZ1biBXYXZyQ2lyY2xlQ2FyZCgKICAgIGl0ZW06IFNoZWxmSXRlbSwKICAgIG9uQ2xpY2s6ICgpIC0+IFVuaXQsCiAgICBvbkxvbmdQcmVzczogKCgpIC0+IFVuaXQpPywKKSB7CiAgICBDb2x1bW4oCiAgICAgICAgaG9yaXpvbnRhbEFsaWdubWVudCA9IEFsaWdubWVudC5DZW50ZXJIb3Jpem9udGFsbHksCiAgICAgICAgbW9kaWZpZXIgPSBNb2RpZmllcgogICAgICAgICAgICAud2lkdGgoMTI4LmRwKQogICAgICAgICAgICAubG9uZ1ByZXNzTWVudUNsaWNrYWJsZShvbkNsaWNrID0gb25DbGljaywgb25Mb25nQ2xpY2sgPSBvbkxvbmdQcmVzcykKICAgICAgICAgICAgLmNvbnRleHRDbGljayhvbkxvbmdQcmVzcyksCiAgICApIHsKICAgICAgICBCb3goCiAgICAgICAgICAgIG1vZGlmaWVyID0gTW9kaWZpZXIKICAgICAgICAgICAgICAgIC5zaXplKDEyOC5kcCkKICAgICAgICAgICAgICAgIC5jbGlwKENpcmNsZVNoYXBlKQogICAgICAgICAgICAgICAgLmJhY2tncm91bmQoTWF0ZXJpYWxUaGVtZS5jb2xvclNjaGVtZS5zdXJmYWNlVmFyaWFudCksCiAgICAgICAgKSB7CiAgICAgICAgICAgIEFzeW5jSW1hZ2UoCiAgICAgICAgICAgICAgICBtb2RlbCA9IGl0ZW0udGh1bWJuYWlsVXJsLmFydHdvcmtBdChDQVJEX0FSVF9QWCksCiAgICAgICAgICAgICAgICBjb250ZW50RGVzY3JpcHRpb24gPSBudWxsLAogICAgICAgICAgICAgICAgY29udGVudFNjYWxlID0gYW5kcm9pZHguY29tcG9zZS51aS5sYXlvdXQuQ29udGVudFNjYWxlLkNyb3AsCiAgICAgICAgICAgICAgICBtb2RpZmllciA9IE1vZGlmaWVyLmZpbGxNYXhTaXplKCksCiAgICAgICAgICAgICkKICAgICAgICB9CiAgICAgICAgU3BhY2VyKE1vZGlmaWVyLmhlaWdodCgxMC5kcCkpCiAgICAgICAgVGV4dCgKICAgICAgICAgICAgdGV4dCA9IGl0ZW0udGl0bGUsCiAgICAgICAgICAgIHN0eWxlID0gTWF0ZXJpYWxUaGVtZS50eXBvZ3JhcGh5LnRpdGxlU21hbGwsCiAgICAgICAgICAgIGNvbG9yID0gTWF0ZXJpYWxUaGVtZS5jb2xvclNjaGVtZS5vbkJhY2tncm91bmQsCiAgICAgICAgICAgIG1heExpbmVzID0gMiwKICAgICAgICAgICAgdGV4dEFsaWduID0gVGV4dEFsaWduLkNlbnRlciwKICAgICAgICAgICAgb3ZlcmZsb3cgPSBUZXh0T3ZlcmZsb3cuRWxsaXBzaXMsCiAgICAgICAgKQogICAgfQp9CgpAQ29tcG9zYWJsZQpwcml2YXRlIGZ1biBXYXZyUGxheWxpc3RHcmlkKAogICAgc2hlbGY6IEhvbWVTaGVsZiwKICAgIG9uSXRlbUNsaWNrOiAoU2hlbGZJdGVtKSAtPiBVbml0LAogICAgb25JdGVtTG9uZ1ByZXNzOiAoKFNoZWxmSXRlbSkgLT4gVW5pdCk/LAopIHsKICAgIENvbHVtbihNb2RpZmllci5wYWRkaW5nKGJvdHRvbSA9IDI2LmRwKSkgewogICAgICAgIFNlY3Rpb25IZWFkZXIoc2hlbGYudGl0bGUsIHNoZWxmLnN1YnRpdGxlKQogICAgICAgIHNoZWxmLml0ZW1zLnRha2UoNikuY2h1bmtlZCgyKS5mb3JFYWNoIHsgcGFpciAtPgogICAgICAgICAgICBXYXZyUm93KAogICAgICAgICAgICAgICAgbW9kaWZpZXIgPSBNb2RpZmllci5maWxsTWF4V2lkdGgoKS5wYWRkaW5nKGhvcml6b250YWwgPSBQQUdFX0dVVFRFUiwgdmVydGljYWwgPSA2LmRwKSwKICAgICAgICAgICAgICAgIGhvcml6b250YWxBcnJhbmdlbWVudCA9IEFycmFuZ2VtZW50LnNwYWNlZEJ5KDEyLmRwKSwKICAgICAgICAgICAgKSB7CiAgICAgICAgICAgICAgICBwYWlyLmZvckVhY2ggeyBpdGVtIC0+CiAgICAgICAgICAgICAgICAgICAgU2hlbGZDYXJkKAogICAgICAgICAgICAgICAgICAgICAgICBpdGVtID0gaXRlbSwKICAgICAgICAgICAgICAgICAgICAgICAgb25DbGljayA9IHsgb25JdGVtQ2xpY2soaXRlbSkgfSwKICAgICAgICAgICAgICAgICAgICAgICAgb25Mb25nUHJlc3MgPSBvbkl0ZW1Mb25nUHJlc3M/LmxldCB7IHsgaXQoaXRlbSkgfSB9LAogICAgICAgICAgICAgICAgICAgICAgICBtb2RpZmllciA9IE1vZGlmaWVyLndlaWdodCgxZiksCiAgICAgICAgICAgICAgICAgICAgKQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgaWYgKHBhaXIuc2l6ZSA9PSAxKSBTcGFjZXIoTW9kaWZpZXIud2VpZ2h0KDFmKSkKICAgICAgICAgICAgfQogICAgICAgIH0KICAgIH0KfQo=").decode()
+          open(hs,"a").write(add)
+          
+          PYEOF
+
       - name: Throwaway signing key (no secrets needed)
         run: |
           keytool -genkey -v -keystore app-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias app -storepass changeit -keypass changeit -dname "CN=wavr"

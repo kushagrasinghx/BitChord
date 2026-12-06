@@ -1869,6 +1869,79 @@ jobs:
           print("ui16 ok")
           PYEOF
 
+      - name: Apply wavr v1.3h (pill state, rank cards, spotify search fixes)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          def rep(path,a,b):
+              s=open(path).read()
+              assert a in s,a[:70]
+              open(path,"w").write(s.replace(a,b,1))
+          A=root+"/app/src/main/java/com/music/bitchord/"
+          N=A+"ui/components/WavrNav.kt"
+          open(N,"w").write('''package com.music.bitchord.ui.components
+
+          object WavrNav {
+              var openSpotify: (() -> Unit)? = null
+              var prev: (() -> Unit)? = null
+              var next: (() -> Unit)? = null
+              var toggle: (() -> Unit)? = null
+              val playing = androidx.compose.runtime.mutableStateOf(false)
+          }
+          ''')
+          M=A+"MainActivity.kt"
+          rep(M,"                    com.music.bitchord.ui.components.WavrNav.next = { controller?.seekToNextMediaItem() }",
+          "                    com.music.bitchord.ui.components.WavrNav.next = { controller?.seekToNextMediaItem() }\n                    com.music.bitchord.ui.components.WavrNav.toggle = { togglePlayPause() }\n                    com.music.bitchord.ui.components.WavrNav.playing.value = player.isPlaying")
+          D=A+"ui/screens/DetailScreen.kt"
+          rep(D,'''        Icon(
+                      androidx.compose.material.icons.Icons.Rounded.PlayArrow, "Play",
+                      tint = Color(0xFF15110B),
+                      modifier = Modifier.clickable { onPlay() }.padding(6.dp),
+                  )''','''        val nowPlaying = com.music.bitchord.ui.components.WavrNav.playing.value
+                  Icon(
+                      if (nowPlaying) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                      if (nowPlaying) "Pause" else "Play",
+                      tint = Color(0xFF15110B),
+                      modifier = Modifier
+                          .size(46.dp)
+                          .clickable { if (nowPlaying) com.music.bitchord.ui.components.WavrNav.toggle?.invoke() else onPlay() }
+                          .padding(4.dp),
+                  )''')
+          rep(D,".background(Color(0xFF1E1B16))\n                    .clickable { onClick(i) },",".background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF3A3225), Color(0xFF14110C))))\n                    .clickable { onClick(i) },")
+          rep(D,"                AsyncImage(\n                    model = song.thumbnailUrl,","                if (top.mapNotNull { it.thumbnailUrl }.distinct().size > 1) AsyncImage(\n                    model = song.thumbnailUrl,")
+          # spotify search overlay: own tab row, status drawn above the list so Connect is tappable
+          S=A+"ui/screens/WavrSpotifySearch.kt"
+          s=open(S).read()
+          s=s.replace("fun WavrSpotifySearch(query: String, onConnect: () -> Unit, onPlay: (Song) -> Unit, modifier: Modifier = Modifier) {","fun WavrSpotifySearch(query: String, onConnect: () -> Unit, onPlay: (Song) -> Unit, tabs: List<String>, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {")
+          a=s.index("        if (status.isNotEmpty()) {")
+          b=s.index("        LazyColumn(")
+          status_block=s[a:b]
+          s=s[:a]+s[b:]
+          s=s.replace("LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {","LazyColumn(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 56.dp)) {")
+          tabrow='''        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      tabs.forEachIndexed { i, label ->
+                          val sel = i == 1
+                          Text(
+                              label,
+                              color = if (sel) Color(0xFF15110B) else MaterialTheme.colorScheme.onBackground,
+                              modifier = Modifier.clip(RoundedCornerShape(50))
+                                  .background(if (sel) accent else Color(0x22FFFFFF))
+                                  .clickable { onTab(i) }
+                                  .padding(horizontal = 16.dp, vertical = 8.dp),
+                          )
+                      }
+                  }
+          '''
+          # insert status block + tab row at end of the Box content (after LazyColumn)
+          end=s.rindex("    }\n}")
+          s=s[:end]+status_block+tabrow+s[end:]
+          open(S,"w").write(s)
+          rep(M,"                                        onConnect = { navigator.push(AppRoute.Spotify) },","                                        onConnect = { navigator.push(AppRoute.Spotify) },\n                                        tabs = listOf(\"YouTube\", \"Spotify\", stringResource(R.string.library), stringResource(R.string.search_source_addons)),\n                                        onTab = { i -> if (i != 1) { wavrSpot = false; onSearchSourceChange(SearchSource.entries[if (i == 0) 0 else i - 1]) } },")
+          rep(M,"modifier = Modifier.fillMaxSize().padding(top = topBarHeight() + 64.dp),","modifier = Modifier.fillMaxSize().padding(top = topBarHeight()),")
+          print("ui17 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

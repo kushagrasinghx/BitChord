@@ -1,32 +1,38 @@
-name: BitChord - Splash startup monokrom dan gradasi layar Cari
+name: BitChord - Pecah AzmusicApp + Splash monokrom & gradasi Cari ke main
 
-# Jalankan setelah workflow "Pecah AzmusicApp" selesai dan build-nya lolos.
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: Nama branch hasil patch
-        default: claude/splash-search-gradient
+      min_lines:
+        description: Blok minimal berapa baris yang dipindahkan keluar dari AzmusicApp
+        default: "25"
         required: true
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
-  patch:
+  patch-main:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Tulis dan jalankan patch
+
+      - name: Pecah AzmusicApp, perbaiki party guard, dan pasang splash + gradasi Cari
+        env:
+          MIN_LINES: ${{ inputs.min_lines }}
         run: |
-          cat > "$RUNNER_TEMP/splash_search.py" <<'PYEOF'
-          import pathlib, re, sys
+          cat > "$RUNNER_TEMP/combined_split_splash.py" <<'PYEOF'
+          import os, pathlib, re, sys
 
           ROOT = pathlib.Path(".").resolve()
+          MIN_LINES = int(os.environ.get("MIN_LINES", "25"))
+          MAX_BLOCKS = int(os.environ.get("MAX_BLOCKS", "60"))
 
 
           def find(name):
@@ -48,26 +54,121 @@ jobs:
               print(f"  ok: {path.name} :: {marker[:50]}")
 
 
-          def add_imports(path, lines):
-              s = path.read_text(encoding="utf-8")
-              missing = [l for l in lines if l not in s]
-              if missing:
-                  m = re.search(r"^import .*$", s, re.M)
-                  s = s[:m.start()] + "\n".join(missing) + "\n" + s[m.start():]
-                  path.write_text(s, encoding="utf-8")
-
-          search = find("SearchScreen.kt")
           main = find("MainActivity.kt")
+          service = find("PlaybackService.kt")
+          search = find("SearchScreen.kt")
           logo_hits = [p for p in ROOT.rglob("ic_logo.xml") if "/app/src/main/res/drawable/" in p.as_posix()]
           if len(logo_hits) != 1:
               sys.exit(f"ERROR: app ic_logo.xml found {len(logo_hits)}x")
           logo = logo_hits[0]
           PKG = re.search(r"^package\s+([\w.]+)", main.read_text(encoding="utf-8"), re.M).group(1)
 
-          # ───────────── 1. The search page's rows no longer paint over the gradient ─────────────
-          print("[1] search rows: let the page gradient show through")
-          # The swipe-to-queue reveal is drawn only while a row is being dragged (see QueueSwipeBackground),
-          # so a row has no need to hide it with a solid fill.
+          # ───────────── 1. Pecah blok besar dari AzmusicApp ─────────────
+          lines = main.read_text(encoding="utf-8").split("\n")
+
+
+          def indent(l):
+              return len(l) - len(l.lstrip(" "))
+
+
+          start = next((i for i, l in enumerate(lines) if re.match(r"(internal |private )?fun AzmusicApp\(", l)), None)
+          if start is None:
+              sys.exit("ERROR: fun AzmusicApp( not found")
+          end = next(i for i in range(start + 1, len(lines)) if lines[i] == "}")
+          print(f"AzmusicApp: lines {start + 1}-{end + 1} ({end - start + 1} lines)")
+
+          STARTS = (
+              re.compile(r"^if \("),
+              re.compile(r"^[\w.]+\?\.let \{"),
+              re.compile(r"^Isolated\b"),
+              re.compile(r"^AnimatedVisibility\("),
+          )
+          HAZARD = re.compile(r"\breturn\b|\bbreak\b|\bcontinue\b|this@|\"\"\"")
+          SKIP_TEXT = "BitChordSplit"
+
+
+          def statements(a, b, level):
+              out, cur = [], None
+              for i in range(a, b):
+                  l = lines[i]
+                  if not l.strip():
+                      continue
+                  if indent(l) == level and not l.strip().startswith(("}", ")", ".", "//", "/*", "*", "else")):
+                      if cur:
+                          out.append(tuple(cur))
+                      cur = [i, i]
+                  elif cur:
+                      cur[1] = i
+              if cur:
+                  out.append(tuple(cur))
+              return out
+
+
+          box = None
+          for s, e in statements(start + 1, end, 4):
+              if lines[s].strip().startswith("Box(") and e - s > 1000:
+                  box = (s, e)
+          if box is None:
+              sys.exit("ERROR: the root Box was not found")
+          open_i = next(i for i in range(box[0], box[1] + 1) if lines[i] == "    ) {")
+          close_i = box[1]
+          print(f"root Box body: lines {open_i + 2}-{close_i} ({close_i - open_i - 1} lines)")
+
+          candidates = []
+          for s, e in statements(open_i + 1, close_i, 8):
+              size = e - s + 1
+              text = "\n".join(lines[s:e + 1])
+              first = lines[s].strip()
+              if size < MIN_LINES or SKIP_TEXT in text:
+                  continue
+              if not any(p.match(first) for p in STARTS):
+                  continue
+              if HAZARD.search(text):
+                  continue
+              candidates.append((s, e, size, first[:60]))
+
+          candidates.sort(key=lambda c: -c[2])
+          chosen = sorted(candidates[:MAX_BLOCKS], key=lambda c: c[0])
+          if not chosen:
+              sys.exit("ERROR: nothing eligible to move out; lower MIN_LINES")
+          moved = sum(c[2] for c in chosen)
+          print(f"moving {len(chosen)} blocks, {moved} lines, out of the method body:")
+          for s, e, size, first in chosen:
+              print(f"  {size:4d} lines at {s + 1}: {first}")
+
+          for n, (s, e, size, first) in reversed(list(enumerate(chosen, start=1))):
+              pad = " " * indent(lines[s])
+              body = ["    " + l if l.strip() else l for l in lines[s:e + 1]]
+              lines[s:e + 1] = (
+                  [f"{pad}@androidx.compose.runtime.Composable", f"{pad}fun BitChordSplit{n}() {{"]
+                  + body
+                  + [f"{pad}}}", f"{pad}BitChordSplit{n}()"]
+              )
+
+          header = ("// AzmusicApp was a single 5,800-line function and had reached the JVM's 64 KB limit on one\n"
+                    "// method. Large self-contained blocks of it now live in local functions (BitChordSplitN),\n"
+                    "// which compile to methods of their own.\n")
+          text = "\n".join(lines)
+          if "BitChordSplit1()" in text and header not in text:
+              first_fun = text.index("fun AzmusicApp(")
+              line_start = text.rfind("\n", 0, first_fun) + 1
+              text = text[:line_start] + header + text[line_start:]
+          main.write_text(text, encoding="utf-8")
+          print("  ok: MainActivity.kt split")
+
+          # ───────────── 2. Smart Shuffle party guard ─────────────
+          s = service.read_text(encoding="utf-8")
+          if "private fun smartShuffleNudge(" in s:
+              if "if (party.inParty) return\n" in s:
+                  s = s.replace("        if (party.inParty) return\n", "        if (ListenTogether.state.value.inParty) return\n", 1)
+                  print("  ok: PlaybackService :: party guard now reads ListenTogether")
+              elif "ListenTogether.state.value.inParty) return\n        smartShuffleCounter++" not in s:
+                  s = s.replace("        smartShuffleCounter++\n", "        if (ListenTogether.state.value.inParty) return\n        smartShuffleCounter++\n", 1)
+                  print("  ok: PlaybackService :: party guard restored")
+              service.write_text(s, encoding="utf-8")
+
+          # ───────────── 3. Search rows gradient ─────────────
+          print("[3] search rows: let the page gradient show through")
           edit(search,
                "            .fillMaxWidth()\n            .background(MaterialTheme.colorScheme.background)\n            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)\n",
                "            .fillMaxWidth()\n            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)\n",
@@ -81,8 +182,8 @@ jobs:
                "                .fillMaxWidth()\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(start = PAGE_GUTTER, end = 8.dp),\n",
                marker="                .fillMaxWidth()\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(start = PAGE_GUTTER, end = 8.dp),\n")
 
-          # ───────────── 2. Startup splash ─────────────
-          print("[2] startup splash")
+          # ───────────── 4. Startup splash ─────────────
+          print("[4] startup splash")
           d = re.search(r'pathData="([^"]+)"', logo.read_text(encoding="utf-8")).group(1)
           waves = [s.strip() for s in re.split(r"(?=M)", d) if s.strip()]
           if len(waves) != 3:
@@ -248,16 +349,19 @@ jobs:
                marker="showStartupSplash(savedInstanceState)\n")
           print("Done.")
           PYEOF
-          python3 "$RUNNER_TEMP/splash_search.py"
-      - name: Commit dan push
+          python3 "$RUNNER_TEMP/combined_split_splash.py"
+
+      - name: Commit dan push ke main
         env:
-          BRANCH: ${{ inputs.branch }}
           GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$BRANCH"
+          git checkout main
           git add -A
-          git commit -m "Splash startup monokrom (tiga gelombang), baris layar Cari tidak lagi menutupi gradasi"
-          git push -u origin "$BRANCH" --force
-          gh pr create --fill --head "$BRANCH" || echo "Buka PR manual dari branch $BRANCH"
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan untuk di-commit."
+          else
+            git commit -m "feat: pecah AzmusicApp, perbaiki party guard, splash monokrom, dan gradasi Cari"
+            git push origin main --force
+          fi

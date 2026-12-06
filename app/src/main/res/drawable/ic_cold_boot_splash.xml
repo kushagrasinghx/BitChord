@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the original mark centered and clear of the platform's round mask.
+     The platform's 288dp slot expands the foreground 1.5x before clipping;
+     these insets yield about 92 x 59dp of artwork, matching the Compose start. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_logo"
+    android:insetLeft="39.35%"
+    android:insetRight="39.35%"
+    android:insetTop="43.15%"
+    android:insetBottom="43.15%" />

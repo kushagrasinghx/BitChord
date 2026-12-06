@@ -380,6 +380,7 @@ import com.music.bitchord.ui.screens.SearchScreen
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.ui.launch.ColdBootLogoGate
 import com.music.bitchord.ui.launch.ColdBootLogoOverlay
+import com.music.bitchord.ui.launch.ColdBootSplashHandoff
 import com.music.bitchord.ui.launch.coldBootLogoTarget
 import com.music.bitchord.ui.onboarding.OnboardingScreen
 import com.music.bitchord.ui.replay.ReplayScreen
@@ -442,6 +443,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var launchLogoPending by mutableStateOf(false)
+    private val launchSplash = ColdBootSplashHandoff()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -451,6 +453,11 @@ class MainActivity : AppCompatActivity() {
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
         consumeLaunchIntent(intent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && launchLogoPending) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                launchSplash.receive(splash, launchLogoPending)
+            }
+        }
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -508,7 +515,8 @@ class MainActivity : AppCompatActivity() {
                         windowHeight = maxHeight,
                         appBackdrop = appBackdrop,
                         launchLogoPending = launchLogoPending,
-                        dismissLaunchLogo = { launchLogoPending = false },
+                        launchSplash = launchSplash,
+                        dismissLaunchLogo = ::dismissLaunchLogo,
                     )
                 }
                 }
@@ -562,7 +570,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        dismissLaunchLogo()
+    }
+
+    private fun dismissLaunchLogo() {
         launchLogoPending = false
+        launchSplash.dismiss()
     }
 
     private fun consumeLaunchIntent(intent: Intent?) {
@@ -570,7 +583,7 @@ class MainActivity : AppCompatActivity() {
         val jamRequested = JamInviteLink.consume(intent)
         val musicRequested = MusicLink.consume(intent)
         // Explicit destinations take precedence over the ordinary launch transition.
-        if (playerRequested || jamRequested || musicRequested) launchLogoPending = false
+        if (playerRequested || jamRequested || musicRequested) dismissLaunchLogo()
     }
 }
 
@@ -591,6 +604,7 @@ private fun BitChordApp(
     windowHeight: Dp,
     appBackdrop: LayerBackdrop,
     launchLogoPending: Boolean,
+    launchSplash: ColdBootSplashHandoff,
     dismissLaunchLogo: () -> Unit,
     viewModel: MainViewModel = viewModel(),
 ) {
@@ -6429,6 +6443,7 @@ private fun BitChordApp(
         if (launchLogoActive) {
             ColdBootLogoOverlay(
                 targetBounds = launchLogoBounds,
+                splashHandoff = launchSplash,
                 logoTint = if (onboardingVisible) Color.White else MaterialTheme.colorScheme.onBackground,
                 background = if (onboardingVisible) Color.Black else MaterialTheme.colorScheme.background,
                 onFinished = dismissLaunchLogo,

@@ -2,7 +2,6 @@
 <resources>
     <style name="Theme.BitChord" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
-        <!-- Match the daytime theme: the launch overlay owns the visible logo. -->
-        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_cold_boot_splash</item>
     </style>
 </resources>

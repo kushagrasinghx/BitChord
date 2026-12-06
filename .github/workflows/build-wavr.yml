@@ -273,11 +273,12 @@ jobs:
               strokeWidth: Dp = 4.dp,
               trackColor: Color = Color.Unspecified,
               strokeCap: StrokeCap = StrokeCap.Round,
+              gapSize: Dp = 4.dp,
           ) {
               androidx.compose.material3.CircularProgressIndicator(
                   progress = progress, modifier = modifier, color = WavrViolet, strokeWidth = strokeWidth,
                   trackColor = if (trackColor == Color.Unspecified) WavrViolet.copy(alpha = 0.18f) else trackColor,
-                  strokeCap = strokeCap,
+                  strokeCap = strokeCap, gapSize = gapSize,
               )
           }
           X

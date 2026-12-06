@@ -2,6 +2,7 @@ package com.music.azmusic
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,13 +21,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,7 +36,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The three waves of the logo, left to right, taken from the launcher drawable. */
+/** Gelombang logo diurutkan dari terbesar ke terkecil agar muncul berurutan dari kanan bawah. */
 private val WAVE_PATHS = listOf(
     "M113.56,461.30C112.58,461.46 115.51,461.50 110.63,461.56C105.74,461.63 95.97,461.70 84.24,461.70C72.52,461.71 47.84,461.72 40.27,461.61C32.71,461.50 39.17,461.31 38.85,461.05C38.53,460.79 38.43,460.40 38.38,460.07C38.32,459.75 37.81,460.73 38.54,459.10C39.27,457.47 39.93,455.84 42.76,450.30C45.59,444.77 52.90,430.76 55.51,425.88C58.13,420.99 56.97,423.76 58.45,420.99C59.93,418.22 59.81,417.90 64.38,409.26C68.95,400.63 74.61,389.88 85.87,369.20C97.14,348.52 121.09,304.88 131.99,285.17C142.88,265.47 140.03,271.17 151.24,250.97C162.45,230.78 187.16,185.67 199.23,164.01C211.30,142.35 218.12,130.62 223.65,121.02C229.19,111.41 229.37,111.25 232.44,106.36C235.51,101.47 238.35,96.91 242.05,91.70C245.74,86.49 251.91,78.45 254.59,75.09C257.28,71.74 256.86,73.04 258.17,71.58C259.48,70.11 261.01,67.94 262.48,66.30C263.94,64.66 265.40,63.13 266.96,61.74C268.52,60.35 270.38,59.24 271.85,57.96C273.31,56.68 272.99,56.28 275.76,54.05C278.53,51.83 284.22,47.45 288.46,44.61C292.70,41.76 297.76,38.94 301.17,36.99C304.59,35.03 306.54,34.07 308.98,32.89C311.42,31.71 312.40,31.23 315.82,29.91C319.24,28.59 324.61,26.46 329.50,24.99C334.38,23.53 341.71,21.85 345.13,21.13C348.55,20.40 348.55,20.87 350.02,20.66C351.48,20.45 350.99,20.09 353.93,19.87C356.86,19.66 364.35,19.37 367.61,19.36C370.86,19.35 371.03,19.75 373.47,19.84C375.91,19.93 380.14,19.75 382.26,19.90C384.38,20.06 384.87,20.60 386.17,20.77C387.47,20.94 388.61,20.73 390.08,20.92C391.54,21.12 392.68,21.41 394.96,21.92C397.24,22.43 401.15,23.29 403.76,23.98C406.36,24.66 407.34,24.89 410.60,26.05C413.86,27.20 419.23,29.13 423.30,30.90C427.37,32.67 430.79,34.23 435.03,36.67C439.26,39.10 444.96,42.91 448.71,45.49C452.45,48.08 455.55,50.60 457.50,52.19C459.45,53.77 459.37,54.10 460.43,54.99C461.49,55.88 461.74,55.57 463.86,57.50C465.98,59.43 470.84,64.13 473.13,66.57C475.43,69.01 476.23,70.58 477.63,72.16C479.04,73.74 479.94,74.12 481.57,76.07C483.20,78.02 486.06,82.15 487.42,83.89C488.78,85.62 487.40,83.29 489.74,86.47C492.09,89.66 497.51,97.24 501.47,103.00C505.43,108.75 507.92,112.31 513.50,121.02C519.09,129.72 529.18,145.77 534.97,155.22C540.76,164.66 544.52,171.50 548.26,177.69C552.00,183.88 555.25,188.76 557.39,192.35C559.54,195.93 560.52,197.84 561.13,199.19C561.74,200.53 561.25,200.20 561.07,200.42C560.90,200.63 560.33,200.51 560.10,200.46C559.87,200.42 562.95,202.85 559.69,200.16C556.43,197.47 546.19,188.72 540.55,184.32C534.92,179.92 529.32,176.17 525.90,173.76C522.48,171.34 523.45,171.96 520.03,169.83C516.61,167.71 509.77,163.47 505.38,161.01C500.98,158.55 496.75,156.55 493.65,155.09C490.56,153.64 489.27,153.23 486.81,152.28C484.36,151.32 482.03,150.34 478.93,149.35C475.84,148.36 471.66,147.17 468.25,146.33C464.84,145.49 460.92,144.70 458.48,144.30C456.03,143.91 454.89,144.17 453.59,143.97C452.29,143.77 454.89,143.23 450.66,143.09C446.43,142.94 432.42,142.94 428.19,143.10C423.95,143.26 426.39,143.83 425.25,144.02C424.11,144.22 422.32,144.11 421.35,144.26C420.37,144.41 420.21,144.76 419.39,144.92C418.58,145.07 417.60,145.01 416.46,145.22C415.32,145.42 414.83,145.47 412.55,146.13C410.27,146.80 405.71,148.19 402.78,149.20C399.85,150.21 397.90,150.88 394.96,152.19C392.03,153.51 389.26,154.66 385.19,157.07C381.12,159.48 373.79,164.42 370.54,166.66C367.28,168.90 367.61,168.74 365.65,170.50C363.70,172.26 360.60,175.60 358.81,177.22C357.02,178.83 356.10,178.96 354.90,180.18C353.70,181.40 352.98,182.99 351.62,184.53C350.27,186.07 348.34,187.64 346.77,189.41C345.20,191.19 343.47,193.54 342.20,195.16C340.93,196.79 341.31,196.07 339.17,199.19C337.03,202.30 331.89,209.93 329.36,213.84C326.83,217.75 326.52,218.24 324.00,222.64C321.47,227.03 318.61,231.92 314.21,240.22C309.81,248.53 300.94,266.12 297.60,272.47C294.26,278.82 296.30,274.26 294.17,278.33C292.04,282.40 290.22,286.47 284.84,296.90C279.46,307.32 267.42,330.12 261.89,340.87C256.36,351.61 254.82,355.20 251.64,361.39C248.46,367.57 246.13,372.26 242.82,378.00C239.51,383.73 235.35,390.59 231.79,395.80C228.22,401.01 223.95,406.21 221.44,409.26C218.93,412.32 218.02,412.68 216.72,414.15C215.43,415.62 214.98,416.59 213.65,418.06C212.33,419.52 210.22,421.64 208.78,422.94C207.34,424.25 206.24,424.80 205.03,425.88C203.81,426.95 203.71,427.56 201.50,429.38C199.28,431.20 194.98,434.56 191.73,436.79C188.47,439.02 185.86,440.62 181.95,442.76C178.05,444.90 173.32,447.52 168.27,449.64C163.23,451.75 156.55,453.96 151.66,455.44C146.78,456.92 141.57,457.96 138.96,458.50C136.36,459.03 137.17,458.49 136.03,458.66C134.89,458.84 133.42,459.37 132.12,459.55C130.82,459.73 129.35,459.58 128.21,459.74C127.07,459.90 127.24,460.36 125.28,460.51C123.33,460.65 118.44,460.49 116.49,460.62C114.53,460.75 114.53,461.14 113.56,461.30Z",
     "M235.70,459.13C232.11,459.51 227.84,459.58 224.95,459.58C222.06,459.57 219.97,459.34 218.35,459.10C216.74,458.85 215.98,458.45 215.26,458.12C214.53,457.79 214.32,457.63 214.02,457.14C213.71,456.65 213.48,455.84 213.44,455.19C213.41,454.54 213.57,453.89 213.81,453.23C214.06,452.58 214.04,452.28 214.92,451.28C215.80,450.28 217.79,448.67 219.08,447.21C220.38,445.74 220.23,445.47 222.68,442.49C225.12,439.51 230.57,433.40 233.74,429.33C236.91,425.26 239.09,422.05 241.72,418.06C244.35,414.06 243.73,415.78 249.53,405.36C255.32,394.93 270.17,366.92 276.48,355.52C282.78,344.12 283.91,342.66 287.36,336.96C290.81,331.26 294.08,326.05 297.16,321.32C300.23,316.60 302.44,313.34 305.82,308.62C309.20,303.90 313.90,297.55 317.44,292.99C320.99,288.43 324.68,284.03 327.09,281.26C329.50,278.49 330.59,277.84 331.90,276.38C333.21,274.91 332.68,274.91 334.97,272.47C337.26,270.03 341.35,265.68 345.65,261.72C349.94,257.76 356.35,252.29 360.77,248.71C365.18,245.13 367.76,243.22 372.16,240.22C376.56,237.23 381.23,234.06 387.15,230.75C393.07,227.45 403.11,222.60 407.67,220.40C412.23,218.20 410.92,218.85 414.51,217.56C418.09,216.27 424.60,214.00 429.16,212.66C433.72,211.32 438.28,210.26 441.87,209.53C445.45,208.80 448.71,208.60 450.66,208.27C452.61,207.93 452.45,207.68 453.59,207.52C454.73,207.36 456.36,207.46 457.50,207.31C458.64,207.17 455.87,206.79 460.43,206.63C464.99,206.48 480.14,206.26 484.86,206.38C489.58,206.49 487.30,207.14 488.77,207.32C490.23,207.50 492.19,207.28 493.65,207.45C495.12,207.62 496.42,208.16 497.56,208.35C498.70,208.54 498.38,208.23 500.49,208.60C502.61,208.97 507.33,209.89 510.26,210.55C513.19,211.21 514.82,211.57 518.08,212.56C521.34,213.55 526.22,215.20 529.81,216.50C533.39,217.80 535.67,218.56 539.58,220.38C543.49,222.20 548.53,224.67 553.26,227.41C557.98,230.15 564.11,234.21 567.91,236.84C571.71,239.46 572.64,240.21 576.06,243.16C579.48,246.10 584.99,251.09 588.43,254.51C591.87,257.93 594.23,260.68 596.71,263.67C599.20,266.67 600.93,269.05 603.33,272.47C605.74,275.89 609.06,280.94 611.16,284.19C613.26,287.45 611.51,284.03 615.92,292.01C620.33,299.99 633.05,323.44 637.60,332.07C642.14,340.70 642.41,341.67 643.17,343.80C643.94,345.92 642.50,344.75 642.17,344.82C641.84,344.90 641.80,344.74 641.20,344.25C640.59,343.75 639.45,342.57 638.55,341.84C637.64,341.12 636.93,340.92 635.74,339.89C634.56,338.86 632.80,336.84 631.43,335.65C630.05,334.45 628.66,333.69 627.52,332.72C626.38,331.75 626.70,331.56 624.59,329.81C622.47,328.06 617.58,324.29 614.81,322.20C612.05,320.11 611.23,319.45 607.97,317.26C604.72,315.08 598.69,311.22 595.27,309.09C591.85,306.96 590.58,306.18 587.46,304.47C584.33,302.77 579.43,300.29 576.50,298.85C573.57,297.41 573.58,297.32 569.87,295.83C566.16,294.34 559.44,291.57 554.23,289.92C549.02,288.27 541.86,286.66 538.60,285.92C535.34,285.18 536.65,285.83 534.69,285.48C532.74,285.14 529.15,284.17 526.87,283.86C524.59,283.55 522.80,283.79 521.01,283.61C519.22,283.42 519.87,282.88 516.13,282.75C512.38,282.61 502.12,282.64 498.54,282.78C494.96,282.92 496.26,283.42 494.63,283.59C493.00,283.76 490.23,283.64 488.77,283.79C487.30,283.94 486.98,284.32 485.84,284.48C484.70,284.64 483.07,284.56 481.93,284.73C480.79,284.90 479.97,285.31 479.00,285.49C478.02,285.66 478.02,285.37 476.06,285.78C474.11,286.19 470.36,287.12 467.27,287.96C464.18,288.81 460.59,289.86 457.50,290.86C454.41,291.85 451.64,292.78 448.71,293.92C445.77,295.05 443.66,295.91 439.91,297.67C436.17,299.44 429.65,302.70 426.23,304.50C422.81,306.30 422.49,306.51 419.39,308.47C416.30,310.43 410.92,314.00 407.67,316.26C404.41,318.51 402.94,319.58 399.85,321.99C396.76,324.40 392.20,327.99 389.10,330.72C386.01,333.44 383.40,336.36 381.28,338.35C379.17,340.34 379.98,339.04 376.40,342.64C372.82,346.24 362.98,356.51 359.79,359.96C356.59,363.41 358.44,361.96 357.23,363.34C356.02,364.72 353.73,366.86 352.53,368.23C351.33,369.59 350.92,370.48 350.02,371.55C349.11,372.63 348.49,372.94 347.09,374.67C345.68,376.39 343.76,379.23 341.57,381.91C339.39,384.58 336.25,387.93 333.99,390.70C331.72,393.47 330.59,395.42 327.98,398.52C325.38,401.61 320.47,406.82 318.35,409.26C316.24,411.71 318.64,409.68 315.29,413.17C311.94,416.66 302.70,426.09 298.23,430.19C293.76,434.30 291.23,435.74 288.46,437.80C285.69,439.86 283.90,441.08 281.62,442.55C279.34,444.03 278.04,444.99 274.78,446.64C271.52,448.29 265.17,451.12 262.08,452.44C258.98,453.76 258.82,453.75 256.21,454.56C253.61,455.38 249.86,456.55 246.44,457.31C243.02,458.07 239.28,458.75 235.70,459.13Z",
@@ -44,83 +46,155 @@ private val WAVE_PATHS = listOf(
 private const val LOGO_W = 730f
 private const val LOGO_H = 484f
 
-/** How far a wave travels in, in the logo's own units (the logo is about 484 tall). */
-private const val TRAVEL = 150f
+/** Jarak geser awal dari kanan bawah dalam satuan koordinat vektor logo. */
+private const val TRAVEL_X = 110f
+private const val TRAVEL_Y = 135f
 
-private val Settle = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+private val ElegantGlide = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-/**
- * The opening screen, black and white: the logo's three waves arrive one after another, the
- * left from above, the middle from below, the right from above, then the name and the credit.
- * It covers the app for about two seconds and fades away.
- */
 @Composable
 internal fun StartupSplash(onFinished: () -> Unit) {
-    val waves = remember { WAVE_PATHS.map { PathParser().parsePathString(it).toPath() } }
-    val progress = remember { List(3) { Animatable(0f) } }
-    val label = remember { Animatable(0f) }
-    val cover = remember { Animatable(1f) }
+    val waveCount = WAVE_PATHS.size
+    val paths = remember { WAVE_PATHS.map { PathParser().parsePathString(it).toPath() } }
+    val progress = remember { List(waveCount) { Animatable(0f) } }
+    val titleAlpha = remember { Animatable(0f) }
+    val titleLift = remember { Animatable(12f) }
+    val creditAlpha = remember { Animatable(0f) }
+    val coverAlpha = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
         coroutineScope {
-            progress.forEachIndexed { index, wave ->
+            progress.forEachIndexed { index, anim ->
                 launch {
-                    delay(index * 170L)
-                    wave.animateTo(1f, tween(800, easing = Settle))
+                    delay(index * 140L)
+                    anim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 760, easing = ElegantGlide),
+                    )
+                }
+            }
+            val labelDelay = (waveCount * 140L).coerceAtLeast(360L) + 120L
+            launch {
+                delay(labelDelay)
+                launch {
+                    titleAlpha.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+                    )
+                }
+                launch {
+                    titleLift.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 680, easing = ElegantGlide),
+                    )
                 }
             }
             launch {
-                delay(850)
-                label.animateTo(1f, tween(650))
+                delay(labelDelay + 220L)
+                creditAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+                )
             }
         }
-        delay(700)
-        cover.animateTo(0f, tween(420))
+        delay(550L)
+        coverAlpha.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        )
         onFinished()
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = cover.value }
-            .background(Color.Black)
-            // Taps belong to the splash until it is gone, not to the app under it.
+            .graphicsLayer { alpha = coverAlpha.value }
+            .background(Color(0xFF060608))
             .pointerInput(Unit) { detectTapGestures { } },
         contentAlignment = Alignment.Center,
     ) {
+        // Cahaya lembut di tengah agar gelombang dan teks terasa bernapas.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.06f),
+                            Color.Transparent,
+                        ),
+                        radius = 700f,
+                    ),
+                ),
+        )
+
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Canvas(Modifier.width(184.dp).aspectRatio(LOGO_W / LOGO_H)) {
+            Canvas(
+                modifier = Modifier
+                    .width(148.dp)
+                    .aspectRatio(LOGO_W / LOGO_H),
+            ) {
                 val fit = size.width / LOGO_W
                 withTransform({ scale(fit, fit, pivot = Offset.Zero) }) {
-                    waves.forEachIndexed { index, wave ->
+                    paths.forEachIndexed { index, path ->
                         val t = progress[index].value
-                        // Left and right come down from above, the middle comes up from below.
-                        val direction = if (index == 1) 1f else -1f
-                        withTransform({ translate(top = direction * (1f - t) * TRAVEL) }) {
-                            drawPath(wave, Color.White, alpha = t)
+                        val remaining = 1f - t
+                        val dx = remaining * TRAVEL_X
+                        val dy = remaining * TRAVEL_Y
+                        withTransform({ translate(left = dx, top = dy) }) {
+                            drawPath(
+                                path = path,
+                                color = Color.White,
+                                alpha = (t * 1.15f).coerceIn(0f, 1f),
+                            )
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(30.dp))
+
+            Spacer(Modifier.height(28.dp))
+
             Text(
                 text = "Azmusic",
-                color = Color.White,
-                modifier = Modifier.graphicsLayer { alpha = label.value },
+                color = Color(0xFFF5F5F7),
+                modifier = Modifier.graphicsLayer {
+                    alpha = titleAlpha.value
+                    translationY = titleLift.value
+                },
                 style = TextStyle(
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 3.sp,
-                    // A thin glow: the same white, blurred, well under full strength.
-                    shadow = Shadow(color = Color.White.copy(alpha = 0.35f), offset = Offset.Zero, blurRadius = 22f),
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 6.sp,
                 ),
             )
+
+            Spacer(Modifier.height(14.dp))
+
+            // Garis pemisah tipis bergaya editorial modern.
+            Box(
+                modifier = Modifier
+                    .width(28.dp)
+                    .height(1.dp)
+                    .graphicsLayer { alpha = creditAlpha.value * 0.45f }
+                    .background(Color.White),
+            )
+
             Spacer(Modifier.height(10.dp))
+
             Text(
-                text = "Made by Azka",
-                color = Color(0xFF8C8C8C),
-                modifier = Modifier.graphicsLayer { alpha = label.value },
-                style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Light, letterSpacing = 1.sp),
+                text = "MADE BY AZKA",
+                color = Color(0xFF9A9AA2),
+                modifier = Modifier.graphicsLayer {
+                    alpha = creditAlpha.value
+                    translationY = titleLift.value * 0.5f
+                },
+                style = TextStyle(
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 2.8.sp,
+                ),
             )
         }
     }

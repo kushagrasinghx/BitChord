@@ -194,9 +194,6 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
   );
 }
 
-/** settingsUi.input, filling the row instead of its fixed 220px. */
-const wideField = 'min-w-0 flex-1 rounded-[8px] border-0 bg-quaternary px-2.5 py-[5px] type-body text-primary';
-
 const iconButton = 'grid size-7 place-items-center rounded-full text-secondary hover:bg-quaternary disabled:opacity-30 disabled:hover:bg-transparent';
 
 /** The URL field: identifies what's there before saving, so a wrong URL is said while it's still on screen. */
@@ -218,12 +215,12 @@ function AddAddon() {
     if (url.trim()) add.mutate(url.trim());
   };
   return (
-    <form className={`${settingsUi.row} flex-col items-stretch gap-2`} onSubmit={submit}>
-      <div className="flex items-center gap-3">
+    <form className="relative flex flex-col items-stretch gap-2 px-4 py-[11px]" onSubmit={submit}>
+      <div className="flex items-center gap-2">
         <input
-          className={wideField}
+          className={settingsUi.inputWide}
           type="url"
-          placeholder="https://… addon or manifest.json URL"
+          placeholder="Addon or manifest.json URL"
           value={url}
           spellCheck={false}
           autoComplete="off"
@@ -233,8 +230,8 @@ function AddAddon() {
           }}
           aria-label="Addon URL"
         />
-        <button type="submit" className={settingsUi.inlineButton} disabled={!url.trim() || add.isPending}>
-          {add.isPending ? 'Checking…' : 'Add Addon'}
+        <button type="submit" className={settingsUi.primaryButton} disabled={!url.trim() || add.isPending}>
+          {add.isPending ? 'Checking…' : 'Add'}
         </button>
       </div>
       {add.error && <span className={`${settingsUi.rowDetail} text-red`}>{add.error.message}</span>}

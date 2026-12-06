@@ -80,7 +80,7 @@ function applyTheme(pref: ThemePreference, animate: boolean) {
 
 function readInitialTheme(): ThemePreference {
   const saved = localStorage.getItem(THEME_KEY);
-  const pref: ThemePreference = saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
+  const pref: ThemePreference = saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'dark';
   document.documentElement.dataset.theme = resolveTheme(pref);
   return pref;
 }

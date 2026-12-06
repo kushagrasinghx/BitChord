@@ -19,9 +19,9 @@ import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+  { value: 'dark', label: 'Dark' },
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
 ];
 
 const FULLSCREEN_THEME_OPTIONS: { value: FullScreenTheme; label: string }[] = [
@@ -123,8 +123,8 @@ function ArtistSignatureSettings() {
         onChange={setEnabled}
       />
       {enabled && (
-        <div className="relative flex flex-col items-stretch gap-2.5 px-4 py-[14px] type-title-3 hairline-[16px]">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative flex flex-col items-stretch gap-2 px-4 py-[11px] hairline-[16px]">
+          <div className="flex items-center gap-2">
             <span className={settingsUi.rowIcon} aria-hidden="true"><Link2 size={18} /></span>
             <input
               type="url"
@@ -138,14 +138,14 @@ function ArtistSignatureSettings() {
               }}
               placeholder="https://signatures.example.com"
               aria-label="Signature API URL"
-              className={`${settingsUi.input} min-w-[200px] flex-1`}
+              className={settingsUi.inputWide}
             />
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-none items-center gap-2">
               <button
                 type="button"
                 disabled={busy || !draft.trim()}
                 onClick={() => void verify(false)}
-                className="rounded-pill bg-quaternary px-3 py-1.5 type-callout-emphasized text-primary hover:bg-tertiary/30 disabled:opacity-45"
+                className={settingsUi.secondaryButton}
               >
                 {busy ? 'Testing…' : 'Test'}
               </button>
@@ -153,7 +153,7 @@ function ArtistSignatureSettings() {
                 type="button"
                 disabled={busy || !draft.trim()}
                 onClick={() => void verify(true)}
-                className="rounded-pill bg-key-bg px-3 py-1.5 type-callout-emphasized text-white hover:opacity-90 disabled:opacity-45"
+                className={settingsUi.primaryButton}
               >
                 Save
               </button>
@@ -162,7 +162,7 @@ function ArtistSignatureSettings() {
                   type="button"
                   disabled={busy}
                   onClick={removeUrl}
-                  className="rounded-pill bg-quaternary px-3 py-1.5 type-callout-emphasized text-destructive hover:bg-tertiary/30 disabled:opacity-45"
+                  className={`${settingsUi.secondaryButton} text-destructive!`}
                 >
                   Remove
                 </button>
@@ -170,7 +170,7 @@ function ArtistSignatureSettings() {
             </div>
           </div>
           {status && (
-            <p className={`pl-[34px] type-callout ${status.ok ? 'text-green' : 'text-destructive'}`}>
+            <p className={`pl-8 type-callout ${status.ok ? 'text-green' : 'text-destructive'}`}>
               {status.text}
             </p>
           )}

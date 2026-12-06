@@ -5,7 +5,8 @@
 
 const row = 'relative flex items-center justify-between px-4 py-[14px] type-title-3 hairline-[16px] transition-colors duration-150 hover:bg-white/5';
 const integration = 'relative grid items-center gap-x-3 px-4 py-[11px] type-title-3 hairline-[52px]';
-const field = 'w-[220px] flex-none rounded-[10px] border-0 bg-quaternary px-3 py-[7px] type-body text-primary shadow-[inset_0_1px_2px_rgb(0_0_0/0.12)]';
+const fieldLook = 'rounded-[10px] border-0 bg-quaternary px-3 py-[7px] type-body text-primary shadow-[inset_0_1px_2px_rgb(0_0_0/0.12)] outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-key/60';
+const field = `w-[220px] flex-none ${fieldLook}`;
 
 export const settingsUi = {
   /** The page title and its rows as one column, centred in the page. */
@@ -55,4 +56,10 @@ export const settingsUi = {
     'after:absolute after:top-0.5 after:left-0.5 after:size-[18px] after:rounded-full after:bg-white after:shadow-[0_1px_3px_rgb(0_0_0/0.3)] after:transition-[translate] after:duration-200 checked:after:translate-x-4',
   ].join(' '),
   input: field,
+  /** The same field, filling what the row leaves (a URL). */
+  inputWide: `min-w-0 flex-1 ${fieldLook}`,
+  /** A row's main action beside a field (Join, Add). */
+  primaryButton: 'flex-none rounded-pill bg-key-bg px-4 py-1.5 type-body-emphasized text-white disabled:opacity-45',
+  /** Its quieter sibling (Test, Remove), the same size. */
+  secondaryButton: 'flex-none rounded-pill bg-quaternary px-4 py-1.5 type-body-emphasized text-primary hover:bg-tertiary/30 disabled:opacity-45',
 };

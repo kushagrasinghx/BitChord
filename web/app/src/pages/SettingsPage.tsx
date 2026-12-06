@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { config } from '@/config';
-import { LiquidSwitch } from '@/components/LiquidSwitch';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useParty } from '@/party/useParty';
@@ -86,7 +85,6 @@ export default function SettingsPage() {
   ].some((title) => match(title));
 
   const [wifiQuality, setWifiQuality] = useState('Auto');
-  const [atmos, setAtmos] = useState(false);
 
   return (
     <div className={settingsUi.centered}>
@@ -134,7 +132,7 @@ export default function SettingsPage() {
         )}
 
         {/* Audio Quality section */}
-        {(match('Audio Quality') || match('Quality') || match('Dolby Atmos')) && (
+        {(match('Audio Quality') || match('Quality')) && (
           <>
             <h2 className={settingsUi.sectionHeader}>Audio Quality</h2>
             <Card>
@@ -152,12 +150,6 @@ export default function SettingsPage() {
                     ]}
                     onChange={setWifiQuality}
                   />
-                </label>
-              )}
-              {match('Dolby Atmos') && (
-                <label className={settingsUi.controlRow} style={{ marginBottom: 11 }}>
-                  <span className={settingsUi.rowLabel}>Dolby Atmos</span>
-                  <LiquidSwitch checked={atmos} onChange={setAtmos} />
                 </label>
               )}
             </Card>

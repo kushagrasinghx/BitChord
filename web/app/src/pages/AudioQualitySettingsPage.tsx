@@ -2,7 +2,6 @@ import { Smartphone, Wifi } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
-import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
 const QUALITIES = [
@@ -11,12 +10,11 @@ const QUALITIES = [
   { value: 'low', label: 'Low' },
 ];
 
-/** Audio quality: sources, streaming ceilings and Dolby Atmos. */
+/** Audio quality: sources and streaming ceilings. */
 export default function AudioQualitySettingsPage() {
   const [wifiQuality, setWifiQuality] = useState('auto');
   const [cellularQuality, setCellularQuality] = useState('auto');
   const [directSource, setDirectSource] = useState(true);
-  const [atmos, setAtmos] = useState(false);
 
   return (
     <div className={settingsUi.centered}>
@@ -47,12 +45,6 @@ export default function AudioQualitySettingsPage() {
             <span className={settingsUi.rowLabel}>On mobile data</span>
             <Select label="On mobile data" value={cellularQuality} options={QUALITIES} onChange={setCellularQuality} />
           </label>
-          <Toggle
-            label="Dolby Atmos"
-            detail="Play Dolby Atmos mixes where available."
-            checked={atmos}
-            onChange={setAtmos}
-          />
         </section>
       </div>
     </div>

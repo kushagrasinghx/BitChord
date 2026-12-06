@@ -8,7 +8,9 @@
       if (location.hostname === 'www.bitchord.in') location.replace('https://bitchord.in' + location.pathname + location.search + location.hash);
       try {
         var t = localStorage.getItem('bitchord:theme');
-        if (t !== 'dark' && t !== 'light') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        // Dark unless the listener chose otherwise; "system" follows the OS.
+        if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        else if (t !== 'light') t = 'dark';
         document.documentElement.dataset.theme = t;
       } catch {}
     </script>

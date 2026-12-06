@@ -145,9 +145,9 @@ fun LazyListScope.songListSkeleton(
 }
 
 /** Reserved at the top of Play while Recents loads. */
-fun LazyListScope.recentlyPlayedSkeleton() {
+fun LazyListScope.recentlyPlayedSkeleton(modifier: Modifier = Modifier) {
     item(key = "skeleton:recently-played") {
-        Column(Modifier.padding(bottom = 26.dp)) {
+        Column(modifier.padding(bottom = 26.dp)) {
             RecentsHeaderSkeleton()
             BoxWithConstraints {
                 val columnWidth = trackColumnWidth(maxWidth)
@@ -190,8 +190,8 @@ private fun RecentsHeaderSkeleton() {
  * shelf's is — which is the whole point of a skeleton.
  */
 @Composable
-fun ShelfSkeleton(index: Int = 0, cardWidth: Dp = SHELF_CARD_WIDTH, cardCorner: Dp = 12.dp) {
-    Column(Modifier.padding(bottom = 26.dp)) {
+fun ShelfSkeleton(index: Int = 0, cardWidth: Dp = SHELF_CARD_WIDTH, cardCorner: Dp = 12.dp, modifier: Modifier = Modifier) {
+    Column(modifier.padding(bottom = 26.dp)) {
         SectionHeaderSkeleton(index = index)
         LazyRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -215,15 +215,15 @@ fun ShelfSkeleton(index: Int = 0, cardWidth: Dp = SHELF_CARD_WIDTH, cardCorner: 
 }
 
 /** Home and Explore while the first page of shelves is still loading. */
-fun LazyListScope.feedSkeleton(shelves: Int = 3) {
+fun LazyListScope.feedSkeleton(shelves: Int = 3, modifier: Modifier = Modifier) {
     items(shelves, key = { "skeleton:shelf:$it" }) { index ->
-        ShelfSkeleton(index = index)
+        ShelfSkeleton(index = index, modifier = modifier)
     }
 }
 
 /** Appended to the feed while a further page of shelves is on its way. */
-fun LazyListScope.feedMoreSkeleton() {
-    item(key = "skeleton:more") { ShelfSkeleton() }
+fun LazyListScope.feedMoreSkeleton(modifier: Modifier = Modifier) {
+    item(key = "skeleton:more") { ShelfSkeleton(modifier = modifier) }
 }
 
 /**

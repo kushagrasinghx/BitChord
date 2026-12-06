@@ -1,27 +1,25 @@
 package com.music.bitchord.ui.launch
 
 import android.os.Build
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -31,6 +29,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -43,9 +42,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_logo
-import kotlin.math.PI
-import kotlin.math.sin
-import kotlinx.coroutines.delay
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.graphics.lerp as lerpColor
 
@@ -62,8 +64,8 @@ internal class ColdBootLogoGate {
 }
 
 /** Measure the existing logo before hiding its drawing, without changing its slot. */
-internal fun Modifier.coldBootLogoTarget(bounds: MutableState<Rect?>): Modifier =
-    then(ColdBootLogoTargetElement(bounds)).graphicsLayer { alpha = 0f }
+internal fun Modifier.coldBootLogoTarget(bounds: MutableState<Rect?>, motion: ColdBootMotion): Modifier =
+    then(ColdBootLogoTargetElement(bounds)).graphicsLayer { alpha = if (motion.landed) 1f else 0f }
 
 private data class ColdBootLogoTargetElement(val bounds: MutableState<Rect?>) :
     ModifierNodeElement<ColdBootLogoTargetNode>() {
@@ -87,52 +89,57 @@ private class ColdBootLogoTargetNode(var bounds: MutableState<Rect?>) :
     }
 }
 
-// Motion ported from StormMusic's StormBootLogoOverlay (nimalanrao, c34d8535).
+// StormMusic v0.02-beta LaunchIntroOverlay, using BitChord's existing painter and target slot.
 @Composable
 internal fun ColdBootLogoOverlay(
-    targetBounds: State<Rect?>,
+    targetBounds: MutableState<Rect?>,
     splashHandoff: ColdBootSplashHandoff,
+    motion: ColdBootMotion,
+    expectTarget: () -> Boolean,
     logoTint: Color,
     background: Color,
+    blurEnabled: Boolean,
+    withHomeRise: Boolean,
     onFinished: () -> Unit,
 ) {
     val nativeSplash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val entrance = remember { Animatable(if (nativeSplash) 1f else 0f) }
-    val flight = remember { Animatable(0f) }
     val startTint = if (nativeSplash) Color.White else logoTint
     val startBackground = if (nativeSplash) Color.Black else background
     var measuredOrigin by remember { mutableStateOf<Offset?>(null) }
-    val overlayOrigin = measuredOrigin ?: Offset.Zero
     var flyingToLogo by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val host = LocalView.current
     val painter = painterResource(Res.drawable.ic_logo)
-    val needsContrast = startTint != logoTint
+    val changesTint = startTint != logoTint
+    val needsContrast = changesTint && background.luminance() > 0.5f
     val outline = remember { ColorFilter.tint(Color.Black) }
+    val blurCache = remember { mutableMapOf<Int, BlurEffect>() }
 
-    LaunchedEffect(Unit) {
-        if (nativeSplash) {
-            if (!splashHandoff.reveal()) {
-                onFinished()
-                return@LaunchedEffect
+    LaunchedEffect(motion) {
+        coroutineScope {
+            if (nativeSplash) launch { splashHandoff.awaitRemoval() }
+            if (targetBounds.value == null && expectTarget()) {
+                withTimeoutOrNull(2_500L) {
+                    snapshotFlow { targetBounds.value != null }.first { it }
+                }
             }
-        } else {
-            entrance.animateTo(1f, tween(durationMillis = 320, easing = FastOutSlowInEasing))
-            delay(140)
         }
-        // A restored scroll position can leave no heading to fly into. Keep it
-        // untouched and dissolve the mark in place instead of faking a target.
+        // Give the already laid-out Home its first draw before animating, as Storm does.
+        withFrameNanos { }
+        withFrameNanos { }
         flyingToLogo = targetBounds.value != null
-        flight.animateTo(
-            1f,
-            tween(durationMillis = 560, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
-        )
+        val duration = if (withHomeRise) ColdBootChoreography.TotalMillis else ColdBootChoreography.FlightMillis
+        motion.time.animateTo(duration.toFloat(), tween(duration, easing = LinearEasing))
         onFinished()
     }
 
-    val destination = targetBounds.value.takeIf { flyingToLogo }
-    LaunchedEffect(flyingToLogo, destination != null) {
-        if (flyingToLogo && destination == null) onFinished()
+    // If a gesture scrolls the real header out of layout during takeoff, don't
+    // redirect the moving mark to a made-up endpoint. Finish the Home reveal.
+    LaunchedEffect(flyingToLogo) {
+        if (flyingToLogo) {
+            snapshotFlow { targetBounds.value }.first { it == null }
+            if (!motion.landed) onFinished()
+        }
     }
 
     Box(
@@ -140,15 +147,20 @@ internal fun ColdBootLogoOverlay(
             .fillMaxSize()
             .onGloballyPositioned { measuredOrigin = it.positionInWindow() },
     ) {
-        Box(
+        Spacer(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = 1f - (flight.value / 0.72f).coerceIn(0f, 1f) }
-                .background(startBackground),
+                .drawBehind {
+                    val flight = ColdBootChoreography.flight(motion.time.value)
+                    val opacity = 1f - ColdBootChoreography.smoothstep(0.18f, 0.7f, flight)
+                    if (opacity > 0f) drawRect(startBackground.copy(alpha = opacity))
+                },
         )
 
         // The target is measured in physical window coordinates, even in RTL.
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
+            val measured = measuredOrigin
+            val overlayOrigin = measured ?: Offset.Zero
             val windowWidth = constraints.maxWidth.toFloat()
             val windowHeight = constraints.maxHeight.toFloat()
             val start = splashHandoff.startBounds
@@ -156,88 +168,61 @@ internal fun ColdBootLogoOverlay(
             val startHeight = start?.height ?: startWidth * LOGO_HEIGHT_RATIO
             val startCenterX = start?.center?.x?.minus(overlayOrigin.x) ?: windowWidth / 2f
             val startCenterY = start?.center?.y?.minus(overlayOrigin.y) ?: windowHeight / 2f
-            val endCenterX = destination?.center?.x?.minus(overlayOrigin.x) ?: startCenterX
-            val endCenterY = destination?.center?.y?.minus(overlayOrigin.y) ?: startCenterY
+            val artWidth = minOf(startWidth, startHeight * LOGO_PAINTER_ASPECT)
+            val artHeight = artWidth / LOGO_PAINTER_ASPECT
 
-            // Keep layout and the vector's drawing size fixed during the flight.
-            // Read flight progress in the layer and draw phases, not layout.
-            Image(
-                painter = painter,
-                contentDescription = null,
+            // Fixed, padded layer for the vector and blur, transformed without
+            // updating layout or reallocating the layer as the logo shrinks.
+            Spacer(
                 modifier = Modifier
-                    .size(with(density) { startWidth.toDp() }, with(density) { startHeight.toDp() })
+                    .size(with(density) { artWidth.toDp() + 64.dp }, with(density) { artHeight.toDp() + 64.dp })
                     .graphicsLayer {
-                        val f = flight.value.coerceIn(0f, 1f)
-                        val e = entrance.value.coerceIn(0f, 1f)
-                        val width = lerp(startWidth, destination?.width ?: startWidth, f)
-                        val height = lerp(startHeight, destination?.height ?: startHeight, f)
-                        val centerX = lerp(startCenterX, endCenterX, f)
-                        val centerY = lerp(startCenterY, endCenterY, f)
-                        val scale = lerp(0.76f, 1f, e)
-                        translationX = centerX - size.width / 2f
-                        translationY = centerY - size.height / 2f
-                        // The resting Icon uses Fit. Keep the drawing uniform
-                        // even when its target slot and painter ratios differ.
-                        val fitWidth = minOf(width, height * LOGO_PAINTER_ASPECT)
-                        val baseFitWidth = minOf(size.width, size.height * LOGO_PAINTER_ASPECT)
-                        val layerScale = if (baseFitWidth > 0f) fitWidth / baseFitWidth * scale else 1f
-                        scaleX = layerScale
-                        scaleY = layerScale
-                        colorFilter = when {
-                            !needsContrast && logoTint != Color.White -> ColorFilter.tint(logoTint)
-                            else -> null
-                        }
+                        val millis = motion.time.value
+                        val destination = if (flyingToLogo) targetBounds.value else null
+                        val move = ColdBootChoreography.move(millis)
+                        val endX = destination?.center?.x?.minus(overlayOrigin.x) ?: startCenterX
+                        val endY = destination?.center?.y?.minus(overlayOrigin.y) ?: startCenterY
+                        translationX = lerp(startCenterX, endX, move) - size.width / 2f
+                        translationY = lerp(startCenterY, endY, move) - size.height / 2f
+                        val endWidth = destination?.let { minOf(it.width, it.height * LOGO_PAINTER_ASPECT) }
+                        val ratio = endWidth?.div(artWidth) ?: 0.6f
+                        scaleX = ratio.pow(ColdBootChoreography.scale(millis))
+                        scaleY = scaleX
+                        val flight = ColdBootChoreography.flight(millis)
                         alpha = when {
-                            destination != null -> e
-                            flyingToLogo -> 0f // The destination left layout during flight.
-                            else -> e * (1f - f)
+                            motion.landed || (flyingToLogo && destination == null) -> 0f
+                            destination != null -> 1f
+                            else -> 1f - ColdBootChoreography.smoothstep(0.55f, 1f, flight)
                         }
-                        val entranceBlur = (1f - e) * 14.dp.toPx()
-                        val flightBlur = if (destination != null) sin(f * PI).toFloat() * 4.dp.toPx() else 0f
-                        val blurPx = entranceBlur + flightBlur
-                        renderEffect = if (blurPx > 0.5f && nativeSplash) {
-                            // The layer now scales instead of remeasuring, so
-                            // compensate to keep the original screen-space blur.
-                            BlurEffect(blurPx / layerScale, blurPx / layerScale, TileMode.Decal)
+                        val blur = (ColdBootChoreography.blur(flight) * 10.dp.toPx() * 2f).roundToInt()
+                        renderEffect = if (blurEnabled && nativeSplash && destination != null && blur > 1) {
+                            blurCache.getOrPut(blur) { BlurEffect(blur / 2f, blur / 2f, TileMode.Decal) }
                         } else {
                             null
                         }
                     }
-                    .drawWithContent {
-                        if (needsContrast) {
-                            // The white native mark lands in a black Light-theme
-                            // heading. Keep a dark edge while the page brightens,
-                            // then remove it once the fill has become dark itself.
-                            val f = flight.value.coerceIn(0f, 1f)
-                            val tintProgress = ((f - 0.38f) / 0.40f).coerceIn(0f, 1f)
-                            val outlineAlpha = minOf(
-                                ((f - 0.16f) / 0.20f).coerceIn(0f, 1f),
-                                ((0.95f - f) / 0.17f).coerceIn(0f, 1f),
-                            )
-                            val width = minOf(size.width, size.height * LOGO_PAINTER_ASPECT)
-                            val height = width / LOGO_PAINTER_ASPECT
-                            val logoSize = Size(width, height)
-                            translate((size.width - width) / 2f, (size.height - height) / 2f) {
-                                if (outlineAlpha > 0f) {
-                                    val edge = 1.5.dp.toPx()
-                                    with(painter) {
-                                        translate(-edge, 0f) { draw(logoSize, outlineAlpha, outline) }
-                                        translate(edge, 0f) { draw(logoSize, outlineAlpha, outline) }
-                                        translate(0f, -edge) { draw(logoSize, outlineAlpha, outline) }
-                                        translate(0f, edge) { draw(logoSize, outlineAlpha, outline) }
-                                    }
+                    .drawBehind {
+                        val flight = if (changesTint) ColdBootChoreography.flight(motion.time.value) else 0f
+                        val tintProgress = ColdBootChoreography.smoothstep(0.18f, 0.7f, flight)
+                        val tint = if (startTint == Color.White && tintProgress == 0f) null
+                        else ColorFilter.tint(lerpColor(startTint, logoTint, tintProgress))
+                        val logoSize = Size(artWidth, artHeight)
+                        translate((size.width - artWidth) / 2f, (size.height - artHeight) / 2f) {
+                            if (needsContrast) {
+                                // Preserve contrast as the black splash gives way to a light page.
+                                val edgeAlpha = ColdBootChoreography.blur(flight) * 0.6f
+                                val edge = 1.5.dp.toPx()
+                                if (edgeAlpha > 0f) with(painter) {
+                                    translate(-edge, 0f) { draw(logoSize, edgeAlpha, outline) }
+                                    translate(edge, 0f) { draw(logoSize, edgeAlpha, outline) }
+                                    translate(0f, -edge) { draw(logoSize, edgeAlpha, outline) }
+                                    translate(0f, edge) { draw(logoSize, edgeAlpha, outline) }
                                 }
-                                val tint = if (tintProgress == 0f) null
-                                else ColorFilter.tint(lerpColor(startTint, logoTint, tintProgress))
-                                with(painter) { draw(logoSize, colorFilter = tint) }
                             }
-                        } else {
-                            drawContent()
+                            with(painter) { draw(logoSize, colorFilter = tint) }
                         }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                            start != null && measuredOrigin != null && size.width > 0f && size.height > 0f
-                        ) {
-                            splashHandoff.onPoseDrawn(host)
+                        if (nativeSplash && (start == null || measured != null) && size.width > 0f && size.height > 0f) {
+                            splashHandoff.onPoseDrawn(host, start)
                         }
                     },
             )

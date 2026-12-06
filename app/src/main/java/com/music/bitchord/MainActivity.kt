@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -380,6 +381,7 @@ import com.music.bitchord.ui.screens.SearchScreen
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.ui.launch.ColdBootLogoGate
 import com.music.bitchord.ui.launch.ColdBootLogoOverlay
+import com.music.bitchord.ui.launch.ColdBootMotion
 import com.music.bitchord.ui.launch.ColdBootSplashHandoff
 import com.music.bitchord.ui.launch.coldBootLogoTarget
 import com.music.bitchord.ui.onboarding.OnboardingScreen
@@ -449,7 +451,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Claim before Compose or saved-state restoration can start the animation.
-        launchLogoPending = coldBootLogoGate.claim() && !AppSettings.reduceAnimation.value
+        launchLogoPending = coldBootLogoGate.claim() && savedInstanceState == null &&
+            !AppSettings.reduceAnimation.value && ValueAnimator.areAnimatorsEnabled()
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
         consumeLaunchIntent(intent)
@@ -3027,8 +3030,10 @@ private fun BitChordApp(
         (onboardingVisible || (selectedTab == TAB_HOME && route == null && detail == null &&
             selectedMoodGenre == null))
     val launchLogoBounds = remember { mutableStateOf<Rect?>(null) }
-    val launchLogoTarget = if (launchLogoActive) {
-        Modifier.coldBootLogoTarget(launchLogoBounds)
+    val launchMotion = if (launchLogoActive) remember { ColdBootMotion() } else null
+    val homeLaunchMotion = launchMotion.takeUnless { onboardingVisible }
+    val launchLogoTarget = if (launchMotion != null) {
+        Modifier.coldBootLogoTarget(launchLogoBounds, launchMotion)
     } else {
         Modifier
     }
@@ -3698,11 +3703,13 @@ private fun BitChordApp(
                                 onTopPickClick = openTopPick.takeUnless { hideTopPicks },
                                 onMoodClick = playMood.takeUnless { hideHomeMoods },
                                 onMoodsShowAll = { navigator.push(AppRoute.Moods) },
-                                // Nothing on Home is seen while the greeting covers it.
-                                artworkMotion = artworkMotion,
+                                // Keep decorative Home video/mesh motion idle during the takeoff.
+                                artworkMotion = artworkMotion && homeLaunchMotion == null,
                                 replayYear = replayYearBadge,
                                 homeLayout = homeLayout,
                                 logoModifier = if (onboardingVisible) Modifier else launchLogoTarget,
+                                replayYearModifier = homeLaunchMotion?.rise(order = 0, distance = 16.dp) ?: Modifier,
+                                feedEntranceModifier = homeLaunchMotion?.rise(order = 1) ?: Modifier,
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(
@@ -4489,6 +4496,7 @@ private fun BitChordApp(
                 if (glassActive) Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .then(homeLaunchMotion?.rise(order = 3) ?: Modifier)
                         .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                         .fillMaxWidth()
                         .onSizeChanged { floatingBarsHeight.intValue = it.height },
@@ -4528,6 +4536,7 @@ private fun BitChordApp(
                 } else Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .then(homeLaunchMotion?.rise(order = 3) ?: Modifier)
                         // Capped and centred rather than run to the page's edges
                         // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
                         // rather than on each bar so the two are held to the same
@@ -6440,12 +6449,19 @@ private fun BitChordApp(
             )
         }
 
-        if (launchLogoActive) {
+        if (launchMotion != null) {
             ColdBootLogoOverlay(
                 targetBounds = launchLogoBounds,
                 splashHandoff = launchSplash,
+                motion = launchMotion,
+                expectTarget = {
+                    onboardingVisible || (homeListState.firstVisibleItemIndex == 0 &&
+                        homeListState.firstVisibleItemScrollOffset == 0)
+                },
                 logoTint = if (onboardingVisible) Color.White else MaterialTheme.colorScheme.onBackground,
                 background = if (onboardingVisible) Color.Black else MaterialTheme.colorScheme.background,
+                blurEnabled = !reduceDynamicBlur,
+                withHomeRise = homeLaunchMotion != null,
                 onFinished = dismissLaunchLogo,
             )
         }

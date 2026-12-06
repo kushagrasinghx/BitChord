@@ -154,6 +154,7 @@ internal fun TopPicksShelf(
     /** The card, and the title it was showing — the station's name for the queue. */
     onClick: (TopPick, String) -> Unit,
     onLongPress: ((TopPick) -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val rowState = rememberLazyListState()
     // Which cards turned out to have a clip, by index, and which one plays.
@@ -165,7 +166,7 @@ internal fun TopPicksShelf(
         snapshotFlow { rowState.isScrollInProgress to clipOwner(rowState.layoutInfo, hasClip) }
             .collect { (scrolling, next) -> if (!scrolling) owner = next }
     }
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(modifier.padding(bottom = 26.dp)) {
         SectionHeader(stringResource(Res.string.top_picks_for_you))
         BoxWithConstraints {
             val cardWidth = topPickWidth(maxWidth)
@@ -198,9 +199,9 @@ internal fun TopPicksShelf(
 }
 
 /** Stands in for the row while it is being built, at the same size, so the feed doesn't jump. */
-fun LazyListScope.topPicksSkeleton() {
+fun LazyListScope.topPicksSkeleton(modifier: Modifier = Modifier) {
     item(key = "skeleton:top-picks") {
-        Column(Modifier.padding(bottom = 26.dp)) {
+        Column(modifier.padding(bottom = 26.dp)) {
             SectionHeaderSkeleton()
             BoxWithConstraints {
                 val cardWidth = topPickWidth(maxWidth)
@@ -1558,9 +1559,13 @@ private fun spiral(path: Path, f: Frame) {
  * queue a Mood for You card starts.
  */
 @Composable
-internal fun FindYourMoodShelf(onClick: (TopPickMood, String) -> Unit, onShowAll: () -> Unit) {
+internal fun FindYourMoodShelf(
+    onClick: (TopPickMood, String) -> Unit,
+    onShowAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val rowState = rememberLazyListState()
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(modifier.padding(bottom = 26.dp)) {
         SectionHeader(stringResource(Res.string.find_your_mood), onShowAll = onShowAll)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),

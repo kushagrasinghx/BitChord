@@ -969,16 +969,7 @@ private fun AzmusicApp(
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
-    val homeRecentSongs by produceState<List<ShelfItem>>(initialValue = emptyList()) {
-        while (true) {
-            value = runCatching {
-                ListeningStats.recentSongs(24).map {
-                    ShelfItem(title = it.title, subtitle = it.artist, thumbnailUrl = it.thumbnailUrl, videoId = it.videoId, browseId = null)
-                }
-            }.getOrDefault(emptyList())
-            delay(20_000)
-        }
-    }
+    val homeRecentSongs by com.music.azmusic.data.stats.RecentSongs.shelfItems.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val homeStreak by produceState<Pair<Int, Long>?>(initialValue = null) {
         while (true) {
@@ -4967,12 +4958,12 @@ private fun AzmusicApp(
                 resolvingLinks = if (fromPlayer && !fromQueue) linksLoading else needsLinks && menuLinksLoading,
                 showSleepTimer = fromPlayer && !fromQueue,
                 onHide = {
-                    com.music.azmusic.data.settings.HiddenSongs.hide(song.videoId)
+                    com.music.azmusic.data.settings.HiddenSongs.hide(song.videoId, song.title, song.artist)
                     songActions = null
                     Toast.makeText(context, if (java.util.Locale.getDefault().language == "id") "Lagu ini tidak akan ditawarkan lagi" else "Won't be offered again", Toast.LENGTH_SHORT).show()
                 },
                 onSnooze = {
-                    com.music.azmusic.data.settings.HiddenSongs.snooze(song.videoId, 30)
+                    com.music.azmusic.data.settings.HiddenSongs.snooze(song.videoId, 30, song.title, song.artist)
                     songActions = null
                     Toast.makeText(context, if (java.util.Locale.getDefault().language == "id") "Lagu ini ditunda 30 hari" else "Snoozed for 30 days", Toast.LENGTH_SHORT).show()
                 },

@@ -359,7 +359,7 @@ fun SongActionsMenu(
         val indonesian = java.util.Locale.getDefault().language == "id"
         onSnooze?.let {
             ActionRow(
-                icon = SfIcons.SleepTimer,
+                icon = SfIcons.Clock,
                 label = if (indonesian) "Tunda lagu ini 30 hari" else "Snooze this song for 30 days",
                 accent = palette.accent,
                 onClick = it,
@@ -367,7 +367,7 @@ fun SongActionsMenu(
         }
         onHide?.let {
             ActionRow(
-                icon = SfIcons.Trash,
+                icon = SfIcons.VisibilityOff,
                 label = if (indonesian) "Jangan tawarkan lagu ini lagi" else "Don't offer this song again",
                 accent = palette.accent,
                 onClick = it,

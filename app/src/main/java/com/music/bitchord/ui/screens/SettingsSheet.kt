@@ -309,6 +309,7 @@ fun SettingsScreen(
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
     val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
+    var showHiddenSongs by remember { mutableStateOf(false) }
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
@@ -1072,6 +1073,21 @@ fun SettingsScreen(
                     },
                     onClick = { AppSettings.setPreferMusicOnly(!preferMusicOnly) },
                 )
+            }
+            val hiddenSongsIndonesian = java.util.Locale.getDefault().language == "id"
+            val hiddenSongsTitle = if (hiddenSongsIndonesian) "Lagu tersembunyi" else "Hidden songs"
+            row(hiddenSongsTitle, "hidden", "snooze", "tunda", "sembunyi", "home") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = hiddenSongsTitle,
+                    subtitle = if (hiddenSongsIndonesian) {
+                        "Lagu yang ditunda atau tidak ditawarkan lagi di Beranda"
+                    } else {
+                        "Songs snoozed or no longer offered on Home"
+                    },
+                    onClick = { showHiddenSongs = true },
+                )
+                if (showHiddenSongs) HiddenSongsDialog(onDismiss = { showHiddenSongs = false })
             }
             val hideRecentsTitle = stringResource(R.string.hide_recents)
             row(hideRecentsTitle, "recents", "recent", "history", "feed", "home") {

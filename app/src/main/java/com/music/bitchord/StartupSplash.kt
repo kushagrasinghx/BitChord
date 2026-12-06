@@ -113,7 +113,6 @@ internal fun StartupSplash(onFinished: () -> Unit) {
             .pointerInput(Unit) { detectTapGestures { } },
         contentAlignment = Alignment.Center,
     ) {
-        // Cahaya lembut di tengah agar gelombang dan teks terasa bernapas.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -171,7 +170,6 @@ internal fun StartupSplash(onFinished: () -> Unit) {
 
             Spacer(Modifier.height(14.dp))
 
-            // Garis pemisah tipis bergaya editorial modern.
             Box(
                 modifier = Modifier
                     .width(28.dp)

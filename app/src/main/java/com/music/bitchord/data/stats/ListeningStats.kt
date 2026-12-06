@@ -113,6 +113,7 @@ object ListeningStats {
         directory = File(context.filesDir, DIRECTORY)
         // Other devices' months, added in by [summary]; see PeerListening.
         PeerListening.init(context)
+        RecentSongs.init(context)
         // Opening a month means reading and parsing it, and the first thing to
         // ask for one is the playback sampler — on the main thread, a few
         // seconds into the first track. Done here instead, it has happened long

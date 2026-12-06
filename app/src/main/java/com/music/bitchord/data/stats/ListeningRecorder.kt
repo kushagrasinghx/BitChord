@@ -63,6 +63,7 @@ object ListeningRecorder {
             // A new track anchors the clock and contributes nothing yet — see
             // the class note on undercounting.
             currentId = song.videoId
+            RecentSongs.push(song)
             lastSampleAt = now
             playedThisTrack = 0L
             playCounted = false

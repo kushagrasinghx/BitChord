@@ -262,13 +262,13 @@ internal fun LazyListScope.homeDashboardItems(
 
     if (returning) creatorsRow()
 
-    // Songs only, from the listener's own plays; the account's shelf is the fallback.
-    val quickIds = quick.mapNotNull { it.videoId }.toSet()
-    val more = (if (recentSongs.isNotEmpty()) recentSongs else played.filter { it.videoId != null }.drop(QUICK_TILES))
-        .filter { it.videoId !in quickIds }
+    // The last songs played, newest first, however few: none played means no row. The tiles above
+    // may show some of the same, because this is a list of what was played, not what is left over.
+    val more = (if (recentSongs.isNotEmpty()) recentSongs else played.filter { it.videoId != null })
+        .filterNot { it.hidden() }
         .distinctBy { it.videoId }
         .take(CONTINUE_ITEMS)
-    if (more.size >= 2) {
+    if (more.isNotEmpty()) {
         item(key = "home-continue", contentType = "home-continue") {
             val shelf = HomeShelf(
                 title = tr("Dengar lagi", "Listen again"),

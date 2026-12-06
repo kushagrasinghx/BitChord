@@ -10976,6 +10976,7 @@ private val TRUSTED_CONTROLLER_PACKAGES = setOf(
     "com.google.android.googlequicksearchbox",
     "com.google.android.projection.gearhead",
     "com.google.android.wearable.app",
+    "sec.snntss.bnxlauncher.pro",
 )
 
 /**

@@ -22,6 +22,8 @@ export interface FetchAudioOptions {
   maxBytes?: number;
   /** Bytes read so far, and the file's size when YouTube states it. */
   onProgress?: (read: number, total: number) => void;
+  /** Ask as the signed-in user first, for YouTube Premium's ~256 kbps Opus (downloads; analysis doesn't need it). */
+  premium?: boolean;
 }
 
 /** googlevideo serves a direct URL in ranges; Android (vivi/InnerTubeX) asks for 512 KiB–1 MiB at a time. */
@@ -37,9 +39,9 @@ const MAX_BYTES = 40 * 1024 * 1024;
 export async function fetchTrackAudio(
   videoId: string,
   signal?: AbortSignal,
-  { maxBytes = MAX_BYTES, onProgress }: FetchAudioOptions = {},
+  { maxBytes = MAX_BYTES, onProgress, premium = false }: FetchAudioOptions = {},
 ): Promise<TrackAudio> {
-  let source = await resolveAudioUrl(videoId);
+  let source = await resolveAudioUrl(videoId, undefined, premium);
   const parts: Uint8Array[] = [];
   let at = 0;
   let refusals = 0;
@@ -52,7 +54,7 @@ export async function fetchTrackAudio(
       // googlevideo sometimes refuses a URL part-way through; a fresh one
       // (another player response) carries on from the same byte.
       refusals++;
-      source = await resolveAudioUrl(videoId, source.itag);
+      source = await resolveAudioUrl(videoId, source.itag, premium);
       continue;
     }
     if (!response.ok) throw new Error(`audio fetch HTTP ${response.status} at byte ${at}`);
@@ -75,8 +77,12 @@ export async function fetchTrackAudio(
 const MAX_REFUSALS = 2;
 
 /** A deciphered direct URL for the track's best audio (or the same itag, when resuming). */
-async function resolveAudioUrl(videoId: string, itag?: number): Promise<{ url: URL; total: number; itag: number; musicVideo: boolean; mime: string }> {
-  const { info, client, yt } = await resolveAsPlayerWould(videoId);
+async function resolveAudioUrl(
+  videoId: string,
+  itag?: number,
+  premium = false,
+): Promise<{ url: URL; total: number; itag: number; musicVideo: boolean; mime: string }> {
+  const { info, client, yt } = await resolveAsPlayerWould(videoId, premium);
   const audio = (info.streaming_data?.adaptive_formats ?? []).filter(
     (f) => f.has_audio && !f.has_video && (f.url || f.signature_cipher || f.cipher) && !f.is_drc,
   );
@@ -103,7 +109,14 @@ async function resolveAudioUrl(videoId: string, itag?: number): Promise<{ url: U
  * you're not a bot" reads), again as the signed-in user. Without the second
  * step a song that plays fine could never be analysed.
  */
-async function resolveAsPlayerWould(videoId: string) {
+async function resolveAsPlayerWould(videoId: string, premium = false) {
+  if (premium && ytAuthSnapshot().signedIn) {
+    try {
+      return await resolvePlayer(await getSignedInnertube(), videoId, new Set(), true);
+    } catch {
+      // The anonymous route below still has the track.
+    }
+  }
   try {
     return await resolvePlayer(await getInnertube(), videoId);
   } catch (error) {

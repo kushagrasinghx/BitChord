@@ -6,6 +6,7 @@ import { useAddons } from '@/addons/store';
 import type { Track } from '@/data/music/types';
 import { desktop } from '@/desktop';
 import { fetchTrackAudio } from '@/playback/automix/fetchAudio';
+import { premiumRouteActive } from '@/playback/youtube/premium';
 import { trackLog } from '@/playback/trackLog';
 import { toast } from '@/state/toast';
 
@@ -178,6 +179,7 @@ export async function downloadTrack(track: Track): Promise<void> {
       if (quality === 'lossless') trackLog.i('download: no lossless copy; saving YouTube’s best audio', id);
       const audio = await fetchTrackAudio(id, undefined, {
         maxBytes: Number.POSITIVE_INFINITY,
+        premium: premiumRouteActive(),
         onProgress: (read, total) => total && setProgress(id, read / total),
       });
       file = { bytes: new Uint8Array(audio.bytes), ext: extensionFor(audio.mime, null) };

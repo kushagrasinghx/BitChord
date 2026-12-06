@@ -27,6 +27,7 @@ import {
   worthSwapping,
 } from '@/addons/upgrade';
 import { getInnertube, getSignedInnertube } from './innertube';
+import { premiumRouteActive } from './premium';
 import {
   CLIENT_ATTEMPTS,
   usesWebPo,
@@ -280,11 +281,32 @@ export class YouTubeEngine {
       let lastError: unknown = null;
       let yt = this.yt;
       let signed = false;
+      // YouTube Premium audio: only a signed-in session is offered itag 774
+      // (~256 kbps Opus), so ask as the signed-in user first. If that route
+      // can't play the track, the anonymous one still can.
+      let premiumRoute = premiumRouteActive();
+      if (premiumRoute) {
+        trackLog.i('YouTube Premium audio: asking signed in', videoId);
+        yt = await timed('signed-in InnerTube session', videoId, getSignedInnertube);
+        signed = true;
+      }
+      const leavePremiumRoute = (why: string) => {
+        trackLog.w(`YouTube Premium route failed (${why}); asking anonymously`, videoId);
+        premiumRoute = false;
+        yt = this.yt!;
+        signed = false;
+        skip.clear();
+      };
       for (let attempt = 0; attempt < CLIENT_ATTEMPTS; attempt++) {
         let resolved: ResolvedPlayer;
         try {
           resolved = await timed('player request', videoId, () => resolvePlayer(yt, videoId, skip, signed));
         } catch (error) {
+          if (premiumRoute) {
+            leavePremiumRoute(describe(error));
+            attempt = -1;
+            continue;
+          }
           // An age gate is a verdict on the visitor, not the track: ask again
           // as the signed-in user, through the extension (prompt §5.3).
           if (!(error instanceof UnplayableError && error.ageGated) || signed || !ytAuthSnapshot().signedIn) throw error;
@@ -320,6 +342,10 @@ export class YouTubeEngine {
           lastError = error;
           skip.add(resolved.client);
           excludeClient(videoId, resolved.client, `streaming failed: ${describe(error)}`, resolved.signed);
+          if (premiumRoute && attempt === CLIENT_ATTEMPTS - 1) {
+            leavePremiumRoute(describe(error));
+            attempt = -1;
+          }
         }
       }
       throw lastError instanceof Error ? lastError : new Error('No YouTube client could stream this track');

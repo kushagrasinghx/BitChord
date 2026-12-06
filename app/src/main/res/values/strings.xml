@@ -1498,4 +1498,6 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="bit_perfect_lossy" translatable="false">Direct output for lossy formats</string>
+    <string name="bit_perfect_lossy_subtitle" translatable="false">Route AAC, MP3, and Opus through the USB DAC / bit-perfect path instead of the Android mixer</string>
 </resources>

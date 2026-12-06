@@ -57,6 +57,7 @@ import kotlin.math.abs
 internal class BitPerfectAudioSink(
     private val outputs: BitPerfectOutputs,
     private val idleScheduler: IdleReleaseScheduler = IdleReleaseScheduler.NONE,
+    private val allowLossy: () -> Boolean = { false },
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) : AudioSink {
 
@@ -152,8 +153,8 @@ internal class BitPerfectAudioSink(
     fun canAccept(format: Format): Boolean {
         if (format.sampleMimeType != MimeTypes.AUDIO_RAW) return false
         // Encoder priming means a lossy codec whose start and end need trimming:
-        // not what bit-perfect output is for, and left to the ordinary path.
-        if (format.encoderDelay > 0 || format.encoderPadding > 0) return false
+        // left to the ordinary path unless the listener opts into direct output for lossy formats.
+        if (!allowLossy() && (format.encoderDelay > 0 || format.encoderPadding > 0)) return false
         val bits = BitPerfectPcm.sourceBits(format.pcmEncoding) ?: return false
         if (format.channelCount !in 1..2 || format.sampleRate <= 0) return false
         return outputs.canOpen(format.sampleRate, format.channelCount, bits, this)

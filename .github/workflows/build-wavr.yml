@@ -493,6 +493,37 @@ jobs:
           P
           echo v1.1 patch done
 
+      - name: Apply wavr v1.2 patch (muted palette, art cache)
+        run: |
+          python3 - . <<'PYEOF'
+          import re,colorsys,sys
+          root=sys.argv[1]
+          def mute(m):
+              v=int(m.group(1),16);a=(v>>24)&255;r,g,b=[(v>>s)&255 for s in(16,8,0)]
+              h,l,s=colorsys.rgb_to_hls(r/255,g/255,b/255)
+              # warm champagne family: hue 34-52 deg chosen from the original hue, low saturation, keep lightness
+              nh=(28+(h*360%360)/360*30)/360
+              ns=min(0.36,s*0.40)
+              l=min(max(l,0.10),0.92)
+              r2,g2,b2=colorsys.hls_to_rgb(nh,l,ns)
+              return "Color(0x%02X%02X%02X%02X)"%(a,round(r2*255),round(g2*255),round(b2*255))
+          pat=re.compile(r"Color\(0x([0-9A-Fa-f]{8})\)")
+          def patch(path,pred):
+              s=open(path).read().split("\n");n=0
+              for i,line in enumerate(s):
+                  if pred(line):
+                      t=pat.sub(mute,line)
+                      if t!=line:s[i]=t;n+=1
+              open(path,"w").write("\n".join(s));print(path,n)
+          tp=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/TopPicksShelf.kt"
+          patch(tp,lambda l:"MoodStyle(" in l or "TopPickMood." in l and "Color(0x" in l)
+          hs=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt"
+          patch(hs,lambda l:"colors = listOf(Color(0x" in l or "MeshPalette(listOf(Color(0x" in l)
+
+          PYEOF
+          F=app/src/main/java/com/music/bitchord/BitChordApplication.kt
+          sed -i 's/maxSizePercent(context, 0.20)/maxSizePercent(context, 0.30)/; s/maxSizeBytes(100L \* 1024 \* 1024)/maxSizeBytes(300L * 1024 * 1024)/; s/\.crossfade(200)/.crossfade(120)/' $F
+          grep -n "maxSizePercent\|maxSizeBytes\|crossfade" $F
       - name: Throwaway signing key (no secrets needed)
         run: |
           keytool -genkey -v -keystore app-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias app -storepass changeit -keypass changeit -dname "CN=wavr"
@@ -534,6 +565,13 @@ jobs:
           for i in 1 2 3 4 5 6; do adb exec-out screencap -p > shots/frame-$i.png; done
           sleep 22
           adb exec-out screencap -p > shots/welcome.png
+          adb shell input tap 540 1700
+          sleep 1
+          adb shell input text Kris
+          sleep 1
+          adb shell input keyevent 4
+          adb shell input tap 540 2230
+          for n in 1 2 3 4 5 6; do sleep 6; adb exec-out screencap -p > shots/step-$n.png; adb shell input tap 540 2230; done
           adb shell input swipe 900 1500 200 1500 300
           sleep 3
           adb exec-out screencap -p > shots/welcome-2.png

@@ -208,4 +208,30 @@ describe('pickVideoCounterpart', () => {
     expect(matched?.videoId).toBe('LAUkisZLpnM');
     expect(matched?.isVideo).toBe(true);
   });
+
+  it('pairs slowed & reverb audio tracks with slowed down official visualizers', () => {
+    const matched = pickVideoCounterpart(
+      [
+        songCandidate({
+          videoId: 'dsLVrX1OlWk',
+          title: 'Jordan Adetunji - KEHLANI (sped up) [Official Visualizer]',
+          artists: [{ name: 'Jordan Adetunji', id: 'UC_jordan' }],
+          album: null,
+          durationSec: 112,
+          isVideo: true,
+        }),
+        songCandidate({
+          videoId: 'kWZuIItQ5vk',
+          title: 'Jordan Adetunji - KEHLANI (slowed down) [Official Visualizer]',
+          artists: [{ name: 'Jordan Adetunji', id: 'UC_jordan' }],
+          album: null,
+          durationSec: 135,
+          isVideo: true,
+        }),
+      ],
+      { title: 'KEHLANI (slowed & reverb)', artist: 'Jordan Adetunji', durationSec: 135, album: 'KEHLANI (slowed & reverb)', isExplicit: null },
+      'FDwxU6FH0eg',
+    );
+    expect(matched?.videoId).toBe('kWZuIItQ5vk');
+  });
 });

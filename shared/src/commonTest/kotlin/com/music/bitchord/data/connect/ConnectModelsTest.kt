@@ -77,10 +77,22 @@ class ConnectModelsTest {
             deviceName = "My PC",
             serverMs = 123456789L,
             state = ConnectPlaybackState(seq = 2L, queueSeq = 1L, queueIndex = 0, track = track, isPlaying = true),
-            queue = ConnectQueueState(seq = 1L, index = 0, items = listOf(track)),
+            queue = ConnectQueueState(seq = 1L, index = 0, items = listOf(track), windowRev = 7L),
         )
         val decodedServer = json.decodeFromString<ConnectServerFrame>(json.encodeToString(server))
         assertNotNull(decodedServer.state)
         assertEquals(server, decodedServer)
+
+        val upcoming = ConnectClientFrame.control(
+            action = ConnectProtocol.ACTION_UPDATE_UPCOMING,
+            tracks = listOf(track),
+            windowRev = 7L,
+        )
+        val decodedUpcoming = json.decodeFromString<ConnectClientFrame>(json.encodeToString(upcoming))
+        assertEquals(upcoming, decodedUpcoming)
+
+        // Legacy desktop hosts that omit windowRev remain fully compatible.
+        val legacyQueue = json.decodeFromString<ConnectQueueState>("""{"seq":1,"index":0,"items":[]}""")
+        assertNull(legacyQueue.windowRev)
     }
 }

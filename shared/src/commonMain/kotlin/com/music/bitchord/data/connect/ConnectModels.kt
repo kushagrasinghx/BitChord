@@ -130,6 +130,7 @@ data class ConnectQueueState(
     val seq: Long = 0L,
     val index: Int = -1,
     val items: List<ConnectTrack> = emptyList(),
+    val windowRev: Long? = null,
 )
 
 @Serializable
@@ -158,6 +159,7 @@ data class ConnectClientFrame(
     val index: Int? = null,
     val videoId: String? = null,
     val play: Boolean? = null,
+    val windowRev: Long? = null,
 ) {
     companion object {
         fun ping(clientMs: Long) = ConnectClientFrame(type = ConnectProtocol.FRAME_PING, clientMs = clientMs)
@@ -174,6 +176,7 @@ data class ConnectClientFrame(
             index: Int? = null,
             videoId: String? = null,
             play: Boolean? = null,
+            windowRev: Long? = null,
         ) = ConnectClientFrame(
             type = ConnectProtocol.FRAME_CONTROL,
             action = action,
@@ -185,6 +188,7 @@ data class ConnectClientFrame(
             index = index,
             videoId = videoId,
             play = play,
+            windowRev = windowRev,
         )
     }
 }

@@ -333,7 +333,10 @@ class DesktopConnectPlayback(
         val player = localPlayer() ?: return
         val shouldPlay = wantsPlay || player.playWhenReady || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
         if (item.mediaId in remoteQueue.items.map { it.videoId } && !loading) {
-            val remoteIdx = remoteQueue.items.indexOfFirst { it.videoId == item.mediaId }.takeIf { it >= 0 }
+            val localIdx = player.currentMediaItemIndex
+            val remoteIdx = localIdx
+                .takeIf { it in remoteQueue.items.indices && remoteQueue.items[it].videoId == item.mediaId }
+                ?: remoteQueue.items.indexOfFirst { it.videoId == item.mediaId }.takeIf { it >= 0 }
             wantsPlay = shouldPlay
             loading = true
             expectedVideoId = item.mediaId
@@ -359,6 +362,7 @@ class DesktopConnectPlayback(
 
     override fun onLocalQueueChanged() {
         if (!active || applyingRemote) return
+        val baseWindowRev = remoteQueue.windowRev
         upcomingDebounceJob?.cancel()
         upcomingDebounceJob = scope.launch(Dispatchers.Main) {
             delay(200L)
@@ -371,7 +375,13 @@ class DesktopConnectPlayback(
                 fromIndex = currentIdx + 1,
                 maxCount = ConnectProtocol.MAX_QUEUE_ITEMS - 1,
             )
-            sendControl(ConnectClientFrame.control(ConnectProtocol.ACTION_UPDATE_UPCOMING, tracks = upcoming))
+            sendControl(
+                ConnectClientFrame.control(
+                    action = ConnectProtocol.ACTION_UPDATE_UPCOMING,
+                    tracks = upcoming,
+                    windowRev = baseWindowRev,
+                ),
+            )
         }
     }
 

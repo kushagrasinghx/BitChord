@@ -689,6 +689,65 @@ jobs:
           
           PYEOF
 
+      - name: Apply wavr v1.3 patch (Velora home, muted pages)
+        run: |
+          python3 - . <<'PYEOF'
+          import base64,re,sys
+          root=sys.argv[1]
+          base=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/"
+          hs=base+"screens/HomeScreen.kt"
+          s=open(hs).read()
+          def rep(a,b):
+              global s
+              assert a in s,a[:80]
+              s=s.replace(a,b,1)
+          rep("            if (onTopPickClick != null) {\n                when {","            if (onTopPickClick != null && false) {\n                when {")
+          rep("""                Shelf(
+                              shelf = shelf,
+                              onItemClick = openItem,
+                              onItemLongPress = onItemLongPress,
+                              currentSong = currentSong,
+                              isPlaying = isPlaying,
+                          )
+                      }
+                  }
+              }
+          }""","""                WavrStyledShelf(
+                              n = shelves.take(index).count { it.layout != ShelfLayout.LIST && it.layout != ShelfLayout.VIDEO },
+                              shelf = shelf,
+                              onItemClick = openItem,
+                              onItemLongPress = onItemLongPress,
+                              currentSong = currentSong,
+                              isPlaying = isPlaying,
+                          )
+                      }
+                  }
+              }
+          }""")
+          # section headers: small caps champagne
+          rep("""                text = displayTitle,
+                          style = MaterialTheme.typography.titleMedium,
+                          color = MaterialTheme.colorScheme.onBackground,
+                          maxLines = 2,""","""                text = displayTitle.uppercase(),
+                          style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.4.sp),
+                          color = androidx.compose.ui.graphics.Color(0xFFD6C39A),
+                          maxLines = 2,""")
+          if "import androidx.compose.ui.unit.sp" not in s:
+              i=s.index("\nimport ");s=s[:i]+"\nimport androidx.compose.ui.unit.sp"+s[i:]
+          s+=base64.b64decode("Ci8vIC0tLS0gd2F2ciBWZWxvcmEgaG9tZSAtLS0tCnByaXZhdGUgdmFsIFdhdnJDaGFtcGFnbmUgPSBhbmRyb2lkeC5jb21wb3NlLnVpLmdyYXBoaWNzLkNvbG9yKDB4RkZENkMzOUEpCgpAQ29tcG9zYWJsZQpwcml2YXRlIGZ1biBXYXZyU2NyaW1UaXRsZShpdGVtOiBTaGVsZkl0ZW0sIHc6IGFuZHJvaWR4LmNvbXBvc2UudWkudW5pdC5EcCwgYXNwZWN0OiBGbG9hdCwgcmFkaXVzOiBhbmRyb2lkeC5jb21wb3NlLnVpLnVuaXQuRHAsIG9uQ2xpY2s6ICgpIC0+IFVuaXQsIG9uTG9uZ1ByZXNzOiAoKCkgLT4gVW5pdCk/KSB7CiAgICBCb3goCiAgICAgICAgbW9kaWZpZXIgPSBNb2RpZmllcgogICAgICAgICAgICAud2lkdGgodykKICAgICAgICAgICAgLmFzcGVjdFJhdGlvKGFzcGVjdCkKICAgICAgICAgICAgLmNsaXAoUm91bmRlZENvcm5lclNoYXBlKHJhZGl1cykpCiAgICAgICAgICAgIC5iYWNrZ3JvdW5kKE1hdGVyaWFsVGhlbWUuY29sb3JTY2hlbWUuc3VyZmFjZVZhcmlhbnQpCiAgICAgICAgICAgIC5jbGlja2FibGUob25DbGljayA9IG9uQ2xpY2spLAogICAgKSB7CiAgICAgICAgQXN5bmNJbWFnZSgKICAgICAgICAgICAgbW9kZWwgPSBpdGVtLnRodW1ibmFpbFVybC5hcnR3b3JrQXQoQ0FSRF9BUlRfUFgpLAogICAgICAgICAgICBjb250ZW50RGVzY3JpcHRpb24gPSBudWxsLAogICAgICAgICAgICBjb250ZW50U2NhbGUgPSBhbmRyb2lkeC5jb21wb3NlLnVpLmxheW91dC5Db250ZW50U2NhbGUuQ3JvcCwKICAgICAgICAgICAgbW9kaWZpZXIgPSBNb2RpZmllci5maWxsTWF4U2l6ZSgpLAogICAgICAgICkKICAgICAgICBCb3goCiAgICAgICAgICAgIE1vZGlmaWVyLmZpbGxNYXhTaXplKCkuYmFja2dyb3VuZCgKICAgICAgICAgICAgICAgIGFuZHJvaWR4LmNvbXBvc2UudWkuZ3JhcGhpY3MuQnJ1c2gudmVydGljYWxHcmFkaWVudCgKICAgICAgICAgICAgICAgICAgICBsaXN0T2YoYW5kcm9pZHguY29tcG9zZS51aS5ncmFwaGljcy5Db2xvci5UcmFuc3BhcmVudCwgYW5kcm9pZHguY29tcG9zZS51aS5ncmFwaGljcy5Db2xvcigweENDMEIwQTA4KSksCiAgICAgICAgICAgICAgICAgICAgc3RhcnRZID0gMTIwZiwKICAgICAgICAgICAgICAgICksCiAgICAgICAgICAgICksCiAgICAgICAgKQogICAgICAgIENvbHVtbihNb2RpZmllci5hbGlnbihBbGlnbm1lbnQuQm90dG9tU3RhcnQpLnBhZGRpbmcoMTYuZHApLmZpbGxNYXhXaWR0aCgwLjhmKSkgewogICAgICAgICAgICBUZXh0KGl0ZW0udGl0bGUsIHN0eWxlID0gTWF0ZXJpYWxUaGVtZS50eXBvZ3JhcGh5LnRpdGxlTWVkaXVtLCBjb2xvciA9IGFuZHJvaWR4LmNvbXBvc2UudWkuZ3JhcGhpY3MuQ29sb3IoMHhGRkY0RUVERiksIG1heExpbmVzID0gMiwgb3ZlcmZsb3cgPSBUZXh0T3ZlcmZsb3cuRWxsaXBzaXMpCiAgICAgICAgICAgIGlmIChpdGVtLnN1YnRpdGxlLmlzTm90QmxhbmsoKSkgewogICAgICAgICAgICAgICAgVGV4dChpdGVtLnN1YnRpdGxlLCBzdHlsZSA9IE1hdGVyaWFsVGhlbWUudHlwb2dyYXBoeS5ib2R5U21hbGwsIGNvbG9yID0gYW5kcm9pZHguY29tcG9zZS51aS5ncmFwaGljcy5Db2xvcigweENDRjRFRURGKSwgbWF4TGluZXMgPSAxLCBvdmVyZmxvdyA9IFRleHRPdmVyZmxvdy5FbGxpcHNpcykKICAgICAgICAgICAgfQogICAgICAgIH0KICAgICAgICBCb3goCiAgICAgICAgICAgIE1vZGlmaWVyLmFsaWduKEFsaWdubWVudC5Cb3R0b21FbmQpLnBhZGRpbmcoMTQuZHApLnNpemUoMzQuZHApLmNsaXAoQ2lyY2xlU2hhcGUpLmJhY2tncm91bmQoV2F2ckNoYW1wYWduZSksCiAgICAgICAgICAgIGNvbnRlbnRBbGlnbm1lbnQgPSBBbGlnbm1lbnQuQ2VudGVyLAogICAgICAgICkgewogICAgICAgICAgICBUZXh0KCJcdTI1QjYiLCBjb2xvciA9IGFuZHJvaWR4LmNvbXBvc2UudWkuZ3JhcGhpY3MuQ29sb3IoMHhGRjE1MTEwQiksIHN0eWxlID0gTWF0ZXJpYWxUaGVtZS50eXBvZ3JhcGh5LmxhYmVsU21hbGwpCiAgICAgICAgfQogICAgfQp9CgpAQ29tcG9zYWJsZQpwcml2YXRlIGZ1biBXYXZyQ2lyY2xlVGlsZShpdGVtOiBTaGVsZkl0ZW0sIG9uQ2xpY2s6ICgpIC0+IFVuaXQpIHsKICAgIENvbHVtbigKICAgICAgICBob3Jpem9udGFsQWxpZ25tZW50ID0gQWxpZ25tZW50LkNlbnRlckhvcml6b250YWxseSwKICAgICAgICBtb2RpZmllciA9IE1vZGlmaWVyCiAgICAgICAgICAgIC53aWR0aCgxNTguZHApCiAgICAgICAgICAgIC5jbGlwKFJvdW5kZWRDb3JuZXJTaGFwZSgyOC5kcCkpCiAgICAgICAgICAgIC5iYWNrZ3JvdW5kKGFuZHJvaWR4LmNvbXBvc2UudWkuZ3JhcGhpY3MuQ29sb3IoMHgxNEZGRkZGRikpCiAgICAgICAgICAgIC5jbGlja2FibGUob25DbGljayA9IG9uQ2xpY2spCiAgICAgICAgICAgIC5wYWRkaW5nKGhvcml6b250YWwgPSAxMi5kcCwgdmVydGljYWwgPSAxNi5kcCksCiAgICApIHsKICAgICAgICBCb3goCiAgICAgICAgICAgIE1vZGlmaWVyLnNpemUoMTE2LmRwKS5jbGlwKENpcmNsZVNoYXBlKQogICAgICAgICAgICAgICAgLmJhY2tncm91bmQoTWF0ZXJpYWxUaGVtZS5jb2xvclNjaGVtZS5zdXJmYWNlVmFyaWFudCksCiAgICAgICAgKSB7CiAgICAgICAgICAgIEFzeW5jSW1hZ2UoCiAgICAgICAgICAgICAgICBtb2RlbCA9IGl0ZW0udGh1bWJuYWlsVXJsLmFydHdvcmtBdChDQVJEX0FSVF9QWCksCiAgICAgICAgICAgICAgICBjb250ZW50RGVzY3JpcHRpb24gPSBudWxsLAogICAgICAgICAgICAgICAgY29udGVudFNjYWxlID0gYW5kcm9pZHguY29tcG9zZS51aS5sYXlvdXQuQ29udGVudFNjYWxlLkNyb3AsCiAgICAgICAgICAgICAgICBtb2RpZmllciA9IE1vZGlmaWVyLmZpbGxNYXhTaXplKCksCiAgICAgICAgICAgICkKICAgICAgICB9CiAgICAgICAgU3BhY2VyKE1vZGlmaWVyLmhlaWdodCgxMi5kcCkpCiAgICAgICAgVGV4dChpdGVtLnRpdGxlLCBzdHlsZSA9IE1hdGVyaWFsVGhlbWUudHlwb2dyYXBoeS50aXRsZVNtYWxsLCBjb2xvciA9IE1hdGVyaWFsVGhlbWUuY29sb3JTY2hlbWUub25CYWNrZ3JvdW5kLCBtYXhMaW5lcyA9IDEsIHRleHRBbGlnbiA9IFRleHRBbGlnbi5DZW50ZXIsIG92ZXJmbG93ID0gVGV4dE92ZXJmbG93LkVsbGlwc2lzKQogICAgICAgIFRleHQoaXRlbS5zdWJ0aXRsZS51cHBlcmNhc2UoKSwgc3R5bGUgPSBNYXRlcmlhbFRoZW1lLnR5cG9ncmFwaHkubGFiZWxTbWFsbCwgY29sb3IgPSBNYXRlcmlhbFRoZW1lLmNvbG9yU2NoZW1lLm9uU3VyZmFjZVZhcmlhbnQsIG1heExpbmVzID0gMSwgdGV4dEFsaWduID0gVGV4dEFsaWduLkNlbnRlciwgb3ZlcmZsb3cgPSBUZXh0T3ZlcmZsb3cuRWxsaXBzaXMpCiAgICB9Cn0KCkBDb21wb3NhYmxlCnByaXZhdGUgZnVuIFdhdnJTdHlsZWRTaGVsZigKICAgIG46IEludCwKICAgIHNoZWxmOiBIb21lU2hlbGYsCiAgICBvbkl0ZW1DbGljazogKFNoZWxmSXRlbSkgLT4gVW5pdCwKICAgIG9uSXRlbUxvbmdQcmVzczogKChTaGVsZkl0ZW0pIC0+IFVuaXQpPywKICAgIGN1cnJlbnRTb25nOiBTb25nPywKICAgIGlzUGxheWluZzogQm9vbGVhbiwKKSB7CiAgICB2YWwga2luZCA9IGlmIChzaGVsZi5sYXlvdXQgPT0gU2hlbGZMYXlvdXQuVklERU8gfHwgc2hlbGYuaXRlbXMuc2l6ZSA8IDMpIC0xIGVsc2UgaWYgKG4gPT0gMCkgMCBlbHNlIChuIC0gMSkgJSAzICsgMQogICAgd2hlbiAoa2luZCkgewogICAgICAgIDAsIDIgLT4gQ29sdW1uKE1vZGlmaWVyLnBhZGRpbmcoYm90dG9tID0gMjYuZHApKSB7CiAgICAgICAgICAgIFNlY3Rpb25IZWFkZXIoc2hlbGYudGl0bGUsIHNoZWxmLnN1YnRpdGxlKQogICAgICAgICAgICBhbmRyb2lkeC5jb21wb3NlLmZvdW5kYXRpb24ubGF6eS5MYXp5Um93KAogICAgICAgICAgICAgICAgY29udGVudFBhZGRpbmcgPSBQYWRkaW5nVmFsdWVzKGhvcml6b250YWwgPSBQQUdFX0dVVFRFUiksCiAgICAgICAgICAgICAgICBob3Jpem9udGFsQXJyYW5nZW1lbnQgPSBBcnJhbmdlbWVudC5zcGFjZWRCeSgxNC5kcCksCiAgICAgICAgICAgICkgewogICAgICAgICAgICAgICAgaXRlbXMoc2hlbGYuaXRlbXMpIHsgaXRlbSAtPgogICAgICAgICAgICAgICAgICAgIGlmIChraW5kID09IDApIHsKICAgICAgICAgICAgICAgICAgICAgICAgV2F2clNjcmltVGl0bGUoaXRlbSwgMzAwLmRwLCAxLjU1ZiwgMjguZHAsIHsgb25JdGVtQ2xpY2soaXRlbSkgfSwgbnVsbCkKICAgICAgICAgICAgICAgICAgICB9IGVsc2UgewogICAgICAgICAgICAgICAgICAgICAgICBXYXZyU2NyaW1UaXRsZShpdGVtLCAxOTAuZHAsIDAuOWYsIDI0LmRwLCB7IG9uSXRlbUNsaWNrKGl0ZW0pIH0sIG51bGwpCiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICB9CiAgICAgICAgfQogICAgICAgIDEgLT4gQ29sdW1uKE1vZGlmaWVyLnBhZGRpbmcoYm90dG9tID0gMjYuZHApKSB7CiAgICAgICAgICAgIFNlY3Rpb25IZWFkZXIoc2hlbGYudGl0bGUsIHNoZWxmLnN1YnRpdGxlKQogICAgICAgICAgICBhbmRyb2lkeC5jb21wb3NlLmZvdW5kYXRpb24ubGF6eS5MYXp5Um93KAogICAgICAgICAgICAgICAgY29udGVudFBhZGRpbmcgPSBQYWRkaW5nVmFsdWVzKGhvcml6b250YWwgPSBQQUdFX0dVVFRFUiksCiAgICAgICAgICAgICAgICBob3Jpem9udGFsQXJyYW5nZW1lbnQgPSBBcnJhbmdlbWVudC5zcGFjZWRCeSgxMi5kcCksCiAgICAgICAgICAgICkgewogICAgICAgICAgICAgICAgaXRlbXMoc2hlbGYuaXRlbXMpIHsgaXRlbSAtPiBXYXZyQ2lyY2xlVGlsZShpdGVtKSB7IG9uSXRlbUNsaWNrKGl0ZW0pIH0gfQogICAgICAgICAgICB9CiAgICAgICAgfQogICAgICAgIDMgLT4gaWYgKHNoZWxmLml0ZW1zLnNpemUgPj0gNCkgewogICAgICAgICAgICBXYXZyUGxheWxpc3RHcmlkKHNoZWxmLCBvbkl0ZW1DbGljaywgb25JdGVtTG9uZ1ByZXNzKQogICAgICAgIH0gZWxzZSB7CiAgICAgICAgICAgIFNoZWxmKHNoZWxmID0gc2hlbGYsIG9uSXRlbUNsaWNrID0gb25JdGVtQ2xpY2ssIG9uSXRlbUxvbmdQcmVzcyA9IG9uSXRlbUxvbmdQcmVzcywgY3VycmVudFNvbmcgPSBjdXJyZW50U29uZywgaXNQbGF5aW5nID0gaXNQbGF5aW5nKQogICAgICAgIH0KICAgICAgICBlbHNlIC0+IFNoZWxmKHNoZWxmID0gc2hlbGYsIG9uSXRlbUNsaWNrID0gb25JdGVtQ2xpY2ssIG9uSXRlbUxvbmdQcmVzcyA9IG9uSXRlbUxvbmdQcmVzcywgY3VycmVudFNvbmcgPSBjdXJyZW50U29uZywgaXNQbGF5aW5nID0gaXNQbGF5aW5nKQogICAgfQp9Cg==").decode()
+          open(hs,"w").write(s);print("patched Home")
+          # artwork palette: muted, champagne-leaning pages (dark theme only)
+          ap=base+"theme/ArtworkPalette.kt"
+          t=open(ap).read()
+          a=t.index("private fun Seed.toPalette(dark: Boolean)")
+          b=t.index("} else {",a)
+          seg=t[a:b]
+          seg=seg.replace("minimum = 0.20f, maximum = 0.62f","minimum = 0.05f, maximum = 0.20f").replace("minimum = 0.18f, maximum = 0.58f","minimum = 0.05f, maximum = 0.18f").replace("minimum = 0.55f, maximum = 1f","minimum = 0.22f, maximum = 0.42f").replace("minimum = 0.22f, maximum = 0.50f","minimum = 0.06f, maximum = 0.18f")
+          t=t[:a]+seg+t[b:]
+          open(ap,"w").write(t);print("patched palette")
+          
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

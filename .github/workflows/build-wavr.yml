@@ -187,6 +187,112 @@ jobs:
           sub('tv/build.gradle.kts',[('"app_name", "BitChord TV"','"app_name", "wavr TV"')])
           sub('wearos/build.gradle.kts',[('"app_name", "BitChord"','"app_name", "wavr"')])
           P
+          # ---- wavr loading identity: brand spinner/equalizer + violet-cyan shimmer, applied app-wide ----
+          cat > sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/WavrLoading.kt <<'X'
+          package com.music.bitchord.ui.components
+
+          import androidx.compose.animation.core.LinearEasing
+          import androidx.compose.animation.core.animateFloat
+          import androidx.compose.animation.core.infiniteRepeatable
+          import androidx.compose.animation.core.rememberInfiniteTransition
+          import androidx.compose.animation.core.tween
+          import androidx.compose.foundation.Canvas
+          import androidx.compose.foundation.layout.size
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.geometry.CornerRadius
+          import androidx.compose.ui.geometry.Offset
+          import androidx.compose.ui.geometry.Size
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.graphics.StrokeCap
+          import androidx.compose.ui.graphics.drawscope.Stroke
+          import androidx.compose.ui.graphics.drawscope.rotate
+          import androidx.compose.ui.unit.Dp
+          import androidx.compose.ui.unit.dp
+          import kotlin.math.PI
+          import kotlin.math.abs
+          import kotlin.math.sin
+
+          val WavrViolet = Color(0xFF8250FF)
+          val WavrCyan = Color(0xFF00D6FF)
+
+          /**
+           * wavr's loading indicator. Small ones are a violet-to-cyan comet ring; anything
+           * 40dp or bigger becomes five equalizer bars that ride a wave. Drop-in for the
+           * Material indeterminate CircularProgressIndicator (colour is the brand's own).
+           */
+          @Composable
+          fun CircularProgressIndicator(
+              modifier: Modifier = Modifier,
+              color: Color = Color.Unspecified,
+              strokeWidth: Dp = 4.dp,
+              trackColor: Color = Color.Unspecified,
+              strokeCap: StrokeCap = StrokeCap.Round,
+          ) {
+              val t = rememberInfiniteTransition(label = "wavr-load").animateFloat(
+                  initialValue = 0f, targetValue = 1f,
+                  animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+                  label = "t",
+              )
+              Canvas(modifier.size(40.dp)) {
+                  val p = t.value
+                  if (size.minDimension > 44.dp.toPx()) {
+                      val n = 5
+                      val gap = size.width / (n * 2f)
+                      val bw = gap
+                      val brush = Brush.horizontalGradient(listOf(WavrViolet, WavrCyan), 0f, size.width)
+                      for (i in 0 until n) {
+                          val h = size.height * (0.28f + 0.72f * abs(sin(2.0 * PI * (p + i * 0.13))).toFloat())
+                          drawRoundRect(
+                              brush, Offset(gap * (2 * i) + gap / 2f, (size.height - h) / 2f), Size(bw, h),
+                              CornerRadius(bw / 2f),
+                          )
+                      }
+                  } else {
+                      val sw = strokeWidth.toPx()
+                      val d = size.minDimension - sw
+                      val brush = Brush.sweepGradient(listOf(Color.Transparent, WavrViolet, WavrCyan), center)
+                      rotate(p * 360f) {
+                          drawArc(
+                              brush, 0f, 270f, false, Offset((size.width - d) / 2f, (size.height - d) / 2f),
+                              Size(d, d), style = Stroke(sw, cap = StrokeCap.Round),
+                          )
+                      }
+                  }
+              }
+          }
+
+          /** Determinate progress keeps Material's ring, in the brand colour. */
+          @Composable
+          fun CircularProgressIndicator(
+              progress: () -> Float,
+              modifier: Modifier = Modifier,
+              color: Color = WavrViolet,
+              strokeWidth: Dp = 4.dp,
+              trackColor: Color = Color.Unspecified,
+              strokeCap: StrokeCap = StrokeCap.Round,
+          ) {
+              androidx.compose.material3.CircularProgressIndicator(
+                  progress = progress, modifier = modifier, color = WavrViolet, strokeWidth = strokeWidth,
+                  trackColor = if (trackColor == Color.Unspecified) WavrViolet.copy(alpha = 0.18f) else trackColor,
+                  strokeCap = strokeCap,
+              )
+          }
+          X
+          python3 - <<'P'
+          import re,glob
+          # route every Material spinner import to the brand one (not the Wear OS one)
+          for f in glob.glob('**/*.kt',recursive=True):
+              if f.endswith('WavrLoading.kt'): continue
+              t=open(f,encoding='utf-8').read()
+              n=t.replace('import androidx.compose.material3.CircularProgressIndicator\n','import com.music.bitchord.ui.components.CircularProgressIndicator\n')
+              if n!=t: open(f,'w',encoding='utf-8').write(n)
+          p='sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Skeletons.kt'
+          t=open(p,encoding='utf-8').read()
+          t=t.replace('colors = listOf(base, highlight, base),','colors = listOf(base, WavrViolet.copy(alpha = 0.22f).compositeOver(base), WavrCyan.copy(alpha = 0.18f).compositeOver(base), base),')
+          open(p,'w',encoding='utf-8').write(t)
+          P
           echo rebrand done
       - name: Throwaway signing key (no secrets needed)
         run: |

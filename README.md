@@ -6,9 +6,9 @@
 
 **Your music. Your wave.** A free, open-source Android music player with its own look.
 
-<a href="https://github.com/tharishaxkrishna-png/wavr/releases/latest"><img src="https://img.shields.io/github/v/release/tharishaxkrishna-png/wavr?style=for-the-badge&color=8250FF&labelColor=0d1117" alt="Release" /></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-GPL--3.0-00D6FF?style=for-the-badge&labelColor=0d1117" alt="License GPL-3.0" /></a>
-<a href="https://github.com/tharishaxkrishna-png/wavr/releases"><img src="https://img.shields.io/github/downloads/tharishaxkrishna-png/wavr/total?style=for-the-badge&color=8250FF&labelColor=0d1117" alt="Downloads" /></a>
+<a href="https://github.com/flamex111/wavr/releases/latest"><img src="https://img.shields.io/github/v/release/flamex111/wavr?style=for-the-badge&color=d6c39a&labelColor=0a0a0a" alt="Release" /></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-GPL--3.0-8a8578?style=for-the-badge&labelColor=0a0a0a" alt="License GPL-3.0" /></a>
+<a href="https://github.com/flamex111/wavr/releases"><img src="https://img.shields.io/github/downloads/flamex111/wavr/total?style=for-the-badge&color=d6c39a&labelColor=0a0a0a" alt="Downloads" /></a>
 
 <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#download">Download</a> &nbsp;·&nbsp; <a href="#build">Build from source</a> &nbsp;·&nbsp; <a href="#support">Support</a> &nbsp;·&nbsp; <a href="#credits">Credits &amp; license</a>
 
@@ -50,7 +50,7 @@ wavr keeps BitChord's layout and playback engine and gives it a new identity: a 
 
 ## Download
 
-1. Download the latest APK from the [Releases](https://github.com/tharishaxkrishna-png/wavr/releases/latest) page.
+1. Download the latest APK from the [Releases](https://github.com/flamex111/wavr/releases/latest) page.
 2. Unzip if needed and open the APK on your phone. Allow "Install unknown apps" for your browser or file manager when asked.
 3. Requires Android 8.0 or newer.
 
@@ -61,7 +61,7 @@ Debug and CI builds are signed with a throwaway key, so a build from a different
 ## Build from source
 
 ```
-git clone https://github.com/tharishaxkrishna-png/wavr
+git clone https://github.com/flamex111/wavr
 cd wavr
 ./gradlew assembleProdRelease
 ```
@@ -80,7 +80,7 @@ The wavr rebrand is applied by the `Build wavr APK` workflow (`.github/workflows
 
 ## Support
 
-Found a bug or want a feature? [Open an issue](https://github.com/tharishaxkrishna-png/wavr/issues). Include your Android version and what you tapped.
+Found a bug or want a feature? [Open an issue](https://github.com/flamex111/wavr/issues). Include your Android version and what you tapped.
 
 ## Disclaimer
 

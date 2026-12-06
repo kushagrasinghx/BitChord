@@ -836,6 +836,194 @@ jobs:
           
           PYEOF
 
+      - name: Apply wavr v1.3c patch (glass default, w disc)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          def edit(path,a,b):
+              s=open(path).read();assert a in s,a[:60];open(path,"w").write(s.replace(a,b,1));print("patched",path.split("/")[-1])
+          edit(root+"/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt","val liquidGlass = MutableStateFlow(false)","val liquidGlass = MutableStateFlow(true)")
+          g=root+"/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt"
+          edit(g,"""            val icon = @Composable {
+                          Icon(
+                              imageVector = tab.icon,
+                              contentDescription = tab.label,
+                              tint = tint,
+                              modifier = Modifier.size(TAB_ICON_SIZE),
+                          )
+                      }""","""            val icon = @Composable {
+                          if (tab.icon == com.music.bitchord.ui.icons.BitChordIcons.TabRadio) {
+                              Box(
+                                  contentAlignment = Alignment.Center,
+                                  modifier = Modifier
+                                      .size(TAB_ICON_SIZE + 6.dp)
+                                      .clip(androidx.compose.foundation.shape.CircleShape)
+                                      .background(Color(0xFFD6C39A)),
+                              ) {
+                                  Icon(
+                                      painter = androidx.compose.ui.res.painterResource(R.drawable.ic_wavr_mark),
+                                      contentDescription = tab.label,
+                                      tint = Color(0xFF15110B),
+                                      modifier = Modifier.size(TAB_ICON_SIZE - 2.dp),
+                                  )
+                              }
+                          } else {
+                              Icon(
+                                  imageVector = tab.icon,
+                                  contentDescription = tab.label,
+                                  tint = tint,
+                                  modifier = Modifier.size(TAB_ICON_SIZE),
+                              )
+                          }
+                      }""")
+          PYEOF
+
+      - name: Apply wavr v1.3c patch 2 (top bar, transport pill, Spotify chip)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,shutil
+          root=sys.argv[1]
+          A=root+"/app/src/main/java/com/music/bitchord/"
+          def rep(s,a,b):
+              assert a in s,a[:80]
+              return s.replace(a,b,1)
+          def edit(path,fn):
+              s=open(path).read();s=fn(s);open(path,"w").write(s);print("patched",path.split("/")[-1])
+          def addimp(s,lines):
+              i=s.index("\nimport ")
+              return s[:i]+"".join("\nimport "+l for l in lines)+s[i:]
+          W="(route == null && detail == null && selectedMoodGenre == null && selectedTab == TAB_HOME)"
+          open(A+"ui/components/WavrNav.kt","w").write("""package com.music.bitchord.ui.components
+
+          object WavrNav {
+              var openSpotify: (() -> Unit)? = null
+              var prev: (() -> Unit)? = null
+              var next: (() -> Unit)? = null
+          }
+          """)
+          open(root+"/app/src/main/res/drawable/ic_wavr_wordmark.xml","wb").write(__import__("base64").b64decode("PHZlY3RvciB4bWxuczphbmRyb2lkPSJodHRwOi8vc2NoZW1hcy5hbmRyb2lkLmNvbS9hcGsvcmVzL2FuZHJvaWQiCiAgICBhbmRyb2lkOndpZHRoPSI0NjdkcCIKICAgIGFuZHJvaWQ6aGVpZ2h0PSIxMDBkcCIKICAgIGFuZHJvaWQ6dmlld3BvcnRXaWR0aD0iNDY3LjUiCiAgICBhbmRyb2lkOnZpZXdwb3J0SGVpZ2h0PSIxMDAiPgogIDxwYXRoCiAgICAgIGFuZHJvaWQ6ZmlsbENvbG9yPSIjRkZGRkZGRkYiCiAgICAgIGFuZHJvaWQ6cGF0aERhdGE9Ik0zOS43IDAgMS42IDMuMSAwLjggMTAuNUg0LjNDMTIuOCAxMC41IDE1LjggMTIuMyAxNS44IDE3LjFDMTUuOCAxOS4xIDE1LjIgMjIuNCAxNC4yIDI1LjlMMy41IDYyLjNDMSA3MC42IDAgNzUuNSAwIDc5LjhDMCA5MiA4LjYgOTkuOCAyMiA5OS44QzMxLjEgOTkuOCAzOS4zIDk2LjEgNDYuMyA4OS4xQzUxLjQgODQgNTQuNSA4MC4yIDYxLjkgNjkuMUM2MS43IDcyLjIgNjEuNSA3NS4zIDYxLjUgNzcuNkM2MS41IDkxLjIgNzAuMiA5OS44IDgzLjcgOTkuOEM5Ny43IDk5LjggMTA4LjYgOTIuNiAxMTkuNSA3NS43QzEzMC45IDU4LjQgMTM5LjEgMzMuMSAxMzkuMSAxNi4zQzEzOS4xIDcgMTMzLjUgMCAxMjYuMyAwQzEyMSAwIDExNi45IDQuNSAxMTYuOSAxMC4zQzExNi45IDEzLjggMTE3LjkgMTYgMTIxLjIgMTkuOEMxMjYuMSAyNS4zIDEyNyAyNyAxMjcgMzEuM0MxMjcgMzkuMSAxMjMgNTIuMSAxMTcuNyA2Mi42QzEwOC42IDc5LjggOTguOCA4OC45IDg5LjEgODguOUM4Mi4xIDg4LjkgNzcuOCA4My4zIDc3LjggNzQuMUM3Ny44IDY2LjcgNzkgNTkuNSA4Mi41IDQ3LjVMOTUuOSAzLjFINzhMNjcuNyAzNy40QzY0LjIgNTAgNTggNjIuMSA0OS44IDczLjVDNDIuNCA4NCAzNS40IDg4LjkgMjguNCA4OC45QzIyLjIgODguOSAxNy43IDg0LjYgMTcuNyA3OUMxNy43IDc0LjUgMTcuOSA3My45IDIxLjggNjAuM1pNMjM1IDMuMSAyMjkuNCAyMS42QzIyOCA4LjggMjE3LjcgMCAyMDQuMyAwQzE5MS42IDAgMTgwIDYuNCAxNzAuNCAxOC45QzE1OS45IDMyLjUgMTUzLjcgNDkuOCAxNTMuNyA2Ni4zQzE1My43IDg2LjQgMTY1LjggOTkuOCAxODQuMiA5OS44QzE5Ny4xIDk5LjggMjA1LjEgOTQuNyAyMTUuNCA3OS44QzIxNC42IDgyLjkgMjE0LjQgODQuNCAyMTQuNCA4Ni40QzIxNC40IDk0LjQgMjE5LjUgOTkuOCAyMjcgOTkuOEMyMzYgOTkuOCAyNDMuOCA5NC45IDI1MSA4NC44QzI1NS4zIDc4LjggMjU4LjYgNzMgMjYxLjEgNjcuN0wyNTQuNyA2NC4yQzI0Ni45IDgwIDIzOS43IDg4LjUgMjM0LjQgODguNUMyMzEuOSA4OC41IDIzMCA4Ni4yIDIzMCA4My4zQzIzMCA4MS4xIDIzMC45IDc3LjYgMjMyLjMgNzIuMkwyNTIuOSAzLjFaTTIwNy44IDExLjNDMjE3LjUgMTEuMyAyMjMuNSAxOC4xIDIyMy41IDI5LjZDMjIzLjUgNDEuNiAyMTkuMyA1Ny44IDIxMyA3MC44QzIwNi42IDgzLjUgMTk5LjIgODkuMyAxODguOSA4OS4zQzE3OC42IDg5LjMgMTcyLjQgODEuNyAxNzIuNCA2OS4xQzE3Mi40IDUxIDE4MC41IDI5LjggMTkxLjQgMTguNUMxOTUuOSAxMy44IDIwMS42IDExLjMgMjA3LjggMTEuM1pNMzE3LjMgMCAyNzkuMiAzLjEgMjc4LjYgMTAuNUgyODIuMUMyOTAuMSAxMC41IDI5My44IDEyLjMgMjkzLjggMTYuNUMyOTMuOCAxOC4xIDI5MyAyMi4yIDI5MS44IDI1LjlMMjg0LjggNDkuNkMyODIuMyA1OCAyODAuOSA2Ni43IDI4MC45IDczQzI4MC45IDg4LjMgMjkyLjIgMTAwIDMwNy4yIDEwMEMzMjEuNCAxMDAgMzM0LjIgOTAuOSAzNDUuMyA3My4zQzM1NS42IDU2LjYgMzYzLjIgMzIuMyAzNjMuMiAxNi4zQzM2My4yIDcuMiAzNTcuNiAwIDM1MC40IDBDMzQ1LjMgMCAzNDEuMiA0LjUgMzQxLjIgMTAuM0MzNDEuMiAxMy44IDM0Mi4yIDE2LjMgMzQ1LjUgMjBDMzUwLjQgMjUuMyAzNTEuMiAyNyAzNTEuMiAzMS41QzM1MS4yIDM4LjcgMzQ3LjUgNTEgMzQyLjIgNjIuMUMzMzQuMiA3OC44IDMyMi42IDg5LjEgMzEyLjEgODkuMUMzMDQuMyA4OS4xIDI5OC42IDgyLjMgMjk4LjYgNzMuM0MyOTguNiA2Ni43IDMwMCA1OC40IDMwMy4zIDQ3LjVaTTQyNC41IDAgMzg3LjIgMy4xIDM4Ni40IDEwLjVIMzkxLjRDMzk5LjYgMTAuNSA0MDMuMyAxMi4zIDQwMy4zIDE2LjNDNDAzLjMgMTcuNyA0MDIuNSAyMiA0MDEuMiAyNS45TDM4MC4yIDk2LjdIMzk4LjFMNDA3LjggNjQuMkM0MTUuNCAzOC41IDQzMi41IDEyLjYgNDQyIDEyLjZDNDQ0LjkgMTIuNiA0NDUuNyAxNCA0NDUuNyAxOS41QzQ0NS43IDI1LjEgNDQ5LjIgMjguNCA0NTUuMyAyOC40QzQ2Mi4zIDI4LjQgNDY3LjUgMjIuOCA0NjcuNSAxNS4yQzQ2Ny41IDYuNCA0NjAuNyAwIDQ1MS4yIDBDNDM5LjcgMCA0MzAuNyA2LjggNDE5LjggMjMuOVoiLz4KPC92ZWN0b3I+Cg=="))
+          def top(s):
+              s=rep(s,"    onBack: (() -> Unit)? = null,\n    refreshing","    onBack: (() -> Unit)? = null,\n    leading: (@Composable () -> Unit)? = null,\n    refreshing")
+              s=rep(s,"            // No wordmark at the leading end: the root tabs carry it above","""            if (leading != null || onBack != null) {
+                          Icon(
+                              painter = androidx.compose.ui.res.painterResource(R.drawable.ic_wavr_wordmark),
+                              contentDescription = null,
+                              tint = MaterialTheme.colorScheme.onSurface,
+                              modifier = Modifier.align(Alignment.Center).width(75.dp).height(16.dp),
+                          )
+                      }
+                      if (leading != null) {
+                          Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp)) { leading() }
+                      }
+                      // No wordmark at the leading end: the root tabs carry it above""")
+              return s
+          edit(A+"ui/components/FrostedTopBar.kt",top)
+          def main(s):
+              s=addimp(s,["androidx.compose.material.icons.rounded.Notifications"])
+              s=rep(s,"                FrostedTopBar(\n                    title = when (route) {","""                androidx.compose.runtime.SideEffect {
+                              com.music.bitchord.ui.components.WavrNav.openSpotify = { navigator.push(AppRoute.Spotify) }
+                              com.music.bitchord.ui.components.WavrNav.prev = { controller?.seekToPrevious() }
+                              com.music.bitchord.ui.components.WavrNav.next = { controller?.seekToNextMediaItem() }
+                          }
+                          FrostedTopBar(
+                              title = when (route) {""")
+              s=rep(s,"                    modifier = Modifier.align(Alignment.TopCenter),\n                    // Only on the Search tab itself","""                    leading = if (%s) {
+                                  {
+                                      TopBarAccountButton(
+                                          account = account,
+                                          onClick = {
+                                              if (signedIn) {
+                                                  viewModel.loadChannels()
+                                                  showAccountSelector = true
+                                              } else navigator.push(AppRoute.Settings)
+                                          },
+                                          onSwipeProfile = { forward -> viewModel.stepProfile(forward) },
+                                      )
+                                  }
+                              } else null,
+                              modifier = Modifier.align(Alignment.TopCenter),
+                              // Only on the Search tab itself""" % W)
+              s=rep(s,"                        if (route == null && detail == null && selectedTab == TAB_HOME) {\n                            updateNotice?.let","                        if (route == null && detail == null && selectedTab == TAB_HOME && false) {\n                            updateNotice?.let")
+              s=rep(s,"                        // None on Settings or the pages opened from it: those are","""                        if (%s) {
+                                      IconButton(onClick = {
+                                          if (updateNotice != null) showUpdateDialog = true
+                                          else { navigator.push(AppRoute.History); viewModel.loadHistory() }
+                                      }) {
+                                          Icon(
+                                              androidx.compose.material.icons.Icons.Rounded.Notifications,
+                                              contentDescription = "Notifications",
+                                              tint = MaterialTheme.colorScheme.onSurface,
+                                          )
+                                      }
+                                  }
+                                  // None on Settings or the pages opened from it: those are""" % W)
+              s=rep(s,"                            if (route != AppRoute.Downloads) {","                            if (route != AppRoute.Downloads && !%s) {" % W)
+              s=rep(s,"                            if (!isReleaseDetail) TopBarAccountButton(","                            if (!isReleaseDetail && !%s) TopBarAccountButton(" % W)
+              return s
+          edit(A+"MainActivity.kt",main)
+          def detail(s):
+              s=addimp(s,["androidx.compose.material.icons.rounded.SkipPrevious","androidx.compose.material.icons.rounded.SkipNext","androidx.compose.material.icons.rounded.PlayArrow","androidx.compose.foundation.layout.fillMaxWidth","androidx.compose.foundation.layout.Spacer","androidx.compose.material3.MaterialTheme"])
+              s=rep(s,"        if (songs.isNotEmpty()) {\n            // Only where YouTube said the release can be saved","""        if (!page.browseId.startsWith("local:")) {
+                      Spacer(Modifier.height(12.dp))
+                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                          Box(
+                              Modifier
+                                  .clip(CircleShape)
+                                  .border(1.dp, Color(0xFFD6C39A).copy(alpha = 0.6f), CircleShape)
+                                  .clickable { com.music.bitchord.ui.components.WavrNav.openSpotify?.invoke() }
+                                  .padding(horizontal = 14.dp, vertical = 6.dp),
+                          ) {
+                              Text("Connect Spotify", color = Color(0xFFD6C39A), style = MaterialTheme.typography.labelMedium)
+                          }
+                      }
+                  }
+                  if (songs.isNotEmpty()) {
+                      // Only where YouTube said the release can be saved""")
+              s=rep(s,"""                ActionPill(
+                              icon = BitChordIcons.Play,
+                              label = stringResource(R.string.play),
+                              onClick = onPlay,
+                              filled = true,
+                              size = RELEASE_SIDE_BUTTON,
+                              modifier = Modifier.weight(1f),
+                          )
+                          if (library != null) {""","""                WavrTransportPill(onPlay, Modifier.weight(1f))
+                          if (library != null) {""")
+              s+="""
+
+          @androidx.compose.runtime.Composable
+          private fun WavrTransportPill(onPlay: () -> Unit, modifier: Modifier) {
+              Row(
+                  modifier.height(RELEASE_SIDE_BUTTON).clip(CircleShape).background(Color(0xFFD6C39A)),
+                  horizontalArrangement = Arrangement.SpaceEvenly,
+                  verticalAlignment = Alignment.CenterVertically,
+              ) {
+                  Icon(
+                      androidx.compose.material.icons.Icons.Rounded.SkipPrevious, "Previous",
+                      tint = Color(0xFF15110B),
+                      modifier = Modifier.clickable { com.music.bitchord.ui.components.WavrNav.prev?.invoke() }.padding(8.dp),
+                  )
+                  Icon(
+                      androidx.compose.material.icons.Icons.Rounded.PlayArrow, "Play",
+                      tint = Color(0xFF15110B),
+                      modifier = Modifier.clickable { onPlay() }.padding(6.dp),
+                  )
+                  Icon(
+                      androidx.compose.material.icons.Icons.Rounded.SkipNext, "Next",
+                      tint = Color(0xFF15110B),
+                      modifier = Modifier.clickable { com.music.bitchord.ui.components.WavrNav.next?.invoke() }.padding(8.dp),
+                  )
+              }
+          }
+          """
+              return s
+          edit(A+"ui/screens/DetailScreen.kt",detail)
+          def home(s):
+              return rep(s,"            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),\n            horizontalArrangement = Arrangement.Center,","            modifier = Modifier.fillMaxWidth().height(0.dp),\n            horizontalArrangement = Arrangement.Center,")
+          edit(root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt",home)
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

@@ -1942,6 +1942,197 @@ jobs:
           print("ui17 ok")
           PYEOF
 
+      - name: Apply wavr v1.3i rebrand footer
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,os,glob,re
+          root=sys.argv[1]
+          tag=os.environ.get("TAG","").strip() or "dev"
+          def rep(path,a,b):
+              s=open(path).read()
+              assert a in s,a[:70]
+              open(path,"w").write(s.replace(a,b,1))
+          A=root+"/app/src/main/java/com/music/bitchord/"
+          # footer
+          S=A+"ui/screens/SettingsSheet.kt"
+          s=open(S).read()
+          i=s.index('                append("bitchord $version  ")')
+          j=s.index('                append("\\n~YouTube Music & Listen Together Backend")')
+          j2=j+len('                append("\\n~YouTube Music & Listen Together Backend")')
+          new='''                append("wavr %s  ")
+                          val linkStyles = TextLinkStyles(
+                              style = SpanStyle(
+                                  color = MaterialTheme.colorScheme.primary,
+                                  textDecoration = TextDecoration.Underline,
+                              ),
+                          )
+                          withLink(LinkAnnotation.Url("https://github.com/flamex111/wavr", linkStyles)) {
+                              append("GitHub")
+                          }
+                          append("  ")
+                          withLink(LinkAnnotation.Url("https://discord.gg/s6CJGHwfEP", linkStyles)) {
+                              append("Discord")
+                          }
+                          append("  ")
+                          withLink(LinkAnnotation.Url("https://flamex111.github.io/wavr/", linkStyles)) {
+                              append("Website")
+                          }
+                          append("\\nBased on ")
+                          withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx/BitChord", linkStyles)) {
+                              append("BitChord")
+                          }
+                          append(" - GPL-3.0")''' % tag
+          s=s[:i]+new+s[j2:]
+          open(S,"w").write(s)
+          # visible strings in resources (keep the Music/BitChord folder path text)
+          n=0
+          for f in glob.glob(root+"/app/src/main/res/values*/strings.xml"):
+              out=[]
+              for line in open(f,encoding="utf-8").read().split("\n"):
+                  if "Music/BitChord" not in line and "BitChord" in line:
+                      line=line.replace("BitChord","wavr"); n+=1
+                  out.append(line)
+              open(f,"w",encoding="utf-8").write("\n".join(out))
+          print("res lines rebranded",n)
+          # visible literals in code
+          for rel in ["ui/replay/ReplayStories.kt","ui/replay/ReplayPoster.kt","ui/replay/year/ReplayYearStories.kt"]:
+              p=A+rel
+              s=open(p).read()
+              s=s.replace('"BitChord"','"wavr"')
+              open(p,"w").write(s)
+          p=A+"ui/player/LyricsShareCard.kt"
+          s=open(p).read(); s=s.replace('private const val BRAND = "BitChord"','private const val BRAND = "wavr"'); open(p,"w").write(s)
+          print("ui18 rebrand ok")
+          PYEOF
+
+      - name: Apply wavr v1.3i library grid and album top bar
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          L=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt"
+          s=open(L).read()
+          # 1. drop the big "Library" title (Velora has none) and the replay row; render one grid instead
+          a='            item(key = "replay") { replay() }\n'
+          assert a in s
+          new='''            run {
+                          val champ = androidx.compose.ui.graphics.Color(0xFFD6C39A)
+                          val shelvesList = if (signedIn) ((state as? UiState.Success<LibraryPage>)?.data?.shelves.orEmpty()) else emptyList()
+                          val tiles = ArrayList<WavrTile>()
+                          if (wavrSel == 1) {
+                              tiles.add(WavrTile("New playlist", null, "+", null) { onNewPlaylist() })
+                              onImportSpotifyPlaylist?.let { imp -> tiles.add(WavrTile("Import Spotify", null, "S", null) { imp() }) }
+                              links.forEach { lk -> tiles.add(WavrTile(lk.item.title, null, null, lk.icon) { onShelfItemClick(lk.item) }) }
+                              deviceItems.forEach { it2 -> tiles.add(WavrTile(it2.title, it2.thumbnailUrl, null, null) { onShelfItemClick(it2) }) }
+                              shelvesList.filter { sh -> sh.title == PLAYLISTS }.forEach { sh -> sh.items.forEach { it2 -> tiles.add(WavrTile(it2.title, it2.thumbnailUrl, null, null) { onShelfItemClick(it2) }) } }
+                          } else {
+                              shelvesList.filter { sh -> sh.title != PLAYLISTS }.forEach { sh -> sh.items.forEach { it2 -> tiles.add(WavrTile(it2.title, it2.thumbnailUrl, null, null) { onShelfItemClick(it2) }) } }
+                          }
+                          val q = wavrQ.trim()
+                          var shown: List<WavrTile> = if (q.isEmpty()) tiles else tiles.filter { t -> t.title.contains(q, ignoreCase = true) }
+                          if (wavrSort) shown = shown.sortedBy { t -> t.title.lowercase() }
+                          item(key = "wavr-gap") { Spacer(Modifier.height(14.dp)) }
+                          item(key = "wavr-pill") { WavrLibTop(wavrSel, { wavrSel = it }, wavrSort, { wavrSort = !wavrSort }, wavrCols, { wavrCols = if (wavrCols == 3) 2 else 3 }) }
+                          item(key = "wavr-search") { WavrLibSearch(wavrQ) { wavrQ = it } }
+                          item(key = "wavr-grid") { WavrTileGrid(shown, wavrCols) }
+                          if (!signedIn) {
+                              item(key = "wavr-signin") {
+                                  MessageState(
+                                      message = stringResource(Res.string.library_sign_in_description),
+                                      actionLabel = stringResource(Res.string.sign_in),
+                                      onAction = onSignIn,
+                                  )
+                              }
+                          }
+                          item(key = "wavr-end") { Spacer(Modifier.height(140.dp)) }
+                          return@LazyColumn
+                      }
+          '''
+          s=s.replace(a,new,1)
+          # hide the large title
+          t="            if (showTitle) {\n                item {\n                    Text(\n                        text = stringResource(Res.string.library),"
+          assert t in s
+          s=s.replace(t,"            if (showTitle && false) {\n                item {\n                    Text(\n                        text = stringResource(Res.string.library),",1)
+          s+='''
+
+          class WavrTile(
+              val title: String,
+              val art: String?,
+              val glyph: String?,
+              val icon: androidx.compose.ui.graphics.vector.ImageVector?,
+              val onClick: () -> Unit,
+          )
+
+          @androidx.compose.runtime.Composable
+          private fun WavrTileGrid(tiles: List<WavrTile>, cols: Int) {
+              val champ = androidx.compose.ui.graphics.Color(0xFFD6C39A)
+              Column(Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  tiles.chunked(cols).forEach { row ->
+                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                          row.forEach { t ->
+                              Box(
+                                  Modifier.weight(1f).aspectRatio(1f)
+                                      .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                                      .background(androidx.compose.ui.graphics.Color(0xFF1B1812))
+                                      .clickable { t.onClick() },
+                                  contentAlignment = Alignment.Center,
+                              ) {
+                                  if (t.art != null) {
+                                      coil3.compose.AsyncImage(
+                                          model = t.art,
+                                          contentDescription = t.title,
+                                          contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                          modifier = Modifier.fillMaxSize(),
+                                      )
+                                  }
+                                  if (t.glyph != null) {
+                                      Text(t.glyph, color = champ, style = MaterialTheme.typography.displayMedium)
+                                  }
+                                  if (t.icon != null) {
+                                      androidx.compose.material3.Icon(t.icon, contentDescription = t.title, tint = champ, modifier = Modifier.size(34.dp))
+                                  }
+                                  Box(
+                                      Modifier.fillMaxSize().background(
+                                          androidx.compose.ui.graphics.Brush.verticalGradient(
+                                              listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color(0xCC0B0A08)),
+                                              startY = 120f,
+                                          ),
+                                      ),
+                                  )
+                                  Text(
+                                      t.title,
+                                      color = androidx.compose.ui.graphics.Color(0xFFF4EEDF),
+                                      style = MaterialTheme.typography.labelSmall,
+                                      maxLines = 2,
+                                      overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                      modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                                  )
+                              }
+                          }
+                          repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                      }
+                  }
+              }
+          }
+          '''
+          open(L,"w").write(s)
+          print("ui19 ok")
+
+          # album top bar: one round action (the page's menu) instead of search + sort + more
+          M=root+"/app/src/main/java/com/music/bitchord/MainActivity.kt"
+          m=open(M).read()
+          a="                                if (releaseSongs.isNotEmpty()) {\n                                    IconButton(onClick = { detailSearching = !detailSearching }) {"
+          assert a in m
+          m=m.replace(a,"                                if (false) {\n                                    IconButton(onClick = { detailSearching = !detailSearching }) {",1)
+          b="                                IconButton(\n                                    onClick = { if (isLocalDetail) folderMenuOpen = true else songSortMenuOpen = true },"
+          assert b in m
+          m=m.replace(b,"                                if (isLocalDetail) IconButton(\n                                    onClick = { if (isLocalDetail) folderMenuOpen = true else songSortMenuOpen = true },",1)
+          open(M,"w").write(m)
+          print("topbar ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}

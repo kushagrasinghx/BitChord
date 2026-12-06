@@ -91,6 +91,12 @@ function reportActive(target: shaka.Player) {
 export function followVideo(engine: YouTubeEngine, audio: HTMLAudioElement): void {
   source = { engine, audio };
   listen(audio);
+  // Drop a per-track override once playback actually moves onto a different track.
+  const nextVideoId = engine.availableVideoId();
+  const override = useVideo.getState().override;
+  if (override && override.videoId !== nextVideoId) {
+    useVideo.setState({ override: null });
+  }
   void refresh();
 }
 
@@ -116,10 +122,8 @@ useVideo.subscribe((state, previous) => {
 async function refresh(): Promise<void> {
   const run = ++generation;
   const availableVideoId = source?.engine.availableVideoId() ?? null;
-  const current = useVideo.getState();
-  const nextOverride = current.override && current.override.videoId !== availableVideoId ? null : current.override;
-  if (current.availableVideoId !== availableVideoId || current.override !== nextOverride) {
-    useVideo.setState({ availableVideoId, override: nextOverride });
+  if (useVideo.getState().availableVideoId !== availableVideoId) {
+    useVideo.setState({ availableVideoId });
   }
   const state = useVideo.getState();
   const quality = state.quality;

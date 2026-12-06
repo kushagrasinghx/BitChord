@@ -1,6 +1,11 @@
 name: Build wavr APK
 on:
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: 'Also boot an emulator and take screenshots'
+        type: boolean
+        default: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -8,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { java-version: '17', distribution: 'temurin' }
-      - name: Apply wavr rebrand (idempotent only on a fresh checkout)
+      - name: Apply wavr rebrand
         run: |
           # wavr rebrand of BitChord (GPL-3.0). Run at repo root. Keeps Kotlin package/namespace.
           set -euo pipefail
@@ -19,16 +24,17 @@ jobs:
             sed -i "s|applicationId = \"com\.music\.bitchord|applicationId = \"${APPID}|; s|com\.dev\.bitchord|${APPID}.dev|g; s|\"BitChord Dev\"|\"${NAME} dev\"|g" "$f"
           done
           find app shared sharedUi wearos tv -name '*.kt' -print0 | xargs -0 sed -i "s|kushagrasinghx/BitChord|${OWNER}/${REPO}|g"
-          # icon: wave mark on dark violet-to-cyan gradient
+          # icon: wave-w mark (gradient stroke) on dark tile
           cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'X'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
               android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-              <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
-                  android:pathData="M26,42 C34,30 42,30 50,42 S66,54 82,42"/>
-              <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
-                  android:pathData="M26,56 C34,44 42,44 50,56 S66,68 82,56"/>
-              <path android:fillColor="#00000000" android:strokeColor="#CCFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
-                  android:pathData="M26,70 C34,58 42,58 50,70 S66,82 82,70"/>
+              <path android:fillColor="#00000000" android:strokeWidth="7.5" android:strokeLineCap="round" android:strokeLineJoin="round"
+                  android:pathData="M28,40 C34,40 36,72 41,72 C47,72 49,46 54,46 C59,46 61,72 67,72 C72,72 74,40 80,40">
+                  <aapt:attr name="android:strokeColor">
+                      <gradient android:startX="28" android:startY="0" android:endX="80" android:endY="0"
+                          android:startColor="#FF8250FF" android:endColor="#FF00D6FF"/>
+                  </aapt:attr>
+              </path>
           </vector>
           X
           cat > app/src/main/res/drawable/ic_launcher_background.xml <<'X'
@@ -37,11 +43,34 @@ jobs:
               <path android:pathData="M0,0h108v108h-108z">
                   <aapt:attr name="android:fillColor">
                       <gradient android:startX="0" android:startY="0" android:endX="108" android:endY="108"
-                          android:startColor="#FF6A3DFF" android:endColor="#FF00C2FF"/>
+                          android:startColor="#FF1A0F3A" android:endColor="#FF08080F"/>
                   </aapt:attr>
               </path>
           </vector>
           X
+          # splash: pre-12 window background, 12+ system splash
+          cat > app/src/main/res/drawable/wavr_splash.xml <<'X'
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item><shape><gradient android:angle="315" android:startColor="#1A0F3A" android:endColor="#08080F"/></shape></item>
+              <item android:gravity="center" android:width="160dp" android:height="160dp" android:drawable="@drawable/ic_launcher_foreground"/>
+          </layer-list>
+          X
+          for t in values/themes.xml values-night/themes.xml; do
+            sed -i 's|<item name="android:windowBackground">@android:color/black</item>|<item name="android:windowBackground">@drawable/wavr_splash</item>|' app/src/main/res/$t
+          done
+          mkdir -p app/src/main/res/values-v31
+          cat > app/src/main/res/values-v31/wavr_splash.xml <<'X'
+          <resources>
+              <style name="Theme.BitChord" parent="Theme.AppCompat.DayNight.NoActionBar">
+                  <item name="android:windowBackground">@drawable/wavr_splash</item>
+                  <item name="android:windowSplashScreenBackground">#08080F</item>
+                  <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+              </style>
+          </resources>
+          X
+          mkdir -p app/src/main/res/values-night-v31 && cp app/src/main/res/values-v31/wavr_splash.xml app/src/main/res/values-night-v31/wavr_splash.xml
+          # accent: Apple red -> wavr violet; ember -> cyan in the brand meshes
+          find app shared sharedUi wearos tv -name '*.kt' -print0 | xargs -0 sed -i 's|0xFFFA2D48|0xFF8250FF|g; s|0xFFFF7A45|0xFF00D6FF|g; s|#FA2D48|#8250FF|g; s|rgba(250,45,72|rgba(130,80,255|g; s|0xFFFA2D48.toInt|0xFF8250FF.toInt|g'
           cat > NOTICE-BITCHORD.md <<N
           wavr is based on BitChord (https://github.com/kushagrasinghx/BitChord) by kushagrasinghx and contributors.
           BitChord is licensed under GPL-3.0; wavr is released under the same license. See LICENSE.
@@ -60,7 +89,46 @@ jobs:
           : > local.properties
       - run: chmod +x gradlew
       - run: ./gradlew assembleProdRelease --no-daemon --stacktrace
+      - run: ls -la app/build/outputs/apk/prod/release/
       - uses: actions/upload-artifact@v4
         with:
           name: wavr-apk
           path: app/build/outputs/apk/prod/release/*.apk
+  screenshots:
+    needs: build
+    if: ${{ inputs.screenshots }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: wavr-apk, path: apk }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulator screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          script: |
+            mkdir -p shots
+            APK=$(ls apk/*universal*.apk apk/*x86_64*.apk apk/*.apk 2>/dev/null | head -1)
+            adb install -r "$APK"
+            adb shell "screenrecord --time-limit 8 /sdcard/intro.mp4" &
+            sleep 1
+            adb shell monkey -p com.music.wavr -c android.intent.category.LAUNCHER 1
+            for i in 1 2 3 4 5 6; do adb exec-out screencap -p > shots/frame-$i.png; done
+            sleep 22
+            adb exec-out screencap -p > shots/welcome.png
+            adb shell input swipe 900 1500 200 1500 300
+            sleep 3
+            adb exec-out screencap -p > shots/welcome-2.png
+            wait
+            adb pull /sdcard/intro.mp4 shots/intro.mp4 || true
+            adb logcat -d -t 400 > shots/logcat.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wavr-screenshots
+          path: shots

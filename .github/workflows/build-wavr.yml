@@ -351,6 +351,148 @@ jobs:
           open(p,'w',encoding='utf-8').write(t)
           P
           echo rebrand done
+          # ======== wavr v1.1: serif-italic wordmark icon, Obsidian/Bone palettes, no purple, extra Now Playing styles, lyrics-share credit switch ========
+          WAVR_PATH='M29.93 47.8 25.2 48.18 25.1 49.1H25.54C26.58 49.1 26.97 49.33 26.97 49.92C26.97 50.17 26.89 50.58 26.76 51.01L25.43 55.53C25.13 56.55 25 57.17 25 57.7C25 59.21 26.07 60.18 27.73 60.18C28.85 60.18 29.88 59.72 30.74 58.85C31.38 58.21 31.76 57.75 32.68 56.37C32.66 56.76 32.63 57.14 32.63 57.42C32.63 59.11 33.71 60.18 35.39 60.18C37.13 60.18 38.48 59.28 39.83 57.19C41.24 55.05 42.26 51.91 42.26 49.81C42.26 48.66 41.57 47.8 40.67 47.8C40.01 47.8 39.5 48.36 39.5 49.07C39.5 49.51 39.63 49.79 40.04 50.25C40.65 50.94 40.75 51.14 40.75 51.68C40.75 52.65 40.27 54.26 39.6 55.56C38.48 57.7 37.25 58.82 36.05 58.82C35.19 58.82 34.65 58.14 34.65 56.99C34.65 56.07 34.8 55.17 35.24 53.69L36.9 48.18H34.68L33.4 52.44C32.96 54 32.2 55.51 31.18 56.91C30.26 58.21 29.39 58.82 28.52 58.82C27.76 58.82 27.2 58.29 27.2 57.6C27.2 57.04 27.22 56.96 27.71 55.28ZM54.15 48.18 53.46 50.48C53.29 48.89 52.01 47.8 50.35 47.8C48.77 47.8 47.34 48.59 46.14 50.15C44.84 51.83 44.07 53.97 44.07 56.02C44.07 58.52 45.58 60.18 47.85 60.18C49.46 60.18 50.45 59.54 51.73 57.7C51.63 58.08 51.6 58.26 51.6 58.52C51.6 59.51 52.24 60.18 53.16 60.18C54.28 60.18 55.25 59.57 56.14 58.31C56.68 57.57 57.09 56.86 57.4 56.2L56.6 55.76C55.63 57.73 54.74 58.77 54.08 58.77C53.77 58.77 53.54 58.49 53.54 58.14C53.54 57.85 53.64 57.42 53.82 56.76L56.37 48.18ZM50.78 49.2C51.98 49.2 52.72 50.04 52.72 51.47C52.72 52.95 52.21 54.97 51.42 56.58C50.63 58.16 49.71 58.88 48.43 58.88C47.16 58.88 46.39 57.93 46.39 56.37C46.39 54.13 47.39 51.5 48.74 50.09C49.3 49.51 50.02 49.2 50.78 49.2ZM64.36 47.8 59.64 48.18 59.57 49.1H60C60.99 49.1 61.45 49.33 61.45 49.84C61.45 50.04 61.35 50.55 61.2 51.01L60.33 53.95C60.02 55 59.85 56.07 59.85 56.86C59.85 58.75 61.25 60.2 63.11 60.2C64.88 60.2 66.46 59.08 67.84 56.88C69.11 54.82 70.06 51.8 70.06 49.81C70.06 48.69 69.37 47.8 68.47 47.8C67.84 47.8 67.33 48.36 67.33 49.07C67.33 49.51 67.45 49.81 67.86 50.27C68.47 50.94 68.58 51.14 68.58 51.7C68.58 52.6 68.12 54.13 67.45 55.51C66.46 57.57 65.03 58.85 63.73 58.85C62.76 58.85 62.04 58.01 62.04 56.88C62.04 56.07 62.22 55.05 62.63 53.69ZM77.66 47.8 73.04 48.18 72.94 49.1H73.55C74.58 49.1 75.04 49.33 75.04 49.81C75.04 49.99 74.93 50.53 74.78 51.01L72.18 59.79H74.4L75.6 55.76C76.54 52.57 78.66 49.35 79.83 49.35C80.19 49.35 80.29 49.53 80.29 50.22C80.29 50.91 80.73 51.32 81.49 51.32C82.36 51.32 83 50.63 83 49.69C83 48.59 82.16 47.8 80.98 47.8C79.55 47.8 78.43 48.64 77.08 50.76Z'
+          W_PATH='M7.92 5.18 2.72 5.61 2.61 6.62H3.09C4.24 6.62 4.66 6.87 4.66 7.52C4.66 7.8 4.58 8.25 4.44 8.73L2.98 13.7C2.64 14.82 2.5 15.5 2.5 16.09C2.5 17.75 3.68 18.82 5.51 18.82C6.74 18.82 7.87 18.31 8.82 17.35C9.53 16.65 9.95 16.15 10.96 14.63C10.93 15.05 10.9 15.47 10.9 15.78C10.9 17.64 12.08 18.82 13.94 18.82C15.85 18.82 17.34 17.83 18.83 15.53C20.38 13.17 21.5 9.71 21.5 7.4C21.5 6.14 20.74 5.18 19.76 5.18C19.03 5.18 18.46 5.8 18.46 6.59C18.46 7.07 18.61 7.38 19.05 7.88C19.73 8.64 19.84 8.87 19.84 9.46C19.84 10.52 19.31 12.3 18.58 13.73C17.34 16.09 15.99 17.33 14.67 17.33C13.71 17.33 13.12 16.57 13.12 15.3C13.12 14.29 13.29 13.31 13.77 11.68L15.6 5.61H13.15L11.75 10.3C11.27 12.01 10.43 13.67 9.3 15.22C8.29 16.65 7.33 17.33 6.38 17.33C5.54 17.33 4.92 16.74 4.92 15.98C4.92 15.36 4.95 15.27 5.48 13.42Z'
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<X
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FFD6C39A" android:pathData="$WAVR_PATH"/>
+          </vector>
+          X
+          cat > app/src/main/res/drawable/ic_launcher_background.xml <<'X'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FF080808" android:pathData="M0,0h108v108h-108z"/>
+          </vector>
+          X
+          cat > app/src/main/res/drawable/wavr_splash.xml <<X
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item><shape><solid android:color="#080808"/></shape></item>
+              <item android:gravity="center" android:width="160dp" android:height="160dp" android:drawable="@drawable/ic_launcher_foreground"/>
+          </layer-list>
+          X
+          sed -i 's|#08080F|#080808|' app/src/main/res/values-v31/wavr_splash.xml app/src/main/res/values-night-v31/wavr_splash.xml
+          cat > app/src/main/res/drawable/wavr_splash_vector.xml <<X
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:name="base" android:fillColor="#FFD6C39A" android:fillAlpha="1" android:pathData="$WAVR_PATH"/>
+          </vector>
+          X
+          cat > app/src/main/res/drawable/wavr_splash_avd.xml <<'X'
+          <animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+              android:drawable="@drawable/wavr_splash_vector">
+              <target android:name="base">
+                  <aapt:attr name="android:animation">
+                      <objectAnimator android:propertyName="fillAlpha" android:valueFrom="0" android:valueTo="1"
+                          android:duration="700" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+                  </aapt:attr>
+              </target>
+          </animated-vector>
+          X
+          # notification glyph: serif-italic w (phone + watch)
+          for f in app/src/main/res/drawable/ic_notification_logo.xml wearos/src/main/res/drawable/ic_notification.xml; do
+            mkdir -p $(dirname $f)
+          cat > $f <<X
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="$W_PATH"/>
+          </vector>
+          X
+          done
+          # palette: violet/cyan accents -> Obsidian champagne / soft gold, aurora and meshes -> warm black
+          find app shared sharedUi wearos tv -name '*.kt' -print0 | xargs -0 sed -i 's|0xFF8250FF|0xFFD6C39A|g; s|0xFF00D6FF|0xFF9C8B64|g; s|0xFF5A3CE6|0xFF6E6450|g; s|0xFF040408|0xFF060606|g; s|0xFF6A3DFF|0xFFD6C39A|g; s|0xFF00B8D4|0xFF8C7E5C|g; s|0xFF1A0F3A|0xFF161512|g; s|0xFF2979FF|0xFFB8A57A|g; s|0xFF0D1B4A|0xFF12110F|g; s|0xFF5E35B1|0xFF7A6D52|g; s|0xFF9C6BFF|0xFFE6D8B2|g; s|0xFF00E5C8|0xFFA89A74|g; s|0xFF241466|0xFF1C1A16|g; s|0xFF0A0A14|0xFF0A0A0A|g; s|#8250FF|#D6C39A|g; s|rgba(130,80,255|rgba(214,195,154|g'
+          # Obsidian (dark) and Bone (light) colour schemes
+          python3 - <<'P'
+          p='app/src/main/java/com/music/bitchord/ui/theme/Theme.kt'
+          t=open(p,encoding='utf-8').read()
+          a=t.index('private val DarkColors'); b=t.index('/**',a)
+          new='''private val DarkColors = darkColorScheme(
+              primary = Color(0xFFD6C39A),
+              onPrimary = Color(0xFF17130A),
+              background = Color(0xFF060606),
+              onBackground = Color(0xFFF2EEE5),
+              surface = Color(0xFF0F0F0E),
+              onSurface = Color(0xFFF2EEE5),
+              surfaceVariant = Color(0xFF1A1A18),
+              onSurfaceVariant = Color(0xFF8F8B82),
+              outline = Color(0xFF2A2926),
+          )
+
+          private val LightColors = lightColorScheme(
+              primary = Color(0xFF151412),
+              onPrimary = Color(0xFFEBE6DB),
+              background = Color(0xFFEBE6DB),
+              onBackground = Color(0xFF151412),
+              surface = Color(0xFFF4F0E7),
+              onSurface = Color(0xFF151412),
+              surfaceVariant = Color(0xFFE2DCCD),
+              onSurfaceVariant = Color(0xFF6B665A),
+              outline = Color(0xFFD3CCBA),
+          )
+
+          '''
+          t=t[:a]+new+t[b:]
+          open(p,'w',encoding='utf-8').write(t)
+          P
+          # Now Playing: add a Minimal backdrop style (solid, no mesh, no blurred cover) next to Default / Legacy / Simple
+          python3 - <<'P'
+          import re
+          p='shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/settings/PlayerEnums.kt'
+          t=open(p,encoding='utf-8').read()
+          t=t.replace('    SIMPLE,\n}','    SIMPLE,\n\n    /** Plain Obsidian/Bone surface: no mesh, no blurred cover. */\n    MINIMAL,\n}',1)
+          open(p,'w',encoding='utf-8').write(t)
+          p='sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt'
+          t=open(p,encoding='utf-8').read()
+          t=t.replace('''                        !legacyMeshBackdrop &&
+                                  (tabletArtworkBackdrop || blurAvailable) &&''','''                        !legacyMeshBackdrop &&
+                                  playerTheme != PlayerTheme.MINIMAL &&
+                                  (tabletArtworkBackdrop || blurAvailable) &&''',1)
+          t=t.replace('val tintsOffClip = playerTheme != PlayerTheme.SIMPLE','val tintsOffClip = playerTheme != PlayerTheme.SIMPLE && playerTheme != PlayerTheme.MINIMAL',1)
+          open(p,'w',encoding='utf-8').write(t)
+          p='app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt'
+          t=open(p,encoding='utf-8').read()
+          t=t.replace('        PlayerTheme.SIMPLE -> R.string.player_theme_simple\n','        PlayerTheme.SIMPLE -> R.string.player_theme_simple\n        PlayerTheme.MINIMAL -> R.string.player_theme_minimal\n',1)
+          t=t.replace('        PlayerTheme.SIMPLE -> R.string.player_theme_simple_subtitle\n','        PlayerTheme.SIMPLE -> R.string.player_theme_simple_subtitle\n        PlayerTheme.MINIMAL -> R.string.player_theme_minimal_subtitle\n',1)
+          open(p,'w',encoding='utf-8').write(t)
+          p='app/src/main/res/values/strings.xml'
+          t=open(p,encoding='utf-8').read()
+          t=t.replace('</resources>','    <string name="player_theme_minimal">Minimal</string>\n    <string name="player_theme_minimal_subtitle">A plain surface under the artwork. No colour mesh, no blur.</string>\n    <string name="lyrics_share_show_credit">Show song and artist</string>\n</resources>')
+          open(p,'w',encoding='utf-8').write(t)
+          # lyrics share: second switch for the song / artist credit
+          p='app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt'
+          t=open(p,encoding='utf-8').read()
+          t=t.replace('    val lyricsCardLogo = MutableStateFlow(true)\n','    val lyricsCardLogo = MutableStateFlow(true)\n    val lyricsCardCredit = MutableStateFlow(true)\n',1)
+          t=t.replace('        lyricsCardLogo.value = prefs.getBoolean(KEY_LYRICS_CARD_LOGO, true)\n','        lyricsCardLogo.value = prefs.getBoolean(KEY_LYRICS_CARD_LOGO, true)\n        lyricsCardCredit.value = prefs.getBoolean("lyrics_card_credit", true)\n',1)
+          t=t.replace('    fun setLyricsCardLogo(value: Boolean) {','    fun setLyricsCardCredit(value: Boolean) {\n        lyricsCardCredit.value = value\n        prefs.edit().putBoolean("lyrics_card_credit", value).apply()\n    }\n\n    fun setLyricsCardLogo(value: Boolean) {',1)
+          open(p,'w',encoding='utf-8').write(t)
+          p='app/src/main/java/com/music/bitchord/ui/player/AndroidLyricsShareSheet.kt'
+          t=open(p,encoding='utf-8').read()
+          t=t.replace('    val showLogo by AppSettings.lyricsCardLogo.collectAsStateWithLifecycle()\n','    val showLogo by AppSettings.lyricsCardLogo.collectAsStateWithLifecycle()\n    val showCredit by AppSettings.lyricsCardCredit.collectAsStateWithLifecycle()\n',1)
+          t=t.replace('LaunchedEffect(request, story, showLogo, background, asVideo)','LaunchedEffect(request, story, showLogo, showCredit, background, asVideo)',1)
+          t=t.replace('val look = listOf(clip, story, showLogo)','val look = listOf(clip, story, showLogo, showCredit)',1)
+          i=t.index('            Row(\n                modifier = Modifier\n                    .fillMaxWidth()\n                    .clip(RoundedCornerShape(14.dp))\n                    .background(PlainFill)\n                    .toggleable(\n                        value = showLogo')
+          j=t.index('            if (failed) {',i)
+          blk=t[i:j]
+          blk2=blk.replace('showLogo','showCredit').replace('setLyricsCardLogo','setLyricsCardCredit').replace('R.string.lyrics_share_show_logo','R.string.lyrics_share_show_credit')
+          t=t[:j]+blk2+t[j:]
+          open(p,'w',encoding='utf-8').write(t)
+          p='app/src/main/java/com/music/bitchord/ui/player/LyricsShareCard.kt'
+          t=open(p,encoding='utf-8').read()
+          t=t.replace('''    val frameRoom = MAX_CARD_H - FOOTER_THUMB - FOOTER_PAD - GAP_BELOW_BODY - headTop''','''    val showCredit = com.music.bitchord.data.settings.AppSettings.lyricsCardCredit.value
+              val footRoom = if (showCredit) FOOTER_THUMB + FOOTER_PAD + GAP_BELOW_BODY else FOOTER_PAD
+              val frameRoom = MAX_CARD_H - footRoom - headTop''',1)
+          t=t.replace('    val cardH = bodyBottom + GAP_BELOW_BODY + FOOTER_THUMB + FOOTER_PAD\n','    val cardH = bodyBottom + footRoom\n',1)
+          a=t.index('    val thumbY = cardH - FOOTER_PAD - FOOTER_THUMB')
+          b=t.index('    // ── The passage',a)
+          body=t[a:b]
+          # keep the trailing blank line outside the if
+          t=t[:a]+'    if (showCredit) {\n'+body.rstrip()+'\n    }\n\n'+t[b:]
+          t=t.replace('BRAND = "BitChord"','BRAND = "wavr"')
+          open(p,'w',encoding='utf-8').write(t)
+          P
+          echo v1.1 patch done
+
       - name: Throwaway signing key (no secrets needed)
         run: |
           keytool -genkey -v -keystore app-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias app -storepass changeit -keypass changeit -dname "CN=wavr"

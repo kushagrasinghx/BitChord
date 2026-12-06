@@ -1260,6 +1260,12 @@ jobs:
           edit(E,exp)
           PYEOF
 
+      - name: Fix Box import in LibraryScreen
+        run: |
+          F=sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt
+          grep -q "layout.Box$" $F || sed -i '0,/^import /s//import androidx.compose.foundation.layout.Box\nimport /' $F
+          grep -n "layout.Box" $F
+
       - name: Apply wavr v1.3d patch 1 (5-icon bar, plus sheet, numbered cards)
         run: |
           python3 - . <<'PYEOF'

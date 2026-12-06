@@ -1,0 +1,263 @@
+name: BitChord - Splash startup monokrom dan gradasi layar Cari
+
+# Jalankan setelah workflow "Pecah AzmusicApp" selesai dan build-nya lolos.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Nama branch hasil patch
+        default: claude/splash-search-gradient
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tulis dan jalankan patch
+        run: |
+          cat > "$RUNNER_TEMP/splash_search.py" <<'PYEOF'
+          import pathlib, re, sys
+
+          ROOT = pathlib.Path(".").resolve()
+
+
+          def find(name):
+              hits = [p for p in ROOT.rglob(name)
+                      if "/build/" not in p.as_posix() and "/test/" not in p.as_posix() and "/debug/" not in p.as_posix()]
+              if len(hits) != 1:
+                  sys.exit(f"ERROR: {name} found {len(hits)}x")
+              return hits[0]
+
+
+          def edit(path, old, new, marker):
+              s = path.read_text(encoding="utf-8")
+              if marker in s:
+                  print(f"  skip (already patched): {path.name} :: {marker[:50]}")
+                  return
+              if s.count(old) != 1:
+                  sys.exit(f"ERROR: {path.name}: anchor matched {s.count(old)}x (need 1): {old[:90]!r}")
+              path.write_text(s.replace(old, new), encoding="utf-8")
+              print(f"  ok: {path.name} :: {marker[:50]}")
+
+
+          def add_imports(path, lines):
+              s = path.read_text(encoding="utf-8")
+              missing = [l for l in lines if l not in s]
+              if missing:
+                  m = re.search(r"^import .*$", s, re.M)
+                  s = s[:m.start()] + "\n".join(missing) + "\n" + s[m.start():]
+                  path.write_text(s, encoding="utf-8")
+
+          search = find("SearchScreen.kt")
+          main = find("MainActivity.kt")
+          logo_hits = [p for p in ROOT.rglob("ic_logo.xml") if "/app/src/main/res/drawable/" in p.as_posix()]
+          if len(logo_hits) != 1:
+              sys.exit(f"ERROR: app ic_logo.xml found {len(logo_hits)}x")
+          logo = logo_hits[0]
+          PKG = re.search(r"^package\s+([\w.]+)", main.read_text(encoding="utf-8"), re.M).group(1)
+
+          # ───────────── 1. The search page's rows no longer paint over the gradient ─────────────
+          print("[1] search rows: let the page gradient show through")
+          # The swipe-to-queue reveal is drawn only while a row is being dragged (see QueueSwipeBackground),
+          # so a row has no need to hide it with a solid fill.
+          edit(search,
+               "            .fillMaxWidth()\n            .background(MaterialTheme.colorScheme.background)\n            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)\n",
+               "            .fillMaxWidth()\n            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)\n",
+               marker="            .fillMaxWidth()\n            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)\n")
+          edit(search,
+               "                .fillMaxWidth()\n                .background(MaterialTheme.colorScheme.background)\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(horizontal = PAGE_GUTTER),\n",
+               "                .fillMaxWidth()\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(horizontal = PAGE_GUTTER),\n",
+               marker="                .fillMaxWidth()\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(horizontal = PAGE_GUTTER),\n")
+          edit(search,
+               "                .fillMaxWidth()\n                .background(MaterialTheme.colorScheme.background)\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(start = PAGE_GUTTER, end = 8.dp),\n",
+               "                .fillMaxWidth()\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(start = PAGE_GUTTER, end = 8.dp),\n",
+               marker="                .fillMaxWidth()\n                .longPressMenuClickable(\n                    onClick = onClick,\n                    onLongClick = onLongPress,\n                    liftPadding = PaddingValues(start = PAGE_GUTTER, end = 8.dp),\n")
+
+          # ───────────── 2. Startup splash ─────────────
+          print("[2] startup splash")
+          d = re.search(r'pathData="([^"]+)"', logo.read_text(encoding="utf-8")).group(1)
+          waves = [s.strip() for s in re.split(r"(?=M)", d) if s.strip()]
+          if len(waves) != 3:
+              sys.exit(f"ERROR: the logo has {len(waves)} shapes, expected three waves")
+          vb = re.search(r'viewportWidth="([\d.]+)"[^>]*viewportHeight="([\d.]+)"', logo.read_text(encoding="utf-8"), re.S)
+          VW, VH = vb.group(1), vb.group(2)
+          paths_kt = ",\n".join(f'    "{w}"' for w in waves)
+
+          splash = main.parent / "StartupSplash.kt"
+          splash.write_text("""package __PKG__
+
+          import androidx.compose.animation.core.Animatable
+          import androidx.compose.animation.core.CubicBezierEasing
+          import androidx.compose.animation.core.tween
+          import androidx.compose.foundation.Canvas
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.gestures.detectTapGestures
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.Spacer
+          import androidx.compose.foundation.layout.aspectRatio
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.foundation.layout.height
+          import androidx.compose.foundation.layout.width
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.LaunchedEffect
+          import androidx.compose.runtime.remember
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.geometry.Offset
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.graphics.Shadow
+          import androidx.compose.ui.graphics.graphicsLayer
+          import androidx.compose.ui.graphics.drawscope.withTransform
+          import androidx.compose.ui.graphics.vector.PathParser
+          import androidx.compose.ui.input.pointer.pointerInput
+          import androidx.compose.ui.text.TextStyle
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import kotlinx.coroutines.coroutineScope
+          import kotlinx.coroutines.delay
+          import kotlinx.coroutines.launch
+
+          /** The three waves of the logo, left to right, taken from the launcher drawable. */
+          private val WAVE_PATHS = listOf(
+          __PATHS__,
+          )
+
+          private const val LOGO_W = __VW__f
+          private const val LOGO_H = __VH__f
+
+          /** How far a wave travels in, in the logo's own units (the logo is about 484 tall). */
+          private const val TRAVEL = 150f
+
+          private val Settle = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+          /**
+           * The opening screen, black and white: the logo's three waves arrive one after another, the
+           * left from above, the middle from below, the right from above, then the name and the credit.
+           * It covers the app for about two seconds and fades away.
+           */
+          @Composable
+          internal fun StartupSplash(onFinished: () -> Unit) {
+              val waves = remember { WAVE_PATHS.map { PathParser().parsePathString(it).toPath() } }
+              val progress = remember { List(3) { Animatable(0f) } }
+              val label = remember { Animatable(0f) }
+              val cover = remember { Animatable(1f) }
+
+              LaunchedEffect(Unit) {
+                  coroutineScope {
+                      progress.forEachIndexed { index, wave ->
+                          launch {
+                              delay(index * 170L)
+                              wave.animateTo(1f, tween(800, easing = Settle))
+                          }
+                      }
+                      launch {
+                          delay(850)
+                          label.animateTo(1f, tween(650))
+                      }
+                  }
+                  delay(700)
+                  cover.animateTo(0f, tween(420))
+                  onFinished()
+              }
+
+              Box(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .graphicsLayer { alpha = cover.value }
+                      .background(Color.Black)
+                      // Taps belong to the splash until it is gone, not to the app under it.
+                      .pointerInput(Unit) { detectTapGestures { } },
+                  contentAlignment = Alignment.Center,
+              ) {
+                  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                      Canvas(Modifier.width(184.dp).aspectRatio(LOGO_W / LOGO_H)) {
+                          val fit = size.width / LOGO_W
+                          withTransform({ scale(fit, fit, pivot = Offset.Zero) }) {
+                              waves.forEachIndexed { index, wave ->
+                                  val t = progress[index].value
+                                  // Left and right come down from above, the middle comes up from below.
+                                  val direction = if (index == 1) 1f else -1f
+                                  withTransform({ translate(top = direction * (1f - t) * TRAVEL) }) {
+                                      drawPath(wave, Color.White, alpha = t)
+                                  }
+                              }
+                          }
+                      }
+                      Spacer(Modifier.height(30.dp))
+                      Text(
+                          text = "Azmusic",
+                          color = Color.White,
+                          modifier = Modifier.graphicsLayer { alpha = label.value },
+                          style = TextStyle(
+                              fontSize = 30.sp,
+                              fontWeight = FontWeight.Medium,
+                              letterSpacing = 3.sp,
+                              // A thin glow: the same white, blurred, well under full strength.
+                              shadow = Shadow(color = Color.White.copy(alpha = 0.35f), offset = Offset.Zero, blurRadius = 22f),
+                          ),
+                      )
+                      Spacer(Modifier.height(10.dp))
+                      Text(
+                          text = "Made by Azka",
+                          color = Color(0xFF8C8C8C),
+                          modifier = Modifier.graphicsLayer { alpha = label.value },
+                          style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Light, letterSpacing = 1.sp),
+                      )
+                  }
+              }
+          }
+          """.replace("__PKG__", PKG).replace("__PATHS__", paths_kt).replace("__VW__", VW).replace("__VH__", VH), encoding="utf-8")
+          print("  wrote", splash.name)
+
+          edit(main, "class MainActivity : AppCompatActivity() {\n",
+               "class MainActivity : AppCompatActivity() {\n"
+               "    /**\n"
+               "     * Lays the startup splash over the app on a cold launch. Posted, because setContent replaces\n"
+               "     * whatever is already in the window, and it has to land after that has happened.\n"
+               "     */\n"
+               "    private fun showStartupSplash(savedInstanceState: Bundle?) {\n"
+               "        if (savedInstanceState != null) return\n"
+               "        window.decorView.post {\n"
+               "            val overlay = androidx.compose.ui.platform.ComposeView(this)\n"
+               "            overlay.setContent {\n"
+               "                StartupSplash { (overlay.parent as? android.view.ViewGroup)?.removeView(overlay) }\n"
+               "            }\n"
+               "            addContentView(\n"
+               "                overlay,\n"
+               "                android.view.ViewGroup.LayoutParams(\n"
+               "                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,\n"
+               "                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,\n"
+               "                ),\n"
+               "            )\n"
+               "        }\n"
+               "    }\n\n",
+               marker="private fun showStartupSplash(")
+          edit(main, "        super.onCreate(savedInstanceState)\n        enableEdgeToEdge()\n",
+               "        super.onCreate(savedInstanceState)\n        enableEdgeToEdge()\n        showStartupSplash(savedInstanceState)\n",
+               marker="showStartupSplash(savedInstanceState)\n")
+          print("Done.")
+          PYEOF
+          python3 "$RUNNER_TEMP/splash_search.py"
+      - name: Commit dan push
+        env:
+          BRANCH: ${{ inputs.branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add -A
+          git commit -m "Splash startup monokrom (tiga gelombang), baris layar Cari tidak lagi menutupi gradasi"
+          git push -u origin "$BRANCH" --force
+          gh pr create --fill --head "$BRANCH" || echo "Buka PR manual dari branch $BRANCH"

@@ -23,7 +23,7 @@ import { useTrackMotion } from '@/data/apple/motionArt';
 import { sizedArtwork } from '@/lib/artwork';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
-import { useHasVideo, useVideo } from '@/state/video';
+import { isVideoAllowed, useHasVideo, useVideo } from '@/state/video';
 import { Credits, PageLink, pageLink } from './Lcd';
 import { LyricsPanel } from './LyricsPanel';
 import { MeshBackdrop } from './MeshBackdrop';
@@ -153,7 +153,7 @@ export function FullScreenPlayer() {
   // A music video opens on its own, without the lyrics.
   const [panel, setPanel] = useState<'lyrics' | 'queue' | null>(() => {
     const v = useVideo.getState();
-    return nowPlaying && v.enabled && v.videoId === nowPlaying.videoId ? null : 'lyrics';
+    return nowPlaying && isVideoAllowed(nowPlaying.videoId, v) && v.videoId === nowPlaying.videoId ? null : 'lyrics';
   });
   // Once the listener picks a column, a video arriving late doesn't take it away.
   const picked = useRef(false);
@@ -259,7 +259,16 @@ export function FullScreenPlayer() {
       </button>
       {/* Song/Video switch, music video quality, and browser full-screen in the top-right corner. */}
       <div className={`absolute top-4 right-5 z-1 flex items-center gap-2 transition-opacity duration-300${hidden}`}>
-        <MediaModeSwitch videoId={videoId} />
+        <MediaModeSwitch
+          videoId={videoId}
+          hint={
+            track ?? {
+              title,
+              artists: artist ? [{ name: artist, id: null }] : [],
+              durationSec: nowPlaying.durationSec || null,
+            }
+          }
+        />
         {video && <VideoQuality />}
         {document.fullscreenEnabled && (
           <button

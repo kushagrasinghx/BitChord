@@ -174,7 +174,7 @@ export default function SettingsPage() {
           )}
           <Toggle
             label="Prefer Song over Music Video"
-            detail="Play the studio audio track with album artwork instead of the music video when available, keeping synced lyrics aligned."
+            detail="Play the studio audio track with album artwork when available, and keep the album cover instead of auto-playing music videos."
             checked={preferSong}
             onChange={setPreferSong}
           />

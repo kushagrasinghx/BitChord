@@ -23,6 +23,7 @@ import {
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+import { setSuppressAutoVideo } from '@/state/video';
 
 export interface NowPlaying {
   videoId: string;
@@ -646,6 +647,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   setPreferSong(preferSong) {
     set({ preferSong });
     saveSettings(get());
+    setSuppressAutoVideo(preferSong);
   },
 
   async switchTrackCut(target) {
@@ -658,6 +660,13 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     const startSec =
       target.durationSec && target.durationSec > 1 ? Math.min(currentSec, target.durationSec - 1) : currentSec;
     const merged = mergeTrackCut(entry.track, target);
+    // Keep the paired Song/Video cuts cached under the destination videoId too so toggling back stays instant.
+    const cuts = {
+      song: merged.isVideo ? entry.track : merged,
+      video: merged.isVideo ? merged : entry.track,
+    };
+    queryClient.setQueryData(['music', 'cuts', merged.videoId], cuts);
+    queryClient.setQueryData(['music', 'cuts', entry.track.videoId], cuts);
     const updated = [...queue];
     updated[index] = { ...entry, track: merged };
     set({ queue: updated });
@@ -731,12 +740,18 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     // When "Prefer Song over Music Video" is enabled, resolve the ATV catalogue cut
     // before loading a video track so synced lyrics align and album artwork is shown.
     if (state.preferSong && !keepCut && !partyHooks?.inParty() && (trackToPlay.isVideo || !trackToPlay.album)) {
+      const originalVideo = trackToPlay;
       const cuts = await import('@/data/music/queries')
-        .then(({ trackCutsQuery }) => queryClient.fetchQuery(trackCutsQuery(trackToPlay.videoId)))
+        .then(({ trackCutsQuery }) => queryClient.fetchQuery(trackCutsQuery(originalVideo.videoId, originalVideo)))
         .catch(() => null);
       if (token !== loadToken) return;
-      if (cuts?.song && cuts.song.videoId !== trackToPlay.videoId) {
-        trackToPlay = mergeTrackCut(trackToPlay, cuts.song);
+      if (cuts?.song && cuts.song.videoId !== originalVideo.videoId) {
+        trackToPlay = mergeTrackCut(originalVideo, cuts.song);
+        // Cache the paired cuts under the song id too so the player still offers Song | Video.
+        queryClient.setQueryData(['music', 'cuts', trackToPlay.videoId], {
+          song: trackToPlay,
+          video: cuts.video ?? { ...originalVideo, isVideo: true },
+        });
         const latest = usePlayer.getState();
         const currentEntry = latest.queue[at];
         if (currentEntry?.entryId === entry.entryId) {

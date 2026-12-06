@@ -1,5 +1,5 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
-import { getVideoElement, qualityLabel, setVideoQuality, useVideo, type VideoQuality } from '@/state/video';
+import { getVideoElement, isVideoAllowed, qualityLabel, setVideoQuality, useVideo, type VideoQuality } from '@/state/video';
 import { trackLog } from '../trackLog';
 import type { YouTubeEngine } from './engine';
 
@@ -97,7 +97,7 @@ export function followVideo(engine: YouTubeEngine, audio: HTMLAudioElement): voi
 /** Nothing is playing: drop the picture. */
 export function stopVideo(): void {
   source = null;
-  useVideo.setState({ availableVideoId: null });
+  useVideo.setState({ availableVideoId: null, overrideVideoId: null });
   void refresh();
 }
 
@@ -105,7 +105,9 @@ useVideo.subscribe((state, previous) => {
   if (
     state.surfaces > 0 !== previous.surfaces > 0 ||
     state.quality !== previous.quality ||
-    state.enabled !== previous.enabled
+    state.enabled !== previous.enabled ||
+    state.suppressAutoVideo !== previous.suppressAutoVideo ||
+    state.overrideVideoId !== previous.overrideVideoId
   ) {
     void refresh();
   }
@@ -113,12 +115,15 @@ useVideo.subscribe((state, previous) => {
 
 async function refresh(): Promise<void> {
   const run = ++generation;
-  const { quality, surfaces, enabled } = useVideo.getState();
   const availableVideoId = source?.engine.availableVideoId() ?? null;
-  if (useVideo.getState().availableVideoId !== availableVideoId) {
-    useVideo.setState({ availableVideoId });
+  const current = useVideo.getState();
+  const staleOverride = current.overrideVideoId && current.overrideVideoId !== availableVideoId ? null : current.overrideVideoId;
+  if (current.availableVideoId !== availableVideoId || current.overrideVideoId !== staleOverride) {
+    useVideo.setState({ availableVideoId, overrideVideoId: staleOverride });
   }
-  const wanted = source && enabled && surfaces > 0 && availableVideoId ? source : null;
+  const state = useVideo.getState();
+  const quality = state.quality;
+  const wanted = source && state.surfaces > 0 && isVideoAllowed(availableVideoId, state) ? source : null;
   const stream = wanted ? await wanted.engine.videoStream(quality === 'auto' ? null : quality).catch(() => null) : null;
   if (run !== generation) return;
   if (!stream) {

@@ -19,6 +19,10 @@ interface VideoState {
   availableVideoId: string | null;
   /** Whether music videos are shown; when off, video tracks keep the album cover and skip streaming video. */
   enabled: boolean;
+  /** True while "Prefer Song over Music Video" is on, keeping fallback video-only tracks on the cover by default. */
+  suppressAutoVideo: boolean;
+  /** A specific video id the listener explicitly chose to watch while auto-video is suppressed. */
+  overrideVideoId: string | null;
   /** Width over height, e.g. 16/9. */
   aspect: number;
   /** How many surfaces want the picture; with none it isn't streamed. */
@@ -33,6 +37,7 @@ interface VideoState {
 
 const QUALITY_KEY = 'bitchord:video-quality';
 const ENABLED_KEY = 'bitchord:video-enabled';
+const PLAYER_SETTINGS_KEY = 'bitchord:player';
 
 function storedQuality(): VideoQuality {
   try {
@@ -52,16 +57,38 @@ function storedEnabled(): boolean {
   }
 }
 
+function storedPreferSong(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    const parsed = JSON.parse(localStorage.getItem(PLAYER_SETTINGS_KEY) ?? '{}') as { preferSong?: unknown };
+    return parsed.preferSong === true;
+  } catch {
+    return false;
+  }
+}
+
 export const useVideo = create<VideoState>()(() => ({
   videoId: null,
   availableVideoId: null,
   enabled: storedEnabled(),
+  suppressAutoVideo: storedPreferSong(),
+  overrideVideoId: null,
   aspect: 16 / 9,
   surfaces: 0,
   heights: [],
   quality: storedQuality(),
   activeHeight: null,
 }));
+
+/** Whether [videoId] is allowed to stream and display its music video picture. */
+export function isVideoAllowed(
+  videoId: string | null | undefined,
+  { enabled, suppressAutoVideo, overrideVideoId }: Pick<VideoState, 'enabled' | 'suppressAutoVideo' | 'overrideVideoId'>,
+): boolean {
+  if (!videoId) return false;
+  if (overrideVideoId === videoId) return true;
+  return enabled && !suppressAutoVideo;
+}
 
 /** Turns music video playback on or off; when off, the deck unloads the video and surfaces show artwork. */
 export function setVideoEnabled(enabled: boolean): void {
@@ -73,7 +100,17 @@ export function setVideoEnabled(enabled: boolean): void {
   } catch {
     // Ignore storage failures in restricted contexts.
   }
-  useVideo.setState({ enabled });
+  useVideo.setState({ enabled, ...(enabled ? {} : { overrideVideoId: null }) });
+}
+
+/** Syncs auto-video suppression with the "Prefer Song over Music Video" playback setting. */
+export function setSuppressAutoVideo(suppressAutoVideo: boolean): void {
+  useVideo.setState({ suppressAutoVideo, ...(suppressAutoVideo ? { overrideVideoId: null } : {}) });
+}
+
+/** Explicitly allows (or clears) video playback for a single track even when auto-video is suppressed. */
+export function setVideoOverride(overrideVideoId: string | null): void {
+  useVideo.setState({ overrideVideoId });
 }
 
 /** Holds the picture at [quality] from now on; the deck reloads it at the same moment. */
@@ -91,7 +128,7 @@ export function setVideoQuality(quality: VideoQuality): void {
 
 /** Whether [videoId]'s picture is ready to show. */
 export const useHasVideo = (videoId: string | null | undefined) =>
-  useVideo((s) => !!videoId && s.enabled && s.videoId === videoId);
+  useVideo((s) => !!videoId && isVideoAllowed(videoId, s) && s.videoId === videoId);
 
 /** Whether [videoId] has a music video picture available to show, even if video display is currently off. */
 export const useCanShowVideo = (videoId: string | null | undefined) =>

@@ -82,6 +82,8 @@ import com.music.bitchord.playback.cast.CastPlayback
 import com.music.bitchord.playback.cast.CastSink
 import com.music.bitchord.playback.cast.RemoteSpeaker
 import com.music.bitchord.playback.cast.Speakers
+import com.music.bitchord.playback.connect.DesktopConnectController
+import com.music.bitchord.playback.connect.DesktopConnectPlayback
 import com.music.bitchord.playback.cast.CastStream
 import com.music.bitchord.playback.audio.PrecisionAudioSink
 import com.music.bitchord.playback.dsd.DsdExtractorsFactory
@@ -841,8 +843,22 @@ class PlaybackService : MediaLibraryService() {
         WearBridge.createSpeaker(this, scope, localPlayer = { player }, onChanged = { publishWidgetState() })
     }
 
+    /** BitChord PC on the local network as a remote speaker (Spotify Connect-style). */
+    private val desktopConnectPlayback by lazy {
+        DesktopConnectPlayback(
+            scope = scope,
+            localPlayer = { player },
+            onChanged = { publishWidgetState() },
+            say = { message ->
+                Handler(android.os.Looper.getMainLooper()).post {
+                    Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
+    }
+
     /** Every remote speaker, as the one the session player reports. */
-    private val speakers by lazy { Speakers(listOf(castPlayback, watchSpeaker)) }
+    private val speakers by lazy { Speakers(listOf(castPlayback, watchSpeaker, desktopConnectPlayback)) }
 
     /**
      * Binds playback to a Listen Together party, when there is one.
@@ -1480,9 +1496,12 @@ class PlaybackService : MediaLibraryService() {
         // which Android may freeze the process mid-stream. Held up for the
         // length of the session instead.
         scope.launch {
-            WearBridge.watchSession.collect { onWatch ->
+            kotlinx.coroutines.flow.combine(
+                WearBridge.watchSession,
+                DesktopConnectController.state.map { it.connected },
+            ) { onWatch, onDesktop -> onWatch || onDesktop }.collect { keepForeground ->
                 setForegroundServiceTimeoutMs(
-                    if (onWatch) WATCH_SESSION_FOREGROUND_MS else DEFAULT_FOREGROUND_SERVICE_TIMEOUT_MS,
+                    if (keepForeground) WATCH_SESSION_FOREGROUND_MS else DEFAULT_FOREGROUND_SERVICE_TIMEOUT_MS,
                 )
             }
         }
@@ -2009,7 +2028,7 @@ class PlaybackService : MediaLibraryService() {
         controller.start()
 
         val initialSessionPlayer = newSessionPlayer(exoPlayer, controller)
-        val facade = StableSessionPlayer(initialSessionPlayer)
+        val facade = StableSessionPlayer(initialSessionPlayer, isRemotePlayback = { speakers.active })
         sessionFacade = facade
         mediaSession = MediaLibrarySession.Builder(
             this,
@@ -2026,6 +2045,8 @@ class PlaybackService : MediaLibraryService() {
         // whose queue is already restored.
         CastController.ensureStarted(this)
         CastController.attach(castPlayback)
+        DesktopConnectController.ensureStarted(this)
+        DesktopConnectController.attach(desktopConnectPlayback)
     }
 
     /**
@@ -2070,7 +2091,7 @@ class PlaybackService : MediaLibraryService() {
         if (facade != null) {
             facade.switchTo(next)
         } else {
-            val replacement = StableSessionPlayer(next)
+            val replacement = StableSessionPlayer(next, isRemotePlayback = { speakers.active })
             sessionFacade = replacement
             mediaSession?.player = replacement
         }
@@ -3531,7 +3552,9 @@ class PlaybackService : MediaLibraryService() {
         request: BoundedContextRequests.Request,
     ): MediaSession.MediaItemsWithStartPosition? {
         val exoPlayer = player ?: return null
-        if (CastController.state.value.casting || castPlayback.active) {
+        if (CastController.state.value.casting || castPlayback.active ||
+            DesktopConnectController.state.value.connected || desktopConnectPlayback.active
+        ) {
             request.handoffToken?.let(BoundedContextRequests::discard)
             return null
         }
@@ -8667,6 +8690,8 @@ class PlaybackService : MediaLibraryService() {
         // stop, and the next one picks the session up where it was.
         CastController.detach(castPlayback)
         castPlayback.release()
+        DesktopConnectController.detach(desktopConnectPlayback)
+        desktopConnectPlayback.release()
         closeAudioEffectSession()
         bluetoothTracker.stop()
         audioManager?.unregisterAudioDeviceCallback(outputDeviceCallback)
@@ -8916,6 +8941,7 @@ class PlaybackService : MediaLibraryService() {
         private var reportedPlayWhenReady = false
         private var reportedPlaybackState = Player.STATE_IDLE
         private var reportedIsPlaying = false
+        private var reportedDurationMs = C.TIME_UNSET
 
         init {
             cast.sink = this
@@ -8947,6 +8973,22 @@ class PlaybackService : MediaLibraryService() {
                 Player.COMMAND_ADJUST_DEVICE_VOLUME,
                 Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
             )
+
+            /**
+             * While a remote receiver owns playback the phone's ExoPlayer is stopped, so it
+             * withdraws seek and volume commands. Advertise them so controllers can scrub and
+             * control the remote receiver directly.
+             */
+            val REMOTE_PLAYBACK_COMMANDS = intArrayOf(
+                Player.COMMAND_PLAY_PAUSE,
+                Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_BACK,
+                Player.COMMAND_SEEK_FORWARD,
+                Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+                Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_GET_TIMELINE,
+                *DEVICE_VOLUME_COMMANDS,
+            )
         }
 
         /** The DAC's own volume stands in for the device's, unless a receiver is the speaker. */
@@ -8954,12 +8996,16 @@ class PlaybackService : MediaLibraryService() {
 
         private fun dacVolume(): Int = ((DacVolume.level.value ?: 0f) * 100).roundToInt()
 
-        override fun getAvailableCommands(): Player.Commands =
-            if (dac) super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
-            else super.getAvailableCommands()
+        override fun getAvailableCommands(): Player.Commands = when {
+            cast.active -> super.getAvailableCommands().buildUpon().addAll(*REMOTE_PLAYBACK_COMMANDS).build()
+            dac -> super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
+            else -> super.getAvailableCommands()
+        }
 
         override fun isCommandAvailable(command: Int): Boolean =
-            (dac && command in DEVICE_VOLUME_COMMANDS) || super.isCommandAvailable(command)
+            (cast.active && command in REMOTE_PLAYBACK_COMMANDS) ||
+                (dac && command in DEVICE_VOLUME_COMMANDS) ||
+                super.isCommandAvailable(command)
 
         /**
          * The DAC volume came or went ([routeChanged]), or moved. Told by the
@@ -9149,6 +9195,14 @@ class PlaybackService : MediaLibraryService() {
                 flags.add(Player.EVENT_IS_PLAYING_CHANGED)
                 listeners.forEach { it.onIsPlayingChanged(playing) }
             }
+            val duration = getDuration()
+            if (duration != reportedDurationMs) {
+                reportedDurationMs = duration
+                flags.add(Player.EVENT_TIMELINE_CHANGED)
+                listeners.forEach {
+                    it.onTimelineChanged(currentTimeline, Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE)
+                }
+            }
             // Always: a controller extrapolates the position from the last one
             // it was given, and has to be re-anchored whenever the receiver
             // has been seeked, stalled or resumed.
@@ -9173,9 +9227,21 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onRemoteRouteChanged() {
             onQueueUndoRouteChanged()
+            val commands = availableCommands
             val info = getDeviceInfo()
-            listeners.forEach { it.onDeviceInfoChanged(info) }
-            val events = Player.Events(FlagSet.Builder().add(Player.EVENT_DEVICE_INFO_CHANGED).build())
+            reportedDurationMs = getDuration()
+            listeners.forEach {
+                it.onAvailableCommandsChanged(commands)
+                it.onDeviceInfoChanged(info)
+                it.onTimelineChanged(currentTimeline, Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE)
+            }
+            val events = Player.Events(
+                FlagSet.Builder()
+                    .add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+                    .add(Player.EVENT_DEVICE_INFO_CHANGED)
+                    .add(Player.EVENT_TIMELINE_CHANGED)
+                    .build(),
+            )
             listeners.forEach { it.onEvents(this, events) }
             onRemoteVolumeChanged()
         }
@@ -10096,7 +10162,9 @@ class PlaybackService : MediaLibraryService() {
                             "Account changed; reopen the folder"
                         }
                     }
-                    if (CastController.state.value.casting || castPlayback.active) return@withContext null
+                    if (CastController.state.value.casting || castPlayback.active ||
+                        DesktopConnectController.state.value.connected || desktopConnectPlayback.active
+                    ) return@withContext null
                     val token = BoundedContextRequests.put(
                         BoundedContextRequests.Request(
                             songs = context.page.songs,

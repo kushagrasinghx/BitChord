@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useState, type ReactNode } from 'react';
+import { Dialog, DialogButton } from './Dialog';
 
 export interface ConfirmDialogProps {
   title: string;
@@ -18,10 +18,8 @@ export interface ConfirmDialogProps {
 }
 
 /**
- * A question before an action: the app's modal (scrim, 14px card, fade with
- * a slight zoom, as LyricsSettings), a title, an explanation and two buttons,
- * the confirming one focused. Rendered into <body>, so it can be placed
- * anywhere, including inside a label or a menu's parent.
+ * A question before an action: a Dialog with an explanation and two buttons,
+ * the confirming one focused.
  */
 export function ConfirmDialog({
   title,
@@ -33,50 +31,28 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const [skipNextTime, setSkipNextTime] = useState(false);
-  const id = useId();
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
-
-  return createPortal(
-    <div className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-scrim" onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <div
-        className="flex w-[min(420px,calc(100vw-32px))] animate-zoom flex-col gap-3 rounded-[14px] bg-page p-5 shadow-glass"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-title`}
-        aria-describedby={`${id}-body`}
-      >
-        <h2 id={`${id}-title`} className="type-title-2-emphasized">
-          {title}
-        </h2>
-        <div id={`${id}-body`} className="flex flex-col gap-2 type-body text-secondary">
-          {children}
-        </div>
-        {dontShowAgain && (
-          <label className="flex cursor-pointer items-center gap-2.5 type-callout text-secondary">
-            <input type="checkbox" className="size-4 accent-key" checked={skipNextTime} onChange={(e) => setSkipNextTime(e.currentTarget.checked)} />
-            {typeof dontShowAgain === 'string' ? dontShowAgain : 'Don’t show this again'}
-          </label>
-        )}
-        <div className="mt-1 flex justify-end gap-2">
-          <button className="rounded-[14px] bg-quinary px-3.5 py-1.5 type-callout-emphasized text-primary hover:bg-quaternary" onClick={onCancel}>
-            {cancelLabel}
-          </button>
-          <button
-            className="rounded-[14px] bg-key px-3.5 py-1.5 type-callout-emphasized text-white hover:opacity-90"
-            onClick={() => onConfirm(skipNextTime)}
-            autoFocus
-          >
+  return (
+    <Dialog
+      role="alertdialog"
+      title={title}
+      description={children}
+      onClose={onCancel}
+      actions={
+        <>
+          <DialogButton onClick={onCancel}>{cancelLabel}</DialogButton>
+          <DialogButton tone="primary" onClick={() => onConfirm(skipNextTime)} autoFocus>
             {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+          </DialogButton>
+        </>
+      }
+    >
+      {dontShowAgain && (
+        <label className="flex cursor-pointer items-center gap-2.5 type-callout text-secondary">
+          <input type="checkbox" className="size-4 accent-key" checked={skipNextTime} onChange={(e) => setSkipNextTime(e.currentTarget.checked)} />
+          {typeof dontShowAgain === 'string' ? dontShowAgain : 'Don’t show this again'}
+        </label>
+      )}
+    </Dialog>
   );
 }
 

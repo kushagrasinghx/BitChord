@@ -432,10 +432,14 @@ function AudioPipelineModal() {
   const showPill = edgeActive || scrollingActive || draggingScroll;
 
   return createPortal(
-    <div
-      className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-black/28 p-4 backdrop-blur-[2px]"
-      onPointerDown={(e) => e.target === e.currentTarget && close()}
-    >
+    <div className="fixed inset-0 z-(--z-modal) grid place-items-center p-4">
+      {/* The screen's dim and blur sit beside the card, not around it: an ancestor with a
+          backdrop-filter would become the card's backdrop root, leaving the card nothing to blur. */}
+      <div
+        className="absolute inset-0 animate-fade bg-black/32 backdrop-blur-[10px] backdrop-saturate-[120%]"
+        onPointerDown={close}
+        aria-hidden="true"
+      />
       <div
         className="relative flex w-[min(350px,calc(100vw-32px))] animate-zoom flex-col overflow-hidden rounded-[26px] border border-white/22 bg-[rgba(24,24,28,0.58)] bg-[linear-gradient(180deg,rgba(255,255,255,0.10)_0%,rgba(255,255,255,0.02)_38%,rgba(0,0,0,0.06)_100%)] text-white shadow-[inset_0_0.5px_0_rgba(255,255,255,0.35),0_24px_64px_rgba(0,0,0,0.52)] [backdrop-filter:blur(28px)_saturate(180%)]"
         role="dialog"

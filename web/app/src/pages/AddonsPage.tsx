@@ -1,7 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { Dialog, DialogButton, dialogField } from '@/components/Dialog';
+import { toast } from '@/state/toast';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
 import { config } from '@/config';
@@ -196,8 +198,26 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
 
 const iconButton = 'grid size-7 place-items-center rounded-full text-secondary hover:bg-quaternary disabled:opacity-30 disabled:hover:bg-transparent';
 
-/** The URL field: identifies what's there before saving, so a wrong URL is said while it's still on screen. */
+/** The phone's "Add an addon" row: a popup asks for the URL and identifies the addon before saving it. */
 function AddAddon() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className={`${settingsUi.row} w-full cursor-pointer gap-3 text-start`} onClick={() => setOpen(true)}>
+        <span className="grid size-7 flex-none place-items-center rounded-full bg-key-bg text-white" aria-hidden="true">
+          <Plus size={16} strokeWidth={2.4} />
+        </span>
+        <span className={settingsUi.rowText}>
+          <span className="text-key">Add an Addon</span>
+          <span className={settingsUi.rowDetail}>Point BitChord at an addon server you host or were given a link to</span>
+        </span>
+      </button>
+      {open && <AddAddonDialog onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function AddAddonDialog({ onClose }: { onClose: () => void }) {
   const [url, setUrl] = useState('');
   const add = useMutation({
     mutationFn: async (raw: string) => {
@@ -207,34 +227,46 @@ function AddAddon() {
     },
     onSuccess: (source) => {
       addonsEditor.add(source);
-      setUrl('');
+      toast(`Added ${addonName(source)}`);
+      onClose();
     },
   });
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (url.trim()) add.mutate(url.trim());
+  const submit = () => {
+    if (url.trim() && !add.isPending) add.mutate(url.trim());
   };
   return (
-    <form className="relative flex flex-col items-stretch gap-2 px-4 py-[11px]" onSubmit={submit}>
-      <div className="flex items-center gap-2">
+    <Dialog
+      title="Add an Addon"
+      description="Paste the addon’s URL, either its root or its manifest.json. BitChord reads what it can search and stream, then asks it for tracks over plain HTTP."
+      onClose={onClose}
+      onSubmit={submit}
+      actions={
+        <>
+          <DialogButton onClick={onClose}>Cancel</DialogButton>
+          <DialogButton tone="primary" type="submit" disabled={!url.trim() || add.isPending}>
+            {add.isPending ? 'Checking…' : 'Add'}
+          </DialogButton>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
         <input
-          className={settingsUi.inputWide}
+          className={dialogField}
           type="url"
-          placeholder="Addon or manifest.json URL"
+          placeholder="https://addon.example.com"
           value={url}
           spellCheck={false}
           autoComplete="off"
+          autoFocus
           onChange={(e) => {
             setUrl(e.currentTarget.value);
             add.reset();
           }}
           aria-label="Addon URL"
+          aria-invalid={!!add.error}
         />
-        <button type="submit" className={settingsUi.primaryButton} disabled={!url.trim() || add.isPending}>
-          {add.isPending ? 'Checking…' : 'Add'}
-        </button>
+        {add.error && <span className="type-callout text-red">{add.error.message}</span>}
       </div>
-      {add.error && <span className={`${settingsUi.rowDetail} text-red`}>{add.error.message}</span>}
-    </form>
+    </Dialog>
   );
 }

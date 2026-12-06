@@ -69,7 +69,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.LocalOverscrollFactory
@@ -128,7 +127,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -2970,13 +2968,7 @@ private fun BitChordApp(
     Box(
         Modifier
             .fillMaxSize()
-            .background(pageFloor)
-            .drawWithContent {
-                if (activeMorph != null && playerSong != null && activeMorph.progress > 0f) {
-                    drawRect(Color.Black)
-                }
-                drawContent()
-            },
+            .background(pageFloor),
     ) {
         // A pushed page replaces the tab content but leaves the tab bar and
         // mini player in place.
@@ -3042,22 +3034,9 @@ private fun BitChordApp(
                     } else Modifier,
                 )
                 .onGloballyPositioned(playerMorph::recordPageCoordinates)
-                .graphicsLayer {
-                    val depth = if (activeMorph != null && playerSong != null) activeMorph.progress else 0f
-                    if (depth > 0f) {
-                        val scale = 1f - 0.10f * depth
-                        scaleX = scale
-                        scaleY = scale
-                        transformOrigin = TransformOrigin.Center
-                        alpha = 1f - 0.34f * depth
-                        shape = RoundedCornerShape(32.dp * depth)
-                        clip = true
-                    }
-                }
                 .drawWithContent {
-                    val depth = if (playerSong != null) activeMorph?.progress ?: 0f else 0f
-                    if (depth > 0f) drawRect(pageFloor)
-                    if (depth < 1f) drawContent()
+                    // Keep the page in place; skip drawing only when the player fully covers it.
+                    if (playerSong == null || activeMorph == null || activeMorph.progress < 1f) drawContent()
                 }
                 .snapshotBackdropSource(pageBackdrop, floor = pageFloor),
         ) {

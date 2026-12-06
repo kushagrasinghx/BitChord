@@ -335,8 +335,7 @@ internal class PlayerContainerMorph(
         val capture = captures.lastOrNull { it.inline == inline && it.canDraw() }
             ?: captures.lastOrNull { it.canDraw() } ?: return null
         val coordinates = capture.coordinates?.takeIf { it.isAttached } ?: return null
-        // The page has its own depth transform. Use its local space, so that the pill's
-        // endpoints do not move with that transform. The page and player cover the same Box.
+        // The page and player fill the same Box, so page-local bounds also locate the mini in the overlay.
         val bounds = page.localBoundingBoxOf(coordinates, clipBounds = false)
         if (bounds.isEmpty || !bounds.width.isFinite() || !bounds.height.isFinite()) return null
         val title = capture.title?.takeIf { it.isAttached }?.let {

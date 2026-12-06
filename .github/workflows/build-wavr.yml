@@ -197,6 +197,7 @@ jobs:
           import androidx.compose.animation.core.rememberInfiniteTransition
           import androidx.compose.animation.core.tween
           import androidx.compose.foundation.Canvas
+          import androidx.compose.foundation.layout.fillMaxSize
           import androidx.compose.foundation.layout.size
           import androidx.compose.runtime.Composable
           import androidx.compose.ui.Modifier
@@ -291,6 +292,57 @@ jobs:
           p='sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Skeletons.kt'
           t=open(p,encoding='utf-8').read()
           t=t.replace('colors = listOf(base, highlight, base),','colors = listOf(base, WavrViolet.copy(alpha = 0.22f).compositeOver(base), WavrCyan.copy(alpha = 0.18f).compositeOver(base), base),')
+          open(p,'w',encoding='utf-8').write(t)
+          P
+          # ---- onboarding: dark aurora (black base, drifting violet/cyan glow at the top, glassy name field) ----
+          cat >> sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/WavrLoading.kt <<'X'
+
+          /** wavr's backdrop: black, with a slow violet (left) and cyan (right) aurora at the top that fades to black. */
+          @Composable
+          fun WavrAurora(modifier: Modifier = Modifier) {
+              val drift = rememberInfiniteTransition(label = "aurora").animateFloat(
+                  initialValue = 0f, targetValue = 1f,
+                  animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+                  label = "drift",
+              )
+              Canvas(modifier.fillMaxSize()) {
+                  drawRect(Color(0xFF040408))
+                  val w = size.width
+                  val h = size.height
+                  val d = drift.value
+                  drawRect(
+                      Brush.radialGradient(
+                          listOf(WavrViolet.copy(alpha = 0.62f), WavrViolet.copy(alpha = 0.18f), Color.Transparent),
+                          center = Offset(w * (0.16f + 0.14f * d), h * 0.04f), radius = w * 0.95f,
+                      ),
+                  )
+                  drawRect(
+                      Brush.radialGradient(
+                          listOf(WavrCyan.copy(alpha = 0.48f), WavrCyan.copy(alpha = 0.12f), Color.Transparent),
+                          center = Offset(w * (0.88f - 0.14f * d), h * 0.0f), radius = w * 0.85f,
+                      ),
+                  )
+                  drawRect(
+                      Brush.radialGradient(
+                          listOf(Color(0xFF5A3CE6).copy(alpha = 0.34f), Color.Transparent),
+                          center = Offset(w * 0.5f, h * (0.14f + 0.03f * d)), radius = w * 0.7f,
+                      ),
+                  )
+                  drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.38f to Color(0xFF040408).copy(alpha = 0.55f), 0.62f to Color(0xFF040408)))
+              }
+          }
+
+          X
+          python3 - <<'P'
+          import re
+          p='app/src/main/java/com/music/bitchord/ui/onboarding/OnboardingScreen.kt'
+          t=open(p,encoding='utf-8').read()
+          a=t.index('        MeshGradientBackground(')
+          b=t.index('        // The mesh carries its own light scrim')
+          t=t[:a]+'        com.music.bitchord.ui.components.WavrAurora()\n'+t[b:]
+          t=t.replace('            .background(Color.White.copy(alpha = 0.14f))\n            .padding(horizontal = 24.dp),','            .background(Color.White.copy(alpha = 0.09f))\n            .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)\n            .padding(horizontal = 24.dp),')
+          if 'import androidx.compose.foundation.border' not in t:
+              t=t.replace('import androidx.compose.foundation.background\n','import androidx.compose.foundation.background\nimport androidx.compose.foundation.border\n',1)
           open(p,'w',encoding='utf-8').write(t)
           P
           echo rebrand done

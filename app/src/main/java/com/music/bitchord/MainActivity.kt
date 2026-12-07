@@ -249,7 +249,7 @@ import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.BrowseActionsMenu
 import com.music.bitchord.ui.components.BrowseTarget
-import com.music.bitchord.ui.components.ArtistPickerSheet
+import com.music.bitchord.ui.components.ArtistPickerDialog
 import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.components.InfoAlert
 import com.music.bitchord.ui.components.DownloadManagerPage
@@ -783,7 +783,7 @@ private fun BitChordApp(
     var playlistTarget by remember { mutableStateOf<Song?>(null) }
     // Which credited artist of a collaboration to open, or null when the picker
     // is closed. Separate from [songActions] for the same reason as
-    // [playlistTarget]: the menu closes behind the sheet it hands over to.
+    // [playlistTarget]: the menu closes behind the picker it hands over to.
     var artistPickerTarget by remember { mutableStateOf<Song?>(null) }
     // The album whose complete track list is being added to selected playlists.
     var albumPlaylistTarget by remember { mutableStateOf<BrowseTarget?>(null) }
@@ -5241,10 +5241,10 @@ private fun BitChordApp(
         // ---- Pick which credited artist to open ----
         // The track menu has one "Open artist" row; a collaboration's byline
         // carries a page per name, so the menu hands the whole song over and
-        // the sheet offers each name and face. Picking navigates the way the
+        // the card offers each name and face. Picking navigates the way the
         // menu's own row does, with the player taken down first.
         artistPickerTarget?.let { target ->
-            ArtistPickerSheet(
+            ArtistPickerDialog(
                 song = target,
                 artists = target.openableArtists(),
                 onDismiss = { artistPickerTarget = null },

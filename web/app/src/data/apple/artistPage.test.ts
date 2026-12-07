@@ -123,4 +123,15 @@ describe('parseCatalogArtist', () => {
     expect(art?.motion).toEqual({ url: 'https://mvod.itunes.apple.com/tv.m3u8', fallbackUrl: null });
     expect(art?.background).toBe('#112233');
   });
+
+  it('flags small or circular Apple artist artwork so the page can prefer YouTube banners', () => {
+    const small = parseArtistPage(
+      page({
+        artistLogo: null,
+        artwork: { dictionary: { ...hero, width: 400, height: 400, crop: 'sr' } },
+      }),
+    );
+    expect(small?.heroSmall).toBe(true);
+    expect(small?.heroCircular).toBe(true);
+  });
 });

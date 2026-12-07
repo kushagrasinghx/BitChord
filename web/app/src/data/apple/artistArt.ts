@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { requestHostAccess, useHostAccess } from '@/extension/useHostAccess';
 import { lyricsGet, onGranted, onUngrantedChange, ungrantedOrigins, urlWith } from '@/lyrics/http';
 import { queryClient } from '@/lib/queryClient';
+import { HERO_BANNER_MIN_ASPECT } from '../artistHeroSource';
 import { normalized, num, obj, parse, parseArtistPage, parseCatalogArtist, str, type AppleArtistArt, type Json } from './artistPage';
 import { useAppleSettings } from './motionArt';
 import { appleWebToken } from './webToken';
@@ -69,8 +70,20 @@ export async function fetchAppleArtistArt(name: string): Promise<AppleArtistArt 
   if (idFromUrl) {
     const catalogArt = await fetchCatalogArtistArt(idFromUrl).catch(() => null);
     if (pageArt && catalogArt) {
+      const pageNonBanner =
+        pageArt.heroAspect < HERO_BANNER_MIN_ASPECT || Boolean(pageArt.heroSmall) || Boolean(pageArt.heroCircular);
+      const catalogHasBanner = catalogArt.heroAspect >= HERO_BANNER_MIN_ASPECT && !catalogArt.heroSmall;
+      const upgradeHero = pageNonBanner && catalogHasBanner;
       return {
         ...pageArt,
+        ...(upgradeHero
+          ? {
+              heroUrl: catalogArt.heroUrl,
+              heroAspect: catalogArt.heroAspect,
+              heroSmall: undefined,
+              heroCircular: undefined,
+            }
+          : {}),
         motion: catalogArt.motion ?? pageArt.motion,
       };
     }

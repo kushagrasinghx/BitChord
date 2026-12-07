@@ -1,4 +1,5 @@
 import type { AppleMotion } from './motion';
+import { HERO_BANNER_MIN_HEIGHT, HERO_BANNER_MIN_WIDTH } from '../artistHeroSource';
 
 /**
  * Reading an Apple Music artist page (no network here, so it can be tested on its own).
@@ -26,6 +27,10 @@ export interface AppleArtistArt {
   accent: string;
   /** The colour Apple fills the artist's Play button with; absent for some artists. */
   keyColor: string | null;
+  /** True when Apple's image dimensions are smaller than a proper hero banner. */
+  heroSmall?: true;
+  /** True when Apple's crop metadata indicates a circular avatar crop. */
+  heroCircular?: true;
 }
 
 /** Apple Music Mac/TV serve up to 4K (4320px) wide artist heroes and crisp Retina logos. */
@@ -152,6 +157,10 @@ function buildArt({
   const background = hex(colourSource.bgColor) ?? hex(hero.bgColor);
   if (!background) return null;
 
+  const crop = str(hero.crop).toLowerCase();
+  const heroSmall = heroW < HERO_BANNER_MIN_WIDTH || heroH < HERO_BANNER_MIN_HEIGHT;
+  const heroCircular = crop === 'sr' || crop === 'circle' || crop === 'cc';
+
   return {
     heroUrl,
     heroAspect: heroW / heroH,
@@ -161,6 +170,8 @@ function buildArt({
     background,
     accent: hex(colourSource.textColor1) ?? hex(hero.textColor1) ?? background,
     keyColor,
+    ...(heroSmall ? { heroSmall: true } : {}),
+    ...(heroCircular ? { heroCircular: true } : {}),
   };
 }
 

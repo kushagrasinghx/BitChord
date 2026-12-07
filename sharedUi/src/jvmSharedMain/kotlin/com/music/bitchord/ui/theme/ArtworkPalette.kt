@@ -427,7 +427,15 @@ private fun albumGround(swatches: List<Swatch>, dominantIndex: Int, edge: Color)
     }
 }
 
-private fun albumPalette(ground: Color, artworkAccent: Color): ArtworkPalette {
+/** Preserve a displayed portrait's published colors, correcting the accent only for legibility. */
+fun albumPortraitPalette(colors: ArtworkKeyColors): ArtworkPalette =
+    albumPalette(colors.background, colors.accent, preserveArtworkAccent = true)
+
+private fun albumPalette(
+    ground: Color,
+    artworkAccent: Color,
+    preserveArtworkAccent: Boolean = false,
+): ArtworkPalette {
     val y = ground.luminance()
     // Use one polarity for every role. White is preferred whenever it passes;
     // above that point black also has enough contrast.
@@ -446,7 +454,9 @@ private fun albumPalette(ground: Color, artworkAccent: Color): ArtworkPalette {
         // Move solid control fills away from the ink so they don't spend its
         // contrast margin. Keep this close to the underlying page tint.
         elevated = ground.withHsl(lightness = { if (lightInk) it - 0.03f else it + 0.04f }),
-        accent = ink(artworkAccent.withHsl(lightness = { if (lightInk) 0.85f else 0.25f })),
+        accent = ink(if (preserveArtworkAccent) artworkAccent else {
+            artworkAccent.withHsl(lightness = { if (lightInk) 0.85f else 0.25f })
+        }),
         onBackground = primary,
         onBackgroundVariant = ink(groundInk(if (lightInk) 0.86f else 0.29f)),
         divider = primary.copy(alpha = 0.13f),

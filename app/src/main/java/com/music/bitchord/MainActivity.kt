@@ -2539,11 +2539,17 @@ private fun BitChordApp(
         topDetail?.takeIf { it.type == BrowseType.ARTIST }
             ?.let { AppleArtistArtRepository.cached(it.browseId) }
     }
-    val detailPalette = rememberArtworkPalette(
-        imageUrl = detailApple?.heroUrl ?: topDetail?.thumbnailUrl,
-        keyColors = detailApple?.keyColors(),
-        immersiveAlbum = topDetail?.type == BrowseType.ALBUM,
-    )
+    val detailPalette = key(topDetail?.takeIf { it.type == BrowseType.ALBUM }?.browseId) {
+        rememberArtworkPalette(
+            imageUrl = detailApple?.heroUrl ?: topDetail?.thumbnailUrl,
+            keyColors = detailApple?.keyColors(),
+            immersiveAlbum = topDetail?.type == BrowseType.ALBUM,
+        )
+    }
+    // Only the current release's artwork tint can override the chrome fallback.
+    val albumArtworkBackground = remember(detail?.browseId, detail?.type, detail?.thumbnailUrl) {
+        mutableStateOf<Color?>(null)
+    }
 
     // One set of numbers for the cards, the page, the stories and the shared
     // picture, so they cannot disagree. Read while any of them is on screen —
@@ -3483,6 +3489,10 @@ private fun BitChordApp(
                                 isPlaying = player.isPlaying,
                                 albumPlayIsPause = albumVisit && requestIsCurrent && albumIsCurrent &&
                                     (albumPlayActivated || albumPlayInstalled) && player.isPlaying,
+                                portraitLookupActive = albumVisit,
+                                onAlbumArtworkBackground = if (albumVisit && page.thumbnailUrl == detail?.thumbnailUrl) {
+                                    { color -> albumArtworkBackground.value = color }
+                                } else null,
                                 listState = pageDetailListState,
                                 activeShelf = detailActiveShelf,
                                 onActiveShelfChange = { shelf ->
@@ -3993,7 +4003,7 @@ private fun BitChordApp(
                         detail.type == BrowseType.ARTIST) &&
                     !isLocalDetail
                 val chromePageColor = if (isDetailVisible) {
-                    detailPalette.background
+                    albumArtworkBackground.value ?: detailPalette.background
                 } else {
                     MaterialTheme.colorScheme.background
                 }

@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -73,6 +74,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -105,9 +107,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -131,7 +136,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.request.transformations
 import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.delay
@@ -148,6 +155,11 @@ import com.music.bitchord.ui.components.CoverPlaceholder
 import com.music.bitchord.data.canvas.AppleArtistArt
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.canvas.AppleArtistArtRepository
+import com.music.bitchord.data.canvas.AlbumArtRelease
+import com.music.bitchord.data.canvas.AlbumMotionTint
+import com.music.bitchord.data.canvas.AppleAlbumArt
+import com.music.bitchord.data.canvas.AppleAlbumArtRepository
+import com.music.bitchord.data.canvas.albumPortraitTint
 import com.music.bitchord.data.canvas.appleCatalogue
 import com.music.bitchord.data.canvas.ArtistSignature
 import com.music.bitchord.data.canvas.ArtistSignatureRepository
@@ -199,6 +211,8 @@ import com.music.bitchord.ui.player.AlbumArtworkFade
 import com.music.bitchord.ui.player.AndroidCanvasArtworkPlayer
 import com.music.bitchord.ui.player.CanvasArtworkPlayer
 import com.music.bitchord.ui.theme.ArtworkPalette
+import com.music.bitchord.ui.theme.ArtworkKeyColors
+import com.music.bitchord.ui.theme.albumPortraitPalette
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import com.music.bitchord.ui.utils.DetailArtworkOverscroll
 import com.music.bitchord.ui.utils.nonScrollingArtworkConnection
@@ -394,6 +408,8 @@ fun DetailScreen(
      * [ArtworkPalette] so it reads as this page rather than a sheet over it.
      */
     reorder: (@Composable (ArtworkPalette) -> Unit)? = null,
+    portraitLookupActive: Boolean = true,
+    onAlbumArtworkBackground: ((Color?) -> Unit)? = null,
 ) {
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
     // A folder keeps its own sort — the one its top bar menu sets — rather
@@ -460,7 +476,7 @@ fun DetailScreen(
             if (signature != null) return@LaunchedEffect
         }
     }
-    val palette = rememberArtworkPalette(
+    val originalPalette = rememberArtworkPalette(
         imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
         keyColors = appleArt?.keyColors(),
         immersiveAlbum = page.type == BrowseType.ALBUM,
@@ -506,12 +522,6 @@ fun DetailScreen(
     }
     BackHandler(enabled = folderState?.selecting == true) { folderState?.clear() }
 
-    // What marks a row as already downloaded, tinted from the sleeve like the
-    // rest of the page. Null on any page that is itself a reading of this
-    // device — the Downloads folder, one downloaded playlist — where every row
-    // qualifies and the badge would be decoration rather than information.
-    val downloadedTint = palette.accent.takeUnless { page.browseId.startsWith("local:") }
-
     // Animated cover art on the header, the same feature the player has.
     // Albums only: a playlist's artwork is a collage and an artist page's is a
     // photograph, and neither is something a label publishes a canvas for.
@@ -546,6 +556,17 @@ fun DetailScreen(
     val album = page.type == BrowseType.ALBUM
     val playlist = page.type == BrowseType.PLAYLIST && folder == null
     val artworkDetail = album || playlist
+    val portraitRelease = if (album && !page.browseId.startsWith("local:") &&
+        page.continuation == null && rawSongs.isNotEmpty() && page.title.isNotBlank()
+    ) {
+        // Match the catalogue's running order, never a user sort or search.
+        val releaseCredit = page.headerLines(rawSongs.size).first.ifBlank { rawSongs.first().artist }
+        remember(page.browseId, page.title, releaseCredit, rawSongs) {
+            releaseCredit.takeIf { it.isNotBlank() }?.let {
+                AlbumArtRelease(page.browseId, page.title, it, rawSongs.map(Song::title))
+            }
+        }
+    } else null
     var heroPosterFailed by remember(page.browseId, page.thumbnailUrl) { mutableStateOf(false) }
 
     // Opening the search carries the page up to it, so the field lands just
@@ -576,8 +597,7 @@ fun DetailScreen(
             // release's sleeve sits framed on one flat colour with nothing to
             // dissolve, so it takes the same [ArtworkPalette.background] the
             // bars at either end of the screen are already fading into.
-            val pageColor = if (isArtist) palette.wash else palette.background
-            BoxWithConstraints(Modifier.fillMaxSize().background(pageColor)) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
                 // Measured rather than read off the window. The player runs
                 // full-screen at every window size, so this page's own width in
                 // landscape is the *whole* window. Straight off that width, the ratio hands back
@@ -589,8 +609,49 @@ fun DetailScreen(
                 val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.6f)
                 val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
                 val fullBleedSleeve = fullBleedArtwork && maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
-                val liftedArtwork = artworkDetail && fullBleedSleeve && reorder == null &&
-                    page.thumbnailUrl != null && !heroPosterFailed
+                val canLiftArtwork = artworkDetail && fullBleedSleeve && reorder == null &&
+                    page.thumbnailUrl != null && maxWidth > 0.dp
+                val portrait = rememberDecodedAlbumPortrait(portraitRelease.takeIf { canLiftArtwork }, portraitLookupActive)
+                val liftedArtwork = canLiftArtwork && (!heroPosterFailed || portrait != null)
+                val backdropCanvas = remember(visibleCanvas, album) {
+                    visibleCanvas?.let { clip ->
+                        val portraitUrl = clip.portraitUrl
+                        if (album && portraitUrl != null && portraitUrl != clip.url) {
+                            clip.copy(url = portraitUrl, fallbackUrl = clip.url)
+                        } else clip
+                    }
+                }
+                // Coverage controls the artwork layers, not the release's palette.
+                var settledPortraitTint by remember(page.browseId, canvasEnabled) { mutableStateOf<AppleAlbumArt?>(null) }
+                val decodedArt = portrait?.art
+                val motionTint = (settledPortraitTint ?: decodedArt)?.motionTint
+                val hasMotionTintDecision = canvasEnabled &&
+                    motionTint != null && motionTint != AlbumMotionTint.NO_MOTION
+                val portraitTint = if (liftedArtwork) {
+                    albumPortraitTint(decodedArt, motionEnabled = canvasEnabled, settled = settledPortraitTint)
+                } else null
+                if (hasMotionTintDecision && settledPortraitTint == null && decodedArt != null) {
+                    SideEffect { settledPortraitTint = decodedArt }
+                }
+                val portraitPalette = remember(portraitTint) {
+                    portraitTint?.let { art ->
+                        val ground = art.background
+                        val accent = art.accent
+                        if (ground != null && accent != null) {
+                            albumPortraitPalette(ArtworkKeyColors(Color(ground), Color(accent)))
+                        } else null
+                    }
+                }
+                val palette = portraitPalette ?: originalPalette
+                if (onAlbumArtworkBackground != null) {
+                    val chromeBackground = if (liftedArtwork && hasMotionTintDecision) {
+                        palette.background
+                    } else portraitPalette?.background
+                    SideEffect { onAlbumArtworkBackground(chromeBackground) }
+                }
+                Box(Modifier.matchParentSize().background(if (isArtist) palette.wash else palette.background))
+                // Local folders already imply every row is on this device.
+                val downloadedTint = palette.accent.takeUnless { page.browseId.startsWith("local:") }
                 val artistPoster = if (isArtist) appleArt?.heroUrl ?: page.thumbnailUrl.artworkAt(HEADER_ART_PX) else null
                 var artistPosterReady by remember(page.browseId, artistPoster) { mutableStateOf(false) }
                 var artistVideoReady by remember(page.browseId, visibleCanvas?.url) { mutableStateOf(false) }
@@ -663,14 +724,6 @@ fun DetailScreen(
                     val offscreen by remember(listState, artworkHeightPx, drawableHeight) {
                         derivedStateOf { listState.headerTop(artworkHeightPx) <= -drawableHeight }
                     }
-                    val backdropCanvas = remember(visibleCanvas, album) {
-                        visibleCanvas?.let { clip ->
-                            val portrait = clip.portraitUrl
-                            if (album && portrait != null && portrait != clip.url) {
-                                clip.copy(url = portrait, fallbackUrl = clip.url)
-                            } else clip
-                        }
-                    }
                     Box(Modifier.matchParentSize().clipToBounds()) {
                         FullBleedReleaseArtwork(
                             poster = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
@@ -678,6 +731,7 @@ fun DetailScreen(
                             canvas = backdropCanvas,
                             albumFade = albumFade,
                             pauseVideo = offscreen,
+                            portrait = portrait,
                             onPosterState = {
                                 if (it is AsyncImagePainter.State.Error) heroPosterFailed = true
                             },
@@ -1019,7 +1073,7 @@ fun DetailScreen(
 } else {
     ArtistShelfGridPage(
         shelf = targetShelf,
-        palette = palette,
+        palette = originalPalette,
         onItemClick = onSectionItemClick,
         onItemLongPress = onSectionItemLongPress,
         contentPadding = contentPadding,
@@ -1030,6 +1084,38 @@ fun DetailScreen(
 
 private class AlbumHeaderMeasurements {
     var height by mutableIntStateOf(0)
+}
+
+private data class DecodedAlbumPortrait(val art: AppleAlbumArt, val painter: Painter, val aspect: Float)
+
+@Composable
+private fun rememberDecodedAlbumPortrait(release: AlbumArtRelease?, lookupActive: Boolean): DecodedAlbumPortrait? {
+    if (release == null) return null
+    val repository = AppleAlbumArtRepository.shared
+    var art by remember(release) { mutableStateOf(if (lookupActive) repository.cached(release) else null) }
+    LaunchedEffect(release, lookupActive) {
+        if (lookupActive && art == null) art = repository.artFor(release)
+    }
+    val resolved = art ?: return null
+    return key(release, resolved.url) {
+        val context = LocalPlatformContext.current
+        val request = remember(context, resolved.url) {
+            // The catalogue URL is already sized. Suppress Coil's own crossfade
+            // so the image and its palette switch together on decode success.
+            ImageRequest.Builder(context).data(resolved.url).crossfade(false).build()
+        }
+        val painter = rememberAsyncImagePainter(request, contentScale = ContentScale.FillWidth)
+        val state by painter.state.collectAsStateWithLifecycle()
+        val success = state as? AsyncImagePainter.State.Success
+        remember(resolved, success) {
+            success?.let { decoded ->
+                val image = decoded.result.image
+                if (image.width > 0 && image.height > image.width) {
+                    DecodedAlbumPortrait(resolved, decoded.painter, image.width.toFloat() / image.height)
+                } else null
+            }
+        }
+    }
 }
 
 @Composable
@@ -1166,24 +1252,42 @@ private fun ReleaseHeader(
             }
         }
 
+        val sleeveType = artworkMeasurements != null
+        val typography = MaterialTheme.typography
+        val titleStyle = if (sleeveType) {
+            // Keep the same type geometry across still and motion handoffs.
+            typography.displaySmall.copy(
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                shadow = Shadow(
+                    color = if (palette.onBackground.luminance() > 0.5f) Color.Black.copy(alpha = 0.42f)
+                    else Color.White.copy(alpha = 0.30f),
+                    offset = Offset(0f, 2f),
+                    blurRadius = 8f,
+                ),
+            )
+        } else typography.headlineMedium
+        val titleLines = if (sleeveType) Int.MAX_VALUE else 2
         Spacer(Modifier.height(RELEASE_TITLE_GAP))
         ReleaseHeaderText(
             text = page.title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = titleStyle,
             color = palette.onBackground,
-            maxLines = 2,
+            maxLines = titleLines,
             modifier = Modifier.padding(horizontal = HEADER_GUTTER),
         )
         if (credit.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
             ReleaseHeaderText(
-                text = credit,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 19.sp,
+                text = if (sleeveType) credit.uppercase(Locale.getDefault()) else credit,
+                style = typography.titleLarge.copy(
+                    fontWeight = if (sleeveType) FontWeight.Medium else FontWeight.Normal,
+                    fontSize = if (sleeveType) 15.sp else 19.sp,
+                    letterSpacing = if (sleeveType) 2.5.sp else typography.titleLarge.letterSpacing,
                 ),
                 color = palette.onBackgroundVariant,
-                maxLines = 1,
+                maxLines = if (sleeveType) Int.MAX_VALUE else 1,
                 modifier = Modifier
                     .padding(horizontal = HEADER_GUTTER)
                     .let { m ->
@@ -1322,10 +1426,41 @@ private fun FullBleedReleaseArtwork(
     modifier: Modifier,
     pauseVideo: Boolean = false,
     albumFade: AlbumArtworkFade? = null,
+    portrait: DecodedAlbumPortrait? = null,
 ) {
     Box(modifier) {
         var canvasCover by remember(canvas?.url, canvas?.fallbackUrl) { mutableStateOf(0f) }
         var posterAspect by remember(poster) { mutableStateOf(1f) }
+        fun posterModifier(aspect: Float, visible: Boolean = true, titleArt: Boolean = false): Modifier = Modifier
+            .matchParentSize()
+            .graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+                // Once the video owns the hero, its bottom fade reveals only the page.
+                alpha = if (visible) 1f - canvasCover else 0f
+            }
+            .drawWithCache {
+                val mask = if (albumFade != null) {
+                    // Finish the portrait's dissolve behind the first title line
+                    // so UI lettering doesn't compete with the art's own type.
+                    val sourceBottom = size.width / aspect
+                    val fadeBottom = if (titleArt) minOf(sourceBottom, albumFade.titleStartPx + 24.dp.toPx()) else sourceBottom
+                    albumFade.shader(size.height, fadeBottom)?.let { ShaderBrush(it) }
+                } else {
+                    Brush.verticalGradient(
+                        colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
+                            val t = i / FADE_CURVE_STOPS.toFloat()
+                            t to Color.Black.copy(alpha = 1f - smootherStep(t))
+                        },
+                        startY = size.height * (1f - FULL_BLEED_FADE_FRACTION),
+                        endY = size.height,
+                    )
+                }
+                onDrawWithContent {
+                    drawContent()
+                    if (mask != null) drawRect(brush = mask, blendMode = BlendMode.DstIn)
+                }
+            }
+            .then(if (albumFade == null) Modifier.background(palette.elevated) else Modifier)
         AsyncImage(
             model = poster,
             contentDescription = null,
@@ -1338,33 +1473,17 @@ private fun FullBleedReleaseArtwork(
                 }
                 onPosterState(state)
             },
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.Offscreen
-                    // Once the video owns the hero, its bottom fade reveals only the page.
-                    alpha = 1f - canvasCover
-                }
-                .drawWithCache {
-                    val mask = if (albumFade != null) {
-                        albumFade.shader(size.height, size.width / posterAspect)?.let { ShaderBrush(it) }
-                    } else {
-                        Brush.verticalGradient(
-                            colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
-                                val t = i / FADE_CURVE_STOPS.toFloat()
-                                t to Color.Black.copy(alpha = 1f - smootherStep(t))
-                            },
-                            startY = size.height * (1f - FULL_BLEED_FADE_FRACTION),
-                            endY = size.height,
-                        )
-                    }
-                    onDrawWithContent {
-                        drawContent()
-                        if (mask != null) drawRect(brush = mask, blendMode = BlendMode.DstIn)
-                    }
-                }
-                .then(if (albumFade == null) Modifier.background(palette.elevated) else Modifier),
+            modifier = posterModifier(posterAspect, visible = portrait == null),
         )
+        if (portrait != null) {
+            Image(
+                painter = portrait.painter,
+                contentDescription = null,
+                contentScale = ContentScale.FillWidth,
+                alignment = Alignment.TopCenter,
+                modifier = posterModifier(portrait.aspect, titleArt = true),
+            )
+        }
         // The TextureView owns its own matching feather on Android.
         canvas?.let { clip ->
             key(clip.url, clip.fallbackUrl) {

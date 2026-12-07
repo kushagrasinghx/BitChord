@@ -174,6 +174,7 @@ import com.music.bitchord.ui.components.VolumeHud
 import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppRoute
 import com.music.bitchord.ui.player.LockscreenLyricsActivity
+import com.music.bitchord.ui.player.NowPlayingLyrics
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.components.SpotifyImportAlert
@@ -2609,6 +2610,11 @@ private fun BitChordApp(
         if (playerSong != null && songActions?.videoId == playerSong.videoId) {
             songActions = playerSong
         }
+    }
+    // The lockscreen's lyrics are the player's, not a second lookup — publish
+    // whatever is showing for this track as it settles.
+    LaunchedEffect(playerSong?.videoId, lyrics) {
+        NowPlayingLyrics.publish(playerSong?.videoId, lyrics)
     }
 
     // The player's whole parameter list, kept apart from the sheet that

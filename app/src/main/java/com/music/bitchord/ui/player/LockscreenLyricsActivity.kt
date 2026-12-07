@@ -77,6 +77,8 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import com.music.bitchord.data.canvas.CanvasArtwork
+import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.settings.AppSettings
@@ -139,6 +141,11 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
     val position = remember(mediaId) { PlaybackPosition() }
     var lines by remember(mediaId) { mutableStateOf<List<LyricLine>?>(null) }
     var everHadTrack by remember { mutableStateOf(false) }
+    // The player's own words, published as they settle — taken as-is, since
+    // a second provider race here can resolve to other words than the ones
+    // the player is singing. Only when the player has nothing (yet) is its
+    // own lookup run, with the same sources in the same order.
+    val sharedLyrics by NowPlayingLyrics.current.collectAsStateWithLifecycle()
 
     LaunchedEffect(controller, mediaId) {
         while (true) {
@@ -156,9 +163,10 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
             delay(POSITION_POLL_MS)
         }
     }
-    LaunchedEffect(mediaId, durationMs) {
+    LaunchedEffect(mediaId, durationMs, sharedLyrics) {
         if (mediaId == null || title.isBlank() || durationMs <= 0L) return@LaunchedEffect
-        lines = LyricsRepository.lyrics(
+        val hit = sharedLyrics?.takeIf { it.videoId == mediaId && it.lines.isNotEmpty() }
+        lines = hit?.lines ?: LyricsRepository.lyrics(
             mediaId,
             title,
             artist,
@@ -169,6 +177,17 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
             AppSettings.prioritizeSyllableSync.value,
         )?.lines
     }
+    // The animated Apple artwork for this album — the player's own looping
+    // clip — over the still sleeve while it loads, under it once it plays.
+    var canvas by remember(mediaId) { mutableStateOf<CanvasArtwork?>(null) }
+    var canvasCover by remember(mediaId) { mutableStateOf(0f) }
+    LaunchedEffect(mediaId, album, artist) {
+        canvas = null
+        canvasCover = 0f
+        if (!AppSettings.animatedCanvas.value) return@LaunchedEffect
+        if (album.isNullOrBlank() || artist.isBlank()) return@LaunchedEffect
+        canvas = CanvasRepository.canvasForAlbum(album, artist)
+    }
 
     // Opened with nothing playing: not a screen, just a closed door.
     if (controller != null && mediaId == null && !everHadTrack) {
@@ -178,16 +197,29 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
 
     val scheme = MaterialTheme.colorScheme
     val hazeState = remember { HazeState() }
+    val playing = controller?.isPlaying == true
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // The sleeve itself, sharp and full-bleed — no blur wash, no dimming.
-        // Also the glass card's sample source.
+        // The animated clip dissolves in over it once it has a frame, and
+        // hands the still back as it drops out. Also the glass card's sample
+        // source.
         Box(Modifier.fillMaxSize().hazeSource(state = hazeState)) {
             AsyncImage(
                 model = art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = 1f - canvasCover },
             )
+            canvas?.let { clip ->
+                CanvasArtworkPlayer(
+                    canvas = clip,
+                    isPlaying = playing,
+                    onCoverChanged = { canvasCover = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         Column(
             Modifier

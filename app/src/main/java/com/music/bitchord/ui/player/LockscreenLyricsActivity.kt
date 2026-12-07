@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -62,6 +61,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
+import dev.chrisbanes.haze.materials.HazeMaterials
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.settings.AppSettings
@@ -162,14 +166,18 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
     }
 
     val scheme = MaterialTheme.colorScheme
+    val hazeState = remember { HazeState() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // The fullscreen player's own backdrop: the sleeve pre-blurred once
         // on a worker thread into a full-bleed wash of its colours, held
-        // across track changes — never the fitted square.
-        FullArtworkBlurBackdrop(
-            image = rememberFullArtworkBlurImage(imageUrl = art?.toString()),
-            modifier = Modifier.fillMaxSize(),
-        )
+        // across track changes — never the fitted square. Also the glass
+        // card's sample source.
+        Box(Modifier.fillMaxSize().hazeSource(state = hazeState)) {
+            FullArtworkBlurBackdrop(
+                image = rememberFullArtworkBlurImage(imageUrl = art?.toString()),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -223,6 +231,7 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                 isPlaying = controller?.isPlaying == true,
                 hasPrevious = controller?.hasPreviousMediaItem() == true,
                 hasNext = controller?.hasNextMediaItem() == true,
+                hazeState = hazeState,
                 trackKey = mediaId.orEmpty(),
                 onSeek = { ms ->
                     controller?.seekTo(ms)
@@ -242,9 +251,10 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
 /**
  * The mini player card: sleeve, title and credit, a seekable progress line
  * with the elapsed and remaining times at its ends, and the transport
- * underneath. Flat translucent, no blur blob — the backdrop behind it already
- * carries the sleeve's colours.
+ * underneath. Liquid glass over the backdrop, like the reference — frosted
+ * and translucent, edged with a hairline.
  */
+@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun TransportCard(
     title: String,
@@ -255,6 +265,7 @@ private fun TransportCard(
     isPlaying: Boolean,
     hasPrevious: Boolean,
     hasNext: Boolean,
+    hazeState: HazeState,
     trackKey: String,
     onSeek: (Long) -> Unit,
     onPlayPause: () -> Unit,
@@ -269,7 +280,12 @@ private fun TransportCard(
         modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(Color.Black.copy(alpha = 0.35f))
+            .hazeEffect(
+                state = hazeState,
+                // Thin, not regular: translucent like Apple's liquid glass,
+                // the backdrop's colours coming through.
+                style = HazeMaterials.thin(Color.Black),
+            )
             .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
@@ -364,8 +380,8 @@ private fun TransportCard(
 
 /**
  * A hairline progress line: tap jumps, drag scrubs, release seeks. The
- * Material slider draws its own ideas of a track and a thumb; this one draws
- * the reference's — a 4dp line and a dot.
+ * reference's line carries no thumb blob, so neither does this one — just
+ * the 4dp track and its fill.
  */
 @Composable
 private fun SeekBar(
@@ -379,7 +395,6 @@ private fun SeekBar(
     var widthPx by remember { mutableIntStateOf(0) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val display = dragFraction ?: shown
-    val thumbRpx = with(LocalDensity.current) { (SEEKBAR_THUMB / 2).roundToPx() }
     // Read through refs inside the drag: the gesture outlives the composition
     // that started it, and a stale width would bend the scrub.
     val latestShown by rememberUpdatedState(shown)
@@ -431,14 +446,6 @@ private fun SeekBar(
                 .clip(CircleShape)
                 .background(Color.White),
         )
-        Box(
-            Modifier
-                .align(Alignment.CenterStart)
-                .offset { IntOffset((widthPx * display).toInt() - thumbRpx, 0) }
-                .size(SEEKBAR_THUMB)
-                .clip(CircleShape)
-                .background(Color.White),
-        )
     }
 }
 
@@ -454,4 +461,3 @@ private val LYRICS_GUTTER = 24.dp
 
 private val SEEKBAR_TOUCH = 32.dp
 private val SEEKBAR_TRACK = 4.dp
-private val SEEKBAR_THUMB = 12.dp

@@ -89,6 +89,8 @@ vi.mock('@/data/music/api', async (importOriginal) => {
 });
 
 const { chooseSignedInResume, useDesktopPlaybackSync } = await import('./desktopPlaybackSync');
+const { extensionQueryKey } = await import('./extension/useExtension');
+const { queryClient } = await import('./lib/queryClient');
 const { usePlayer } = await import('./state/player');
 import * as playerModule from './state/player';
 
@@ -126,6 +128,41 @@ describe('chooseSignedInResume', () => {
     const chosen = chooseSignedInResume(song, localSaved, '0:own');
     expect(chosen?.track.videoId).toBe('video123456');
     expect(chosen?.positionSec).toBe(112.4);
+  });
+
+  it('keeps local track and position when YouTube history still shows the previously observed track', () => {
+    const localSaved = {
+      accountId: '0:own',
+      track: phoneSong,
+      positionSec: 63.2,
+      durationSec: 200,
+      source: { title: 'Local Radio', type: 'radio' as const },
+      lastYtVideoId: song.videoId,
+      savedAt: 2000,
+    };
+
+    const chosen = chooseSignedInResume(song, localSaved, '0:own');
+    expect(chosen?.track.videoId).toBe('phoneSong99');
+    expect(chosen?.positionSec).toBe(63.2);
+    expect(chosen?.source).toEqual({ title: 'Local Radio', type: 'radio' });
+    expect(chosen?.lastYtVideoId).toBe('video123456');
+  });
+
+  it('switches to YouTube track when another device played a newer song on the account', () => {
+    const localSaved = {
+      accountId: '0:own',
+      track: { ...song, videoId: 'olderLocal1' },
+      positionSec: 45,
+      durationSec: 200,
+      source: null,
+      lastYtVideoId: 'olderYt0000',
+      savedAt: 1000,
+    };
+
+    const chosen = chooseSignedInResume(phoneSong, localSaved, '0:own');
+    expect(chosen?.track.videoId).toBe('phoneSong99');
+    expect(chosen?.positionSec).toBe(0);
+    expect(chosen?.lastYtVideoId).toBe('phoneSong99');
   });
 
   it('falls back to local playback when YouTube history has no track', () => {
@@ -200,6 +237,39 @@ describe('useDesktopPlaybackSync', () => {
     spy.mockRestore();
   });
 
+  it('pre-fetches local last-played device track even when signed out or before extension settles', async () => {
+    authStatusMock = { state: 'ready', auth: { signedIn: false, active: null } };
+    localPlaybackMock = async () => ({
+      accountId: 'anonymous',
+      track: song,
+      positionSec: 42,
+      durationSec: 200,
+      source: null,
+      savedAt: 1000,
+    });
+    const spy = vi.spyOn(playerModule, 'prefetchRestoredTrack').mockResolvedValue();
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+
+    await vi.waitFor(() => {
+      expect(usePlayer.getState().nowPlaying?.videoId).toBe('video123456');
+    });
+    expect(spy).toHaveBeenCalled();
+
+    spy.mockClear();
+    await act(async () => {
+      queryClient.setQueryData(extensionQueryKey, {
+        info: { version: '1.0.0', capabilities: ['yt'] },
+        transport: 'direct',
+      });
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    queryClient.removeQueries({ queryKey: extensionQueryKey });
+    spy.mockRestore();
+  });
+
   it('survives StrictMode and parent re-renders while syncing phone playback from YouTube', async () => {
     let resolveYt!: (value: Track) => void;
     ytHistoryMock = () =>
@@ -224,6 +294,39 @@ describe('useDesktopPlaybackSync', () => {
       expect(usePlayer.getState().nowPlaying?.videoId).toBe('phoneSong99');
     });
     expect(usePlayer.getState().status).toBe('paused');
+  });
+
+  it('retries initial YouTube account sync on focus if startup history fetch failed', async () => {
+    const nowSpy = vi.spyOn(Date, 'now');
+    try {
+      nowSpy.mockReturnValue(10_000);
+      ytHistoryMock = async () => {
+        throw new Error('temporary network error');
+      };
+
+      const spy = vi.spyOn(playerModule, 'prefetchRestoredTrack').mockResolvedValue();
+      await act(async () => {
+        root.render(createElement(Harness, { tick: 1 }));
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(usePlayer.getState().nowPlaying).toBeNull();
+
+      ytHistoryMock = async () => phoneSong;
+      nowSpy.mockReturnValue(20_000);
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+      });
+
+      await vi.waitFor(() => {
+        expect(usePlayer.getState().nowPlaying?.videoId).toBe('phoneSong99');
+      });
+      spy.mockRestore();
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it('syncs taskbar thumbnail button states and routes taskbar actions to player controls', async () => {

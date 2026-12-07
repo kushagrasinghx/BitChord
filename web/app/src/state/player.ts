@@ -845,10 +845,12 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     if (resuming) void graph?.ctx.resume();
     // A listener in a party the host has locked: the press moves this device alone.
     if (partyHooks?.onLockedTransport(resuming)) return;
-    if (!audio || status === 'error') {
+    if (!audio || status === 'error' || (restoredPositionSec !== null && prefetchedVideoId !== nowPlaying.videoId)) {
       // A stopped, restored, or failed track starts again from where it was.
-      void startAt(index, { startSec: audio?.currentTime ?? restoredPositionSec ?? 0 });
+      const fallbackStart = restoredPositionSec ?? audio?.currentTime ?? 0;
+      void startAt(index, { startSec: audio && prefetchedVideoId === nowPlaying.videoId ? audio.currentTime : fallbackStart });
     } else if (audio.paused) {
+      decks?.[active]?.engine.promotePrefetched();
       // In a party, a resume waits for the instant the server schedules for everyone.
       if (!partyHooks?.shouldDeferPlay()) void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
     } else {
@@ -873,6 +875,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     cancelCrossfade();
     audio.currentTime = Math.max(0, Math.min(seconds, audio.duration || seconds));
     updatePositionState();
+    for (const listener of userSeekListeners) listener();
     intent();
   },
 
@@ -1817,6 +1820,13 @@ export function onTrackEnded(listener: () => void): () => void {
   return () => endedListeners.delete(listener);
 }
 
+const userSeekListeners = new Set<() => void>();
+/** Called when the user seeks while an audio element is already loaded (even when paused). */
+export function onUserSeek(listener: () => void): () => void {
+  userSeekListeners.add(listener);
+  return () => userSeekListeners.delete(listener);
+}
+
 /** The elements' own events are the source of truth for play state; only the deck in front speaks. */
 function bindElement(deck: Deck, n: number) {
   const element = deck.audio;
@@ -1982,6 +1992,8 @@ export function restoreLastPlayback({
 }): boolean {
   const state = usePlayer.getState();
   if (!replace && (state.nowPlaying !== null || state.queue.length > 0)) return false;
+  ++loadToken;
+  if (prefetching && decks) void decks[active]?.engine.stop().catch(() => {});
   prefetching = null;
   prefetchedVideoId = null;
   cancelNextPrefetch(true);
@@ -2042,10 +2054,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
     applyVolumes();
-    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay: false });
+    const track = await deck.engine.load(entry.track.videoId, {
+      startSec,
+      autoplay: false,
+      meta: metaOf(entry.track),
+      inParty: inParty(),
+      prefetch: true,
+    });
     if (token !== loadToken) return;
 
-    if (job.seekToSec !== null) deck.audio.currentTime = job.seekToSec;
+    if (job.seekToSec !== null) {
+      deck.audio.currentTime = job.seekToSec;
+    } else if (startSec > 0 && Math.abs(deck.audio.currentTime - startSec) > 1) {
+      deck.audio.currentTime = startSec;
+    }
     const shouldPlay = job.startPlay;
     prefetching = null;
     prefetchedVideoId = entry.track.videoId;

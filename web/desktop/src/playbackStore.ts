@@ -29,6 +29,8 @@ export interface SavedPlayback {
   /** Track duration in seconds, if known. */
   durationSec: number;
   source: SavedPlaybackSource | null;
+  /** Most recent track observed at the top of YouTube history when this snapshot was saved. */
+  lastYtVideoId?: string | null;
   savedAt: number;
 }
 
@@ -78,6 +80,7 @@ function normalize(raw: unknown): SavedPlayback | null {
             ...(typeof obj.source.id === 'string' && { id: obj.source.id }),
           }
         : null,
+    lastYtVideoId: typeof obj.lastYtVideoId === 'string' && obj.lastYtVideoId ? obj.lastYtVideoId : null,
     savedAt: Number(obj.savedAt) || Date.now(),
   };
 }

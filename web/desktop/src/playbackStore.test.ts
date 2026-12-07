@@ -39,6 +39,7 @@ describe('playbackStore', () => {
       positionSec: 74.5,
       durationSec: 213,
       source: { title: 'Test Album', type: 'album', id: 'MPREb_1' },
+      lastYtVideoId: 'prevYt12345',
       savedAt: 1700000000000,
     });
 
@@ -48,7 +49,9 @@ describe('playbackStore', () => {
     const disk = JSON.parse(readFileSync(file, 'utf8'));
     expect(disk.track.videoId).toBe('dQw4w9WgXcQ');
     expect(disk.positionSec).toBe(74.5);
+    expect(disk.lastYtVideoId).toBe('prevYt12345');
     expect(playbackGet()?.track.title).toBe('Never Gonna Give You Up');
+    expect(playbackGet()?.lastYtVideoId).toBe('prevYt12345');
   });
 
   it('writes immediately on playbackSaveNow and ignores invalid payloads', () => {

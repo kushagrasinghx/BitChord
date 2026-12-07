@@ -1,11 +1,22 @@
+import type { DetectedExtension } from '@bitchord/shared/bridge';
 import { useEffect, useRef } from 'react';
 import { fetchLastPlayedFromYouTube } from '@/data/music/api';
 import type { Track } from '@/data/music/types';
 import { desktop, type SavedPlayback } from '@/desktop';
+import { extensionQueryKey } from '@/extension/useExtension';
 import { useYtAuth, ytAuthSnapshot } from '@/extension/useYtAuth';
+import { queryClient } from '@/lib/queryClient';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
-import { getAudio, getPlayhead, isApplyingPrefetch, prefetchRestoredTrack, restoreLastPlayback, usePlayer } from '@/state/player';
+import {
+  getAudio,
+  getPlayhead,
+  isApplyingPrefetch,
+  onUserSeek,
+  prefetchRestoredTrack,
+  restoreLastPlayback,
+  usePlayer,
+} from '@/state/player';
 
 const SAVE_INTERVAL_MS = 5_000;
 const RESYNC_MIN_INTERVAL_MS = 5_000;
@@ -15,12 +26,16 @@ export interface ResumeChoice {
   track: Track;
   positionSec: number;
   source?: QueueSource | null;
+  lastYtVideoId?: string | null;
 }
 
 /**
  * Chooses the track to display on the miniplayer when signed in to YouTube:
- * - Uses YouTube's latest played track on that account.
- * - Keeps the local saved position if it matches the exact same track/account.
+ * - Keeps local config/playback.json + position when it matches YouTube's latest track
+ *   or when YouTube history is still pointing to the older track already seen before
+ *   the local track was played on this device.
+ * - Uses YouTube's latest played track when another device played something newer
+ *   (or no matching local track exists).
  * - Falls back to local config/playback.json if YouTube history has no track.
  */
 export function chooseSignedInResume(
@@ -32,15 +47,33 @@ export function chooseSignedInResume(
     localSaved !== null && (localSaved.accountId === activeAccountId || localSaved.accountId === null);
 
   if (ytTrack) {
-    const sameTrack = localMatchesAccount && localSaved.track.videoId === ytTrack.videoId;
+    if (localMatchesAccount) {
+      if (localSaved.track.videoId === ytTrack.videoId) {
+        return {
+          track: {
+            ...ytTrack,
+            durationSec: ytTrack.durationSec ?? localSaved.track.durationSec,
+            thumbnail: ytTrack.thumbnail ?? localSaved.track.thumbnail,
+          },
+          positionSec: localSaved.positionSec,
+          source: localSaved.source,
+          lastYtVideoId: ytTrack.videoId,
+        };
+      }
+      if (localSaved.lastYtVideoId && localSaved.lastYtVideoId === ytTrack.videoId) {
+        return {
+          track: localSaved.track,
+          positionSec: localSaved.positionSec,
+          source: localSaved.source,
+          lastYtVideoId: ytTrack.videoId,
+        };
+      }
+    }
     return {
-      track: {
-        ...ytTrack,
-        durationSec: ytTrack.durationSec ?? (sameTrack ? localSaved.track.durationSec : null),
-        thumbnail: ytTrack.thumbnail ?? (sameTrack ? localSaved.track.thumbnail : null),
-      },
-      positionSec: sameTrack ? localSaved.positionSec : 0,
-      source: sameTrack ? localSaved.source : RECENT_SOURCE,
+      track: ytTrack,
+      positionSec: 0,
+      source: RECENT_SOURCE,
+      lastYtVideoId: ytTrack.videoId,
     };
   }
 
@@ -49,13 +82,14 @@ export function chooseSignedInResume(
       track: localSaved.track,
       positionSec: localSaved.positionSec,
       source: localSaved.source,
+      lastYtVideoId: localSaved.lastYtVideoId ?? null,
     };
   }
 
   return null;
 }
 
-function capturePlaybackSnapshot(): SavedPlayback | null {
+function capturePlaybackSnapshot(lastYtHead: { accountId: string | null; videoId: string } | null): SavedPlayback | null {
   const { queue, index, nowPlaying } = usePlayer.getState();
   if (!nowPlaying) return null;
   const entry = queue[index];
@@ -83,12 +117,14 @@ function capturePlaybackSnapshot(): SavedPlayback | null {
   const durationSec = nowPlaying.durationSec > 0 ? nowPlaying.durationSec : (track.durationSec ?? 0);
   const auth = ytAuthSnapshot();
   const accountId = auth.signedIn && auth.active ? auth.active.id : 'anonymous';
+  const lastYtVideoId = lastYtHead && (lastYtHead.accountId === accountId || lastYtHead.accountId === null) ? lastYtHead.videoId : null;
   return {
     accountId,
     track,
     positionSec,
     durationSec,
     source: entry?.source ?? null,
+    lastYtVideoId,
     savedAt: Date.now(),
   };
 }
@@ -112,7 +148,7 @@ export function useDesktopPlaybackSync(): void {
   const syncedKeyRef = useRef<string | null>(null);
   const restoredVideoRef = useRef<string | null>(null);
   const restoringRef = useRef(false);
-  const lastYtVideoRef = useRef<string | null>(null);
+  const lastYtVideoRef = useRef<{ accountId: string | null; videoId: string } | null>(null);
   const lastYtSyncAtRef = useRef<number>(0);
   const userInteractedRef = useRef(false);
   const localSavedRef = useRef<SavedPlayback | null>(null);
@@ -142,27 +178,40 @@ export function useDesktopPlaybackSync(): void {
       .get()
       .then((localSaved) => {
         localSavedRef.current = localSaved;
+        if (localSaved?.lastYtVideoId && !lastYtVideoRef.current) {
+          lastYtVideoRef.current = { accountId: localSaved.accountId, videoId: localSaved.lastYtVideoId };
+        }
         if (cancelled || !localSaved || userInteractedRef.current || usePlayer.getState().nowPlaying !== null) return;
-        applyRestore(
-          {
-            track: localSaved.track,
-            positionSec: localSaved.positionSec,
-            source: localSaved.source,
-          },
-          false,
-        );
+        if (
+          applyRestore(
+            {
+              track: localSaved.track,
+              positionSec: localSaved.positionSec,
+              source: localSaved.source,
+            },
+            false,
+          )
+        ) {
+          void prefetchRestoredTrack();
+        }
       })
       .catch(() => {});
 
     const push = () => {
       if (!userInteractedRef.current) return;
-      const snapshot = capturePlaybackSnapshot();
-      if (snapshot) void playbackApi.set(snapshot);
+      const snapshot = capturePlaybackSnapshot(lastYtVideoRef.current);
+      if (snapshot) {
+        localSavedRef.current = snapshot;
+        void playbackApi.set(snapshot);
+      }
     };
     const saveNow = () => {
       if (!userInteractedRef.current) return;
-      const snapshot = capturePlaybackSnapshot();
-      if (snapshot) playbackApi.saveNow(snapshot);
+      const snapshot = capturePlaybackSnapshot(lastYtVideoRef.current);
+      if (snapshot) {
+        localSavedRef.current = snapshot;
+        playbackApi.saveNow(snapshot);
+      }
     };
 
     let boundAudio: HTMLAudioElement | null = null;
@@ -199,6 +248,11 @@ export function useDesktopPlaybackSync(): void {
       }
     });
 
+    const unsubSeek = onUserSeek(() => {
+      userInteractedRef.current = true;
+      push();
+    });
+
     const timer = setInterval(() => {
       if (usePlayer.getState().status === 'playing') push();
     }, SAVE_INTERVAL_MS);
@@ -210,10 +264,22 @@ export function useDesktopPlaybackSync(): void {
     window.addEventListener('pagehide', saveNow);
     document.addEventListener('visibilitychange', onHide);
 
+    // If local/synced restore landed before the extension ping settled, pre-fetch as soon as it becomes ready.
+    const unsubQuery = queryClient.getQueryCache().subscribe((event) => {
+      if (cancelled || userInteractedRef.current) return;
+      if (event?.query.queryKey[0] !== extensionQueryKey[0]) return;
+      const detected = queryClient.getQueryData<DetectedExtension | null>(extensionQueryKey);
+      if (!detected?.info.capabilities.includes('yt')) return;
+      const { nowPlaying, status } = usePlayer.getState();
+      if (nowPlaying && status === 'paused') void prefetchRestoredTrack();
+    });
+
     return () => {
       cancelled = true;
       saveNow();
       unsub();
+      unsubSeek();
+      unsubQuery();
       boundAudio?.removeEventListener('seeked', push);
       clearInterval(timer);
       window.removeEventListener('beforeunload', saveNow);
@@ -283,13 +349,16 @@ export function useDesktopPlaybackSync(): void {
     const key = `yt:${activeId ?? 'unknown'}`;
     let cancelled = false;
 
-    const cacheSyncedTrack = (track: Track) => {
+    const cacheChoice = (choice: ResumeChoice) => {
+      const head = lastYtVideoRef.current;
+      const lastYtVideoId = choice.lastYtVideoId ?? (head && head.accountId === activeId ? head.videoId : null);
       const next: SavedPlayback = {
         accountId: activeId,
-        track,
-        positionSec: 0,
-        durationSec: track.durationSec ?? 0,
-        source: RECENT_SOURCE,
+        track: choice.track,
+        positionSec: choice.positionSec,
+        durationSec: choice.track.durationSec ?? 0,
+        source: choice.source ?? RECENT_SOURCE,
+        lastYtVideoId,
         savedAt: Date.now(),
       };
       localSavedRef.current = next;
@@ -301,9 +370,11 @@ export function useDesktopPlaybackSync(): void {
       if (!isInitial && now - lastYtSyncAtRef.current < RESYNC_MIN_INTERVAL_MS) return;
       lastYtSyncAtRef.current = now;
 
+      let ytOk = true;
       const [localSaved, ytTrack] = await Promise.all([
         localSavedRef.current !== null ? Promise.resolve(localSavedRef.current) : playbackApi.get().catch(() => null),
         fetchLastPlayedFromYouTube().catch((error: unknown) => {
+          ytOk = false;
           trackLog.w(`sync: failed reading YouTube history: ${String(error)}`);
           return null;
         }),
@@ -314,37 +385,54 @@ export function useDesktopPlaybackSync(): void {
       const player = usePlayer.getState();
       if (player.status === 'playing' || player.status === 'loading') return;
 
-      if (isInitial) {
+      const currentVideoId = player.nowPlaying?.videoId ?? null;
+      const runInitial = isInitial || syncedKeyRef.current !== key;
+      if (runInitial) {
+        if (!ytOk) {
+          if (currentVideoId !== null && !userInteractedRef.current) void prefetchRestoredTrack();
+          return;
+        }
         syncedKeyRef.current = key;
-        const currentVideoId = player.nowPlaying?.videoId ?? null;
         if (!ytTrack) {
           if (currentVideoId !== null && !userInteractedRef.current) void prefetchRestoredTrack();
           return;
         }
-        lastYtVideoRef.current = ytTrack.videoId;
-        if (currentVideoId === ytTrack.videoId) {
-          void prefetchRestoredTrack();
-          return;
-        }
+        lastYtVideoRef.current = { accountId: activeId, videoId: ytTrack.videoId };
+
         if (userInteractedRef.current || (currentVideoId !== null && restoredVideoRef.current === null)) return;
 
         const choice = chooseSignedInResume(ytTrack, localSaved, activeId);
-        if (choice && applyRestore(choice, currentVideoId !== null)) {
-          cacheSyncedTrack(choice.track);
+        if (!choice) return;
+        if (currentVideoId === choice.track.videoId) {
+          if (localSaved && (localSaved.accountId === activeId || localSaved.accountId === null) && localSaved.lastYtVideoId !== ytTrack.videoId) {
+            const updated: SavedPlayback = { ...localSaved, lastYtVideoId: ytTrack.videoId };
+            localSavedRef.current = updated;
+            void playbackApi.set(updated);
+          }
+          void prefetchRestoredTrack();
+          return;
+        }
+        if (applyRestore(choice, currentVideoId !== null)) {
+          cacheChoice(choice);
           void prefetchRestoredTrack();
         }
         return;
       }
 
-      if (!ytTrack) return;
-      const previousYtVideo = lastYtVideoRef.current;
-      lastYtVideoRef.current = ytTrack.videoId;
+      if (!ytOk || !ytTrack) return;
+      const previousYtVideo = lastYtVideoRef.current?.accountId === activeId ? lastYtVideoRef.current.videoId : null;
+      lastYtVideoRef.current = { accountId: activeId, videoId: ytTrack.videoId };
 
-      const currentVideoId = player.nowPlaying?.videoId ?? null;
       const ytChanged = previousYtVideo !== null && ytTrack.videoId !== previousYtVideo;
       if (currentVideoId === null || (ytChanged && ytTrack.videoId !== currentVideoId)) {
-        if (applyRestore({ track: ytTrack, positionSec: 0, source: RECENT_SOURCE }, currentVideoId !== null)) {
-          cacheSyncedTrack(ytTrack);
+        const choice: ResumeChoice = {
+          track: ytTrack,
+          positionSec: 0,
+          source: RECENT_SOURCE,
+          lastYtVideoId: ytTrack.videoId,
+        };
+        if (applyRestore(choice, currentVideoId !== null)) {
+          cacheChoice(choice);
           void prefetchRestoredTrack();
         }
       }

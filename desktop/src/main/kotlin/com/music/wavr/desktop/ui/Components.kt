@@ -47,6 +47,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -179,10 +182,15 @@ fun WavrArtwork(
             )
         } else if (!url.isNullOrBlank()) {
             val resolved = remember(url, sizePx) { url.artworkAt(sizePx) ?: url }
+            // Same step-down the Android loader does: a big YouTube rendition that does not
+            // exist answers 404, so fall back to hqdefault instead of a blank tile.
+            var loadFailed by remember(resolved) { mutableStateOf(false) }
+            val model = if (loadFailed) (com.music.bitchord.data.model.youTubeThumbnailFallback(resolved) ?: resolved) else resolved
             AsyncImage(
-                model = resolved,
+                model = model,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
+                onError = { if (!loadFailed) loadFailed = true },
                 modifier = Modifier.fillMaxSize(),
             )
         }

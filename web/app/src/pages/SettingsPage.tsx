@@ -1,29 +1,11 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import {
-  Archive,
-  ChevronRight,
-  Download,
-  Gauge,
-  Globe,
-  HardDrive,
-  MoreHorizontal,
-  Music,
-  Palette,
-  PlayCircle,
-  Puzzle,
-  Search,
-  User,
-  Users,
-  Video,
-  Volume2,
-  X,
-} from 'lucide-react';
+import { ChevronRight, Download, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { config } from '@/config';
+import { desktop } from '@/desktop';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useParty } from '@/party/useParty';
-import { Select } from '@/components/Select';
 import { settingsUi } from './settingsStyles';
 
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
@@ -62,6 +44,8 @@ function AddonsLinkRow() {
   return <LinkRow to="/settings/addons" icon={<Puzzle size={20} />} title="Addons" value={value} />;
 }
 
+const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tray';
+
 /** Main settings page, mirroring the Android SettingsSheet layout. */
 export default function SettingsPage() {
   const party = useParty();
@@ -70,21 +54,9 @@ export default function SettingsPage() {
   const match = (title: string) => !q || title.toLowerCase().includes(q);
   const accountMatch = match('Accounts') || match('Account & Integrations');
   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
-  const generalMatch = [
-    'Downloads',
-    'Playback',
-    'Content Preference',
-    'Appearance',
-    'Performance',
-    'Local Music',
-    'Storage',
-    'Backup and Restore',
-    'Miscellaneous',
-    'Language',
-    'Addons',
-  ].some((title) => match(title));
-
-  const [wifiQuality, setWifiQuality] = useState('Auto');
+  const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
+  const generalMatch =
+    addonsMatch || desktopMatch || ['Downloads', 'Playback', 'Content Preference', 'Appearance'].some((title) => match(title));
 
   return (
     <div className={settingsUi.centered}>
@@ -131,30 +103,6 @@ export default function SettingsPage() {
           </>
         )}
 
-        {/* Audio Quality section */}
-        {(match('Audio Quality') || match('Quality')) && (
-          <>
-            <h2 className={settingsUi.sectionHeader}>Audio Quality</h2>
-            <Card>
-              {match('Quality') && (
-                <label className={settingsUi.controlRow}>
-                  <span className={settingsUi.rowIcon} aria-hidden="true"><Volume2 size={18} /></span>
-                  <span className={settingsUi.rowLabel}>Quality</span>
-                  <Select<string>
-                    label="Quality"
-                    value={wifiQuality}
-                    options={[
-                      { value: 'Auto', label: 'Auto' },
-                      { value: 'High', label: 'High' },
-                      { value: 'Low', label: 'Low' },
-                    ]}
-                    onChange={setWifiQuality}
-                  />
-                </label>
-              )}
-            </Card>
-          </>
-        )}
 
         {/* General settings */}
         {generalMatch && (
@@ -172,23 +120,8 @@ export default function SettingsPage() {
             {match('Appearance') && (
               <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
             )}
-            {match('Performance') && (
-              <LinkRow to="/settings/performance" icon={<Gauge size={20} />} title="Performance" value="Frame rate and battery" />
-            )}
-            {match('Local Music') && (
-              <LinkRow to="/settings/local-music" icon={<Music size={20} />} title="Local Music" value="Files on this device" />
-            )}
-            {match('Storage') && (
-              <LinkRow to="/settings/storage" icon={<HardDrive size={20} />} title="Storage" value="Cache and data" />
-            )}
-            {match('Backup and Restore') && (
-              <LinkRow to="/settings/backup-restore" icon={<Archive size={20} />} title="Backup and Restore" value="Export and import data" />
-            )}
-            {match('Miscellaneous') && (
-              <LinkRow to="/settings/miscellaneous" icon={<MoreHorizontal size={20} />} title="Miscellaneous" value="Other options" />
-            )}
-            {match('Language') && (
-              <LinkRow to="/settings/language" icon={<Globe size={20} />} title="Language" value="App language" />
+            {desktopMatch && (
+              <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
             )}
           </Card>
         )}

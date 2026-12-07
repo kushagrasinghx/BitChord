@@ -23,7 +23,6 @@ export type DownloadQuality = 'auto' | 'high' | 'lossless';
 
 interface DownloadSettings {
   quality: DownloadQuality;
-  wifiOnly: boolean;
 }
 
 const PREFS_KEY = 'bitchord:downloads';
@@ -32,9 +31,9 @@ function loadSettings(): DownloadSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<DownloadSettings>;
     const quality = saved.quality === 'high' || saved.quality === 'lossless' ? saved.quality : 'auto';
-    return { quality, wifiOnly: saved.wifiOnly ?? true };
+    return { quality };
   } catch {
-    return { quality: 'auto', wifiOnly: true };
+    return { quality: 'auto' };
   }
 }
 
@@ -61,12 +60,6 @@ const setProgress = (videoId: string, fraction: number | null) =>
   });
 
 const ADDON_FILE_LIMIT = 1024 * 1024 * 1024;
-
-/** On a metered connection (where the browser says so) with Wi-Fi only on. */
-function onMeteredNetwork(): boolean {
-  const connection = (navigator as { connection?: { type?: string; saveData?: boolean } }).connection;
-  return connection?.type === 'cellular';
-}
 
 function extensionFor(mime: string | null, codec: string | null): string {
   switch (codec) {
@@ -155,11 +148,7 @@ export async function downloadTrack(track: Track): Promise<void> {
     toast('Already downloading');
     return;
   }
-  const { quality, wifiOnly } = useDownloadSettings.getState();
-  if (wifiOnly && onMeteredNetwork()) {
-    toast('Downloads are set to Wi-Fi only');
-    return;
-  }
+  const { quality } = useDownloadSettings.getState();
   const artists = track.artists.map((a) => a.name).join(', ');
   const name = artists ? `${artists} - ${track.title}` : track.title;
   setProgress(id, 0);

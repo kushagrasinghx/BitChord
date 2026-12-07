@@ -1663,4 +1663,9 @@
     <string name="replay_year_summary_minutes">Минут прослушано</string>
     <string name="replay_year_mute">Выключить звук истории</string>
     <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="loop_section">Зациклить фрагмент</string>
+    <string name="clear_loop">Сбросить петлю</string>
+    <string name="loop_active">Петля активна</string>
+    <string name="loop_in_lyrics">Зацикливание в тексте</string>
+    <string name="loop_in_lyrics_subtitle">Выбирайте строки в тексте для повтора фрагмента</string>
 </resources>

@@ -40,6 +40,9 @@ import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.cancel
 import com.music.bitchord.sharedui.resources.lyrics_share_pick_limit
 import com.music.bitchord.sharedui.resources.share
+import com.music.bitchord.sharedui.resources.loop
+import com.music.bitchord.sharedui.resources.loop_section
+import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.Haptics
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -324,6 +327,8 @@ internal fun LyricsPickBar(
     shareEnabled: Boolean,
     onCancel: () -> Unit,
     onShare: () -> Unit,
+    loopEnabled: Boolean = false,
+    onLoop: (() -> Unit)? = null,
     /** What the bar frosts over: the queue's source, which holds the backdrop and the lyrics. */
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
@@ -337,17 +342,31 @@ internal fun LyricsPickBar(
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PickAction(
-            label = stringResource(Res.string.cancel),
-            icon = Icons.Rounded.Close,
-            accent = false,
-            enabled = true,
-            modifier = Modifier.weight(1f),
-            onClick = {
-                haptics.play(Haptic.Tap)
-                onCancel()
-            },
-        )
+        if (onLoop == null) {
+            PickAction(
+                label = stringResource(Res.string.cancel),
+                icon = Icons.Rounded.Close,
+                accent = false,
+                enabled = true,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    haptics.play(Haptic.Tap)
+                    onCancel()
+                },
+            )
+        } else {
+            PickAction(
+                label = stringResource(Res.string.loop),
+                icon = BitChordIcons.Repeat,
+                accent = loopEnabled,
+                enabled = loopEnabled,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    haptics.play(Haptic.ToggleOn)
+                    onLoop()
+                },
+            )
+        }
         PickAction(
             label = stringResource(Res.string.share),
             icon = Icons.Rounded.IosShare,

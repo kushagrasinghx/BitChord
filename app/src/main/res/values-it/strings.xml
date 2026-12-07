@@ -1563,4 +1563,9 @@
     <string name="replay_year_summary_minutes">Minuti ascoltati</string>
     <string name="replay_year_mute">Disattiva l’audio della storia</string>
     <string name="replay_year_unmute">Riattiva l’audio della storia</string>
+    <string name="loop_section">Ripeti sezione</string>
+    <string name="clear_loop">Rimuovi loop</string>
+    <string name="loop_active">Loop attivo</string>
+    <string name="loop_in_lyrics">Loop nei testi</string>
+    <string name="loop_in_lyrics_subtitle">Seleziona righe nei testi per ripetere una sezione</string>
 </resources>

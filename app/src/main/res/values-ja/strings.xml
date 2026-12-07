@@ -1591,4 +1591,9 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="loop_section">区間ループ</string>
+    <string name="clear_loop">ループを解除</string>
+    <string name="loop_active">ループ中</string>
+    <string name="loop_in_lyrics">歌詞でループ</string>
+    <string name="loop_in_lyrics_subtitle">歌詞の行を選択して区間をループ再生</string>
 </resources>

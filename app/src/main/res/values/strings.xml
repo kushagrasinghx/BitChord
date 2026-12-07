@@ -1498,4 +1498,8 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="download_folder" translatable="false">Download folder</string>
+    <string name="download_folder_app_storage" translatable="false">App storage (private)</string>
+    <string name="reset_download_folder" translatable="false">Reset download folder</string>
+    <string name="reset_download_folder_subtitle" translatable="false">Revert to Music/BitChord or private app storage</string>
 </resources>

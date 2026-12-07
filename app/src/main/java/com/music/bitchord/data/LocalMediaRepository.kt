@@ -84,6 +84,42 @@ object LocalMediaRepository {
         val scanned = mutableMapOf<String, ScannedTags>()
 
         runCatching {
+            DownloadStore.customTreeUri()?.let { treeUri ->
+                val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+                context.contentResolver.query(
+                    childrenUri,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    ),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val modifiedCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    if (idCol >= 0 && nameCol >= 0) {
+                        while (cursor.moveToNext()) {
+                            val docId = cursor.getString(idCol) ?: continue
+                            val name = cursor.getString(nameCol) ?: continue
+                            if (!isAudioFileName(name)) continue
+                            val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId).toString()
+                            val modified = if (modifiedCol >= 0) cursor.getLong(modifiedCol).takeIf { it > 0 }?.div(1_000) else null
+                            val tags = ScannedTags(null, trackArtworkUrl(docUri), modified, modified)
+                            scanned[docUri] = tags
+                            if (docUri !in knownUris) {
+                                extraSongs.add(buildSongFromUri(context, docUri, name, tags))
+                            }
+                        }
+                    }
+                }
+            }
+        }.onFailure { Log.w(TAG, "Failed scanning custom download folder: ${it.message}") }
+
+        runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val projection = arrayOf(
                     MediaStore.Audio.Media._ID,

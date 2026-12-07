@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.settings.AppSettings
@@ -263,14 +264,66 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
      * taps download twice gets two copies rather than being told they already
      * have one.
      */
-    fun existing(context: Context, name: String): Uri? =
-        if (!AppSettings.exportDownloads.value) {
+    fun customTreeUri(): Uri? =
+        AppSettings.customDownloadFolderUri.value?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+
+    fun formatTreeFolderLabel(treeUri: Uri): String {
+        val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+        return formatTreeDocumentIdLabel(docId ?: treeUri.lastPathSegment.orEmpty())
+    }
+
+    internal fun formatTreeDocumentIdLabel(docId: String): String {
+        val trimmed = docId.trim()
+        if (trimmed.isEmpty()) return "Custom folder"
+        val colon = trimmed.indexOf(':')
+        if (colon < 0) return trimmed
+        val volume = trimmed.substring(0, colon)
+        val path = trimmed.substring(colon + 1).trim('/')
+        return when {
+            volume.equals("primary", ignoreCase = true) && path.isNotEmpty() -> path
+            volume.equals("primary", ignoreCase = true) -> "Internal storage"
+            path.isNotEmpty() -> "$volume/$path"
+            else -> volume
+        }
+    }
+
+    fun existing(context: Context, name: String): Uri? {
+        customTreeUri()?.let { tree ->
+            findInSafTree(context, tree, name)?.let { return it }
+        }
+        return if (!AppSettings.exportDownloads.value) {
             privateFile(context, name).takeIf { it.exists() }?.let(Uri::fromFile)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             mediaStoreEntry(context, name)
         } else {
             legacyFile(name).takeIf { it.exists() }?.let(Uri::fromFile)
         }
+    }
+
+    private fun findInSafTree(context: Context, treeUri: Uri, name: String): Uri? = runCatching {
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+        context.contentResolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            if (idCol < 0 || nameCol < 0) return@use null
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameCol) == name) {
+                    return@use DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(idCol))
+                }
+            }
+            null
+        }
+    }.onFailure { Log.w(TAG, "SAF tree lookup failed for $name: ${it.message}") }.getOrNull()
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun mediaStoreEntry(context: Context, name: String): Uri? = runCatching {
@@ -333,6 +386,7 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
         private val part: File?,
         /** Set on the legacy path only: what [part] is renamed to. */
         private val target: File?,
+        private val isSafDocument: Boolean = false,
     ) {
         internal var releaseReservation: (() -> Unit)? = null
         private var reservationReleased = false
@@ -373,6 +427,9 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
                 )
                 return Uri.fromFile(target)
             }
+            if (isSafDocument) {
+                return uri
+            }
             context.contentResolver.update(
                 uri,
                 ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
@@ -400,6 +457,17 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
      *   download cannot start rather than that it might not finish.
      */
     fun begin(context: Context, name: String, mimeType: String): Pending {
+        customTreeUri()?.let { treeUri ->
+            val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+            val docUri = runCatching {
+                DocumentsContract.createDocument(context.contentResolver, parentDocUri, mimeType, name)
+            }.getOrElse { cause ->
+                Log.w(TAG, "custom folder refused $mimeType for $name: ${cause.message}")
+                error("Could not create $name in selected download folder")
+            } ?: error("Could not create $name in selected download folder")
+            return Pending(context, docUri, name, part = null, target = null, isSafDocument = true)
+        }
         requireFreeSpace(StatFs(freeSpacePath(context)).availableBytes, MIN_FREE_BYTES)
         if (!AppSettings.exportDownloads.value) {
             val target = privateFile(context, name)

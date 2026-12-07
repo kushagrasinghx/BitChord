@@ -62,6 +62,7 @@ jobs:
       - name: Publish prerelease with installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           cd dist
           find . -mindepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.zip' -o -name '*.sha256' \) -exec cp {} . \;

@@ -97,6 +97,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -1053,21 +1054,39 @@ private fun ReleaseHeader(
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        // A full-bleed sleeve bills the release like the sleeve logo on an
+        // Apple Music page: the title large and tight over the dissolve, the
+        // artist tracked out in caps under it. Elsewhere the same lines keep
+        // their plain reading sizes.
+        val logoTitle = MaterialTheme.typography.displaySmall.copy(
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.5).sp,
+            shadow = Shadow(
+                color = Color.Black.copy(alpha = 0.45f),
+                offset = Offset(0f, 3f),
+                blurRadius = 16f,
+            ),
+        )
+        val logoCredit = MaterialTheme.typography.titleLarge.copy(
+            fontWeight = FontWeight.Medium,
+            fontSize = 15.sp,
+            letterSpacing = 3.sp,
+        )
+        Spacer(Modifier.height(if (bleed) 12.dp else 20.dp))
         Text(
             text = page.title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = if (bleed) logoTitle else MaterialTheme.typography.headlineMedium,
             color = palette.onBackground,
             textAlign = TextAlign.Center,
-            maxLines = 2,
+            maxLines = if (bleed) 3 else 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = HEADER_GUTTER),
         )
         if (credit.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(
-                text = credit,
-                style = MaterialTheme.typography.titleLarge.copy(
+                text = if (bleed) credit.uppercase(Locale.ROOT) else credit,
+                style = if (bleed) logoCredit else MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Normal,
                     fontSize = 19.sp,
                 ),

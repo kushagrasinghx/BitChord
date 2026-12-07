@@ -28,14 +28,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Apply Fix 3 (mpv bundling, visible errors, in-app updater)
+      - name: Apply Fix 4 (mpv bundling, visible errors, in-app updater)
         shell: bash
         run: |
           git config core.autocrlf false
           git rm -rq --cached .
           git reset -q --hard
-          git apply --index --whitespace=nowarn fix3/fix3_wavr.patch
-          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.1"|' build.gradle.kts
+          git apply --index --whitespace=nowarn fix4/fix4_wavr.patch
+          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.2"|' build.gradle.kts
           grep -n bitchordVersionName build.gradle.kts
       # Pinned mpv: exact release asset + SHA-256. Fails loudly instead of shipping a mute player.
       - name: Download and bundle mpv.exe (pinned + SHA-256 verified)

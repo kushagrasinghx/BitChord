@@ -164,6 +164,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
   const authReady = authStatus.state !== 'checking';
   const signedIn = authStatus.state === 'ready' && authStatus.auth.signedIn;
   const activeId = signedIn ? (authStatus.auth.active?.id ?? null) : null;
+  const syncSong = usePlayer((s) => s.syncSong);
 
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
@@ -565,10 +566,21 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
     };
   }, [signedIn]);
 
-  // Fast YouTube track sync + background audio prefetch when auth/extension is ready.
+  // Fast YouTube track sync + background audio prefetch when auth/extension is ready and Sync Song is on.
   useEffect(() => {
     const playbackApi = desktop?.playback;
-    if (!playbackApi || !authReady) return;
+    if (!playbackApi) return;
+
+    if (!syncSong) {
+      syncedKeyRef.current = null;
+      lastYtVideoRef.current = null;
+      if (!userInteractedRef.current && usePlayer.getState().nowPlaying !== null) {
+        void prefetchRestoredTrack();
+      }
+      return;
+    }
+
+    if (!authReady) return;
 
     if (!signedIn) {
       if (!userInteractedRef.current && usePlayer.getState().nowPlaying !== null) {
@@ -684,5 +696,5 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
       window.removeEventListener('focus', onReturn);
       document.removeEventListener('visibilitychange', onReturn);
     };
-  }, [authReady, signedIn, activeId]);
+  }, [syncSong, authReady, signedIn, activeId]);
 }

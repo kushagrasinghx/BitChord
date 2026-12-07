@@ -88,6 +88,8 @@ interface Settings {
   showNerdStats: boolean;
   /** Play a music video as its catalogue song (the phone's "Prefer music-only version"). */
   preferMusicOnly: boolean;
+  /** Sync the last played song across Desktop and Mobile signed in with the same YouTube account. */
+  syncSong: boolean;
 }
 
 interface PlayerState extends Settings {
@@ -149,6 +151,7 @@ interface PlayerState extends Settings {
   setAutomixBars: (bars: number) => void;
   setShowNerdStats: (on: boolean) => void;
   setPreferMusicOnly: (on: boolean) => void;
+  setSyncSong: (on: boolean) => void;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
@@ -165,6 +168,7 @@ const DEFAULT_SETTINGS: Settings = {
   automixBars: 16,
   showNerdStats: false,
   preferMusicOnly: false,
+  syncSong: true,
 };
 
 function loadSettings(): Settings {
@@ -176,10 +180,11 @@ function loadSettings(): Settings {
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly } = state;
+  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly, syncSong } =
+    state;
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly }),
+    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly, syncSong }),
   );
 }
 
@@ -1219,6 +1224,11 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   setShowNerdStats(showNerdStats) {
     set({ showNerdStats });
+    saveSettings(get());
+  },
+
+  setSyncSong(syncSong) {
+    set({ syncSong });
     saveSettings(get());
   },
 

@@ -20,6 +20,19 @@ permissions:
   contents: read
 
 jobs:
+  android-compile-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Apply Fix 5 and compile the Android app against the moved canvas files
+        shell: bash
+        run: |
+          git apply --whitespace=nowarn fix5/fix5_wavr.patch
+          ./gradlew :app:compileReleaseKotlin
   windows-msi:
     runs-on: windows-latest
     steps:
@@ -28,14 +41,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Apply Fix 4 (mpv bundling, visible errors, in-app updater)
+      - name: Apply Fix 5 (automix + animated art; includes Fix 3 + Fix 4)
         shell: bash
         run: |
           git config core.autocrlf false
           git rm -rq --cached .
           git reset -q --hard
-          git apply --index --whitespace=nowarn fix4/fix4_wavr.patch
-          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.2"|' build.gradle.kts
+          git apply --index --whitespace=nowarn fix5/fix5_wavr.patch
+          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.3"|' build.gradle.kts
           grep -n bitchordVersionName build.gradle.kts
       # Pinned mpv: exact release asset + SHA-256. Fails loudly instead of shipping a mute player.
       - name: Download and bundle mpv.exe (pinned + SHA-256 verified)
@@ -50,7 +63,7 @@ jobs:
           if ($actual -ne $expected) { Write-Error "mpv SHA-256 mismatch: got $actual"; exit 1 }
           7z x mpv.7z -ompv_extracted -y | Out-Null
           Copy-Item mpv_extracted\mpv.exe desktop\resources\windows\mpv.exe -Force
-          if (Test-Path mpv_extracted\d3dcompiler_43.dll) { Copy-Item mpv_extracted\d3dcompiler_43.dll desktop\resources\windows\ -Force }
+          Copy-Item mpv_extracted\*.dll desktop\resources\windows\ -Force
           if (-not (Test-Path desktop\resources\windows\mpv.exe)) { Write-Error "mpv.exe missing"; exit 1 }
       - name: Build MSI (unsigned), fall back to portable zip
         shell: bash
@@ -75,7 +88,7 @@ jobs:
             desktop/build/compose/binaries/**/*.sha256
 
   publish-release:
-    needs: [windows-msi]
+    needs: [windows-msi, android-compile-check]
     runs-on: ubuntu-latest
     permissions:
       contents: write

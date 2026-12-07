@@ -29,6 +29,7 @@ add_library(bitchord_analysis SHARED
     jni/analysis_jni.cpp
     jni/mel_jni.cpp
     jni/vocal_jni.cpp
+    jni/uvr_mdx_jni.cpp
 )
 
 target_include_directories(bitchord_analysis PRIVATE
@@ -41,7 +42,7 @@ target_include_directories(bitchord_analysis PRIVATE
 target_compile_options(bitchord_analysis PRIVATE -O3 -fvisibility=hidden)
 
 find_library(log-lib log)
-target_link_libraries(bitchord_analysis ${log-lib})
+target_link_libraries(bitchord_analysis ${log-lib} ${CMAKE_DL_LIBS})
 
 # 16KB page-size support (Android 15+ 16KB kernels, Play requirement): align
 # LOAD segments to 16KB. A superset of 4KB alignment, so 4KB devices are

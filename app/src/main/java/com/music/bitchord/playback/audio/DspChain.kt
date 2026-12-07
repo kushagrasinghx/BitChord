@@ -3,14 +3,16 @@ package com.music.bitchord.playback.audio
 import android.util.Log
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.playback.EqualizerProcessor
+import com.music.bitchord.playback.KaraokeController
 import com.music.bitchord.playback.LoudnessProcessor
 import com.music.bitchord.playback.SpatialAudioProcessor
 import com.music.bitchord.playback.TransitionFilterProcessor
+import com.music.bitchord.playback.VocalRemovalProcessor
 
 /**
  * Composite DSP chain executing BitChord's custom audio processors in their canonical sequence:
  *
- * AudioBlock(Float32) -> SpatialAudioProcessor -> EqualizerProcessor
+ * AudioBlock(Float32) -> VocalRemovalProcessor -> SpatialAudioProcessor -> EqualizerProcessor
  *   -> TransitionFilterProcessor -> LoudnessProcessor -> AudioBlock(Float32)
  *
  * Operates purely on in-place Float32 audio blocks without intermediate fixed-point quantization,
@@ -36,7 +38,12 @@ class DspChain(
     val equalizer: EqualizerProcessor = EqualizerProcessor(),
     val transition: TransitionFilterProcessor = TransitionFilterProcessor(),
     val loudness: LoudnessProcessor = LoudnessProcessor(),
+    val vocalRemoval: VocalRemovalProcessor = VocalRemovalProcessor(),
 ) : FloatAudioProcessor {
+
+    init {
+        KaraokeController.registerProcessor(vocalRemoval)
+    }
 
     private var currentSampleRate: Int = 0
     private var processCounter: Long = 0L
@@ -44,6 +51,7 @@ class DspChain(
     override fun configure(sampleRate: Int, channelCount: Int) {
         this.currentSampleRate = sampleRate
         spatial.configure(sampleRate, channelCount)
+        vocalRemoval.configure(sampleRate, channelCount)
         equalizer.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
@@ -52,6 +60,7 @@ class DspChain(
     /** A new track has begun gaplessly on this sink; see [LoudnessProcessor.onStreamBoundary]. */
     fun onStreamBoundary() {
         loudness.onStreamBoundary()
+        vocalRemoval.flush()
     }
 
     override fun process(block: AudioBlock) {
@@ -77,6 +86,8 @@ class DspChain(
             }
         }
 
+        // Cancel centered vocals before spatial widening can spread them into the side channel.
+        vocalRemoval.process(block)
         spatial.process(block)
         equalizer.process(block)
         transition.process(block)
@@ -97,6 +108,7 @@ class DspChain(
     @Suppress("DEPRECATION")
     override fun flush() {
         spatial.flush()
+        vocalRemoval.flush()
         equalizer.flush()
         transition.flush()
         loudness.flush()
@@ -105,6 +117,7 @@ class DspChain(
     override fun reset() {
         processCounter = 0L
         spatial.reset()
+        vocalRemoval.reset()
         equalizer.reset()
         transition.reset()
         loudness.reset()

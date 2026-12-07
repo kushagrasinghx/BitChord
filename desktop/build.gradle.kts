@@ -116,7 +116,7 @@ compose.desktop {
             macOS {
                 bundleID = "com.music.wavr.desktop"
                 dockName = "wavr"
-                iconFile.set(project.file("src/main/resources/icons/wavr-icon.icns").takeIf { it.exists() })
+                iconFile.set(project.file("src/main/resources/icons/wavrmark.icns").takeIf { it.exists() })
             }
 
             windows {
@@ -125,7 +125,7 @@ compose.desktop {
                 dirChooser = true
                 perUserInstall = true
                 upgradeUuid = "7e94c8f1-53a2-49b0-9f1a-4b88a7d02c1e"
-                iconFile.set(project.file("src/main/resources/icons/wavr-icon.ico"))
+                iconFile.set(project.file("src/main/resources/icons/2-wavrmark.ico"))
             }
 
             linux {
@@ -133,7 +133,7 @@ compose.desktop {
                 debMaintainer = "wavr <https://github.com/flamex111/wavr>"
                 menuGroup = "AudioVideo;Audio;Player;"
                 appCategory = "AudioVideo"
-                iconFile.set(project.file("src/main/resources/icons/wavr-icon.png"))
+                iconFile.set(project.file("src/main/resources/icons/1-wavrmark.png"))
             }
         }
 

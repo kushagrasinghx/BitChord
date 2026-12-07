@@ -28,6 +28,27 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Apply Fix 3 (mpv bundling, visible errors, in-app updater)
+        shell: bash
+        run: |
+          git apply --index fix3/fix3_wavr.patch
+          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.1"|' build.gradle.kts
+          grep -n bitchordVersionName build.gradle.kts
+      # Pinned mpv: exact release asset + SHA-256. Fails loudly instead of shipping a mute player.
+      - name: Download and bundle mpv.exe (pinned + SHA-256 verified)
+        shell: pwsh
+        run: |
+          $tag = "20261207"
+          $asset = "mpv-x86_64-20261207-git-afd386480c.7z"
+          $expected = "891dd25ac674a7b7c05f460ed4256f6bf5eec2fca80fc61f844b87bff80b3879"
+          New-Item -ItemType Directory -Force -Path desktop\resources\windows | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$tag/$asset" -OutFile mpv.7z
+          $actual = (Get-FileHash mpv.7z -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { Write-Error "mpv SHA-256 mismatch: got $actual"; exit 1 }
+          7z x mpv.7z -ompv_extracted -y | Out-Null
+          Copy-Item mpv_extracted\mpv.exe desktop\resources\windows\mpv.exe -Force
+          if (Test-Path mpv_extracted\d3dcompiler_43.dll) { Copy-Item mpv_extracted\d3dcompiler_43.dll desktop\resources\windows\ -Force }
+          if (-not (Test-Path desktop\resources\windows\mpv.exe)) { Write-Error "mpv.exe missing"; exit 1 }
       - name: Build MSI (unsigned), fall back to portable zip
         shell: bash
         run: |
@@ -71,5 +92,3 @@ jobs:
             --title "wavr desktop build ${GITHUB_RUN_NUMBER} (unsigned)" \
             --notes "Unsigned desktop installers from the desktop-krishna branch. Windows: SmartScreen > More info > Run anyway. wavr needs mpv installed and on PATH." \
             $(ls ./*.msi ./*.exe ./*.zip ./*.sha256 2>/dev/null)
-
-# build 1.0.0

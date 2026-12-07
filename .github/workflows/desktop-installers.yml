@@ -28,10 +28,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Apply Fix 5 and compile the Android app against the moved canvas files
+      - name: Apply Fix 6 and compile the Android app against the moved canvas files
         shell: bash
         run: |
-          git apply --whitespace=nowarn fix5/fix5_wavr.patch
+          git apply --whitespace=nowarn fix6/fix6_wavr.patch
           ./gradlew :app:compileReleaseKotlin
   windows-msi:
     runs-on: windows-latest
@@ -41,13 +41,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Apply Fix 5 (automix + animated art; includes Fix 3 + Fix 4)
+      - name: Apply Fix 6 (libmpv in installer; includes Fix 3 + 4 + 5)
         shell: bash
         run: |
           git config core.autocrlf false
           git rm -rq --cached .
           git reset -q --hard
-          git apply --index --whitespace=nowarn fix5/fix5_wavr.patch
+          git apply --index --whitespace=nowarn fix6/fix6_wavr.patch
           sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.3"|' build.gradle.kts
           grep -n bitchordVersionName build.gradle.kts
       # Pinned mpv: exact release asset + SHA-256. Fails loudly instead of shipping a mute player.
@@ -65,6 +65,21 @@ jobs:
           Copy-Item mpv_extracted\mpv.exe desktop\resources\windows\mpv.exe -Force
           Copy-Item mpv_extracted\*.dll desktop\resources\windows\ -Force
           if (-not (Test-Path desktop\resources\windows\mpv.exe)) { Write-Error "mpv.exe missing"; exit 1 }
+      # libmpv-2.dll: the embedded video surface (music video + animated artwork) loads this, not mpv.exe.
+      # Same shinchiro release/commit as the pinned mpv.exe, so library and binary are version-matched.
+      - name: Download and bundle libmpv-2.dll (pinned + SHA-256 verified)
+        shell: pwsh
+        run: |
+          $tag = "20261207"
+          $asset = "mpv-dev-x86_64-20261207-git-afd386480c.7z"
+          $expected = "b3a816437948ed2bd93400f671006004f6c87c900023a18a7678f43bd8b9d1f6"
+          Invoke-WebRequest -Uri "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$tag/$asset" -OutFile mpv-dev.7z
+          $actual = (Get-FileHash mpv-dev.7z -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { Write-Error "mpv-dev SHA-256 mismatch: got $actual"; exit 1 }
+          7z x mpv-dev.7z -ompv_dev_extracted -y | Out-Null
+          New-Item -ItemType Directory -Force -Path desktop\resources\windows\mpv | Out-Null
+          Copy-Item mpv_dev_extracted\libmpv-2.dll desktop\resources\windows\mpv\libmpv-2.dll -Force
+          if (-not (Test-Path desktop\resources\windows\mpv\libmpv-2.dll)) { Write-Error "libmpv-2.dll missing"; exit 1 }
       - name: Build MSI (unsigned), fall back to portable zip
         shell: bash
         run: |

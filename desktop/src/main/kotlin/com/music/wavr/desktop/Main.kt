@@ -61,8 +61,15 @@ fun main(args: Array<String>) {
             onDispose { appState.close() }
         }
 
+        // The usable screen area (taskbar excluded). A window taller than this puts the
+        // bottom player bar under the taskbar, so the default size is capped to it.
+        val workArea = remember {
+            runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull()
+        }
+        val startW = minOf(1440, workArea?.width ?: 1440).coerceAtLeast(640)
+        val startH = minOf(900, workArea?.height ?: 900).coerceAtLeast(480)
         val windowState = rememberWindowState(
-            size = DpSize(1440.dp, 900.dp),
+            size = DpSize(startW.dp, startH.dp),
             position = WindowPosition.Aligned(Alignment.Center),
         )
 
@@ -126,7 +133,10 @@ fun main(args: Array<String>) {
                 }
             },
         ) {
-            window.minimumSize = java.awt.Dimension(940, 620)
+            window.minimumSize = java.awt.Dimension(
+                minOf(940, workArea?.width ?: 940),
+                minOf(620, workArea?.height ?: 620),
+            )
             WavrDesktopApp(appState = appState)
         }
     }

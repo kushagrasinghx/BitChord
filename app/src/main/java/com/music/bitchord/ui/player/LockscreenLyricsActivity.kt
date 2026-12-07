@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -51,13 +50,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,10 +73,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.ui.icons.SfIcons
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.settings.AppSettings
@@ -194,15 +196,9 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.fillMaxWidth().padding(end = 8.dp)) {
-                IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterEnd)) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.8f),
-                    )
-                }
-            }
+            // No close glyph: back dismisses, and the reference keeps the
+            // top clean for the billing.
+            Spacer(Modifier.height(8.dp))
             // The billing, small and left like the reference: title over
             // artist, the live-lyrics mark at the row's end.
             Row(
@@ -249,6 +245,7 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                     hasNext = controller.hasNextMediaItem(),
                     hazeState = hazeState,
                     trackKey = mediaId.orEmpty(),
+                    sampledAtNanos = position.sampledAtNanos,
                     onSeekLine = { ms ->
                         controller.seekTo(ms)
                         position.seeks++
@@ -274,7 +271,6 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
  * backdrop — frosted and translucent, edged with a hairline. A tap on any
  * shown line seeks to it.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun TransportCard(
     lines: List<LyricLine>,
@@ -285,6 +281,8 @@ private fun TransportCard(
     hasNext: Boolean,
     hazeState: HazeState,
     trackKey: String,
+    /** When [positionMs] was read, on the frame clock — the sweep extrapolates from it. */
+    sampledAtNanos: Long,
     onSeekLine: (Long) -> Unit,
     onSeek: (Long) -> Unit,
     onPlayPause: () -> Unit,
@@ -303,6 +301,18 @@ private fun TransportCard(
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "cardEnter",
     )
+    // The frame clock the sweep runs on: position reports land four times a
+    // second, and stepping the karaoke fill at that rate reads as stutter.
+    // Extrapolated from the last report between ticks, it moves every frame.
+    var frameNanos by remember(trackKey) { mutableLongStateOf(0L) }
+    LaunchedEffect(trackKey) {
+        while (true) withFrameNanos { frameNanos = it }
+    }
+    val framePosMs = if (isPlaying && frameNanos > 0L) {
+        positionMs + (frameNanos - sampledAtNanos) / 1_000_000L
+    } else {
+        positionMs
+    }
     val cardShape = RoundedCornerShape(24.dp)
     Column(
         modifier
@@ -314,9 +324,14 @@ private fun TransportCard(
             .clip(cardShape)
             .hazeEffect(
                 state = hazeState,
-                // Thin, not regular: translucent like Apple's liquid glass,
-                // the backdrop's colours coming through.
-                style = HazeMaterials.thin(Color.Black),
+                // Truly translucent liquid glass: a whisper of white over a
+                // deep blur, never a tinted slab.
+                style = HazeStyle(
+                    backgroundColor = Color.White.copy(alpha = 0.08f),
+                    tint = HazeTint(Color.White.copy(alpha = 0.05f)),
+                    blurRadius = 28.dp,
+                    noiseFactor = 0f,
+                ),
             )
             .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
             .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -335,29 +350,34 @@ private fun TransportCard(
             label = "lyricAdvance",
         ) { target ->
             val sung = lines.getOrNull(target)
+            val nextStart = lines.getOrNull(if (sung == null) 0 else target + 1)?.timeMs
             Column {
                 listOfNotNull(
                     lines.getOrNull(target - 1)?.takeIf { sung != null },
                     sung,
                     lines.getOrNull(if (sung == null) 0 else target + 1),
                 ).filter { it.text.isNotBlank() }.take(3).forEach { line ->
-                    val lifted = line == sung
-                    Text(
-                        text = line.text,
-                        style = if (lifted) {
-                            MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                        } else {
-                            MaterialTheme.typography.bodyLarge
-                        },
-                        color = if (lifted) Color.White else Color.White.copy(alpha = 0.55f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onSeekLine(line.timeMs) }
-                            .padding(vertical = 3.dp),
-                    )
+                    if (line == sung) {
+                        SweptLine(
+                            line = line,
+                            positionMs = framePosMs,
+                            endMs = sung?.sungUntilMs ?: nextStart,
+                            onSeekLine = onSeekLine,
+                        )
+                    } else {
+                        Text(
+                            text = line.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.55f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSeekLine(line.timeMs) }
+                                .padding(vertical = 3.dp),
+                        )
+                    }
                 }
             }
         }
@@ -421,6 +441,62 @@ private fun TransportCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * The sung line with the karaoke fill: the full line sits dim underneath
+ * while a white copy of the same metrics is clipped to the sung fraction,
+ * which is what keeps the two in register. Word-synced lines fill word by
+ * word (syllable by syllable where the provider split them); line-synced
+ * ones cross evenly to the next stamp.
+ */
+@Composable
+private fun SweptLine(
+    line: LyricLine,
+    positionMs: Long,
+    /** The line's own end, else the next line's stamp — null sings it whole. */
+    endMs: Long?,
+    onSeekLine: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fraction = remember(line, positionMs) {
+        if (line.words.isEmpty()) {
+            val span = ((endMs ?: (line.timeMs + FALLBACK_LINE_MS)) - line.timeMs).coerceAtLeast(1L)
+            ((positionMs - line.timeMs).toFloat() / span).coerceIn(0f, 1f)
+        } else {
+            val spans = line.wordSpans
+            var revealed = 0
+            line.words.forEachIndexed { i, word ->
+                val sung = word.charsSungAt(positionMs).toInt()
+                if (sung > 0) revealed = maxOf(revealed, spans[i].first + sung)
+            }
+            (revealed.toFloat() / line.text.length.coerceAtLeast(1)).coerceIn(0f, 1f)
+        }
+    }
+    val style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onSeekLine(line.timeMs) }
+            .padding(vertical = 3.dp),
+    ) {
+        Text(
+            text = line.text,
+            style = style,
+            color = Color.White.copy(alpha = 0.55f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = line.text,
+            style = style,
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(fraction).clipToBounds(),
+        )
     }
 }
 
@@ -501,6 +577,9 @@ private fun formatMs(ms: Long): String {
 }
 
 private const val POSITION_POLL_MS = 250L
+
+/** A line-synced line with no stated end sings evenly across this. */
+private const val FALLBACK_LINE_MS = 4000L
 
 private val SEEKBAR_TOUCH = 32.dp
 private val SEEKBAR_TRACK = 4.dp

@@ -1649,6 +1649,31 @@ object InnertubeParser {
     /** Header menu icons only the playlist's owner is offered. */
     private val OWNER_ICONS = setOf("DELETE", "EDIT")
 
+    /** A missing, ambiguous or unsupported answer is not a negative answer. */
+    fun parseAddToPlaylistMembership(response: JsonObject): Map<String, Boolean> {
+        if ("error" in response) return emptyMap()
+        val answers = mutableMapOf<String, Boolean>()
+        val ambiguous = mutableSetOf<String>()
+        for (option in collectRenderers(response, "playlistAddToOptionRenderer")) {
+            val id = option.s("playlistId")?.removePrefix("VL")?.takeIf { it.isNotBlank() } ?: continue
+            val state = option["containsSelectedVideos"] as? JsonPrimitive ?: continue
+            val present = if (state.isString) {
+                when {
+                    state.content.equals("ALL", ignoreCase = true) -> true
+                    state.content.equals("NONE", ignoreCase = true) -> false
+                    else -> null
+                }
+            } else state.booleanOrNull
+            if (present == null || id in ambiguous) continue
+            val previous = answers.put(id, present)
+            if (previous != null && previous != present) {
+                answers.remove(id)
+                ambiguous += id
+            }
+        }
+        return answers
+    }
+
     /**
      * The playlists the account can be asked to add a track to.
      *

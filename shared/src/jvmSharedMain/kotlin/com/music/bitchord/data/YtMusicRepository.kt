@@ -1033,7 +1033,7 @@ object YtMusicRepository {
      * playlist collections otherwise lose everything past YouTube's first
      * library-feed response.
      */
-    suspend fun userPlaylists(onPage: (List<UserPlaylist>) -> Unit = {}): Result<List<UserPlaylist>> = call("playlists") {
+    suspend fun userPlaylists(onPage: suspend (List<UserPlaylist>) -> Unit = {}): Result<List<UserPlaylist>> = call("playlists") {
         val out = LinkedHashMap<String, ShelfItem>()
         val seen = HashSet<String>()
         var response = Innertube.browse(LIBRARY_PLAYLISTS)
@@ -1047,6 +1047,27 @@ object YtMusicRepository {
             response = Innertube.browseContinuation(token)
         }
         InnertubeParser.parseUserPlaylists(out.values.toList())
+    }
+
+    private val playlistVideoId = Regex("[A-Za-z0-9_-]{11}")
+
+    fun supportsPlaylistMembership(videoId: String): Boolean = playlistVideoId.matches(videoId)
+
+    /** WEB normally supplies the membership field; WEB_REMIX may omit it entirely. */
+    suspend fun playlistMembershipAnswers(videoId: String): Result<Map<String, Boolean>> {
+        if (!supportsPlaylistMembership(videoId)) return Result.success(emptyMap())
+        val ids = listOf(videoId)
+        return call("playlist membership") {
+            val web = try {
+                InnertubeParser.parseAddToPlaylistMembership(Innertube.getWebAddToPlaylist(ids))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyMap()
+            }
+            if (web.isNotEmpty()) web
+            else InnertubeParser.parseAddToPlaylistMembership(Innertube.getAddToPlaylist(ids))
+        }
     }
 
     /**

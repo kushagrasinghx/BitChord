@@ -5260,132 +5260,133 @@ private fun BitChordApp(
             }
         }
 
-        // ---- Add to playlist / new playlist ----
-        // One sheet for both, because they are one decision: the list of
-        // playlists with a way to make another. `creatingPlaylist` opens it
-        // straight onto the form, which is what the Library tile means.
-        if (playlistTarget != null || creatingPlaylist) {
-            val target = playlistTarget
-            val dismiss = {
-                playlistTarget = null
-                creatingPlaylist = false
+        // Keep the picker composition out of the large BitChordApp JVM method.
+        Isolated {
+            if (playlistTarget != null || creatingPlaylist) {
+                val target = playlistTarget
+                val revision by viewModel.playlistMembershipRevision.collectAsStateWithLifecycle()
+                val session = viewModel.currentPlaylistMembershipSession()
+                val seed = remember(target?.videoId, session, revision, detailStack) {
+                    target?.let(viewModel::initialPlaylistMembership).orEmpty()
+                }
+                key(activeAccountId, activeProfileId, session, target?.videoId, target?.localUri) {
+                    PlaylistPickerSheet(
+                        playlists = if (session == null) emptyList() else playlists,
+                        loading = playlistsLoading,
+                        discoveryError = playlistsError,
+                        onRetryDiscovery = { viewModel.loadPlaylists() },
+                        loadMembership = { playlist, song -> viewModel.playlistMembership(playlist, song, session) },
+                        initialMembership = seed,
+                        loadInitialMembership = { song -> viewModel.loadInitialPlaylistMembership(song, session) },
+                        membershipRevision = revision,
+                        song = target,
+                        startCreating = target == null,
+                        onDismiss = {
+                            playlistTarget = null
+                            creatingPlaylist = false
+                        },
+                        mode = PlaylistPickerMode.Membership { additions, removals ->
+                            target?.let { viewModel.updatePlaylistMembership(additions, removals, it, session) }
+                        },
+                        onCreate = { title, privacy ->
+                            if (session == viewModel.currentPlaylistMembershipSession()) {
+                                viewModel.createPlaylist(title, privacy, target)
+                            }
+                        },
+                    )
+                }
             }
-            key(activeAccountId, activeProfileId, target?.videoId, target?.localUri) {
+
+            albumPlaylistTarget?.let { target ->
                 PlaylistPickerSheet(
                     playlists = playlists,
                     loading = playlistsLoading,
                     discoveryError = playlistsError,
                     onRetryDiscovery = { viewModel.loadPlaylists() },
-                    loadMembership = viewModel::playlistMembership,
-                    song = target,
-                    startCreating = target == null,
-                    onDismiss = dismiss,
-                    mode = PlaylistPickerMode.Membership { additions, removals, pending ->
-                        target?.let { song ->
-                            viewModel.updatePlaylistMembership(additions, removals, pending, song)
-                        }
-                    },
-                    onCreate = { title, privacy -> viewModel.createPlaylist(title, privacy, target) },
-                )
-            }
-        }
-
-        albumPlaylistTarget?.let { target ->
-            PlaylistPickerSheet(
-                playlists = playlists,
-                loading = playlistsLoading,
-                discoveryError = playlistsError,
-                onRetryDiscovery = { viewModel.loadPlaylists() },
-                song = target.songs.firstOrNull(),
-                headerTitle = target.title,
-                onDismiss = { albumPlaylistTarget = null },
-                mode = PlaylistPickerMode.Batch { picked ->
-                    viewModel.addSongsToPlaylists(picked, target.songs) { added, alreadyThere, failed ->
-                        showQueueNotice(
-                            when {
-                                added > 0 -> context.getString(R.string.song_added_to_playlist)
-                                alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
-                                else -> context.getString(R.string.failed)
-                            },
-                        )
-                    }
-                },
-                onCreate = { title, privacy ->
-                    viewModel.createPlaylistWithVideoIds(
-                        title = title,
-                        privacy = privacy,
-                        videoIds = target.songs.map { it.videoId },
-                        songs = target.songs,
-                    )
-                },
-            )
-        }
-
-        // ---- Add to a device playlist / new device playlist ----
-        // The sheet above over the offline player's own playlists, for a track
-        // that is a file on this device. Nothing here waits on a network, so
-        // there is no loading state and the outcome is known on the tap.
-        if (offlinePlaylistTarget != null || creatingOfflinePlaylist) {
-            val target = offlinePlaylistTarget
-            val dismiss = {
-                offlinePlaylistTarget = null
-                creatingOfflinePlaylist = false
-            }
-            val choices = remember(offlinePlaylists) {
-                offlinePlaylists.map { playlist ->
-                    UserPlaylist(
-                        playlistId = playlist.id,
-                        title = playlist.title,
-                        subtitle = context.resources.getQuantityString(
-                            R.plurals.song_count_plural,
-                            playlist.songs.size,
-                            playlist.songs.size,
-                        ),
-                        thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
-                            .takeUnless { playlist.isLiked },
-                    )
-                }
-            }
-            key(target?.videoId, target?.localUri) {
-                PlaylistPickerSheet(
-                    playlists = choices,
-                    loading = false,
-                    initialMembership = offlinePlaylists.associate { playlist ->
-                        playlist.id to (target?.localUri != null &&
-                            playlist.songs.any { it.localUri == target.localUri })
-                    },
-                    song = target,
-                    startCreating = target == null,
-                    offline = true,
-                    onDismiss = dismiss,
-                    mode = PlaylistPickerMode.Membership { additions, removals, pending ->
-                        target?.let { song ->
-                            val before = OfflinePlaylists.playlists.value.associate { playlist ->
-                                playlist.id to playlist.songs.any { it.localUri != null && it.localUri == song.localUri }
-                            }
-                            val addTargets = additions + pending.filter { before[it.playlistId] == false }
-                            val removeTargets = removals + pending.filter { before[it.playlistId] == true }
-                            if (addTargets.isNotEmpty()) OfflinePlaylists.add(addTargets.map { it.playlistId }, listOf(song))
-                            removeTargets.forEach { OfflinePlaylists.remove(OfflinePlaylists.PREFIX + it.playlistId, song) }
-                            val after = OfflinePlaylists.playlists.value.associate { playlist ->
-                                playlist.id to playlist.songs.any { it.localUri != null && it.localUri == song.localUri }
-                            }
-                            showPlaylistSaveNotice(
-                                addTargets.filter { before[it.playlistId] == false && after[it.playlistId] == true },
-                                removeTargets.filter { before[it.playlistId] == true && after[it.playlistId] == false },
-                                pending.any { before[it.playlistId] == null } ||
-                                    addTargets.any { before[it.playlistId] == null ||
-                                        (before[it.playlistId] == false && after[it.playlistId] != true) } ||
-                                    removeTargets.any { before[it.playlistId] == null ||
-                                        (before[it.playlistId] == true && after[it.playlistId] != false) },
+                    song = target.songs.firstOrNull(),
+                    headerTitle = target.title,
+                    onDismiss = { albumPlaylistTarget = null },
+                    mode = PlaylistPickerMode.Batch { picked ->
+                        viewModel.addSongsToPlaylists(picked, target.songs) { added, alreadyThere, failed ->
+                            showQueueNotice(
+                                when {
+                                    added > 0 -> context.getString(R.string.song_added_to_playlist)
+                                    alreadyThere > 0 && failed == 0 -> context.getString(R.string.song_already_in_playlist)
+                                    else -> context.getString(R.string.failed)
+                                },
                             )
                         }
                     },
-                    onCreate = { title, _ ->
-                        OfflinePlaylists.create(title, listOfNotNull(target))
-                        if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
+                    onCreate = { title, privacy ->
+                        viewModel.createPlaylistWithVideoIds(
+                            title = title,
+                            privacy = privacy,
+                            videoIds = target.songs.map { it.videoId },
+                            songs = target.songs,
+                        )
                     },
                 )
+            }
+
+            // Local files use the device store and do not need a network lookup.
+            if (offlinePlaylistTarget != null || creatingOfflinePlaylist) {
+                val target = offlinePlaylistTarget
+                val choices = remember(offlinePlaylists) {
+                    offlinePlaylists.map { playlist ->
+                        UserPlaylist(
+                            playlistId = playlist.id,
+                            title = playlist.title,
+                            subtitle = context.resources.getQuantityString(
+                                R.plurals.song_count_plural,
+                                playlist.songs.size,
+                                playlist.songs.size,
+                            ),
+                            thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+                                .takeUnless { playlist.isLiked },
+                        )
+                    }
+                }
+                key(target?.videoId, target?.localUri) {
+                    PlaylistPickerSheet(
+                        playlists = choices,
+                        loading = false,
+                        initialMembership = offlinePlaylists.associate { playlist ->
+                            playlist.id to (target?.localUri != null &&
+                                playlist.songs.any { it.localUri == target.localUri })
+                        },
+                        song = target,
+                        startCreating = target == null,
+                        offline = true,
+                        onDismiss = {
+                            offlinePlaylistTarget = null
+                            creatingOfflinePlaylist = false
+                        },
+                        mode = PlaylistPickerMode.Membership { addTargets, removeTargets ->
+                            target?.let { song ->
+                                val before = OfflinePlaylists.playlists.value.associate { playlist ->
+                                    playlist.id to playlist.songs.any { it.localUri != null && it.localUri == song.localUri }
+                                }
+                                if (addTargets.isNotEmpty()) OfflinePlaylists.add(addTargets.map { it.playlistId }, listOf(song))
+                                removeTargets.forEach { OfflinePlaylists.remove(OfflinePlaylists.PREFIX + it.playlistId, song) }
+                                val after = OfflinePlaylists.playlists.value.associate { playlist ->
+                                    playlist.id to playlist.songs.any { it.localUri != null && it.localUri == song.localUri }
+                                }
+                                showPlaylistSaveNotice(
+                                    addTargets.filter { before[it.playlistId] == false && after[it.playlistId] == true },
+                                    removeTargets.filter { before[it.playlistId] == true && after[it.playlistId] == false },
+                                    addTargets.any { before[it.playlistId] == null ||
+                                        (before[it.playlistId] == false && after[it.playlistId] != true) } ||
+                                        removeTargets.any { before[it.playlistId] == null ||
+                                            (before[it.playlistId] == true && after[it.playlistId] != false) },
+                                )
+                            }
+                        },
+                        onCreate = { title, _ ->
+                            OfflinePlaylists.create(title, listOfNotNull(target))
+                            if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
+                        },
+                    )
+                }
             }
         }
 
@@ -5402,7 +5403,7 @@ private fun BitChordApp(
                         songs,
                     ) { browseId, pTitle, savedLocally ->
                         showQueueNotice(
-                            context.getString(
+                            if (browseId == null) context.getString(R.string.failed) else context.getString(
                                 if (savedLocally && signedIn) R.string.spotify_import_local_fallback
                                 else R.string.spotify_import_done,
                                 pTitle,

@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,11 +79,13 @@ import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.needsPlaylistMembershipFallback
+import com.music.bitchord.ui.togglePlaylistMembershipDraft
 import java.util.Locale
 import kotlinx.coroutines.launch
 
 sealed interface PlaylistPickerMode {
-    class Membership(val onSave: (List<UserPlaylist>, List<UserPlaylist>, List<UserPlaylist>) -> Unit) : PlaylistPickerMode
+    class Membership(val onSave: (List<UserPlaylist>, List<UserPlaylist>) -> Unit) : PlaylistPickerMode
     class Batch(val onAdd: (List<UserPlaylist>) -> Unit) : PlaylistPickerMode
 }
 
@@ -121,6 +124,8 @@ fun PlaylistPickerSheet(
     onDismiss: () -> Unit,
     loadMembership: suspend (UserPlaylist, Song) -> Result<Boolean> = { _, _ -> Result.failure(IllegalStateException("No membership source")) },
     initialMembership: Map<String, Boolean> = emptyMap(),
+    loadInitialMembership: (suspend (Song) -> Map<String, Boolean>)? = null,
+    membershipRevision: Long = 0L,
     discoveryError: Boolean = false,
     onRetryDiscovery: () -> Unit = {},
     song: Song? = null,
@@ -130,14 +135,17 @@ fun PlaylistPickerSheet(
     songs: List<Song> = emptyList(),
 ) {
     var creating by remember { mutableStateOf(startCreating) }
-    // Draft edits are separate from confirmed answers; an unknown is never false.
-    var initial by remember { mutableStateOf(initialMembership) }
+    // An edit refreshes the answers, not the user's draft. Unresolved rows have no draft.
+    var bulkAnswers by remember(membershipRevision) { mutableStateOf<Map<String, Boolean>?>(null) }
+    var rowAnswers by remember(membershipRevision) { mutableStateOf(emptyMap<String, Boolean>()) }
     var draft by remember { mutableStateOf(emptyMap<String, Boolean>()) }
-    var pendingTap by remember { mutableStateOf(emptySet<String>()) }
-    var failed by remember { mutableStateOf(emptySet<String>()) }
-    var retries by remember { mutableStateOf(emptyMap<String, Int>()) }
-    LaunchedEffect(initialMembership) {
-        if (offline) initial = initialMembership
+    var failed by remember(membershipRevision) { mutableStateOf(emptySet<String>()) }
+    var retries by remember(membershipRevision) { mutableStateOf(emptyMap<String, Int>()) }
+    val onlineMembership = mode is PlaylistPickerMode.Membership && !offline && song != null
+    LaunchedEffect(onlineMembership, song?.videoId, membershipRevision, creating) {
+        if (onlineMembership && song != null && !creating && bulkAnswers == null) {
+            bulkAnswers = loadInitialMembership?.invoke(song).orEmpty()
+        }
     }
     // Batch selection and membership drafts both survive filtering and refreshes.
     var selected by remember { mutableStateOf(emptySet<String>()) }
@@ -146,6 +154,9 @@ fun PlaylistPickerSheet(
     var touched by remember { mutableStateOf(emptyMap<String, UserPlaylist>()) }
     var query by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val visiblePlaylistIds by remember(listState) {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.mapTo(HashSet()) { it.key } }
+    }
     LaunchedEffect(query) { listState.scrollToItem(0) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -214,9 +225,8 @@ fun PlaylistPickerSheet(
                                 when (mode) {
                                     is PlaylistPickerMode.Batch -> mode.onAdd(targets.filter { it.playlistId in selected })
                                     is PlaylistPickerMode.Membership -> mode.onSave(
-                                        targets.filter { initial[it.playlistId] == false && draft[it.playlistId] == true },
-                                        targets.filter { initial[it.playlistId] == true && draft[it.playlistId] == false },
-                                        targets.filter { it.playlistId in pendingTap },
+                                        targets.filter { draft[it.playlistId] == true },
+                                        targets.filter { draft[it.playlistId] == false },
                                     )
                                 }
                             }
@@ -296,41 +306,44 @@ fun PlaylistPickerSheet(
                         ) {
                             items(shown, key = { it.playlistId }) { playlist ->
                                 val id = playlist.playlistId
+                                val confirmed = initialMembership[id] ?: bulkAnswers?.get(id) ?: rowAnswers[id]
                                 val retry = retries[id] ?: 0
-                                LaunchedEffect(id, song?.videoId, retry) {
-                                    if (mode is PlaylistPickerMode.Membership && !offline && song != null && id !in initial && id !in failed) {
+                                val needsFallback = onlineMembership && needsPlaylistMembershipFallback(
+                                    visible = id in visiblePlaylistIds,
+                                    bulkComplete = bulkAnswers != null,
+                                    confirmed = confirmed,
+                                )
+                                LaunchedEffect(id, song?.videoId, membershipRevision, needsFallback, retry) {
+                                    if (onlineMembership && song != null && needsFallback && id !in failed) {
                                         loadMembership(playlist, song).fold(
-                                            onSuccess = { present ->
-                                                initial = initial + (id to present)
-                                                if (id in pendingTap) {
-                                                    draft = draft + (id to !present)
-                                                    pendingTap = pendingTap - id
-                                                }
-                                            },
+                                            onSuccess = { present -> rowAnswers = rowAnswers + (id to present) },
                                             onFailure = { failed = failed + id },
                                         )
                                     }
                                 }
-                                val ticked = if (mode is PlaylistPickerMode.Batch) id in selected else draft[id] ?: initial[id]
+                                val ticked = if (mode is PlaylistPickerMode.Batch) id in selected else draft[id] ?: confirmed
+                                val retryable = onlineMembership && confirmed == null && id in failed
                                 PlaylistRow(
                                     playlist = playlist,
                                     selected = ticked,
-                                    failed = mode is PlaylistPickerMode.Membership && id in failed,
+                                    failed = retryable && ticked == null,
+                                    enabled = !closing && (ticked != null || retryable),
                                     onClick = {
                                         if (!closing) {
-                                            touched = touched + (id to playlist)
                                             if (mode is PlaylistPickerMode.Batch) {
+                                                touched = touched + (id to playlist)
                                                 selected = if (id in selected) selected - id else selected + id
-                                            } else if (ticked == null) {
-                                                if (id in failed) {
-                                                    pendingTap = pendingTap + id
-                                                    failed = failed - id
-                                                    retries = retries + (id to retry + 1)
-                                                } else {
-                                                    pendingTap = if (id in pendingTap) pendingTap - id else pendingTap + id
-                                                }
+                                            } else if (ticked == null && retryable) {
+                                                failed = failed - id
+                                                retries = retries + (id to retry + 1)
                                             } else {
-                                                draft = draft + (id to !ticked)
+                                                val choice = togglePlaylistMembershipDraft(confirmed, draft[id])
+                                                if (choice == null) {
+                                                    draft = draft - id
+                                                } else {
+                                                    touched = touched + (id to playlist)
+                                                    draft = draft + (id to choice)
+                                                }
                                             }
                                         }
                                     },
@@ -437,11 +450,11 @@ private fun SheetTopBar(
 }
 
 @Composable
-private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean?, failed: Boolean, onClick: () -> Unit) {
+private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean?, failed: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

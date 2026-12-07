@@ -963,14 +963,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Re-fetched rather than cached for the session: playlists are edited here. */
     fun loadPlaylists() {
         if (!_signedIn.value || _playlistsLoading.value) return
-        val identity = listenerKey()
+        val session = currentPlaylistMembershipSession() ?: return
         _playlistsLoading.value = true
         _playlistsError.value = false
         viewModelScope.launch {
             val result = YtMusicRepository.userPlaylists { page ->
-                if (identity == listenerKey()) _playlists.value = page
+                withContext(Dispatchers.Main.immediate) {
+                    if (session == currentPlaylistMembershipSession()) _playlists.value = page
+                }
             }
-            if (identity == listenerKey()) {
+            if (session == currentPlaylistMembershipSession()) {
                 result.onSuccess { _playlists.value = it }
                 _playlistsError.value = result.isFailure
                 _playlistsLoading.value = false
@@ -987,6 +989,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val membershipLimiter = Semaphore(3)
     private val membershipWrites = Mutex()
     private val membershipSaves = mutableMapOf<String, Job>()
+    private val membershipHints = PlaylistMembershipHints()
+    private val _playlistMembershipRevision = MutableStateFlow(0L)
+    val playlistMembershipRevision = _playlistMembershipRevision.asStateFlow()
+    private var validatingPlaylistSession = false
+    // Only live rows observed under this listener, not downloads or an earlier listener's pages.
+    private val openPlaylistEvidence = mutableMapOf<String, MutableSet<String>>()
     private var nextPlaylistSaveEventId = 0L
     private val _playlistSaveEvents = MutableStateFlow<List<PlaylistMembershipSaveEvent>>(emptyList())
     val playlistSaveEvents: StateFlow<List<PlaylistMembershipSaveEvent>> = _playlistSaveEvents.asStateFlow()
@@ -1008,24 +1016,70 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return event.result.takeIf { event.identity == listenerKey() }
     }
 
+    fun currentPlaylistMembershipSession(): Long? = membershipHints.session.takeIf {
+        !validatingPlaylistSession && _signedIn.value && listenerKey() != null
+    }
+
     private fun membershipKey(playlist: UserPlaylist): String? =
-        listenerKey()?.let { "$it:${playlist.playlistId}" }
+        currentPlaylistMembershipSession()?.let { "$it:${playlist.playlistId}" }
 
-    private fun invalidateMembership(playlist: UserPlaylist) = invalidateMembership(playlist.browseId)
-
-    private fun invalidateMembership(browseId: String) {
-        val key = listenerKey()?.let { "$it:${browseId.removePrefix("VL")}" } ?: return
+    private fun recordPlaylistMembership(session: Long?, browseId: String, videoIds: Iterable<String>, present: Boolean?) {
+        if (session == null || session != currentPlaylistMembershipSession()) return
+        val id = browseId.removePrefix("VL")
+        val key = "$session:$id"
         membershipVersions[key] = (membershipVersions[key] ?: 0) + 1
         membershipSnapshots.remove(key)
         // Existing awaiters finish against their old generation and retry;
         // cancelling their deferred would cancel the row effect indefinitely.
         membershipFlights.remove(key)
+        membershipHints.record(id, videoIds.filter(YtMusicRepository::supportsPlaylistMembership), present)
+        _playlistMembershipRevision.value = membershipHints.revision
     }
 
-    suspend fun playlistMembership(playlist: UserPlaylist, song: Song): Result<Boolean> {
+    private fun observeOpenPlaylist(session: Long?, browseId: String, rows: List<Song>) {
+        if (session == null || session != currentPlaylistMembershipSession() || !browseId.startsWith("VL")) return
+        val openIds = _detailStack.value.mapTo(HashSet()) { it.browseId }
+        openPlaylistEvidence.keys.retainAll(openIds)
+        if (browseId in openIds) {
+            val evidence = openPlaylistEvidence.getOrPut(browseId) { HashSet() }
+            rows.forEach { if (!it.setVideoId.isNullOrBlank()) evidence += it.videoId }
+        }
+    }
+
+    fun initialPlaylistMembership(song: Song): Map<String, Boolean> {
+        if (currentPlaylistMembershipSession() == null || !YtMusicRepository.supportsPlaylistMembership(song.videoId)) {
+            return emptyMap()
+        }
+        val matches = _detailStack.value.mapNotNullTo(HashSet()) { page ->
+            if (song.videoId !in openPlaylistEvidence[page.browseId].orEmpty()) return@mapNotNullTo null
+            val rows = (page.songs as? UiState.Success)?.data ?: return@mapNotNullTo null
+            page.browseId.removePrefix("VL").takeIf { rows.any { it.videoId == song.videoId } }
+        }
+        return membershipHints.seed(song.videoId, matches)
+    }
+
+    suspend fun loadInitialPlaylistMembership(song: Song, session: Long?): Map<String, Boolean> {
+        if (session == null || session != currentPlaylistMembershipSession()) return emptyMap()
+        val revision = membershipHints.revision
+        // The fast path must not delay the existing visible-row lookup indefinitely.
+        val answers = withTimeoutOrNull(4_000L) {
+            YtMusicRepository.playlistMembershipAnswers(song.videoId).getOrNull()
+        }.orEmpty()
+        if (session != currentPlaylistMembershipSession()) return emptyMap()
+        return membershipHints.acceptLookup(revision, answers)
+    }
+
+    suspend fun playlistMembership(playlist: UserPlaylist, song: Song, session: Long?): Result<Boolean> {
+        if (!YtMusicRepository.supportsPlaylistMembership(song.videoId)) {
+            return Result.failure(IllegalArgumentException("Not a YouTube track"))
+        }
+        if (session == null || session != currentPlaylistMembershipSession()) {
+            return Result.failure(IllegalStateException("Account changed"))
+        }
         val key = membershipKey(playlist) ?: return Result.failure(IllegalStateException("No account"))
         membershipSaves[key]?.join()
         if (key != membershipKey(playlist)) return Result.failure(IllegalStateException("Account changed"))
+        initialPlaylistMembership(song)[playlist.playlistId]?.let { return Result.success(it) }
         membershipSnapshots.get(key)?.let { snapshot ->
             if (System.currentTimeMillis() - snapshot.fetchedAt < 120_000L) {
                 return Result.success(snapshot.entries.any { entry -> entry.videoId == song.videoId })
@@ -1035,7 +1089,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val version = membershipVersions[key] ?: 0
         val flight = membershipFlights.getOrPut(key) {
             viewModelScope.async {
-                membershipLimiter.withPermit { YtMusicRepository.playlistEntries(playlist.browseId) }
+                membershipLimiter.withPermit {
+                    if (key == membershipKey(playlist)) YtMusicRepository.playlistEntries(playlist.browseId)
+                    else Result.failure(IllegalStateException("Account changed"))
+                }
             }.also { deferred ->
                 deferred.invokeOnCompletion {
                     viewModelScope.launch {
@@ -1046,37 +1103,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val result = flight.await()
         if (key != membershipKey(playlist)) return Result.failure(IllegalStateException("Account changed"))
-        if (version != (membershipVersions[key] ?: 0)) return playlistMembership(playlist, song)
+        if (version != (membershipVersions[key] ?: 0)) return playlistMembership(playlist, song, session)
         result.onSuccess { membershipSnapshots.put(key, MembershipSnapshot(it, System.currentTimeMillis())) }
         return result.map { entries -> entries.any { it.videoId == song.videoId } }
     }
 
     fun updatePlaylistMembership(
-        additions: List<UserPlaylist>, removals: List<UserPlaylist>, pending: List<UserPlaylist>, song: Song,
+        additions: List<UserPlaylist>, removals: List<UserPlaylist>, song: Song, session: Long?,
     ) {
-        if (additions.isEmpty() && removals.isEmpty() && pending.isEmpty()) return
+        if (additions.isEmpty() && removals.isEmpty()) return
+        if (session == null || session != currentPlaylistMembershipSession() ||
+            !YtMusicRepository.supportsPlaylistMembership(song.videoId)
+        ) return
         val identity = listenerKey()
         if (!requireSignIn()) {
-            publishPlaylistSave(identity, PlaylistMembershipSaveResult(emptyList(), emptyList(), additions.size + removals.size + pending.size))
+            publishPlaylistSave(identity, PlaylistMembershipSaveResult(emptyList(), emptyList(), additions.size + removals.size))
             return
         }
-        val keys = (additions + removals + pending).mapNotNull(::membershipKey)
+        val keys = (additions + removals).mapNotNull(::membershipKey)
         val save = viewModelScope.launch {
             membershipWrites.withLock {
                 var failed = 0
                 val added = mutableListOf<UserPlaylist>()
                 val removed = mutableListOf<UserPlaylist>()
-                // A tap on an unknown row means toggle the first confirmed
-                // value. Resolve it here so submission survives sheet disposal.
-                val edits: List<Pair<UserPlaylist, Boolean?>> =
-                    additions.map { it to true } + removals.map { it to false } + pending.map { it to null }
-                for ((playlist, requested) in edits) {
-                    if (identity != listenerKey()) { failed++; continue }
+                val edits = additions.map { it to true } + removals.map { it to false }
+                for ((playlist, wantPresent) in edits) {
+                    if (session != currentPlaylistMembershipSession()) { failed++; continue }
                     val entries = YtMusicRepository.playlistEntries(playlist.browseId).getOrNull()
+                    if (session != currentPlaylistMembershipSession()) { failed++; continue }
                     val owned = YtMusicRepository.playlistOwned(playlist.browseId).getOrNull()
-                    if (entries == null || owned != true || identity != listenerKey()) { failed++; continue }
+                    if (entries == null || owned != true || session != currentPlaylistMembershipSession()) { failed++; continue }
                     val matches = entries.filter { it.videoId == song.videoId }
-                    val wantPresent = requested ?: matches.isEmpty()
                     if (wantPresent && matches.isNotEmpty() || !wantPresent && matches.isEmpty()) continue
                     val result: Result<String?> = if (wantPresent) {
                         YtMusicRepository.addToPlaylist(playlist.playlistId, listOf(song.videoId))
@@ -1085,10 +1142,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         YtMusicRepository.removeFromPlaylist(playlist.playlistId,
                             matches.map { it.setVideoId!! to it.videoId }).map { null }
                     }
-                    if (identity != listenerKey()) { failed++; continue }
+                    if (session != currentPlaylistMembershipSession()) { failed++; continue }
                     if (result.isSuccess) {
                         libraryStale = true
-                        invalidateMembership(playlist)
+                        recordPlaylistMembership(session, playlist.browseId, listOf(song.videoId), wantPresent)
                         if (wantPresent) added += playlist else removed += playlist
                         if (wantPresent) appendToOpenPlaylist(playlist.browseId, song, result.getOrNull())
                         else {
@@ -1101,7 +1158,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     } else failed++
                 }
-                publishPlaylistSave(identity, PlaylistMembershipSaveResult(added, removed, failed))
+                if (session == currentPlaylistMembershipSession()) {
+                    publishPlaylistSave(identity, PlaylistMembershipSaveResult(added, removed, failed))
+                }
             }
         }
         keys.forEach { membershipSaves[it] = save }
@@ -1192,8 +1251,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onResult: (added: Int, alreadyThere: Int, failed: Int) -> Unit = { _, _, _ -> },
     ) {
         if (!requireSignIn() || playlists.isEmpty()) return
+        val session = currentPlaylistMembershipSession() ?: return
         viewModelScope.launch {
-            val outcomes = playlists.map { addOne(it, song) }
+            val outcomes = playlists.map { addOne(it, song, session) }
             onResult(
                 outcomes.count { it == AddOutcome.ADDED },
                 outcomes.count { it == AddOutcome.ALREADY_THERE },
@@ -1211,24 +1271,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (songs.isEmpty()) return onResult(0, 0, 0)
         // Answered either way: the queue's picker waits on this to close.
         if (!requireSignIn() || playlists.isEmpty()) return onResult(0, 0, songs.size)
+        val session = currentPlaylistMembershipSession() ?: return onResult(0, 0, songs.size)
         viewModelScope.launch {
             var addedCount = 0
             var alreadyThereCount = 0
             var failedCount = 0
             val uniqueSongs = songs.distinctBy { it.videoId }
             playlists.forEach { playlist ->
+                if (session != currentPlaylistMembershipSession()) {
+                    failedCount += uniqueSongs.size
+                    return@forEach
+                }
                 val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
                     ?.songs as? UiState.Success)?.data
                 val known = openSongs ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
                 val knownIds = known?.mapTo(HashSet()) { it.videoId }
                 val missing = uniqueSongs.filterNot { it.videoId in knownIds.orEmpty() }
                 alreadyThereCount += uniqueSongs.size - missing.size
-                missing.chunked(50).forEach { chunk ->
+                for (chunk in missing.chunked(50)) {
+                    if (session != currentPlaylistMembershipSession()) {
+                        failedCount += chunk.size
+                        continue
+                    }
                     YtMusicRepository.addToPlaylist(playlist.playlistId, chunk.map { it.videoId }).fold(
                         onSuccess = { returned ->
-                            libraryStale = true
-                            invalidateMembership(playlist)
                             addedCount += chunk.size
+                            if (session != currentPlaylistMembershipSession()) return@fold
+                            libraryStale = true
+                            recordPlaylistMembership(session, playlist.browseId, chunk.map { it.videoId }, true)
                             chunk.forEach { song ->
                                 appendToOpenPlaylist(playlist.browseId, song, returned[song.videoId])
                             }
@@ -1243,16 +1313,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private enum class AddOutcome { ADDED, ALREADY_THERE, FAILED }
 
-    private suspend fun addOne(playlist: UserPlaylist, song: Song): AddOutcome {
+    private suspend fun addOne(playlist: UserPlaylist, song: Song, session: Long): AddOutcome {
+        if (session != currentPlaylistMembershipSession()) return AddOutcome.FAILED
         val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
             ?.songs as? UiState.Success)?.data
         val known = openSongs
             ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
+        if (session != currentPlaylistMembershipSession()) return AddOutcome.FAILED
         if (known?.any { it.videoId == song.videoId } == true) return AddOutcome.ALREADY_THERE
         return YtMusicRepository.addToPlaylist(playlist.playlistId, listOf(song.videoId)).fold(
             onSuccess = { added ->
+                if (session != currentPlaylistMembershipSession()) return@fold AddOutcome.ADDED
                 libraryStale = true
-                invalidateMembership(playlist)
+                recordPlaylistMembership(session, playlist.browseId, listOf(song.videoId), true)
                 // The playlist's page may be open behind the picker — it is
                 // reachable from a row's own menu on it — so the track goes
                 // into it for the same reason [addSuggestedSong] does.
@@ -1270,6 +1343,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun createPlaylist(title: String, privacy: PlaylistPrivacy, song: Song? = null) {
         if (!requireSignIn()) return
+        val session = currentPlaylistMembershipSession() ?: return
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
         viewModelScope.launch {
             YtMusicRepository.createPlaylist(
@@ -1278,6 +1352,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 videoIds = listOfNotNull(song?.videoId),
             ).fold(
                 onSuccess = { playlistId ->
+                    if (session != currentPlaylistMembershipSession()) return@fold
+                    song?.let { recordPlaylistMembership(session, "VL$playlistId", listOf(it.videoId), true) }
                     publishCreatedPlaylist(
                         playlistId = playlistId,
                         title = name,
@@ -1307,6 +1383,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
         val uniqueSongs = songs.distinctBy { it.videoId }
+        val session = currentPlaylistMembershipSession() ?: return onResult(0, 0, songs.size)
         viewModelScope.launch {
             val initial = uniqueSongs.take(50)
             val playlistId = YtMusicRepository.createPlaylist(
@@ -1319,14 +1396,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val accepted = initial.mapTo(HashSet()) { it.videoId }
+            recordPlaylistMembership(session, "VL$playlistId", accepted, true)
             // Each later chunk has its own acknowledgement; a rejected chunk
             // cannot be counted merely because the initial create succeeded.
             uniqueSongs.drop(50).chunked(50).forEach { chunk ->
-                if (YtMusicRepository.addToPlaylist(playlistId, chunk.map { it.videoId }).isSuccess) {
-                    accepted.addAll(chunk.map { it.videoId })
+                if (session == currentPlaylistMembershipSession() &&
+                    YtMusicRepository.addToPlaylist(playlistId, chunk.map { it.videoId }).isSuccess
+                ) {
+                    val ids = chunk.map { it.videoId }
+                    accepted.addAll(ids)
+                    recordPlaylistMembership(session, "VL$playlistId", ids, true)
                 }
             }
-            publishCreatedPlaylist(
+            if (session == currentPlaylistMembershipSession()) publishCreatedPlaylist(
                 playlistId = playlistId,
                 title = name,
                 subtitle = getApplication<Application>().resources.getQuantityString(
@@ -1389,8 +1471,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onResult: ((browseId: String?, title: String, savedLocally: Boolean) -> Unit)? = null,
     ) {
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
+        val session = currentPlaylistMembershipSession()
         viewModelScope.launch {
             if (authStore.isSignedIn) {
+                if (session == null || session != currentPlaylistMembershipSession()) {
+                    onResult?.invoke(null, name, false)
+                    return@launch
+                }
                 val initialBatch = videoIds.take(50)
                 YtMusicRepository.createPlaylist(
                     title = name,
@@ -1398,10 +1485,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     videoIds = initialBatch,
                 ).fold(
                     onSuccess = { playlistId ->
+                        recordPlaylistMembership(session, "VL$playlistId", initialBatch, true)
                         if (videoIds.size > 50) {
                             videoIds.drop(50).chunked(50).forEach { chunk ->
-                                YtMusicRepository.addToPlaylist(playlistId, chunk)
+                                if (session == currentPlaylistMembershipSession() &&
+                                    YtMusicRepository.addToPlaylist(playlistId, chunk).isSuccess
+                                ) recordPlaylistMembership(session, "VL$playlistId", chunk, true)
                             }
+                        }
+                        if (session != currentPlaylistMembershipSession()) {
+                            onResult?.invoke(null, name, false)
+                            return@fold
                         }
                         setPlaylistOwned("VL$playlistId", true)
                         libraryStale = true
@@ -1427,6 +1521,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         onResult?.invoke(created.browseId, created.title, false)
                     },
                     onFailure = {
+                        if (session != currentPlaylistMembershipSession()) {
+                            onResult?.invoke(null, name, false)
+                            return@fold
+                        }
                         val local = com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
                         onResult?.invoke(local.browseId, local.title, true)
                     },
@@ -1445,6 +1543,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removeFromPlaylist(browseId: String, song: Song, onRemoved: () -> Unit = {}) {
         val setVideoId = song.setVideoId ?: return
         if (!requireSignIn()) return
+        val session = currentPlaylistMembershipSession() ?: return
         val playlistId = browseId.removePrefix("VL")
         viewModelScope.launch {
             YtMusicRepository.removeFromPlaylist(
@@ -1452,8 +1551,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 listOf(setVideoId to song.videoId),
             ).fold(
                 onSuccess = {
+                    if (session != currentPlaylistMembershipSession()) return@fold
                     libraryStale = true
-                    invalidateMembership(browseId)
+                    // This action removes one exact occurrence, not necessarily every copy.
+                    recordPlaylistMembership(session, browseId, listOf(song.videoId), null)
                     _detailStack.value = _detailStack.value.map { page ->
                         val songs = (page.songs as? UiState.Success)?.data
                         if (page.browseId != browseId || songs == null) {
@@ -1492,12 +1593,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun addSuggestedSong(browseId: String, song: Song) {
         if (!requireSignIn()) return
+        val session = currentPlaylistMembershipSession() ?: return
         val playlistId = browseId.removePrefix("VL")
         viewModelScope.launch {
             YtMusicRepository.addToPlaylist(playlistId, listOf(song.videoId)).fold(
                 onSuccess = { added ->
+                    if (session != currentPlaylistMembershipSession()) return@fold
                     libraryStale = true
-                    invalidateMembership(browseId)
+                    recordPlaylistMembership(session, browseId, listOf(song.videoId), true)
                     _detailStack.value = _detailStack.value.map { page ->
                         if (page.browseId != browseId) {
                             page
@@ -2013,6 +2116,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tapping a tab should leave any pushed page behind. */
     fun clearDetail() {
         if (_detailStack.value.isNotEmpty()) _detailStack.value = emptyList()
+        openPlaylistEvidence.clear()
         navigator.onDetailStackShrunk(0)
     }
 
@@ -3050,6 +3154,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val resolved = browseTypeOf(browseId, type)
+        val playlistSession = currentPlaylistMembershipSession()
         _detailStack.value += DetailPage(
             browseId = browseId,
             title = title,
@@ -3147,11 +3252,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> {
                     YtMusicRepository.browseSongs(browseId).fold(
                         onSuccess = { page ->
+                            observeOpenPlaylist(playlistSession, browseId, page.songs)
                             // Free here — the page that returned these rows is
                             // the one thing that states who made the playlist,
                             // so its own menu never has to go and ask. Recorded
                             // even when the listing came back empty.
-                            page.owned?.let { setPlaylistOwned(browseId, it) }
+                            if (playlistSession == currentPlaylistMembershipSession()) {
+                                page.owned?.let { setPlaylistOwned(browseId, it) }
+                            }
                             // Only for the caller that had nothing: a card's own
                             // title is what the user just tapped, and must not
                             // be swapped for the header's wording underneath them.
@@ -3209,7 +3317,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Only once the first page is on screen: [fillIn] appends to it,
             // and has nothing to append to before this.
-            more?.let { fillIn(browseId, it, thumbnailUrl ?: artwork) }
+            more?.let { fillIn(browseId, it, thumbnailUrl ?: artwork, playlistSession) }
         }
     }
 
@@ -3432,7 +3540,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * for. A page that adds nothing new (below) is the other exit, for a feed
      * that loops back on itself instead of running dry.
      */
-    private fun fillIn(browseId: String, token: String, artworkFallback: String?) {
+    private fun fillIn(browseId: String, token: String, artworkFallback: String?, playlistSession: Long? = null) {
         fillInJobs[browseId]?.cancel()
         fillInJobs[browseId] = viewModelScope.launch {
             // Publish and draw the first response before spending the shared
@@ -3486,6 +3594,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A page with nothing new for any copy means the feed has looped
                 // back rather than run dry with a token still attached.
                 if (!progressed) return@launch
+                observeOpenPlaylist(playlistSession, browseId, fetched.songs)
                 _detailStack.value = updated
                 next = fetched.continuation
             }
@@ -3614,6 +3723,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val stack = _detailStack.value
         if (stack.isEmpty()) return false
         _detailStack.value = stack.dropLast(1)
+        val popped = stack.last().browseId
+        if (_detailStack.value.none { it.browseId == popped }) openPlaylistEvidence.remove(popped)
         navigator.onDetailStackShrunk(_detailStack.value.size)
         return true
     }
@@ -3683,6 +3794,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // The old implementation persisted first and unconditionally set
             // signedIn=true; a half-finished channel chooser therefore became
             // a durable broken "Personal" account.
+            validatingPlaylistSession = true
+            resetPlaylistMembership()
             Innertube.cookie = session.cookie
             Innertube.adoptSessionScope(
                 pageId = session.pageId,
@@ -3694,16 +3807,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             Innertube.selectChannel(session.pageId, session.dataSyncId, session.authUser)
 
-            val account = withTimeoutOrNull(20_000L) {
-                var result = YtMusicRepository.account()
-                if (result.isFailure) {
-                    delay(750L)
-                    result = YtMusicRepository.account()
+            val account = try {
+                withTimeoutOrNull(20_000L) {
+                    var result = YtMusicRepository.account()
+                    if (result.isFailure) {
+                        delay(750L)
+                        result = YtMusicRepository.account()
+                    }
+                    result.getOrNull()
                 }
-                result.getOrNull()
+            } catch (e: Exception) {
+                finishRejectedPlaylistSession(oldAccountId, oldProfileId)
+                throw e
             }
             if (account == null) {
-                restoreActiveSession(oldAccountId, oldProfileId)
+                finishRejectedPlaylistSession(oldAccountId, oldProfileId)
                 onComplete(false)
                 return@launch
             }
@@ -3719,7 +3837,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }?.accountId ?: sessionId(session.cookie, null)
             }
             if (accountId == null) {
-                restoreActiveSession(oldAccountId, oldProfileId)
+                finishRejectedPlaylistSession(oldAccountId, oldProfileId)
                 onComplete(false)
                 return@launch
             }
@@ -3765,7 +3883,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Every resolver verdict and personalised page belongs to the
             // identity that was active before validation succeeded.
             StreamResolver.onSessionChanged()
+            validatingPlaylistSession = false
             if (wasSignedIn) clearListenerState()
+            else resetPlaylistMembership()
             reloadForAccount()
             loadChannels(force = true)
             onComplete(true)
@@ -3773,11 +3893,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Put request signing back exactly as it was after a rejected candidate. */
-    private fun restoreActiveSession(accountId: String?, selectedProfileId: String?) {
+    private fun finishRejectedPlaylistSession(accountId: String?, selectedProfileId: String?) {
         val account = authStore.sessions.firstOrNull { it.accountId == accountId }
         val profile = account?.profiles?.firstOrNull { it.profileId == selectedProfileId }
         Innertube.cookie = account?.cookie
         Innertube.selectChannel(profile?.pageId, profile?.dataSyncId, profile?.authUser)
+        validatingPlaylistSession = false
+        resetPlaylistMembership()
+        loadPlaylists()
     }
 
     /** Selects an identity without ever allowing a response to replace it. */
@@ -3881,13 +4004,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _account.value = null
         likedSyncJob?.cancel()
         LikeState.clear()
-        _playlistsLoading.value = false
-        _playlistsError.value = false
-        membershipSnapshots.evictAll()
-        membershipFlights.keys.forEach { key -> membershipVersions[key] = (membershipVersions[key] ?: 0) + 1 }
-        membershipFlights.values.forEach { it.cancel() }
-        membershipFlights.clear()
-        membershipSaves.clear()
+        resetPlaylistMembership()
         _playlists.value = emptyList()
         _playlistOwned.value = emptyMap()
         ownershipInFlight.clear()
@@ -3901,6 +4018,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _playlists.value = cached.playlists
             _playlistOwned.value = cached.owned
         }
+    }
+
+    private fun resetPlaylistMembership() {
+        membershipHints.reset()
+        openPlaylistEvidence.clear()
+        membershipSnapshots.evictAll()
+        val flights = membershipFlights.values.toList()
+        membershipFlights.clear()
+        flights.forEach { it.cancel() }
+        membershipVersions.clear()
+        membershipSaves.clear()
+        _playlistsLoading.value = false
+        _playlistsError.value = false
+        _playlistMembershipRevision.value = membershipHints.revision
     }
 
     /**
@@ -3951,6 +4082,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // them would show the next signed-in user someone else's hearts.
         likedSyncJob?.cancel()
         LikeState.clear()
+        resetPlaylistMembership()
         _playlists.value = emptyList()
         _playlistOwned.value = emptyMap()
         ownershipInFlight.clear()

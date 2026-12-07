@@ -99,8 +99,8 @@ object Innertube {
     private const val WEB_REMIX_CLIENT_ID = "67"
 
     /**
-     * The plain youtube.com client, for [webNext] only. Kept in step with the
-     * WEB entry in [PlayerClient]; `next` is lenient about an old version.
+     * The plain youtube.com client, for [webNext] and playlist membership.
+     * Kept in step with the WEB entry in [PlayerClient].
      */
     private const val WEB_CLIENT_VERSION = "2.20260708.00.00"
     private const val WEB_CLIENT_ID = "1"
@@ -690,6 +690,61 @@ object Innertube {
                 },
             )
         }.body<JsonObject>()
+    }
+
+    /** The WEB add-to-playlist dialog is a read, despite the endpoint name. */
+    suspend fun getWebAddToPlaylist(videoIds: List<String>): JsonObject {
+        requireSession()
+        ensureSessionScope()
+        val sessionCookie = cookie ?: throw NotSignedInException()
+        val session = scope
+        val authUser = authUserFor(session)
+        val pageId = pageIdFor(session)
+        val dataSyncId = dataSyncIdFor(session)
+        val visitor = visitorData
+        val language = currentLanguage
+        val region = currentRegion
+        return client.post("$YOUTUBE_ORIGIN/youtubei/v1/playlist/get_add_to_playlist") {
+            contentType(ContentType.Application.Json)
+            parameter("prettyPrint", "false")
+            parameter("hl", language)
+            header("User-Agent", WEB_USER_AGENT)
+            header("Accept-Language", acceptLanguageHeader)
+            header("Origin", YOUTUBE_ORIGIN)
+            header("X-Origin", YOUTUBE_ORIGIN)
+            header("Referer", "$YOUTUBE_ORIGIN/")
+            header("X-YouTube-Client-Name", WEB_CLIENT_ID)
+            header("X-YouTube-Client-Version", WEB_CLIENT_VERSION)
+            header("Cookie", sessionCookie)
+            header("X-Goog-AuthUser", authUser)
+            pageId?.let { header("X-Goog-PageId", it) }
+            visitor?.let { header("X-Goog-Visitor-Id", it) }
+            sapisidFrom(sessionCookie)?.let { header("Authorization", sapisidHash(it, YOUTUBE_ORIGIN)) }
+            setBody(buildJsonObject {
+                putJsonObject("context") {
+                    putJsonObject("client") {
+                        put("clientName", "WEB")
+                        put("clientVersion", WEB_CLIENT_VERSION)
+                        put("hl", language)
+                        put("gl", region)
+                        visitor?.let { put("visitorData", it) }
+                    }
+                    putJsonObject("user") {
+                        put("lockedSafetyMode", false)
+                        dataSyncId?.let { put("onBehalfOfUser", it) }
+                    }
+                    putJsonObject("request") { put("useSsl", true) }
+                }
+                putJsonArray("videoIds") { videoIds.forEach { add(it) } }
+            })
+        }.body<JsonObject>()
+    }
+
+    suspend fun getAddToPlaylist(videoIds: List<String>): JsonObject {
+        requireSession()
+        return postMusic("playlist/get_add_to_playlist") {
+            putJsonArray("videoIds") { videoIds.forEach { add(it) } }
+        }
     }
 
     /**

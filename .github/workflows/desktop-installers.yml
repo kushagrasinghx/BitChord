@@ -31,7 +31,10 @@ jobs:
       - name: Apply Fix 3 (mpv bundling, visible errors, in-app updater)
         shell: bash
         run: |
-          git apply --index fix3/fix3_wavr.patch
+          git config core.autocrlf false
+          git rm -rq --cached .
+          git reset -q --hard
+          git apply --index --whitespace=nowarn fix3/fix3_wavr.patch
           sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.1"|' build.gradle.kts
           grep -n bitchordVersionName build.gradle.kts
       # Pinned mpv: exact release asset + SHA-256. Fails loudly instead of shipping a mute player.

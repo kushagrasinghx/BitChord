@@ -425,6 +425,10 @@
     <string name="integrate_spotify_canvas">Spotify Canvas\'ı kur</string>
     <string name="lastfm_login">Last.fm girişi</string>
     <string name="lastfm_login_description">Scrobbling\'i etkinleştirmek için Last.fm hesabınızla giriş yapın.</string>
+    <string name="lastfm_waiting_for_approval">Last.fm sayfasında BitChord\'a izin verin, ardından buraya dönün. Gerisi kendiliğinden tamamlanır.</string>
+    <string name="lastfm_continue_in_browser">Last.fm\'e devam et</string>
+    <string name="lastfm_open_again">Last.fm\'i yeniden aç</string>
+    <string name="lastfm_sign_in_expired">Bu oturum açma işleminin süresi doldu. Yeniden denemek için Last.fm\'e devam et\'e dokunun.</string>
     <string name="lastfm_now_playing_subtitle">Last.fm\'i ne dinlediğinle güncelle</string>
     <string name="scrobble_primary_artist_only">Yalnızca birincil sanatçıyı scrobble et</string>
     <string name="scrobble_primary_artist_only_subtitle">Bir parçanın birden fazla sanatçısı olduğunda ilk sanatçıyı kullan</string>

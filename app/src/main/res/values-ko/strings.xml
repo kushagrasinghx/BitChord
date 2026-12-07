@@ -606,6 +606,10 @@
     <string name="integrate_spotify_canvas">Spotify Canvas 설정</string>
     <string name="lastfm_login">Last.fm 로그인</string>
     <string name="lastfm_login_description">스크로블을 켜려면 Last.fm 계정으로 로그인하세요.</string>
+    <string name="lastfm_waiting_for_approval">Last.fm 페이지에서 BitChord를 허용한 뒤 여기로 돌아오세요. 나머지는 자동으로 완료됩니다.</string>
+    <string name="lastfm_continue_in_browser">Last.fm에서 계속</string>
+    <string name="lastfm_open_again">Last.fm 다시 열기</string>
+    <string name="lastfm_sign_in_expired">로그인이 만료되었습니다. Last.fm에서 계속을 눌러 다시 시도하세요.</string>
     <string name="lastfm_now_playing_subtitle">지금 듣는 곡을 Last.fm에 업데이트합니다</string>
     <string name="scrobble_primary_artist_only">주 아티스트만 스크로블</string>
     <string name="scrobble_primary_artist_only_subtitle">음악에 여러 아티스트가 참여한 경우 첫 아티스트만 사용</string>

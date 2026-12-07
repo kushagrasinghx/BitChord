@@ -430,6 +430,10 @@
     <string name="integrate_spotify_canvas">Thiết lập Spotify Canvas</string>
     <string name="lastfm_login">Đăng nhập Last.fm</string>
     <string name="lastfm_login_description">Đăng nhập bằng tài khoản Last.fm của bạn để bật tính năng scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Cho phép BitChord trên trang Last.fm rồi quay lại đây. Phần còn lại sẽ tự hoàn tất.</string>
+    <string name="lastfm_continue_in_browser">Tiếp tục đến Last.fm</string>
+    <string name="lastfm_open_again">Mở lại Last.fm</string>
+    <string name="lastfm_sign_in_expired">Phiên đăng nhập đã hết hạn. Nhấn Tiếp tục đến Last.fm để thử lại.</string>
     <string name="lastfm_now_playing_subtitle">Cập nhật lên Last.fm nội dung bạn đang nghe</string>
     <string name="scrobble_primary_artist_only">Chỉ scrobble nghệ sĩ chính</string>
     <string name="scrobble_primary_artist_only_subtitle">Chỉ dùng nghệ sĩ đầu tiên khi bản nhạc ghi nhận nhiều nghệ sĩ</string>

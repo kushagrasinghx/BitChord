@@ -443,6 +443,10 @@
     <string name="integrate_spotify_canvas">Configura Spotify Canvas</string>
     <string name="lastfm_login">Accesso Last.fm</string>
     <string name="lastfm_login_description">Accedi con il tuo account Last.fm per attivare lo scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Autorizza BitChord nella pagina di Last.fm, poi torna qui. Il resto avviene da sé.</string>
+    <string name="lastfm_continue_in_browser">Continua su Last.fm</string>
+    <string name="lastfm_open_again">Riapri Last.fm</string>
+    <string name="lastfm_sign_in_expired">L\'accesso è scaduto. Tocca Continua su Last.fm per riprovare.</string>
     <string name="lastfm_now_playing_subtitle">Aggiorna Last.fm con quello che stai ascoltando</string>
     <string name="scrobble_primary_artist_only">Registra solo l\'artista principale</string>
     <string name="scrobble_primary_artist_only_subtitle">Usa il primo artista quando un brano accredita più artisti</string>

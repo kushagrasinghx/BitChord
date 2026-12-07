@@ -384,6 +384,10 @@
     <string name="integrate_spotify_canvas">设置 Spotify Canvas</string>
     <string name="lastfm_login">Last.fm 登录</string>
     <string name="lastfm_login_description">使用你的 Last.fm 账号登录以启用 Scrobbling。</string>
+    <string name="lastfm_waiting_for_approval">请在 Last.fm 页面上授权 BitChord，然后返回此处。其余步骤会自动完成。</string>
+    <string name="lastfm_continue_in_browser">前往 Last.fm</string>
+    <string name="lastfm_open_again">重新打开 Last.fm</string>
+    <string name="lastfm_sign_in_expired">此次登录已过期。请点按“前往 Last.fm”重试。</string>
     <string name="lastfm_now_playing_subtitle">将你正在收听的内容更新到 Last.fm</string>
     <string name="lead_with_song">优先显示歌曲</string>
     <string name="lead_with_song_subtitle">将歌曲标题显示在粗体行，而不是艺人名</string>

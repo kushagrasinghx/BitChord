@@ -360,6 +360,10 @@
     <string name="integrate_spotify_canvas">Skonfiguruj Spotify Canvas</string>
     <string name="lastfm_login">Logowanie do Last.fm</string>
     <string name="lastfm_login_description">Zaloguj się za pomocą konta Last.fm, aby włączyć scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Zezwól BitChord na stronie Last.fm, a potem wróć tutaj. Reszta zrobi się sama.</string>
+    <string name="lastfm_continue_in_browser">Przejdź do Last.fm</string>
+    <string name="lastfm_open_again">Otwórz Last.fm ponownie</string>
+    <string name="lastfm_sign_in_expired">To logowanie wygasło. Dotknij Przejdź do Last.fm, aby spróbować ponownie.</string>
     <string name="lastfm_now_playing_subtitle">Aktualizuj Last.fm tym, czego słuchasz</string>
     <string name="lead_with_song">Podkreśl piosenkę</string>
     <string name="lead_with_song_subtitle">Umieszcza tytuł na pogrubionej linii zamiast artysty</string>

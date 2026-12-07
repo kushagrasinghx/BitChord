@@ -384,6 +384,10 @@
     <string name="integrate_spotify_canvas">Spotify Canvasを設定</string>
     <string name="lastfm_login">Last.fmログイン</string>
     <string name="lastfm_login_description">Last.fmアカウントでログインするとスクロブリングが有効になります。</string>
+    <string name="lastfm_waiting_for_approval">Last.fm のページで BitChord を許可してから、ここに戻ってください。あとは自動で完了します。</string>
+    <string name="lastfm_continue_in_browser">Last.fm で続ける</string>
+    <string name="lastfm_open_again">Last.fm をもう一度開く</string>
+    <string name="lastfm_sign_in_expired">このサインインは期限切れです。「Last.fm で続ける」をタップしてやり直してください。</string>
     <string name="lastfm_now_playing_subtitle">今聴いているものをLast.fmに反映します</string>
     <string name="lead_with_song">曲名を先頭に</string>
     <string name="lead_with_song_subtitle">太字の行にアーティストではなく曲名を表示します</string>

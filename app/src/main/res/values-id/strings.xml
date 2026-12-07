@@ -384,6 +384,10 @@
     <string name="integrate_spotify_canvas">Siapkan Spotify Canvas</string>
     <string name="lastfm_login">Login Last.fm</string>
     <string name="lastfm_login_description">Masuk dengan akun Last.fm Anda untuk mengaktifkan scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Izinkan BitChord di halaman Last.fm, lalu kembali ke sini. Selanjutnya berjalan otomatis.</string>
+    <string name="lastfm_continue_in_browser">Lanjutkan ke Last.fm</string>
+    <string name="lastfm_open_again">Buka Last.fm lagi</string>
+    <string name="lastfm_sign_in_expired">Proses masuk ini kedaluwarsa. Ketuk Lanjutkan ke Last.fm untuk mencoba lagi.</string>
     <string name="lastfm_now_playing_subtitle">Perbarui Last.fm dengan apa yang sedang Anda dengarkan</string>
     <string name="lead_with_song">Utamakan lagu</string>
     <string name="lead_with_song_subtitle">Menempatkan judul pada baris tebal, bukan artis</string>

@@ -417,6 +417,10 @@
     <string name="integrate_spotify_canvas">Настроить Spotify Canvas</string>
     <string name="lastfm_login">Вход в Last.fm</string>
     <string name="lastfm_login_description">Войдите в свой аккаунт Last.fm, чтобы включить скробблинг.</string>
+    <string name="lastfm_waiting_for_approval">Разрешите доступ BitChord на странице Last.fm и вернитесь сюда. Остальное произойдёт само.</string>
+    <string name="lastfm_continue_in_browser">Перейти на Last.fm</string>
+    <string name="lastfm_open_again">Открыть Last.fm снова</string>
+    <string name="lastfm_sign_in_expired">Срок входа истёк. Нажмите «Перейти на Last.fm», чтобы попробовать снова.</string>
     <string name="lastfm_now_playing_subtitle">Обновляет Last.fm информацией о том, что вы сейчас слушаете</string>
     <string name="lead_with_song">Сначала песня</string>
     <string name="lead_with_song_subtitle">Помещает название на жирную строку вместо исполнителя</string>

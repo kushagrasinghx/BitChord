@@ -398,6 +398,10 @@
     <string name="integrate_spotify_canvas">Spotify Canvas सेट अप करें</string>
     <string name="lastfm_login">Last.fm लॉगिन</string>
     <string name="lastfm_login_description">स्क्रॉबलिंग चालू करने के लिए अपने Last.fm खाते से साइन इन करें।</string>
+    <string name="lastfm_waiting_for_approval">Last.fm पेज पर BitChord को अनुमति दें, फिर यहाँ वापस आएँ। बाकी अपने आप हो जाएगा।</string>
+    <string name="lastfm_continue_in_browser">Last.fm पर जारी रखें</string>
+    <string name="lastfm_open_again">Last.fm फिर से खोलें</string>
+    <string name="lastfm_sign_in_expired">यह साइन-इन समाप्त हो गया। फिर से कोशिश करने के लिए Last.fm पर जारी रखें पर टैप करें।</string>
     <string name="lastfm_now_playing_subtitle">आप जो सुन रहे हैं उससे Last.fm अपडेट करें</string>
     <string name="lead_with_song">गाने को आगे रखें</string>
     <string name="lead_with_song_subtitle">कलाकार की जगह शीर्षक को बोल्ड लाइन पर रखता है</string>

@@ -150,6 +150,7 @@ import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.UserPlaylist
@@ -248,6 +249,7 @@ import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.BrowseActionsMenu
 import com.music.bitchord.ui.components.BrowseTarget
+import com.music.bitchord.ui.components.ArtistPickerSheet
 import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.components.InfoAlert
 import com.music.bitchord.ui.components.DownloadManagerPage
@@ -779,6 +781,10 @@ private fun BitChordApp(
     // Separate from [songActions] so the menu can close behind it — the picker
     // is the next step, not a second sheet stacked on the first.
     var playlistTarget by remember { mutableStateOf<Song?>(null) }
+    // Which credited artist of a collaboration to open, or null when the picker
+    // is closed. Separate from [songActions] for the same reason as
+    // [playlistTarget]: the menu closes behind the sheet it hands over to.
+    var artistPickerTarget by remember { mutableStateOf<Song?>(null) }
     // The album whose complete track list is being added to selected playlists.
     var albumPlaylistTarget by remember { mutableStateOf<BrowseTarget?>(null) }
     var queuePlaylistSongs by remember { mutableStateOf<List<Song>?>(null) }
@@ -2579,7 +2585,8 @@ private fun BitChordApp(
     // Whatever started this track knew its title and its artwork, but rarely
     // which album or artist page it belongs to. Fill that in while the player
     // is actually up — when the sheet is raised, so playing an album from the
-    // mini player still costs nothing.
+    // mini player still costs nothing. The watch entry also carries the rest of
+    // a collaboration's byline, which a queue started from a feed card did not.
     val playerShowing = showNowPlaying
     var links by remember { mutableStateOf<Song?>(null) }
     LaunchedEffect(player.song?.videoId, playerShowing) {
@@ -2587,7 +2594,9 @@ private fun BitChordApp(
         linksLoading = false
         if (!playerShowing) return@LaunchedEffect
         val current = player.song ?: return@LaunchedEffect
-        if (current.albumId != null && current.artistId != null) return@LaunchedEffect
+        if (current.albumId != null && current.artistId != null && current.artists.isNotEmpty()) {
+            return@LaunchedEffect
+        }
         linksLoading = true
         links = YtMusicRepository.trackLinks(current.videoId).getOrNull()
         linksLoading = false
@@ -2596,6 +2605,12 @@ private fun BitChordApp(
         val extra = links?.takeIf { it.videoId == current.videoId } ?: return@let current
         current.copy(
             artistId = current.artistId ?: extra.artistId,
+            artists = if (current.artists.size >= extra.artists.size) {
+                current.artists
+            } else {
+                extra.artists
+            },
+            artist = current.artist.ifBlank { extra.artist },
             albumId = current.albumId ?: extra.albumId,
             albumName = current.albumName ?: extra.albumName,
         )
@@ -4527,6 +4542,18 @@ private fun BitChordApp(
             val song = menuLinks?.takeIf { needsLinks && it.videoId == heldSong.videoId }?.let { extra ->
                 heldSong.copy(
                     artistId = heldSong.artistId ?: extra.artistId,
+                    // A row from a feed states the lead but not the rest of the
+                    // byline; the watch-queue entry is the only place the other
+                    // credited channels are. Keep whichever list is complete
+                    // enough to be worth showing, not just whichever is non-empty.
+                    artists = if (heldSong.artists.size >= extra.artists.size) {
+                        heldSong.artists
+                    } else {
+                        extra.artists
+                    },
+                    // A feed row can also leave the byline blank while its
+                    // watch entry has it, and the sheet's header draws it.
+                    artist = heldSong.artist.ifBlank { extra.artist },
                     albumId = heldSong.albumId ?: extra.albumId,
                     albumName = heldSong.albumName ?: extra.albumName,
                 )
@@ -4777,8 +4804,21 @@ private fun BitChordApp(
                         BrowseType.ALBUM,
                     )
                 },
-                onOpenArtist = { id ->
-                    openPage(id, song.artist, context.getString(R.string.artist), BrowseType.ARTIST)
+                onOpenArtist = { credited ->
+                    // One credit has one page; a collaboration has one per
+                    // name, and the menu row alone cannot say which was meant.
+                    // Hand the whole list to a picker rather than opening the
+                    // lead and leaving the rest unreachable.
+                    if (credited.size > 1) {
+                        songActions = null
+                        artistPickerTarget = song
+                    } else {
+                        credited.firstOrNull()?.let { only ->
+                            only.browseId?.let { id ->
+                                openPage(id, only.name, context.getString(R.string.artist), BrowseType.ARTIST)
+                            }
+                        }
+                    }
                 },
                 // The player backfills its own track; any other row is
                 // looked up as the menu opens — see `needsLinks` above.
@@ -5196,6 +5236,32 @@ private fun BitChordApp(
                     onDismiss = { finish(false) },
                 )
             }
+        }
+
+        // ---- Pick which credited artist to open ----
+        // The track menu has one "Open artist" row; a collaboration's byline
+        // carries a page per name, so the menu hands the whole song over and
+        // the sheet offers each name and face. Picking navigates the way the
+        // menu's own row does, with the player taken down first.
+        artistPickerTarget?.let { target ->
+            ArtistPickerSheet(
+                song = target,
+                artists = target.openableArtists(),
+                onDismiss = { artistPickerTarget = null },
+                onPick = { artist ->
+                    artistPickerTarget = null
+                    artist.browseId?.let { id ->
+                        dismissPlayer()
+                        viewModel.openDetail(
+                            browseId = id,
+                            title = artist.name,
+                            subtitle = context.getString(R.string.artist),
+                            thumbnailUrl = null,
+                            type = BrowseType.ARTIST,
+                        )
+                    }
+                },
+            )
         }
 
         // ---- Add to playlist / new playlist ----

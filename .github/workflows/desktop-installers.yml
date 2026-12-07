@@ -35,52 +35,6 @@ jobs:
           # The K2 compile of the full app needs more heap than the default.
           echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC" >> gradle.properties
           ./gradlew :app:compileProdReleaseKotlin
-  macos-dmg:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Apply Fix 6 (automix + animated art; includes Fix 3 + Fix 4)
-        shell: bash
-        run: |
-          git apply --whitespace=nowarn fix6/fix6_wavr.patch
-          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.3"|' build.gradle.kts
-          grep -n bitchordVersionName build.gradle.kts
-      # Pinned mpv for macOS: exact release asset + SHA-256. Fails loudly.
-      - name: Download and bundle mpv for macOS (pinned + SHA-256 verified)
-        shell: bash
-        run: |
-          set -euo pipefail
-          url="https://laboratory.stolendata.net/~djinn/mpv_osx/mpv-arm64-0.40.0.tar.gz"
-          expected="3170fb709defebaba33e9755297d70dc3562220541de54fc3d494a8309ef1260"
-          mkdir -p desktop/resources/macos/mpv
-          curl -fSL "$url" -o mpv-mac.tar.gz
-          actual="$(shasum -a 256 mpv-mac.tar.gz | awk '{print $1}')"
-          if [ "$actual" != "$expected" ]; then echo "::error::mpv macOS SHA-256 mismatch"; exit 1; fi
-          tar xzf mpv-mac.tar.gz
-          cp mpv-arm64-0.40.0/mpv.app/Contents/MacOS/mpv desktop/resources/macos/mpv/mpv
-          cp -R mpv-arm64-0.40.0/mpv.app/Contents/MacOS/lib desktop/resources/macos/mpv/lib
-          chmod +x desktop/resources/macos/mpv/mpv
-          test -x desktop/resources/macos/mpv/mpv
-      - name: Build DMG (unsigned)
-        shell: bash
-        run: |
-          unset ANDROID_HOME ANDROID_SDK_ROOT
-          ./gradlew :desktop:packageReleaseDistributionForCurrentOS || ./gradlew :desktop:packageDmg
-      - name: Checksum
-        shell: bash
-        run: |
-          cd desktop/build/compose/binaries
-          find . \( -name '*.dmg' \) -exec sh -c 'shasum -a 256 "$1" > "$1.sha256"' _ {} \;
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wavr-macos-installer
-          path: |
-            desktop/build/compose/binaries/**/*.dmg
-            desktop/build/compose/binaries/**/*.sha256
   windows-msi:
     runs-on: windows-latest
     steps:
@@ -151,7 +105,7 @@ jobs:
             desktop/build/compose/binaries/**/*.sha256
 
   publish-release:
-    needs: [windows-msi, macos-dmg, android-compile-check]
+    needs: [windows-msi, android-compile-check]
     runs-on: ubuntu-latest
     permissions:
       contents: write

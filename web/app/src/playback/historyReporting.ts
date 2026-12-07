@@ -5,7 +5,7 @@ import { getBridge } from '@/extension/bridge';
 import { extensionQueryKey } from '@/extension/useExtension';
 import { ensureYtAuth } from '@/extension/useYtAuth';
 import { queryClient } from '@/lib/queryClient';
-import { getAudio, onTrackEnded, usePlayer } from '@/state/player';
+import { getAudio, isRestoredPlayback, onTrackEnded, usePlayer } from '@/state/player';
 import { getSignedInnertube } from './youtube/innertube';
 import { trackLog } from './trackLog';
 
@@ -152,7 +152,11 @@ async function open(videoId: string): Promise<void> {
       const tracking = await fetchTracking(videoId);
       if (!tracking || opening !== videoId) return;
       const cpn = newCpn();
-      const status = await ping(await statsUrl(tracking.playback, cpn));
+      const playbackUrl = await statsUrl(tracking.playback, cpn);
+      if (opening !== videoId || usePlayer.getState().status !== 'playing' || getAudio()?.ended || isRestoredPlayback()) {
+        return;
+      }
+      const status = await ping(playbackUrl);
       if (opening !== videoId) return;
       session = { videoId, cpn, tracking, reported: 0, flushingTo: 0, atrSent: false, heard: 0 };
       trackLog.i(`history: play registered for ${videoId} (HTTP ${status})`);
@@ -211,6 +215,8 @@ function sample(): void {
   if (status !== 'playing') return;
 
   if (!session) {
+    const currentAudio = getAudio();
+    if (currentAudio?.ended || isRestoredPlayback()) return;
     if (opening === videoId || !VIDEO_ID.test(videoId)) return;
     if (!useHistorySettings.getState().share || !extensionSupportsStats()) return;
     opening = videoId;

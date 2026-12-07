@@ -4,12 +4,14 @@ import { create } from 'zustand';
 
 const pings: string[] = [];
 const ended = new Set<() => void>();
-const audio = { currentTime: 0 };
+const audio: { currentTime: number; ended?: boolean } = { currentTime: 0, ended: false };
+let restoredPlayback = false;
 const player = create<{ nowPlaying: { videoId: string } | null; status: string }>()(() => ({ nowPlaying: null, status: 'idle' }));
 
 vi.mock('@/state/player', () => ({
   usePlayer: player,
   getAudio: () => audio,
+  isRestoredPlayback: () => restoredPlayback,
   onTrackEnded: (listener: () => void) => {
     ended.add(listener);
     return () => ended.delete(listener);
@@ -50,7 +52,15 @@ const playbacks = () => pings.filter((u) => u.includes('/playback')).length;
 
 describe('history reporting', () => {
   let stop: (() => void) | null = null;
-  afterEach(() => stop?.());
+  afterEach(() => {
+    stop?.();
+    stop = null;
+    pings.length = 0;
+    audio.currentTime = 0;
+    audio.ended = false;
+    restoredPlayback = false;
+    player.setState({ nowPlaying: null, status: 'idle' });
+  });
 
   it('closes a play that ran to its end, so a repeat-one loop is a new play', async () => {
     stop = startHistoryReporting();
@@ -66,5 +76,33 @@ describe('history reporting', () => {
     player.setState({ status: 'buffering' });
     player.setState({ status: 'playing' });
     await vi.waitFor(() => expect(playbacks()).toBe(2));
+  });
+
+  it('does not register a duplicate play when the audio element already ended while advancing', async () => {
+    vi.useFakeTimers();
+    try {
+      stop = startHistoryReporting();
+      player.setState({ nowPlaying: { videoId: 'abcdefghijk' }, status: 'playing' });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(playbacks()).toBe(1);
+
+      audio.currentTime = 212;
+      audio.ended = true;
+      ended.forEach((listener) => listener());
+      await vi.advanceTimersByTimeAsync(11_000);
+
+      expect(playbacks()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not re-register a restored track when resumed from saved playback or sync', async () => {
+    restoredPlayback = true;
+    stop = startHistoryReporting();
+    player.setState({ nowPlaying: { videoId: 'abcdefghijk' }, status: 'playing' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(playbacks()).toBe(0);
   });
 });

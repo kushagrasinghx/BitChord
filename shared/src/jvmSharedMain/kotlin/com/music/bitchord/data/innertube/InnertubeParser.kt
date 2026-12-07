@@ -786,6 +786,7 @@ object InnertubeParser {
             // episode, whose art is a widescreen still too: it is listened to,
             // and a "video" is dropped from the All tab's results.
             isVideo = !episode && (rowType == "video" || thumbnails.isNotSquare()),
+            isPodcast = episode,
             isExplicit = renderer.hasExplicitBadge(),
             // Extract the "Remove from history" feedback token from the row's menu, if present.
             feedbackToken = extractFeedbackToken(renderer),
@@ -828,6 +829,7 @@ object InnertubeParser {
                 renderer.o("playbackProgress").o("musicPlaybackProgressRenderer")
                     .o("durationText").runs(),
             ),
+            isPodcast = true,
             isExplicit = renderer.hasExplicitBadge(),
         )
     }
@@ -1314,6 +1316,7 @@ object InnertubeParser {
             .o("watchEndpointMusicConfig").s("musicVideoType")
 
     private const val MUSIC_VIDEO_TYPE_ATV = "MUSIC_VIDEO_TYPE_ATV"
+    private const val MUSIC_VIDEO_TYPE_PODCAST_EPISODE = "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
 
     /**
      * Tracks of a watch queue (`next` response) — the AutoPlay radio mix.
@@ -1379,6 +1382,7 @@ object InnertubeParser {
             // A catalogue track is credited "Artist • Album • Year"; the
             // matching music video is "Artist • 417M views • 2.4M likes".
             isVideo = byline.any { it.contains("views", ignoreCase = true) },
+            isPodcast = renderer.musicVideoType() == MUSIC_VIDEO_TYPE_PODCAST_EPISODE,
             isExplicit = renderer.hasExplicitBadge(),
         )
     }

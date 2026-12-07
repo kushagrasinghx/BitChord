@@ -751,6 +751,11 @@
     <string name="spotify_canvas_auto_hide_subtitle">Collapse the half-player after 5 seconds while Spotify Canvas is playing</string>
     <string name="prioritize_spotify_canvas">Prioritize Spotify Canvas</string>
     <string name="prioritize_spotify_canvas_subtitle">Try Spotify before Apple Music and other animated cover providers</string>
+    <string name="spotify_like_sync">Two-way likes</string>
+    <string name="spotify_like_sync_subtitle">Liking a song here also adds it to Spotify\'s Liked Songs, and Spotify likes appear on matched songs</string>
+    <string name="spotify_test_connection">Test Spotify connection</string>
+    <string name="spotify_test_connection_subtitle">Checks the Spotify token, client token and liked songs</string>
+    <string name="spotify_testing">Testing Spotify…</string>
     <string name="status">Status</string>
     <string name="status_dialog_message">What your account shows while presence is active.</string>
     <string name="status_dnd">Do not disturb</string>

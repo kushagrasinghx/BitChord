@@ -33,6 +33,7 @@ import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.SpotifyLibrary
+import com.music.bitchord.data.spotify.SpotifyLikeSync
 import com.music.bitchord.data.spotify.SpotifyTrack
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
@@ -704,13 +705,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * them ([likeStatuses]) means a tap shows immediately without the library
      * having to be re-fetched, and a later refresh can't undo it.
      */
-    /** Every rating known for this account: the library's, then this session's. */
+    /** Every rating known for this account: the library's, then Spotify's, then this session's. */
     val likeStatuses: StateFlow<Map<String, LikeStatus>> =
-        combine(_library, LikeState.overrides) { library, overrides ->
+        combine(_library, LikeState.overrides, SpotifyLikeSync.likeOverrides) { library, overrides, spotify ->
             val liked = (library as? UiState.Success)?.data?.likedSongs
                 ?.associate { it.videoId to LikeStatus.LIKE }
                 .orEmpty()
-            liked + overrides
+            liked + spotify + overrides
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     fun likeStatusOf(videoId: String): LikeStatus =
@@ -724,8 +725,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * on a round trip before the heart fills reads as the tap not having
      * registered, and people tap again.
      */
-    fun setLike(videoId: String, status: LikeStatus) {
+    fun setLike(song: Song, status: LikeStatus) {
         if (!requireSignIn()) return
+        val videoId = song.videoId
         val previous = likeStatusOf(videoId)
         if (previous == status) return
         LikeState.set(videoId, status)
@@ -740,6 +742,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val unliked = previous == LikeStatus.LIKE &&
                         status == LikeStatus.INDIFFERENT
                     if (unliked) forgetFromLibrary(videoId)
+                    // The second copy, after YouTube has accepted the first.
+                    // A Spotify failure is logged by the sync and never rolls
+                    // the heart back: the local rating is the one that was
+                    // asked for.
+                    viewModelScope.launch {
+                        SpotifyLikeSync.setLiked(song, status == LikeStatus.LIKE)
+                    }
                 },
                 onFailure = {
                     LikeState.set(videoId, previous)
@@ -805,17 +814,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The heart: liked becomes neutral, anything else becomes liked. */
-    fun toggleLike(videoId: String) = setLike(
-        videoId,
-        if (likeStatusOf(videoId) == LikeStatus.LIKE) LikeStatus.INDIFFERENT else LikeStatus.LIKE,
+    fun toggleLike(song: Song) = setLike(
+        song,
+        if (likeStatusOf(song.videoId) == LikeStatus.LIKE) LikeStatus.INDIFFERENT else LikeStatus.LIKE,
     )
 
     /** As [toggleLike], for the thumb-down. */
-    fun toggleDislike(videoId: String): LikeStatus? {
+    fun toggleDislike(song: Song): LikeStatus? {
         if (!requireSignIn()) return null
-        val previous = likeStatusOf(videoId)
+        val previous = likeStatusOf(song.videoId)
         setLike(
-            videoId,
+            song,
             if (previous == LikeStatus.DISLIKE) {
                 LikeStatus.INDIFFERENT
             } else {
@@ -3112,6 +3121,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 ?: track.asPendingSong().let {
                                     it.copy(videoId = SPOTIFY_MISSING_PREFIX + track.id)
                                 }
+                            // The row's Spotify id and its YouTube song are now
+                            // known to be the same recording: the heart can use
+                            // it without searching the catalogue again.
+                            if (match != null) SpotifyLikeSync.remember(found, track)
                             _detailStack.value = _detailStack.value.map { page ->
                                 val list = (page.songs as? UiState.Success<List<Song>>)?.data
                                 if (page.browseId == browseId && list != null && index < list.size) {

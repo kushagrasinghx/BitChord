@@ -62,11 +62,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.settings.AppSettings
@@ -167,19 +162,14 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
     }
 
     val scheme = MaterialTheme.colorScheme
-    val hazeState = remember { HazeState() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // The whole sleeve, fitted — never cropped, never zoomed — and what
-        // the glass card samples. No dimming: the art stays fully visible
-        // behind the words, like the reference.
-        Box(Modifier.fillMaxSize().hazeSource(state = hazeState)) {
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        // The fullscreen player's own backdrop: the sleeve pre-blurred once
+        // on a worker thread into a full-bleed wash of its colours, held
+        // across track changes — never the fitted square.
+        FullArtworkBlurBackdrop(
+            image = rememberFullArtworkBlurImage(imageUrl = art?.toString()),
+            modifier = Modifier.fillMaxSize(),
+        )
         Column(
             Modifier
                 .fillMaxSize()
@@ -233,7 +223,6 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                 isPlaying = controller?.isPlaying == true,
                 hasPrevious = controller?.hasPreviousMediaItem() == true,
                 hasNext = controller?.hasNextMediaItem() == true,
-                hazeState = hazeState,
                 trackKey = mediaId.orEmpty(),
                 onSeek = { ms ->
                     controller?.seekTo(ms)
@@ -251,10 +240,11 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
 }
 
 /**
- * The glass card: sleeve, title and credit, a seekable progress line with the
- * elapsed and remaining times at its ends, and the transport underneath.
+ * The mini player card: sleeve, title and credit, a seekable progress line
+ * with the elapsed and remaining times at its ends, and the transport
+ * underneath. Flat translucent, no blur blob — the backdrop behind it already
+ * carries the sleeve's colours.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun TransportCard(
     title: String,
@@ -265,7 +255,6 @@ private fun TransportCard(
     isPlaying: Boolean,
     hasPrevious: Boolean,
     hasNext: Boolean,
-    hazeState: HazeState,
     trackKey: String,
     onSeek: (Long) -> Unit,
     onPlayPause: () -> Unit,
@@ -273,8 +262,6 @@ private fun TransportCard(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val reduceBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     var dragMs by remember(trackKey) { mutableStateOf<Long?>(null) }
     val shownMs = dragMs ?: positionMs
     val cardShape = RoundedCornerShape(28.dp)
@@ -282,18 +269,7 @@ private fun TransportCard(
         modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .then(
-                if (reduceBlur) {
-                    Modifier.background(scheme.surface.copy(alpha = 0.85f))
-                } else {
-                    Modifier.hazeEffect(
-                        state = hazeState,
-                        // Thin, not regular: the card stays translucent like
-                        // Apple's liquid glass, the art readable through it.
-                        style = HazeMaterials.thin(scheme.surface),
-                    )
-                },
-            )
+            .background(Color.Black.copy(alpha = 0.35f))
             .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {

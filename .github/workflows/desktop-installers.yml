@@ -1,0 +1,95 @@
+name: desktop-installers
+
+on:
+  push:
+    branches: [desktop-krishna]
+    paths:
+      - 'desktop/**'
+      - 'sharedUi/**'
+      - 'gradle.properties'
+      - '.github/workflows/desktop-installers.yml'
+  workflow_dispatch:
+
+# Builds the wavr desktop installers on the desktop-krishna branch and
+# publishes them to a GitHub prerelease (no merge to main).
+# Outputs are UNSIGNED: macOS Gatekeeper warns (right-click > Open),
+# Windows SmartScreen warns ("More info" > "Run anyway").
+# macOS DMG is Apple Silicon (macos-14). wavr needs mpv on PATH at runtime.
+
+permissions:
+  contents: read
+
+jobs:
+  macos-dmg:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build DMG (unsigned)
+        run: |
+          unset ANDROID_HOME ANDROID_SDK_ROOT
+          ./gradlew :desktop:packageReleaseDistributionForCurrentOS || ./gradlew :desktop:packageDmg
+      - name: Checksum
+        run: |
+          cd desktop/build/compose/binaries
+          find . -name '*.dmg' -exec sh -c 'shasum -a 256 "$1" > "$1.sha256"' _ {} \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavr-macos-dmg
+          path: |
+            desktop/build/compose/binaries/**/*.dmg
+            desktop/build/compose/binaries/**/*.dmg.sha256
+
+  windows-msi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build MSI (unsigned), fall back to portable zip
+        shell: bash
+        run: |
+          unset ANDROID_HOME ANDROID_SDK_ROOT
+          ./gradlew :desktop:packageReleaseDistributionForCurrentOS || ./gradlew :desktop:packageMsi || {
+            ./gradlew :desktop:createDistributable
+            cd desktop/build/compose/binaries/main/app && zip -r ../../wavr-windows-portable.zip . && cd -
+          }
+      - name: Checksum
+        shell: bash
+        run: |
+          cd desktop/build/compose/binaries
+          find . \( -name '*.msi' -o -name '*.exe' -o -name 'wavr-windows-portable.zip' \) -exec sh -c 'sha256sum "$1" > "$1.sha256"' _ {} \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavr-windows-installer
+          path: |
+            desktop/build/compose/binaries/**/*.msi
+            desktop/build/compose/binaries/**/*.exe
+            desktop/build/compose/binaries/**/wavr-windows-portable.zip
+            desktop/build/compose/binaries/**/*.sha256
+
+  publish-release:
+    needs: [macos-dmg, windows-msi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Publish prerelease with installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          find . -mindepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.zip' -o -name '*.sha256' \) -exec cp {} . \;
+          tag="desktop-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
+            --title "wavr desktop build ${GITHUB_RUN_NUMBER} (unsigned)" \
+            --notes "Unsigned desktop installers from the desktop-krishna branch. macOS: right-click > Open. Windows: SmartScreen > More info > Run anyway. wavr needs mpv installed and on PATH." \
+            ./*.dmg ./*.msi ./*.exe ./*.zip ./*.sha256

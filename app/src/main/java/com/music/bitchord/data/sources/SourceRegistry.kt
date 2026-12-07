@@ -12,6 +12,7 @@ import com.music.bitchord.data.sources.addon.AddonAuth
 import com.music.bitchord.data.sources.addon.AddonClient
 import com.music.bitchord.data.sources.addon.AddonException
 import com.music.bitchord.data.sources.addon.AddonQualityOption
+import com.music.bitchord.data.sources.addon.AddonUrlCodec
 import com.music.bitchord.data.sources.addon.DetectedFormat
 import com.music.bitchord.data.sources.addon.SourceFormats
 import com.music.bitchord.data.settings.AudioQuality
@@ -561,7 +562,7 @@ object SourceRegistry {
      * so a malformed entry still compares equal to itself.
      */
     private fun canonicalUrl(raw: String): String {
-        val trimmed = raw.trim().trimEnd('/')
+        val trimmed = AddonUrlCodec.resolve(raw).trim().trimEnd('/')
         val parsed = trimmed.toHttpUrlOrNull() ?: return trimmed
         val path = parsed.encodedPath.trimEnd('/')
         val query = parsed.encodedQuery?.let { "?$it" }.orEmpty()

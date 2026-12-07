@@ -205,6 +205,12 @@ let active = 0;
  * loaded. Cleared once `startAt` or `prefetchRestoredTrack` finishes loading.
  */
 let restoredPositionSec: number | null = null;
+/** True while the active track was restored on startup (device cache or YouTube sync) rather than freshly started. */
+let restoredTrackActive = false;
+
+export function isRestoredPlayback(): boolean {
+  return restoredTrackActive;
+}
 /** Background prefetch state for a restored/synced track before the user clicks Play. */
 let prefetching: { token: number; videoId: string; startPlay: boolean; seekToSec: number | null } | null = null;
 let prefetchedVideoId: string | null = null;
@@ -1291,6 +1297,7 @@ async function startAt(
   const state = usePlayer.getState();
   let entry = state.queue[at];
   if (!entry) return;
+  restoredTrackActive = false;
   prefetching = null;
   prefetchedVideoId = null;
   restoredPositionSec = null;
@@ -1395,6 +1402,7 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
     return;
   }
   if (plan.kind === 'repeat-one') {
+    restoredTrackActive = false;
     const front = decks?.[active];
     const audio = front?.audio;
     if (front?.engine.isExclusiveActive()) {
@@ -1558,6 +1566,7 @@ usePlayer.subscribe((state, prev) => {
 });
 
 async function tryPromoteNextPrefetch(plan: { kind: 'index'; queue: QueueEntry[]; index: number }): Promise<boolean> {
+  restoredTrackActive = false;
   if (!decks || fade || graph?.dj.mixing || mixLoaded) return false;
   const entry = plan.queue[plan.index];
   if (!entry || !nextPrefetch || nextPrefetch.videoId !== entry.track.videoId) return false;
@@ -2148,6 +2157,7 @@ export function onUserSeek(listener: () => void): () => void {
 }
 
 function handleFrontEnded() {
+  restoredTrackActive = false;
   endedListeners.forEach((listener) => listener());
   // The sleep timer's "After this song": the next one is loaded, paused.
   if (stopAfterTrack) {
@@ -2505,6 +2515,7 @@ export function restoreLastPlayback({
   restoredPositionSec = clamped;
   radioRestore = null;
   radioToken++;
+  restoredTrackActive = true;
   const nowPlaying = hintOf(track);
   usePlayer.setState((s) => ({
     queue: [asEntry(track, 'context', source ?? { title: 'Continue Listening', type: 'other' })],

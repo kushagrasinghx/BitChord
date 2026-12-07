@@ -6,6 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,26 +37,38 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
+import dev.chrisbanes.haze.materials.HazeMaterials
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.settings.AppSettings
@@ -151,23 +169,30 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
     }
 
     val scheme = MaterialTheme.colorScheme
+    val hazeState = remember { HazeState() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AsyncImage(
-            model = art,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
+        // The sleeve, blurred past recognition into a wash of its own
+        // colours — the words' floor, and what the glass card samples.
+        Box(Modifier.fillMaxSize().hazeSource(state = hazeState)) {
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(BACKGROUND_BLUR, BlurredEdgeTreatment.Unbounded),
+            )
+        }
         // Dimmed to a floor the words read on, darker at the foot where the
         // transport card sits — the lockscreen's own recipe.
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f))
+                .background(Color.Black.copy(alpha = 0.35f))
                 .background(
                     Brush.verticalGradient(
                         0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.65f),
+                        1f to Color.Black.copy(alpha = 0.55f),
                     ),
                 ),
         )
@@ -189,19 +214,31 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
             if (controller == null) {
                 Spacer(Modifier.weight(1f))
             } else {
-                SyncedLyricsPanel(
-                    lines = lines.orEmpty(),
-                    trackKey = mediaId.orEmpty(),
-                    position = position,
-                    looking = lines == null,
-                    isPlaying = controller.isPlaying,
-                    onSeekToLine = { ms ->
-                        controller.seekTo(ms)
-                        position.seeks++
-                    },
-                    centerFocus = true,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                )
+                // The panel widens its lines past its own bounds for the
+                // sweep, so the screen's edges are drawn around it instead:
+                // a padded box that clips the bleed back off — equal gutters
+                // left and right, like the reference.
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = LYRICS_GUTTER)
+                        .clipToBounds(),
+                ) {
+                    SyncedLyricsPanel(
+                        lines = lines.orEmpty(),
+                        trackKey = mediaId.orEmpty(),
+                        position = position,
+                        looking = lines == null,
+                        isPlaying = controller.isPlaying,
+                        onSeekToLine = { ms ->
+                            controller.seekTo(ms)
+                            position.seeks++
+                        },
+                        centerFocus = true,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             TransportCard(
                 title = title,
@@ -212,6 +249,8 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                 isPlaying = controller?.isPlaying == true,
                 hasPrevious = controller?.hasPreviousMediaItem() == true,
                 hasNext = controller?.hasNextMediaItem() == true,
+                hazeState = hazeState,
+                trackKey = mediaId.orEmpty(),
                 onSeek = { ms ->
                     controller?.seekTo(ms)
                     position.seeks++
@@ -231,6 +270,7 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
  * The glass card: sleeve, title and credit, a seekable progress line with the
  * elapsed and remaining times at its ends, and the transport underneath.
  */
+@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun TransportCard(
     title: String,
@@ -241,6 +281,8 @@ private fun TransportCard(
     isPlaying: Boolean,
     hasPrevious: Boolean,
     hasNext: Boolean,
+    hazeState: HazeState,
+    trackKey: String,
     onSeek: (Long) -> Unit,
     onPlayPause: () -> Unit,
     onPrevious: () -> Unit,
@@ -248,13 +290,25 @@ private fun TransportCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    var dragMs by remember { mutableStateOf<Long?>(null) }
+    val reduceBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    var dragMs by remember(trackKey) { mutableStateOf<Long?>(null) }
     val shownMs = dragMs ?: positionMs
+    val cardShape = RoundedCornerShape(28.dp)
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(scheme.surface.copy(alpha = 0.55f))
+            .clip(cardShape)
+            .then(
+                if (reduceBlur) {
+                    Modifier.background(scheme.surface.copy(alpha = 0.85f))
+                } else {
+                    Modifier.hazeEffect(
+                        state = hazeState,
+                        style = HazeMaterials.regular(scheme.surface),
+                    )
+                },
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -269,46 +323,43 @@ private fun TransportCard(
                 Text(
                     text = title.ifBlank { " " },
                     style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSurface,
+                    color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = artist.ifBlank { " " },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
+                    color = Color.White.copy(alpha = 0.7f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Slider(
-            value = shownMs.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
-            onValueChange = { dragMs = it.toLong() },
-            valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-            onValueChangeFinished = {
-                dragMs?.let(onSeek)
-                dragMs = null
-            },
+        Spacer(Modifier.height(10.dp))
+        // A progress line of our own, not the Material slider: a hairline
+        // track, a thumb that reads as one, tap and drag both seek.
+        SeekBar(
+            fraction = if (durationMs > 0L) shownMs.toFloat() / durationMs else 0f,
             enabled = durationMs > 0L,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-            ),
+            onScrub = { fraction -> dragMs = (fraction * durationMs).toLong() },
+            onScrubFinished = { fraction ->
+                dragMs = null
+                onSeek((fraction * durationMs).toLong())
+            },
         )
+        Spacer(Modifier.height(2.dp))
         Row(Modifier.fillMaxWidth()) {
             Text(
                 text = formatMs(shownMs),
                 style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
+                color = Color.White.copy(alpha = 0.7f),
             )
             Spacer(Modifier.weight(1f))
             Text(
                 text = "−${formatMs((durationMs - shownMs).coerceAtLeast(0L))}",
                 style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
+                color = Color.White.copy(alpha = 0.7f),
                 textAlign = TextAlign.End,
             )
         }
@@ -349,9 +400,99 @@ private fun TransportCard(
     }
 }
 
+/**
+ * A hairline progress line: tap jumps, drag scrubs, release seeks. The
+ * Material slider draws its own ideas of a track and a thumb; this one draws
+ * the reference's — a 4dp line and a dot.
+ */
+@Composable
+private fun SeekBar(
+    fraction: Float,
+    enabled: Boolean,
+    onScrub: (Float) -> Unit,
+    onScrubFinished: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shown = fraction.coerceIn(0f, 1f)
+    var widthPx by remember { mutableIntStateOf(0) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val display = dragFraction ?: shown
+    val thumbRpx = with(LocalDensity.current) { (SEEKBAR_THUMB / 2).roundToPx() }
+    // Read through refs inside the drag: the gesture outlives the composition
+    // that started it, and a stale width would bend the scrub.
+    val latestShown by rememberUpdatedState(shown)
+    val latestWidth by rememberUpdatedState(widthPx)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(SEEKBAR_TOUCH)
+            .onSizeChanged { widthPx = it.width }
+            .pointerInput(widthPx, enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { offset ->
+                    if (widthPx > 0) {
+                        val f = (offset.x / widthPx).coerceIn(0f, 1f)
+                        onScrub(f)
+                        onScrubFinished(f)
+                    }
+                }
+            }
+            .draggable(
+                orientation = Orientation.Horizontal,
+                enabled = enabled && widthPx > 0,
+                state = rememberDraggableState { delta ->
+                    val start = dragFraction ?: latestShown
+                    dragFraction = (start + delta / latestWidth.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    onScrub(dragFraction!!)
+                },
+                startDragImmediately = true,
+                onDragStarted = { dragFraction = shown },
+                onDragStopped = {
+                    onScrubFinished(dragFraction ?: shown)
+                    dragFraction = null
+                },
+            ),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                .height(SEEKBAR_TRACK)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.3f)),
+        )
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxWidth(display)
+                .height(SEEKBAR_TRACK)
+                .clip(CircleShape)
+                .background(Color.White),
+        )
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .offset { IntOffset((widthPx * display).toInt() - thumbRpx, 0) }
+                .size(SEEKBAR_THUMB)
+                .clip(CircleShape)
+                .background(Color.White),
+        )
+    }
+}
+
 private fun formatMs(ms: Long): String {
     val totalSeconds = (ms / 1000).coerceAtLeast(0L)
     return "${totalSeconds / 60}:${(totalSeconds % 60).toString().padStart(2, '0')}"
 }
 
 private const val POSITION_POLL_MS = 250L
+
+/** The words' gutters, drawn around the panel's own bleed — equal both sides. */
+private val LYRICS_GUTTER = 24.dp
+
+/** Past recognition, still the sleeve's own colours. A no-op below API 31. */
+private val BACKGROUND_BLUR = 60.dp
+
+private val SEEKBAR_TOUCH = 32.dp
+private val SEEKBAR_TRACK = 4.dp
+private val SEEKBAR_THUMB = 12.dp

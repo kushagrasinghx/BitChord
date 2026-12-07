@@ -1596,4 +1596,6 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="hide_trending">ซ่อนการแนะนำที่กำลังเป็นกระแส</string>
+    <string name="hide_trending_subtitle">ลบเพลงที่กำลังมาแรงและเพลย์利สต์ของชุมชนออกจากหน้าแรก</string>
 </resources>

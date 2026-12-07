@@ -1590,4 +1590,6 @@
     <string name="replay_year_summary_minutes">收聽分鐘數</string>
     <string name="replay_year_mute">將故事靜音</string>
     <string name="replay_year_unmute">取消故事靜音</string>
+    <string name="hide_trending">隱藏熱門趨勢推薦</string>
+    <string name="hide_trending_subtitle">從首頁移除熱門趨勢歌曲和社群播放清單</string>
 </resources>

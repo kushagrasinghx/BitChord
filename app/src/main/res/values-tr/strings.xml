@@ -1576,4 +1576,6 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="hide_trending">Trend önerilerini gizle</string>
+    <string name="hide_trending_subtitle">Ana sayfadan trend şarkıları ve topluluk çalma listelerini kaldırır</string>
 </resources>

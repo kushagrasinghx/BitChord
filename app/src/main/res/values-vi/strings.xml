@@ -1530,4 +1530,6 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="hide_trending">Ẩn đề xuất thịnh hành</string>
+    <string name="hide_trending_subtitle">Xóa bài hát thịnh hành và danh sách phát cộng đồng khỏi Trang chủ</string>
 </resources>

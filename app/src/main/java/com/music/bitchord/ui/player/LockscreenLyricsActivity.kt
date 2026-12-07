@@ -24,6 +24,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -507,28 +508,40 @@ private fun SweptLine(
         }
     }
     val style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-    Box(
+    // Width-locked overlay: the white copy is laid out at exactly the dim
+    // copy's width and only revealed through a fractional window, so the two
+    // always break onto the same visual lines. A fractional fillMaxWidth on
+    // the text itself re-wraps it narrower and the layers double up.
+    BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .clickable { onSeekLine(line.timeMs) }
             .padding(vertical = 3.dp),
     ) {
+        val full = maxWidth
         Text(
             text = line.text,
             style = style,
             color = Color.White.copy(alpha = 0.55f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Text(
-            text = line.text,
-            style = style,
-            color = Color.White,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(fraction).clipToBounds(),
-        )
+        Box(
+            Modifier
+                .width(full * fraction)
+                .clipToBounds(),
+        ) {
+            Text(
+                text = line.text,
+                style = style,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(full),
+            )
+        }
     }
 }
 

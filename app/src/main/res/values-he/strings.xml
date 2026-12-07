@@ -1629,4 +1629,5 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="already_added">כבר נוסף</string>
 </resources>

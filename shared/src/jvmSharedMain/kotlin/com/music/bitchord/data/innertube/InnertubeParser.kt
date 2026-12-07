@@ -1648,6 +1648,34 @@ object InnertubeParser {
      * list the picker wants, and [parsePlaylistOwned] is what rules a saved
      * playlist out of being renamed or deleted.
      */
+    data class AddToPlaylistMembership(
+        val playlistIds: Set<String>,
+        val hasContainsState: Boolean,
+    )
+
+    /**
+     * Reads `playlist/get_add_to_playlist` options to find which playlists
+     * already hold all requested videos (`containsSelectedVideos == "ALL"`).
+     */
+    fun parseAddToPlaylistMembership(response: JsonObject): AddToPlaylistMembership {
+        val renderers = collectRenderers(response, "playlistAddToOptionRenderer")
+        var sawState = false
+        val ids = HashSet<String>()
+        for (renderer in renderers) {
+            val id = renderer.s("playlistId")?.removePrefix("VL")?.takeIf { it.isNotBlank() }
+                ?: continue
+            val contains = renderer.s("containsSelectedVideos")
+            val containsBool = (renderer["containsSelectedVideos"] as? JsonPrimitive)?.booleanOrNull
+            if (contains != null || containsBool != null) {
+                sawState = true
+            }
+            if (contains.equals("ALL", ignoreCase = true) || containsBool == true) {
+                ids.add(id)
+            }
+        }
+        return AddToPlaylistMembership(playlistIds = ids, hasContainsState = sawState)
+    }
+
     fun parseUserPlaylists(root: JsonElement): List<UserPlaylist> =
         parseUserPlaylists(parseLibraryItems(root))
 

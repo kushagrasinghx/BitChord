@@ -50,7 +50,7 @@ internal fun DesktopAppIconPicker() {
                 Image(painterResource(icon.resource), null, Modifier.size(64.dp))
                 Text(
                     when (icon) {
-                        DesktopAppIcon.DARK -> DesktopStrings["d_app_icon_dark", "Dark"]
+                        DesktopAppIcon.DARK -> DesktopStrings["d_app_icon_green", "Green"]
                         DesktopAppIcon.LIGHT -> DesktopStrings["d_app_icon_light", "Light"]
                     },
                     color = palette.foreground,

@@ -23,6 +23,10 @@ internal object DesktopCodecs {
         // Sources and local files.
         "flac",
         "alac",
+        "wavpack",
+        "ape",
+        "tta",
+        "pcm_s16be",
         "mp3",
         "vorbis",
         "pcm_s16le",

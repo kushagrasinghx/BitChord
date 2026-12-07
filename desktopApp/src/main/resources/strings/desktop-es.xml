@@ -4,6 +4,11 @@
     <string name="d_app_icon_subtitle">Cambia al instante el icono de la ventana y de la bandeja del sistema. La elección se guarda independientemente del tema.</string>
     <string name="d_app_icon_dark">Oscuro</string>
     <string name="d_app_icon_light">Claro</string>
+    <string name="d_app_icon_green">Verde</string>
+    <string name="d_liquid_glass">Liquid Glass</string>
+    <string name="d_liquid_glass_clear">Transparente</string>
+    <string name="d_liquid_glass_tinted">Tintado</string>
+    <string name="d_liquid_glass_blur_off">Está activada la opción de reducir el desenfoque dinámico.</string>
     <string name="d_app_icon_launcher_note">Los accesos directos instalados y los iconos anclados pueden conservar el icono oscuro predeterminado.</string>
     <string name="d_a_slim_bar_above_the_toolbar">Una barra estrecha sobre la barra de herramientas con los botones de la ventana. Desactivada, la ventana no tiene ninguna barra de título.</string>
     <string name="d_about_artist">Sobre el artista</string>

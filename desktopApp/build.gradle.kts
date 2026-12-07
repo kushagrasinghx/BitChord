@@ -20,6 +20,7 @@ val targetOs: String = (providers.gradleProperty("bitchord.target").orNull ?: wh
     hostIsLinux -> "linux"
     else -> error("BitChord desktop supports Linux and Windows only")
 }).lowercase()
+val liquidGlassEdition = targetOs == "windows" && appVersion.endsWith("-liquidglass")
 
 // Native package managers require a numeric version. Windows EXE/MSI metadata must
 // have exactly MAJOR.MINOR.BUILD, even when the public app version is a test label.
@@ -518,7 +519,10 @@ compose.desktop {
         mainClass = composeMainClass
         jvmArgs("-Xmx512m")
         jvmArgs("-XX:+UseG1GC", "-XX:G1PeriodicGCInterval=20000", "-XX:G1PeriodicGCSystemLoadThreshold=0")
-        jvmArgs("-Dbitchord.version=$appVersion", "-Dbitchord.distribution=installed")
+        jvmArgs(
+            "-Dbitchord.version=$appVersion",
+            "-Dbitchord.distribution=${if (liquidGlassEdition) "custom" else "installed"}",
+        )
         if (desktopModuleIndexUrl.isNotBlank()) {
             jvmArgs("-Dbitchord.module.index=$desktopModuleIndexUrl")
         }
@@ -543,7 +547,7 @@ compose.desktop {
                 TargetFormat.Deb,
                 TargetFormat.Rpm,
             )
-            packageName = "BitChord"
+            packageName = if (liquidGlassEdition) "BitChord Liquid Glass" else "BitChord"
             packageVersion = nativePackageVersion
             description = if (targetOs == "windows") "BitChord" else "Aesthetic YouTube Music client"
             vendor = "BitChord contributors"
@@ -583,8 +587,12 @@ compose.desktop {
 
             windows {
                 iconFile.set(project.file("packaging/icons/AppIcon.ico"))
-                upgradeUuid = "8f3c1d24-6a2b-4f5e-9c17-2b8d54e0a913"
-                menuGroup = "BitChord"
+                upgradeUuid = if (liquidGlassEdition) {
+                    "2d36868c-8aa0-4c0a-99ab-12fcbab59ac3"
+                } else {
+                    "8f3c1d24-6a2b-4f5e-9c17-2b8d54e0a913"
+                }
+                menuGroup = if (liquidGlassEdition) "BitChord Liquid Glass" else "BitChord"
                 shortcut = true
                 dirChooser = false
                 perUserInstall = true

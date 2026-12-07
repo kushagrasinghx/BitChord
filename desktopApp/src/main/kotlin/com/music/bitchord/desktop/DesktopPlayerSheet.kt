@@ -2,6 +2,8 @@ package com.music.bitchord.desktop
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Fullscreen
@@ -28,16 +31,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 
 /**
  * The phone's player sheet, for a window: the shared player rises over the page
@@ -60,6 +62,7 @@ internal fun DesktopPlayerSheet(
     content: @Composable BoxScope.(windowWidth: Dp, windowHeight: Dp) -> Unit,
 ) {
     // Mounted while it animates out, so the slide down is seen.
+    val reduceAnimation by DesktopAppearanceSettings.reduceAnimation.collectAsState()
     var mounted by remember { mutableStateOf(visible) }
     if (visible) mounted = true
     if (!mounted) return
@@ -68,35 +71,63 @@ internal fun DesktopPlayerSheet(
         val windowWidth = maxWidth
         val windowHeight = maxHeight
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
-        val offset = remember { Animatable(heightPx) }
-        val scope = rememberCoroutineScope()
+        val offset = remember { Animatable(1f) }
+        var dragPosition by remember { mutableStateOf<Float?>(null) }
 
-        LaunchedEffect(visible) {
+        LaunchedEffect(visible, reduceAnimation, dragToDismiss) {
             if (visible) {
-                if (dragToDismiss) offset.animateTo(0f, tween(SHEET_OPEN_MS, easing = FastOutSlowInEasing))
+                if (dragToDismiss && !reduceAnimation) offset.animateTo(0f, sheetSpring())
                 else offset.snapTo(0f)
             } else {
-                offset.animateTo(heightPx, tween(SHEET_CLOSE_MS, easing = FastOutSlowInEasing))
+                dragPosition?.let { offset.snapTo(it) }
+                dragPosition = null
+                if (dragToDismiss && !reduceAnimation) {
+                    offset.animateTo(1f, tween(SHEET_CLOSE_MS, easing = FastOutSlowInEasing))
+                } else {
+                    offset.snapTo(1f)
+                }
                 mounted = false
             }
         }
 
         val dragState = rememberDraggableState { delta ->
-            scope.launch { offset.snapTo((offset.value + delta).coerceIn(0f, heightPx)) }
+            if (heightPx > 0f) {
+                dragPosition = ((dragPosition ?: offset.value) + delta / heightPx).coerceIn(0f, 1f)
+            }
         }
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { translationY = offset.value }
+                .graphicsLayer {
+                    val fraction = (dragPosition ?: offset.value).coerceIn(0f, 1f)
+                    translationY = fraction * heightPx
+                    if (dragToDismiss && !reduceAnimation) {
+                        val scale = 1f - fraction * 0.055f
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                        clip = fraction > 0f
+                        shape = RoundedCornerShape((fraction * 34f).dp)
+                    }
+                }
                 .draggable(
-                    enabled = dragToDismiss,
+                    enabled = dragToDismiss && visible,
                     state = dragState,
                     orientation = Orientation.Vertical,
+                    onDragStarted = {
+                        offset.stop()
+                        dragPosition = offset.value
+                    },
                     onDragStopped = { velocity ->
-                        if (offset.value > heightPx * DISMISS_FRACTION || velocity > DISMISS_VELOCITY) {
+                        val released = dragPosition ?: offset.value
+                        offset.snapTo(released)
+                        dragPosition = null
+                        if (released > DISMISS_FRACTION || velocity > DISMISS_VELOCITY) {
                             onDismiss()
+                        } else if (reduceAnimation) {
+                            offset.snapTo(0f)
                         } else {
-                            offset.animateTo(0f, tween(SHEET_SETTLE_MS, easing = FastOutSlowInEasing))
+                            offset.animateTo(0f, sheetSpring(), initialVelocity = velocity / heightPx.coerceAtLeast(1f))
                         }
                     },
                 ),
@@ -133,9 +164,8 @@ internal fun DesktopPlayerSheet(
     }
 }
 
-private const val SHEET_OPEN_MS = 360
 private const val SHEET_CLOSE_MS = 280
-private const val SHEET_SETTLE_MS = 220
+private fun sheetSpring() = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
 private const val DISMISS_FRACTION = 0.25f
 private const val DISMISS_VELOCITY = 1_600f
 private const val HANDLE_HIT_WIDTH_FRACTION = 0.2f

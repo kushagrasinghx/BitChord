@@ -95,6 +95,9 @@ internal object DesktopAppearanceSettings {
 
     private val _reduceAnimation = flag(KEY_REDUCE_ANIMATION, false)
     private val _reduceDynamicBlur = flag(KEY_REDUCE_DYNAMIC_BLUR, false)
+    private val _liquidGlassTint = MutableStateFlow(
+        DesktopPersistence().int(KEY_LIQUID_GLASS_TINT, 35).coerceIn(0, 100),
+    )
     private val _blurPreferences = DesktopBlurArea.entries.associateWith { flag(it.preferenceKey, true) }
     private val _performanceProfile = MutableStateFlow(
         runCatching {
@@ -114,6 +117,7 @@ internal object DesktopAppearanceSettings {
 
     /** Swaps frosted glass for solid fills across the app. */
     val reduceDynamicBlur: StateFlow<Boolean> = _reduceDynamicBlur
+    val liquidGlassTint: StateFlow<Int> = _liquidGlassTint
 
     /** Performance profile for graphics rendering. */
     val performanceProfile: StateFlow<DesktopPerformanceProfile> = _performanceProfile
@@ -148,6 +152,12 @@ internal object DesktopAppearanceSettings {
 
     fun setReduceDynamicBlur(value: Boolean) = write(KEY_REDUCE_DYNAMIC_BLUR, value, _reduceDynamicBlur)
 
+    fun previewLiquidGlassTint(value: Int) {
+        _liquidGlassTint.value = value.coerceIn(0, 100)
+    }
+
+    fun saveLiquidGlassTint() = DesktopPersistence().saveInt(KEY_LIQUID_GLASS_TINT, _liquidGlassTint.value)
+
     fun setPerformanceProfile(profile: DesktopPerformanceProfile) {
         DesktopPersistence().saveString(KEY_PERFORMANCE_PROFILE, profile.name)
         _performanceProfile.value = profile
@@ -174,6 +184,7 @@ internal object DesktopAppearanceSettings {
 
     internal const val KEY_REDUCE_ANIMATION = "reduce_animation"
     internal const val KEY_REDUCE_DYNAMIC_BLUR = "reduce_dynamic_blur"
+    internal const val KEY_LIQUID_GLASS_TINT = "liquid_glass_tint_percent"
     internal const val KEY_PERFORMANCE_PROFILE = "performance_profile"
     internal const val KEY_MICA_SIDEBAR = "mica_sidebar"
     internal const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"

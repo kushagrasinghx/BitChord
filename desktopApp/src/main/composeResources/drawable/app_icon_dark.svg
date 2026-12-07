@@ -3,9 +3,9 @@
   <defs>
     <filter id="filter-1" filterUnits="userSpaceOnUse" x="-52" y="-52" width="1128" height="1128" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="14"/><feOffset dx="0" dy="8" result="shadow"/><feFlood flood-color="#000000" flood-opacity="0"/><feComposite in2="shadow" operator="in" result="paint"/><feMerge><feMergeNode in="paint"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <linearGradient id="linear-gradient-1" x1="0" y1="0" x2="0" y2="1024" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#242424"/>
-      <stop offset="0.5" stop-color="#1c1c1c"/>
-      <stop offset="1" stop-color="#151515"/>
+      <stop offset="0" stop-color="#22B765"/>
+      <stop offset="0.5" stop-color="#128749"/>
+      <stop offset="1" stop-color="#085132"/>
     </linearGradient>
     <radialGradient id="radial-gradient-1" cx="512" cy="153.6" r="819.2" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.07"/>

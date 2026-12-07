@@ -52,6 +52,7 @@ import com.music.bitchord.ui.player.rememberMixPulse
 import androidx.compose.runtime.SideEffect
 import com.music.bitchord.data.model.QueueTier
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.LinearEasing
@@ -61,6 +62,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -278,6 +280,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bitchord.desktopapp.generated.resources.Res
@@ -566,7 +569,7 @@ internal fun BitChordDesktopApp(welcomeLaunch: DesktopWelcomeOnboarding.Launch, 
     val persistence = remember { DesktopPersistence() }
     var updater by remember { mutableStateOf<DesktopUpdateService?>(null) }
     LaunchedEffect(showFirstLaunchWelcome) {
-        if (!showFirstLaunchWelcome && updater == null) {
+        if (!showFirstLaunchWelcome && updater == null && System.getProperty("bitchord.distribution") != "custom") {
             updater = withContext(Dispatchers.IO) { DesktopUpdateManager.service }
             updater?.startup()
         }
@@ -4528,9 +4531,20 @@ internal fun BitChordDesktopApp(welcomeLaunch: DesktopWelcomeOnboarding.Launch, 
                     },
                 ) { openMenu ->
                 pageMenu = openMenu
+                val reducePageMotion by DesktopAppearanceSettings.reduceAnimation.collectAsState()
+                val pageProgress = remember(destination) { Animatable(0f) }
+                LaunchedEffect(pageProgress, reducePageMotion) {
+                    if (reducePageMotion) pageProgress.snapTo(1f)
+                    else pageProgress.animateTo(1f, tween(180))
+                }
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            val progress = if (reducePageMotion) 1f else pageProgress.value
+                            translationY = 9.dp.toPx() * (1f - progress)
+                            alpha = 0.84f + 0.16f * progress
+                        }
                         .pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) {
@@ -6031,11 +6045,26 @@ private fun DesktopFloatingNavigation(
         }
     }
     val shape = RoundedCornerShape(percent = 50)
+    val reduceAnimation by DesktopAppearanceSettings.reduceAnimation.collectAsState()
+    val selectedIndex = tabs.indexOfFirst { it.first == selected }
+    val indicatorIndex by animateFloatAsState(
+        targetValue = selectedIndex.coerceAtLeast(0).toFloat(),
+        animationSpec = if (reduceAnimation) snap() else spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "Floating tab selection",
+    )
+    val indicatorColor = DesktopTheme.palette.navAccent.copy(alpha = 0.18f)
+    val liquidGlass = DesktopPlatform.isWindows && LocalDesktopHaze.current != null &&
+        DesktopAppearanceSettings.blurEnabled(DesktopBlurArea.FLOATING_PLAYER)
+    val secondary = if (liquidGlass) liquidGlassSecondary(DesktopTheme.isDark) else DesktopSecondary
+    val selectedIcon = if (liquidGlass) liquidGlassSelectedIcon(DesktopTheme.isDark) else DesktopTheme.palette.navAccent
+    val gap = 6.dp
     Surface(
         modifier = Modifier
             .widthIn(max = 440.dp)
             .fillMaxWidth()
-            .clip(shape)
             .desktopBarGlass(shape, DesktopBlurArea.FLOATING_PLAYER),
         shape = shape,
         color = Color.Transparent,
@@ -6044,8 +6073,26 @@ private fun DesktopFloatingNavigation(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(gap)
+                .drawBehind {
+                    if (selectedIndex >= 0) {
+                        val spacing = gap.toPx()
+                        val cell = ((size.width - spacing * tabs.lastIndex) / tabs.size).coerceAtLeast(0f)
+                        val index = if (layoutDirection == LayoutDirection.Rtl) {
+                            tabs.lastIndex - indicatorIndex
+                        } else {
+                            indicatorIndex
+                        }
+                        val stretch = if (reduceAnimation) 0f else {
+                            (kotlin.math.abs(indicatorIndex - selectedIndex) * 0.10f).coerceAtMost(0.14f)
+                        }
+                        val extension = cell * stretch
+                        val start = (index * (cell + spacing) - extension / 2).coerceIn(0f, size.width)
+                        val end = (index * (cell + spacing) + cell + extension / 2).coerceIn(start, size.width)
+                        drawRoundRect(indicatorColor, Offset(start, 0f), Size(end - start, size.height), CornerRadius(size.height / 2f))
+                    }
+                },
+            horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
             tabs.forEach { (item, iconAndLabel) ->
                 val isSelected = item == selected
@@ -6053,13 +6100,12 @@ private fun DesktopFloatingNavigation(
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(percent = 50))
-                        .background(if (isSelected) DesktopTheme.palette.navAccent.copy(alpha = 0.18f) else Color.Transparent)
                         .clickable { onDestinationSelected(item) }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(iconAndLabel.first, iconAndLabel.second, tint = if (isSelected) DesktopTheme.palette.navAccent else DesktopSecondary, modifier = Modifier.size(20.dp))
-                    Text(iconAndLabel.second, color = if (isSelected) DesktopForeground else DesktopSecondary, style = MaterialTheme.typography.labelSmall)
+                    Icon(iconAndLabel.first, iconAndLabel.second, tint = if (isSelected) selectedIcon else secondary, modifier = Modifier.size(20.dp))
+                    Text(iconAndLabel.second, color = if (isSelected) DesktopForeground else secondary, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -6091,7 +6137,11 @@ private fun DesktopMiniPlayer(
     onOpenDetails: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
-    val dockSurface = if (DesktopAppearanceSettings.blurEnabled(DesktopBlurArea.FLOATING_PLAYER)) {
+    val reduceAnimation by DesktopAppearanceSettings.reduceAnimation.collectAsState()
+    val blurEnabled = DesktopAppearanceSettings.blurEnabled(DesktopBlurArea.FLOATING_PLAYER)
+    val liquidGlass = DesktopPlatform.isWindows && LocalDesktopHaze.current != null && blurEnabled
+    val secondary = if (liquidGlass) liquidGlassSecondary(DesktopTheme.isDark) else DesktopSecondary
+    val dockSurface = if (blurEnabled) {
         Modifier.desktopBarGlass(shape, DesktopBlurArea.FLOATING_PLAYER)
     } else {
         Modifier
@@ -6102,7 +6152,6 @@ private fun DesktopMiniPlayer(
         modifier = Modifier
             .widthIn(max = 760.dp)
             .fillMaxWidth()
-            .clip(shape)
             .then(dockSurface),
         shape = shape,
         color = Color.Transparent,
@@ -6118,23 +6167,25 @@ private fun DesktopMiniPlayer(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 DesktopToolbarButton(onClick = { onShuffleChange(!shuffle) }, size = 34.dp) {
-                    Icon(painterResource(Res.drawable.player_transport_shuffle), "Shuffle", tint = if (shuffle) DesktopAccent else DesktopSecondary, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(Res.drawable.player_transport_shuffle), "Shuffle", tint = if (shuffle) DesktopAccent else secondary, modifier = Modifier.size(18.dp))
                 }
                 DesktopToolbarButton(onClick = onPrevious, enabled = previousEnabled, size = 34.dp) {
-                    Icon(painterResource(Res.drawable.player_transport_previous), "Previous", tint = if (previousEnabled) DesktopForeground else DesktopSecondary.copy(alpha = 0.4f), modifier = Modifier.size(20.dp))
+                    Icon(painterResource(Res.drawable.player_transport_previous), "Previous", tint = if (previousEnabled) DesktopForeground else secondary.copy(alpha = 0.4f), modifier = Modifier.size(20.dp))
                 }
                 DesktopToolbarButton(onClick = onPlayPause, enabled = song != null, size = 36.dp) {
                     if (isLoading) {
                         CircularProgressIndicator(Modifier.size(18.dp), color = DesktopForeground, strokeWidth = 2.dp)
                     } else {
-                        Icon(painterResource(if (isPlaying) Res.drawable.player_transport_pause else Res.drawable.player_transport_play), if (isPlaying) "Pause" else "Play", tint = DesktopForeground, modifier = Modifier.size(23.dp))
+                        Crossfade(isPlaying, animationSpec = tween(if (reduceAnimation) 0 else 140), label = "Play or pause") { playing ->
+                            Icon(painterResource(if (playing) Res.drawable.player_transport_pause else Res.drawable.player_transport_play), if (playing) "Pause" else "Play", tint = DesktopForeground, modifier = Modifier.size(23.dp))
+                        }
                     }
                 }
                 DesktopToolbarButton(onClick = onNext, enabled = song != null, size = 34.dp) {
                     Icon(painterResource(Res.drawable.player_transport_next), "Next", tint = DesktopForeground, modifier = Modifier.size(20.dp))
                 }
                 DesktopToolbarButton(onClick = { onRepeatModeChange(repeatMode.next()) }, size = 34.dp) {
-                    val tint = if (repeatMode == DesktopRepeatMode.OFF) DesktopSecondary else DesktopAccent
+                    val tint = if (repeatMode == DesktopRepeatMode.OFF) secondary else DesktopAccent
                     Icon(
                         painterResource(
                             if (repeatMode == DesktopRepeatMode.ONE) {
@@ -6149,28 +6200,34 @@ private fun DesktopMiniPlayer(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                if (song == null) {
-                    Icon(painterResource(Res.drawable.bitchord_logo_original), "BitChord", tint = DesktopSecondary, modifier = Modifier.size(42.dp))
-                } else {
-                    DesktopArtwork(song.thumbnailUrl, Modifier.trackArtSize(42.dp, song.isVideo).clip(RoundedCornerShape(7.dp)), px = ROW_ART_PX)
+                Crossfade(
+                    targetState = song?.let { it.thumbnailUrl to it.isVideo },
+                    animationSpec = tween(if (reduceAnimation) 0 else 220),
+                    label = "Track artwork",
+                ) { artwork ->
+                    if (artwork == null) {
+                        Icon(painterResource(Res.drawable.bitchord_logo_original), "BitChord", tint = secondary, modifier = Modifier.size(42.dp))
+                    } else {
+                        DesktopArtwork(artwork.first, Modifier.trackArtSize(42.dp, artwork.second).clip(RoundedCornerShape(7.dp)), px = ROW_ART_PX)
+                    }
                 }
                 Column(Modifier.weight(1f).padding(start = 8.dp, end = 8.dp)) {
                     Text(song?.title ?: "BitChord", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                    Text(song?.artist ?: "", color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(song?.artist ?: "", color = secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                     DesktopToolbarButton(onClick = onOpenLyrics, size = 32.dp) {
-                        Icon(painterResource(Res.drawable.player_transport_lyrics), "Lyrics", tint = if (sidePanel == DesktopSidePanel.LYRICS) DesktopForeground else DesktopSecondary, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(Res.drawable.player_transport_lyrics), "Lyrics", tint = if (sidePanel == DesktopSidePanel.LYRICS) DesktopForeground else secondary, modifier = Modifier.size(18.dp))
                     }
-                    DesktopPipLauncher(onOpenPip, enabled = song != null)
+                    DesktopPipLauncher(onOpenPip, enabled = song != null, tint = secondary)
                     DesktopToolbarButton(onClick = onOpenQueue, size = 32.dp) {
-                        Icon(painterResource(Res.drawable.player_transport_up_next), "Queue", tint = if (sidePanel == DesktopSidePanel.QUEUE) DesktopForeground else DesktopSecondary, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(Res.drawable.player_transport_up_next), "Queue", tint = if (sidePanel == DesktopSidePanel.QUEUE) DesktopForeground else secondary, modifier = Modifier.size(18.dp))
                     }
                     DesktopToolbarButton(onClick = onOpenDetails, size = 32.dp) {
-                        Icon(Icons.Rounded.Info, "Now playing details", tint = if (sidePanel == DesktopSidePanel.DETAILS) DesktopForeground else DesktopSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Info, "Now playing details", tint = if (sidePanel == DesktopSidePanel.DETAILS) DesktopForeground else secondary, modifier = Modifier.size(18.dp))
                     }
                     DesktopToolbarButton(onClick = onOpenAudioOutput, size = 32.dp) {
-                        Icon(Icons.Rounded.Headphones, DesktopStrings["audio_output", "Audio output"], tint = DesktopSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Headphones, DesktopStrings["audio_output", "Audio output"], tint = secondary, modifier = Modifier.size(18.dp))
                     }
                     DesktopThinSlider(
                         value = volume,
@@ -7956,6 +8013,9 @@ private fun DesktopSettingsScreen(
                     if (settingsRowVisible("Graphics profile & blur", "Graphics profile, reduce dynamic blur and customize blur")) {
                         DesktopUnifiedGraphicsAndBlurSettings()
                     }
+                    if (DesktopPlatform.isWindows && settingsRowVisible("Liquid Glass", "Clear to tinted")) {
+                        DesktopLiquidGlassSetting()
+                    }
                     if (DesktopSidebarMica.isSupported) {
                         val micaSidebar by DesktopAppearanceSettings.micaSidebar.collectAsState()
                         SettingsToggle(
@@ -9005,12 +9065,22 @@ private fun Song.isNowPlaying(): Boolean = isSameTrackAs(LocalNowPlaying.current
 internal fun Modifier.desktopBarGlass(
     shape: Shape,
     area: DesktopBlurArea = DesktopBlurArea.APP_CHROME,
-): Modifier =
-    desktopFrosted(
-        DesktopBarGlass,
-        tintAlpha = 0.55f,
-        allowBlur = DesktopAppearanceSettings.blurEnabled(area),
-    ).border(0.5.dp, DesktopBarEdge, shape)
+): Modifier {
+    val haze = LocalDesktopHaze.current
+    val blurEnabled = DesktopAppearanceSettings.blurEnabled(area)
+    if (DesktopPlatform.isWindows && area == DesktopBlurArea.FLOATING_PLAYER && haze != null && blurEnabled) {
+        val tint by DesktopAppearanceSettings.liquidGlassTint.collectAsState()
+        return desktopLiquidGlass(
+            haze = haze,
+            shape = shape,
+            backdrop = DesktopTheme.palette.chromeSurface,
+            tint = DesktopBarGlass,
+            tintAmount = tint / 100f,
+        ).border(0.5.dp, DesktopBarEdge, shape)
+    }
+    return clip(shape).desktopFrosted(DesktopBarGlass, tintAlpha = 0.55f, allowBlur = blurEnabled)
+        .border(0.5.dp, DesktopBarEdge, shape)
+}
 
 /** Dense glass shared by desktop context menus and the account selector. */
 @Composable

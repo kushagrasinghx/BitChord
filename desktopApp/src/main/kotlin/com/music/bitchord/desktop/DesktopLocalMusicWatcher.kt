@@ -78,7 +78,7 @@ internal object DesktopLocalMusicWatcher {
                 if (key != null) {
                     val interesting = key.pollEvents().any { event ->
                         val changed = event.context() as? Path ?: return@any false
-                        changed.toString().substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS
+                        changed.toString().substringAfterLast('.', "").lowercase() in DesktopLocalMusic.supportedExtensions
                     }
                     key.reset()
                     if (interesting) pendingSince = System.currentTimeMillis()
@@ -128,5 +128,4 @@ internal object DesktopLocalMusicWatcher {
         return count
     }
 
-    private val AUDIO_EXTENSIONS = setOf("aac", "flac", "m4a", "mp3", "ogg", "wav", "webm")
 }

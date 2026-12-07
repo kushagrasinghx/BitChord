@@ -16,7 +16,14 @@ internal object DesktopAnalysisRuntime {
     private val home: Path by lazy {
         val base = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
             ?: "${System.getProperty("user.home")}/.local/share"
-        Path.of(base, "bitchord", "analysis")
+        // A Windows process keeps its DLLs locked. Keep this edition's binaries separate
+        // from those loaded by an installed upstream build.
+        val directory = if (System.getProperty("bitchord.distribution") == "custom") {
+            "analysis-liquidglass"
+        } else {
+            "analysis"
+        }
+        Path.of(base, "bitchord", directory)
     }
 
     /** Where unpacked resources and cached analyses live. */

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { BackButton } from '@/components/BackButton';
@@ -21,7 +21,6 @@ import {
 import { LoadError, NeedsExtension } from '@/components/music/States';
 import { requestAppleAccess, useAppleArtistArt, useUngrantedAppleOrigins, type AppleArtistArt } from '@/data/apple/artistArt';
 import { selectArtistHeroSource } from '@/data/artistHeroSource';
-import { resolveMotionPlacement } from '@/data/apple/motion';
 import { useAppleSettings } from '@/data/apple/motionArt';
 import { useArtistSignature, usePreparedSignatureSrc, type ArtistSignature } from '@/data/artistSignature';
 import { metered, useReducedMotion } from '@/data/spotify/canvas';
@@ -33,6 +32,12 @@ import { useArtistIconColor, useIsDarkTheme, usePageTint } from '@/lib/usePageTi
 import { queryClient } from '@/lib/queryClient';
 import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
 import { useUi } from '@/state/ui';
+
+function upgradeSquareYoutubeHero(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (!/googleusercontent\.com|ggpht\.com/.test(url)) return url;
+  return url.replace(/=w(\d+)-h\1(?=(?:-[^/=]+)*$)/, (full, size) => (Number(size) < 1200 ? '=w1200-h1200' : full));
+}
 
 function luminance(color: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -391,14 +396,16 @@ export default function ArtistPage() {
   const covered = useUi((s) => s.fullScreen);
   const isDarkTheme = useIsDarkTheme();
   const [motionAspect, setMotionAspect] = useState<number | null>(null);
-  const [heroEl, setHeroEl] = useState<HTMLDivElement | null>(null);
-  const [heroContainerSize, setHeroContainerSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [ytHeroSize, setYtHeroSize] = useState<{ url: string; width: number; height: number } | null>(null);
+  const [ytHeroFallback, setYtHeroFallback] = useState<string | null>(null);
   const [ytHeroError, setYtHeroError] = useState<string | null>(null);
   const [appleHeroSize, setAppleHeroSize] = useState<{ url: string; width: number; height: number } | null>(null);
   const allowMotion = motionEnabled && !reducedMotion && !metered();
 
-  const ytMatch = artist.data?.heroImage && ytHeroSize?.url === artist.data.heroImage ? ytHeroSize : null;
+  const upgradedYtHero = upgradeSquareYoutubeHero(artist.data?.heroImage);
+  const ytHeroSrc =
+    artist.data?.heroImage && ytHeroFallback === artist.data.heroImage ? artist.data.heroImage : upgradedYtHero;
+  const ytMatch = ytHeroSrc && ytHeroSize?.url === ytHeroSrc ? ytHeroSize : null;
   const appleMatch = apple && appleHeroSize?.url === apple.heroUrl ? appleHeroSize : null;
   const heroSource = selectArtistHeroSource({
     allowMotion,
@@ -411,26 +418,12 @@ export default function ArtistPage() {
         }
       : null,
     appleLoaded: appleMatch ? { width: appleMatch.width, height: appleMatch.height } : null,
-    youtubeUrl: artist.data?.heroImage ?? null,
+    youtubeUrl: ytHeroSrc,
     youtubeLoaded: ytMatch ? { width: ytMatch.width, height: ytMatch.height } : null,
-    youtubeError: Boolean(artist.data?.heroImage && ytHeroError === artist.data.heroImage),
+    youtubeError: Boolean(ytHeroSrc && ytHeroError === ytHeroSrc),
   });
   const useAppleVisual = heroSource === 'apple-motion' || heroSource === 'apple';
   const heroColor = useArtworkColor(useAppleVisual ? null : artist.data?.heroImage);
-
-  useEffect(() => {
-    if (!heroEl) return;
-    const sync = () => {
-      const rect = heroEl.getBoundingClientRect();
-      setHeroContainerSize((prev) =>
-        prev.width === rect.width && prev.height === rect.height ? prev : { width: rect.width, height: rect.height },
-      );
-    };
-    sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(heroEl);
-    return () => ro.disconnect();
-  }, [heroEl]);
 
   const tint = useMemo<ArtworkColor | null>(
     () => (useAppleVisual && apple ? { background: apple.background, dark: luminance(apple.background) < 0.34 } : heroColor),
@@ -449,53 +442,13 @@ export default function ArtistPage() {
   const topSongs = { title: `${data.name}: Top Songs`, type: 'artist' as const, id: data.id };
   const latestRelease = pickLatestRelease(data.shelves);
   const activeMotion = heroSource === 'apple-motion';
-  const staticAspect =
-    heroSource === 'youtube'
-      ? ytMatch
-        ? ytMatch.width / ytMatch.height
-        : null
-      : appleMatch
-        ? appleMatch.width / appleMatch.height
-        : apple
-          ? apple.heroAspect
-          : ytMatch
-            ? ytMatch.width / ytMatch.height
-            : null;
-  const heroAspect =
-    activeMotion && motionAspect && motionAspect >= 1.35
-      ? motionAspect
-      : !activeMotion && staticAspect && staticAspect >= 1.35
-        ? staticAspect
-        : 1165 / 604;
+  const heroAspect = activeMotion && motionAspect && motionAspect >= 1.35 ? motionAspect : 1165 / 604;
 
   const staticHeroStyle = (natural: { width: number; height: number } | null): CSSProperties => {
-    const placement = natural
-      ? resolveMotionPlacement({
-          videoWidth: natural.width,
-          videoHeight: natural.height,
-          containerWidth: heroContainerSize.width,
-          containerHeight: heroContainerSize.height,
-          layout: 'apple-hero',
-        })
-      : null;
-    if (placement?.preserveCenteredBox) {
-      return {
-        width: 'auto',
-        height: '100%',
-        maxWidth: 'none',
-        aspectRatio: String(placement.naturalAspect),
-        left: '50%',
-        right: 'auto',
-        transform: 'translateX(-50%)',
-        objectFit: placement.objectFit,
-        objectPosition: placement.objectPosition,
-        maskImage: 'linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%)',
-        WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%)',
-      };
-    }
+    const naturalAspect = natural && natural.height > 0 ? natural.width / natural.height : null;
     return {
-      objectFit: placement?.objectFit ?? 'cover',
-      objectPosition: placement?.objectPosition ?? '50% 22%',
+      objectFit: 'cover',
+      objectPosition: naturalAspect && naturalAspect > 1165 / 604 + 0.05 ? '50% 50%' : '50% 22%',
     };
   };
 
@@ -506,16 +459,16 @@ export default function ArtistPage() {
 
   return (
     <>
-      {/* The hero (report §4): full-bleed, tracks wide animation aspect when playing so it isn't stretched or clipped. */}
+      {/* The hero (report §4): full-bleed 1165/604 frame matching Apple Art dimensions, expanding only for wide motion loops. */}
       <header
         className="relative w-full min-h-[340px] max-h-[min(704px,82vh)] overflow-hidden"
         style={{ aspectRatio: String(heroAspect) }}
       >
         <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
-        <div ref={setHeroEl} className="relative size-full">
-          {data.heroImage && (
+        <div className="relative size-full">
+          {ytHeroSrc && (
             <img
-              key={data.heroImage}
+              key={ytHeroSrc}
               ref={(img) => {
                 if (img && img.complete && img.naturalWidth > 0) {
                   img.setAttribute('data-loaded', '');
@@ -525,7 +478,7 @@ export default function ArtistPage() {
                 useAppleVisual && appleMatch ? 'opacity-0' : 'data-loaded:opacity-100'
               }`}
               style={ytHeroStyle}
-              src={data.heroImage}
+              src={ytHeroSrc}
               alt=""
               referrerPolicy="no-referrer"
               loading="eager"
@@ -535,11 +488,15 @@ export default function ArtistPage() {
                 const img = e.currentTarget;
                 img.setAttribute('data-loaded', '');
                 if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-                  setYtHeroSize({ url: data.heroImage!, width: img.naturalWidth, height: img.naturalHeight });
+                  setYtHeroSize({ url: ytHeroSrc, width: img.naturalWidth, height: img.naturalHeight });
                 }
               }}
               onError={() => {
-                if (data.heroImage) setYtHeroError(data.heroImage);
+                if (data.heroImage && ytHeroSrc !== data.heroImage) {
+                  setYtHeroFallback(data.heroImage);
+                } else if (ytHeroSrc) {
+                  setYtHeroError(ytHeroSrc);
+                }
               }}
             />
           )}

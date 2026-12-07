@@ -24,7 +24,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,8 +59,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -86,6 +86,11 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.playback.rememberMediaController
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import com.music.bitchord.ui.theme.BitChordTheme
 import kotlinx.coroutines.delay
 
@@ -230,8 +235,9 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // No close glyph: back dismisses, and the reference keeps the
-            // top clean for the billing.
-            Spacer(Modifier.height(8.dp))
+            // top clean for the clock and the billing.
+            LockClock()
+            Spacer(Modifier.height(4.dp))
             // The billing, small and left like the reference: title over
             // artist, the live-lyrics mark at the row's end.
             Row(
@@ -478,11 +484,15 @@ private fun TransportCard(
 }
 
 /**
- * The sung line with the karaoke fill: the full line sits dim underneath
- * while a white copy of the same metrics is clipped to the sung fraction,
- * which is what keeps the two in register. Word-synced lines fill word by
- * word (syllable by syllable where the provider split them); line-synced
- * ones cross evenly to the next stamp.
+ * The sung line with the karaoke fill, the codebase's own way (see the
+ * player's sweep): two copies of the same string in the same style under the
+ * same constraints, so they lay out identically — and the bright copy is
+ * clipped in the *draw phase*, never re-laid-out narrower. Re-laying-out at
+ * a fractional width re-wraps the text and the layers double up into
+ * garbage, which is what the width-windowed version did.
+ *
+ * Word-synced lines fill word by word (syllable by syllable where the
+ * provider split them); line-synced ones cross evenly to the next stamp.
  */
 @Composable
 private fun SweptLine(
@@ -508,18 +518,13 @@ private fun SweptLine(
         }
     }
     val style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-    // Width-locked overlay: the white copy is laid out at exactly the dim
-    // copy's width and only revealed through a fractional window, so the two
-    // always break onto the same visual lines. A fractional fillMaxWidth on
-    // the text itself re-wraps it narrower and the layers double up.
-    BoxWithConstraints(
+    Box(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .clickable { onSeekLine(line.timeMs) }
             .padding(vertical = 3.dp),
     ) {
-        val full = maxWidth
         Text(
             text = line.text,
             style = style,
@@ -528,20 +533,52 @@ private fun SweptLine(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )
-        Box(
-            Modifier
-                .width(full * fraction)
-                .clipToBounds(),
-        ) {
-            Text(
-                text = line.text,
-                style = style,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(full),
-            )
+        Text(
+            text = line.text,
+            style = style,
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawWithContent drawClip@{
+                    clipRect(right = (size.width * fraction).coerceIn(0f, size.width)) {
+                        this@drawClip.drawContent()
+                    }
+                },
+        )
+    }
+}
+
+/**
+ * The lockscreen clock, like the reference: the date small over the time
+ * large, both centered. Minute-exact is exact enough — it re-reads the clock
+ * every quarter minute, not every frame.
+ */
+@Composable
+private fun LockClock(modifier: Modifier = Modifier) {
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(CLOCK_TICK_MS)
+            nowMs = System.currentTimeMillis()
         }
+    }
+    val zoned = remember(nowMs) {
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMs), ZoneId.systemDefault())
+    }
+    val locale = Locale.getDefault()
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = zoned.format(DateTimeFormatter.ofPattern("EEEE d MMMM", locale)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.75f),
+        )
+        Text(
+            text = zoned.format(DateTimeFormatter.ofPattern("h:mm a", locale)),
+            style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.Bold),
+            color = Color.White,
+        )
     }
 }
 
@@ -625,6 +662,9 @@ private const val POSITION_POLL_MS = 250L
 
 /** A line-synced line with no stated end sings evenly across this. */
 private const val FALLBACK_LINE_MS = 4000L
+
+/** The clock re-reads itself this often — minute-exact is exact enough. */
+private const val CLOCK_TICK_MS = 15_000L
 
 private val SEEKBAR_TOUCH = 32.dp
 private val SEEKBAR_TRACK = 4.dp

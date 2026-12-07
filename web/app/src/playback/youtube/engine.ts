@@ -112,6 +112,8 @@ export interface LoadOptions {
   youtubeOnly?: boolean;
   /** A music video, heard for its own audio: no addon stands in for it, then or later. */
   isVideo?: boolean;
+  /** True when preloading onto the spare deck while another track plays: defers mid-song upgrades until promoted. */
+  prefetch?: boolean;
 }
 
 /** One track's addon lookup, shared between the start of playback and its second look. */
@@ -195,6 +197,13 @@ export class YouTubeEngine {
   private lastExclusiveSeek: { atMs: number; sec: number } | null = null;
   /** Cancels any in-flight addon segment download for exclusive mode when superseded or stopped. */
   private exclusiveFetchAbort: AbortController | null = null;
+  /** Deferred second look for a track preloaded onto the back deck until it becomes active. */
+  private deferredSecondLook: {
+    videoId: string;
+    meta: TrackMeta;
+    kbps: number | null;
+    inFlight: Promise<ResolvedAddonStream | null> | null;
+  } | null = null;
   /** Stops the loaded track's addon lookup and second look; a new load, a stop, or a revert ends them. */
   private trackAbort: AbortController | null = null;
   private preferredCodecs: string[];
@@ -387,7 +396,7 @@ export class YouTubeEngine {
    */
   async load(
     videoId: string,
-    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false }: LoadOptions = {},
+    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false, prefetch = false }: LoadOptions = {},
   ): Promise<LoadedTrack> {
     const generation = ++this.generation;
     this.loading = true;
@@ -518,7 +527,18 @@ export class YouTubeEngine {
           if (meta && config.desktop && !isVideo) {
             this.onYouTube = { videoId, meta, kbps: track.stream.bitrateKbps };
             // Started on less than an addon may have: the second look, with the lookup still running handed over.
-            if (lookup && !addonFailed) void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
+            if (lookup && !addonFailed) {
+              if (prefetch) {
+                this.deferredSecondLook = {
+                  videoId,
+                  meta,
+                  kbps: track.stream.bitrateKbps,
+                  inFlight: lookup.promise,
+                };
+              } else {
+                void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
+              }
+            }
           }
           return track;
         } catch (error) {
@@ -571,8 +591,18 @@ export class YouTubeEngine {
     this.trackAbort = null;
     this.exclusiveFetchAbort?.abort();
     this.exclusiveFetchAbort = null;
+    this.deferredSecondLook = null;
     if (this.onYouTube) endUpgrade(this.onYouTube.videoId);
     this.onYouTube = null;
+  }
+
+  /** Starts any deferred mid-song addon upgrade check once a prefetched track starts playing in front. */
+  promotePrefetched(): void {
+    const pending = this.deferredSecondLook;
+    if (!pending) return;
+    this.deferredSecondLook = null;
+    if (this.onYouTube?.videoId !== pending.videoId) return;
+    void this.secondLook(pending.videoId, pending.meta, pending.kbps, pending.inFlight, false);
   }
 
   /** The addon's copy, played; null when it wouldn't play, so YouTube does (and no second look tries it again). */

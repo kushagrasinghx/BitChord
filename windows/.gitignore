@@ -1,0 +1,8 @@
+/build/
+/.mygo/
+/.banana-music-archive-20261204/
+mygo_windows_*.syso
+/mygo-music
+/node_modules/
+/docs/design-reference/
+/Banana Music/

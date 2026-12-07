@@ -5,6 +5,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QueueOrderTimelineTest {
@@ -63,5 +66,31 @@ class QueueOrderTimelineTest {
         assertEquals(0, ordered.getFirstWindowIndex(true))
         assertEquals(2, ordered.getLastWindowIndex(true))
         assertEquals(0, ordered.getNextWindowIndex(2, Player.REPEAT_MODE_ALL, true))
+    }
+
+    @Test
+    fun `remote duration override projects duration and seekability for active window only`() {
+        val raw = ShuffledTimeline()
+        val withDuration = QueueOrderTimeline(raw, overrideWindowIndex = 1, overrideDurationMs = 213_000L)
+        val window = Timeline.Window()
+        val period = Timeline.Period()
+
+        withDuration.getWindow(1, window)
+        assertEquals(213_000L, window.durationMs)
+        assertTrue(window.isSeekable)
+        assertFalse(window.isPlaceholder)
+
+        withDuration.getPeriod(1, period)
+        assertEquals(213_000_000L, period.durationUs)
+        assertFalse(period.isPlaceholder)
+
+        // Unselected windows remain untouched.
+        withDuration.getWindow(0, window)
+        assertEquals(C.TIME_UNSET, window.durationUs)
+        assertFalse(window.isSeekable)
+
+        // Updating the overridden duration produces a non-equal timeline so SimpleBasePlayer notifies controllers.
+        val updatedDuration = QueueOrderTimeline(raw, overrideWindowIndex = 1, overrideDurationMs = 180_000L)
+        assertNotEquals(withDuration, updatedDuration)
     }
 }

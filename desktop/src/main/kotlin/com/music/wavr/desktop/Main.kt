@@ -66,7 +66,7 @@ fun main(args: Array<String>) {
             position = WindowPosition.Aligned(Alignment.Center),
         )
 
-        val icon = painterResource("icons/wavr-icon.png")
+        val icon = painterResource("icons/1-wavrmark.png")
 
         Window(
             onCloseRequest = {

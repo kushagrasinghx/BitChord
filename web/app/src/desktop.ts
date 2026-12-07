@@ -97,6 +97,7 @@ export interface SavedPlayback {
   positionSec: number;
   durationSec: number;
   source: QueueSource | null;
+  lastYtVideoId?: string | null;
   savedAt: number;
 }
 

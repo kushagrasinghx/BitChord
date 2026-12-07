@@ -1064,9 +1064,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     if (resuming && !exclusive) void graph?.ctx.resume();
     // A listener in a party the host has locked: the press moves this device alone.
     if (partyHooks?.onLockedTransport(resuming)) return;
-    if (!audio || status === 'error') {
+    if (!audio || status === 'error' || (restoredPositionSec !== null && prefetchedVideoId !== nowPlaying.videoId)) {
       // A stopped, restored, or failed track starts again from where it was.
-      void startAt(index, { startSec: audio?.currentTime ?? restoredPositionSec ?? 0 });
+      const fallbackStart = restoredPositionSec ?? audio?.currentTime ?? 0;
+      void startAt(index, { startSec: audio && prefetchedVideoId === nowPlaying.videoId ? audio.currentTime : fallbackStart });
     } else if (exclusive && exclusiveMuteHold) {
       // Muted Bit-Perfect is already silent at the hardware: this press is a pause.
       exclusiveMuteHold = false;
@@ -1079,10 +1080,13 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
         if (get().muted) exclusiveMuteHold = true;
         else void front!.engine.playControl();
         set({ status: 'playing' });
-      } else if (!partyHooks?.shouldDeferPlay()) {
+      } else {
+        decks?.[active]?.engine.promotePrefetched();
         // In a party, a resume waits for the instant the server schedules for everyone.
-        audio.muted = false;
-        void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+        if (!partyHooks?.shouldDeferPlay()) {
+          audio.muted = false;
+          void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+        }
       }
     } else {
       cancelCrossfade();
@@ -1116,6 +1120,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
     front.engine.seekControl(clamped);
     updatePositionState();
+    for (const listener of userSeekListeners) listener();
     intent();
   },
 
@@ -2480,6 +2485,8 @@ export function restoreLastPlayback({
 }): boolean {
   const state = usePlayer.getState();
   if (!replace && (state.nowPlaying !== null || state.queue.length > 0)) return false;
+  ++loadToken;
+  if (prefetching && decks) void decks[active]?.engine.stop().catch(() => {});
   prefetching = null;
   prefetchedVideoId = null;
   cancelNextPrefetch(true);
@@ -2544,10 +2551,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
     deck.gain = 1;
     deck.audio.muted = false;
     applyVolumes();
-    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay: false });
+    const track = await deck.engine.load(entry.track.videoId, {
+      startSec,
+      autoplay: false,
+      meta: metaOf(entry.track),
+      inParty: inParty(),
+      prefetch: true,
+    });
     if (token !== loadToken) return;
 
-    if (job.seekToSec !== null) deck.audio.currentTime = job.seekToSec;
+    if (job.seekToSec !== null) {
+      deck.audio.currentTime = job.seekToSec;
+    } else if (startSec > 0 && Math.abs(deck.audio.currentTime - startSec) > 1) {
+      deck.audio.currentTime = startSec;
+    }
     const shouldPlay = job.startPlay;
     prefetching = null;
     prefetchedVideoId = entry.track.videoId;

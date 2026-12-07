@@ -32,7 +32,7 @@ jobs:
         shell: bash
         run: |
           git apply --whitespace=nowarn fix6/fix6_wavr.patch
-          ./gradlew :app:compileReleaseKotlin
+          ./gradlew :app:compileProdReleaseKotlin
   windows-msi:
     runs-on: windows-latest
     steps:

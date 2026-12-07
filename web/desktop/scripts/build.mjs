@@ -23,6 +23,7 @@ const addonAuthUrl = (appEnv.BITCHORD_ADDON_AUTH_URL ?? '').trim();
 if (!addonAuthUrl) console.warn('BITCHORD_ADDON_AUTH_URL is not set (web/app/.env.local): addons that ask for BitChord auth won’t work in this build.');
 
 if (process.argv.includes('--with-app')) {
+  process.env.BITCHORD_DESKTOP_RENDERER = '1';
   // web/app's own Vite, with its own config (and its check for the party server).
   const vite = await import(pathToFileURL(vitePath).href);
   await vite.build({ root: appDir, configFile: `${appDir}vite.config.ts`, mode: 'production' });

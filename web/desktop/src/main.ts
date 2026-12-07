@@ -98,6 +98,24 @@ function originOf(url: string | undefined): string | null {
   }
 }
 
+function installMicrophonePermissions(): void {
+  const isApp = (contents: Electron.WebContents | null, mainFrame: boolean, url: string | undefined) =>
+    mainFrame && contents != null && contents === mainWindow?.webContents && originOf(url) === PAGE_ORIGIN;
+
+  session.defaultSession.setPermissionCheckHandler((contents, permission, requestingOrigin, details) =>
+    permission !== 'media' || (details.mediaType === 'audio' && isApp(contents, details.isMainFrame, requestingOrigin)),
+  );
+  session.defaultSession.setPermissionRequestHandler((contents, permission, respond, details) => {
+    if (permission === 'media' && 'mediaTypes' in details) {
+      return respond(
+        details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio' &&
+        isApp(contents, details.isMainFrame, details.requestingUrl),
+      );
+    }
+    respond(permission !== 'media');
+  });
+}
+
 /** BitChord's Listen Together and presence API, on whichever server the user picked. */
 const PARTY_PATH = /^\/(api\/(time|parties|presence|stats\/live)|ws\/parties)(\/|$)/;
 
@@ -321,6 +339,7 @@ app.whenReady().then(async () => {
   serveRenderer();
   serveAddonMedia(PAGE_ORIGIN);
   installHeaderRules();
+  installMicrophonePermissions();
   serveBridge();
   await serveDesktopSettings();
 

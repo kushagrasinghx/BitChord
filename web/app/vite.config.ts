@@ -26,13 +26,19 @@ function requirePartyServer(mode: string): void {
 
 export default defineConfig(({ command, mode }) => {
   if (command === 'build') requirePartyServer(mode);
+  const desktopRenderer = command === 'serve' || process.env.BITCHORD_DESKTOP_RENDERER === '1';
   return {
     plugins: [react(), tailwindcss()],
     define: {
       DEV_EXTENSION_ID: JSON.stringify(devExtensionId()),
     },
     resolve: {
-      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+      alias: {
+        ...(desktopRenderer ? {} : {
+          '@/components/music/voiceSearch': fileURLToPath(new URL('./src/components/music/voiceSearchWeb.ts', import.meta.url)),
+        }),
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
     },
     // AutoMix's analysis worker (playback/automix): essentia.js's 2021-era
     // Emscripten glue breaks under dep pre-bundling, and the worker is a module.

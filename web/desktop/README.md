@@ -27,6 +27,10 @@ The song's menu has Upgrade Quality and Revert to Original (a revert is remember
 
 Listen Together: the party server accepts native clients, which send no `Origin`. The app removes `Origin` from requests to the party API, as the Android app does.
 
+### Voice search
+
+Select the microphone in Search and speak a song or artist. Select the stop button to finish early. Recording ends after eight seconds, and Escape cancels. The first transcription downloads and caches the quantized Whisper Tiny model. A local worker processes the audio, and the recognized text goes through the selected search source. Use the operating system’s microphone settings if access is denied.
+
 ## Develop
 
 ```bash

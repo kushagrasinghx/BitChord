@@ -31,6 +31,8 @@ nsis:
 
 mac:
   category: public.app-category.music
+  extendInfo:
+    NSMicrophoneUsageDescription: BitChord uses the microphone when you start a voice search.
   target:
     - target: dmg
       arch: [arm64, x64]

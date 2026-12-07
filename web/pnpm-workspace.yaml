@@ -3,6 +3,10 @@ packages:
   - extension
   - shared
   - desktop
+# The renderer uses Transformers.js's browser export with WebAssembly.
+overrides:
+  '@huggingface/transformers>onnxruntime-node': '-'
+  '@huggingface/transformers>sharp': '-'
 minimumReleaseAgeExclude:
   - '@tanstack/query-core@5.104.3'
   - '@tanstack/react-query@5.104.3'

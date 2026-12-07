@@ -16,6 +16,10 @@ files:
   - build/tray*.png
   - package.json
 asar: true
+# Chromium's own strings (menus, dialogs) only in the languages the Android
+# app is translated into, rather than all 55: ~30 MB less installed. Bare
+# codes keep their regions (en: en-US and en-GB; zh: zh-CN and zh-TW).
+electronLanguages: [en, de, es, fr, he, hi, id, it, ja, ko, pl, pt, ru, th, tr, vi, zh]
 npmRebuild: false
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 

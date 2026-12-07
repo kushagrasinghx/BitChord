@@ -573,16 +573,19 @@ object ListeningStats {
         val artistDays: MutableMap<String, DayStats> = mutableMapOf(),
         val albumDays: MutableMap<String, DayStats> = mutableMapOf(),
     ) {
+        // A copy all the way down: the writer encodes this off the lock while
+        // record() keeps adding to the live entries and their day maps, and a
+        // map changing under the encoder threw and lost the flush.
         fun snapshot() = StoredBucket(
             month = key,
-            tracks = tracks.values.toList(),
-            artists = artists.map { (key, entry) -> entry.copy(key = key) },
-            albums = albums.map { (key, entry) -> entry.copy(key = key) },
+            tracks = tracks.values.map { it.copy(days = it.days.copied()) },
+            artists = artists.map { (key, entry) -> entry.copy(key = key, days = entry.days.copied()) },
+            albums = albums.map { (key, entry) -> entry.copy(key = key, days = entry.days.copied()) },
             hours = hours.toList(),
             days = days.toMap(),
-            trackDays = trackDays.mapValues { it.value },
-            artistDays = artistDays.mapValues { it.value },
-            albumDays = albumDays.mapValues { it.value },
+            trackDays = trackDays.copied(),
+            artistDays = artistDays.copied(),
+            albumDays = albumDays.copied(),
         )
 
         companion object {
@@ -604,6 +607,10 @@ object ListeningStats {
             )
         }
     }
+
+    /** [this] with every [DayStats] copied, so nothing in it is shared. */
+    private fun Map<String, DayStats>.copied(): MutableMap<String, DayStats> =
+        mapValuesTo(LinkedHashMap()) { it.value.copy() }
 
     /** Several months added together, on the way to a [ReplaySummary]. */
     private class MergedBucket {

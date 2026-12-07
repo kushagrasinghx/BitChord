@@ -238,6 +238,7 @@ import com.music.bitchord.playback.toDirectYouTubeMediaItem
 import com.music.bitchord.playback.toggleAutoplay
 import com.music.bitchord.playback.toggleShuffle
 import com.music.bitchord.playback.upgradeQuality
+import com.music.bitchord.playback.syncLatestPlayed
 import com.music.bitchord.playback.revertToOriginal
 import com.music.bitchord.playback.swapToVersion
 import com.music.bitchord.playback.smart.VersionAudioAligner
@@ -1127,6 +1128,13 @@ private fun BitChordApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
+    val syncAcrossDesktop by AppSettings.syncAcrossDesktop.collectAsStateWithLifecycle()
+    LaunchedEffect(controller, appForeground, signedIn, syncAcrossDesktop, activeAccountId, activeProfileId) {
+        val c = controller ?: return@LaunchedEffect
+        if (appForeground && signedIn && syncAcrossDesktop && !c.isPlaying && !c.playWhenReady) {
+            c.syncLatestPlayed("${activeAccountId.orEmpty()}:${activeProfileId.orEmpty()}")
+        }
+    }
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
     DisposableEffect(controller) {

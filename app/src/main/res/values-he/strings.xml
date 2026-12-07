@@ -1629,4 +1629,6 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="sync_across_desktop">סנכרון עם שולחן העבודה</string>
+    <string name="sync_across_desktop_subtitle">בעת חיבור לאותו חשבון Google באפליקציית הנייד ובאפליקציית שולחן העבודה, הפעלת אפשרות זו מסנכרנת את ההשמעה האחרונה בין המכשירים.</string>
 </resources>

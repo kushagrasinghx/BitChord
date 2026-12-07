@@ -1619,4 +1619,6 @@
     <string name="replay_year_summary_minutes">Gehörte Minuten</string>
     <string name="replay_year_mute">Story stummschalten</string>
     <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <string name="sync_across_desktop">Mit Desktop synchronisieren</string>
+    <string name="sync_across_desktop_subtitle">Wenn in der Mobil- und Desktop-App dasselbe Google-Konto verbunden ist, wird beim Aktivieren die zuletzt gespielte Wiedergabe geräteübergreifend synchronisiert.</string>
 </resources>

@@ -3604,6 +3604,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _account.value = account
             _channels.value = emptyList()
             _signedIn.value = true
+            if (!wasSignedIn) {
+                AppSettings.setSyncAcrossDesktop(true)
+            }
 
             // Every resolver verdict and personalised page belongs to the
             // identity that was active before validation succeeded.
@@ -3882,6 +3885,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // for refusing the session deserve a fresh hearing without it.
         StreamResolver.onSessionChanged()
         _signedIn.value = false
+        AppSettings.resetSyncAcrossDesktop()
         _account.value = null
         Innertube.selectChannel(null, null)
         _channels.value = emptyList()

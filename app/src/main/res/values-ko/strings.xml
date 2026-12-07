@@ -1466,4 +1466,6 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="sync_across_desktop">데스크톱과 동기화</string>
+    <string name="sync_across_desktop_subtitle">모바일과 데스크톱 앱에 동일한 Google 계정으로 연결된 경우, 이 기능을 켜면 최근 재생한 곡이 기기 간에 동기화됩니다.</string>
 </resources>

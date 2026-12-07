@@ -1619,4 +1619,6 @@
     <string name="replay_year_summary_minutes">सुने गए मिनट</string>
     <string name="replay_year_mute">स्टोरी म्यूट करें</string>
     <string name="replay_year_unmute">स्टोरी अनम्यूट करें</string>
+    <string name="sync_across_desktop">डेस्कटॉप के साथ सिंक करें</string>
+    <string name="sync_across_desktop_subtitle">मोबाइल और डेस्कटॉप ऐप में एक ही Google खाते से कनेक्ट होने पर, इसे चालू करने से आपका हाल ही में चलाया गया गाना सभी डिवाइस पर सिंक हो जाता है।</string>
 </resources>

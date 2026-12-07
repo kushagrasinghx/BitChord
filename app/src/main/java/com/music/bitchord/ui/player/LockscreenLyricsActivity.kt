@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -48,19 +49,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import com.music.bitchord.ui.icons.SfIcons
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
@@ -183,6 +180,7 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.fillMaxWidth().padding(end = 8.dp)) {
                 IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterEnd)) {
@@ -193,73 +191,80 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                     )
                 }
             }
-            if (controller == null) {
-                Spacer(Modifier.weight(1f))
-            } else {
-                // The panel widens its lines past its own bounds for the
-                // sweep, so the screen's edges are drawn around it instead:
-                // a padded box that clips the bleed back off — equal gutters
-                // left and right, like the reference.
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = LYRICS_GUTTER)
-                        .clipToBounds(),
-                ) {
-                    SyncedLyricsPanel(
-                        lines = lines.orEmpty(),
-                        trackKey = mediaId.orEmpty(),
-                        position = position,
-                        looking = lines == null,
-                        isPlaying = controller.isPlaying,
-                        onSeekToLine = { ms ->
-                            controller.seekTo(ms)
-                            position.seeks++
-                        },
-                        centerFocus = true,
-                        modifier = Modifier.fillMaxSize(),
+            // The billing, small and left like the reference: title over
+            // artist, the live-lyrics mark at the row's end.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = title.ifBlank { " " },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = artist.ifBlank { " " },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (lines?.any { it.timeMs > 0 } == true) {
+                    Spacer(Modifier.width(12.dp))
+                    Icon(
+                        imageVector = SfIcons.GraphicEq,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
-            TransportCard(
-                title = title,
-                artist = artist,
-                art = art,
-                positionMs = position.positionMs,
-                durationMs = durationMs,
-                isPlaying = controller?.isPlaying == true,
-                hasPrevious = controller?.hasPreviousMediaItem() == true,
-                hasNext = controller?.hasNextMediaItem() == true,
-                hazeState = hazeState,
-                trackKey = mediaId.orEmpty(),
-                onSeek = { ms ->
-                    controller?.seekTo(ms)
-                    position.seeks++
-                },
-                onPlayPause = {
-                    if (controller?.isPlaying == true) controller.pause() else controller?.play()
-                },
-                onPrevious = { controller?.seekToPrevious() },
-                onNext = { controller?.seekToNext() },
-                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-            )
+            Spacer(Modifier.weight(1f))
+            if (controller != null) {
+                TransportCard(
+                    lines = lines.orEmpty(),
+                    positionMs = position.positionMs,
+                    durationMs = durationMs,
+                    isPlaying = controller.isPlaying,
+                    hasPrevious = controller.hasPreviousMediaItem(),
+                    hasNext = controller.hasNextMediaItem(),
+                    hazeState = hazeState,
+                    trackKey = mediaId.orEmpty(),
+                    onSeekLine = { ms ->
+                        controller.seekTo(ms)
+                        position.seeks++
+                    },
+                    onSeek = { ms ->
+                        controller.seekTo(ms)
+                        position.seeks++
+                    },
+                    onPlayPause = { if (controller.isPlaying) controller.pause() else controller.play() },
+                    onPrevious = { controller.seekToPrevious() },
+                    onNext = { controller.seekToNext() },
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
         }
     }
 }
 
 /**
- * The mini player card: sleeve, title and credit, a seekable progress line
- * with the elapsed and remaining times at its ends, and the transport
- * underneath. Liquid glass over the backdrop, like the reference — frosted
- * and translucent, edged with a hairline.
+ * The floating mini player, like the reference: the sung line and its
+ * neighbours, a blob-free progress line with the elapsed and remaining times
+ * at its ends, and plain transport underneath. Liquid glass over the
+ * backdrop — frosted and translucent, edged with a hairline. A tap on any
+ * shown line seeks to it.
  */
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun TransportCard(
-    title: String,
-    artist: String,
-    art: Any?,
+    lines: List<LyricLine>,
     positionMs: Long,
     durationMs: Long,
     isPlaying: Boolean,
@@ -267,6 +272,7 @@ private fun TransportCard(
     hasNext: Boolean,
     hazeState: HazeState,
     trackKey: String,
+    onSeekLine: (Long) -> Unit,
     onSeek: (Long) -> Unit,
     onPlayPause: () -> Unit,
     onPrevious: () -> Unit,
@@ -275,7 +281,16 @@ private fun TransportCard(
 ) {
     var dragMs by remember(trackKey) { mutableStateOf<Long?>(null) }
     val shownMs = dragMs ?: positionMs
-    val cardShape = RoundedCornerShape(28.dp)
+    val cardShape = RoundedCornerShape(24.dp)
+    // The sung line and its neighbours; before the first stamp the opening
+    // line stands in, dimmed — there is nothing sung yet to lift.
+    val sungIndex = lines.indexOfLast { it.timeMs <= shownMs }
+    val sung = lines.getOrNull(sungIndex)
+    val contextLines = listOfNotNull(
+        lines.getOrNull(sungIndex - 1)?.takeIf { sung != null },
+        sung,
+        lines.getOrNull(if (sung == null) 0 else sungIndex + 1),
+    ).filter { it.text.isNotBlank() }.take(3)
     Column(
         modifier
             .fillMaxWidth()
@@ -287,36 +302,30 @@ private fun TransportCard(
                 style = HazeMaterials.thin(Color.Black),
             )
             .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
+        contextLines.forEach { line ->
+            val lifted = line == sung
+            Text(
+                text = line.text,
+                style = if (lifted) {
+                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                } else {
+                    MaterialTheme.typography.bodyLarge
+                },
+                color = if (lifted) Color.White else Color.White.copy(alpha = 0.55f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onSeekLine(line.timeMs) }
+                    .padding(vertical = 3.dp),
             )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title.ifBlank { " " },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = artist.ifBlank { " " },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.7f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         // A progress line of our own, not the Material slider: a hairline
-        // track, a thumb that reads as one, tap and drag both seek.
+        // track with no thumb blob, tap and drag both seek.
         SeekBar(
             fraction = if (durationMs > 0L) shownMs.toFloat() / durationMs else 0f,
             enabled = durationMs > 0L,
@@ -341,7 +350,9 @@ private fun TransportCard(
                 textAlign = TextAlign.End,
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
+        // Plain glyphs, no circles — the reference's transport is bare white
+        // on the glass, the pause bars twice the size of the skips.
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -352,18 +363,15 @@ private fun TransportCard(
                     imageVector = Icons.Rounded.SkipPrevious,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(30.dp),
                 )
             }
-            IconButton(
-                onClick = onPlayPause,
-                modifier = Modifier.size(56.dp).clip(CircleShape).background(Color.White),
-            ) {
+            IconButton(onClick = onPlayPause) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = Color.Black,
-                    modifier = Modifier.size(32.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(44.dp),
                 )
             }
             IconButton(onClick = onNext, enabled = hasNext) {
@@ -371,7 +379,7 @@ private fun TransportCard(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(30.dp),
                 )
             }
         }
@@ -455,9 +463,6 @@ private fun formatMs(ms: Long): String {
 }
 
 private const val POSITION_POLL_MS = 250L
-
-/** The words' gutters, drawn around the panel's own bleed — equal both sides. */
-private val LYRICS_GUTTER = 24.dp
 
 private val SEEKBAR_TOUCH = 32.dp
 private val SEEKBAR_TRACK = 4.dp

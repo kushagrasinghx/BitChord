@@ -305,7 +305,7 @@ object ListeningStats {
             val stale = previous.snapshot()
             writer.launch { write(previous.key, stale) }
         }
-        val loaded = read(key) ?: StoredBucket(month = key)
+        val loaded = read(key) ?: StoredBucket(month = key).also { setAside(key) }
         return OpenBucket.of(key, loaded).also {
             open = it
             prune()
@@ -457,6 +457,22 @@ object ListeningStats {
         return runCatching { json.decodeFromString(StoredBucket.serializer(), file.readText()) }
             .onFailure { Log.w(TAG, "Discarding unreadable listening bucket $key", it) }
             .getOrNull()
+    }
+
+    /**
+     * Moves a month [read] could not parse out of the way, before the empty
+     * month that replaces it is written over it on the next flush: the
+     * listening in it is kept on disk instead of being lost. Only from
+     * [bucketFor], under the lock that [importAll] also writes under, so a
+     * file caught half-written by a concurrent writer is never mistaken for
+     * a broken one. [months] lists only `.json`, so the file is ignored from
+     * then on.
+     */
+    private fun setAside(key: String) {
+        val file = File(directory, "$key.json")
+        if (!file.exists()) return
+        val aside = File(directory, "$key.json.unreadable-${System.currentTimeMillis()}")
+        if (file.renameTo(aside)) Log.w(TAG, "Kept unreadable listening bucket as ${aside.name}")
     }
 
     // ── Housekeeping ────────────────────────────────────────────────────────

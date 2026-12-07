@@ -32,6 +32,8 @@ jobs:
         shell: bash
         run: |
           git apply --whitespace=nowarn fix6/fix6_wavr.patch
+          # The K2 compile of the full app needs more heap than the default.
+          echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC" >> gradle.properties
           ./gradlew :app:compileProdReleaseKotlin
   macos-dmg:
     runs-on: macos-latest

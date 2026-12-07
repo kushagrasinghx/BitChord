@@ -5,6 +5,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,13 +59,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.music.bitchord.ui.icons.SfIcons
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -165,13 +177,13 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val hazeState = remember { HazeState() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // The fullscreen player's own backdrop: the sleeve pre-blurred once
-        // on a worker thread into a full-bleed wash of its colours, held
-        // across track changes — never the fitted square. Also the glass
-        // card's sample source.
+        // The sleeve itself, sharp and full-bleed — no blur wash, no dimming.
+        // Also the glass card's sample source.
         Box(Modifier.fillMaxSize().hazeSource(state = hazeState)) {
-            FullArtworkBlurBackdrop(
-                image = rememberFullArtworkBlurImage(imageUrl = art?.toString()),
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -224,6 +236,8 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                     )
                 }
             }
+            // The card rides the bottom, like the reference — the header
+            // keeps the top, the middle stays art.
             Spacer(Modifier.weight(1f))
             if (controller != null) {
                 TransportCard(
@@ -246,10 +260,9 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                     onPlayPause = { if (controller.isPlaying) controller.pause() else controller.play() },
                     onPrevious = { controller.seekToPrevious() },
                     onNext = { controller.seekToNext() },
-                    modifier = Modifier.padding(horizontal = 24.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
                 )
             }
-            Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -281,19 +294,23 @@ private fun TransportCard(
 ) {
     var dragMs by remember(trackKey) { mutableStateOf<Long?>(null) }
     val shownMs = dragMs ?: positionMs
+    // The card rises in on every track — and the words turn over with a rise
+    // of their own as each line is sung.
+    var entered by remember(trackKey) { mutableStateOf(false) }
+    LaunchedEffect(trackKey) { entered = true }
+    val enter by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        label = "cardEnter",
+    )
     val cardShape = RoundedCornerShape(24.dp)
-    // The sung line and its neighbours; before the first stamp the opening
-    // line stands in, dimmed — there is nothing sung yet to lift.
-    val sungIndex = lines.indexOfLast { it.timeMs <= shownMs }
-    val sung = lines.getOrNull(sungIndex)
-    val contextLines = listOfNotNull(
-        lines.getOrNull(sungIndex - 1)?.takeIf { sung != null },
-        sung,
-        lines.getOrNull(if (sung == null) 0 else sungIndex + 1),
-    ).filter { it.text.isNotBlank() }.take(3)
     Column(
         modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                alpha = enter
+                translationY = (1f - enter) * 64.dp.toPx()
+            }
             .clip(cardShape)
             .hazeEffect(
                 state = hazeState,
@@ -304,24 +321,45 @@ private fun TransportCard(
             .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        contextLines.forEach { line ->
-            val lifted = line == sung
-            Text(
-                text = line.text,
-                style = if (lifted) {
-                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                } else {
-                    MaterialTheme.typography.bodyLarge
-                },
-                color = if (lifted) Color.White else Color.White.copy(alpha = 0.55f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onSeekLine(line.timeMs) }
-                    .padding(vertical = 3.dp),
-            )
+        // The sung line and its neighbours; before the first stamp the opening
+        // line stands in, dimmed — there is nothing sung yet to lift.
+        val sungIndex = lines.indexOfLast { it.timeMs <= shownMs }
+        AnimatedContent(
+            targetState = sungIndex,
+            transitionSpec = {
+                (fadeIn(animationSpec = tween(300)) +
+                    slideInVertically(animationSpec = tween(300)) { it / 2 }) togetherWith
+                    (fadeOut(animationSpec = tween(250)) +
+                        slideOutVertically(animationSpec = tween(250)) { -it / 2 })
+            },
+            label = "lyricAdvance",
+        ) { target ->
+            val sung = lines.getOrNull(target)
+            Column {
+                listOfNotNull(
+                    lines.getOrNull(target - 1)?.takeIf { sung != null },
+                    sung,
+                    lines.getOrNull(if (sung == null) 0 else target + 1),
+                ).filter { it.text.isNotBlank() }.take(3).forEach { line ->
+                    val lifted = line == sung
+                    Text(
+                        text = line.text,
+                        style = if (lifted) {
+                            MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        } else {
+                            MaterialTheme.typography.bodyLarge
+                        },
+                        color = if (lifted) Color.White else Color.White.copy(alpha = 0.55f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSeekLine(line.timeMs) }
+                            .padding(vertical = 3.dp),
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(8.dp))
         // A progress line of our own, not the Material slider: a hairline

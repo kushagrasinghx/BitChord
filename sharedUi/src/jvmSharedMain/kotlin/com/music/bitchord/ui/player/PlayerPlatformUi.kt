@@ -9,6 +9,13 @@ internal expect fun uptimeMillis(): Long
 /** Whether `Modifier.blur` actually blurs here, rather than being a no-op. */
 internal expect val renderEffectBlurSupported: Boolean
 
+/**
+ * Desktop-class player panes: the landscape player's right column carries
+ * credits, transport and the lyric sheet stacked at once, instead of the
+ * phone's one-pane-at-a-time switch. Desktop only; Android keeps the switch.
+ */
+internal expect val desktopStackedPlayerPanes: Boolean
+
 /** Holds off the display's idle timeout for as long as [enabled]. */
 @Composable
 internal expect fun KeepScreenOn(enabled: Boolean)

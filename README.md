@@ -70,6 +70,23 @@ cd wavr
 
 The wavr rebrand is applied by the `Build wavr APK` workflow (`.github/workflows/build-wavr.yml`) on top of the BitChord source before building. The source tree in this repository is still BitChord's, so read the workflow to see every change wavr makes.
 
+
+## Desktop (macOS, Windows & Linux)
+
+wavr also includes a native Compose Multiplatform `:desktop` target reusing `:shared` (YouTube Music client, InnerTubeX + NewPipe stream resolver, 27-provider word-synced lyrics, Spotify playlist importer, QueueBuilder) and `:sharedUi`:
+
+- **Obsidian (Dark)** black + champagne and **Bone (Light)** warm cream themes (zero purple), Newsreader serif-italic *wavr* wordmark, fanned 3D coverflow album carousel, tight edge-to-edge album grid, and floating frosted glass bottom bar.
+- **mpv** audio/video playback engine over JSON IPC (gapless playback, seeking, volume, autoplay radio).
+- Automated macOS (`.dmg`), Windows (`.msi` / `.exe`), and Linux (`.deb` / Uber JAR) builds in `.github/workflows/desktop.yml`.
+
+Build and run desktop from source (no Android SDK required; requires JDK 17+ and `mpv`):
+
+```
+./gradlew :desktop:run
+```
+
+See [desktop/README.md](desktop/README.md) for packaging details.
+
 <a id="credits"></a>
 
 ## Credits and license

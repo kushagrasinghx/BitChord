@@ -26,6 +26,9 @@ internal actual fun uptimeMillis(): Long = (System.nanoTime() - startNanos) / 1_
 // Skia blurs at every size; there is no platform floor to check.
 internal actual val renderEffectBlurSupported: Boolean = true
 
+// The landscape player stacks credits, transport and lyrics in one column.
+internal actual val desktopStackedPlayerPanes: Boolean = true
+
 // A desktop display's idle timeout is the user's own business.
 @Composable
 internal actual fun KeepScreenOn(enabled: Boolean) = Unit

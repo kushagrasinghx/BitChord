@@ -1942,7 +1942,7 @@ jobs:
           print("ui17 ok")
           PYEOF
 
-      - name: Apply wavr v1.3i rebrand footer
+      - name: wavr rebrand footer
         env:
           TAG: ${{ inputs.release_tag }}
         run: |
@@ -2007,7 +2007,7 @@ jobs:
           print("ui18 rebrand ok")
           PYEOF
 
-      - name: Apply wavr v1.3i library grid and album top bar
+      - name: wavr library grid
         run: |
           python3 - . <<'PYEOF'
           import sys
@@ -2074,7 +2074,7 @@ jobs:
                           row.forEach { t ->
                               Box(
                                   Modifier.weight(1f).aspectRatio(1f)
-                                      .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                                      .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
                                       .background(androidx.compose.ui.graphics.Color(0xFF1B1812))
                                       .clickable { t.onClick() },
                                   contentAlignment = Alignment.Center,
@@ -2093,7 +2093,7 @@ jobs:
                                   if (t.icon != null) {
                                       androidx.compose.material3.Icon(t.icon, contentDescription = t.title, tint = champ, modifier = Modifier.size(34.dp))
                                   }
-                                  Box(
+                                  if (t.art == null) Box(
                                       Modifier.fillMaxSize().background(
                                           androidx.compose.ui.graphics.Brush.verticalGradient(
                                               listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color(0xCC0B0A08)),
@@ -2101,7 +2101,7 @@ jobs:
                                           ),
                                       ),
                                   )
-                                  Text(
+                                  if (t.art == null) Text(
                                       t.title,
                                       color = androidx.compose.ui.graphics.Color(0xFFF4EEDF),
                                       style = MaterialTheme.typography.labelSmall,
@@ -2131,6 +2131,698 @@ jobs:
           m=m.replace(b,"                                if (isLocalDetail) IconButton(\n                                    onClick = { if (isLocalDetail) folderMenuOpen = true else songSortMenuOpen = true },",1)
           open(M,"w").write(m)
           print("topbar ok")
+
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          d=open(D).read()
+          old='''        Icon(
+                      if (nowPlaying) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                      if (nowPlaying) "Pause" else "Play",
+                      tint = Color(0xFF15110B),
+                      modifier = Modifier
+                          .size(46.dp)
+                          .clickable { if (nowPlaying) com.music.bitchord.ui.components.WavrNav.toggle?.invoke() else onPlay() }
+                          .padding(4.dp),
+                  )
+          '''
+          assert old in d
+          new='''        if (nowPlaying) {
+                      androidx.compose.foundation.layout.Row(
+                          modifier = Modifier
+                              .size(46.dp)
+                              .clickable { com.music.bitchord.ui.components.WavrNav.toggle?.invoke() },
+                          horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp, androidx.compose.ui.Alignment.CenterHorizontally),
+                          verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                      ) {
+                          androidx.compose.foundation.layout.Box(Modifier.size(width = 7.dp, height = 22.dp).background(Color(0xFF15110B), androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+                          androidx.compose.foundation.layout.Box(Modifier.size(width = 7.dp, height = 22.dp).background(Color(0xFF15110B), androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+                      }
+                  } else {
+                      Icon(
+                          androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                          "Play",
+                          tint = Color(0xFF15110B),
+                          modifier = Modifier
+                              .size(46.dp)
+                              .clickable { onPlay() }
+                              .padding(4.dp),
+                      )
+                  }
+          '''
+          open(D,"w").write(d.replace(old,new,1))
+          print("pause ok")
+          PYEOF
+
+      - name: wavr round top icons
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          F=root+"/app/src/main/java/com/music/bitchord/ui/components/FrostedTopBar.kt"
+          s=open(F).read()
+          # 1. no shared pill surface: each action becomes its own round icon
+          a='''            .then(artworkPageSurface(shape = CircleShape, hazeState = hazeState))
+                      // Keep the right edge fixed while a new action opens room to its'''
+          assert a in s
+          s=s.replace(a,'''            // wavr: round icons, one circle per action (drawn in ActionsRow)
+                      // Keep the right edge fixed while a new action opens room to its''',1)
+          b="            .artworkActionEdgePadding(),\n    ) {\n        // Apple's pill"
+          assert b in s
+          s=s.replace(b,"            ,\n    ) {\n        // Apple's pill",1)
+          # 2. ActionsRow draws a circle behind each child
+          c='''    Layout(content = content, modifier = modifier) { measurables, constraints ->'''
+          assert c in s
+          s=s.replace(c,'''    val wavrRects = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(listOf<androidx.compose.ui.geometry.Rect>()) }
+              Layout(content = content, modifier = modifier.androidx_wavrDraw(wavrRects.value)) { measurables, constraints ->''',1)
+          d='''            var x = 0
+                      placeables.forEachIndexed { index, placeable ->
+                          x += gaps[index]
+                          placeable.placeRelative(x, (height - placeable.height) / 2)
+                          x += placeable.width
+                      }'''
+          assert d in s
+          s=s.replace(d,'''            var x = 0
+                      val rs = ArrayList<androidx.compose.ui.geometry.Rect>()
+                      placeables.forEachIndexed { index, placeable ->
+                          x += gaps[index]
+                          placeable.placeRelative(x, (height - placeable.height) / 2)
+                          if (placeable.width > 0) {
+                              val d = maxOf(placeable.width, placeable.height).toFloat()
+                              rs.add(androidx.compose.ui.geometry.Rect(x + placeable.width / 2f - d / 2f, height / 2f - d / 2f, x + placeable.width / 2f + d / 2f, height / 2f + d / 2f))
+                          }
+                          x += placeable.width
+                      }
+                      if (rs != wavrRects.value) wavrRects.value = rs''',1)
+          s+='''
+
+          private fun Modifier.androidx_wavrDraw(rects: List<androidx.compose.ui.geometry.Rect>): Modifier = this.drawBehind {
+              rects.forEach { r ->
+                  drawCircle(color = Color(0xB3181510), radius = r.width / 2f, center = r.center)
+                  drawCircle(color = Color(0x40D6C39A), radius = r.width / 2f, center = r.center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+              }
+          }
+          '''
+          s=s.replace("import androidx.compose.ui.draw.clip\n","import androidx.compose.ui.draw.clip\nimport androidx.compose.ui.draw.drawBehind\n",1)
+          open(F,"w").write(s)
+          print("ui20 ok")
+          PYEOF
+
+      - name: wavr top bar backdrop
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          M=root+"/app/src/main/java/com/music/bitchord/MainActivity.kt"
+          m=open(M).read()
+          a="                FrostedTopBar(\n                    title = when (route) {"
+          assert m.count(a)==1
+          new='''                // wavr: solid backdrop under the top bar so scrolled content never shows through it.
+                          Box(
+                              modifier = Modifier
+                                  .align(Alignment.TopCenter)
+                                  .fillMaxWidth()
+                                  .height(topBarContentPadding())
+                                  .background(
+                                      androidx.compose.ui.graphics.Brush.verticalGradient(
+                                          0f to MaterialTheme.colorScheme.background,
+                                          0.82f to MaterialTheme.colorScheme.background,
+                                          1f to Color.Transparent,
+                                      ),
+                                  ),
+                          )
+          '''
+          m=m.replace(a,new+a,1)
+          open(M,"w").write(m)
+          print("ui21 ok")
+          PYEOF
+
+      - name: wavr sharper art and smaller fan
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,re
+          root=sys.argv[1]
+          def sub(path,a,b,cnt=1):
+              s=open(path).read()
+              assert a in s,(path,a[:60])
+              open(path,"w").write(s.replace(a,b,cnt))
+          M=root+"/shared/src/commonMain/kotlin/com/music/bitchord/data/model/Models.kt"
+          sub(M,"const val ROW_ART_PX = 160","const val ROW_ART_PX = 360")
+          sub(M,"const val CARD_ART_PX = 480","const val CARD_ART_PX = 720")
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          sub(D,"private const val SLEEVE_FRACTION = 0.76f","private const val SLEEVE_FRACTION = 0.40f")
+          sub(D,"private const val SLEEVE_MAX_HEIGHT = 0.5f","private const val SLEEVE_MAX_HEIGHT = 0.30f")
+          sub(D,"WavrFanWrap(songs.mapNotNull { it.thumbnailUrl }.distinct().take(6), sleeveSize","WavrFanWrap(songs.mapNotNull { it.thumbnailUrl.artworkAt(720) }.distinct().take(6), sleeveSize")
+          sub(D,"""                if (top.mapNotNull { it.thumbnailUrl }.distinct().size > 1) AsyncImage(
+                              model = song.thumbnailUrl,""","""                if (top.mapNotNull { it.thumbnailUrl }.distinct().size > 1) AsyncImage(
+                              model = song.thumbnailUrl.artworkAt(720),""")
+          # Library sort control: arrows instead of A-Z
+          L=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt"
+          sub(L,'Text("A-Z", color','Text("\\u2193\\u2191", color')
+          print("ui22 ok")
+          PYEOF
+
+      - name: wavr velora album header
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(D).read()
+          def rep(a,b):
+              global s
+              assert s.count(a)==1,(s.count(a),a[:70])
+              s=s.replace(a,b,1)
+          rep("val bleed = fullBleed && page.thumbnailUrl != null && !artFailed","val bleed = false && fullBleed && page.thumbnailUrl != null && !artFailed")
+          pill='''        Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 14.dp), horizontalArrangement = Arrangement.Center) {
+                      Box(
+                          Modifier
+                              .clip(CircleShape)
+                              .background(Color(0x22FFFFFF))
+                              .border(1.dp, Color(0xFFD6C39A).copy(alpha = 0.45f), CircleShape)
+                              .clickable { com.music.bitchord.ui.components.WavrNav.openSpotify?.invoke() }
+                              .padding(horizontal = 12.dp, vertical = 5.dp),
+                      ) {
+                          Text("Connect Spotify", color = Color(0xFFD6C39A), style = MaterialTheme.typography.labelSmall)
+                      }
+                  }
+          '''
+          rep("        horizontalAlignment = Alignment.CenterHorizontally,\n    ) {\n        if (bleed) {\n            Box(","        horizontalAlignment = Alignment.CenterHorizontally,\n    ) {\n"+pill+"        if (bleed) {\n            Box(")
+          rep("        if (true) {\n            Spacer(Modifier.height(12.dp))\n            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {","        if (false) {\n            Spacer(Modifier.height(12.dp))\n            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {")
+          # reorder credit above title
+          t0=s.index("        Spacer(Modifier.height(20.dp))\n        Text(\n            text = page.title,")
+          c0=s.index("        if (credit.isNotBlank()) {",t0)
+          m0=s.index("        if (meta.isNotBlank()) {",c0)
+          title=s[t0:c0]; credit=s[c0:m0]
+          title=title.replace("Spacer(Modifier.height(20.dp))","Spacer(Modifier.height(2.dp))").replace("style = MaterialTheme.typography.headlineMedium,","style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),")
+          credit=credit.replace("fontSize = 19.sp","fontSize = 14.sp").replace("Spacer(Modifier.height(2.dp))","Spacer(Modifier.height(16.dp))")
+          s=s[:t0]+credit+title+s[m0:]
+          # actions row
+          rep("                CircleIconButton(\n                    icon = BitChordIcons.Shuffle,\n                    contentDescription = stringResource(R.string.shuffle),\n                    onClick = onShuffle,\n                    haptic = Haptic.Resume,","                if (false) CircleIconButton(\n                    icon = BitChordIcons.Shuffle,\n                    contentDescription = stringResource(R.string.shuffle),\n                    onClick = onShuffle,\n                    haptic = Haptic.Resume,")
+          rep("WavrTransportPill(onPlay, Modifier.weight(1f))","WavrTransportPill(onPlay, Modifier.width(150.dp))")
+          rep("                if (library != null) {\n                    CircleIconButton(\n                        // A tick","                if (false && library != null) {\n                    CircleIconButton(\n                        // A tick")
+          rep("                } else {\n                    // Shown but greyed out for a guest","                } else if (false) {\n                    // Shown but greyed out for a guest")
+          rep("                horizontalArrangement = Arrangement.spacedBy(RELEASE_ACTION_GAP),\n                verticalAlignment = Alignment.CenterVertically,\n            ) {\n                if (page.browseId.startsWith","                horizontalArrangement = Arrangement.Center,\n                verticalAlignment = Alignment.CenterVertically,\n            ) {\n                if (page.browseId.startsWith")
+          open(D,"w").write(s)
+          print("ui23 ok")
+          PYEOF
+
+      - name: wavr rank cards art
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(D).read()
+          a='''                if (top.mapNotNull { it.thumbnailUrl }.distinct().size > 1) AsyncImage(
+                              model = song.thumbnailUrl.artworkAt(720),
+                              contentDescription = null,
+                              contentScale = ContentScale.Crop,
+                              modifier = Modifier.fillMaxSize(),
+                          )'''
+          assert a in s
+          b='''                val same = top.mapNotNull { it.thumbnailUrl }.distinct().size <= 1
+                          val ox = floatArrayOf(0.12f, 0.88f, 0.5f, 0.2f, 0.8f, 0.5f)[i % 6]
+                          val oy = floatArrayOf(0.2f, 0.3f, 0.85f, 0.7f, 0.8f, 0.15f)[i % 6]
+                          AsyncImage(
+                              model = song.thumbnailUrl.artworkAt(720),
+                              contentDescription = null,
+                              contentScale = ContentScale.Crop,
+                              modifier = Modifier.fillMaxSize().graphicsLayer {
+                                  if (same) {
+                                      scaleX = 2.2f
+                                      scaleY = 2.2f
+                                      transformOrigin = androidx.compose.ui.graphics.TransformOrigin(ox, oy)
+                                  }
+                              },
+                          )'''
+          s=s.replace(a,b,1)
+          t='''                Text(
+                              song.title,
+                              color = Color(0xFFF4EEDF),
+                              style = MaterialTheme.typography.labelMedium,
+                              maxLines = 2,
+                              modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
+                          )
+                      }
+                  }
+              }
+          }'''
+          assert t in s
+          s=s.replace(t,'''            }
+                  }
+              }
+          }''',1)
+          open(D,"w").write(s)
+          print("ui24 ok")
+          PYEOF
+
+      - name: wavr spotify search retry
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          L=root+"/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/spotify/SpotifyLibrary.kt"
+          s=open(L).read()
+          a='''        val text = Http.client.newCall(request).execute().use { r ->
+                      val p = r.body?.string().orEmpty()
+                      if (!r.isSuccessful) throw IllegalStateException("Spotify search failed (" + r.code + ")")
+                      p
+                  }
+                  val items = json.parseToJsonElement(text).jsonObject["tracks"]'''
+          assert a in s
+          b='''        var text = ""
+                  var attempt = 0
+                  while (true) {
+                      var wait = 0L
+                      var done = false
+                      Http.client.newCall(request).execute().use { r ->
+                          val p = r.body?.string().orEmpty()
+                          if (r.isSuccessful) { text = p; done = true }
+                          else if (r.code == 429 && attempt < 3) {
+                              val ra = r.header("Retry-After")?.trim()?.toLongOrNull() ?: (attempt + 1).toLong()
+                              wait = (ra.coerceIn(1L, 6L)) * 1000L
+                          } else if (r.code == 429) {
+                              throw IllegalStateException("Spotify is busy, try again in a few seconds")
+                          } else if (r.code == 401 || r.code == 403) {
+                              throw IllegalStateException("Spotify sign-in expired, connect again")
+                          } else {
+                              throw IllegalStateException("Spotify search failed (" + r.code + ")")
+                          }
+                      }
+                      if (done) break
+                      attempt++
+                      kotlinx.coroutines.delay(wait)
+                  }
+                  val items = json.parseToJsonElement(text).jsonObject["tracks"]'''
+          s=s.replace(a,b,1)
+          open(L,"w").write(s)
+          U=root+"/app/src/main/java/com/music/bitchord/ui/screens/WavrSpotifySearch.kt"
+          u=open(U).read()
+          x="        delay(500)\n        status = \"Searching...\""
+          assert x in u
+          u=u.replace(x,"        if (query.trim().length < 2) { results = emptyList(); status = \"Type at least 2 letters\"; needsLogin = false; return@LaunchedEffect }\n        delay(800)\n        status = \"Searching...\"",1)
+          open(U,"w").write(u)
+          print("ui25 ok")
+          PYEOF
+
+      - name: wavr hide connect when connected
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(D).read()
+          a="        Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 14.dp), horizontalArrangement = Arrangement.Center) {"
+          assert s.count(a)==1
+          b="        val wavrSpOn by com.music.bitchord.data.settings.AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()\n        Row(Modifier.fillMaxWidth().then(if (wavrSpOn.isNotBlank()) Modifier.height(0.dp).clipToBounds() else Modifier.padding(top = 2.dp, bottom = 14.dp)), horizontalArrangement = Arrangement.Center) {"
+          s=s.replace(a,b)
+          for imp in ["androidx.compose.ui.draw.clipToBounds","androidx.compose.foundation.layout.height","androidx.lifecycle.compose.collectAsStateWithLifecycle"]:
+              if "import "+imp+"\n" not in s:
+                  s=s.replace("\nimport ","\nimport "+imp+"\nimport ",1)
+          open(D,"w").write(s)
+          print("ui26 ok")
+          PYEOF
+
+      - name: wavr home chip and dots
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          H=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt"
+          s=open(H).read()
+          a="private val HOME_TITLE_LIFT = 28.dp"
+          assert a in s
+          s=s.replace(a,"private val HOME_TITLE_LIFT = 0.dp",1)
+          b="        if (onLongPress != null) {\n            RowMoreButton(onClick = onLongPress)\n        }\n    }\n}\n\n/**\n * Listen now's large heading"
+          assert b in s
+          s=s.replace(b,"        if (false && onLongPress != null) {\n            RowMoreButton(onClick = onLongPress!!)\n        }\n    }\n}\n\n/**\n * Listen now's large heading",1)
+          c="Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {\n        // The wordmark, and"
+          assert c in s
+          s=s.replace(c,"Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 14.dp, bottom = 8.dp)) {\n        // The wordmark, and",1)
+          open(H,"w").write(s)
+          print("ui27 ok")
+          PYEOF
+
+      - name: wavr convert to audio fallback
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          B=root+"/app/src/main/java/com/music/bitchord/"
+          P=B+"playback/MusicOnlyPlayback.kt"
+          s=open(P).read()
+          a="    fun showsPicture(videoId: String): Boolean = !isActive() || videoId in kept.value"
+          assert a in s
+          s=s.replace(a,"    fun showsPicture(videoId: String): Boolean = videoId !in audioOnly.value && (!isActive() || videoId in kept.value)\n\n    /** Videos the listener converted to audio by hand with no separate song found: their own audio, no picture. */\n    private val audioOnly = MutableStateFlow<Set<String>>(emptySet())\n    fun hidePicture(videoId: String) = audioOnly.update { it + videoId }\n    fun restorePicture(videoId: String) = audioOnly.update { it - videoId }\n    fun pictureHidden(videoId: String): Boolean = videoId in audioOnly.value",1)
+          open(P,"w").write(s)
+          M=B+"MainActivity.kt"
+          m=open(M).read()
+          old='''            val audio = runCatching { YtMusicRepository.resolveAudio(song) }.getOrNull()
+                      val stillCurrent = c.currentMediaItemIndex == index &&
+                          c.currentMediaItem?.mediaId == song.videoId
+
+                      // The original MediaItem was never removed, so failure only needs
+                      // to release the loading state and resume it immediately.
+                      if (audio == null || audio.videoId == song.videoId) {
+                          TrackLog.w("Player", "audio switch found no distinct official song", song.videoId)
+                          // The switch is always offered now, so say when there was nothing to switch to.
+                          if (song.videoId !in missingVersions) missingVersions += song.videoId
+                          if (stillCurrent) showQueueNotice(versionContext.getString(R.string.no_audio_version))
+                          if (stillCurrent && resumeAfterResolution) c.play()
+                          return
+                      }'''
+          assert old in m
+          new='''            val audioResult = runCatching { YtMusicRepository.resolveAudio(song) }
+                      val audio = audioResult.getOrNull()
+                      val stillCurrent = c.currentMediaItemIndex == index &&
+                          c.currentMediaItem?.mediaId == song.videoId
+
+                      if (audio == null || audio.videoId == song.videoId) {
+                          TrackLog.w("Player", "audio switch found no distinct official song", song.videoId)
+                          if (stillCurrent) {
+                              if (audio == null) {
+                                  showQueueNotice("Could not search YouTube Music. Check your connection and try again.")
+                              } else {
+                                  // No separate song: play this video's own audio, without the picture.
+                                  MusicOnlyPlayback.hidePicture(song.videoId)
+                                  showQueueNotice("No separate audio song found. Playing this video's audio only.")
+                              }
+                          }
+                          if (stillCurrent && resumeAfterResolution) c.play()
+                          return
+                      }'''
+          m=m.replace(old,new,1)
+          t="                    when {\n                        c == null -> Unit\n                        original != null && ("
+          assert t in m
+          m=m.replace(t,"                    when {\n                        c == null -> Unit\n                        MusicOnlyPlayback.pictureHidden(song.videoId) -> {\n                            MusicOnlyPlayback.restorePicture(song.videoId)\n                            showQueueNotice(\"Video picture is back.\")\n                        }\n                        original != null && (",1)
+          if "import com.music.bitchord.playback.MusicOnlyPlayback\n" not in m:
+              m=m.replace("\nimport ","\nimport com.music.bitchord.playback.MusicOnlyPlayback\nimport ",1)
+          open(M,"w").write(m)
+          print("ui28 ok")
+          PYEOF
+
+      - name: wavr convert to audio speed
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          Y=root+"/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/YtMusicRepository.kt"
+          s=open(Y).read()
+          a='''        for (query in TrackMatcher.queries(target)) {
+                      val candidates = search(query, SearchFilter.SONGS)
+                          .onFailure { searchFailed = true }
+                          .getOrNull()
+                          ?.filterIsInstance<SearchResult.Track>()
+                          ?.map { it.song }
+                          .orEmpty()
+                      TrackMatcher.best(candidates, target)?.let { match ->
+                          Log.d(TAG, "audio switch: '${song.title}' -> '${match.title}' ($query)")'''
+          assert a in s
+          b='''        // wavr: all queries run at once rather than one after another.
+                  val wavrQueries = TrackMatcher.queries(target)
+                  val wavrAll = coroutineScope {
+                      wavrQueries.map { q ->
+                          async {
+                              kotlinx.coroutines.withTimeoutOrNull(5000L) { search(q, SearchFilter.SONGS) }
+                          }
+                      }.awaitAll()
+                  }
+                  for ((wavrI, query) in wavrQueries.withIndex()) {
+                      val candidates = wavrAll[wavrI]
+                          ?.onFailure { searchFailed = true }
+                          ?.getOrNull()
+                          ?.filterIsInstance<SearchResult.Track>()
+                          ?.map { it.song }
+                          .orEmpty()
+                      TrackMatcher.best(candidates, target)?.let { match ->
+                          Log.d(TAG, "audio switch: '${song.title}' -> '${match.title}' ($query)")'''
+          s=s.replace(a,b,1)
+          open(Y,"w").write(s)
+          M=root+"/app/src/main/java/com/music/bitchord/MainActivity.kt"
+          m=open(M).read()
+          k="        val holdUntilAligned = AppSettings.smartVersionAlignment.value\n        if (holdUntilAligned) AppSettings.versionAlignmentInProgress.value = true\n        if (pauseWhileResolving) c.pause()\n        try {\n            TrackLog.d(\"Player\", \"audio switch requested"
+          assert k in m
+          m=m.replace(k,k.replace("AppSettings.smartVersionAlignment.value","false"),1)
+          r="runCatching { YtMusicRepository.resolveAudio(song) }\n            val audio = audioResult.getOrNull()"
+          assert r in m
+          m=m.replace(r,"runCatching { kotlinx.coroutines.withTimeout(8000L) { YtMusicRepository.resolveAudio(song) } }\n            val audio = audioResult.getOrNull()",1)
+          open(M,"w").write(m)
+          print("ui29 ok")
+          PYEOF
+
+      - name: wavr velora round nav
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          G=root+"/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt"
+          s=open(G).read()
+          a="    val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape = pillShape) }\n"
+          assert s.count(a)==1
+          new=a+'''
+              // wavr: Velora's bottom bar. Five separate round glass buttons, no labels,
+              // over a faded backdrop, with the mini player above them.
+              if (true) {
+                  val wavrBg = MaterialTheme.colorScheme.background
+                  val wavrChamp = Color(0xFFD6C39A)
+                  val wavrRound = remember { RoundedCornerShape(percent = 50) }
+                  Column(
+                      modifier = modifier
+                          .androidx.compose.ui.draw.drawBehind {
+                              drawRect(
+                                  brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                      colors = listOf(Color.Transparent, wavrBg.copy(alpha = 0.92f)),
+                                      startY = -48.dp.toPx(),
+                                      endY = size.height,
+                                  ),
+                                  topLeft = androidx.compose.ui.geometry.Offset(0f, -48.dp.toPx()),
+                                  size = androidx.compose.ui.geometry.Size(size.width, size.height + 48.dp.toPx()),
+                              )
+                          }
+                          .windowInsetsPadding(floatingBarInsets)
+                          .padding(horizontal = NAV_BAR_GUTTER)
+                          .padding(bottom = NAV_BAR_LIFT)
+                          .fillMaxWidth(),
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                  ) {
+                      if (song != null) {
+                          GlassNowPlaying(
+                              song = song,
+                              isInline = false,
+                              isPlaying = isPlaying,
+                              isLoading = isLoading,
+                              animationsActive = animationsActive,
+                              contentColor = contentColor,
+                              onPlayPause = onPlayPause,
+                              onNext = onNext,
+                              onPrevious = onPrevious,
+                              onExpand = onExpand,
+                              controlsLocked = controlsLocked,
+                              onBlockedControl = onBlockedControl,
+                              dock = dock,
+                              pull = pull,
+                              modifier = Modifier.fillMaxWidth().then(glassSurface()),
+                              autoMixArtwork = autoMixArtwork,
+                          )
+                      }
+                      Row(
+                          horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                          verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                          tabs.forEachIndexed { index, tab ->
+                              val isSel = index == selectedIndex
+                              val isPlus = tab.icon == com.music.bitchord.ui.icons.BitChordIcons.TabRadio
+                              Box(
+                                  contentAlignment = Alignment.Center,
+                                  modifier = Modifier
+                                      .size(54.dp)
+                                      .then(Modifier.liquidGlass(shape = wavrRound))
+                                      .clip(wavrRound)
+                                      .background(if (isSel && !isPlus) wavrChamp.copy(alpha = 0.22f) else Color.Transparent)
+                                      .clickable {
+                                          if (isSel) onActiveTabTap() else haptics.play(Haptic.Select)
+                                          currentOnTabSelected(index)
+                                      },
+                              ) {
+                                  if (isPlus) {
+                                      Box(
+                                          contentAlignment = Alignment.Center,
+                                          modifier = Modifier.size(34.dp).clip(wavrRound).background(wavrChamp),
+                                      ) {
+                                          Icon(
+                                              imageVector = androidx.compose.material.icons.Icons.Rounded.Add,
+                                              contentDescription = tab.label,
+                                              tint = Color(0xFF15110B),
+                                              modifier = Modifier.size(22.dp),
+                                          )
+                                      }
+                                  } else {
+                                      Icon(
+                                          imageVector = tab.icon,
+                                          contentDescription = tab.label,
+                                          tint = if (isSel) wavrChamp else unselectedColor,
+                                          modifier = Modifier.size(24.dp),
+                                      )
+                                  }
+                              }
+                          }
+                      }
+                  }
+                  return
+              }
+          '''
+          s=s.replace(a,new,1)
+          s=s.replace("                .androidx.compose.ui.draw.drawBehind {","                .drawBehind {")
+          if "import androidx.compose.ui.draw.drawBehind\n" not in s:
+              s=s.replace("\nimport androidx.compose.ui.draw.clip\n","\nimport androidx.compose.ui.draw.clip\nimport androidx.compose.ui.draw.drawBehind\n",1)
+          open(G,"w").write(s)
+          print("ui30 ok")
+          PYEOF
+
+      - name: wavr fix smart cast
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(D).read()
+          a="if (false && library != null) {"
+          assert s.count(a)==1
+          s=s.replace(a,"if (library != null && false) {")
+          open(D,"w").write(s)
+          print("ui31 ok")
+          PYEOF
+
+      - name: wavr in-app updater
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,re
+          root=sys.argv[1]
+          U=root+"/app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt"
+          s=open(U).read()
+          s,n=re.subn(r"https://api\.github\.com/repos/[^/\"]+/[^/\"]+/releases/latest","https://api.github.com/repos/flamex111/wavr/releases/latest",s)
+          print("url",n)
+          b='''        return ParsedVersion(base.split(".").map { it.toIntOrNull() ?: 0 }, dash >= 0)'''
+          c='''        return ParsedVersion(
+                      base.split(".").map { p ->
+                          val d = p.takeWhile { it.isDigit() }
+                          val l = p.drop(d.length).firstOrNull()?.lowercaseChar()
+                          (d.toIntOrNull() ?: 0) * 100 + (if (l != null && l in 'a'..'z') (l - 'a' + 1) else 0)
+                      },
+                      dash >= 0,
+                  )'''
+          print("parse", b in s)
+          s=s.replace(b,c,1)
+          open(U,"w").write(s)
+          G=root+"/app/build.gradle.kts"
+          g=open(G).read()
+          g,n2=re.subn(r'(buildConfigField\("String", "UPDATE_APK_PREFIX", )"[^\n]*"\)',r'\1"\\"wavr-\\"")',g)
+          print("prefix",n2)
+          open(G,"w").write(g)
+          PYEOF
+
+      - name: wavr soft shadows
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,re
+          root=sys.argv[1]
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(D).read()
+          m=re.search(r"(\.height\(164\.dp\)\s*\n)(\s*)(\.clip\(androidx\.compose\.foundation\.shape\.RoundedCornerShape\(22\.dp\)\))",s)
+          if m:
+              ins=m.group(2)+".shadow(14.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp), ambientColor = Color(0xFF000000), spotColor = Color(0xFF000000))\n"
+              s=s[:m.end(1)]+ins+s[m.end(1):]
+              print("card shadow ok")
+          else:
+              print("card shadow SKIPPED")
+          m=re.search(r"SLEEVE_SHADOW\s*=\s*([0-9.]+)\.dp",s)
+          if m:
+              s=s.replace(m.group(0),"SLEEVE_SHADOW = 22.dp",1); print("sleeve shadow ok")
+          open(D,"w").write(s)
+          PYEOF
+
+      - name: wavr replay style toggle on all lists
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          S=root+"/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearSlides.kt"
+          s=open(S).read()
+          def rep(a,b):
+              global s
+              if s.count(a)==1:
+                  s=s.replace(a,b,1); print('ok')
+              else:
+                  print('SKIPPED',a[:40])
+          rep('private fun ColumnScope.WavrWrapped(rows: List<ReplayRow>, accent: Color) {\n    Text(\n        "Your top artists",',
+              'private fun ColumnScope.WavrWrapped(rows: List<ReplayRow>, accent: Color, title: String = "Your top artists", round: Boolean = true) {\n    Text(\n        title,')
+          rep("                        .size(sizes[i])\n                        .clip(CircleShape)","                        .size(sizes[i])\n                        .clip(if (round) CircleShape else RoundedCornerShape(18.dp))")
+          rep('''            YearSlide.TOP_SONGS -> RankList(
+                          stringResource(R.string.replay_year_top_songs),
+                          year.data.summary.songRows(5).drop(1),
+                          circular = false,
+                          accent = accent,
+                      )''','''            YearSlide.TOP_SONGS -> if (WavrReplay.apple) RankList(
+                          stringResource(R.string.replay_year_top_songs),
+                          year.data.summary.songRows(5).drop(1),
+                          circular = false,
+                          accent = accent,
+                      ) else WavrWrapped(year.data.summary.songRows(5).drop(1), accent, stringResource(R.string.replay_year_top_songs), false)''')
+          rep('''            YearSlide.ALBUMS -> RankList(
+                          stringResource(R.string.replay_year_albums),
+                          year.data.summary.albumRows(5),
+                          circular = false,
+                          accent = accent,
+                      )''','''            YearSlide.ALBUMS -> if (WavrReplay.apple) RankList(
+                          stringResource(R.string.replay_year_albums),
+                          year.data.summary.albumRows(5),
+                          circular = false,
+                          accent = accent,
+                      ) else WavrWrapped(year.data.summary.albumRows(5), accent, stringResource(R.string.replay_year_albums), false)''')
+          open(S,"w").write(s)
+          print("ui34 ok")
+          PYEOF
+
+      - name: wavr replay per mode palette
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          S=root+"/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt"
+          s=open(S).read()
+          a='''    val base = rememberArtworkColors(artwork).rotated(slide.hue)
+              return com.music.bitchord.ui.player.MeshPalette('''
+          if a not in s:
+              print('ui35 SKIPPED'); sys.exit(0)
+          b='''    val base = rememberArtworkColors(artwork).rotated(slide.hue)
+              if (!WavrReplay.apple) {
+                  // Spotify Wrapped: a loud flat colour per card, as Wrapped does.
+                  val wrapped = listOf(
+                      Color(0xFF4B2BB8), Color(0xFFD6336C), Color(0xFFE8590C), Color(0xFF1B8A4B),
+                      Color(0xFF2B5BD7), Color(0xFF7B2FD0), Color(0xFFB02A8F),
+                  )
+                  val c = wrapped[slide.ordinal % wrapped.size]
+                  return com.music.bitchord.ui.player.MeshPalette(
+                      base.colors.mapIndexed { i, _ ->
+                          when (i % 3) {
+                              0 -> c
+                              1 -> androidx.compose.ui.graphics.lerp(c, Color.Black, 0.35f)
+                              else -> androidx.compose.ui.graphics.lerp(c, Color.White, 0.18f)
+                          }
+                      },
+                  )
+              }
+              // Apple Music Replay: one warm brown, as in its Replay cards.
+              return com.music.bitchord.ui.player.MeshPalette(
+                  base.colors.mapIndexed { i, _ ->
+                      androidx.compose.ui.graphics.lerp(Color(0xFF5C4023), if (i % 2 == 0) Color.Black else Color(0xFF8A6238), if (i % 2 == 0) 0.25f else 0.2f)
+                  },
+              )
+              @Suppress("UNREACHABLE_CODE")
+              return com.music.bitchord.ui.player.MeshPalette('''
+          s=s.replace(a,b,1)
+          open(S,"w").write(s)
+          print("ui35 ok")
           PYEOF
 
       - name: Fixed signing key and increasing versionCode
@@ -2147,6 +2839,10 @@ jobs:
           fi
           sed -i "s|extra\[\"bitchordVersionCode\"\] = 43|extra[\"bitchordVersionCode\"] = $((1000 + ${{ github.run_number }}))|" build.gradle.kts
           grep -n bitchordVersionCode build.gradle.kts
+          TAGV="${{ inputs.release_tag }}"
+          TAGV="${TAGV#v}"
+          if [ -n "$TAGV" ]; then sed -i "s|extra\[\"bitchordVersionName\"\] = \"1.10.1\"|extra[\"bitchordVersionName\"] = \"$TAGV\"|" build.gradle.kts; fi
+          grep -n bitchordVersionName build.gradle.kts
           : > local.properties
       - run: chmod +x gradlew
       - run: ./gradlew assembleProdRelease --no-daemon --stacktrace

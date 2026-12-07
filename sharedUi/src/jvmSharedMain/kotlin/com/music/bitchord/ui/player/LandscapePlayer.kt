@@ -5,11 +5,15 @@ import com.music.bitchord.sharedui.resources.*
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,13 +43,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -81,6 +90,19 @@ import com.music.bitchord.data.model.Song
 private val LANDSCAPE_PLAYER_MAX_WIDTH = 1100.dp
 
 /**
+ * The cap on a desktop-class window (see [LANDSCAPE_LARGE_HEIGHT]): wide
+ * enough that the columns, not the cap, decide their width.
+ */
+private val LANDSCAPE_PLAYER_MAX_WIDTH_LARGE = 1600.dp
+
+/**
+ * At or above this height the window is a desktop, not a phone on its side:
+ * the player takes desktop proportions — wider columns, a bigger sleeve (or a
+ * wide 16:9 video panel), larger credits and transport.
+ */
+private val LANDSCAPE_LARGE_HEIGHT = 700.dp
+
+/**
  * Below this height the landscape player tightens its right column — smaller
  * transport, shorter gaps — so a phone on its side fits the credits, the
  * scrubber, the transport and the volume bar between its status and
@@ -107,7 +129,7 @@ private const val LANDSCAPE_PANE_FADE_OUT_MS = 140
 internal enum class PlayerPane { Main, Lyrics, Queue }
 
 /** The landscape sleeve's corner radius, at rest. */
-internal val LANDSCAPE_ART_CORNER = 10.dp
+internal val LANDSCAPE_ART_CORNER = 22.dp
 
 /** The landscape sleeve's shape at rest, for a caller with no docking to do. */
 private val LandscapeArtShape = RoundedCornerShape(LANDSCAPE_ART_CORNER)
@@ -144,10 +166,13 @@ internal fun LandscapePlayerLayout(
     artwork: @Composable (Modifier) -> Unit,
     /** The row under the sleeve, emitted into its column. */
     actions: @Composable () -> Unit,
-    /** Credits and transport. [compact] is a phone-height window. */
-    mainPane: @Composable (compact: Boolean) -> Unit,
+    /** Credits and transport. [compact] is a phone-height window, [large] a desktop one. */
+    mainPane: @Composable (compact: Boolean, large: Boolean) -> Unit,
     lyricsPane: @Composable () -> Unit,
     queuePane: @Composable () -> Unit,
+    /** The sleeve slot holds a music video: it takes the video's 16:9 shape
+     *  instead of the sleeve's square, as wide as the column allows. */
+    videoActive: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -162,20 +187,29 @@ internal fun LandscapePlayerLayout(
             contentAlignment = Alignment.TopCenter,
         ) {
             val compact = maxHeight < LANDSCAPE_COMPACT_HEIGHT
+            val large = maxHeight >= LANDSCAPE_LARGE_HEIGHT
             val gutter = if (compact) LANDSCAPE_GUTTER_COMPACT else PLAYER_GUTTER
+            // Desktop only (see [desktopStackedPlayerPanes]): credits,
+            // transport and the lyric sheet ride one column together, so the
+            // pane only ever switches to the queue and back. A phone or
+            // tablet keeps the one-pane-at-a-time switch.
+            val stackedPanes = large && desktopStackedPlayerPanes
 
             Row(
                 modifier = Modifier
-                    .widthIn(max = LANDSCAPE_PLAYER_MAX_WIDTH)
+                    .widthIn(max = if (large) LANDSCAPE_PLAYER_MAX_WIDTH_LARGE else LANDSCAPE_PLAYER_MAX_WIDTH)
                     .fillMaxSize()
                     .padding(
-                        top = LANDSCAPE_HANDLE_STRIP,
-                        bottom = if (compact) 8.dp else 20.dp,
+                        top = LANDSCAPE_HANDLE_STRIP + if (compact) 0.dp else if (large) 10.dp else 22.dp,
+                        bottom = if (compact) 8.dp else if (large) 14.dp else 20.dp,
                     ),
             ) {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        // A desktop music video takes the wider share: the
+                        // 16:9 picture reads bigger, the stacked column
+                        // beside it loses nothing it needs.
+                        .weight(if (stackedPanes && videoActive) 1.22f else 1f)
                         .fillMaxHeight()
                         .padding(horizontal = gutter),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -191,14 +225,56 @@ internal fun LandscapePlayerLayout(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        artwork(Modifier.size(minOf(maxWidth, maxHeight)))
+                        // Desktop glass: a hairline rim catches the panel's
+                        // edge against the artwork wash behind it.
+                        val rimColor = chromeWhite(0.36f)
+                        if (videoActive) {
+                            // The video's own shape, not the sleeve's square:
+                            // 16:9, as wide as the column allows, height-capped
+                            // so the row under it keeps its room.
+                            val fitHeight = maxWidth * 9 / 16
+                            artwork(
+                                (if (fitHeight <= maxHeight) {
+                                    Modifier.fillMaxWidth().height(fitHeight)
+                                } else {
+                                    Modifier.height(maxHeight).width(maxHeight * 16 / 9)
+                                }).then(
+                                    if (stackedPanes) {
+                                        Modifier.border(
+                                            0.5.dp,
+                                            rimColor,
+                                            RoundedCornerShape(LANDSCAPE_ART_CORNER),
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                            )
+                        } else {
+                            artwork(
+                                Modifier
+                                    .size(minOf(maxWidth, maxHeight))
+                                    .then(
+                                        if (stackedPanes) {
+                                            Modifier.border(
+                                                0.5.dp,
+                                                rimColor,
+                                                RoundedCornerShape(LANDSCAPE_ART_CORNER),
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
                     actions()
                 }
 
+                val layoutPane = if (stackedPanes && pane != PlayerPane.Queue) PlayerPane.Main else pane
                 AnimatedContent(
-                    targetState = pane,
+                    targetState = layoutPane,
                     transitionSpec = {
                         fadeIn(
                             tween(
@@ -213,28 +289,59 @@ internal fun LandscapePlayerLayout(
                         .fillMaxHeight(),
                     label = "landscapePane",
                 ) { shown ->
-                    when (shown) {
-                        PlayerPane.Main -> Box(
+                    when {
+                        shown == PlayerPane.Main && stackedPanes -> Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = gutter),
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                mainPane(compact, large)
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            // Desktop glass: the lyric sheet sits on a frosted
+                            // card over the artwork wash, the way the phone's
+                            // sheets frost what's under them.
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(LANDSCAPE_ART_CORNER))
+                                    .background(chromeWhite(0.26f))
+                                    .border(
+                                        0.5.dp,
+                                        chromeWhite(0.34f),
+                                        RoundedCornerShape(LANDSCAPE_ART_CORNER),
+                                    )
+                                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                            ) {
+                                lyricsPane()
+                            }
+                        }
+                        shown == PlayerPane.Main -> Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = gutter),
                             contentAlignment = Alignment.Center,
                         ) {
-                            mainPane(compact)
+                            mainPane(compact, large)
                         }
                         // The lyric sheet and the queue both reach back across
                         // [PLAYER_GUTTER] on their own (see
                         // [bleedHorizontally]), so that is the padding they
                         // get: their scroll areas then run exactly to the
                         // column's edges.
-                        PlayerPane.Lyrics -> Box(
+                        shown == PlayerPane.Lyrics -> Box(
                             Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = PLAYER_GUTTER),
                         ) {
                             lyricsPane()
                         }
-                        PlayerPane.Queue -> Box(
+                        else -> Box(
                             Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = PLAYER_GUTTER),
@@ -319,7 +426,7 @@ internal fun LandscapeArtwork(
                 // Only cast once there is a picture: on the flat placeholder
                 // tile a shadow reads as a second, darker square.
                 .graphicsLayer {
-                    shadowElevation = if (casts) 14.dp.toPx() * shadowFraction() else 0f
+                    shadowElevation = if (casts) 22.dp.toPx() * shadowFraction() else 0f
                     shape = sleeveShape()
                     // As `.shadow` did: it clips only when it casts.
                     clip = casts
@@ -404,6 +511,8 @@ internal fun LandscapeArtwork(
 @Composable
 internal fun LandscapeMainPane(
     compact: Boolean,
+    /** Desktop-class window: the column runs wider than a phone's measure. */
+    large: Boolean = false,
     /** "Playing from …", or null where Settings hides it. */
     caption: String?,
     onOpenCaption: () -> Unit,
@@ -418,7 +527,7 @@ internal fun LandscapeMainPane(
 ) {
     Column(
         modifier = modifier
-            .widthIn(max = PLAYER_MAX_WIDTH)
+            .widthIn(max = if (large) 780.dp else PLAYER_MAX_WIDTH)
             .fillMaxWidth(),
     ) {
         if (caption != null) {
@@ -428,16 +537,19 @@ internal fun LandscapeMainPane(
                 textAlign = TextAlign.Start,
                 contentPadding = PaddingValues(vertical = 2.dp),
             )
-            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+            Spacer(Modifier.height(if (compact) 4.dp else 14.dp))
         }
         credits()
-        Spacer(Modifier.height(if (compact) 2.dp else 10.dp))
+        Spacer(Modifier.height(if (compact) 2.dp else 18.dp))
         lyricStrip?.invoke()
+        if (lyricStrip != null) {
+            Spacer(Modifier.height(if (compact) 2.dp else 10.dp))
+        }
         scrubber()
-        Spacer(Modifier.height(if (compact) 0.dp else 8.dp))
+        Spacer(Modifier.height(if (compact) 0.dp else 22.dp))
         transport()
         if (volume != null) {
-            Spacer(Modifier.height(if (compact) 0.dp else 12.dp))
+            Spacer(Modifier.height(if (compact) 0.dp else 20.dp))
             volume()
         }
     }
@@ -467,6 +579,8 @@ internal fun LandscapeCredits(
     /** Blurred behind the star and ⋯ — see [GlassDiscPair]. */
     hazeState: HazeState? = null,
     overlayOpen: () -> Boolean = { false },
+    /** Desktop-class window: the credits step up a size. */
+    large: Boolean = false,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         SlidingSongInfo(
@@ -480,7 +594,11 @@ internal fun LandscapeCredits(
                 val artistColor = chromeWhite(0.55f)
                 MarqueeText(
                     text = song.title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (large) {
+                        MaterialTheme.typography.headlineMedium
+                    } else {
+                        MaterialTheme.typography.headlineSmall
+                    },
                     color = Color.White,
                     onOverflowChange = { titleOverflowing = it },
                     // Before the title, in the artist line's colour.
@@ -491,13 +609,17 @@ internal fun LandscapeCredits(
                     },
                     modifier = Modifier.opensPage(song.albumId, onOpenAlbum),
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 ArtistCreditsMarquee(
                     text = song.artist,
                     credits = remember(song.artist, song.artists, song.artistId) {
                         artistCredits(song.artist, song.artists, song.artistId)
                     },
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.W500),
+                    style = (if (large) {
+                        MaterialTheme.typography.titleLarge
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    }).copy(fontWeight = FontWeight.W500),
                     color = artistColor,
                     // A title that's also scrolling gets to go first — starting
                     // together reads as clutter, so the artist waits a beat.
@@ -560,10 +682,27 @@ internal fun LandscapeLyricsPane(
     panel: @Composable (Modifier) -> Unit,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
+        // The status bar under the sheet fades away a couple of seconds after
+        // the last touch, so the words sit on their own; any tap on the pane
+        // (a line seek included) brings it back for another moment.
+        var barNonce by remember { mutableIntStateOf(0) }
+        var barVisible by remember { mutableStateOf(true) }
+        LaunchedEffect(status) { barNonce++ }
+        LaunchedEffect(barNonce) {
+            barVisible = true
+            delay(2_000)
+            barVisible = false
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+                        barNonce++
+                    }
+                },
         ) {
             if (hasLyrics) {
                 panel(Modifier.fillMaxSize())
@@ -588,6 +727,11 @@ internal fun LandscapeLyricsPane(
         if (picking) {
             Box(Modifier.fillMaxWidth()) { pickBar() }
         } else {
+        AnimatedVisibility(
+            visible = barVisible,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(450)),
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -609,6 +753,7 @@ internal fun LandscapeLyricsPane(
                 )
             }
             Box(Modifier.size(34.dp)) { if (hasLyrics) translationToggle() }
+        }
         }
         }
     }

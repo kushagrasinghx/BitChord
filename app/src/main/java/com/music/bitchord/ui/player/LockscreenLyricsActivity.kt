@@ -48,8 +48,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -171,16 +169,15 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val hazeState = remember { HazeState() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // The sleeve, blurred past recognition into a wash of its own
-        // colours — the words' floor, and what the glass card samples.
+        // The sleeve, fully visible behind the words like the reference —
+        // and what the glass card samples. Legibility comes from the scrim
+        // below, not from hiding the art.
         Box(Modifier.fillMaxSize().hazeSource(state = hazeState)) {
             AsyncImage(
                 model = art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(BACKGROUND_BLUR, BlurredEdgeTreatment.Unbounded),
+                modifier = Modifier.fillMaxSize(),
             )
         }
         // Dimmed to a floor the words read on, darker at the foot where the
@@ -304,7 +301,9 @@ private fun TransportCard(
                 } else {
                     Modifier.hazeEffect(
                         state = hazeState,
-                        style = HazeMaterials.regular(scheme.surface),
+                        // Thin, not regular: the card stays translucent like
+                        // Apple's liquid glass, the art readable through it.
+                        style = HazeMaterials.thin(scheme.surface),
                     )
                 },
             )
@@ -489,9 +488,6 @@ private const val POSITION_POLL_MS = 250L
 
 /** The words' gutters, drawn around the panel's own bleed — equal both sides. */
 private val LYRICS_GUTTER = 24.dp
-
-/** Past recognition, still the sleeve's own colours. A no-op below API 31. */
-private val BACKGROUND_BLUR = 60.dp
 
 private val SEEKBAR_TOUCH = 32.dp
 private val SEEKBAR_TRACK = 4.dp

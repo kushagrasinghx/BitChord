@@ -135,7 +135,9 @@ import com.music.bitchord.data.useTrackTags
 import com.music.bitchord.ui.components.CoverPlaceholder
 import com.music.bitchord.data.canvas.AppleArtistArt
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.canvas.AppleAlbumArtRepository
 import com.music.bitchord.data.canvas.AppleArtistArtRepository
+import com.music.bitchord.data.canvas.albumTrackTitles
 import com.music.bitchord.data.canvas.appleCatalogue
 import com.music.bitchord.data.canvas.ArtistSignature
 import com.music.bitchord.data.canvas.ArtistSignatureRepository
@@ -406,6 +408,13 @@ fun DetailScreen(
             appleArt = AppleArtistArtRepository.artFor(page.browseId, page.title) { page.appleCatalogue() } ?: appleArt
         }
     }
+    // Apple Music's portrait title art for this album, found by title and
+    // confirmed by the artist or a shared track — so it waits for the page's
+    // songs like the artist lookup does. The square sleeve stands in until
+    // (and unless) it arrives. Albums only: playlists have no Apple page.
+    var albumArt by remember(page.browseId) {
+        mutableStateOf(if (!isArtist && page.type == BrowseType.ALBUM) AppleAlbumArtRepository.cached(page.browseId) else null)
+    }
     // Secondary provider: handwritten signature from the user's own
     // artist-signature API. Drawn only when Apple has no title logo.
     val signatureEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
@@ -438,8 +447,8 @@ fun DetailScreen(
         }
     }
     val palette = rememberArtworkPalette(
-        imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
-        keyColors = appleArt?.keyColors(),
+        imageUrl = albumArt?.tallUrl ?: appleArt?.heroUrl ?: page.thumbnailUrl,
+        keyColors = albumArt?.keyColors() ?: appleArt?.keyColors(),
     )
 
     // Narrowing the running order in place — the release equivalent of the
@@ -499,6 +508,13 @@ fun DetailScreen(
     // services are concerned. A browse card's subtitle sometimes omits it, in
     // which case the tracks themselves know who it is.
     val credit = page.headerLines(songs.size).first.ifBlank { songs.firstOrNull()?.artist.orEmpty() }
+    // The credit fills in once the tracks load, so like the canvas lookup
+    // below this can run twice; a settled answer wins either way.
+    LaunchedEffect(page.browseId, page.title, credit, songsLoading) {
+        if (!isArtist && !songsLoading && page.type == BrowseType.ALBUM && credit.isNotBlank()) {
+            albumArt = AppleAlbumArtRepository.artFor(page.browseId, page.title, credit) { page.albumTrackTitles() } ?: albumArt
+        }
+    }
     var canvas by remember(page.browseId) { mutableStateOf<CanvasArtwork?>(null) }
     LaunchedEffect(page.browseId, page.title, credit, canvasEnabled, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
         // An artist's clip is set below, by the lookup that finds it.
@@ -599,6 +615,7 @@ fun DetailScreen(
                         palette = palette,
                         sleeveSize = sleeveSize,
                         fullBleed = fullBleedSleeve,
+                        tallArtUrl = albumArt?.tallUrl,
                         canvas = visibleCanvas,
                         songs = songs,
                         onPlay = { onPlay(songs) },
@@ -929,6 +946,8 @@ private fun ReleaseHeader(
      * one. Everything under it is unchanged.
      */
     fullBleed: Boolean,
+    /** Apple's portrait title art when found — the header's own logo treatment. Null stands the sleeve in. */
+    tallArtUrl: String? = null,
     canvas: CanvasArtwork?,
     songs: List<Song>,
     onPlay: () -> Unit,
@@ -943,10 +962,13 @@ private fun ReleaseHeader(
     // the first one speaks for the whole page, the same source the rows'
     // own long-press "Open artist" already reads from.
     val artist = songs.firstOrNull()
-    var artFailed by remember(page.thumbnailUrl) { mutableStateOf(false) }
+    // Apple's portrait title art stands in for the square sleeve where it
+    // exists — it is the release's own logo treatment, not a crop of it.
+    val bleedArt = tallArtUrl ?: page.thumbnailUrl
+    var artFailed by remember(bleedArt) { mutableStateOf(false) }
     // A placeholder is a sleeve or it is nothing, as on the player: blown out
     // to the page's width it would only tint the top of the screen.
-    val bleed = fullBleed && page.thumbnailUrl != null && !artFailed
+    val bleed = fullBleed && bleedArt != null && !artFailed
 
     Column(
         modifier = Modifier
@@ -971,9 +993,13 @@ private fun ReleaseHeader(
             ) {
                 var canvasCover by remember(canvas) { mutableStateOf(0f) }
                 AsyncImage(
-                    model = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
+                    model = bleedArt.artworkAt(HEADER_ART_PX),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    // The portrait keeps its head: cropping from the top
+                    // holds the face and the baked-in title, the foot is
+                    // tint to dissolve.
+                    alignment = if (tallArtUrl != null) Alignment.TopCenter else Alignment.Center,
                     onState = { artFailed = it is AsyncImagePainter.State.Error },
                     modifier = Modifier
                         .matchParentSize()

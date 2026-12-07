@@ -45,6 +45,13 @@ data class AddonManifest(
     @SerialName("version") val version: String = "",
     @SerialName("resources") val resources: List<String> = emptyList(),
     /**
+     * Stremio-style catalogs. In a `manifest.json` this is advisory only —
+     * Home never reads an addon's manifest. In a `catalog.json` it is the
+     * whole point: each entry becomes a shelf. Same shape either way, read
+     * by whichever registry owns the file.
+     */
+    @SerialName("catalogs") val catalogs: List<AddonCatalog> = emptyList(),
+    /**
      * The settings schema the addon declares, when it declares one.
      *
      * Read mostly for its *defaults*. The protocol has the host render a form
@@ -123,6 +130,81 @@ data class AddonManifest(
     /** What to show when the user did not name the addon themselves. */
     val displayName: String get() = name.ifBlank { id }
 }
+
+// ── Catalogs (Stremio-compatible browsing) ──────────────────────────────────
+
+/**
+ * One browsable list an addon serves, Stremio style: `type` and `id` address
+ * it at `GET /catalog/{type}/{id}.json`, `name` heads its shelf on Home.
+ * `genres` advertises the `?genre=` filter; empty means unfiltered only.
+ */
+@Serializable
+data class AddonCatalog(
+    @SerialName("type") val type: String = "",
+    @SerialName("id") val id: String = "",
+    @SerialName("name") val name: String = "",
+    @SerialName("genres") val genres: List<String> = emptyList(),
+    /** Extras the catalog accepts — `search` is the one Search asks about. */
+    @SerialName("extra") val extra: List<AddonCatalogExtra> = emptyList(),
+) {
+    /** Whether a term can be sent to this catalog instead of browsing it. */
+    val supportsSearch: Boolean get() = extra.any { it.name.equals("search", ignoreCase = true) }
+}
+
+/** One declared extra on a catalog, e.g. `search` or `skip`. */
+@Serializable
+data class AddonCatalogExtra(
+    @SerialName("name") val name: String = "",
+    @SerialName("isRequired") val isRequired: Boolean = false,
+)
+
+/**
+ * One entry of a catalog page or detail answer. For music catalogs the
+ * artist rides along in the free-form [artist] field — Stremio's own spec
+ * has no artist slot, and requiring one would reject every existing
+ * server — falling back to a "Artist – Title" split of [name].
+ */
+@Serializable
+data class AddonMeta(
+    @SerialName("id") val id: String = "",
+    @SerialName("type") val type: String = "",
+    @SerialName("name") val name: String = "",
+    @SerialName("poster") val poster: String? = null,
+    @SerialName("description") val description: String? = null,
+    @SerialName("releaseInfo") val releaseInfo: String? = null,
+    @SerialName("genres") val genres: List<String> = emptyList(),
+    @SerialName("artist") val artist: String? = null,
+    /** The album a catalog track belongs to, when it says so. */
+    @SerialName("album") val album: String? = null,
+    /** Track length, when the catalog states it. */
+    @SerialName("durationMs") val durationMs: Long? = null,
+) {
+    /** Who it is by: stated outright, else the head of an "Artist – Title" name. */
+    val artistName: String?
+        get() = artist?.takeIf { it.isNotBlank() }
+            ?: name.split(" - ", " – ", limit = 2).takeIf { it.size == 2 }?.get(0)?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** What to match on: the name past its artist prefix, if it had one. */
+    val titleName: String
+        get() {
+            val stated = artist?.takeIf { it.isNotBlank() }
+            if (stated != null) return name
+            val parts = name.split(" - ", " – ", limit = 2)
+            return if (parts.size == 2) parts[1].trim().ifEmpty { name } else name
+        }
+}
+
+/** A catalog page: `GET /catalog/{type}/{id}.json`, plus `.skip=N` paging. */
+@Serializable
+data class AddonCatalogPage(
+    @SerialName("metas") val metas: List<AddonMeta> = emptyList(),
+)
+
+/** A detail answer: `GET /meta/{type}/{id}.json`. */
+@Serializable
+data class AddonMetaResponse(
+    @SerialName("meta") val meta: AddonMeta? = null,
+)
 
 /**
  * One declared setting, reduced to the two things this app does with it.

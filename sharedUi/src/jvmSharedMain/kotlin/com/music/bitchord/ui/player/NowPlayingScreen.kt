@@ -949,6 +949,8 @@ fun NowPlayingScreen(
     onListenTogether: () -> Unit,
     lyrics: List<LyricLine>?,
     lyricsSource: LyricsSource?,
+    /** Names the listener's own lyrics provider when it supplied the lyrics. */
+    lyricsSourceLabel: String? = null,
     lyricsProviderStates: Map<LyricsSource, LyricsProviderState>,
     onSelectLyricsProvider: (LyricsSource) -> Unit,
     lyricsUnavailable: Boolean,
@@ -1276,6 +1278,7 @@ fun NowPlayingScreen(
         trackId = song.videoId,
         lyrics = lyrics,
         lyricsSource = lyricsSource,
+        lyricsSourceLabel = lyricsSourceLabel,
         lyricsUnavailable = lyricsUnavailable,
         loadingText = lyricsLoadingText,
         haptics = haptics,

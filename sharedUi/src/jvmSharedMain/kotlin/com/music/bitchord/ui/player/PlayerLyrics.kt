@@ -3113,6 +3113,8 @@ internal fun rememberLyricsTranslation(
     trackId: String,
     lyrics: List<LyricLine>?,
     lyricsSource: LyricsSource?,
+    /** Names the listener's own provider when it supplied the lyrics. */
+    lyricsSourceLabel: String? = null,
     lyricsUnavailable: Boolean,
     /** What the status line says while the lyrics are still being looked up. */
     loadingText: String,
@@ -3308,7 +3310,8 @@ internal fun rememberLyricsTranslation(
             stringResource(Res.string.lyrics_already_in_language, translationLanguageName)
         romanizationState is LyricsTranslationUiState.SameLanguage ->
             stringResource(Res.string.lyrics_already_romanized)
-        lyricsSource != null -> stringResource(Res.string.lyrics_by, lyricsSource.label)
+        (lyricsSourceLabel ?: lyricsSource?.label) != null ->
+            stringResource(Res.string.lyrics_by, lyricsSourceLabel ?: lyricsSource?.label.orEmpty())
         lyricsUnavailable -> stringResource(Res.string.no_lyrics_found)
         lyrics.isNullOrEmpty() -> loadingText
         else -> stringResource(Res.string.lyrics_saved_with_download)

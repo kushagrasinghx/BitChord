@@ -131,6 +131,7 @@ object BestParts {
                             album = song.albumName,
                             sources = AppSettings.lyricsSources.value,
                             order = AppSettings.lyricsSourceOrder.value,
+                            customProviders = AppSettings.enabledCustomLyricsProviders(),
                         )?.lines?.takeIf(EmbeddedLyrics::isSynced)
                     } else {
                         null

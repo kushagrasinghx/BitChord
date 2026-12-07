@@ -1591,4 +1591,6 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="hide_player_handle">プレーヤーのドラッグハンドルを非表示</string>
+    <string name="hide_player_handle_subtitle">メインプレーヤー上部のプルダウンバーを非表示にします</string>
 </resources>

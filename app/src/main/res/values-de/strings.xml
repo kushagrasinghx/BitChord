@@ -1619,4 +1619,6 @@
     <string name="replay_year_summary_minutes">Gehörte Minuten</string>
     <string name="replay_year_mute">Story stummschalten</string>
     <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <string name="hide_player_handle">Player-Ziehgriff ausblenden</string>
+    <string name="hide_player_handle_subtitle">Blendet den Ziehbalken oben im Hauptplayer aus</string>
 </resources>

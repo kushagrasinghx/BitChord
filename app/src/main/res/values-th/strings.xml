@@ -1596,4 +1596,6 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="hide_player_handle">ซ่อนแถบจับของเครื่องเล่น</string>
+    <string name="hide_player_handle_subtitle">ซ่อนแถบดึงลงที่ด้านบนของเครื่องเล่นหลัก</string>
 </resources>

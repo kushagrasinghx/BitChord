@@ -1590,4 +1590,6 @@
     <string name="replay_year_summary_minutes">收听分钟数</string>
     <string name="replay_year_mute">将故事静音</string>
     <string name="replay_year_unmute">取消故事静音</string>
+    <string name="hide_player_handle">隐藏播放器拖动条</string>
+    <string name="hide_player_handle_subtitle">隐藏主播放器顶部的下拉拖动条</string>
 </resources>

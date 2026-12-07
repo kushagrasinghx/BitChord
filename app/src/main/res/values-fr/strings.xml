@@ -1625,4 +1625,14 @@
     <string name="replay_year_summary_minutes">Minutes écoutées</string>
     <string name="replay_year_mute">Couper le son de la story</string>
     <string name="replay_year_unmute">Réactiver le son de la story</string>
+    <string name="widget_remove_blur">Supprimer le flou du widget</string>
+    <string name="widget_remove_blur_subtitle">Affiche la pochette nette en plein écran sans flou ni dégradé inférieur</string>
+    <string name="widget_controls">Contrôles du widget</string>
+    <string name="widget_controls_always">Toujours visibles</string>
+    <string name="widget_controls_always_subtitle">Toujours afficher les boutons de lecture sur les widgets</string>
+    <string name="widget_controls_while_playing">Pendant la lecture uniquement</string>
+    <string name="widget_controls_while_playing_subtitle">Masque les boutons en pause ; les zones tactiles invisibles restent actives</string>
+    <string name="widget_controls_invisible">Contrôles invisibles</string>
+    <string name="widget_controls_invisible_subtitle">Pochette et titre uniquement ; touchez les bords pour passer et le bas pour lire/mettre en pause</string>
+    <string name="widget_controls_footer">S’applique aux widgets 2×2, 4×2 et 4×1. Boutons masqués : le centre ouvre l’app, les bords changent de piste et le bas met en pause.</string>
 </resources>

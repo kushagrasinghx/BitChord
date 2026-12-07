@@ -1629,4 +1629,14 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="widget_remove_blur">הסר טשטוש מהווידג׳ט</string>
+    <string name="widget_remove_blur_subtitle">מציג עטיפת אלבום חדה ומלאה ללא טשטוש או הצללה בתחתית</string>
+    <string name="widget_controls">פקדי הווידג׳ט</string>
+    <string name="widget_controls_always">גלויים תמיד</string>
+    <string name="widget_controls_always_subtitle">הצג תמיד את כפתורי הניגון בווידג׳טים במסך הבית</string>
+    <string name="widget_controls_while_playing">רק בעת ניגון</string>
+    <string name="widget_controls_while_playing_subtitle">הסתר כפתורים בהשהיה; אזורי הלחיצה הנסתרים נותרים פעילים</string>
+    <string name="widget_controls_invisible">פקדים בלתי נראים</string>
+    <string name="widget_controls_invisible_subtitle">עטיפה ושם שיר בלבד; קצוות לדילוג, תחתית להשהיה ומרכז לפתיחת האפליקציה</string>
+    <string name="widget_controls_footer">חל על ווידג׳טים 2×2, 4×2 ו-4×1. במצב מוסתר, המרכז פותח את האפליקציה, הקצוות מדלגים והתחתית משהה.</string>
 </resources>

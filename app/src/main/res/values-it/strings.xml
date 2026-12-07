@@ -1563,4 +1563,14 @@
     <string name="replay_year_summary_minutes">Minuti ascoltati</string>
     <string name="replay_year_mute">Disattiva l’audio della storia</string>
     <string name="replay_year_unmute">Riattiva l’audio della storia</string>
+    <string name="widget_remove_blur">Rimuovi sfocatura widget</string>
+    <string name="widget_remove_blur_subtitle">Mostra la copertina nitida a schermo intero senza sfocatura né ombra inferiore</string>
+    <string name="widget_controls">Controlli del widget</string>
+    <string name="widget_controls_always">Sempre visibili</string>
+    <string name="widget_controls_always_subtitle">Mostra sempre i pulsanti di riproduzione sui widget</string>
+    <string name="widget_controls_while_playing">Solo in riproduzione</string>
+    <string name="widget_controls_while_playing_subtitle">Nasconde i pulsanti in pausa; le aree tattili invisibili restano attive</string>
+    <string name="widget_controls_invisible">Controlli invisibili</string>
+    <string name="widget_controls_invisible_subtitle">Solo copertina e titolo; tocca i bordi per saltare, in basso per pausa e al centro per aprire</string>
+    <string name="widget_controls_footer">Valido per widget 2×2, 4×2 e 4×1. Con i tasti nascosti, il centro apre l’app, i bordi saltano e il basso mette in pausa.</string>
 </resources>

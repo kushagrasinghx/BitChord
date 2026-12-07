@@ -1591,4 +1591,14 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="widget_remove_blur">ウィジェットのぼかしを削除</string>
+    <string name="widget_remove_blur_subtitle">下部のぼかしや暗転なしで鮮明なアルバムアート全体を表示します</string>
+    <string name="widget_controls">ウィジェットの操作ボタン</string>
+    <string name="widget_controls_always">常に表示</string>
+    <string name="widget_controls_always_subtitle">ホーム画面ウィジェットに再生ボタンを常に表示します</string>
+    <string name="widget_controls_while_playing">再生中のみ表示</string>
+    <string name="widget_controls_while_playing_subtitle">一時停止中はボタンを非表示にし、非表示タップ領域は有効のままにします</string>
+    <string name="widget_controls_invisible">非表示（透明ボタン）</string>
+    <string name="widget_controls_invisible_subtitle">アートと曲名のみ表示；左右端でスキップ、下部中央で再生/停止、中央でアプリを開きます</string>
+    <string name="widget_controls_footer">2×2、4×2、4×1ウィジェットに適用されます。非表示時は中央でアプリを開き、左右端で曲送り、下部中央で一時停止できます。</string>
 </resources>

@@ -1466,4 +1466,14 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="widget_remove_blur">위젯 흐림 효과 제거</string>
+    <string name="widget_remove_blur_subtitle">하단 흐림이나 어두운 배경 없이 선명한 전체 앨범 아트를 표시합니다</string>
+    <string name="widget_controls">위젯 컨트롤</string>
+    <string name="widget_controls_always">항상 표시</string>
+    <string name="widget_controls_always_subtitle">홈 화면 위젯에 재생 버튼을 항상 표시합니다</string>
+    <string name="widget_controls_while_playing">재생 중일 때만 표시</string>
+    <string name="widget_controls_while_playing_subtitle">일시정지 시 버튼을 숨기며 보이지 않는 터치 영역은 유지됩니다</string>
+    <string name="widget_controls_invisible">보이지 않는 컨트롤</string>
+    <string name="widget_controls_invisible_subtitle">앨범 아트와 곡 제목만 표시하며 좌우 끝은 곡 이동, 하단 중앙은 재생/일시정지, 중앙은 앱 열기</string>
+    <string name="widget_controls_footer">2×2, 4×2, 4×1 위젯에 적용됩니다. 숨김 모드에서는 중앙으로 앱을 열고 좌우 가장자리로 곡을 건너뛰며 하단 중앙으로 재생/일시정지합니다.</string>
 </resources>

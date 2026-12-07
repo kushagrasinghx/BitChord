@@ -1590,4 +1590,14 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="widget_remove_blur">Hapus blur widget</string>
+    <string name="widget_remove_blur_subtitle">Menampilkan sampul album tajam penuh tanpa blur atau bayangan bawah</string>
+    <string name="widget_controls">Kontrol widget</string>
+    <string name="widget_controls_always">Selalu terlihat</string>
+    <string name="widget_controls_always_subtitle">Selalu tampilkan tombol pemutaran di widget layar utama</string>
+    <string name="widget_controls_while_playing">Hanya saat diputar</string>
+    <string name="widget_controls_while_playing_subtitle">Sembunyikan tombol saat dijeda; area sentuh tersembunyi tetap aktif</string>
+    <string name="widget_controls_invisible">Kontrol tak terlihat</string>
+    <string name="widget_controls_invisible_subtitle">Hanya sampul dan judul; ketuk tepi untuk lewati, tengah bawah untuk jeda, tengah untuk buka aplikasi</string>
+    <string name="widget_controls_footer">Berlaku untuk widget 2×2, 4×2, dan 4×1. Saat tombol disembunyikan, tengah membuka aplikasi, tepi melewati lagu, dan bawah menjeda.</string>
 </resources>

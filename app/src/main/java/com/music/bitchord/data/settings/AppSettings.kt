@@ -19,6 +19,8 @@ import com.music.bitchord.playback.AutoMixVisualFeed
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
 import com.music.bitchord.ui.player.AutoMixArtworkPreferences
+import com.music.bitchord.widget.MediaWidget
+import com.music.bitchord.widget.MediaWidgetArt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -138,6 +140,18 @@ enum class ThemeMode(val label: String) {
  * app shipped with before that, every weight its own and spaced tight.
  */
 enum class AppFont { DEFAULT, LEGACY }
+
+/** How home-screen widgets render their playback control icons. */
+enum class WidgetControlsMode {
+    /** Standard transport icons are always visible. */
+    ALWAYS,
+
+    /** Icons show only while actively playing; hidden with tap zones when paused/idle. */
+    WHILE_PLAYING,
+
+    /** Icons stay hidden at all times with invisible edge/bottom tap zones active. */
+    INVISIBLE,
+}
 
 /**
  * Which of the equaliser's two tabs is driving the sound.
@@ -446,6 +460,12 @@ object AppSettings {
     val playbackSpeed = MutableStateFlow(1.0f)
     val themeMode = MutableStateFlow(ThemeMode.DARK)
     val appFont = MutableStateFlow(AppFont.DEFAULT)
+
+    /** Removes the baked blur and bottom scrim from home-screen widgets. */
+    val widgetRemoveBlur = MutableStateFlow(false)
+
+    /** Controls when home-screen widget playback icons are visible. */
+    val widgetControlsMode = MutableStateFlow(WidgetControlsMode.ALWAYS)
 
     /** Keep playing similar music once the queue runs out. */
     val autoplay = MutableStateFlow(true)
@@ -985,7 +1005,10 @@ object AppSettings {
      * each open of the encrypted store is a keystore round trip, and a second
      * one here was a measurable slice of cold start.
      */
+    private var appContext: Context? = null
+
     fun init(context: Context, authStore: AuthStore) {
+        appContext = context.applicationContext
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
         this.authStore = authStore
         moveSecretsOutOfSettings()
@@ -1102,6 +1125,10 @@ object AppSettings {
         appFont.value = runCatching {
             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
         }.getOrDefault(AppFont.DEFAULT)
+        widgetRemoveBlur.value = prefs.getBoolean(KEY_WIDGET_REMOVE_BLUR, false)
+        widgetControlsMode.value = runCatching {
+            WidgetControlsMode.valueOf(prefs.getString(KEY_WIDGET_CONTROLS_MODE, null) ?: WidgetControlsMode.ALWAYS.name)
+        }.getOrDefault(WidgetControlsMode.ALWAYS)
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
@@ -1549,6 +1576,19 @@ object AppSettings {
     fun setAppFont(value: AppFont) {
         appFont.value = value
         prefs.edit().putString(KEY_APP_FONT, value.name).apply()
+    }
+
+    fun setWidgetRemoveBlur(value: Boolean) {
+        widgetRemoveBlur.value = value
+        prefs.edit().putBoolean(KEY_WIDGET_REMOVE_BLUR, value).apply()
+        MediaWidgetArt.clear()
+        appContext?.let(MediaWidget::refresh)
+    }
+
+    fun setWidgetControlsMode(value: WidgetControlsMode) {
+        widgetControlsMode.value = value
+        prefs.edit().putString(KEY_WIDGET_CONTROLS_MODE, value.name).apply()
+        appContext?.let(MediaWidget::refresh)
     }
 
     fun setReduceAnimation(value: Boolean) {
@@ -2442,6 +2482,8 @@ object AppSettings {
     private const val KEY_SPEED = "playback_speed"
     private const val KEY_THEME = "theme_mode"
     private const val KEY_APP_FONT = "app_font"
+    private const val KEY_WIDGET_REMOVE_BLUR = "widget_remove_blur"
+    private const val KEY_WIDGET_CONTROLS_MODE = "widget_controls_mode"
     private const val KEY_AUTOPLAY = "autoplay"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
     private const val KEY_REPEAT_MODE = "repeat_mode"

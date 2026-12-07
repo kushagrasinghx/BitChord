@@ -94,9 +94,10 @@ internal object MediaWidgetArt {
         bandPx: Int,
         key: String?,
         cornerRadiusPx: Float,
+        removeBlur: Boolean = false,
     ): Bitmap {
-        peek(key, widthPx, heightPx, bandPx)?.let { return it }
-        val cacheKey = key?.let { cacheKey(it, widthPx, heightPx, bandPx) }
+        peek(key, widthPx, heightPx, bandPx, removeBlur)?.let { return it }
+        val cacheKey = key?.let { cacheKey(it, widthPx, heightPx, bandPx, removeBlur) }
 
         val cover = if (isCoolingOff(key)) null else loadArtwork(context, artworkUrl, maxOf(widthPx, heightPx))
         // A cover that was asked for and didn't arrive is a failure, not an
@@ -111,14 +112,16 @@ internal object MediaWidgetArt {
         val canvas = Canvas(composed)
         if (cover != null) canvas.fillCentreCropped(cover) else canvas.fillPlaceholder()
 
-        // Taller than the band, so the ramp has room to start invisibly above
-        // it — but never taller than the widget. On two cells the band is more
-        // than half the height and this clamp binds, which is fine: the ramp's
-        // first stop is a quarter of the way down and the artwork above it is
-        // untouched.
-        val blurRegion = (bandPx * BLUR_REGION_SCALE).coerceIn(1, heightPx)
-        canvas.blurBottom(composed, blurRegion, bandPx)
-        canvas.scrimBottom(bandPx)
+        if (!removeBlur) {
+            // Taller than the band, so the ramp has room to start invisibly above
+            // it — but never taller than the widget. On two cells the band is more
+            // than half the height and this clamp binds, which is fine: the ramp's
+            // first stop is a quarter of the way down and the artwork above it is
+            // untouched.
+            val blurRegion = (bandPx * BLUR_REGION_SCALE).coerceIn(1, heightPx)
+            canvas.blurBottom(composed, blurRegion, bandPx)
+            canvas.scrimBottom(bandPx)
+        }
 
         val rounded = composed.withRoundedCorners(cornerRadiusPx)
         composed.recycle()
@@ -136,8 +139,8 @@ internal object MediaWidgetArt {
      * two shows: a play/pause tap — which changes one glyph and nothing else —
      * would blink the cover away and back again.
      */
-    fun peek(key: String?, widthPx: Int, heightPx: Int, bandPx: Int): Bitmap? =
-        key?.let { composites[cacheKey(it, widthPx, heightPx, bandPx)] }?.takeIf { !it.isRecycled }
+    fun peek(key: String?, widthPx: Int, heightPx: Int, bandPx: Int, removeBlur: Boolean = false): Bitmap? =
+        key?.let { composites[cacheKey(it, widthPx, heightPx, bandPx, removeBlur)] }?.takeIf { !it.isRecycled }
 
     /**
      * The cover cut to a [sizePx] circle, for the 4×1 widget.
@@ -182,8 +185,23 @@ internal object MediaWidgetArt {
      * this hard it has none, so sampling it up is invisible. Null key or a
      * failed cover gives the placeholder gradient, uncached.
      */
-    suspend fun pill(context: Context, artworkUrl: String?, widthPx: Int, heightPx: Int, key: String?): Bitmap {
-        key?.let { peekPill(it, widthPx, heightPx) }?.let { return it }
+    suspend fun pill(
+        context: Context,
+        artworkUrl: String?,
+        widthPx: Int,
+        heightPx: Int,
+        key: String?,
+        removeBlur: Boolean = false,
+    ): Bitmap {
+        key?.let { peekPill(it, widthPx, heightPx, removeBlur) }?.let { return it }
+        if (removeBlur) {
+            val composed = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+            Canvas(composed).drawColor(0xFF141416.toInt())
+            val rounded = composed.withRoundedCorners(heightPx / 2f, PILL_ALPHA)
+            composed.recycle()
+            if (key != null) composites.put(pillKey(key, widthPx, heightPx, true), rounded)
+            return rounded
+        }
         val cover = if (key == null || isCoolingOff(key)) null else loadArtwork(context, artworkUrl, ROW_ART_PX)
         val failed = cover == null && !artworkUrl.isNullOrBlank()
         if (failed && key != null) failures[key] = SystemClock.elapsedRealtime()
@@ -234,15 +252,16 @@ internal object MediaWidgetArt {
         // the home screen rather than being pasted over it.
         val rounded = composed.withRoundedCorners(heightPx / 2f, PILL_ALPHA)
         composed.recycle()
-        if (!failed && key != null) composites.put(pillKey(key, widthPx, heightPx), rounded)
+        if (!failed && key != null) composites.put(pillKey(key, widthPx, heightPx, false), rounded)
         return rounded
     }
 
     /** [pill]'s result if it has already been drawn. @see peek */
-    fun peekPill(key: String, widthPx: Int, heightPx: Int): Bitmap? =
-        composites[pillKey(key, widthPx, heightPx)]?.takeIf { !it.isRecycled }
+    fun peekPill(key: String, widthPx: Int, heightPx: Int, removeBlur: Boolean = false): Bitmap? =
+        composites[pillKey(key, widthPx, heightPx, removeBlur)]?.takeIf { !it.isRecycled }
 
-    private fun pillKey(key: String, widthPx: Int, heightPx: Int) = "pill|$key|$widthPx|$heightPx"
+    private fun pillKey(key: String, widthPx: Int, heightPx: Int, removeBlur: Boolean) =
+        "pill|$key|$widthPx|$heightPx|$removeBlur"
 
     /** Drops every remembered composite — the last widget has just been removed. */
     fun clear() {
@@ -273,8 +292,8 @@ internal object MediaWidgetArt {
         return false
     }
 
-    private fun cacheKey(key: String, widthPx: Int, heightPx: Int, bandPx: Int) =
-        "$key|$widthPx|$heightPx|$bandPx"
+    private fun cacheKey(key: String, widthPx: Int, heightPx: Int, bandPx: Int, removeBlur: Boolean) =
+        "$key|$widthPx|$heightPx|$bandPx|$removeBlur"
 
     // ---- artwork ----
 

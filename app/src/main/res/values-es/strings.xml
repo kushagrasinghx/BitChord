@@ -1596,4 +1596,14 @@
     <string name="replay_year_summary_minutes">Minutos escuchados</string>
     <string name="replay_year_mute">Silenciar la historia</string>
     <string name="replay_year_unmute">Activar el sonido de la historia</string>
+    <string name="widget_remove_blur">Quitar desenfoque del widget</string>
+    <string name="widget_remove_blur_subtitle">Muestra la portada nítida a pantalla completa sin desenfoque ni sombra inferior</string>
+    <string name="widget_controls">Controles del widget</string>
+    <string name="widget_controls_always">Siempre visibles</string>
+    <string name="widget_controls_always_subtitle">Muestra siempre los botones de reproducción en los widgets</string>
+    <string name="widget_controls_while_playing">Solo al reproducir</string>
+    <string name="widget_controls_while_playing_subtitle">Oculta los botones en pausa; las zonas táctiles invisibles siguen activas</string>
+    <string name="widget_controls_invisible">Controles invisibles</string>
+    <string name="widget_controls_invisible_subtitle">Muestra solo portada y título; toca los bordes para saltar y el centro inferior para pausar</string>
+    <string name="widget_controls_footer">Se aplica a los widgets 2×2, 4×2 y 4×1. Cuando los botones están ocultos, el centro abre la app, los bordes cambian de canción y la parte inferior pausa o reproduce.</string>
 </resources>

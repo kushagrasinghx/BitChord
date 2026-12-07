@@ -1671,4 +1671,14 @@
     <string name="replay_year_summary_minutes">Przesłuchane minuty</string>
     <string name="replay_year_mute">Wycisz historię</string>
     <string name="replay_year_unmute">Włącz dźwięk historii</string>
+    <string name="widget_remove_blur">Usuń rozmycie widżetu</string>
+    <string name="widget_remove_blur_subtitle">Pokazuje wyraźną okładkę bez dolnego rozmycia i przyciemnienia</string>
+    <string name="widget_controls">Przyciski widżetu</string>
+    <string name="widget_controls_always">Zawsze widoczne</string>
+    <string name="widget_controls_always_subtitle">Zawsze pokazuj przyciski odtwarzania na widżetach</string>
+    <string name="widget_controls_while_playing">Tylko podczas odtwarzania</string>
+    <string name="widget_controls_while_playing_subtitle">Ukrywa przyciski po wstrzymaniu; niewidoczne strefy dotyku pozostają aktywne</string>
+    <string name="widget_controls_invisible">Niewidoczne przyciski</string>
+    <string name="widget_controls_invisible_subtitle">Tylko okładka i tytuł; dotknij krawędzi, aby pominąć, dołu, aby zatrzymać, środka, aby otworzyć</string>
+    <string name="widget_controls_footer">Dotyczy widżetów 2×2, 4×2 i 4×1. Gdy przyciski są ukryte, środek otwiera aplikację, boki przełączają utwór, a dół wstrzymuje odtwarzanie.</string>
 </resources>

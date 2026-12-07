@@ -1590,4 +1590,14 @@
     <string name="replay_year_summary_minutes">收聽分鐘數</string>
     <string name="replay_year_mute">將故事靜音</string>
     <string name="replay_year_unmute">取消故事靜音</string>
+    <string name="widget_remove_blur">移除小工具模糊效果</string>
+    <string name="widget_remove_blur_subtitle">顯示清晰完整的專輯封面，不含底部模糊與暗色漸層</string>
+    <string name="widget_controls">小工具控制按鈕</string>
+    <string name="widget_controls_always">永遠顯示</string>
+    <string name="widget_controls_always_subtitle">永遠在主畫面小工具顯示播放控制按鈕</string>
+    <string name="widget_controls_while_playing">僅在播放時顯示</string>
+    <string name="widget_controls_while_playing_subtitle">暫停或閒置時隱藏按鈕；隱藏的點擊區域仍可使用</string>
+    <string name="widget_controls_invisible">隱藏按鈕</string>
+    <string name="widget_controls_invisible_subtitle">僅顯示封面與歌名；點擊兩側切歌、底部中央播放/暫停、封面中央開啟應用程式</string>
+    <string name="widget_controls_footer">適用於 2×2、4×2 與 4×1 小工具。隱藏模式下，點擊中央開啟應用程式，左右邊緣切歌，底部中央切換播放/暫停。</string>
 </resources>

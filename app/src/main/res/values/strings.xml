@@ -1498,4 +1498,14 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="widget_remove_blur">Remove widget blur</string>
+    <string name="widget_remove_blur_subtitle">Shows sharp, full-bleed album art without the bottom blur or scrim</string>
+    <string name="widget_controls">Widget controls</string>
+    <string name="widget_controls_always">Always visible</string>
+    <string name="widget_controls_always_subtitle">Show playback buttons on home-screen widgets at all times</string>
+    <string name="widget_controls_while_playing">Only while playing</string>
+    <string name="widget_controls_while_playing_subtitle">Hide buttons when paused or idle; invisible edge &amp; bottom tap zones stay active</string>
+    <string name="widget_controls_invisible">Invisible controls</string>
+    <string name="widget_controls_invisible_subtitle">Show artwork and song name only; tap edges to skip, bottom-center to pause/play, center art to open app</string>
+    <string name="widget_controls_footer">Applies to 2×2, 4×2, and 4×1 home-screen widgets. In hidden modes, center cover opens BitChord, left/right edges skip, and bottom-center toggles play/pause.</string>
 </resources>

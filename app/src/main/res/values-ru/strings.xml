@@ -1663,4 +1663,14 @@
     <string name="replay_year_summary_minutes">Минут прослушано</string>
     <string name="replay_year_mute">Выключить звук истории</string>
     <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="widget_remove_blur">Убрать размытие виджета</string>
+    <string name="widget_remove_blur_subtitle">Показывает чёткую обложку во весь виджет без нижнего размытия и затемнения</string>
+    <string name="widget_controls">Кнопки виджета</string>
+    <string name="widget_controls_always">Всегда видны</string>
+    <string name="widget_controls_always_subtitle">Всегда отображать кнопки управления на виджетах</string>
+    <string name="widget_controls_while_playing">Только при воспроизведении</string>
+    <string name="widget_controls_while_playing_subtitle">Скрывает кнопки на паузе; невидимые зоны нажатия остаются активными</string>
+    <string name="widget_controls_invisible">Невидимые кнопки</string>
+    <string name="widget_controls_invisible_subtitle">Только обложка и название; края переключают треки, низ — пауза, центр открывает приложение</string>
+    <string name="widget_controls_footer">Применяется к виджетам 2×2, 4×2 и 4×1. Когда кнопки скрыты, центр открывает приложение, края переключают треки, а низ ставит на паузу.</string>
 </resources>

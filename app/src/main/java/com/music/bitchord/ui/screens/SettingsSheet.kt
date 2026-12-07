@@ -173,6 +173,7 @@ import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.data.settings.AppFont
 import com.music.bitchord.data.settings.PlayerTheme
+import com.music.bitchord.data.settings.WidgetControlsMode
 import com.music.bitchord.data.stats.Backup
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.ui.player.fullBleedArtworkAvailable
@@ -272,6 +273,8 @@ fun SettingsScreen(
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
+    val widgetRemoveBlur by AppSettings.widgetRemoveBlur.collectAsStateWithLifecycle()
+    val widgetControlsMode by AppSettings.widgetControlsMode.collectAsStateWithLifecycle()
     val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
     val outputPcmMode by AppSettings.outputPcmMode.collectAsStateWithLifecycle()
     val preferUsbDac by AppSettings.preferUsbDac.collectAsStateWithLifecycle()
@@ -1263,6 +1266,31 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setFullBleedDetailArtwork(!fullBleedDetailArtwork) },
+                )
+            }
+            val widgetRemoveBlurTitle = stringResource(R.string.widget_remove_blur)
+            row(widgetRemoveBlurTitle, "widget", "blur", "artwork", "cover", "home screen") {
+                SettingsRow(
+                    icon = SfIcons.BlurOff,
+                    title = widgetRemoveBlurTitle,
+                    subtitle = stringResource(R.string.widget_remove_blur_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = widgetRemoveBlur,
+                            onCheckedChange = AppSettings::setWidgetRemoveBlur,
+                        )
+                    },
+                    onClick = { AppSettings.setWidgetRemoveBlur(!widgetRemoveBlur) },
+                )
+            }
+            val widgetControlsTitle = stringResource(R.string.widget_controls)
+            row(widgetControlsTitle, "widget", "buttons", "controls", "invisible", "hide", "home screen") {
+                SettingsRow(
+                    icon = SfIcons.Apps,
+                    title = widgetControlsTitle,
+                    subtitle = widgetControlsMode.description(),
+                    value = widgetControlsMode.localizedLabel(),
+                    onClick = { onOpenChoice(SettingsChoiceKind.WIDGET_CONTROLS) },
                 )
             }
             val showTotalDurationTitle = stringResource(R.string.show_total_duration)
@@ -2296,6 +2324,24 @@ private fun AppFont.description(): String = stringResource(
 )
 
 @Composable
+private fun WidgetControlsMode.localizedLabel(): String = stringResource(
+    when (this) {
+        WidgetControlsMode.ALWAYS -> R.string.widget_controls_always
+        WidgetControlsMode.WHILE_PLAYING -> R.string.widget_controls_while_playing
+        WidgetControlsMode.INVISIBLE -> R.string.widget_controls_invisible
+    },
+)
+
+@Composable
+private fun WidgetControlsMode.description(): String = stringResource(
+    when (this) {
+        WidgetControlsMode.ALWAYS -> R.string.widget_controls_always_subtitle
+        WidgetControlsMode.WHILE_PLAYING -> R.string.widget_controls_while_playing_subtitle
+        WidgetControlsMode.INVISIBLE -> R.string.widget_controls_invisible_subtitle
+    },
+)
+
+@Composable
 private fun AutomixPerformanceMode.localizedLabel(): String = stringResource(
     when (this) {
         AutomixPerformanceMode.EFFICIENT -> R.string.automix_mode_efficient
@@ -3090,6 +3136,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
+    WIDGET_CONTROLS(R.string.widget_controls),
 }
 
 /** The main page's list of categories: a glyph and a name each, and a chevron into it. */
@@ -3219,6 +3266,20 @@ fun SettingsChoicePage(
                     footer = stringResource(R.string.font_footer),
                 ) { font ->
                     AppSettings.setAppFont(font)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.WIDGET_CONTROLS -> {
+                val selected by AppSettings.widgetControlsMode.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = WidgetControlsMode.entries,
+                    selected = selected,
+                    label = { it.localizedLabel() },
+                    detail = { it.description() },
+                    footer = stringResource(R.string.widget_controls_footer),
+                ) { mode ->
+                    AppSettings.setWidgetControlsMode(mode)
                     onChosen()
                 }
             }

@@ -13,6 +13,8 @@ import android.view.View
 import android.widget.RemoteViews
 import com.music.bitchord.MainActivity
 import com.music.bitchord.R
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.WidgetControlsMode
 import com.music.bitchord.playback.PlayerDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +51,11 @@ class MediaWidgetPill : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) lastBody.remove(id)
+        for (id in ids) {
+            lastBody.remove(id)
+            lastBodyRemoveBlur.remove(id)
+            WidgetToggleAnimator.clear(id)
+        }
     }
 
     private fun renderAsync(context: Context, ids: IntArray) {
@@ -92,27 +98,40 @@ class MediaWidgetPill : AppWidgetProvider() {
             val resources = context.resources
             val discPx = resources.getDimensionPixelSize(R.dimen.widget_pill_art)
             val heightPx = resources.getDimensionPixelSize(R.dimen.widget_pill_height)
+            val removeBlur = AppSettings.widgetRemoveBlur.value
+            val visibleControls = when (AppSettings.widgetControlsMode.value) {
+                WidgetControlsMode.ALWAYS -> true
+                WidgetControlsMode.WHILE_PLAYING -> snapshot.isPlaying
+                WidgetControlsMode.INVISIBLE -> false
+            }
             for (id in ids) {
+                WidgetToggleAnimator.recordLayout(id, R.layout.widget_media_pill)
                 val widthPx = widthPx(context, manager, id)
                 val cachedDisc = key?.let { MediaWidgetArt.peekCircle(it, discPx) }
-                val cachedBody = key?.let { MediaWidgetArt.peekPill(it, widthPx, heightPx) }
+                val cachedBody = key?.let { MediaWidgetArt.peekPill(it, widthPx, heightPx, removeBlur) }
                 if (cachedDisc == null || cachedBody == null) {
+                    val placeholderBody = if (lastBodyRemoveBlur[id] == removeBlur) lastBody[id] else null
                     // With what this widget last drew, not with nothing: a
                     // RemoteViews replaces the whole tree. See MediaWidget.render.
-                    manager.push(id, views(context, snapshot, cachedDisc ?: lastDisc, cachedBody ?: lastBody[id]))
+                    manager.push(id, views(context, snapshot, cachedDisc ?: lastDisc, placeholderBody))
                 }
                 val drawn = withTimeoutOrNull(RENDER_TIMEOUT_MS) {
                     val disc = cachedDisc ?: key?.let {
                         MediaWidgetArt.circle(context, snapshot.artworkUrl, discPx, it)
                     }
-                    disc to (cachedBody ?: MediaWidgetArt.pill(context, snapshot.artworkUrl, widthPx, heightPx, key))
+                    disc to (cachedBody ?: MediaWidgetArt.pill(context, snapshot.artworkUrl, widthPx, heightPx, key, removeBlur))
                 } ?: continue
                 val (disc, body) = drawn
                 // A track with no cover, or one that failed, shows the
                 // placeholder disc rather than the previous track's picture.
                 lastDisc = disc
                 lastBody[id] = body
-                manager.push(id, views(context, snapshot, disc, body))
+                lastBodyRemoveBlur[id] = removeBlur
+                val flipFrom = WidgetToggleAnimator.consumeFlip(id, snapshot.hasTrack, snapshot.isPlaying, visibleControls)
+                manager.push(id, views(context, snapshot, disc, body, flipFrom))
+                if (flipFrom != null) {
+                    WidgetToggleAnimator.animateFlip(context, manager, id, R.layout.widget_media_pill, flipFrom, snapshot.isPlaying)
+                }
             }
         }
 
@@ -137,6 +156,7 @@ class MediaWidgetPill : AppWidgetProvider() {
             snapshot: MediaWidgetSnapshot,
             disc: Bitmap?,
             body: Bitmap?,
+            flipFromPlaying: Boolean? = null,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_media_pill)
             disc?.let { views.setImageViewBitmap(R.id.widget_art, it) }
@@ -156,14 +176,8 @@ class MediaWidgetPill : AppWidgetProvider() {
                 },
             )
 
-            views.setImageViewResource(
-                R.id.widget_toggle,
-                if (snapshot.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
-            )
-            views.setContentDescription(
-                R.id.widget_toggle,
-                context.getString(if (snapshot.isPlaying) R.string.widget_pause else R.string.widget_play),
-            )
+            val toggleIsPlaying = flipFromPlaying ?: snapshot.isPlaying
+            WidgetToggleAnimator.applyToggleAppearance(views, context, snapshot.hasTrack, toggleIsPlaying)
             // Hidden rather than greyed, like the player's: the spacers either
             // side of the transport share the room out evenly without it.
             views.setViewVisibility(R.id.widget_like, if (snapshot.canLike) View.VISIBLE else View.GONE)
@@ -188,8 +202,19 @@ class MediaWidgetPill : AppWidgetProvider() {
             val open = openPlayer(context)
             views.setOnClickPendingIntent(R.id.widget_pill, open)
 
+            val showVisibleControls = when (AppSettings.widgetControlsMode.value) {
+                WidgetControlsMode.ALWAYS -> true
+                WidgetControlsMode.WHILE_PLAYING -> snapshot.isPlaying
+                WidgetControlsMode.INVISIBLE -> false
+            }
+            views.setViewVisibility(R.id.widget_transport_row, if (showVisibleControls) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_tap_zones, if (showVisibleControls) View.GONE else View.VISIBLE)
+
             if (snapshot.hasTrack) {
-                views.setImageAlpha(R.id.widget_toggle, ALPHA_ENABLED)
+                views.setImageAlpha(
+                    R.id.widget_toggle,
+                    if (flipFromPlaying != null) 140 else ALPHA_ENABLED,
+                )
                 views.setImageAlpha(R.id.widget_like, ALPHA_ENABLED)
                 views.setImageAlpha(R.id.widget_shuffle, ALPHA_ENABLED)
                 views.setImageAlpha(
@@ -203,6 +228,18 @@ class MediaWidgetPill : AppWidgetProvider() {
                 for ((button, action) in ACTIONS) {
                     views.setOnClickPendingIntent(button, MediaWidgetActions.pendingIntent(context, action))
                 }
+                views.setOnClickPendingIntent(
+                    R.id.widget_zone_previous,
+                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_PREVIOUS),
+                )
+                views.setOnClickPendingIntent(
+                    R.id.widget_zone_toggle,
+                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_TOGGLE),
+                )
+                views.setOnClickPendingIntent(
+                    R.id.widget_zone_next,
+                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_NEXT),
+                )
             } else {
                 // Nothing to control yet; every button opens the app instead.
                 // See MediaWidget.views.
@@ -210,6 +247,9 @@ class MediaWidgetPill : AppWidgetProvider() {
                     views.setImageAlpha(button, ALPHA_DISABLED)
                     views.setOnClickPendingIntent(button, open)
                 }
+                views.setOnClickPendingIntent(R.id.widget_zone_previous, open)
+                views.setOnClickPendingIntent(R.id.widget_zone_toggle, open)
+                views.setOnClickPendingIntent(R.id.widget_zone_next, open)
             }
             return views
         }
@@ -250,6 +290,7 @@ class MediaWidgetPill : AppWidgetProvider() {
 
         /** The body each instance currently shows. @see render */
         private val lastBody = ConcurrentHashMap<Int, Bitmap>()
+        private val lastBodyRemoveBlur = ConcurrentHashMap<Int, Boolean>()
 
         /** Four cells by the launcher's 70n − 30 arithmetic, for a host that hasn't said. */
         private const val FALLBACK_WIDTH_DP = 250

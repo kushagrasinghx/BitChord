@@ -1629,4 +1629,14 @@
     <string name="replay_year_summary_minutes">Minutos ouvidos</string>
     <string name="replay_year_mute">Silenciar a história</string>
     <string name="replay_year_unmute">Ativar o som da história</string>
+    <string name="widget_remove_blur">Remover desfoque do widget</string>
+    <string name="widget_remove_blur_subtitle">Exibe a capa nítida em tela cheia sem o desfoque ou escurecimento inferior</string>
+    <string name="widget_controls">Controles do widget</string>
+    <string name="widget_controls_always">Sempre visíveis</string>
+    <string name="widget_controls_always_subtitle">Sempre mostrar os botões de reprodução nos widgets</string>
+    <string name="widget_controls_while_playing">Somente ao reproduzir</string>
+    <string name="widget_controls_while_playing_subtitle">Oculta botões quando pausado; áreas de toque invisíveis continuam ativas</string>
+    <string name="widget_controls_invisible">Controles invisíveis</string>
+    <string name="widget_controls_invisible_subtitle">Apenas capa e nome; toque nas bordas para pular, centro inferior para pausar e centro para abrir</string>
+    <string name="widget_controls_footer">Aplica-se aos widgets 2×2, 4×2 e 4×1. Nos modos ocultos, o centro abre o app, as bordas pulam faixas e a base pausa/reproduz.</string>
 </resources>

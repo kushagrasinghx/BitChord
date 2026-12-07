@@ -7702,7 +7702,14 @@ class PlaybackService : MediaLibraryService() {
             )
             // In front of everything above: a track the bit-perfect output can
             // carry skips the DSP chain and Media3's sink altogether.
-            return BitPerfectRoutingSink(precision, BitPerfectAudioSink(BitPerfectOutput.forContext(context), idleScheduler = AndroidIdleReleaseScheduler()))
+            return BitPerfectRoutingSink(
+                precision,
+                BitPerfectAudioSink(
+                    BitPerfectOutput.forContext(context),
+                    idleScheduler = AndroidIdleReleaseScheduler(),
+                    allowLossy = { AppSettings.bitPerfectLossy.value },
+                ),
+            )
         }
     }
 
@@ -8123,6 +8130,13 @@ class PlaybackService : MediaLibraryService() {
         }
         scope.launch {
             AppSettings.convertForLimitedDac.drop(1).collect {
+                if (AppSettings.bitPerfectMode.value != BitPerfectMode.OFF) {
+                    requestOutputReconfiguration(rebuild = true)
+                }
+            }
+        }
+        scope.launch {
+            AppSettings.bitPerfectLossy.drop(1).collect {
                 if (AppSettings.bitPerfectMode.value != BitPerfectMode.OFF) {
                     requestOutputReconfiguration(rebuild = true)
                 }

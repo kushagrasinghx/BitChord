@@ -186,7 +186,7 @@ describe('useDesktopPlaybackSync', () => {
   let root: ReturnType<typeof createRoot>;
 
   beforeEach(() => {
-    usePlayer.setState({ queue: [], index: -1, nowPlaying: null, status: 'idle', error: null });
+    usePlayer.setState({ queue: [], index: -1, nowPlaying: null, status: 'idle', error: null, syncSong: true });
     savedSnapshots.length = 0;
     authStatusMock = { state: 'ready', auth: { signedIn: true, active: { id: '0:own' } } };
     localPlaybackMock = async () => null;
@@ -399,5 +399,44 @@ describe('useDesktopPlaybackSync', () => {
     toggleSpy.mockRestore();
     nextSpy.mockRestore();
     repeatSpy.mockRestore();
+  });
+
+  it('skips YouTube account sync while keeping local restore when Sync Song is off, then syncs when enabled', async () => {
+    usePlayer.getState().setSyncSong(false);
+    localPlaybackMock = async () => ({
+      accountId: '0:own',
+      track: song,
+      positionSec: 33,
+      durationSec: 200,
+      source: null,
+      savedAt: 1000,
+    });
+    const ytSpy = vi.fn(async () => phoneSong);
+    ytHistoryMock = ytSpy;
+    const prefetchSpy = vi.spyOn(playerModule, 'prefetchRestoredTrack').mockResolvedValue();
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+
+    await vi.waitFor(() => {
+      expect(usePlayer.getState().nowPlaying?.videoId).toBe('video123456');
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(ytSpy).not.toHaveBeenCalled();
+    expect(prefetchSpy).toHaveBeenCalled();
+
+    await act(async () => {
+      usePlayer.getState().setSyncSong(true);
+    });
+
+    await vi.waitFor(() => {
+      expect(ytSpy).toHaveBeenCalledTimes(1);
+      expect(usePlayer.getState().nowPlaying?.videoId).toBe('phoneSong99');
+    });
+    prefetchSpy.mockRestore();
   });
 });

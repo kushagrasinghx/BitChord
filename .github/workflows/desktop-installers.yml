@@ -71,3 +71,5 @@ jobs:
             --title "wavr desktop build ${GITHUB_RUN_NUMBER} (unsigned)" \
             --notes "Unsigned desktop installers from the desktop-krishna branch. Windows: SmartScreen > More info > Run anyway. wavr needs mpv installed and on PATH." \
             $(ls ./*.msi ./*.exe ./*.zip ./*.sha256 2>/dev/null)
+
+# build 1.0.0

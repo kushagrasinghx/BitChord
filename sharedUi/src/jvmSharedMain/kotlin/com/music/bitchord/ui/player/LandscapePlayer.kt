@@ -35,10 +35,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -173,6 +176,9 @@ internal fun LandscapePlayerLayout(
     /** The sleeve slot holds a music video: it takes the video's 16:9 shape
      *  instead of the sleeve's square, as wide as the column allows. */
     videoActive: Boolean = false,
+    /** Build 2: the boxed expand/collapse button on the desktop lyric card. */
+    lyricsExpanded: Boolean = false,
+    onExpandToggle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -189,10 +195,10 @@ internal fun LandscapePlayerLayout(
             val compact = maxHeight < LANDSCAPE_COMPACT_HEIGHT
             val large = maxHeight >= LANDSCAPE_LARGE_HEIGHT
             val gutter = if (compact) LANDSCAPE_GUTTER_COMPACT else PLAYER_GUTTER
-            // Desktop only (see [desktopStackedPlayerPanes]): credits,
-            // transport and the lyric sheet ride one column together, so the
-            // pane only ever switches to the queue and back. A phone or
-            // tablet keeps the one-pane-at-a-time switch.
+            // Desktop only (see [desktopStackedPlayerPanes]): a desktop window
+            // gives the video the wider share and the glass treatment, but the
+            // panes switch one at a time exactly as they do on a tablet —
+            // lyrics stay hidden until the toggle asks for the sheet.
             val stackedPanes = large && desktopStackedPlayerPanes
 
             Row(
@@ -270,9 +276,20 @@ internal fun LandscapePlayerLayout(
                     }
                     Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
                     actions()
+                    if (stackedPanes && pane == PlayerPane.Lyrics) {
+                        // Enlarged lyrics take the right column over: the
+                        // controls park on the left, under the sleeve.
+                        Spacer(Modifier.height(18.dp))
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            mainPane(compact, large)
+                        }
+                    }
                 }
 
-                val layoutPane = if (stackedPanes && pane != PlayerPane.Queue) PlayerPane.Main else pane
+                val layoutPane = pane
                 AnimatedContent(
                     targetState = layoutPane,
                     transitionSpec = {
@@ -290,21 +307,14 @@ internal fun LandscapePlayerLayout(
                     label = "landscapePane",
                 ) { shown ->
                     when {
+                        // Build 2 default: the lyric sheet rides on top of
+                        // the controls ("upar lyrics, niche pause stop"), not
+                        // hidden behind a toggle like Build 1.
                         shown == PlayerPane.Main && stackedPanes -> Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = gutter),
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                mainPane(compact, large)
-                            }
-                            Spacer(Modifier.height(18.dp))
-                            // Desktop glass: the lyric sheet sits on a frosted
-                            // card over the artwork wash, the way the phone's
-                            // sheets frost what's under them.
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -319,6 +329,45 @@ internal fun LandscapePlayerLayout(
                                     .padding(horizontal = 18.dp, vertical = 12.dp),
                             ) {
                                 lyricsPane()
+                                if (onExpandToggle != null) {
+                                    LyricsExpandButton(
+                                        modifier = Modifier.align(Alignment.TopEnd),
+                                        expanded = lyricsExpanded,
+                                        onToggle = onExpandToggle,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                mainPane(compact, large)
+                            }
+                        }
+                        shown == PlayerPane.Lyrics && stackedPanes -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = gutter)
+                                // Desktop glass: the lyric sheet sits on a frosted
+                                // card over the artwork wash, the way the phone's
+                                // sheets frost what's under them.
+                                .clip(RoundedCornerShape(LANDSCAPE_ART_CORNER))
+                                .background(chromeWhite(0.26f))
+                                .border(
+                                    0.5.dp,
+                                    chromeWhite(0.34f),
+                                    RoundedCornerShape(LANDSCAPE_ART_CORNER),
+                                )
+                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                        ) {
+                            lyricsPane()
+                            if (onExpandToggle != null) {
+                                LyricsExpandButton(
+                                    modifier = Modifier.align(Alignment.TopEnd),
+                                    expanded = lyricsExpanded,
+                                    onToggle = onExpandToggle,
+                                )
                             }
                         }
                         shown == PlayerPane.Main -> Box(
@@ -756,5 +805,29 @@ internal fun LandscapeLyricsPane(
         }
         }
         }
+    }
+}
+
+/** The boxed expand/collapse button on the desktop lyric card (Build 2). */
+@Composable
+private fun LyricsExpandButton(
+    modifier: Modifier,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(chromeWhite(0.30f))
+            .border(0.5.dp, chromeWhite(0.40f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onToggle)
+            .padding(6.dp),
+    ) {
+        Icon(
+            imageVector = if (expanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+            contentDescription = if (expanded) "Shrink lyrics" else "Enlarge lyrics",
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }

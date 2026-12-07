@@ -2385,6 +2385,8 @@ fun NowPlayingScreen(
                         queueOpen -> PlayerPane.Queue
                         else -> PlayerPane.Main
                     },
+                    lyricsExpanded = lyricsOpen,
+                    onExpandToggle = toggleLyrics,
                     background = { backgroundModifier ->
                         // The whole screen is the sheets' frost source: there is
                         // no full-bleed banner here to be it instead.

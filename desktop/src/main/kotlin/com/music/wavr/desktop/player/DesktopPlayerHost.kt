@@ -45,7 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
  * run natively on macOS, Windows, and Linux.
  */
 object DesktopPlayerHost : PlayerHost {
-    private val lastScreenFlow = MutableStateFlow(LastPlayerScreen.LYRICS)
+    private val lastScreenFlow = MutableStateFlow(LastPlayerScreen.MAIN)
     private val lyricsOffsetFlow = MutableStateFlow(0)
     private val volumeLevelFlow = MutableStateFlow(0.85f)
 

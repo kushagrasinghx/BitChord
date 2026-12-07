@@ -173,6 +173,7 @@ import com.music.bitchord.ui.components.handleDacVolumeKey
 import com.music.bitchord.ui.components.VolumeHud
 import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppRoute
+import com.music.bitchord.ui.player.LockscreenLyricsActivity
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.components.SpotifyImportAlert
@@ -4876,6 +4877,17 @@ private fun BitChordApp(
                     {
                         songActions = null
                         showLyricsOffset = true
+                    }
+                } else {
+                    null
+                },
+                // The words on a screen of their own, kept up over the lock
+                // screen. Only while this track actually has timed lines —
+                // otherwise it is just a second player with nothing to read.
+                onLockscreenLyrics = if (fromPlayer && !fromQueue && lyrics?.any { it.timeMs > 0 } == true) {
+                    {
+                        songActions = null
+                        context.startActivity(Intent(context, LockscreenLyricsActivity::class.java))
                     }
                 } else {
                     null

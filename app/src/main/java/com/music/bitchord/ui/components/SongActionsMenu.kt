@@ -173,6 +173,12 @@ fun SongActionsMenu(
     /** Opens the timing control offered only by the main player's menu. */
     onLyricsOffset: (() -> Unit)? = null,
     /**
+     * Shows the playing track's lyrics on a screen of their own, kept visible
+     * over the lock screen. Null hides the row — the main player's menu passes
+     * one only while the track has synced lyrics to show.
+     */
+    onLockscreenLyrics: (() -> Unit)? = null,
+    /**
      * Opens the Automix mix popup on the next transition. Null hides the row —
      * the player passes one only while Automix is on.
      */
@@ -386,7 +392,7 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
+        if (showSleepTimer || onLyricsOffset != null || onLockscreenLyrics != null || onAutomixOverview != null || onCopyLog != null) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -413,6 +419,16 @@ fun SongActionsMenu(
                 ActionRow(
                     icon = SfIcons.Sliders,
                     label = stringResource(R.string.lyrics_offset),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            // A screen of their own for the words, kept up over the lock
+            // screen — the lockscreen's lyrics are the player's, not a copy.
+            onLockscreenLyrics?.let {
+                ActionRow(
+                    icon = SfIcons.Lock,
+                    label = stringResource(R.string.lockscreen_lyrics),
                     accent = palette.accent,
                     onClick = it,
                 )

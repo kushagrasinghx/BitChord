@@ -169,30 +169,17 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val hazeState = remember { HazeState() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // The sleeve, fully visible behind the words like the reference —
-        // and what the glass card samples. Legibility comes from the scrim
-        // below, not from hiding the art.
+        // The whole sleeve, fitted — never cropped, never zoomed — and what
+        // the glass card samples. No dimming: the art stays fully visible
+        // behind the words, like the reference.
         Box(Modifier.fillMaxSize().hazeSource(state = hazeState)) {
             AsyncImage(
                 model = art,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        // Dimmed to a floor the words read on, darker at the foot where the
-        // transport card sits — the lockscreen's own recipe.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.35f))
-                .background(
-                    Brush.verticalGradient(
-                        0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.55f),
-                    ),
-                ),
-        )
         Column(
             Modifier
                 .fillMaxSize()
@@ -257,7 +244,7 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                 },
                 onPrevious = { controller?.seekToPrevious() },
                 onNext = { controller?.seekToNext() },
-                modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
             )
         }
     }
@@ -308,34 +295,34 @@ private fun TransportCard(
                 },
             )
             .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
                 model = art,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)),
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title.ifBlank { " " },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = artist.ifBlank { " " },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.7f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         // A progress line of our own, not the Material slider: a hairline
         // track, a thumb that reads as one, tap and drag both seek.
         SeekBar(
@@ -373,18 +360,18 @@ private fun TransportCard(
                     imageVector = Icons.Rounded.SkipPrevious,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(32.dp),
                 )
             }
             IconButton(
                 onClick = onPlayPause,
-                modifier = Modifier.size(64.dp).clip(CircleShape).background(Color.White),
+                modifier = Modifier.size(56.dp).clip(CircleShape).background(Color.White),
             ) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = null,
                     tint = Color.Black,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(32.dp),
                 )
             }
             IconButton(onClick = onNext, enabled = hasNext) {
@@ -392,7 +379,7 @@ private fun TransportCard(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(32.dp),
                 )
             }
         }

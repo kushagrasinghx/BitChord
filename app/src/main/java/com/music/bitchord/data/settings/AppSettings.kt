@@ -256,6 +256,13 @@ object AppSettings {
     val exportDownloads = MutableStateFlow(false)
 
     /**
+     * Optional user-selected SAF directory URI (e.g. Downloads, SD card, USB)
+     * for saving and syncing downloaded tracks. Null uses [exportDownloads].
+     */
+    val customDownloadFolderUri = MutableStateFlow<String?>(null)
+    val customDownloadFolderLabel = MutableStateFlow<String?>(null)
+
+    /**
      * Check the playlists downloaded whole for newly added songs and download
      * them, in the background. Off by default: it spends data and storage
      * without being asked each time. See [com.music.bitchord.download.PlaylistSync].
@@ -1052,6 +1059,8 @@ object AppSettings {
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
+        customDownloadFolderUri.value = prefs.getString(KEY_CUSTOM_DOWNLOAD_FOLDER_URI, null)
+        customDownloadFolderLabel.value = prefs.getString(KEY_CUSTOM_DOWNLOAD_FOLDER_LABEL, null)
         syncDownloadedPlaylists.value = prefs.getBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, false)
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
@@ -1985,6 +1994,15 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_EXPORT_DOWNLOADS, value).apply()
     }
 
+    fun setCustomDownloadFolder(uri: String?, label: String?) {
+        customDownloadFolderUri.value = uri
+        customDownloadFolderLabel.value = label
+        prefs.edit().apply {
+            if (uri == null) remove(KEY_CUSTOM_DOWNLOAD_FOLDER_URI) else putString(KEY_CUSTOM_DOWNLOAD_FOLDER_URI, uri)
+            if (label == null) remove(KEY_CUSTOM_DOWNLOAD_FOLDER_LABEL) else putString(KEY_CUSTOM_DOWNLOAD_FOLDER_LABEL, label)
+        }.apply()
+    }
+
     fun setSyncDownloadedPlaylists(value: Boolean) {
         syncDownloadedPlaylists.value = value
         prefs.edit().putBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, value).apply()
@@ -2412,6 +2430,8 @@ object AppSettings {
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
+    private const val KEY_CUSTOM_DOWNLOAD_FOLDER_URI = "custom_download_folder_uri"
+    private const val KEY_CUSTOM_DOWNLOAD_FOLDER_LABEL = "custom_download_folder_label"
     private const val KEY_SYNC_DOWNLOADED_PLAYLISTS = "sync_downloaded_playlists"
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
     private const val KEY_CROSSFADE = "crossfade_seconds"

@@ -93,7 +93,7 @@ object SourceFormats {
      *     over a missing description of something that demonstrably functions.
      */
     suspend fun identify(rawUrl: String): Result<DetectedFormat> = withContext(Dispatchers.IO) {
-        val url = rawUrl.trim().trimEnd('/')
+        val url = AddonUrlCodec.resolve(rawUrl).trim().trimEnd('/')
         if (url.toHttpUrlOrNull() == null) {
             return@withContext Result.success(
                 DetectedFormat.Unsupported("That is not a web address BitChord can open"),

@@ -69,4 +69,4 @@ jobs:
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
             --title "wavr desktop build ${GITHUB_RUN_NUMBER} (unsigned)" \
             --notes "Unsigned desktop installers from the desktop-krishna branch. Windows: SmartScreen > More info > Run anyway. wavr needs mpv installed and on PATH." \
-            ./*.dmg ./*.msi ./*.exe ./*.zip ./*.sha256
+            $(ls ./*.msi ./*.exe ./*.zip ./*.sha256 2>/dev/null)

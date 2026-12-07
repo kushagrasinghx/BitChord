@@ -646,7 +646,7 @@
     <string name="no_lyrics_sources_enabled">なし。歌詞は取得されません。</string>
     <string name="song_cache_large_subtitle">ダウンロードした音声を最大%1$sまでディスクに保持します。空き容量をかなり使用することがあります。</string>
     <string name="song_cache_limit_subtitle">即座にシークや再生ができるよう、ダウンロードした音声をディスクに保持します</string>
-    <string name="replay_genres_enabled_subtitle">Last.fmにアーティストのジャンルを問い合わせます。送信されるのはアーティスト名のみです。</string>
+    <string name="replay_genres_enabled_subtitle">MusicBrainzにアーティストのジャンルを問い合わせます。送信されるのはアーティスト名のみです。</string>
     <string name="replay_genres_disabled_subtitle">オフの間はReplayのジャンルグラフが表示されません</string>
     <string name="swipe_plays_next">曲をスワイプすると次に再生します</string>
     <string name="swipe_adds_to_queue">オフにすると、スワイプした曲は再生キューの末尾に追加されます</string>

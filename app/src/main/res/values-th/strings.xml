@@ -675,7 +675,7 @@
     <string name="no_lyrics_sources_enabled">ไม่มี จะไม่มีการดึงเนื้อเพลง</string>
     <string name="song_cache_large_subtitle">เก็บเสียงที่ดาวน์โหลดไว้บนดิสก์สูงสุด %1$s ซึ่งอาจใช้พื้นที่ว่างของคุณไปมาก</string>
     <string name="song_cache_limit_subtitle">เก็บเสียงที่ดาวน์โหลดไว้บนดิสก์เพื่อการเลื่อนฟังและฟังซ้ำได้ทันที</string>
-    <string name="replay_genres_enabled_subtitle">ขอข้อมูลแนวเพลงของศิลปินจาก Last.fm โดยส่งเฉพาะชื่อศิลปินเท่านั้น</string>
+    <string name="replay_genres_enabled_subtitle">ขอข้อมูลแนวเพลงของศิลปินจาก MusicBrainz โดยส่งเฉพาะชื่อศิลปินเท่านั้น</string>
     <string name="replay_genres_disabled_subtitle">กราฟแนวเพลงใน Replay จะซ่อนอยู่ตราบใดที่ปิดอยู่</string>
     <string name="swipe_plays_next">การปัดเพลงจะเล่นเพลงนั้นต่อไป</string>
     <string name="swipe_adds_to_queue">เมื่อปิด การปัดจะเพิ่มเพลงไปที่ท้ายคิวแทน</string>

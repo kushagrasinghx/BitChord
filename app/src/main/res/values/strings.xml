@@ -659,6 +659,10 @@
     <string name="integrate_spotify_canvas">Set up Spotify Canvas</string>
     <string name="lastfm_login">Last.fm login</string>
     <string name="lastfm_login_description">Sign in with your Last.fm account to enable scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Allow BitChord on the Last.fm page, then come back here. This finishes on its own.</string>
+    <string name="lastfm_continue_in_browser">Continue to Last.fm</string>
+    <string name="lastfm_open_again">Open Last.fm again</string>
+    <string name="lastfm_sign_in_expired">That sign-in expired. Tap Continue to Last.fm to try again.</string>
     <string name="lastfm_now_playing_subtitle">Update Last.fm with what you are listening to</string>
     <string name="scrobble_primary_artist_only">Only scrobble primary artist</string>
     <string name="scrobble_primary_artist_only_subtitle">Use the first artist when a track credits multiple artists</string>
@@ -946,7 +950,7 @@
     <string name="no_lyrics_sources_enabled">None. Lyrics will not be fetched.</string>
     <string name="song_cache_large_subtitle">Keeps up to %1$s of downloaded audio on disk. This can take a noticeable share of your free space.</string>
     <string name="song_cache_limit_subtitle">Keeps downloaded audio on disk for instant seeking and replays</string>
-    <string name="replay_genres_enabled_subtitle">Asks Last.fm for an artist’s genres. Only the artist name is sent.</string>
+    <string name="replay_genres_enabled_subtitle">Asks MusicBrainz for an artist’s genres. Only the artist name is sent.</string>
     <string name="replay_genres_disabled_subtitle">The Replay genre chart stays hidden while this is off</string>
     <string name="swipe_plays_next">Swiping a song plays it next</string>
     <string name="swipe_adds_to_queue">When disabled, swiping adds the song to the end of the queue</string>

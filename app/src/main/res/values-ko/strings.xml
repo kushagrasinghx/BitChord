@@ -885,7 +885,7 @@
     <string name="no_lyrics_sources_enabled">없음. 가사를 가져오지 않습니다.</string>
     <string name="song_cache_large_subtitle">저장소에 최대 %1$s의 다운로드한 오디오를 유지합니다. 저장공간을 유의미할 정도로 차지할 수 있습니다.</string>
     <string name="song_cache_limit_subtitle">빠르게 탐색하고 다시 듣기 위해 다운로드한 오디오를 저장소에 유지합니다</string>
-    <string name="replay_genres_enabled_subtitle">Last.fm에 아티스트의 장르를 묻습니다. 아티스트의 이름만 전송합니다.</string>
+    <string name="replay_genres_enabled_subtitle">MusicBrainz에 아티스트의 장르를 묻습니다. 아티스트의 이름만 전송합니다.</string>
     <string name="replay_genres_disabled_subtitle">이 설정을 끄면 리플레이 장르 차트가 숨겨집니다</string>
     <string name="swipe_plays_next">곡을 밀어서 다음에 재생합니다</string>
     <string name="swipe_adds_to_queue">끈 경우 곡을 밀면 대기열의 맨 끝에 추가합니다</string>

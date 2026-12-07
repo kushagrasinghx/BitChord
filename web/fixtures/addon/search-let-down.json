@@ -1,0 +1,145 @@
+{
+ "tracks": [
+  {
+   "id": "tidal:58990515",
+   "sourceId": "58990515",
+   "title": "Let Down",
+   "artist": "Radiohead",
+   "album": "OK Computer",
+   "albumId": "58990510",
+   "albumArtworkURL": "https://resources.tidal.com/images/e77e4cc0/6cd0/4522/807d/88aeac488065/1080x1080.jpg",
+   "trackNumber": 5,
+   "duration": 299,
+   "artworkURL": "https://resources.tidal.com/images/e77e4cc0/6cd0/4522/807d/88aeac488065/1080x1080.jpg",
+   "format": "flac",
+   "isrc": "GBAYE9701374",
+   "audioQuality": "LOSSLESS",
+   "provider": "Tidal",
+   "audioModes": [
+    "STEREO"
+   ]
+  },
+  {
+   "id": "tidal:92099365",
+   "sourceId": "92099365",
+   "title": "Never Let Me Down",
+   "artist": "Kanye West, JAŸ-Z, J. Ivy",
+   "album": "The College Dropout",
+   "albumId": "92099357",
+   "albumArtworkURL": "https://resources.tidal.com/images/cc77193c/a074/4538/a8b5/307b2a44169e/1080x1080.jpg",
+   "trackNumber": 8,
+   "duration": 324,
+   "artworkURL": "https://resources.tidal.com/images/cc77193c/a074/4538/a8b5/307b2a44169e/1080x1080.jpg",
+   "format": "flac",
+   "isrc": "USDJ20400018",
+   "audioQuality": "LOSSLESS",
+   "provider": "Tidal",
+   "audioModes": [
+    "STEREO"
+   ]
+  },
+  {
+   "id": "tidal:79270952",
+   "sourceId": "79270952",
+   "title": "Let You Down",
+   "artist": "NF",
+   "album": "Perception",
+   "albumId": "79270946",
+   "albumArtworkURL": "https://resources.tidal.com/images/2051c730/cd3c/4475/a7d3/e346da7866f8/1080x1080.jpg",
+   "trackNumber": 6,
+   "duration": 212,
+   "artworkURL": "https://resources.tidal.com/images/2051c730/cd3c/4475/a7d3/e346da7866f8/1080x1080.jpg",
+   "format": "flac",
+   "isrc": "USUM71708226",
+   "audioQuality": "LOSSLESS",
+   "provider": "Tidal",
+   "audioModes": [
+    "STEREO"
+   ]
+  },
+  {
+   "id": "tidal:89098556",
+   "sourceId": "89098556",
+   "title": "Let Me Down Slowly",
+   "artist": "Alec Benjamin",
+   "album": "Let Me Down Slowly",
+   "albumId": "89098555",
+   "albumArtworkURL": "https://resources.tidal.com/images/a6886fc2/0273/4499/a079/d9aa10c2cb5e/1080x1080.jpg",
+   "trackNumber": 1,
+   "duration": 169,
+   "artworkURL": "https://resources.tidal.com/images/a6886fc2/0273/4499/a079/d9aa10c2cb5e/1080x1080.jpg",
+   "format": "flac",
+   "isrc": "USAT21802284",
+   "audioQuality": "LOSSLESS",
+   "provider": "Tidal",
+   "audioModes": [
+    "STEREO"
+   ]
+  },
+  {
+   "id": "tidal:56714515",
+   "sourceId": "56714515",
+   "title": "Don't Let Me Down",
+   "artist": "The Chainsmokers, Daya",
+   "album": "Don't Let Me Down",
+   "albumId": "56714514",
+   "albumArtworkURL": "https://resources.tidal.com/images/24e29f1d/a18c/4c97/8f8b/5bb19883a820/1080x1080.jpg",
+   "trackNumber": 1,
+   "duration": 208,
+   "artworkURL": "https://resources.tidal.com/images/24e29f1d/a18c/4c97/8f8b/5bb19883a820/1080x1080.jpg",
+   "format": "flac",
+   "isrc": "USQX91600011",
+   "audioQuality": "LOSSLESS",
+   "provider": "Tidal",
+   "audioModes": [
+    "STEREO"
+   ]
+  },
+  {
+   "id": "tidal:66932351",
+   "sourceId": "66932351",
+   "title": "Never Let Me Down Again",
+   "artist": "Depeche Mode",
+   "album": "Music for the Masses (Deluxe)",
+   "albumId": "66932350",
+   "albumArtworkURL": "https://resources.tidal.com/images/c8622931/e7b7/4431/888e/a4543c9b41df/1080x1080.jpg",
+   "trackNumber": 1,
+   "duration": 288,
+   "artworkURL": "https://resources.tidal.com/images/c8622931/e7b7/4431/888e/a4543c9b41df/1080x1080.jpg",
+   "format": "flac",
+   "isrc": "GBAJH0600228",
+   "audioQuality": "LOSSLESS",
+   "provider": "Tidal",
+   "audioModes": [
+    "STEREO"
+   ]
+  }
+ ],
+ "albums": [
+  {
+   "id": "tidal:al:505666417",
+   "title": "Let Down (Originally Performed by Radiohead) (Acoustic Guitar Karaoke)",
+   "artist": "Sing2Guitar",
+   "artworkURL": "https://resources.tidal.com/images/bd9033cf/ee51/40b3/9d0d/c7532cd04b0f/1080x1080.jpg",
+   "trackCount": 1,
+   "year": "2025"
+  }
+ ],
+ "artists": [
+  {
+   "id": "tidal:ar:64518",
+   "name": "Radiohead",
+   "artworkURL": "https://resources.tidal.com/images/03b2a144/cff0/4757/99c7/544dfe1a16d1/320x320.jpg"
+  }
+ ],
+ "playlists": [
+  {
+   "id": "tidal:pl:2bf56688-c693-47a2-839f-aa18bd333c24",
+   "title": "Radiohead Essentials",
+   "description": "Modern rock history wouldn’t have been the same without Radiohead – a British ‘90s sensation that became one of the most influential alternative bands of all time. The five members – Thom Yorke (vocals, guitar), Ed O'Brien (guitar, vocals), Jonny Greenwood (guitar), Colin Greenwood (bass), and Phil Selway (drums) – formed Radiohead in 1988 while attending boarding school in Oxford. Initially called ‘On a Friday’ (referring to the day of the week they would meet up to rehearse) the band began a musical career that sharply took off with the celebrated 1993 debut Pablo Honey (and hit single “Creep”) and the classic follow-up The Bends (1995). But it was with the progressive, timeless, electronic-tinged masterpiece OK Computer (1997) that Radiohead became an international phenomenon. Since then, the band has brilliantly managed to continually evolve and reinvent themselves, always trying out new sounds and musical directions, such as with the two-part electronic suite Kid A (2000) and Amnesiac (2001). As one of the most celebrated acts of their time, Radiohead have never really made a mediocre album. (Photo: Rovi)",
+   "creator": "TIDAL",
+   "artworkURL": "https://resources.tidal.com/images/6d734635/1084/40b6/b387/2ca7b7d7cd3f/1080x1080.jpg",
+   "trackCount": 25
+  }
+ ]
+}

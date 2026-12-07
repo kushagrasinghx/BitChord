@@ -19,6 +19,7 @@ interface LyricsSettings {
 
 const KEY = 'bitchord:lyrics';
 type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables'>;
+const OFFERED = new Set<string>(LYRICS_SOURCES.map((s) => s.id));
 
 const DEFAULTS: Saved = {
   order: LYRICS_SOURCES.map((s) => s.id),
@@ -29,7 +30,12 @@ const DEFAULTS: Saved = {
 function load(): Saved {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
-    return { ...DEFAULTS, ...saved, order: orderedSources(saved.order ?? DEFAULTS.order) };
+    return {
+      ...DEFAULTS,
+      ...saved,
+      order: orderedSources(saved.order ?? DEFAULTS.order),
+      disabled: (saved.disabled ?? DEFAULTS.disabled).filter((id): id is LyricsSourceId => OFFERED.has(id)),
+    };
   } catch {
     return DEFAULTS;
   }

@@ -1,62 +1,106 @@
 # BitChord Desktop
 
-The web player (`web/app`) as an app for Windows, macOS and Linux, built with Electron. It needs no browser extension: the main process does the extension's work itself.
+BitChord for Windows, macOS and Linux: the web player (`web/app`) in a native
+window, with the companion extension's work done by Rust. Built with
+**Tauri 2**; Electron is no longer used.
+
+The site's code is unchanged. It detects the desktop app through
+`window.bitchordDesktop` and talks to the bridge through `window.postMessage`,
+exactly as it does with the Firefox extension. A small script, injected by Tauri
+before the page's own code runs, provides both and redirects the page's
+cross-origin requests to the app's loopback proxy.
 
 ## How it works
 
 | Piece | What it does |
 |---|---|
-| `app://bitchord/` | The site's build (`renderer/`, copied from `web/app/dist`), served from the app's own files. Every path that isn't a file gets `index.html`. |
-| `src/preload.ts` | The bridge's relay, the same one the Firefox extension's content script provides. Page window messages go to the main process over IPC, and the answers come back the same way. The site's code is unchanged, and it detects the app as it detects the extension. It also sets `window.bitchordDesktop`, which `config.desktop` reads to hide the extension's pages and prompts. |
-| `src/browserShim.ts` | The `browser` global that `web/extension/lib` is written against, backed by Electron: the app's cookies, a JSON file for `storage.local`, and windows for `tabs`/`scripting`. Permissions are always granted. The extension's request handling (`lib/dispatch.ts`) runs here unchanged. |
-| `src/dnr.ts` | The extension's `declarativeNetRequest` header rules (`lib/rules.ts`), applied with `session.webRequest`. |
-| `src/windows.ts` | The built-in browser. Google, Spotify and Discord sign-ins open in app windows that share the app's session, so the cookies they set are the ones the bridge uses. A window closes once its sign-in finishes. Other links open in the system browser. |
+| `src-tauri/src/proxy/` | A loopback HTTP server on `127.0.0.1:<port>`. It serves the built web player with an SPA fallback, and `/__p/<token>/<url>` forwards the page's requests with the header rules Electron's `webRequest` used to apply (YouTube/Googlevideo impersonation, lyric CORS, Listen Together's native-client `Origin` removal). Responses stream, so `Range` and media work; `/__ws/<token>/<url>` proxies WebSockets the same way. |
+| `src-tauri/src/platform/init.js` | The compatibility layer: `window.bitchordDesktop` (settings, paths, downloads, config, playback, thumbar, window controls), the `window.postMessage` ↔ Tauri command bridge, and the `fetch`/`XHR`/`WebSocket` rewrite to the proxy. |
+| `src-tauri/src/bridge.rs` | The bridge's method table (`ping`, `yt.*`, `lyrics.*`, `spotify.*`, `discord.*`, `addon.*`), served over Tauri commands instead of Electron IPC. |
+| `src-tauri/src/services/` | YouTube sign-in and fetching, Spotify, Discord rich presence, lyric providers and addon auth, ported from `web/extension/lib`. Cookies are read from the webview's jar through Tauri's cookie API, including httpOnly cookies. |
+| `src-tauri/src/platform/` | The main window, sign-in windows, the tray, the Windows taskbar buttons and memory release while hidden. |
+| `src-tauri/src/{config_store,playback_store,storage}.rs` | The same `Music/BitChord/config/*.json` and Electron `userData` files as before, so existing settings, addons and playback state carry over. |
 
-| `src/addons.ts` | Addons (desktop only). The page's `addon.*` bridge calls: addon requests made here (no CORS, no cookies), the addon list kept encrypted with the OS keychain (`safeStorage`, since an addon URL can hold a private token), and addon auth. Addon audio is fetched through `bitchord-media://host/path`, which this file serves by fetching `https://host/path` without an `Origin`: Tidal's CDN answers 403 to any request carrying one. |
-
-### Addons
-
-The page side is `web/app/src/addons/`, ported from the Android app (`AddonClient`, `AddonSource`, `SourceResolver`, `QualityUpgrade`, `DirectSourceGate`). A queued YouTube Music track is looked up on the enabled addons, held to the phone's bar for a substitute (runtime within the Track Length Tolerance, 5 s by default; a shared artist; a stream not far shorter than the recording).
-
-- **Direct Source Stream off** (the default, as on the phone): the track starts on whichever answers first, YouTube or an addon. If YouTube wins, the lookup runs on and the addon's copy is swapped in mid-song when it's the same recording and clearly better (lossless, or 96 kbps more), with one more pass for lossless after a lossy upgrade.
-- **On:** the track waits up to 15 s for the addons and plays from one from the first note; YouTube is the fallback, and a late answer still swaps in. Off during a Listen Together party.
-
-The song's menu has Upgrade Quality and Revert to Original (a revert is remembered). A substitute that breaks goes back to YouTube for the rest of the launch. Settings → Addons adds, tests, orders and switches addons; Search has an Addons scope for playing an addon's rows directly.
-
-**Addon auth.** The phone proves it's the genuine app with hardware key attestation; a computer can't. The desktop checks in at the auth service's `POST /v1/attest-desktop` (bitchordAddonAuth) on its own, the first time an addon asks for auth: a fresh P-256 key and the service's challenge signed with it. The service admits any desktop, so the token proves nothing about the app; its `sl` claim is `desktop`, and an addon that wants the phone only refuses those. The token is bound to that key, and every request to an addon that asks for auth carries it and a fresh proof, exactly as on the phone, so addon verifiers need no change. The service's address comes from `BITCHORD_ADDON_AUTH_URL` at build time (`web/app/.env.local`; in CI the repository secret of that name), so it isn't in the source; set at run time, the same variable points the app at a staging service.
-
-Listen Together: the party server accepts native clients, which send no `Origin`. The app removes `Origin` from requests to the party API, as the Android app does.
+The browser extension (`web/extension`) is still built and published for
+browsers; the desktop app no longer depends on it.
 
 ## Develop
 
+Prerequisites: Node 22+, pnpm (the version in `web/package.json`), Rust stable,
+and the OS webview's development packages.
+
 ```bash
+# 1. Install the workspace
 corepack pnpm --dir web install
-corepack pnpm --dir web/app dev        # the site on http://localhost:5173
-corepack pnpm --dir web/desktop dev    # the app, pointed at that server, with DevTools
+
+# 2. Run the app against the Vite dev server (HMR, DevTools)
+corepack pnpm --dir web/desktop dev
 ```
 
-To run the built site instead, without Vite: set `VITE_PARTY_SERVER_URL`, then run `corepack pnpm --dir web/desktop build:app`, then `corepack pnpm --dir web/desktop exec electron .`.
+`tauri dev` starts `web/app` on <http://localhost:5173> and opens the Tauri
+window against it. The loopback proxy runs alongside it; the page reaches it
+cross-origin in development and same-origin in a packaged build.
 
-## Package
+### Linux system packages
+
+Tauri uses WebKitGTK. On Debian/Ubuntu:
 
 ```bash
-VITE_PARTY_SERVER_URL=https://… corepack pnpm --dir web/desktop dist
+sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+                 glib-networking build-essential curl wget file libxdo-dev libssl-dev
 ```
 
-This writes the installer for the current OS to `release/`. CI (`.github/workflows/desktop.yml`) builds all three OSes:
+On Fedora: `webkit2gtk4.1-devel libappindicator-gtk3-devel librsvg2-devel`.
+On Arch: `webkit2gtk-4.1 libappindicator-gtk3 librsvg`.
 
-- **Windows**: NSIS installer (x64)
-- **macOS**: DMG (Apple silicon and Intel), ad-hoc signed
-- **Linux**: AppImage and .deb (x64)
+## Build
 
-A push to `main` or a pull request that touches `web/` builds all three and keeps the installers as run artifacts. *Run workflow* does the same on any branch. When a GitHub release is published, the workflow builds with the version from the tag (`v1.10` becomes `1.10.0`) and attaches the installers to that release. A release build needs the repository variable `VITE_PARTY_SERVER_URL`.
+A production build needs the Listen Together server address, as the web build
+does. Set it for the build:
 
-The icon is `build/icon.png`, rendered from `web/app/public/favicon.svg` by `corepack pnpm --dir web/desktop icon`.
+```bash
+VITE_PARTY_SERVER_URL=https://your-party-server.example \
+  corepack pnpm --dir web/desktop build
+```
+
+Addons that ask for BitChord verification also need the auth service address at
+compile time (`BITCHORD_ADDON_AUTH_URL`); without it those addons report that
+this build has no verification service.
+
+The output is in `web/desktop/src-tauri/target/release/bundle/`:
+
+- Windows: `nsis/BitChord_1.10.0_x64-setup.exe`
+- macOS: `dmg/BitChord_1.10.0_arm64.dmg` and `x64`
+- Linux: `appimage/BitChord_1.10.0_amd64.AppImage` and `deb/BitChord_1.10.0_amd64.deb`
+
+## Tests
+
+```bash
+corepack pnpm --dir web/desktop test
+```
+
+This runs the compatibility-layer harness (`scripts/test-init.mjs`) and the
+Rust unit/integration tests (`cargo test`), which cover the DNR rule engine, the
+loopback proxy, Spotify parsing/TOTP, playback state and the taskbar glyphs.
+
+## Data
+
+- `Music/BitChord/` (or `Music/BitChord-Dev` for a debug build): `config/settings.json`,
+  `config/playback.json` and `downloads/`.
+- Electron's `userData` folder, reused as is: `bitchord-extension.json`,
+  `bitchord-desktop.json` and `bitchord-addons.json`.
+
+## What is different from the Electron build
+
+- The page's origin is `http://127.0.0.1:<port>` (same-origin with the proxy)
+  instead of `app://bitchord`. The frontend only uses `location.origin` for its
+  own relay, so behaviour is unchanged.
+- Windows tray balloon hints are replaced by the tray tooltip; close-to-tray
+  itself is unchanged.
+- Background memory release uses `window.gc()` where the webview exposes it and
+  Windows working-set trimming, instead of Electron's `backgroundThrottling`.
 
 ## Unsigned builds
 
-None of the builds is code-signed yet.
-
-- **Windows**: SmartScreen warns on first run. Choose *More info*, then *Run anyway*.
-- **macOS**: Gatekeeper blocks the first launch. Right-click the app, choose *Open*, or run `xattr -cr /Applications/BitChord.app`. A Developer ID and notarization would remove this.
-- **Linux**: on distributions that restrict unprivileged user namespaces (Ubuntu 24.04 and later), the AppImage may refuse to start. In that case, use the .deb, or start the AppImage with `--no-sandbox`.
+The CI workflow does not code-sign. Windows SmartScreen and macOS Gatekeeper
+will warn on first launch, as the Electron builds did.

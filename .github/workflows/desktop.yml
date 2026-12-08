@@ -1,24 +1,12 @@
-name: Desktop
+name: Release Desktop
 
-# BitChord for Windows, macOS and Linux (web/desktop): the web player in
-# Electron, with the extension's work built in. Each OS builds on its own
-# runner, since installers are best made on the system they're for.
+# Builds the desktop version only (Windows, macOS, Linux) using the Tauri 2
+# shell in web/desktop.
 #
-# - Pushes to main and pull requests that touch web/: build all three and
-#   keep the installers as workflow artifacts (Actions → the run → Artifacts).
-# - Run workflow (workflow_dispatch): the same, on any branch.
-# - A published GitHub release: the same, versioned from its tag (v1.10 →
-#   1.10.0), and the installers are attached to that release.
+# - A published GitHub release: builds all desktop targets, versions them from
+#   the tag, and attaches installers to that release.
+# - Run workflow (workflow_dispatch): builds all desktop targets on any branch.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'web/**'
-      - '.github/workflows/desktop.yml'
-  pull_request:
-    paths:
-      - 'web/**'
-      - '.github/workflows/desktop.yml'
   workflow_dispatch:
   release:
     types: [published]
@@ -39,13 +27,13 @@ jobs:
         include:
           - name: Windows
             os: windows-latest
-            target: --win
+            args: ''
           - name: macOS
             os: macos-latest
-            target: --mac
+            args: '--target universal-apple-darwin'
           - name: Linux
             os: ubuntu-latest
-            target: --linux
+            args: ''
     runs-on: ${{ matrix.os }}
     permissions:
       # Attaching the installers to a release.
@@ -67,6 +55,23 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: web/desktop/src-tauri -> target
+
+      - name: macOS universal Rust targets
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Linux webview dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev glib-networking build-essential curl wget file libxdo-dev libssl-dev
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -99,41 +104,37 @@ jobs:
             *) version="$version.0.0" ;;
           esac
           npm pkg set version="$version"
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p));c.version=process.argv[1];fs.writeFileSync(p,JSON.stringify(c,null,2)+'\n')" "$version"
+          sed -i.bak "s/^version = \".*\"/version = \"$version\"/" src-tauri/Cargo.toml
+          rm -f src-tauri/Cargo.toml.bak
           echo "Desktop version $version"
 
       - name: Typecheck
         run: pnpm --filter @bitchord/desktop typecheck
 
       - name: Build the site and the app
-        run: pnpm --filter @bitchord/desktop build:app
+        run: pnpm --filter @bitchord/desktop build ${{ matrix.args }}
         env:
           VITE_PARTY_SERVER_URL: ${{ secrets.VITE_PARTY_SERVER_URL || vars.VITE_PARTY_SERVER_URL || 'https://party.example.com' }}
           BITCHORD_ADDON_AUTH_URL: ${{ secrets.BITCHORD_ADDON_AUTH_URL }}
-
-      # Unsigned for now: no code-signing certificates are configured.
-      # electron-builder ad-hoc signs the macOS build (electron-builder.yml).
-      - name: Package
-        working-directory: web/desktop
-        run: pnpm exec electron-builder ${{ matrix.target }} --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
       - uses: actions/upload-artifact@v4
         with:
           name: BitChord-${{ matrix.name }}
           path: |
-            web/desktop/release/*.exe
-            web/desktop/release/*.dmg
-            web/desktop/release/*.AppImage
-            web/desktop/release/*.deb
+            web/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            web/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            web/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+            web/desktop/src-tauri/target/release/bundle/deb/*.deb
           if-no-files-found: error
 
       - name: Attach to the release
         if: github.event_name == 'release'
-        working-directory: web/desktop/release
+        working-directory: web/desktop/src-tauri/target/release/bundle
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
           shopt -s nullglob
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber *.exe *.dmg *.AppImage *.deb
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            nsis/*.exe dmg/*.dmg appimage/*.AppImage deb/*.deb

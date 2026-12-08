@@ -1,0 +1,66 @@
+[package]
+name = "bitchord-desktop"
+version = "1.10.0"
+description = "BitChord desktop app (Tauri 2)"
+authors = ["Kushagra Singh"]
+license = "GPL-3.0"
+repository = "https://github.com/kushagrasinghx/BitChord"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "bitchord_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-log = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip", "brotli", "deflate"] }
+axum = { version = "0.8", features = ["ws"] }
+http = "1"
+futures-util = "0.3"
+base64 = "0.22"
+sha1 = "0.10"
+sha2 = "0.10"
+hmac = "0.12"
+p256 = { version = "0.13", features = ["ecdsa"] }
+rand = "0.8"
+url = "2"
+regex = "1"
+dirs = "6"
+uuid = { version = "1", features = ["v4"] }
+mime_guess = "2"
+percent-encoding = "2"
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_System_Com",
+  "Win32_Graphics_Gdi",
+  "Win32_System_Threading",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Diagnostics_ToolHelp",
+] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+[profile.dev]
+incremental = true

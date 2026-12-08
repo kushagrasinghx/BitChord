@@ -403,7 +403,6 @@ private fun TransportCard(
             label = "lyricAdvance",
         ) { target ->
             val sung = lines.getOrNull(target)
-            val nextStart = lines.getOrNull(if (sung == null) 0 else target + 1)?.timeMs
             Column {
                 listOfNotNull(
                     lines.getOrNull(target - 1)?.takeIf { sung != null },
@@ -414,7 +413,6 @@ private fun TransportCard(
                         SweptLine(
                             line = line,
                             positionMs = framePosMs,
-                            endMs = sung?.sungUntilMs ?: nextStart,
                             onSeekLine = onSeekLine,
                         )
                     } else {
@@ -500,37 +498,22 @@ private fun TransportCard(
 /**
  * The sung line with the karaoke fill, the codebase's own way (see the
  * player's sweep): two copies of the same string in the same style under the
- * same constraints, so they lay out identically — and the bright copy is
- * clipped in the *draw phase*, never re-laid-out narrower. Re-laying-out at
- * a fractional width re-wraps the text and the layers double up into
- * garbage, which is what the width-windowed version did.
- *
- * Word-synced lines fill word by word (syllable by syllable where the
- * provider split them); line-synced ones cross evenly to the next stamp.
+ * same constraints, so they lay out identically — the bright copy is clipped
+ * in the *draw phase*, never re-laid-out narrower — and the reveal amount
+ * comes from the model's own [LyricLine.revealedChars], pauses and syllables
+ * included. That function is binary for line-synced lines (no word timings
+ * means nothing to travel across): those switch whole, exactly as the
+ * player shows them, and only word-synced lines sweep.
  */
 @Composable
 private fun SweptLine(
     line: LyricLine,
     positionMs: Long,
-    /** The line's own end, else the next line's stamp — null sings it whole. */
-    endMs: Long?,
     onSeekLine: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val fraction = remember(line, positionMs) {
-        if (line.words.isEmpty()) {
-            val span = ((endMs ?: (line.timeMs + FALLBACK_LINE_MS)) - line.timeMs).coerceAtLeast(1L)
-            ((positionMs - line.timeMs).toFloat() / span).coerceIn(0f, 1f)
-        } else {
-            val spans = line.wordSpans
-            var revealed = 0
-            line.words.forEachIndexed { i, word ->
-                val sung = word.charsSungAt(positionMs).toInt()
-                if (sung > 0) revealed = maxOf(revealed, spans[i].first + sung)
-            }
-            (revealed.toFloat() / line.text.length.coerceAtLeast(1)).coerceIn(0f, 1f)
-        }
-    }
+    val fraction = (line.revealedChars(positionMs) / line.text.length.coerceAtLeast(1))
+        .coerceIn(0f, 1f)
     val style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
     Box(
         modifier
@@ -673,9 +656,6 @@ private fun formatMs(ms: Long): String {
 }
 
 private const val POSITION_POLL_MS = 250L
-
-/** A line-synced line with no stated end sings evenly across this. */
-private const val FALLBACK_LINE_MS = 4000L
 
 /** The clock re-reads itself this often — minute-exact is exact enough. */
 private const val CLOCK_TICK_MS = 15_000L

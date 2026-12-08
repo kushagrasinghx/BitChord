@@ -109,10 +109,15 @@ jobs:
           rm -f src-tauri/Cargo.toml.bak
           echo "Desktop version $version"
 
+      - name: Build the web app
+        run: pnpm --filter @bitchord/app build
+        env:
+          VITE_PARTY_SERVER_URL: ${{ secrets.VITE_PARTY_SERVER_URL || vars.VITE_PARTY_SERVER_URL || 'https://party.example.com' }}
+
       - name: Typecheck
         run: pnpm --filter @bitchord/desktop typecheck
 
-      - name: Build the site and the app
+      - name: Build the desktop app
         run: pnpm --filter @bitchord/desktop build ${{ matrix.args }}
         env:
           VITE_PARTY_SERVER_URL: ${{ secrets.VITE_PARTY_SERVER_URL || vars.VITE_PARTY_SERVER_URL || 'https://party.example.com' }}

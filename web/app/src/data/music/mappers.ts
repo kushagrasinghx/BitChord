@@ -47,6 +47,31 @@ function isWide(node: { thumbnail?: unknown }): boolean {
   return !!first && first.width > first.height * 1.2;
 }
 
+type Endpoint = { payload?: unknown } | null | undefined;
+
+/** The kind YouTube states on a play/watch endpoint ("ATV", "OMV", "UGC", …). */
+function musicVideoType(endpoint: Endpoint): string | undefined {
+  return (endpoint?.payload as
+    | {
+        watchEndpointMusicSupportedConfigs?: {
+          watchEndpointMusicConfig?: { musicVideoType?: string };
+        };
+      }
+    | undefined)?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType;
+}
+
+/** True for a video upload (OMV/UGC), false for the catalogue track (ATV), undefined when unstated. */
+function typeSaysVideo(type: string | undefined): boolean | undefined {
+  if (type === 'MUSIC_VIDEO_TYPE_ATV') return false;
+  if (type === 'MUSIC_VIDEO_TYPE_OMV' || type === 'MUSIC_VIDEO_TYPE_UGC') return true;
+  return undefined;
+}
+
+/** The endpoint on a row's title run, where YouTube states the kind for a track row. */
+function titleRunEndpoint(column: { title?: unknown } | undefined): Endpoint {
+  return (column?.title as { runs?: { endpoint?: Endpoint }[] } | undefined)?.runs?.[0]?.endpoint;
+}
+
 function explicitOf(badges: unknown): boolean {
   if (!Array.isArray(badges)) return false;
   return badges.some((b: { label?: string; icon_type?: string }) =>
@@ -106,6 +131,12 @@ export function mapResponsiveItem(node: YTNodes.MusicResponsiveListItem): MusicI
   const artists = artistsOf(node.artists ?? node.authors ?? (node.author ? [node.author] : undefined));
   const album: AlbumRef | null = node.album ? { name: node.album.name, id: node.album.id ?? null } : null;
   const title = (kind === 'artist' ? node.name : undefined) ?? node.title ?? node.name ?? '';
+  // The row's play endpoint states the kind where YouTube does; art is only
+  // the fallback, because a music video's thumbnail can be square and a
+  // catalogue track's can be widescreen.
+  const videoType = typeSaysVideo(
+    musicVideoType(titleRunEndpoint(node.flex_columns?.[0])) ?? musicVideoType(node.endpoint),
+  );
   return {
     kind,
     id,
@@ -114,7 +145,7 @@ export function mapResponsiveItem(node: YTNodes.MusicResponsiveListItem): MusicI
     artists,
     album,
     thumbnail: thumbnailOf(node),
-    wide: kind === 'video' || isWide(node),
+    wide: kind === 'video' || (videoType ?? isWide(node)),
     durationSec: node.duration?.seconds ?? null,
     explicit: explicitOf(node.badges),
   };
@@ -125,6 +156,11 @@ export function mapTwoRowItem(node: YTNodes.MusicTwoRowItem): MusicItem | null {
   if (!id) return null;
   const kind = kindOf(node.item_type, id);
   const artists = artistsOf(node.artists ?? (node.author ? [node.author] : undefined));
+  // A shelf card states its kind on the play button (or the card's own watch
+  // endpoint); the row word and the art's shape are the fallbacks.
+  const videoType = typeSaysVideo(
+    musicVideoType(node.endpoint) ?? musicVideoType(node.thumbnail_overlay?.content?.endpoint),
+  );
   return {
     kind,
     id,
@@ -133,7 +169,7 @@ export function mapTwoRowItem(node: YTNodes.MusicTwoRowItem): MusicItem | null {
     artists,
     album: null,
     thumbnail: thumbnailOf(node),
-    wide: isWide(node),
+    wide: kind === 'video' || (videoType ?? isWide(node)),
     durationSec: null,
     explicit: explicitOf(node.badges),
   };
@@ -361,6 +397,11 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
       if (id) {
         const subtitle = text(card.subtitle);
         const kind = kindOf(/^Artist/i.test(subtitle) ? 'artist' : /^Album|^Single|^EP/i.test(subtitle) ? 'album' : /^Playlist/i.test(subtitle) ? 'playlist' : videoId ? (/^Video/i.test(subtitle) ? 'video' : 'song') : undefined, id);
+        // A card with no browse target is a playable track, not an album,
+        // playlist or artist. Its watch endpoint wins over art for the same
+        // reason as the rows above; the art is the fallback.
+        const playable = !link?.browseId && !!videoId;
+        const videoType = typeSaysVideo(musicVideoType(card.on_tap));
         const item: MusicItem = {
           kind,
           id,
@@ -369,7 +410,7 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
           artists: [],
           album: null,
           thumbnail: thumbnailOf(card),
-          wide: false,
+          wide: playable && (videoType ?? isWide(card)),
           durationSec: null,
           explicit: explicitOf(card.subtitle_badges),
         };

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { YTMusic } from 'youtubei.js';
-import { firstBrowseArtwork, mapAlbum, mapArtist, mapCategories, mapHome, mapPlaylist, mapSearch, mapShelves, mapSuggestions } from './mappers';
+import { firstBrowseArtwork, mapAlbum, mapArtist, mapCategories, mapHome, mapItem, mapPlaylist, mapSearch, mapShelves, mapSuggestions } from './mappers';
 import type { BrowsePage } from './types';
 
 // Real responses captured by web/scripts/capture-fixtures.mjs (prompt §0:
@@ -153,5 +153,76 @@ describe('categories', () => {
     expect(firstBrowseArtwork({ ...page, shelves: [] })).toEqual({ thumbnail: 'https://img/grid-cover.jpg', wide: true });
     expect(firstBrowseArtwork({ ...page, shelves: [], grid: [] })).toEqual({ thumbnail: 'https://img/track-cover.jpg', wide: false });
     expect(firstBrowseArtwork({ title: '', shelves: [], grid: [], tracks: [] })).toBeNull();
+  });
+});
+
+describe('thumbnail shape', () => {
+  const thumb = (width: number, height: number) => ({ contents: [{ url: 'https://img/a.jpg', width, height }] });
+  const playEndpoint = (musicVideoType: string) => ({
+    payload: { watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType } } },
+  });
+
+  it('keeps a square music-video shelf card wide, from its play endpoint', () => {
+    // The bug the shared parser fix addressed: a music video can carry a
+    // square thumbnail, so the art alone would put it in a square frame.
+    const item = mapItem({
+      type: 'MusicTwoRowItem',
+      id: 'vid00000001',
+      item_type: 'song',
+      title: 'A music video with square art',
+      subtitle: 'Artist',
+      thumbnail: thumb(226, 226),
+      endpoint: playEndpoint('MUSIC_VIDEO_TYPE_OMV'),
+      thumbnail_overlay: { content: { endpoint: playEndpoint('MUSIC_VIDEO_TYPE_OMV') } },
+    });
+    expect(item?.wide).toBe(true);
+  });
+
+  it('keeps a widescreen catalogue track square, from its play endpoint', () => {
+    const item = mapItem({
+      type: 'MusicTwoRowItem',
+      id: 'vid00000002',
+      item_type: 'song',
+      title: 'A catalogue track with wide art',
+      subtitle: 'Song',
+      thumbnail: thumb(400, 225),
+      endpoint: playEndpoint('MUSIC_VIDEO_TYPE_ATV'),
+    });
+    expect(item?.wide).toBe(false);
+  });
+
+  it('reads a search row kind from its title endpoint', () => {
+    const item = mapItem({
+      type: 'MusicResponsiveListItem',
+      id: 'vid00000003',
+      item_type: 'song',
+      title: 'A song with wide art',
+      subtitle: 'Artist • Album',
+      thumbnail: thumb(400, 225),
+      flex_columns: [{ title: { runs: [{ text: 'A song with wide art', endpoint: playEndpoint('MUSIC_VIDEO_TYPE_ATV') }] } }],
+    });
+    expect(item?.wide).toBe(false);
+  });
+
+  it('falls back to the art when the response does not state a type', () => {
+    const wide = mapItem({ type: 'MusicTwoRowItem', id: 'vid00000004', item_type: 'song', title: 'x', subtitle: '', thumbnail: thumb(400, 225) });
+    const square = mapItem({ type: 'MusicTwoRowItem', id: 'vid00000005', item_type: 'song', title: 'x', subtitle: '', thumbnail: thumb(226, 226) });
+    expect(wide?.wide).toBe(true);
+    expect(square?.wide).toBe(false);
+  });
+
+  it('reads the top-result card kind from onTap', () => {
+    const results = mapSearch({
+      contents: [
+        {
+          type: 'MusicCardShelf',
+          title: { text: 'A music video' },
+          subtitle: { text: 'Video' },
+          thumbnail: thumb(226, 226),
+          on_tap: { payload: { videoId: 'vid00000006', ...playEndpoint('MUSIC_VIDEO_TYPE_UGC').payload } },
+        },
+      ],
+    });
+    expect(results.top[0]?.wide).toBe(true);
   });
 });

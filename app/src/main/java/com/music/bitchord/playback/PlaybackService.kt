@@ -107,6 +107,7 @@ import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.lyrics.CustomLyricsStore
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
@@ -8778,11 +8779,16 @@ class PlaybackService : MediaLibraryService() {
 
         serviceLyricsJob?.cancel()
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
+            val custom = CustomLyricsStore.getParsed(currentSong.videoId)
             val localUri = currentSong.localUri
-            val embedded = localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
+            val embedded = if (custom == null) {
+                localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
+            } else {
+                null
+            }
             // The file's plain words don't end the lookup: a source may have
             // them synced, which is all a lock-screen line can follow.
-            var lines: List<LyricLine>? = embedded?.takeIf(EmbeddedLyrics::isSynced)
+            var lines: List<LyricLine>? = custom ?: embedded?.takeIf(EmbeddedLyrics::isSynced)
             if (lines == null) {
                 val found = LyricsRepository.lyrics(
                     videoId = currentSong.videoId,

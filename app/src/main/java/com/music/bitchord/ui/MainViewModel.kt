@@ -34,10 +34,13 @@ import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTrack
+import com.music.bitchord.data.lyrics.CustomLyrics
+import com.music.bitchord.data.lyrics.CustomLyricsStore
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsSource
+import kotlinx.coroutines.NonCancellable
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.data.innertube.Innertube
@@ -354,6 +357,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val lyricsProviderStates: StateFlow<Map<LyricsSource, LyricsProviderState>> =
         _lyricsProviderStates.asStateFlow()
 
+    private val _hasCustomLyrics = MutableStateFlow(false)
+    val hasCustomLyrics: StateFlow<Boolean> = _hasCustomLyrics.asStateFlow()
+
+    private val _usingCustomLyrics = MutableStateFlow(false)
+    val usingCustomLyrics: StateFlow<Boolean> = _usingCustomLyrics.asStateFlow()
+
+    private val _customLyricsRaw = MutableStateFlow<String?>(null)
+    val customLyricsRaw: StateFlow<String?> = _customLyricsRaw.asStateFlow()
+
     /** Completed hits are retained for the playing track so choosing one is instant. */
     private val lyricsProviderResults = ConcurrentHashMap<LyricsSource, LyricsRepository.Result>()
 
@@ -363,6 +375,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val artist: String,
         val durationMs: Long,
         val album: String?,
+        val localUri: String?,
     )
 
     private var currentLyricsRequest: LyricsRequest? = null
@@ -403,7 +416,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val key = lyricsLookupKey(
             videoId, sources, AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
         )
-        if (lyricsFor == key) return
+        if (lyricsFor == key) {
+            // Keep the active request updated if duration arrived after custom/embedded lyrics loaded.
+            val existing = currentLyricsRequest
+            if (existing != null && existing.videoId == videoId && existing.durationMs <= 0L && durationMs > 0L) {
+                currentLyricsRequest = existing.copy(durationMs = durationMs)
+            }
+            return
+        }
+        if (currentLyricsRequest?.videoId != videoId) {
+            currentLyricsRequest = LyricsRequest(videoId, title, artist, durationMs, album, localUri)
+            _hasCustomLyrics.value = false
+            _usingCustomLyrics.value = false
+            _customLyricsRaw.value = null
+        }
+        val hasSavedCustom = CustomLyricsStore.hasCustomLyrics(videoId)
+        val initialChoice = resolveInitialLyricsChoice(
+            hasCustomLyrics = hasSavedCustom,
+            hasOnlineSources = sources.isNotEmpty(),
+            hasLocalFile = localUri != null,
+            durationMs = durationMs,
+        )
         // The duration lands a beat after the track, and a database match needs
         // it. Turned away here rather than inside the job below: claiming the
         // lookup first and giving it up asynchronously means the very re-trigger
@@ -411,21 +444,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // dropped as a duplicate, and leave the track marked as being looked up
         // by nobody — which is what left a paused track loading for ever, since
         // pausing is when the duration is most likely to arrive a frame late.
-        if (localUri == null && durationMs <= 0L) return
+        if (initialChoice == InitialLyricsChoice.WAIT_FOR_DURATION) return
         lyricsFor = key
         lyricsGeneration += 1
         val generation = lyricsGeneration
-        currentLyricsRequest = LyricsRequest(videoId, title, artist, durationMs, album)
+        currentLyricsRequest = LyricsRequest(videoId, title, artist, durationMs, album, localUri)
         selectedLyricsSource = null
         manualLyricsJobs.values.forEach(Job::cancel)
         manualLyricsJobs.clear()
         lyricsProviderResults.clear()
         _lyricsProviderStates.value =
             LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
+        _hasCustomLyrics.value = false
+        _usingCustomLyrics.value = false
+        _customLyricsRaw.value = null
         _lyrics.value = null
         _lyricsSource.value = null
         lyricsJob?.cancel()
-        if (sources.isEmpty()) {
+        if (initialChoice == InitialLyricsChoice.DISABLED) {
             // Switched off, or every source unticked. Nothing to look up, and
             // nothing to say about it — the player drops the lyric strip
             // rather than reporting a track with no lyrics.
@@ -434,6 +470,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _lyricsChecked.value = false
         lyricsJob = viewModelScope.launch {
+            val customRaw = withContext(Dispatchers.IO) { CustomLyricsStore.getRaw(videoId) }
+            val customLines = customRaw?.let(CustomLyrics::parse)
+            if (customRaw != null && customLines != null) {
+                _hasCustomLyrics.value = true
+                _customLyricsRaw.value = customRaw
+                _usingCustomLyrics.value = true
+                _lyrics.value = customLines
+                _lyricsSource.value = null
+                _lyricsChecked.value = true
+                return@launch
+            }
             // The file first, and without the duration gate below: a length is
             // only needed to *match* a track against a stranger's database, and
             // nothing is being matched here — these lyrics were written into
@@ -508,6 +555,92 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Returns editable text for a loaded online provider's lyrics, or null if unavailable. */
+    fun providerLyricsText(source: LyricsSource): String? =
+        lyricsProviderResults[source]?.lines
+            ?.let(CustomLyrics::formatForEditing)
+            ?.takeIf { it.isNotBlank() }
+
+    /** Switches the active lyrics display back to the track's saved custom lyrics. */
+    fun selectCustomLyrics() {
+        val raw = _customLyricsRaw.value
+            ?: currentLyricsRequest?.videoId?.let(CustomLyricsStore::getRaw)
+            ?: return
+        val parsed = CustomLyrics.parse(raw) ?: return
+        selectedLyricsSource = null
+        _hasCustomLyrics.value = true
+        _customLyricsRaw.value = raw
+        _usingCustomLyrics.value = true
+        _lyrics.value = parsed
+        _lyricsSource.value = null
+        _lyricsChecked.value = true
+    }
+
+    private val customLyricsIo = Dispatchers.IO.limitedParallelism(1)
+
+    /** Validates, persists, and displays custom lyrics for [videoId]. */
+    fun saveCustomLyrics(videoId: String, rawText: String): Boolean {
+        if (videoId.isBlank()) return false
+        val normalized = rawText.removePrefix("\uFEFF")
+        if (normalized.toByteArray(Charsets.UTF_8).size > CustomLyrics.MAX_BYTES) return false
+        val parsed = CustomLyrics.parse(normalized) ?: return false
+
+        // Only update the live player state if this track is still active; if playback
+        // auto-advanced while editing, the lyrics still persist onto the original track.
+        if (currentLyricsRequest?.videoId == videoId) {
+            lyricsJob?.cancel()
+            manualLyricsJobs.values.forEach(Job::cancel)
+            manualLyricsJobs.clear()
+            selectedLyricsSource = null
+
+            _hasCustomLyrics.value = true
+            _customLyricsRaw.value = normalized
+            _usingCustomLyrics.value = true
+            _lyrics.value = parsed
+            _lyricsSource.value = null
+            _lyricsChecked.value = true
+        }
+
+        viewModelScope.launch(customLyricsIo + NonCancellable) {
+            CustomLyricsStore.save(videoId, normalized)
+        }
+        return true
+    }
+
+    /** Deletes saved custom lyrics for [videoId] and restores automatic lookup if it is active. */
+    fun deleteCustomLyrics(videoId: String) {
+        if (videoId.isBlank()) return
+        val request = currentLyricsRequest?.takeIf { it.videoId == videoId }
+        val wasUsingCustom = request != null && _usingCustomLyrics.value
+        if (request != null) {
+            _hasCustomLyrics.value = false
+            _customLyricsRaw.value = null
+            _usingCustomLyrics.value = false
+            if (wasUsingCustom) {
+                lyricsJob?.cancel()
+                _lyrics.value = null
+                _lyricsSource.value = null
+                _lyricsChecked.value = false
+                lyricsFor = null
+            }
+        }
+        viewModelScope.launch {
+            withContext(customLyricsIo + NonCancellable) {
+                CustomLyricsStore.delete(videoId)
+            }
+            if (wasUsingCustom && currentLyricsRequest?.videoId == videoId) {
+                loadLyrics(
+                    videoId = request.videoId,
+                    title = request.title,
+                    artist = request.artist,
+                    durationMs = request.durationMs,
+                    album = request.album,
+                    localUri = request.localUri,
+                )
+            }
+        }
+    }
+
     private fun fetchLyricsProvider(
         request: LyricsRequest,
         generation: Long,
@@ -571,6 +704,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun showLyricsResult(result: LyricsRepository.Result) {
+        _usingCustomLyrics.value = false
         _lyrics.value = result.lines
         _lyricsSource.value = result.source
         _lyricsChecked.value = true
@@ -3950,3 +4084,22 @@ internal fun lyricsLookupKey(
     order: List<LyricsSource>,
     prioritizeSyllableSync: Boolean,
 ): List<Any> = listOf(videoId, sources, order, prioritizeSyllableSync)
+
+internal enum class InitialLyricsChoice {
+    CUSTOM,
+    AUTOMATIC,
+    WAIT_FOR_DURATION,
+    DISABLED,
+}
+
+internal fun resolveInitialLyricsChoice(
+    hasCustomLyrics: Boolean,
+    hasOnlineSources: Boolean,
+    hasLocalFile: Boolean,
+    durationMs: Long,
+): InitialLyricsChoice = when {
+    hasCustomLyrics -> InitialLyricsChoice.CUSTOM
+    !hasLocalFile && durationMs <= 0L -> InitialLyricsChoice.WAIT_FOR_DURATION
+    !hasOnlineSources -> InitialLyricsChoice.DISABLED
+    else -> InitialLyricsChoice.AUTOMATIC
+}

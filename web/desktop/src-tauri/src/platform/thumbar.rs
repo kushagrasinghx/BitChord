@@ -438,7 +438,7 @@ mod win {
                 dark: icons.dark,
                 icons: icons.icons.clone(),
             })
-            .ok_or_else(|| windows::core::Error::from(windows::core::HRESULT(0x80004005)))?;
+            .ok_or_else(|| windows::core::Error::from(windows::core::HRESULT(0x80004005u32 as i32)))?;
 
         let repeat = state.repeat();
         let repeat_glyph = match repeat {

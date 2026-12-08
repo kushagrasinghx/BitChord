@@ -38,6 +38,7 @@ jobs:
           for f in handoff3/n3_*.patch; do git apply --whitespace=nowarn "$f"; done
           python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
           git apply --whitespace=nowarn fix7/fix7_crashlog_v4.patch
+          git apply --whitespace=nowarn fix8/fix8_prefetch_autoplay.patch
           base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
           base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
           # The K2 compile of the full app needs more heap than the default.
@@ -64,9 +65,10 @@ jobs:
           for f in handoff3/n3_*.patch; do git apply --whitespace=nowarn "$f"; done
           python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
           git apply --whitespace=nowarn fix7/fix7_crashlog_v4.patch
+          git apply --whitespace=nowarn fix8/fix8_prefetch_autoplay.patch
           base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
           base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
-          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.9"|' build.gradle.kts
+          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.10"|' build.gradle.kts
           grep -n bitchordVersionName build.gradle.kts
       # Pinned mpv: exact release asset + SHA-256. Fails loudly instead of shipping a mute player.
       - name: Download and bundle mpv.exe (pinned + SHA-256 verified)

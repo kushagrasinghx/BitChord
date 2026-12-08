@@ -1,4 +1,4 @@
-import { INSTRUMENTAL_NOTICE, line, lineAlignments, withInstrumentalGaps, wordsFromRuns, type LyricLine, type TimedRun } from './model';
+import { INSTRUMENTAL_NOTICE, line, lineAlignments, withInstrumentalGaps, wordsFromRuns, type LyricLine } from './model';
 import { decodeEntities, parseEnhancedLrc, parseLrc, parseProvider, parseTtml, plainLines, type Parsed } from './parse';
 import { findLyricsBrowseId, timedYoutubeLyrics } from './youtube';
 import { lyricsGet, urlWith } from './http';
@@ -31,6 +31,8 @@ const fromTtml = (ttml: string | null): Parsed | null => {
 const fromLines = (lines: LyricLine[] | null | undefined): Parsed | null =>
   lines?.some((l) => l.text.trim()) ? { lines, ttml: null } : null;
 const seconds = (ms: number) => (ms > 0 ? Math.floor(ms / 1000) : null);
+
+type Obj = Record<string, unknown>;
 
 function json<T>(body: string | null): T | null {
   if (!body) return null;
@@ -160,8 +162,6 @@ export async function unison(q: LyricsQuery): Promise<Parsed | null> {
   const enhanced = parseEnhancedLrc(text);
   return fromLines(enhanced.length ? enhanced : parseLrc(text));
 }
-
-type Obj = Record<string, unknown>;
 
 // ---- LyricsPlus (LyricsPlus.kt) ------------------------------------------------------------------
 

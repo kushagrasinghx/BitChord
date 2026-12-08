@@ -1,16 +1,19 @@
 import { PrefetchLink } from '@/components/PrefetchLink';
-import { PlayIcon } from '@/components/icons/Transport';
+import { PauseIcon, PlayIcon } from '@/components/icons/Transport';
 import type { MusicItem } from '@/data/music/types';
+import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { artistHref, hrefFor } from './links';
 import { playTrack, toTrack } from './play';
+import { isMusicItemCurrent, isTrackRowCurrent } from './nowPlayingMatch';
+import { PlayingIndicator } from './PlayingIndicator';
 import { TrackMenu } from './TrackMenu';
 
 const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video';
 
 /* Lockups (report §2). */
-const lockup = 'flex min-w-0 flex-col';
+const lockup = 'flex min-w-0 flex-col [contain:layout_style]';
 const caption = 'mt-2 flex min-w-0 flex-col gap-px';
 const title = 'flex min-w-0 items-center type-callout [&>:first-child]:truncate';
 const subtitle = 'truncate type-callout text-secondary';
@@ -44,7 +47,7 @@ function Byline({ item }: { item: MusicItem }) {
 function PlayPlatter({ item }: { item: MusicItem }) {
   return (
     <button
-      className="pointer-events-auto absolute bottom-2.5 left-2.5 grid size-[30px] place-items-center rounded-full bg-thin-material text-white [backdrop-filter:saturate(180%)_blur(60px)] hover:bg-key-bg"
+      className="pointer-events-auto absolute bottom-2.5 left-2.5 grid size-[30px] place-items-center rounded-full bg-thin-material text-white group-hover/art:[backdrop-filter:saturate(180%)_blur(16px)] group-focus-visible/art:[backdrop-filter:saturate(180%)_blur(16px)] hover:bg-key-bg"
       aria-label={`Play ${item.title}`}
       onClick={(e) => {
         e.preventDefault();
@@ -60,9 +63,24 @@ function PlayPlatter({ item }: { item: MusicItem }) {
 /** The artwork with its hover scrim, linking to the item or playing it. */
 function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number; aspect: number }) {
   const href = hrefFor(item);
+  const current = usePlayer((s) =>
+    isMusicItemCurrent(
+      s.nowPlaying?.videoId,
+      s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null,
+      item,
+      s.nowPlaying?.aliasVideoIds,
+    ),
+  );
+  const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   return (
     <div className="group/art relative rounded-artwork-md">
       <Artwork src={item.thumbnail} displayWidth={width} aspect={aspect} radius="var(--radius-artwork-medium)" />
+      {current && (
+        <PlayingIndicator
+          playing={playing}
+          className={`pointer-events-none absolute bottom-2.5 left-2.5 z-1${isPlayable(item) ? ' group-hover/art:invisible' : ''}`}
+        />
+      )}
       {href ? (
         <PrefetchLink to={href} className={overlayLink} aria-label={item.title} />
       ) : (
@@ -76,7 +94,7 @@ function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number
       {isPlayable(item) && (
         <TrackMenu
           track={toTrack(item)}
-          className="absolute top-2 right-2 z-3 grid size-7 place-items-center rounded-full bg-thin-material text-white opacity-0 transition-opacity duration-100 ease-in [backdrop-filter:saturate(180%)_blur(60px)] group-hover/art:opacity-100 focus-visible:opacity-100 hover:bg-key-bg data-open:opacity-100"
+          className="absolute top-2 right-2 z-3 grid size-7 place-items-center rounded-full bg-thin-material text-white opacity-0 transition-opacity duration-100 ease-in group-hover/art:opacity-100 group-hover/art:[backdrop-filter:saturate(180%)_blur(16px)] focus-visible:opacity-100 focus-visible:[backdrop-filter:saturate(180%)_blur(16px)] hover:bg-key-bg data-open:opacity-100 data-open:[backdrop-filter:saturate(180%)_blur(16px)]"
         />
       )}
     </div>
@@ -88,7 +106,7 @@ export function SquareLockup({ item, width = 220 }: { item: MusicItem; width?: n
   const href = hrefFor(item);
   return (
     <div className={lockup}>
-      <LockupArtwork item={item} width={width} aspect={1} />
+      <LockupArtwork item={item} width={Math.max(width, 280)} aspect={1} />
       <div className={caption}>
         <div className={title}>
           {href ? (
@@ -127,8 +145,8 @@ export function VideoLockup({ item, width = 300 }: { item: MusicItem; width?: nu
 /** Circular artist lockup (report §2, type H). */
 export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: number }) {
   return (
-    <PrefetchLink to={hrefFor(item) ?? '#'} className="group/circle flex min-w-0 flex-col items-center gap-2.5">
-      <Artwork src={item.thumbnail} displayWidth={width} radius="50%" />
+    <PrefetchLink to={hrefFor(item) ?? '#'} className="group/circle flex min-w-0 flex-col items-center gap-2.5 [contain:layout_style]">
+      <Artwork src={item.thumbnail} displayWidth={Math.max(width, 280)} radius="50%" />
       <span className="max-w-full truncate text-center type-body group-hover/circle:underline">{item.title}</span>
     </PrefetchLink>
   );
@@ -136,17 +154,41 @@ export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: n
 
 /** A song row inside a shelf (report §2, track lockup): 40px art, title, byline. */
 export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => void }) {
+  const playable = isPlayable(item);
+  const current = usePlayer(
+    (s) =>
+      playable &&
+      isTrackRowCurrent(s.nowPlaying, s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null, {
+        videoId: item.id,
+        title: item.title,
+        artists: item.artists,
+        durationSec: item.durationSec,
+      }),
+  );
+  const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
+  const togglePlay = usePlayer((s) => s.togglePlay);
   const play = onPlay ?? (() => playTrack(item));
+  const onArtClick = () => (current ? togglePlay() : play());
   return (
     // 52px art column (40 + 12 gap), content, menu; 55px tall.
-    <div className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0">
-      <button className="group/art relative w-10 rounded-artwork-sm" aria-label={`Play ${item.title}`} onClick={play}>
+    <div className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0 [contain:layout_style]">
+      <button
+        className="group/art relative w-10 rounded-artwork-sm"
+        aria-label={playing ? `Pause ${item.title}` : `Play ${item.title}`}
+        onClick={onArtClick}
+      >
         <Artwork src={item.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
+        {current && (
+          <PlayingIndicator
+            playing={playing}
+            className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 group-hover/track:invisible"
+          />
+        )}
         <span
           className="absolute inset-0 grid place-items-center rounded-[inherit] bg-lockup-hover text-white opacity-0 transition-opacity duration-100 ease-in group-hover/track:opacity-100 group-focus-visible/art:opacity-100"
           aria-hidden="true"
         >
-          <PlayIcon size={16} />
+          {playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
         </span>
       </button>
       <div className="flex min-w-0 flex-col gap-px px-1">
@@ -166,7 +208,7 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
       {isPlayable(item) && (
         <TrackMenu
           track={toTrack(item)}
-          className="grid size-7 place-items-center rounded-full text-key opacity-0 transition-opacity duration-100 ease-in group-hover/track:opacity-100 focus-visible:opacity-100 hover:bg-quinary data-open:opacity-100"
+          className="grid size-7 place-items-center rounded-full opacity-0 transition-[opacity,color] duration-100 ease-in [color:var(--artist-icon,var(--keyColor))] group-hover/track:opacity-100 focus-visible:opacity-100 hover:bg-quinary data-open:opacity-100"
         />
       )}
     </div>

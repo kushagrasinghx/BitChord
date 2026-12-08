@@ -72,6 +72,13 @@ export interface Track {
    * Music version yet: still being looked for, or not found. Shown, never played.
    */
   unavailable?: 'matching' | 'missing';
+  /**
+   * Where this row sits in a playlist the account can edit: YouTube offers
+   * "Remove from playlist" in the row's own menu only then, naming the entry.
+   */
+  removal?: { playlistId: string; setVideoId: string } | null;
+  /** The row's "Remove from history" token, on the History page only. */
+  historyToken?: string | null;
 }
 
 export interface HeaderInfo {

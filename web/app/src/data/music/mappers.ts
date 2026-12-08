@@ -164,7 +164,47 @@ export function mapTrack(node: unknown): Track | null {
     thumbnail: thumbnailOf(n),
     index: Number.isFinite(index) ? index : null,
     plays: plays ?? n.views ?? null,
+    ...menuActions(n.menu),
   };
+}
+
+/**
+ * What a row's own ⋯ menu offers that the app needs an id for: YouTube puts
+ * "Remove from playlist" (its entry's setVideoId) only on rows of a playlist
+ * the account can edit, and "Remove from history" (a feedback token) only on
+ * History's rows. Read from the parsed menu's raw endpoint payloads.
+ */
+function menuActions(menu: unknown): Pick<Track, 'removal' | 'historyToken'> {
+  let removal: Track['removal'] = null;
+  let labelled: string | null = null;
+  let anyToken: string | null = null;
+  const seen = new Set<unknown>();
+  const label = (o: Record<string, unknown>): string => {
+    const t = o.text as unknown;
+    if (typeof t === 'string') return t;
+    if (t && typeof t === 'object' && typeof (t as { text?: unknown }).text === 'string') return (t as { text: string }).text;
+    return '';
+  };
+  const walk = (node: unknown, depth: number, underHistory: boolean) => {
+    if (!node || typeof node !== 'object' || depth > 14 || seen.has(node)) return;
+    seen.add(node);
+    const o = node as Record<string, unknown>;
+    if (Array.isArray(o.actions) && typeof o.playlistId === 'string') {
+      for (const action of o.actions as (Record<string, unknown> | null)[]) {
+        if (action?.action === 'ACTION_REMOVE_VIDEO' && typeof action.setVideoId === 'string') {
+          removal = { playlistId: o.playlistId, setVideoId: action.setVideoId };
+        }
+      }
+    }
+    const history = underHistory || /history/i.test(label(o));
+    if (typeof o.feedbackToken === 'string') {
+      anyToken ??= o.feedbackToken;
+      if (history) labelled ??= o.feedbackToken;
+    }
+    for (const value of Object.values(o)) walk(value, depth + 1, history);
+  };
+  walk(menu, 0, false);
+  return { removal, historyToken: labelled ?? anyToken };
 }
 
 /** Which layout a shelf of these items gets (report §2). */

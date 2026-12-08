@@ -60,21 +60,6 @@ enum class LyricsSource(
         detail = "QQ Music karaoke timings through BetterLyrics",
         wordSynced = true,
     ),
-    PAXSENIX(
-        label = "PaxSenix",
-        detail = "Apple Music timings through the original keyless provider",
-        wordSynced = true,
-    ),
-    PAXSENIX_SPOTIFY(
-        label = "PaxSenix: Spotify",
-        detail = "Spotify lyrics with PaxSenix fallback; API key required",
-        wordSynced = false,
-    ),
-    PAXSENIX_MUSIXMATCH(
-        label = "PaxSenix: Musixmatch",
-        detail = "Musixmatch timings with PaxSenix fallback; API key required",
-        wordSynced = true,
-    ),
     LYRICS_PLUS(
         label = "LyricsPlus",
         detail = "Syllable by syllable, on community mirrors",
@@ -98,7 +83,7 @@ enum class LyricsSource(
     ),
     YOUTUBE_MUSIC(
         label = "YouTube Music",
-        detail = "Plain lyrics from the playing video's Lyrics tab",
+        detail = "Timed lyrics from the playing video's Lyrics tab",
         wordSynced = false,
     ),
     MEGALOBIZ(
@@ -115,11 +100,6 @@ enum class LyricsSource(
     LRCLIB(
         label = "LRCLIB",
         detail = "Whole lines only, and always up",
-        wordSynced = false,
-    ),
-    MUSIXMATCH(
-        label = "Musixmatch",
-        detail = "Whole lines, from the biggest lyrics database there is",
         wordSynced = false,
     ),
     GENIUS(

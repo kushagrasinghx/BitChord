@@ -43,17 +43,13 @@ The **Route** column is how the web app reaches each provider:
 | 2 | BiniLyrics | `binilyrics.json` (gives `isrc` and `lyricsUrl` → lrc.red) | 200 | `*` | direct |
 | 3 | BetterLyrics | `betterlyrics.json` | 200 | echoes origin | direct |
 | 4 | BetterLyrics Portato | `betterlyrics-portato.json` | 200 | echoes origin | direct |
-| 5 | PaxSenix (Apple) | `paxsenix-apple.json` (by Apple id `1097861834`) | 200 | `*` | direct for the lyrics. The Apple id search goes to `amp-api.music.apple.com` with a token scraped from the Apple web player and `Origin: music.apple.com`: **extension** |
-| 6 | PaxSenix: Spotify | (not captured) | | | needs the user's API key |
-| 7 | PaxSenix: Musixmatch | (not captured) | | | needs the user's API key |
-| 8 | LyricsPlus | `lyricsplus-lyricsplus.prjktla.my.id.json` (first mirror that answered) | 200 | `*` | direct; the other mirrors are untested until one fails |
-| 9 | Unison | `unison.json` | 200 | echoes origin | direct |
-| 10 | YouTube captions | (captured with the player in phase 3: `get_transcript` needs a playable session) | | | extension (youtubei rules) |
-| 11 | YouTube Music lyrics tab | `youtube-music-lyrics-tab.json` (`MPLYt…` browse from `next`) | 200 | none | extension (youtubei rules) |
-| 12 | KuGou | `kugou-song-search.json` (0 hits for `"Radiohead - Let Down"`), `kugou-lyric-search.json`, `kugou-download.json` | 200 | `acsing.kugou.com` | extension |
-| 13 | LRCLIB | `lrclib-get.json`, `lrclib-search.json` | 200 | `*` | direct. It rate-limits by IP (429s during capture), so the client must back off |
-| 14 | Musixmatch | (not captured: needs a usertoken signed with a secret scraped from its web JS; capture when the provider is ported, phase 8) | | | extension |
-| 15 | Genius | `genius-search.json` | 200 | none | extension |
+| 5 | LyricsPlus | `lyricsplus-lyricsplus.prjktla.my.id.json` (first mirror that answered) | 200 | `*` | direct; the other mirrors are untested until one fails |
+| 6 | Unison | `unison.json` | 200 | echoes origin | direct |
+| 7 | YouTube captions | (captured with the player in phase 3: `get_transcript` needs a playable session) | | | extension (youtubei rules) |
+| 8 | YouTube Music lyrics tab | `youtube-music-lyrics-tab.json` (`MPLYt…` browse from `next`) | 200 | none | extension (youtubei rules) |
+| 9 | KuGou | `kugou-song-search.json` (0 hits for `"Radiohead - Let Down"`), `kugou-lyric-search.json`, `kugou-download.json` | 200 | `acsing.kugou.com` | extension |
+| 10 | LRCLIB | `lrclib-get.json`, `lrclib-search.json` | 200 | `*` | direct. It rate-limits by IP (429s during capture), so the client must back off |
+| 11 | Genius | `genius-search.json` | 200 | none | extension |
 | — | SimpMusic (hidden) | `simpmusic.json` | 403 | none | extension |
 | — | Google Translate | `google-translate.json` (429) | 429 | none on the 429 | the script got 429 on every run while plain curl got 200; possibly the `Origin` header. Re-check in phase 8 |
 
@@ -76,3 +72,15 @@ Captured with an anonymous web-player token (no `sp_dc`), minted the way `extens
 | `canvas-anonymous.json` | `canvas` for "Espresso": `null` anonymously. Signed in, the same query returns a `canvaz.scdn.co` mp4 |
 
 The library, Liked Songs and profile shapes were read from the user's own session in the browser and match `SpotifyLibrary.kt`'s parsers. They are not saved here, because they hold the user's data.
+
+## Addon (`addon/`)
+
+Captured by hand from a live addon (Unified, Tidal backend) for `app/src/addons/addons.test.ts`. The probe track is the same: Radiohead, "Let Down".
+
+| File | Request |
+|---|---|
+| `manifest.json` | `GET {base}/manifest.json?sources=tidal`. The user's name in `name` is replaced with `user` |
+| `search-let-down.json` | `GET {base}/search?q=Let Down Radiohead&title=Let Down&artist=Radiohead`, first six tracks and one of each other list |
+| `stream-let-down.json` | `GET {base}/stream/tidal:58990515?quality=LOSSLESS`: a DASH manifest URL, its token replaced with `REDACTED` |
+
+The base URL holds the user's private token in its path, so it is not recorded here. CORS: the addon answers `Access-Control-Allow-Origin: *` but allows only `Content-Type` in a preflight, so a page can't send addon auth's headers; Tidal's media CDN answers **403 to any request carrying an `Origin`**. The desktop app makes addon requests from its main process and fetches addon media through `bitchord-media://` for both reasons (`desktop/src/addons.ts`).

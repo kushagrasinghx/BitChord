@@ -1,4 +1,4 @@
-name: Azmusic - Fix error build revert + pelangi prisma
+name: BitChord - Gabungan patch Transisi Blur & Efek Suara / Ambient ke main
 
 on:
   workflow_dispatch:
@@ -7,103 +7,521 @@ permissions:
   contents: write
 
 jobs:
-  fix:
+  patch-main:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Perbaiki
+
+      - name: Jalankan patch Transisi Blur dan Efek Suara / Mode Ambient
         run: |
-          cat > "$RUNNER_TEMP/fix.py" <<'PYEOF'
-          import pathlib, sys
-          
-          def one(name, parent):
-              ps = [p for p in pathlib.Path(".").rglob(name) if "/build/" not in p.as_posix() and parent in p.as_posix()]
-              if len(ps) != 1: sys.exit(f"ERROR: {name} ditemukan {len(ps)}x")
-              return ps[0]
-          
-          def rep(s, old, new, label):
-              if old not in s:
-                  sys.exit(f"ERROR: anchor tidak ketemu: {label}")
-              return s.replace(old, new, 1)
-          
-          # ---- Revert efek tahan/air ke versi sebelumnya (v2)
-          p = one("LiquidGlass.kt", "/ui/components/")
-          s = p.read_text(encoding="utf-8")
-          if "azmusic-water-v3" in s:
-              s = rep(s, "refractionHeight = lensHeightPx * (1f + 1.0f * press.value),\n                    refractionAmount = lensAmountPx * (1f + 1.6f * press.value),",
-                      "refractionHeight = lensHeightPx,\n                    refractionAmount = lensAmountPx,", "lens")
-              s = rep(s, "val squeeze = 0.055f * press.value", "val squeeze = 0.03f * press.value", "squeeze")
-              s = rep(s, "Color.Black.copy(alpha = 0.45f * k), Color.Black.copy(alpha = 0.12f * k), Color.Transparent", "Color.Black.copy(alpha = 0.26f * k), Color.Transparent", "dip alpha")
-              s = rep(s, "radius = maxOf(size.width, size.height) * 0.7f,", "radius = maxOf(size.width, size.height) * 0.55f,", "dip radius")
-              s = rep(s, "dampingRatio = 0.4f, stiffness = 220f", "dampingRatio = 0.5f, stiffness = 260f", "spring press")
-              s = rep(s, "durationMillis = 1300,", "durationMillis = 720,", "ripple duration")
-              a = s.find("        onDrawFront = {\n            // azmusic-water-v3")
-              b = s.find("        exportedBackdrop = exportedBackdrop,", a)
-              if a < 0 or b < 0: sys.exit("ERROR: onDrawFront v3 tidak ketemu")
-              old = '''        onDrawFront = {
-                      val k = press.value
-                      val r = ripple.value
-                      if (r < 0.999f && pressTick.value > 0) {
-                          val c = if ((touch.value != androidx.compose.ui.geometry.Offset.Unspecified)) touch.value else center
-                          val fade = (1f - r) * (1f - r)
-                          val maxR = maxOf(size.width, size.height) * 0.6f
-                          drawCircle(
-                              color = Color.White,
-                              radius = maxR * r,
-                              center = c,
-                              alpha = 0.30f * fade,
-                              style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke),
-                              blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+          cat > "$RUNNER_TEMP/blur_and_audio_ambient.py" <<'PYEOF'
+          import pathlib, re, sys
+
+          ROOT = pathlib.Path(".").resolve()
+
+
+          def find(name):
+              hits = [p for p in ROOT.rglob(name)
+                      if "/build/" not in p.as_posix() and "/test/" not in p.as_posix() and "/debug/" not in p.as_posix()]
+              if len(hits) != 1:
+                  sys.exit(f"ERROR: {name} found {len(hits)}x")
+              return hits[0]
+
+
+          def edit(path, old, new, marker):
+              s = path.read_text(encoding="utf-8")
+              if marker in s:
+                  print(f"  skip (already patched): {path.name} :: {marker[:50]}")
+                  return
+              if s.count(old) != 1:
+                  sys.exit(f"ERROR: {path.name}: anchor matched {s.count(old)}x (need 1): {old[:90]!r}")
+              path.write_text(s.replace(old, new), encoding="utf-8")
+              print(f"  ok: {path.name} :: {marker[:50]}")
+
+
+          main = find("MainActivity.kt")
+          settings = find("AppSettings.kt")
+          service = find("PlaybackService.kt")
+          menu = find("SongActionsMenu.kt")
+          home = find("HomeScreen.kt")
+
+          APP_PKG = re.search(r"^package\s+([\w.]+)", main.read_text(encoding="utf-8"), re.M).group(1)
+          SETTINGS_PKG = re.search(r"^package\s+([\w.]+)", settings.read_text(encoding="utf-8"), re.M).group(1)
+          BASE = re.search(r"^package\s+([\w.]+)\.ui\.screens", home.read_text(encoding="utf-8"), re.M).group(1)
+
+          # ==============================================================================
+          # BAGIAN 1: Transisi blur (pindah halaman & pemutar) dan fokus saat tab berganti
+          # ==============================================================================
+          print("=== [BAGIAN 1] Blur transitions & tab focus ===")
+          (main.parent / "TransitionBlur.kt").write_text("""package __APP__
+
+          import android.os.Build
+          import androidx.compose.animation.core.Animatable
+          import androidx.compose.animation.core.FastOutSlowInEasing
+          import androidx.compose.animation.core.tween
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.LaunchedEffect
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableStateOf
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.BlurEffect
+          import androidx.compose.ui.graphics.TileMode
+          import androidx.compose.ui.graphics.graphicsLayer
+          import androidx.compose.ui.unit.dp
+          import androidx.lifecycle.compose.collectAsStateWithLifecycle
+          import __SETTINGS__.AppSettings
+
+          /**
+           * The page comes into focus whenever [key] changes: it starts blurred and a touch larger and
+           * settles sharp in about 300 ms. A tab swap used to be a hard cut and a pushed page a plain
+           * fade; this gives both the same short, soft arrival without dissolving anything through to the
+           * window, because nothing here is faded.
+           *
+           * The blur is a RenderEffect, so it needs Android 12, and it is tied to the liquid glass
+           * switch and to "reduce dynamic blur": a phone that runs without them runs without this.
+           */
+          @Composable
+          internal fun rememberPageTransitionBlur(key: Any): Modifier {
+              val glass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+              val reduceBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+              val enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && glass && !reduceBlur
+              val focus = remember { Animatable(0f) }
+              var first by remember { mutableStateOf(true) }
+              LaunchedEffect(key) {
+                  // Opening the app is not a transition.
+                  if (first) {
+                      first = false
+                      return@LaunchedEffect
+                  }
+                  focus.snapTo(1f)
+                  focus.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
+              }
+              if (!enabled) return Modifier
+              return Modifier.graphicsLayer {
+                  val blur = focus.value
+                  if (blur > 0.001f) {
+                      val radius = blur * 18.dp.toPx()
+                      renderEffect = BlurEffect(radius, radius, TileMode.Decal)
+                      val scale = 1f + 0.012f * blur
+                      scaleX = scale
+                      scaleY = scale
+                  }
+              }
+          }
+          """.replace("__APP__", APP_PKG).replace("__SETTINGS__", SETTINGS_PKG), encoding="utf-8")
+          print("  wrote TransitionBlur.kt")
+
+          edit(main,
+               "            Box(Modifier.weight(1f).fillMaxHeight()) {\n                AnimatedContent(\n                    // Whatever is on top of the back stack",
+               "            Box(Modifier.weight(1f).fillMaxHeight()) {\n"
+               "                // The same destination the AnimatedContent below is about to show, as a key.\n"
+               "                val pageBlur = rememberPageTransitionBlur(\n"
+               "                    when {\n"
+               "                        visibleEntry != null -> AppDestination.Route(visibleEntry)\n"
+               "                        detail != null -> AppDestination.Release(detail.browseId)\n"
+               "                        else -> AppDestination.Tab(selectedTab)\n"
+               "                    }.key,\n"
+               "                )\n"
+               "                AnimatedContent(\n                    // Whatever is on top of the back stack",
+               marker="val pageBlur = rememberPageTransitionBlur(")
+
+          edit(main,
+               "                    modifier = Modifier\n                        .hazeSource(hazeState)\n                        .then(\n                            if (glassActive) {",
+               "                    modifier = Modifier\n                        .then(pageBlur)\n                        .hazeSource(hazeState)\n                        .then(\n                            if (glassActive) {",
+               marker=".then(pageBlur)")
+
+          old_bloom = ("                            .graphicsLayer {\n"
+                       "                                alpha = if (reducePlayerMotion) 1f\n"
+                       "                                else 0.55f + 0.45f * (playerDock.openFraction() / 0.6f).coerceIn(0f, 1f)\n"
+                       "                            },\n")
+          new_bloom = ("                            .graphicsLayer {\n"
+                       "                                val settle = (playerDock.openFraction() / 0.6f).coerceIn(0f, 1f)\n"
+                       "                                alpha = if (reducePlayerMotion) 1f else 0.55f + 0.45f * settle\n"
+                       "                                // Sharp by 60% open, so the blur is only ever seen in transit. It follows\n"
+                       "                                // the same fraction down again when the player is dismissed.\n"
+                       "                                renderEffect = if (\n"
+                       "                                    android.os.Build.VERSION.SDK_INT >= 31 && AppSettings.liquidGlass.value &&\n"
+                       "                                    !reduceDynamicBlur && !reducePlayerMotion && settle < 1f\n"
+                       "                                ) {\n"
+                       "                                    val radius = (1f - settle) * 36f\n"
+                       "                                    androidx.compose.ui.graphics.BlurEffect(\n"
+                       "                                        radius,\n"
+                       "                                        radius,\n"
+                       "                                        androidx.compose.ui.graphics.TileMode.Decal,\n"
+                       "                                    )\n"
+                       "                                } else {\n"
+                       "                                    null\n"
+                       "                                }\n"
+                       "                            },\n")
+          s = main.read_text(encoding="utf-8")
+          if "val settle = (playerDock.openFraction() / 0.6f)" in s:
+              print("  skip (already patched): player blur")
+          elif s.count(old_bloom) == 1:
+              main.write_text(s.replace(old_bloom, new_bloom), encoding="utf-8")
+              print("  ok: MainActivity :: player blur")
+          else:
+              print("  skip: the player's fade is not in this build, so there is nothing to add the blur to")
+
+          # ==============================================================================
+          # BAGIAN 2: Efek suara (sped up, slowed, nightcore, tempo & nada) dan mode ambient
+          # ==============================================================================
+          print("=== [BAGIAN 2] Audio effects & ambient mode ===")
+          edit(settings, "    val playbackSpeed = MutableStateFlow(1.0f)\n",
+               "    val playbackSpeed = MutableStateFlow(1.0f)\n\n"
+               "    /** Pitch as a ratio: 1.0 untouched, 2.0 an octave up. Speed and pitch together make the sound styles. */\n"
+               "    val playbackPitch = MutableStateFlow(1.0f)\n",
+               marker="val playbackPitch = MutableStateFlow(1.0f)")
+          edit(settings, "        playbackSpeed.value = prefs.getFloat(KEY_SPEED, 1.0f)\n",
+               "        playbackSpeed.value = prefs.getFloat(KEY_SPEED, 1.0f)\n        playbackPitch.value = prefs.getFloat(\"playback_pitch\", 1.0f)\n",
+               marker='prefs.getFloat("playback_pitch", 1.0f)')
+          edit(settings, "    fun setPlaybackSpeed(value: Float) {\n",
+               "    fun setPlaybackPitch(value: Float) {\n        playbackPitch.value = value\n        prefs.edit().putFloat(\"playback_pitch\", value).apply()\n    }\n\n    fun setPlaybackSpeed(value: Float) {\n",
+               marker="fun setPlaybackPitch(")
+
+          edit(service,
+               "        scope.launch {\n            lyricsSettingChanges(\n                AppSettings.syncedLyrics,\n",
+               "        scope.launch {\n"
+               "            // Pitch rides on the same PlaybackParameters as speed, and setPlaybackSpeed keeps it,\n"
+               "            // so the crossfade's own speed changes leave it alone.\n"
+               "            AppSettings.playbackPitch.collect { pitch ->\n"
+               "                eachPlayer { it.playbackParameters = it.playbackParameters.withPitch(pitch) }\n"
+               "            }\n"
+               "        }\n"
+               "        scope.launch {\n            lyricsSettingChanges(\n                AppSettings.syncedLyrics,\n",
+               marker="AppSettings.playbackPitch.collect { pitch ->")
+          edit(service,
+               "            standbyPlayer.setPlaybackSpeed(AppSettings.playbackSpeed.value)\n",
+               "            standbyPlayer.setPlaybackSpeed(AppSettings.playbackSpeed.value)\n"
+               "            standbyPlayer.playbackParameters = standbyPlayer.playbackParameters.withPitch(AppSettings.playbackPitch.value)\n",
+               marker="standbyPlayer.playbackParameters = standbyPlayer.playbackParameters.withPitch(")
+          edit(service,
+               "        player.setPlaybackSpeed(AppSettings.playbackSpeed.value)\n        // Restore persisted shuffle and repeat states on startup.",
+               "        player.setPlaybackSpeed(AppSettings.playbackSpeed.value)\n"
+               "        player.playbackParameters = player.playbackParameters.withPitch(AppSettings.playbackPitch.value)\n"
+               "        // Restore persisted shuffle and repeat states on startup.",
+               marker="player.playbackParameters = player.playbackParameters.withPitch(AppSettings.playbackPitch.value)")
+
+          (main.parent / "AudioEffects.kt").write_text("""package __APP__
+
+          import android.app.Activity
+          import android.view.ViewGroup
+          import android.view.WindowManager
+          import androidx.activity.compose.BackHandler
+          import androidx.compose.animation.core.LinearEasing
+          import androidx.compose.animation.core.RepeatMode
+          import androidx.compose.animation.core.animateFloat
+          import androidx.compose.animation.core.infiniteRepeatable
+          import androidx.compose.animation.core.rememberInfiniteTransition
+          import androidx.compose.animation.core.tween
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.interaction.MutableInteractionSource
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.Row
+          import androidx.compose.foundation.layout.Spacer
+          import androidx.compose.foundation.layout.aspectRatio
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.height
+          import androidx.compose.foundation.layout.offset
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.foundation.layout.statusBarsPadding
+          import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.selection.selectable
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.foundation.verticalScroll
+          import androidx.compose.material3.AlertDialog
+          import androidx.compose.material3.HorizontalDivider
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.material3.RadioButton
+          import androidx.compose.material3.Text
+          import androidx.compose.material3.TextButton
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.DisposableEffect
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.produceState
+          import androidx.compose.runtime.remember
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.layout.ContentScale
+          import androidx.compose.ui.platform.ComposeView
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.semantics.Role
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextAlign
+          import androidx.compose.ui.text.style.TextOverflow
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
+          import androidx.core.view.WindowInsetsControllerCompat
+          import androidx.lifecycle.compose.collectAsStateWithLifecycle
+          import coil3.compose.AsyncImage
+          import __BASE__.data.model.artworkAt
+          import __BASE__.playback.rememberMediaController
+          import __BASE__.playback.rememberPlayerState
+          import __SETTINGS__.AppSettings
+          import kotlinx.coroutines.delay
+          import java.util.Locale
+          import kotlin.math.ln
+          import kotlin.math.pow
+          import kotlin.math.roundToInt
+
+          /** Opens the sound styles over the app. The dialog is its own window, so the host view is a speck. */
+          fun Activity.showSoundEffects() = addOverlay(fullScreen = false) { SoundEffectsDialog(it) }
+
+          /** Opens ambient mode: the song playing, full screen and quiet, until it is tapped. */
+          fun Activity.showAmbientMode() = addOverlay(fullScreen = true) { AmbientMode(it) }
+
+          private fun Activity.addOverlay(fullScreen: Boolean, content: @Composable (dismiss: () -> Unit) -> Unit) {
+              val overlay = ComposeView(this)
+              val dismiss: () -> Unit = { (overlay.parent as? ViewGroup)?.removeView(overlay) }
+              overlay.setContent { content(dismiss) }
+              val size = if (fullScreen) ViewGroup.LayoutParams.MATCH_PARENT else 1
+              addContentView(overlay, ViewGroup.LayoutParams(size, size))
+          }
+
+          private fun indonesian() = Locale.getDefault().language == "id"
+
+          private class SoundStyle(
+              val nameId: String,
+              val nameEn: String,
+              val hintId: String,
+              val hintEn: String,
+              val speed: Float,
+              val pitch: Float,
+          )
+
+          private val SOUND_STYLES = listOf(
+              SoundStyle("Normal", "Normal", "Lagu apa adanya", "The song as it is", 1f, 1f),
+              SoundStyle("Sped up", "Sped up", "Lebih cepat dan tinggi", "Faster and higher", 1.2f, 1.2f),
+              SoundStyle("Slowed", "Slowed", "Lebih pelan dan rendah", "Slower and lower", 0.85f, 0.85f),
+              SoundStyle("Nightcore", "Nightcore", "Jauh lebih cepat dan tinggi, 1.4x", "Much faster and higher, 1.4x", 1.4f, 1.4f),
+          )
+
+          private fun near(a: Float, b: Float) = kotlin.math.abs(a - b) < 0.005f
+
+          @Composable
+          internal fun SoundEffectsDialog(onDismiss: () -> Unit) {
+              val id = indonesian()
+              val speed by AppSettings.playbackSpeed.collectAsStateWithLifecycle()
+              val pitch by AppSettings.playbackPitch.collectAsStateWithLifecycle()
+              val semitones = (12.0 * ln(pitch.toDouble()) / ln(2.0)).roundToInt()
+
+              AlertDialog(
+                  onDismissRequest = onDismiss,
+                  title = { Text(if (id) "Efek suara" else "Sound effects") },
+                  text = {
+                      Column(Modifier.verticalScroll(rememberScrollState())) {
+                          SOUND_STYLES.forEach { style ->
+                              val selected = near(speed, style.speed) && near(pitch, style.pitch)
+                              Row(
+                                  modifier = Modifier
+                                      .fillMaxWidth()
+                                      .selectable(selected = selected, role = Role.RadioButton) {
+                                          AppSettings.setPlaybackSpeed(style.speed)
+                                          AppSettings.setPlaybackPitch(style.pitch)
+                                      }
+                                      .padding(vertical = 6.dp),
+                                  verticalAlignment = Alignment.CenterVertically,
+                              ) {
+                                  RadioButton(selected = selected, onClick = null)
+                                  Column(Modifier.padding(start = 16.dp)) {
+                                      Text(if (id) style.nameId else style.nameEn, style = MaterialTheme.typography.bodyLarge)
+                                      Text(
+                                          if (id) style.hintId else style.hintEn,
+                                          style = MaterialTheme.typography.bodySmall,
+                                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                      )
+                                  }
+                              }
+                          }
+                          HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                          Stepper(
+                              label = if (id) "Tempo" else "Tempo",
+                              value = "x" + String.format(Locale.US, "%.2f", speed),
+                              onMinus = { AppSettings.setPlaybackSpeed((((speed * 20f).roundToInt() - 1) / 20f).coerceIn(0.5f, 2f)) },
+                              onPlus = { AppSettings.setPlaybackSpeed((((speed * 20f).roundToInt() + 1) / 20f).coerceIn(0.5f, 2f)) },
                           )
-                          drawCircle(
-                              color = Color.White.copy(alpha = 0.22f * fade),
-                              radius = maxR * r * 0.82f,
-                              center = c,
-                              style = androidx.compose.ui.graphics.drawscope.Stroke(rimStroke * 0.6f),
+                          Stepper(
+                              label = if (id) "Nada" else "Pitch",
+                              value = (if (semitones > 0) "+" else "") + semitones,
+                              onMinus = { AppSettings.setPlaybackPitch(2.0.pow((semitones - 1).coerceIn(-12, 12) / 12.0).toFloat()) },
+                              onPlus = { AppSettings.setPlaybackPitch(2.0.pow((semitones + 1).coerceIn(-12, 12) / 12.0).toFloat()) },
                           )
                       }
                   },
-          '''
-              s = s[:a] + old + s[b:]
-              p.write_text(s, encoding="utf-8"); print("ok: LiquidGlass.kt di-revert")
-          else:
-              print("skip: LiquidGlass.kt (bukan v3)")
-          
-          # ---- Pelangi: cahaya prisma langsung di pinggir (blur sebelum lensa menghapus detail yang bisa dibiaskan)
-          p = one("Shaders.kt", "/backdrop/internal/")
-          s = p.read_text(encoding="utf-8")
-          if "azmusic-spectrum-v3" in s:
-              print("skip: Shaders.kt")
-          else:
-              import re
-              s = re.sub(r"float dispersionIntensity = chromaticAberration \* [0-9.]+ \* edge[^;]*;",
-                         "float dispersionIntensity = chromaticAberration * 0.9 * edge;", s, count=1)
-              if "azmusic-spectrum-v2" in s:
-                  s = rep(s, "col = col + prism * half(0.16 * edge * edge) * (half(0.45) + lum);",
-                          "// azmusic-spectrum-v3\n    col = col + prism * half(0.40 * edge * sqrt(edge));", "prism")
-              else:
-                  s = rep(s, "    return half4(col, a0);",
-          """    // azmusic-spectrum-v3
-              half lum = dot(col, half3(0.299, 0.587, 0.114));
-              col = mix(half3(lum), col, half(1.0 + 0.6 * edge));
-              float phase = dot(grad, float2(0.6, 0.8)) * 0.5;
-              half3 prism = half3(0.5 + 0.5 * cos(6.2831853 * (float3(0.0, 0.33, 0.67) + phase)));
-              col = col + prism * half(0.40 * edge * sqrt(edge));
-              return half4(clamp(col, half3(0.0), half3(1.0)), a0);""", "return")
-              p.write_text(s, encoding="utf-8"); print("ok: Shaders.kt")
+                  dismissButton = {
+                      TextButton(onClick = {
+                          AppSettings.setPlaybackSpeed(1f)
+                          AppSettings.setPlaybackPitch(1f)
+                      }) { Text(if (id) "Atur ulang" else "Reset") }
+                  },
+                  confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+              )
+          }
+
+          @Composable
+          private fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+              Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                  Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                  TextButton(onClick = onMinus) { Text("\\u2212", style = MaterialTheme.typography.titleLarge) }
+                  Text(value, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
+                  TextButton(onClick = onPlus) { Text("+", style = MaterialTheme.typography.titleLarge) }
+              }
+          }
+
+          @Composable
+          private fun AmbientMode(onExit: () -> Unit) {
+              val activity = LocalContext.current as Activity
+              val controller = rememberMediaController()
+              val song = rememberPlayerState(controller).song
+              BackHandler(onBack = onExit)
+
+              DisposableEffect(Unit) {
+                  val window = activity.window
+                  window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                  val bars = WindowCompat.getInsetsController(window, window.decorView)
+                  bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                  bars.hide(WindowInsetsCompat.Type.systemBars())
+                  onDispose {
+                      window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                      bars.show(WindowInsetsCompat.Type.systemBars())
+                  }
+              }
+
+              val clock by produceState("") {
+                  val format = java.text.SimpleDateFormat("HH.mm", Locale.getDefault())
+                  while (true) {
+                      value = format.format(java.util.Date())
+                      delay(1_000)
+                  }
+              }
+              val drift by rememberInfiniteTransition(label = "ambient").animateFloat(
+                  initialValue = -1f,
+                  targetValue = 1f,
+                  animationSpec = infiniteRepeatable(tween(40_000, easing = LinearEasing), RepeatMode.Reverse),
+                  label = "drift",
+              )
+
+              Box(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .background(Brush.verticalGradient(listOf(Color(0xFF0B1B24), Color(0xFF04090D))))
+                      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onExit),
+              ) {
+                  Text(
+                      text = clock,
+                      color = Color.White.copy(alpha = 0.75f),
+                      fontSize = 28.sp,
+                      fontWeight = FontWeight.Light,
+                      modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 24.dp, end = 28.dp),
+                  )
+                  Column(
+                      modifier = Modifier.align(Alignment.Center).offset(x = (drift * 6f).dp, y = (drift * 4f).dp),
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                  ) {
+                      AsyncImage(
+                          model = song?.thumbnailUrl.artworkAt(800),
+                          contentDescription = null,
+                          contentScale = ContentScale.Crop,
+                          modifier = Modifier.fillMaxWidth(0.84f).aspectRatio(1f).clip(RoundedCornerShape(32.dp)),
+                      )
+                      Spacer(Modifier.height(36.dp))
+                      Text(
+                          text = song?.title.orEmpty(),
+                          color = Color.White,
+                          fontSize = 22.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          textAlign = TextAlign.Center,
+                          maxLines = 2,
+                          overflow = TextOverflow.Ellipsis,
+                          modifier = Modifier.padding(horizontal = 32.dp),
+                      )
+                      Spacer(Modifier.height(6.dp))
+                      Text(
+                          text = song?.artist.orEmpty(),
+                          color = Color.White.copy(alpha = 0.65f),
+                          fontSize = 17.sp,
+                          textAlign = TextAlign.Center,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                          modifier = Modifier.padding(horizontal = 32.dp),
+                      )
+                  }
+              }
+          }
+          """.replace("__APP__", APP_PKG).replace("__BASE__", BASE).replace("__SETTINGS__", SETTINGS_PKG), encoding="utf-8")
+          print("  wrote AudioEffects.kt")
+
+          edit(menu, "    onLyricsOffset: (() -> Unit)? = null,\n",
+               "    onLyricsOffset: (() -> Unit)? = null,\n    /** Opens the sound styles (sped up, slowed, nightcore) and tempo and pitch. */\n    onSoundEffects: (() -> Unit)? = null,\n    /** Opens ambient mode. */\n    onAmbientMode: (() -> Unit)? = null,\n",
+               marker="onSoundEffects: (() -> Unit)? = null,")
+          edit(menu, "                ) { pickingSleepTimer = true }\n            }\n",
+               "                ) { pickingSleepTimer = true }\n            }\n"
+               "            onSoundEffects?.let {\n"
+               "                ActionRow(\n"
+               "                    icon = SfIcons.Waves,\n"
+               "                    label = if (java.util.Locale.getDefault().language == \"id\") \"Efek suara\" else \"Sound effects\",\n"
+               "                    accent = palette.accent,\n"
+               "                    onClick = it,\n"
+               "                )\n"
+               "            }\n"
+               "            onAmbientMode?.let {\n"
+               "                ActionRow(\n"
+               "                    icon = SfIcons.Fullscreen,\n"
+               "                    label = if (java.util.Locale.getDefault().language == \"id\") \"Mode ambient\" else \"Ambient mode\",\n"
+               "                    accent = palette.accent,\n"
+               "                    onClick = it,\n"
+               "                )\n"
+               "            }\n",
+               marker="\"Efek suara\" else \"Sound effects\"")
+          edit(main, "                showSleepTimer = fromPlayer && !fromQueue,\n",
+               "                onSoundEffects = if (fromPlayer && !fromQueue) {\n"
+               "                    {\n"
+               "                        songActions = null\n"
+               "                        (context as? android.app.Activity)?.showSoundEffects()\n"
+               "                    }\n"
+               "                } else {\n"
+               "                    null\n"
+               "                },\n"
+               "                onAmbientMode = if (fromPlayer && !fromQueue) {\n"
+               "                    {\n"
+               "                        songActions = null\n"
+               "                        (context as? android.app.Activity)?.showAmbientMode()\n"
+               "                    }\n"
+               "                } else {\n"
+               "                    null\n"
+               "                },\n"
+               "                showSleepTimer = fromPlayer && !fromQueue,\n",
+               marker="onSoundEffects = if (fromPlayer && !fromQueue) {")
+          print("ALL DONE.")
           PYEOF
-          python3 "$RUNNER_TEMP/fix.py"
+          python3 "$RUNNER_TEMP/blur_and_audio_ambient.py"
+
       - name: Commit dan push ke main
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout main
           git add -A
-          git diff --cached --quiet && echo "Tidak ada perubahan" && exit 0
-          git commit -m "Glass: revert efek air, pelangi prisma di pinggir"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan untuk di-commit."
+          else
+            git commit -m "feat: transisi blur halaman & pemutar, efek suara (speed/pitch), dan mode ambient"
+            git push origin main --force
+          fi

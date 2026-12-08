@@ -19,37 +19,45 @@ import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppFont
 
-// Apple Music's signature red. No longer the primary accent, but kept for the
-// spots (Replay's rank badge) that want that specific red regardless of theme.
+// NOVA MUSIC — Forest palette supplied for the original brand identity.
+val NovaDeepForest = Color(0xFF0F1F17)
+val NovaForest = Color(0xFF1E3A2E)
+val NovaMoss = Color(0xFF3E5A3F)
+val NovaSage = Color(0xFF6B7F67)
+val NovaMist = Color(0xFFC7CBB8)
+val NovaCharcoal = Color(0xFF3D4337)
+
+// Apple Music's signature red. Kept only for the spots that explicitly need it.
 val AccentRed = Color(0xFFFA2D48)
 
 private val DarkColors = darkColorScheme(
-    // NOVA MUSIC: cool cyan controls against a true AMOLED black canvas.
-    primary = Color(0xFF62E6F5),
-    onPrimary = Color(0xFF001F24),
-    secondary = Color(0xFF8BEAF2),
-    onSecondary = Color(0xFF002023),
-    tertiary = Color(0xFFB7F4F7),
-    onTertiary = Color(0xFF002023),
-    background = Color(0xFF05070B),
-    onBackground = Color(0xFFF4FAFB),
-    surface = Color(0xFF0A1118),
-    onSurface = Color(0xFFF4FAFB),
-    surfaceVariant = Color(0xFF12232C),
-    onSurfaceVariant = Color(0xFFA2BBC2),
-    outline = Color(0xFF29414A),
+    primary = NovaMist,
+    onPrimary = NovaDeepForest,
+    secondary = NovaSage,
+    onSecondary = NovaDeepForest,
+    tertiary = NovaMoss,
+    onTertiary = NovaMist,
+    background = NovaDeepForest,
+    onBackground = NovaMist,
+    surface = NovaForest,
+    onSurface = NovaMist,
+    surfaceVariant = NovaCharcoal,
+    onSurfaceVariant = NovaSage,
+    outline = NovaMoss,
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color.Black,
-    onPrimary = Color.White,
-    background = Color.White,
-    onBackground = Color.Black,
-    surface = Color(0xFFF7F7F9),
-    onSurface = Color.Black,
-    surfaceVariant = Color(0xFFF2F2F7),
-    onSurfaceVariant = Color(0xFF6E6E73),
-    outline = Color(0xFFE5E5EA),
+    primary = NovaForest,
+    onPrimary = NovaMist,
+    secondary = NovaMoss,
+    onSecondary = Color.White,
+    background = NovaMist,
+    onBackground = NovaDeepForest,
+    surface = Color(0xFFE5E8DA),
+    onSurface = NovaDeepForest,
+    surfaceVariant = NovaMist,
+    onSurfaceVariant = NovaCharcoal,
+    outline = NovaSage,
 )
 
 /**
@@ -181,4 +189,3 @@ fun SystemBarIcons(dark: Boolean) {
         }
     }
 }
-

@@ -82,6 +82,10 @@ import kotlin.math.sqrt
  * The transport buttons' touch target. Material's default 48dp is what a bar
  * this slim is really made of, so it sets the height on its own.
  */
+private val NOVA_FOREST = Color(0xFF1E3A2E)
+private val NOVA_SAGE = Color(0xFF6B7F67)
+private val NOVA_IVORY = Color(0xFFC7CBB8)
+
 private val GLYPH_SLOT = 40.dp
 
 /**
@@ -405,15 +409,15 @@ fun MiniPlayer(
             .clip(shape)
             .then(
                 if (reduceDynamicBlur) {
-                    Modifier.background(MaterialTheme.colorScheme.surface)
+                    Modifier.background(NOVA_FOREST)
                 } else {
                     Modifier.optimizedHazeEffect(
                         state = hazeState,
-                        style = HazeMaterials.thin(MaterialTheme.colorScheme.surface),
+                        style = HazeMaterials.thin(NOVA_FOREST),
                     )
                 },
             )
-            .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
+            .border(0.8.dp, NOVA_SAGE.copy(alpha = 0.48f), shape)
             // Deliberately silent: the whole bar is the target, so it catches
             // stray taps meant for the page behind it, and the sheet rising is
             // its own confirmation. The glyphs on it still buzz.
@@ -441,7 +445,7 @@ fun MiniPlayer(
                     .playerDockArt(dock, ART_CORNER)
                     .clip(RoundedCornerShape(ART_CORNER))
                     .thumbnailBorder(RoundedCornerShape(ART_CORNER))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(NOVA_FOREST),
             ) {
                 MiniPlayerArtwork(song, autoMixArtwork)
                 // A music video keeps playing in the cover's place, cropped to
@@ -464,14 +468,14 @@ fun MiniPlayer(
                 ExplicitSongTitle(
                     song = song,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = NOVA_IVORY,
+                    badgeColor = NOVA_SAGE,
                     fadeOverflow = true,
                 )
                 FadingLine(
                     text = song.artist,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = NOVA_SAGE,
                 )
             }
             if (isLoading) {
@@ -498,7 +502,7 @@ fun MiniPlayer(
                         playPainter = rememberVectorPainter(Icons.Rounded.PlayArrow),
                         pausePainter = rememberVectorPainter(Icons.Rounded.Pause),
                         contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
-                        tint = MaterialTheme.colorScheme.onBackground,
+                        tint = NOVA_IVORY,
                         modifier = Modifier.size(GLYPH_SIZE),
                     )
                 }
@@ -517,7 +521,7 @@ fun MiniPlayer(
             ) {
                 MiniPlayerNextGlyph(
                     motion = nextMotion,
-                    tint = MaterialTheme.colorScheme.onBackground
+                    tint = NOVA_IVORY
                         .copy(alpha = if (controlsLocked) 0.3f else 1f),
                 )
             }

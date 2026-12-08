@@ -6,7 +6,7 @@
     <string name="audio_output">오디오 출력</string>
     <string name="audio_output_playing">여기서 재생</string>
     <string name="audio_pipeline">오디오 파이프라인</string>
-    <string name="automix_analysis_status">Automix · 이번 곡: %1$s · 다음: %2$s</string>
+    <string name="automix_analysis_status">Automix · 이번 곡: %1$s · 다음 곡: %2$s</string>
     <string name="automix_not_supported_video">뮤직비디오에서는 Automix를 사용할 수 없습니다</string>
     <string name="best_part">베스트 파트</string>
     <string name="best_part_description">베스트 파트로 건너뛰기</string>
@@ -19,7 +19,7 @@
     <string name="bit_depth">%1$d비트</string>
     <string name="cancel">취소</string>
     <string name="cast">캐스트</string>
-    <string name="cast_casting">캐스팅 중</string>
+    <string name="cast_casting">캐스트 중</string>
     <string name="cast_connecting">연결 중…</string>
     <string name="cast_row_subtitle">Chromecast 및 Google Cast 스피커</string>
     <string name="watch_output">워치</string>

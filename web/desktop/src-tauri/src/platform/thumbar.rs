@@ -390,8 +390,12 @@ mod win {
             .hwnd()
             .map_err(|e| windows::core::Error::new(windows::core::HRESULT(-1), e.to_string()))?;
         // Subclassing must happen on the thread that owns the window.
+        // HWND is a raw handle (*mut c_void) and isn't Send; pass it as an isize.
+        let hwnd_raw = hwnd.0 as isize;
         let app_for_subclass = app.clone();
-        let _ = app_for_subclass.run_on_main_thread(move || subclass(hwnd));
+        let _ = app_for_subclass.run_on_main_thread(move || {
+            subclass(HWND(hwnd_raw as *mut std::ffi::c_void));
+        });
         let dark = window
             .theme()
             .map(|theme| theme == tauri::Theme::Dark)

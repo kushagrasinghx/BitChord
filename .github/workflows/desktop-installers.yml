@@ -37,6 +37,7 @@ jobs:
           cat handoff3/n3p_02a.txt handoff3/n3p_02b.txt handoff3/n3p_02c.txt handoff3/n3p_02d.txt > handoff3/n3_02.patch
           for f in handoff3/n3_*.patch; do git apply --whitespace=nowarn "$f"; done
           python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
+          git apply --whitespace=nowarn fix7/fix7_crashlog_v3.patch
           base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
           base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
           # The K2 compile of the full app needs more heap than the default.
@@ -62,9 +63,10 @@ jobs:
           cat handoff3/n3p_02a.txt handoff3/n3p_02b.txt handoff3/n3p_02c.txt handoff3/n3p_02d.txt > handoff3/n3_02.patch
           for f in handoff3/n3_*.patch; do git apply --whitespace=nowarn "$f"; done
           python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
+          git apply --whitespace=nowarn fix7/fix7_crashlog_v3.patch
           base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
           base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
-          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.7"|' build.gradle.kts
+          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.9"|' build.gradle.kts
           grep -n bitchordVersionName build.gradle.kts
       # Pinned mpv: exact release asset + SHA-256. Fails loudly instead of shipping a mute player.
       - name: Download and bundle mpv.exe (pinned + SHA-256 verified)
@@ -136,7 +138,7 @@ jobs:
           cd dist
           find . -mindepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.zip' -o -name '*.sha256' \) -exec cp {} . \;
           tag="desktop-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" --target "$GITHUB_SHA" --latest=false \
+          gh release create "$tag" --target "$GITHUB_SHA" --latest=false --prerelease \
             --title "wavr desktop build ${GITHUB_RUN_NUMBER} (unsigned)" \
             --notes-file "$GITHUB_WORKSPACE/RELEASE_NOTES.md" \
             $(ls ./*.msi ./*.exe ./*.zip ./*.sha256 2>/dev/null)

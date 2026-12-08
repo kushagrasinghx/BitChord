@@ -24,15 +24,20 @@ import com.music.bitchord.data.settings.AppFont
 val AccentRed = Color(0xFFFA2D48)
 
 private val DarkColors = darkColorScheme(
-    primary = Color.White,
-    onPrimary = Color.Black,
-    background = Color.Black,
-    onBackground = Color.White,
-    surface = Color(0xFF0D0D0F),
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF1C1C1E),
-    onSurfaceVariant = Color(0xFF8E8E93),
-    outline = Color(0xFF2C2C2E),
+    // NOVA MUSIC: cool cyan controls against a true AMOLED black canvas.
+    primary = Color(0xFF62E6F5),
+    onPrimary = Color(0xFF001F24),
+    secondary = Color(0xFF8BEAF2),
+    onSecondary = Color(0xFF002023),
+    tertiary = Color(0xFFB7F4F7),
+    onTertiary = Color(0xFF002023),
+    background = Color(0xFF05070B),
+    onBackground = Color(0xFFF4FAFB),
+    surface = Color(0xFF0A1118),
+    onSurface = Color(0xFFF4FAFB),
+    surfaceVariant = Color(0xFF12232C),
+    onSurfaceVariant = Color(0xFFA2BBC2),
+    outline = Color(0xFF29414A),
 )
 
 private val LightColors = lightColorScheme(

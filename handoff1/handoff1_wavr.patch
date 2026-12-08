@@ -1,0 +1,1149 @@
+diff --git a/desktop/build.gradle.kts b/desktop/build.gradle.kts
+index 65f04ce..d916212 100644
+--- a/desktop/build.gradle.kts
++++ b/desktop/build.gradle.kts
+@@ -64,6 +64,7 @@ dependencies {
+     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
++    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+ 
+     // Coil 3 network & SVG decoders on JVM Desktop
+     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
+@@ -106,6 +107,19 @@ tasks.register<JavaExec>("fix5Harness") {
+     (project.findProperty("fix5args") as? String)?.let { args(it.split(" ")) }
+ }
+ 
++// Receive-from-phone verification harness:
++//   ./gradlew :desktop:handoffHarness -PhandoffArgs="desktop <server>"
++//   ./gradlew :desktop:handoffHarness -PhandoffArgs="desktopLocal <server> /path/tone.mp3"
++//   ./gradlew :desktop:handoffHarness -PhandoffArgs="phone <server> <CODE> <videoId> <positionMs>"
++// See HandoffHarness.kt.
++tasks.register<JavaExec>("handoffHarness") {
++    description = "Runs the Receive-from-phone verification harness against a live relay"
++    group = "verification"
++    mainClass.set("com.music.wavr.desktop.HandoffHarnessKt")
++    classpath = sourceSets["main"].runtimeClasspath
++    (project.findProperty("handoffArgs") as? String)?.let { args(it.split(" ")) }
++}
++
+ compose.desktop {
+     application {
+         mainClass = "com.music.wavr.desktop.MainKt"
+@@ -173,3 +187,7 @@ compose.desktop {
+         }
+     }
+ }
++
++tasks.register("printHandoffCp") {
++    doLast { println("CP=" + sourceSets["main"].runtimeClasspath.asPath) }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/HandoffHarness.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/HandoffHarness.kt
+new file mode 100644
+index 0000000..e8b00d6
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/HandoffHarness.kt
+@@ -0,0 +1,225 @@
++package com.music.wavr.desktop
++
++import com.music.bitchord.data.model.Song
++import com.music.wavr.desktop.party.HandoffReceiver
++import com.music.wavr.desktop.party.PartyClient
++import com.music.wavr.desktop.party.PartyIdentity
++import com.music.wavr.desktop.party.PartyMember
++import com.music.wavr.desktop.party.PartyQueue
++import com.music.wavr.desktop.party.PartySnapshot
++import com.music.wavr.desktop.party.PartyTrack
++import com.music.wavr.desktop.party.partyJson
++import com.music.wavr.desktop.player.MpvPlayerEngine
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.runBlocking
++import kotlinx.serialization.json.JsonObject
++import kotlinx.serialization.json.buildJsonObject
++import kotlinx.serialization.json.put
++import java.util.UUID
++import kotlin.system.exitProcess
++
++/**
++ * Receive-from-phone verification harness — not part of the app UI.
++ *
++ *   desktop <server>
++ *       The real app path: real HandoffReceiver + real MpvPlayerEngine against
++ *       the live relay. An incoming YouTube track goes through StreamResolver,
++ *       so on a YouTube-blocked network this exercises the handoff.error path.
++ *
++ *   desktopLocal <server> /path/tone.mp3
++ *       Same receiver, but the performer's load() swaps the media source for a
++ *       local file (everything else — relay, protocol, position checks, ack —
++ *       is the real code). This exercises the handoff.ack path while the
++ *       sandbox is walled off from YouTube streams.
++ *
++ *   phone <server> <CODE> <videoId> <positionMs>
++ *       A scripted phone: joins the party, sends setTrack/seek/play exactly as
++ *       the web client's partySync does, then prints relay frames for 20s.
++ *       Exit code 0 on handoff.ack, 2 on handoff.error, 3 on silence.
++ */
++fun main(args: Array<String>) {
++    when (args.firstOrNull()) {
++        "desktop" -> runDesktop(args[1], localTone = null)
++        "desktopLocal" -> runDesktop(args[1], localTone = args[2])
++        "phone" -> runPhone(args[1], args[2], args[3], args[4].toLong())
++        else -> println("usage: desktop|desktopLocal|phone ...")
++    }
++}
++
++private fun runDesktop(server: String, localTone: String?): Nothing = runBlocking {
++    val scope = CoroutineScope(Dispatchers.IO)
++    val engine = MpvPlayerEngine(onTrackStarted = { song -> println("[engine] started: ${song.title}") })
++    engine.debugListener = { line -> println("[engine] $line") }
++    engine.configure(
++        customMpvPath = "",
++        audioQualityKbps = Int.MAX_VALUE,
++        gapless = false,
++        autoplay = false,
++        videoMode = false,
++        volume = 80,
++        automix = false,
++        automixFadeSeconds = 6,
++    )
++
++    val mode = if (localTone != null) "desktopLocal (media swapped to local file; everything else real)" else "desktop (full real path)"
++    println("[harness] mode: $mode, server: $server")
++
++    val performer = object : HandoffReceiver.Performer {
++        override fun load(song: Song, positionMs: Long) {
++            val playable = if (localTone != null) {
++                println("[harness] swapping media source: videoId=${song.videoId} -> local file $localTone")
++                song.copy(videoId = "handoff-local", localPath = localTone)
++            } else song
++            engine.playSingle(playable)
++        }
++
++        override fun seek(positionMs: Long) = engine.seekTo(positionMs)
++
++        override fun probe(): Triple<Boolean, Long, String?> {
++            val s = engine.state.value
++            return Triple(s.isPlaying, s.positionMs, s.errorMessage)
++        }
++
++        override fun pause() {
++            if (engine.state.value.isPlaying) engine.togglePlayPause()
++        }
++    }
++
++    val receiver = HandoffReceiver(
++        scope = scope,
++        identity = PartyIdentity(
++            userId = "harness-desktop-" + UUID.randomUUID(),
++            deviceId = "harness-device-" + UUID.randomUUID(),
++            displayName = "wavr desktop (harness)",
++        ),
++        performer = performer,
++        serverUrl = server,
++    )
++    receiver.start()
++
++    var printed = 0
++    var lastStatus = ""
++    val deadline = System.currentTimeMillis() + 120_000
++    while (System.currentTimeMillis() < deadline) {
++        val st = receiver.state.value
++        if (st.code != null && st.status != lastStatus) {
++            println("[receiver] status: ${st.status}")
++            lastStatus = st.status
++        }
++        if (st.code != null && printed == 0) {
++            println("[receiver] PARTY CODE: ${st.code}")
++            printed = -1
++        }
++        val log = st.log
++        val from = if (printed < 0) 0 else printed
++        if (from < log.size) {
++            log.subList(from, log.size).forEach { println("[receiver] $it") }
++            printed = log.size
++        }
++        if (log.any { it.startsWith("ACK sent") || it.startsWith("ERROR sent") }) {
++            delay(2_000) // let the frame leave the socket
++            println("[harness] handoff resolved, exiting")
++            receiver.stop()
++            engine.close()
++            exitProcess(0)
++        }
++        delay(400)
++    }
++    println("[harness] timed out with no handoff resolution")
++    receiver.stop()
++    engine.close()
++    exitProcess(3)
++}
++
++private fun runPhone(server: String, code: String, videoId: String, positionMs: Long): Nothing = runBlocking {
++    val scope = CoroutineScope(Dispatchers.IO)
++    var outcome: Int? = null
++
++    val client = PartyClient(scope, object : PartyClient.Listener {
++        override fun onWelcome(you: PartyMember?, party: PartySnapshot) {
++            println("[phone] joined party ${party.code} as ${you?.memberId}")
++        }
++
++        override fun onState(playback: com.music.wavr.desktop.party.PartyPlayback) = Unit
++        override fun onQueue(queue: PartyQueue) = Unit
++        override fun onMembers(members: List<PartyMember>, maxMembers: Int, hostOnlyControl: Boolean) {
++            println("[phone] members now: ${members.count { it.connected }}")
++        }
++
++        override fun onRelay(from: String?, name: String?, data: JsonObject?) {
++            println("[phone] RELAY name=$name data=$data")
++            when (name) {
++                "handoff.ack" -> outcome = 0
++                "handoff.error" -> outcome = 2
++            }
++        }
++
++        override fun onClosed(reason: String) {
++            println("[phone] closed: $reason")
++            if (outcome == null) outcome = 3
++        }
++
++        override fun onError(message: String) = println("[phone] server error: $message")
++    })
++
++    client.join(
++        server,
++        code,
++        PartyIdentity(
++            userId = "harness-phone-" + UUID.randomUUID(),
++            deviceId = "harness-phone-device-" + UUID.randomUUID(),
++            displayName = "wavr phone (harness)",
++        ),
++    )
++    client.connect(server)
++    delay(1_500)
++
++    val track = PartyTrack(
++        videoId = videoId,
++        title = "Harness phone track",
++        artist = "Harness",
++        thumbnailUrl = null,
++        durationMs = null,
++    )
++    // The exact control sequence the web client sends for a handoff.
++    client.sendRaw(buildJsonObject {
++        put("type", "control")
++        put("action", "setTrack")
++        put("track", partyJson.encodeToJsonElement(PartyTrack.serializer(), track))
++        put("positionMs", 0)
++        put("isPlaying", false)
++    })
++    println("[phone] sent setTrack videoId=$videoId")
++    delay(300)
++    client.sendRaw(buildJsonObject {
++        put("type", "control")
++        put("action", "seek")
++        put("positionMs", positionMs)
++    })
++    println("[phone] sent seek positionMs=$positionMs")
++    delay(300)
++    client.sendRaw(buildJsonObject {
++        put("type", "control")
++        put("action", "play")
++        put("positionMs", positionMs)
++    })
++    println("[phone] sent play positionMs=$positionMs, waiting up to 20s for the desktop's answer")
++
++    val deadline = System.currentTimeMillis() + 20_000
++    while (outcome == null && System.currentTimeMillis() < deadline) {
++        delay(200)
++    }
++    val result = outcome ?: 3
++    println(
++        when (result) {
++            0 -> "[phone] RESULT: handoff.ack received"
++            2 -> "[phone] RESULT: handoff.error received"
++            else -> "[phone] RESULT: timeout, no answer"
++        },
++    )
++    client.leave(server)
++    exitProcess(result)
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/party/HandoffReceiver.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/party/HandoffReceiver.kt
+new file mode 100644
+index 0000000..934f59b
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/party/HandoffReceiver.kt
+@@ -0,0 +1,219 @@
++package com.music.wavr.desktop.party
++
++import com.music.bitchord.data.model.Song
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.update
++import kotlinx.coroutines.launch
++import kotlinx.serialization.json.buildJsonObject
++import kotlinx.serialization.json.put
++
++/**
++ * "Receive from phone": the desktop hosts a private two-seat party on the
++ * Listen Together relay and waits for the phone to hand its song over.
++ *
++ * The phone sends ordinary control frames (setTrack, seek, play); this side
++ * answers with a relay frame:
++ *   - {type:"relay", name:"handoff.ack",   data:{positionMs}} once playback
++ *     has audibly started at the requested position, or
++ *   - {type:"relay", name:"handoff.error", data:{reason}} when it can't.
++ *
++ * The phone keeps playing until the ack arrives, so a wrong ack is worse than
++ * none: the checks below (playing, near the requested position, and the
++ * playhead actually advancing) are deliberately strict.
++ *
++ * The performer is an interface so the verification harness can run the real
++ * engine against a local file while the sandbox is walled off from YouTube.
++ */
++class HandoffReceiver(
++    private val scope: CoroutineScope,
++    private val identity: PartyIdentity,
++    private val performer: Performer,
++    var serverUrl: String = DEFAULT_SERVER,
++) {
++
++    interface Performer {
++        /** Load the track and start it as near positionMs as the source allows. */
++        fun load(song: Song, positionMs: Long)
++
++        /** Seek an already-loading track. */
++        fun seek(positionMs: Long)
++
++        /** Triple of (isPlaying, positionMs, errorMessage-or-null). */
++        fun probe(): Triple<Boolean, Long, String?>
++
++        fun pause()
++    }
++
++    data class UiState(
++        val running: Boolean = false,
++        val server: String = DEFAULT_SERVER,
++        val code: String? = null,
++        val connected: Boolean = false,
++        val members: Int = 0,
++        val status: String = "Not listening",
++        val log: List<String> = emptyList(),
++    )
++
++    private val _state = MutableStateFlow(UiState(server = serverUrl))
++    val state: StateFlow<UiState> = _state.asStateFlow()
++
++    private val client = PartyClient(scope, SocketListener())
++    private var handoffJob: Job? = null
++    private var debounceJob: Job? = null
++    private var lastSeq: Long = -1
++
++    fun start() {
++        if (_state.value.running) return
++        _state.update { it.copy(running = true, status = "Creating party on $serverUrl ...", server = serverUrl) }
++        scope.launch(Dispatchers.IO) {
++            try {
++                client.create(serverUrl, identity, maxMembers = 2, autoplayEnabled = false)
++                client.connect(serverUrl)
++                val code = client.membership?.code
++                _state.update { it.copy(code = code, status = "Waiting for phone ...") }
++                log("party $code created on $serverUrl")
++            } catch (e: Exception) {
++                _state.update { it.copy(running = false, status = "Couldn't create party: ${e.message}") }
++                log("create failed: ${e.message}")
++            }
++        }
++    }
++
++    fun stop() {
++        debounceJob?.cancel()
++        handoffJob?.cancel()
++        scope.launch(Dispatchers.IO) { client.leave(serverUrl) }
++        _state.update { it.copy(running = false, connected = false, code = null, members = 0, status = "Not listening") }
++    }
++
++    private inner class SocketListener : PartyClient.Listener {
++        override fun onWelcome(you: PartyMember?, party: PartySnapshot) {
++            _state.update { it.copy(connected = true, members = party.members.count { m -> m.connected }) }
++            log("connected as ${you?.displayName ?: identity.displayName}")
++        }
++
++        override fun onState(playback: PartyPlayback) {
++            if (playback.seq <= lastSeq) return // stale
++            lastSeq = playback.seq
++            val track = playback.track ?: return
++            if (!playback.isPlaying) return // the phone only hands over what it's playing
++            // setTrack, seek and play arrive as three frames a moment apart;
++            // settle on the last one before touching the player.
++            debounceJob?.cancel()
++            debounceJob = scope.launch {
++                delay(800)
++                beginHandoff(track, playback.effectivePositionMs.takeIf { it > 0 } ?: playback.positionMs)
++            }
++        }
++
++        override fun onQueue(queue: PartyQueue) = Unit
++
++        override fun onMembers(members: List<PartyMember>, maxMembers: Int, hostOnlyControl: Boolean) {
++            val count = members.count { it.connected }
++            _state.update { it.copy(members = count) }
++            log("members: $count connected")
++        }
++
++        override fun onRelay(from: String?, name: String?, data: kotlinx.serialization.json.JsonObject?) {
++            log("relay '${name ?: "?"}' from ${from ?: "?"}")
++        }
++
++        override fun onClosed(reason: String) {
++            _state.update { it.copy(connected = false, running = false, status = "Disconnected: $reason") }
++            log("disconnected: $reason")
++        }
++
++        override fun onError(message: String) {
++            log("server error: $message")
++        }
++    }
++
++    private fun beginHandoff(track: PartyTrack, requestedMs: Long) {
++        handoffJob?.cancel()
++        handoffJob = scope.launch(Dispatchers.IO) {
++            log("handoff: '${track.title}' by ${track.artist} at ${requestedMs}ms")
++            _state.update { it.copy(status = "Starting '${track.title}' ...") }
++
++            val song = Song(
++                videoId = track.videoId,
++                title = track.title,
++                artist = track.artist,
++                thumbnailUrl = track.thumbnailUrl,
++                durationText = track.durationMs?.let(::formatDuration) ?: "",
++            )
++            performer.load(song, requestedMs)
++
++            val startedAt = System.currentTimeMillis()
++            var lastPlayingPos: Long? = null
++            var seekRetried = false
++            while (System.currentTimeMillis() - startedAt < ACK_WINDOW_MS) {
++                delay(600)
++                val (playing, pos, error) = performer.probe()
++                if (error != null) {
++                    fail(track, "player error: $error")
++                    return@launch
++                }
++                if (playing) {
++                    // A load can land far from the requested spot; pull it there once.
++                    if (!seekRetried && kotlin.math.abs(pos - requestedMs) > POSITION_TOLERANCE_MS && pos < requestedMs) {
++                        performer.seek(requestedMs)
++                        seekRetried = true
++                    }
++                    val previous = lastPlayingPos
++                    if (previous != null &&
++                        pos > previous + MIN_ADVANCE_MS &&
++                        kotlin.math.abs(pos - requestedMs) <= POSITION_TOLERANCE_MS
++                    ) {
++                        ack(track, pos)
++                        return@launch
++                    }
++                    lastPlayingPos = pos
++                } else {
++                    lastPlayingPos = null
++                }
++            }
++            fail(track, "playback never started within ${ACK_WINDOW_MS / 1000}s")
++        }
++    }
++
++    private fun ack(track: PartyTrack, positionMs: Long) {
++        client.sendRelay("handoff.ack", buildJsonObject { put("positionMs", positionMs) })
++        _state.update { it.copy(status = "Playing '${track.title}' (handed over)") }
++        log("ACK sent: '${track.title}' playing at ${positionMs}ms")
++    }
++
++    private fun fail(track: PartyTrack, reason: String) {
++        client.sendRelay("handoff.error", buildJsonObject { put("reason", reason) })
++        _state.update { it.copy(status = "Couldn't take over '${track.title}': $reason") }
++        log("ERROR sent for '${track.title}': $reason")
++        performer.pause()
++    }
++
++    private fun log(line: String) {
++        _state.update { it.copy(log = (it.log + line).takeLast(60)) }
++    }
++
++    private fun formatDuration(ms: Long): String {
++        val totalSeconds = ms / 1000
++        return "${totalSeconds / 60}:${(totalSeconds % 60).toString().padStart(2, '0')}"
++    }
++
++    companion object {
++        const val DEFAULT_SERVER = "https://wavr-party.onrender.com"
++
++        /** How long after a handoff request we keep trying before answering with handoff.error. */
++        const val ACK_WINDOW_MS = 25_000L
++
++        /** How close to the requested position playback must be before we ack. */
++        const val POSITION_TOLERANCE_MS = 5_000L
++
++        /** Minimum playhead advance between two samples that counts as "audibly playing". */
++        const val MIN_ADVANCE_MS = 250L
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/party/PartyClient.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/party/PartyClient.kt
+new file mode 100644
+index 0000000..74c123c
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/party/PartyClient.kt
+@@ -0,0 +1,240 @@
++package com.music.wavr.desktop.party
++
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.isActive
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import kotlinx.serialization.json.buildJsonObject
++import kotlinx.serialization.json.decodeFromJsonElement
++import kotlinx.serialization.json.put
++import kotlinx.serialization.json.putJsonObject
++import okhttp3.MediaType.Companion.toMediaType
++import okhttp3.OkHttpClient
++import okhttp3.Request
++import okhttp3.RequestBody.Companion.toRequestBody
++import okhttp3.Response
++import okhttp3.WebSocket
++import okhttp3.WebSocketListener
++import java.util.concurrent.TimeUnit
++
++/**
++ * One socket and its party, ported from the web client's listenTogether.ts.
++ *
++ * The token travels in the WebSocket subprotocol list ("bitchord.v1",
++ * "bitchord.token.<token>") exactly as the web client sends it; the server
++ * also accepts an Authorization header on the REST calls.
++ */
++class PartyClient(
++    private val scope: CoroutineScope,
++    private val listener: Listener,
++) {
++
++    interface Listener {
++        fun onWelcome(you: PartyMember?, party: PartySnapshot)
++        fun onState(playback: PartyPlayback)
++        fun onQueue(queue: PartyQueue)
++        fun onMembers(members: List<PartyMember>, maxMembers: Int, hostOnlyControl: Boolean)
++        /** A passthrough frame another member sent ({type:"relay", from, name, data}). */
++        fun onRelay(from: String?, name: String?, data: kotlinx.serialization.json.JsonObject?)
++        /** Terminal close from the server (bye) or the socket dying. */
++        fun onClosed(reason: String)
++        fun onError(message: String)
++    }
++
++    private val http = OkHttpClient.Builder()
++        .connectTimeout(20, TimeUnit.SECONDS)
++        .readTimeout(0, TimeUnit.MILLISECONDS) // the socket lives as long as it lives
++        .build()
++
++    private var socket: WebSocket? = null
++    private var pingJob: Job? = null
++    var membership: PartyMembership? = null
++        private set
++
++    private fun wsBase(server: String): String =
++        server.trimEnd('/').replaceFirst(Regex("^http"), "ws")
++
++    private fun apiBase(server: String): String = server.trimEnd('/')
++
++    /** POST /api/parties — create a party as host. */
++    suspend fun create(server: String, identity: PartyIdentity, maxMembers: Int, autoplayEnabled: Boolean): PartyMembership =
++        withContext(Dispatchers.IO) {
++            val body = buildJsonObject {
++                put("userId", identity.userId)
++                put("deviceId", identity.deviceId)
++                put("displayName", identity.displayName)
++                put("avatarUrl", identity.avatarUrl)
++                put("maxMembers", maxMembers)
++                put("autoplayEnabled", autoplayEnabled)
++            }
++            val request = Request.Builder()
++                .url("${apiBase(server)}/api/parties")
++                .post(body.toString().toRequestBody("application/json".toMediaType()))
++                .build()
++            http.newCall(request).execute().use { response ->
++                val text = response.body?.string().orEmpty()
++                if (!response.isSuccessful) throw PartyHttpException(response.code, text)
++                partyJson.decodeFromString<PartyMembership>(text).also { membership = it }
++            }
++        }
++
++    /** POST /api/parties/{code}/join — join an existing party. */
++    suspend fun join(server: String, code: String, identity: PartyIdentity): PartyMembership =
++        withContext(Dispatchers.IO) {
++            val body = buildJsonObject {
++                put("userId", identity.userId)
++                put("deviceId", identity.deviceId)
++                put("displayName", identity.displayName)
++                put("avatarUrl", identity.avatarUrl)
++            }
++            val request = Request.Builder()
++                .url("${apiBase(server)}/api/parties/${code.uppercase()}/join")
++                .post(body.toString().toRequestBody("application/json".toMediaType()))
++                .build()
++            http.newCall(request).execute().use { response ->
++                val text = response.body?.string().orEmpty()
++                if (!response.isSuccessful) throw PartyHttpException(response.code, text)
++                partyJson.decodeFromString<PartyMembership>(text).also { membership = it }
++            }
++        }
++
++    /** Open the party socket. The server sends `welcome` as its first frame. */
++    fun connect(server: String) {
++        val m = membership ?: throw IllegalStateException("create or join first")
++        val request = Request.Builder()
++            .url("${wsBase(server)}/ws/parties/${m.code}")
++            .header("Sec-WebSocket-Protocol", "bitchord.v1, bitchord.token.${m.token}")
++            .build()
++        socket = http.newWebSocket(request, object : WebSocketListener() {
++            override fun onMessage(webSocket: WebSocket, text: String) {
++                handleFrame(text)
++            }
++
++            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
++                webSocket.close(code, reason)
++            }
++
++            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
++                stopPing()
++                listener.onClosed(reason.ifBlank { "socket closed ($code)" })
++            }
++
++            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
++                stopPing()
++                listener.onClosed("socket failed: ${t.message}")
++            }
++        })
++        startPing()
++    }
++
++    private fun handleFrame(text: String) {
++        val frame = parseFrame(text) ?: return
++        when (frame["type"]?.toString()?.trim('"')) {
++            "welcome" -> {
++                val you = frame["you"]?.let { runCatching { partyJson.decodeFromJsonElement<PartyMember>(it) }.getOrNull() }
++                val party = frame["party"]?.let { runCatching { partyJson.decodeFromJsonElement<PartySnapshot>(it) }.getOrNull() }
++                if (party != null) listener.onWelcome(you, party)
++            }
++            "state" -> frame["playback"]?.let { el ->
++                runCatching { partyJson.decodeFromJsonElement<PartyPlayback>(el) }.getOrNull()?.let(listener::onState)
++            }
++            "queue" -> frame["queue"]?.let { el ->
++                runCatching { partyJson.decodeFromJsonElement<PartyQueue>(el) }.getOrNull()?.let(listener::onQueue)
++            }
++            "members" -> {
++                val members = frame["members"]?.let { el ->
++                    runCatching {
++                        partyJson.decodeFromJsonElement<List<PartyMember>>(el)
++                    }.getOrNull()
++                }.orEmpty()
++                val max = frame["maxMembers"]?.toString()?.trim('"')?.toIntOrNull() ?: 5
++                val hostOnly = frame["hostOnlyControl"]?.toString()?.trim('"')?.toBooleanStrictOrNull() ?: false
++                listener.onMembers(members, max, hostOnly)
++            }
++            "relay" -> {
++                val from = frame["from"]?.toString()?.trim('"')
++                val name = frame["name"]?.toString()?.trim('"')
++                val data = frame["data"] as? kotlinx.serialization.json.JsonObject
++                listener.onRelay(from, name, data)
++            }
++            "bye" -> {
++                val reason = frame["reason"]?.toString()?.trim('"').orEmpty()
++                stopPing()
++                listener.onClosed("server said bye: $reason")
++            }
++            "error" -> {
++                val message = frame["message"]?.toString()?.trim('"').orEmpty()
++                listener.onError(message.ifBlank { text })
++            }
++            else -> Unit // pong, activity — nothing to act on
++        }
++    }
++
++    fun sendRaw(frame: kotlinx.serialization.json.JsonObject) {
++        socket?.send(frame.toString())
++    }
++
++    /** A passthrough frame for the other member(s); the server broadcasts it verbatim. */
++    fun sendRelay(name: String, data: kotlinx.serialization.json.JsonObject) {
++        val from = membership?.you?.memberId
++        sendRaw(buildJsonObject {
++            put("type", "relay")
++            if (from != null) put("from", from)
++            put("name", name)
++            put("data", data)
++        })
++    }
++
++    /** "I'm here": where we are and whether we're playing. */
++    fun sendReport(positionMs: Long, isPlaying: Boolean) {
++        sendRaw(buildJsonObject {
++            put("type", "report")
++            put("positionMs", positionMs)
++            put("isPlaying", isPlaying)
++        })
++    }
++
++    suspend fun leave(server: String) {
++        val m = membership ?: return
++        withContext(Dispatchers.IO) {
++            runCatching {
++                val request = Request.Builder()
++                    .url("${apiBase(server)}/api/parties/${m.code}/leave")
++                    .header("Authorization", "Bearer ${m.token}")
++                    .post(ByteArray(0).toRequestBody(null))
++                    .build()
++                http.newCall(request).execute().close()
++            }
++        }
++        close()
++    }
++
++    fun close() {
++        stopPing()
++        runCatching { socket?.close(1000, "leaving") }
++        socket = null
++    }
++
++    private fun startPing() {
++        stopPing()
++        pingJob = scope.launch {
++            while (isActive) {
++                delay(15_000)
++                sendRaw(buildJsonObject {
++                    put("type", "ping")
++                    put("clientMs", System.currentTimeMillis())
++                })
++            }
++        }
++    }
++
++    private fun stopPing() {
++        pingJob?.cancel()
++        pingJob = null
++    }
++}
++
++class PartyHttpException(val status: Int, body: String) : Exception("HTTP $status: $body")
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/party/PartyModels.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/party/PartyModels.kt
+new file mode 100644
+index 0000000..86b488c
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/party/PartyModels.kt
+@@ -0,0 +1,99 @@
++package com.music.wavr.desktop.party
++
++import kotlinx.serialization.Serializable
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.JsonObject
++
++/**
++ * The Listen Together wire format, ported one-for-one from the web client
++ * (web/app/src/party/models.ts), which mirrors the server's PartyModels.kt.
++ * The server speaks camelCase; rename a field on both sides or not at all.
++ */
++
++val partyJson = Json {
++    ignoreUnknownKeys = true
++    encodeDefaults = true
++    isLenient = true
++}
++
++/** A song as the party knows it: enough to name and show it. How each device plays it is its own business. */
++@Serializable
++data class PartyTrack(
++    val videoId: String,
++    val title: String,
++    val artist: String,
++    val thumbnailUrl: String? = null,
++    val durationMs: Long? = null,
++    val fromAutoplay: Boolean = false,
++)
++
++@Serializable
++data class PartyMember(
++    val memberId: String,
++    val userId: String,
++    val displayName: String,
++    val avatarUrl: String? = null,
++    val isHost: Boolean = false,
++    val connected: Boolean = false,
++    val joinedAtMs: Long = 0,
++    val lastSeenMs: Long = 0,
++)
++
++@Serializable
++data class PartyPlayback(
++    val seq: Long = 0,
++    val track: PartyTrack? = null,
++    val queueSeq: Long = 0,
++    val queueLength: Int = 0,
++    val queueIndex: Int = -1,
++    val isPlaying: Boolean = false,
++    val positionMs: Long = 0,
++    val anchorMs: Long = 0,
++    /** The server's own reading at the instant it sent the frame. */
++    val effectivePositionMs: Long = 0,
++    val updatedBy: String? = null,
++    val startedBy: String? = null,
++    val startedByName: String? = null,
++    val autoplayEnabled: Boolean = false,
++    val updatedAtMs: Long = 0,
++)
++
++@Serializable
++data class PartyQueue(
++    val seq: Long = 0,
++    val index: Int = 0,
++    val items: List<PartyTrack> = emptyList(),
++)
++
++@Serializable
++data class PartySnapshot(
++    val code: String = "",
++    val createdAtMs: Long = 0,
++    val maxMembers: Int = 5,
++    val hostOnlyControl: Boolean = false,
++    val members: List<PartyMember> = emptyList(),
++    val playback: PartyPlayback = PartyPlayback(),
++    val queue: PartyQueue = PartyQueue(),
++    val serverMs: Long = 0,
++)
++
++@Serializable
++data class PartyMembership(
++    val code: String,
++    val token: String,
++    val you: PartyMember,
++    val party: PartySnapshot,
++    val serverMs: Long = 0,
++)
++
++/** Who joins a party. The web client derives this from the YouTube sign-in; the desktop has none, so it persists its own. */
++@Serializable
++data class PartyIdentity(
++    val userId: String,
++    val deviceId: String,
++    val displayName: String,
++    val avatarUrl: String? = null,
++)
++
++fun parseFrame(text: String): JsonObject? =
++    runCatching { partyJson.parseToJsonElement(text) as? JsonObject }.getOrNull()
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+index 2a36ed4..93a22c4 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.StateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.flow.update
+ import kotlinx.coroutines.launch
++import com.music.wavr.desktop.party.HandoffReceiver
++import com.music.wavr.desktop.party.PartyIdentity
+ import com.music.wavr.desktop.update.DesktopUpdate
+ import com.music.wavr.desktop.update.UpdateManager
+ import com.music.wavr.desktop.update.UpdateState
+@@ -50,6 +52,7 @@ enum class WavrTab {
+     HOME,
+     LIBRARY,
+     SEARCH,
++    RECEIVE,
+     SPOTIFY,
+     SETTINGS,
+ }
+@@ -140,6 +143,50 @@ class WavrAppState(
+ 
+     val updates = UpdateManager()
+ 
++    // --- Receive from phone (Listen Together handoff) ----------------------
++    // A private two-seat party on the relay; the phone hands its song over
++    // and keeps playing until this side acks an audible start.
++
++    private val partyConfig = DesktopConfigStore()
++
++    val handoffReceiver: HandoffReceiver by lazy {
++        HandoffReceiver(
++            scope = scope,
++            identity = partyIdentity(),
++            performer = object : HandoffReceiver.Performer {
++                override fun load(song: com.music.bitchord.data.model.Song, positionMs: Long) {
++                    player.playSingle(song)
++                }
++
++                override fun seek(positionMs: Long) = player.seekTo(positionMs)
++
++                override fun probe(): Triple<Boolean, Long, String?> {
++                    val s = player.state.value
++                    return Triple(s.isPlaying, s.positionMs, s.errorMessage)
++                }
++
++                override fun pause() {
++                    if (player.state.value.isPlaying) player.togglePlayPause()
++                }
++            },
++        )
++    }
++
++    private fun partyIdentity(): PartyIdentity {
++        var userId = partyConfig.getString("party.userId")
++        var deviceId = partyConfig.getString("party.deviceId")
++        if (userId == null) {
++            userId = UUID.randomUUID().toString()
++            partyConfig.putString("party.userId", userId)
++        }
++        if (deviceId == null) {
++            deviceId = UUID.randomUUID().toString()
++            partyConfig.putString("party.deviceId", deviceId)
++        }
++        val name = partyConfig.getString("party.displayName") ?: "wavr desktop"
++        return PartyIdentity(userId = userId, deviceId = deviceId, displayName = name)
++    }
++
+     private val _updateDismissed = MutableStateFlow(false)
+     val updateDismissed: StateFlow<Boolean> = _updateDismissed.asStateFlow()
+ 
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
+index ce38f96..dc8c6ea 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
+@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
+ import androidx.compose.material.icons.rounded.LightMode
+ import androidx.compose.material.icons.rounded.Lyrics
+ import androidx.compose.material.icons.rounded.Pause
++import androidx.compose.material.icons.rounded.PhoneAndroid
+ import androidx.compose.material.icons.rounded.PlayArrow
+ import androidx.compose.material.icons.rounded.PlaylistPlay
+ import androidx.compose.material.icons.rounded.Repeat
+@@ -117,6 +118,12 @@ fun WavrSidebar(
+             selected = activeTab == WavrTab.SEARCH,
+             onClick = { onSelectTab(WavrTab.SEARCH) },
+         )
++        SidebarNavItem(
++            icon = Icons.Rounded.PhoneAndroid,
++            label = "Receive",
++            selected = activeTab == WavrTab.RECEIVE,
++            onClick = { onSelectTab(WavrTab.RECEIVE) },
++        )
+         SidebarNavItem(
+             icon = Icons.Rounded.GridView,
+             label = "Library",
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt
+new file mode 100644
+index 0000000..25e89db
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt
+@@ -0,0 +1,162 @@
++package com.music.wavr.desktop.ui
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material3.Button
++import androidx.compose.material3.ButtonDefaults
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.text.font.FontFamily
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.music.wavr.desktop.party.HandoffReceiver
++import com.music.wavr.desktop.theme.WavrThemeTokens
++
++/**
++ * "Receive from phone": hosts a private two-seat party and waits for the
++ * phone to hand its current song over. The phone keeps playing until this
++ * side answers handoff.ack, so the code below is all the user needs to share.
++ */
++@Composable
++fun ReceiveScreen(receiver: HandoffReceiver) {
++    val colors = WavrThemeTokens.colors
++    val state by receiver.state.collectAsState()
++
++    Column(
++        modifier = Modifier
++            .fillMaxSize()
++            .verticalScroll(rememberScrollState())
++            .padding(horizontal = 28.dp, vertical = 12.dp),
++        horizontalAlignment = Alignment.CenterHorizontally,
++    ) {
++        ReceiveCard(title = "Receive from phone") {
++            Text(
++                "Start listening here, then choose \"Send to desktop\" on your phone and enter this code. " +
++                    "Your phone keeps playing until this computer takes over the song.",
++                color = colors.textSecondary,
++                fontSize = 13.sp,
++            )
++            Spacer(Modifier.height(16.dp))
++
++            OutlinedTextField(
++                value = state.server,
++                onValueChange = { receiver.serverUrl = it },
++                label = { Text("Relay server") },
++                singleLine = true,
++                enabled = !state.running,
++                modifier = Modifier.fillMaxWidth(),
++            )
++            Spacer(Modifier.height(14.dp))
++
++            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
++                Button(
++                    onClick = { receiver.start() },
++                    enabled = !state.running,
++                    colors = ButtonDefaults.buttonColors(
++                        containerColor = colors.accent,
++                        contentColor = colors.onAccent,
++                    ),
++                ) { Text("Start listening") }
++                Button(
++                    onClick = { receiver.stop() },
++                    enabled = state.running,
++                    colors = ButtonDefaults.buttonColors(
++                        containerColor = colors.pillBackground,
++                        contentColor = colors.textPrimary,
++                    ),
++                ) { Text("Stop") }
++            }
++
++            if (state.code != null) {
++                Spacer(Modifier.height(22.dp))
++                Text("Party code", color = colors.textSecondary, fontSize = 12.sp)
++                Spacer(Modifier.height(6.dp))
++                Box(
++                    modifier = Modifier
++                        .clip(RoundedCornerShape(18.dp))
++                        .background(colors.pillBackground)
++                        .border(1.dp, colors.divider, RoundedCornerShape(18.dp))
++                        .padding(horizontal = 28.dp, vertical = 18.dp),
++                ) {
++                    Text(
++                        state.code!!,
++                        fontSize = 44.sp,
++                        fontWeight = FontWeight.Bold,
++                        fontFamily = FontFamily.Monospace,
++                        color = colors.accent,
++                        letterSpacing = 8.sp,
++                    )
++                }
++                Spacer(Modifier.height(10.dp))
++                Text(
++                    if (state.connected) "Connected - waiting for your phone" else "Connecting to relay ...",
++                    color = colors.textSecondary,
++                    fontSize = 12.sp,
++                )
++            }
++        }
++
++        Spacer(Modifier.height(18.dp))
++
++        ReceiveCard(title = "Status") {
++            Text(state.status, color = colors.textPrimary, fontSize = 13.sp)
++            Spacer(Modifier.height(4.dp))
++            Text(
++                "Devices in party: ${state.members}",
++                color = colors.textSecondary,
++                fontSize = 12.sp,
++            )
++            if (state.log.isNotEmpty()) {
++                Spacer(Modifier.height(14.dp))
++                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
++                    state.log.takeLast(12).forEach { line ->
++                        Text(
++                            line,
++                            color = colors.textTertiary,
++                            fontSize = 11.sp,
++                            fontFamily = FontFamily.Monospace,
++                        )
++                    }
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun ReceiveCard(title: String, content: @Composable () -> Unit) {
++    val colors = WavrThemeTokens.colors
++    Column(
++        modifier = Modifier
++            .widthIn(max = 760.dp)
++            .fillMaxWidth()
++            .clip(RoundedCornerShape(22.dp))
++            .background(colors.surface)
++            .border(1.dp, colors.divider, RoundedCornerShape(22.dp))
++            .padding(22.dp),
++    ) {
++        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
++        Spacer(Modifier.height(14.dp))
++        content()
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+index 744a17f..a264697 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+@@ -57,6 +57,7 @@ fun WavrDesktopApp(
+     }
+ 
+     WavrDesktopRoot(
++        handoffReceiver = appState.handoffReceiver,
+         ui = ui,
+         playback = playback,
+         playbackPosition = appState.player.playbackPosition,
+@@ -139,6 +140,7 @@ fun WavrDesktopApp(
+ 
+ @Composable
+ fun WavrDesktopRoot(
++    handoffReceiver: com.music.wavr.desktop.party.HandoffReceiver? = null,
+     ui: WavrUiState,
+     playback: DesktopPlaybackState,
+     playbackPosition: PlaybackPosition,
+@@ -229,6 +231,7 @@ fun WavrDesktopRoot(
+                                 WavrTab.HOME -> "Home"
+                                 WavrTab.LIBRARY -> "Library"
+                                 WavrTab.SEARCH -> "Search"
++                                WavrTab.RECEIVE -> "Receive from Phone"
+                                 WavrTab.SPOTIFY -> "Spotify Import"
+                                 WavrTab.SETTINGS -> "Settings"
+                             },
+@@ -295,6 +298,8 @@ fun WavrDesktopRoot(
+                                 onAddToQueue = onAddToQueue,
+                             )
+ 
++                            WavrTab.RECEIVE -> handoffReceiver?.let { ReceiveScreen(receiver = it) }
++
+                             WavrTab.SPOTIFY -> SpotifyImportScreen(
+                                 state = ui.spotifyImport,
+                                 onUrlChange = onSpotifyUrlChange,

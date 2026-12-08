@@ -121,9 +121,9 @@ fun GlassNavBar(
     // this shape, and a fresh RoundedCornerShape each pass means a fresh factory
     // lambda, which the tab bar sees as a changed argument and recomposes on.
     val pillShape = remember { RoundedCornerShape(percent = 50) }
-    val contentColor = glassContentColor()
-    val selectedColor = contentColor
-    val unselectedColor = contentColor.copy(alpha = 0.65f)
+    val contentColor = Color(0xFFC7CBB8) // NOVA ivory
+    val selectedColor = Color(0xFFC7CBB8) // NOVA ivory
+    val unselectedColor = Color(0xFF6B7F67) // NOVA sage
     val haptics = rememberHaptics()
 
     // The tab content lambdas below are captured once per contentKey and held
@@ -201,7 +201,7 @@ fun GlassNavBar(
         colors = FloatingTabBarDefaults.colors(
             backgroundColor = Color.Transparent,
             accessoryBackgroundColor = Color.Transparent,
-            indicatorColor = glassIndicatorColor(),
+            indicatorColor = Color(0xFF6B7F67).copy(alpha = 0.32f), // NOVA sage
         ),
         // Flat, because the glass is not. Every surface here already draws its
         // own [Shadow.Default] as part of the backdrop pass, and the library's
@@ -412,7 +412,7 @@ private fun GlassNowPlaying(
                     // the player flies to: only one is composed at rest.
                     .playerDockArt(dock, ACCESSORY_ART_CORNER)
                     .clip(RoundedCornerShape(ACCESSORY_ART_CORNER))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(Color(0xFF1E3A2E)), // NOVA forest surface
             ) {
                 MiniPlayerArtwork(song, autoMixArtwork)
                 if (showsPicture) {

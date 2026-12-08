@@ -1026,11 +1026,11 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
-            val preferMusicOnlyTitle = stringResource(R.string.prefer_music_only)
-            row(preferMusicOnlyTitle, "video", "audio", "music video", "convert", "song") {
+            val replaceVideosTitle = stringResource(R.string.prefer_music_only)
+            row(replaceVideosTitle, "video", "audio", "music video", "convert", "song", "replace", "track") {
                 SettingsRow(
                     icon = SfIcons.Video,
-                    title = preferMusicOnlyTitle,
+                    title = replaceVideosTitle,
                     subtitle = stringResource(R.string.prefer_music_only_subtitle),
                     trailing = {
                         IosSwitch(

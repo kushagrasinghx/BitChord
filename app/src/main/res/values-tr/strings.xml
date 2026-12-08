@@ -1059,8 +1059,8 @@
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Akıllı ses hizalama</string>
     <string name="smart_version_alignment_subtitle">Tam karşılık gelen çalma anını bulmak için ses dalga biçimlerini analiz eder</string>
 

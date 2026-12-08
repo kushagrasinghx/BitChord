@@ -185,8 +185,11 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
     }
     // The animated Apple artwork for this album — the player's own looping
     // clip — over the still sleeve while it loads, under it once it plays.
+    // A music video outranks both: the track's own picture, silent, held to
+    // the audio's clock by the shared engine.
     var canvas by remember(mediaId) { mutableStateOf<CanvasArtwork?>(null) }
     var canvasCover by remember(mediaId) { mutableStateOf(0f) }
+    var videoOn by remember(mediaId) { mutableStateOf(false) }
     LaunchedEffect(mediaId, album, artist) {
         canvas = null
         canvasCover = 0f
@@ -206,9 +209,9 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
     val playing = controller?.isPlaying == true
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // The sleeve itself, sharp and full-bleed — no blur wash, no dimming.
-        // The animated clip dissolves in over it once it has a frame, and
-        // hands the still back as it drops out. Also the glass card's sample
-        // source.
+        // The canvas clip dissolves in over it once it has a frame; the music
+        // video over that, only while its own frames are landing. Also the
+        // glass card's sample source.
         Box(Modifier.fillMaxSize().hazeSource(state = hazeState)) {
             AsyncImage(
                 model = art,
@@ -218,12 +221,23 @@ private fun LockscreenLyricsScreen(onClose: () -> Unit) {
                     .fillMaxSize()
                     .graphicsLayer { alpha = 1f - canvasCover },
             )
-            canvas?.let { clip ->
-                CanvasArtworkPlayer(
-                    canvas = clip,
-                    isPlaying = playing,
-                    onCoverChanged = { canvasCover = it },
+            if (!videoOn) {
+                canvas?.let { clip ->
+                    CanvasArtworkPlayer(
+                        canvas = clip,
+                        isPlaying = playing,
+                        onCoverChanged = { canvasCover = it },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            if (mediaId != null) {
+                AndroidMusicVideo(
+                    videoId = mediaId,
+                    fit = false,
+                    onRenderedChanged = { videoOn = it },
                     modifier = Modifier.fillMaxSize(),
+                    priority = 2,
                 )
             }
         }

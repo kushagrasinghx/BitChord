@@ -6,8 +6,10 @@
     <string name="audio_output">오디오 출력</string>
     <string name="audio_output_playing">여기서 재생</string>
     <string name="audio_pipeline">오디오 파이프라인</string>
-    <string name="automix_analysis_status">Automix · 이번 곡: %1$s · 다음: %2$s</string>
+    <string name="automix_analysis_status">Automix · 이번 곡: %1$s · 다음 곡: %2$s</string>
     <string name="automix_not_supported_video">뮤직비디오에서는 Automix를 사용할 수 없습니다</string>
+    <string name="best_part">베스트 파트</string>
+    <string name="best_part_description">베스트 파트로 건너뛰기</string>
     <string name="automix_stopped_in_party">Automix: 함께 듣기에서 중지됨</string>
     <string name="autoplay">자동 재생</string>
     <string name="autoplay_empty_description">비슷한 음악이 계속 재생됩니다</string>
@@ -17,7 +19,7 @@
     <string name="bit_depth">%1$d비트</string>
     <string name="cancel">취소</string>
     <string name="cast">캐스트</string>
-    <string name="cast_casting">캐스팅 중</string>
+    <string name="cast_casting">캐스트 중</string>
     <string name="cast_connecting">연결 중…</string>
     <string name="cast_row_subtitle">Chromecast 및 Google Cast 스피커</string>
     <string name="watch_output">워치</string>
@@ -38,10 +40,10 @@
     <string name="instrumental">반주</string>
     <string name="like">좋아요</string>
     <string name="listen_together">함께 듣기</string>
-    <string name="listen_together_away">자리 비움 — 참여 상태는 유지됩니다</string>
+    <string name="listen_together_away">자리 비움 · 자리 유지 중</string>
     <string name="listen_together_host">호스트</string>
     <string name="listen_together_in_party">파티 중 · %1$s</string>
-    <string name="listen_together_jam">%1$s의 잼</string>
+    <string name="listen_together_jam">%1$s 님과 함께 듣기</string>
     <string name="listen_together_jam_unnamed">함께 듣기</string>
     <string name="listen_together_manage">관리</string>
     <string name="listen_together_open">함께 듣기</string>
@@ -74,7 +76,7 @@
         <item>가사집을 확인하는 중</item>
         <item>가사집을 검색하는 중</item>
         <item>가사를 정렬하는 중</item>
-        <item>가사를 불러오는 중</item>
+        <item>곧 가사가 나와요</item>
         <item>저장된 가사를 확인하는 중</item>
         <item>올바른 가사를 찾는 중</item>
         <item>가사를 정리하는 중</item>
@@ -89,17 +91,17 @@
     <string name="lyrics_provider_found">가사 찾음 · 눌러서 적용</string>
     <string name="lyrics_provider_not_fetched">눌러서 가져오기</string>
     <string name="lyrics_provider_not_found">가사를 찾을 수 없음</string>
-    <string name="lyrics_romanization_unavailable">이 가사는 로마자 표기를 사용할 수 없습니다</string>
-    <string name="lyrics_romanized">로마자 발음</string>
+    <string name="lyrics_romanization_unavailable">이 가사를 로마자로 바꿀 수 없습니다</string>
+    <string name="lyrics_romanized">로마자 표기</string>
     <string name="lyrics_saved_with_download">다운로드한 곡과 함께 가사가 저장되었습니다</string>
-    <string name="lyrics_share_pick_limit">카드가 꽉 찼습니다</string>
+    <string name="lyrics_share_pick_limit">이 카드에 가사를 더 담을 수 없습니다</string>
     <string name="lyrics_translated_to">%1$s 번역 완료</string>
     <string name="lyrics_translation_unavailable">지금은 번역을 사용할 수 없습니다</string>
     <string name="medium_quality">중간 음질</string>
     <string name="mono">모노</string>
     <string name="more">더보기</string>
-    <string name="next_from">다음 곡의 출처: %1$s</string>
-    <string name="next_in_queue">대기열의 다음 곡</string>
+    <string name="next_from">이어서 재생 · %1$s</string>
+    <string name="next_in_queue">대기열에 추가한 곡</string>
     <string name="no_lyrics_for_track">이 곡의 가사가 없습니다</string>
     <string name="no_lyrics_found">가사를 찾을 수 없음</string>
     <string name="now_playing">지금 재생 중</string>
@@ -111,8 +113,9 @@
     <string name="playing_from">%1$s에서 재생 중</string>
     <string name="playing_radio">%1$s 라디오 재생 중</string>
     <string name="queue">대기열</string>
-    <string name="remove_from_liked">좋아요 표시한 음악에서 삭제</string>
-    <string name="remove_from_queue">대기열에서 삭제</string>
+    <string name="remove_from_liked">좋아요 해제</string>
+    <string name="add_to_queue">대기열에 추가</string>
+    <string name="remove_from_queue">대기열에서 제거</string>
     <string name="repeat_all">모두 반복</string>
     <string name="repeat_off">반복 끔</string>
     <string name="repeat_one">한 곡 반복</string>
@@ -162,11 +165,11 @@
     <string name="search">검색</string>
     <string name="search_empty">YouTube Music에서 수많은 음악을 검색해 보세요.</string>
     <string name="search_hint">아티스트, 음악, 가사 등</string>
-    <string name="search_library_empty">로컬 음악 폴더에서 노래를 검색합니다.</string>
+    <string name="search_library_empty">기기에 저장된 곡을 검색해 보세요.</string>
     <string name="search_library_hint">음악, 아티스트, 앨범</string>
     <string name="search_addons_hint">애드온 검색</string>
     <string name="search_addons_empty">활성화된 모든 애드온을 한 번에 검색합니다. 트랙은 애드온에서 직접 재생됩니다.</string>
-    <string name="search_addons_no_results">어떤 애드온에서도 “%1$s”을(를) 찾을 수 없습니다.</string>
+    <string name="search_addons_no_results">애드온에서 “%1$s”에 해당하는 곡을 찾지 못했습니다.</string>
     <string name="search_library_no_results">“%1$s”에 맞는 로컬 음악이 없습니다.</string>
     <string name="selected">선택됨</string>
     <string name="share">공유</string>
@@ -177,19 +180,19 @@
     <string name="shelf_featured_playlists_for_you">나를 위한 추천 재생목록</string>
     <string name="shelf_for_you">추천</string>
     <string name="shelf_forgotten_favorites">잊고 있던 좋은 음악</string>
-    <string name="shelf_from_the_community">커뮤니티 제공</string>
+    <string name="shelf_from_the_community">커뮤니티 추천</string>
     <string name="shelf_from_your_library">내 라이브러리</string>
     <string name="shelf_hits_today">오늘의 히트곡</string>
     <string name="shelf_listen_again">다시 듣기</string>
     <string name="shelf_mixed_for_you">맞춤 믹스</string>
-    <string name="shelf_new_releases">최신 음악</string>
+    <string name="shelf_new_releases">신규 발매</string>
     <string name="shelf_quick_picks">빠른 선곡</string>
-    <string name="shelf_recents">최근</string>
+    <string name="shelf_recents">최근 재생</string>
     <string name="shelf_recommended_music_videos">추천 뮤직비디오</string>
     <string name="shelf_shorts">Shorts</string>
-    <string name="shelf_similar_to">%1$s와 비슷한 음악</string>
+    <string name="shelf_similar_to">%1$s 스타일의 음악</string>
     <string name="shelf_single">싱글</string>
-    <string name="shelf_song_item">음악</string>
+    <string name="shelf_song_item">곡</string>
     <string name="shelf_top_music_videos">인기 뮤직비디오</string>
     <string name="shelf_top_tunes_right_now">현재 인기 음악</string>
     <string name="shelf_trending">인기 급상승</string>
@@ -211,8 +214,8 @@
     <string name="mixes_yours">내 믹스</string>
     <string name="mixes_none">아직 믹스가 없습니다. 계속 들으면 YouTube Music이 믹스를 만들어 드립니다.</string>
     <string name="top_pick_mood_for_you">취향에 맞는 분위기</string>
-    <string name="top_pick_featuring">%1$s 피처링</string>
-    <string name="top_pick_and_similar">%1$s 외 비슷한 아티스트</string>
+    <string name="top_pick_featuring">추천 아티스트 · %1$s</string>
+    <string name="top_pick_and_similar">%1$s 그리고 비슷한 아티스트</string>
     <string name="top_pick_named_station">%1$s 스테이션</string>
     <string name="top_pick_your_station">내 스테이션</string>
     <string name="top_pick_discovery_station">새로운 음악 발견</string>
@@ -228,7 +231,7 @@
     <string name="mood_focus">집중</string>
     <string name="mood_focus_line">몰입을 유지해 줄 차분한 음악.</string>
     <string name="mood_heartbreak">이별</string>
-    <string name="mood_heartbreak_line">눈물 한 방울씩, 이별 노래.</string>
+    <string name="mood_heartbreak_line">이별 후 눈물 날 때 듣는 노래.</string>
     <string name="mood_love">사랑</string>
     <string name="mood_love_line">이 순간을 위한 로맨틱한 노래.</string>
     <string name="find_your_mood">내 분위기 찾기</string>
@@ -280,7 +283,7 @@
     <string name="mix_view_one_bar">1마디</string>
     <string name="mix_view_seconds">%1$d초</string>
     <string name="mix_view_bpm">%1$d bpm</string>
-    <string name="add_to_queue">대기열에 추가</string>
+    <string name="automix_overview_unavailable">예정된 Automix 전환 없음</string>
     <string name="queue_selected_count">%1$d개 선택됨</string>
     <string name="queue_select_all">모두 선택</string>
     <string name="queue_select">선택</string>
@@ -289,7 +292,4 @@
     <string name="queue_download">다운로드</string>
     <string name="queue_selection_remove">제거</string>
     <string name="queue_add_all_to_playlist">모두 재생목록에 추가</string>
-    <string name="best_part">베스트 파트</string>
-    <string name="best_part_description">베스트 파트로 건너뛰기</string>
-    <string name="automix_overview_unavailable">예정된 Automix 전환 없음</string>
 </resources>

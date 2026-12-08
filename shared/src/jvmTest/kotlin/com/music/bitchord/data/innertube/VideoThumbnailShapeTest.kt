@@ -14,6 +14,7 @@ class VideoThumbnailShapeTest {
         musicVideoType: String?,
         width: Int,
         height: Int,
+        subtitleRuns: String = """{ "text": "An artist" }""",
     ): String {
         val config = musicVideoType?.let {
             """,
@@ -47,7 +48,7 @@ class VideoThumbnailShapeTest {
             },
             "flexColumns": [
               { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "A title" } ] } } },
-              { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "An artist" } ] } } }
+              { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ $subtitleRuns ] } } }
             ]
           }
         }"""
@@ -77,5 +78,60 @@ class VideoThumbnailShapeTest {
 
         assertFalse(songs[0].isVideo)
         assertTrue(songs[1].isVideo)
+    }
+
+    /**
+     * YouTube stamps some ordinary music uploads on a non-music audio track
+     * page as PODCAST_EPISODE, billed to an artist rather than a show. That
+     * type alone must not take them out of the video frame: the radio mix's
+     * "Pehle Bhi Main" came back square for exactly this.
+     */
+    @Test
+    fun podcastTypeOnAMusicUploadIsStillAVideo() {
+        val artist = """
+            {
+              "text": "Vishal Mishra",
+              "navigationEndpoint": {
+                "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_ARTIST" }
+                  }
+                }
+              }
+            }"""
+        val songs = parse(
+            row(
+                "upload", "MUSIC_VIDEO_TYPE_PODCAST_EPISODE", width = 400, height = 400,
+                subtitleRuns = artist,
+            ),
+        )
+
+        assertTrue(songs.single().isVideo, "an artist-linked podcast-typed upload is a video")
+    }
+
+    /** A real episode links to its show, and is played as audio even with widescreen art. */
+    @Test
+    fun podcastTypeWithAShowLinkStaysAudio() {
+        val show = """
+            {
+              "text": "A show",
+              "navigationEndpoint": {
+                "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE"
+                    }
+                  }
+                }
+              }
+            }"""
+        val songs = parse(
+            row(
+                "episode", "MUSIC_VIDEO_TYPE_PODCAST_EPISODE", width = 400, height = 225,
+                subtitleRuns = show,
+            ),
+        )
+
+        assertFalse(songs.single().isVideo)
     }
 }

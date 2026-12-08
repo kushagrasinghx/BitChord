@@ -751,12 +751,23 @@ object InnertubeParser {
         // A podcast episode is billed to its show — "Episode • Sep 1 • Huberman
         // Lab" — and the show links to a podcast page, not an artist, so
         // neither credit reader above finds it and the date stood in instead.
-        val episode = rowType == "episode" || renderer.isPodcastEpisode()
-        val show = if (episode) showNameFromRuns(subtitleRuns) else null
+        //
+        // The type alone is not enough: YouTube also stamps ordinary music
+        // uploads on a non-music audio track page as PODCAST_EPISODE, billed
+        // to an artist. Reading those as episodes put their widescreen still
+        // in a square frame (a radio mix's "Pehle Bhi Main", for one). Only a
+        // row that says "Episode" or links to a show is an episode; any other
+        // row carrying the type is a video.
+        val show = showNameFromRuns(subtitleRuns)
+        val episode = rowType == "episode" || show != null
 
         val thumbnails = renderer.o("thumbnail").o("musicThumbnailRenderer")
             .o("thumbnail").a("thumbnails")
-        val videoType = renderer.musicVideoType().asVideoOrNull()
+        val videoType = if (renderer.isPodcastEpisode() && !episode) {
+            true
+        } else {
+            renderer.musicVideoType().asVideoOrNull()
+        }
 
         return Song(
             videoId = videoId,

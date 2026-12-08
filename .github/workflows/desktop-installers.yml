@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 # Builds the wavr desktop installers on the desktop-krishna branch and
-# publishes them to a GitHub prerelease (no merge to main).
+# publishes them to a GitHub release (not latest) (no merge to main).
 # Outputs are UNSIGNED: macOS Gatekeeper warns (right-click > Open),
 # Windows SmartScreen warns ("More info" > "Run anyway").
 # macOS job removed: the macos-14 runner config is not supported for this account. wavr needs mpv on PATH at runtime.
@@ -34,6 +34,9 @@ jobs:
           git apply --whitespace=nowarn fix6/fix6_wavr.patch
           git apply --whitespace=nowarn handoff1/handoff1_wavr.patch
           git apply --whitespace=nowarn handoff2/handoff2_wavr.patch
+          cat handoff3/n3p_02a.txt handoff3/n3p_02b.txt handoff3/n3p_02c.txt handoff3/n3p_02d.txt > handoff3/n3_02.patch
+          for f in handoff3/n3_*.patch; do git apply --whitespace=nowarn "$f"; done
+          python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
           # The K2 compile of the full app needs more heap than the default.
           echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC" >> gradle.properties
           ./gradlew :app:compileProdReleaseKotlin
@@ -54,6 +57,9 @@ jobs:
           git apply --index --whitespace=nowarn fix6/fix6_wavr.patch
           git apply --whitespace=nowarn handoff1/handoff1_wavr.patch
           git apply --whitespace=nowarn handoff2/handoff2_wavr.patch
+          cat handoff3/n3p_02a.txt handoff3/n3p_02b.txt handoff3/n3p_02c.txt handoff3/n3p_02d.txt > handoff3/n3_02.patch
+          for f in handoff3/n3_*.patch; do git apply --whitespace=nowarn "$f"; done
+          python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
           sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.5"|' build.gradle.kts
           grep -n bitchordVersionName build.gradle.kts
       # Pinned mpv: exact release asset + SHA-256. Fails loudly instead of shipping a mute player.
@@ -117,7 +123,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-      - name: Publish prerelease with installers
+      - name: Publish release with installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -125,7 +131,7 @@ jobs:
           cd dist
           find . -mindepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.zip' -o -name '*.sha256' \) -exec cp {} . \;
           tag="desktop-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
+          gh release create "$tag" --target "$GITHUB_SHA" --latest=false \
             --title "wavr desktop build ${GITHUB_RUN_NUMBER} (unsigned)" \
-            --notes "Unsigned desktop installers from the desktop-krishna branch. Windows: SmartScreen > More info > Run anyway. wavr needs mpv installed and on PATH." \
+            --notes-file "$GITHUB_WORKSPACE/RELEASE_NOTES.md" \
             $(ls ./*.msi ./*.exe ./*.zip ./*.sha256 2>/dev/null)

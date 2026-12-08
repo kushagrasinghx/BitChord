@@ -217,4 +217,29 @@ class AppUpdateDownloadTest {
         // Either shape is fine: it stopped, and it didn't report success.
         assertTrue(outcome?.getOrNull() != true)
     }
+
+    private fun sha256(bytes: ByteArray) =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun verifyAcceptsMatchingSizeAndDigest() {
+        val file = tmp.newFile().also { it.writeBytes(payload) }
+        assertNull(AppUpdateChecker.verifyDownload(payload.size.toLong(), sha256(payload), file))
+        assertNull(AppUpdateChecker.verifyDownload(null, null, file))
+    }
+
+    @Test
+    fun verifyRejectsWrongSizeOrDigest() {
+        val file = tmp.newFile().also { it.writeBytes(payload) }
+        assertTrue(AppUpdateChecker.verifyDownload(payload.size + 1L, null, file)!!.contains("size"))
+        assertTrue(AppUpdateChecker.verifyDownload(null, sha256(ByteArray(3)), file)!!.contains("SHA-256"))
+    }
+
+    @Test
+    fun resumedFileStillMatchesTheDigestOfTheWholeFile() {
+        val file = tmp.newFile()
+        file.writeBytes(payload.copyOfRange(0, 100_000))
+        assertTrue(AppUpdateChecker.transfer(url(), file))
+        assertNull(AppUpdateChecker.verifyDownload(payload.size.toLong(), sha256(payload), file))
+    }
 }

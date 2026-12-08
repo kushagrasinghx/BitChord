@@ -6,6 +6,9 @@ import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -108,6 +111,8 @@ object ListeningStats {
 
     fun init(context: Context) {
         directory = File(context.filesDir, DIRECTORY)
+        // Other devices' months, added in by [summary]; see PeerListening.
+        PeerListening.init(context)
         // Opening a month means reading and parsing it, and the first thing to
         // ask for one is the playback sampler — on the main thread, a few
         // seconds into the first track. Done here instead, it has happened long
@@ -157,6 +162,7 @@ object ListeningStats {
             if (track.albumId == null) track.albumId = song.albumId
             if (track.artistId == null) track.artistId = song.artistId
             if (track.art == null) track.art = song.thumbnailUrl
+            if (song.isPodcast) track.podcast = true
             if (countsAsPlay) track.plays++
 
             // Day-level sub-bucket for the track.
@@ -181,7 +187,11 @@ object ListeningStats {
             // whoever its page opens, and crediting a feature the same as a
             // headline act puts a guest verse on a chart of what someone
             // listens to.
-            primaryArtist(song.artist)?.let { name ->
+            //
+            // A podcast episode is billed to its show, which is not an artist
+            // anyone listens to music by: its minutes stay on the track (and
+            // in the totals below) but go to no artist or album chart.
+            primaryArtist(song.artist)?.takeUnless { song.isPodcast }?.let { name ->
                 // Asked here rather than in the recorder, because here is where
                 // the credit has already been reduced to a person: asking about
                 // "Cheema Y & Gur Sidhu" gets a picture of nobody and a genre of
@@ -206,7 +216,7 @@ object ListeningStats {
                 }
             }
 
-            song.albumName?.trim()?.takeIf { it.isNotEmpty() }?.let { name ->
+            song.albumName?.trim()?.takeIf { it.isNotEmpty() && !song.isPodcast }?.let { name ->
                 // Keyed on albumId when available (stable across artist-credit
                 // variations), falling back to name+artist for local files.
                 val key = albumKey(song.albumId, name, song.artist)
@@ -331,25 +341,97 @@ object ListeningStats {
         }?.let { return@withContext it.summary }
 
         val merged = MergedBucket()
+        // This device's month first, then every other device's copy of it —
+        // see [PeerListening]. Each is a separate sum of separate plays, so
+        // adding them is the whole of the merge. Own first so that where two
+        // entries fold into one row (a local file, say), the id that survives
+        // is one this phone can open.
+        fun monthBuckets(month: YearMonth): List<StoredBucket> =
+            listOfNotNull(read(month.toString())) + PeerListening.buckets(month.toString())
         when {
             period.needsDayFilter() -> {
                 // Week may span two months: read both, filter by day.
                 val range = period.range(today)!!
-                months().filter { month ->
+                allMonths().filter { month ->
                     val start = month.atDay(1)
                     val end = month.atEndOfMonth()
                     !(end < range.first || start > range.second)
-                }.forEach { month -> read(month.toString())?.let { bucket -> merged.add(bucket, range) } }
+                }.forEach { month -> monthBuckets(month).forEach { bucket -> merged.add(bucket, range) } }
             }
             else -> {
-                months().filter { period.covers(it, today) }
-                    .forEach { month -> read(month.toString())?.let(merged::add) }
+                allMonths().filter { period.covers(it, today) }
+                    .forEach { month -> monthBuckets(month).forEach(merged::add) }
             }
         }
         merged.toSummary(period, today).also {
             cached = Cached(period, version, facts, today, it)
         }
     }
+
+    /**
+     * One calendar [year] in full, for the Replay year story.
+     *
+     * Apart from [summary] because it needs a year the periods can't name: from
+     * January the 1st to the 15th the story is still about the year that just
+     * ended, and [ReplayPeriod.THIS_YEAR] has already moved on. Not cached:
+     * it is read once each time the story's button appears, a dozen month files
+     * at most, and caching it here would evict the Library's Lifetime summary
+     * from [cached] every time Home was opened.
+     *
+     * Peers are merged in exactly as [summary] does, so the year is every
+     * synced device's year.
+     */
+    suspend fun year(year: Int): ReplayYearData = withContext(Dispatchers.IO) {
+        flushAndAwait()
+        val today = LocalDate.now()
+        val months = allMonths().filter { it.year == year }
+        val merged = MergedBucket()
+        val dayMs = HashMap<String, Long>()
+        val monthTops = ArrayList<ReplayMonthTop>()
+        months.forEach { month ->
+            val buckets = bucketsOf(month)
+            buckets.forEach(merged::add)
+            buckets.forEach { bucket ->
+                bucket.days.forEach { (day, ms) ->
+                    val date = "${bucket.month}-%02d".format(Locale.ROOT, day)
+                    dayMs[date] = (dayMs[date] ?: 0L) + ms
+                }
+            }
+            // A month on its own, for its top song only. Ranked by the same
+            // merge as the year, so a month's chart agrees with the Replay's.
+            val single = MergedBucket().apply { buckets.forEach(::add) }
+            single.toSummary(ReplayPeriod.THIS_YEAR, today).songs.firstOrNull()
+                ?.let { monthTops += ReplayMonthTop(month, it) }
+        }
+        val summary = merged.toSummary(ReplayPeriod.THIS_YEAR, today).copy(label = year.toString())
+        // The song that carried the busiest day: the track that ranks first on
+        // that date's time and plays, as [rankedByTimeAndPlays] weighs them.
+        // Months recorded before tracks kept per-day entries have none, and
+        // the story picks another song.
+        val busiestDaySong = summary.busiestDay?.let { date ->
+            val month = runCatching { YearMonth.parse(date.take(7)) }.getOrNull() ?: return@let null
+            val best = bucketsOf(month).flatMap { it.tracks }
+                .groupBy { it.id }
+                .filterValues { entries -> entries.none { it.countsAsPodcast() } }
+                .map { (id, entries) ->
+                    Triple(
+                        id,
+                        entries.sumOf { it.days[date]?.ms ?: 0L },
+                        entries.sumOf { it.days[date]?.plays ?: 0 },
+                    )
+                }
+                .filter { it.second > 0 }
+                .rankedByTimeAndPlays(ms = { it.second }, plays = { it.third })
+                .firstOrNull()
+                ?.first ?: return@let null
+            summary.songs.firstOrNull { it.song.videoId == best }?.song
+        }
+        ReplayYearData(year, summary, dayMs, monthTops, busiestDaySong)
+    }
+
+    /** This device's copy of [month], then every other device's. See [summary]. */
+    private fun bucketsOf(month: YearMonth): List<StoredBucket> =
+        listOfNotNull(read(month.toString())) + PeerListening.buckets(month.toString())
 
     /** Every month with a file, oldest first. */
     fun months(): List<YearMonth> {
@@ -360,6 +442,28 @@ object ListeningStats {
                 ?.let { runCatching { YearMonth.parse(it) }.getOrNull() }
         }.sorted()
     }
+
+    /**
+     * Every month with listening on this device or any other synced to it,
+     * oldest first: what the Replay reads, where [months] is what this device
+     * owns and uploads.
+     */
+    fun allMonths(): List<YearMonth> = (months() + PeerListening.months()).distinct().sorted()
+
+    /**
+     * Another device's months have been downloaded or dropped: the summary
+     * held is no longer the answer. See [PeerListening].
+     */
+    fun peersChanged() {
+        version++
+        cached = null
+        _peerRevision.value++
+    }
+
+    private val _peerRevision = MutableStateFlow(0)
+
+    /** Bumped by [peersChanged], for a page that should redraw when it does. */
+    val peerRevision: StateFlow<Int> = _peerRevision.asStateFlow()
 
     private fun read(key: String): StoredBucket? {
         val file = File(directory, "$key.json")
@@ -532,7 +636,7 @@ object ListeningStats {
 
         fun add(bucket: StoredBucket) {
             bucket.tracks.forEach { entry ->
-                tracks.merge(entry.id, entry.copy()) { a, b -> a.also { it.absorb(b) } }
+                tracks.merge(mergeKey(entry), entry.copy()) { a, b -> a.also { it.absorb(b) } }
             }
             bucket.artists.forEach { entry ->
                 val lead = entry.copy(name = primaryArtist(entry.name) ?: entry.name)
@@ -567,7 +671,7 @@ object ListeningStats {
         fun add(bucket: StoredBucket, range: Pair<LocalDate, LocalDate>) {
             // Merge entity-level data (tracks/artists/albums) so weekRange() can read them.
             bucket.tracks.forEach { entry ->
-                tracks.merge(entry.id, entry.copy()) { a, b -> a.also { it.absorb(b) } }
+                tracks.merge(mergeKey(entry), entry.copy()) { a, b -> a.also { it.absorb(b) } }
             }
             bucket.artists.forEach { entry ->
                 val lead = entry.copy(name = primaryArtist(entry.name) ?: entry.name)
@@ -581,7 +685,7 @@ object ListeningStats {
             addDaySubs(bucket)
             bucket.days.forEach { (day, ms) ->
                 val candidate = "${bucket.month}-%02d".format(day)
-                val date = runCatching { LocalDate.parse(candidate.replace("-", "/")) }.getOrNull()
+                val date = runCatching { LocalDate.parse(candidate) }.getOrNull()
                     ?: return@forEach
                 if (date >= range.first && date <= range.second) {
                     days[candidate] = (days[candidate] ?: 0L) + ms
@@ -593,49 +697,35 @@ object ListeningStats {
             // For weekly mode, compute per-entity totals from day-level sub-buckets.
             val weekRange = if (period.needsDayFilter()) period.range(today) else null
 
-            val rankedSongs = if (weekRange != null) {
-                tracks.values
-                    .mapNotNull { entry ->
-                        val (ms, plays) = entry.weekRange(weekRange)
-                        if (ms > 0) entry to (ms to plays) else null
-                    }
-                    .sortedWith(compareByDescending<Pair<TrackEntry, Pair<Long, Int>>> { it.second.first }
-                        .thenByDescending { it.second.second })
-                    .map { (entry, msPlays) ->
-                        val (ms, plays) = msPlays
-                        RankedSong(
-                            song = Song(
-                                videoId = entry.id,
-                                title = entry.title,
-                                artist = entry.artist,
-                                thumbnailUrl = entry.art,
-                                artistId = entry.artistId,
-                                albumId = entry.albumId,
-                                albumName = entry.album,
-                            ),
-                            ms = ms,
-                            plays = plays,
-                        )
-                    }
+            val songTotals = if (weekRange != null) {
+                tracks.values.mapNotNull { entry ->
+                    val (ms, plays) = entry.weekRange(weekRange)
+                    if (ms > 0) Triple(entry, ms, plays) else null
+                }
             } else {
-                tracks.values
-                    .sortedWith(compareByDescending<TrackEntry> { it.ms }.thenByDescending { it.plays })
-                    .map {
-                        RankedSong(
-                            song = Song(
-                                videoId = it.id,
-                                title = it.title,
-                                artist = it.artist,
-                                thumbnailUrl = it.art,
-                                artistId = it.artistId,
-                                albumId = it.albumId,
-                                albumName = it.album,
-                            ),
-                            ms = it.ms,
-                            plays = it.plays,
-                        )
-                    }
+                tracks.values.map { Triple(it, it.ms, it.plays) }
             }
+            // Podcast episodes are listening, so their minutes count towards
+            // the total, but they aren't songs, so they're kept off the chart.
+            val (podcastTotals, musicTotals) = songTotals.partition { it.first.countsAsPodcast() }
+            val podcastMs = podcastTotals.sumOf { it.second }
+            val rankedSongs = musicTotals
+                .rankedByTimeAndPlays(ms = { it.second }, plays = { it.third })
+                .map { (entry, ms, plays) ->
+                    RankedSong(
+                        song = Song(
+                            videoId = entry.id,
+                            title = entry.title,
+                            artist = entry.artist,
+                            thumbnailUrl = entry.art,
+                            artistId = entry.artistId,
+                            albumId = entry.albumId,
+                            albumName = entry.album,
+                        ),
+                        ms = ms,
+                        plays = plays,
+                    )
+                }
 
             // The artist's own picture and page where one has been found, and
             // the track's sleeve where one hasn't -- see [ArtistFacts]. Resolved
@@ -643,8 +733,18 @@ object ListeningStats {
             // the artist, not about the evening they were played on: written
             // into every month it would freeze at whatever was known the first
             // time they came up, and be missing from every month before that.
+            // A show's name went onto the artist chart before episodes were
+            // told apart (and for the first seconds of one, before its lookup
+            // lands). A name that only ever fronts podcasts is a show, not an
+            // artist; one that also has songs keeps its row.
+            fun artistKeyOf(name: String) = (primaryArtist(name) ?: name).lowercase(Locale.ROOT)
+            val (podcastTracks, musicTracks) = tracks.values.partition { it.countsAsPodcast() }
+            val showKeys = podcastTracks.mapTo(HashSet()) { artistKeyOf(it.artist) } -
+                musicTracks.mapTo(HashSet()) { artistKeyOf(it.artist) }
+            val musicArtists = artists.values.filter { artistKeyOf(it.name) !in showKeys }
+
             val rankedArtists = if (weekRange != null) {
-                artists.values
+                musicArtists
                     .mapNotNull { entry ->
                         val (ms, plays) = entry.weekRange(weekRange)
                         if (ms > 0) entry to (ms to plays) else null
@@ -663,7 +763,7 @@ object ListeningStats {
                         )
                     }
             } else {
-                artists.values
+                musicArtists
                     .sortedWith(compareByDescending<NameEntry> { it.ms }.thenByDescending { it.plays })
                     .map {
                         RankedEntry(
@@ -677,8 +777,9 @@ object ListeningStats {
                     }
             }
 
+            val releases = foldAlbumsByTitle(albums.values)
             val rankedAlbums = if (weekRange != null) {
-                albums.values
+                releases
                     .mapNotNull { entry ->
                         val (ms, plays) = entry.weekRange(weekRange)
                         if (ms > 0) entry to (ms to plays) else null
@@ -690,7 +791,7 @@ object ListeningStats {
                         RankedEntry(entry.name, entry.sub, entry.art, entry.id, ms, plays)
                     }
             } else {
-                albums.values
+                releases
                     .sortedWith(compareByDescending<NameEntry> { it.ms }.thenByDescending { it.plays })
                     .map { RankedEntry(it.name, it.sub, it.art, it.id, it.ms, it.plays) }
             }
@@ -733,7 +834,7 @@ object ListeningStats {
             return ReplaySummary(
                 period = period,
                 label = period.label(today),
-                totalMs = rankedSongs.sumOf { it.ms },
+                totalMs = rankedSongs.sumOf { it.ms } + podcastMs,
                 totalPlays = rankedSongs.sumOf { it.plays },
                 songs = rankedSongs,
                 artists = rankedArtists,
@@ -771,6 +872,52 @@ object ListeningStats {
     /** @see albumKey(albumId, name, artist) — overload for keyed lookups. */
     private fun albumKey(albumId: String?, name: String, artist: String): String =
         albumId?.let { it } ?: albumKey(name, artist)
+
+    /**
+     * Which row of the song chart [entry] is added into.
+     *
+     * A track's id, except for a file on the device: its id is a `content://`
+     * or `file://` address that only means something on the phone that played
+     * it, so the same song played from two phones' storage would otherwise be
+     * two rows. Those fold by title and artist instead.
+     */
+    internal fun mergeKey(entry: TrackEntry): String =
+        if (entry.id.startsWith("content://") || entry.id.startsWith("file://")) {
+            "local" + ALBUM_KEY_SEPARATOR + albumKey(entry.title, entry.artist)
+        } else {
+            entry.id
+        }
+
+    /**
+     * [albums] with every entry that would be drawn as the same row folded into one.
+     *
+     * Filing by [albumKey] (id first) keeps one release apart from another, but
+     * it also keeps one album apart from *itself*: a month written before the
+     * track carried an album id files it by name, a later month files it by id,
+     * and YouTube hands out more than one id for the same record. Over a year
+     * those land as two entries with the same title and artist, which splits the
+     * album's minutes across two rows and gives the Replay list two items with
+     * the same key, which Compose answers by crashing.
+     *
+     * Entries with an id go first so the one that survives can still open the
+     * album page; among those, the most played one's picture and id win.
+     * Copies are folded, never the entries passed in.
+     */
+    internal fun foldAlbumsByTitle(albums: Collection<NameEntry>): List<NameEntry> {
+        val folded = LinkedHashMap<String, NameEntry>()
+        albums
+            .sortedWith(compareByDescending<NameEntry> { it.id != null }.thenByDescending { it.ms })
+            .forEach { entry ->
+                val key = albumKey(entry.name, entry.sub.orEmpty())
+                val existing = folded[key]
+                if (existing == null) {
+                    folded[key] = entry.copy(days = entry.days.mapValuesTo(mutableMapOf()) { it.value.copy() })
+                } else {
+                    existing.absorb(entry)
+                }
+            }
+        return folded.values.toList()
+    }
 
     /** @see albumKey */
     private val ALBUM_KEY_SEPARATOR = Char(UNIT_SEPARATOR).toString()
@@ -857,11 +1004,26 @@ data class TrackEntry(
     var last: Long = 0L,
     /** Per-day breakdown for weekly queries. Key: "YYYY-MM-DD". */
     var days: MutableMap<String, DayStats> = mutableMapOf(),
+    /** Played as a podcast episode — see [Song.isPodcast]. Once set, never cleared. */
+    var podcast: Boolean = false,
 ) {
+    /**
+     * Whether Replay should keep this off its charts and count only its
+     * minutes. Months recorded before the flag existed never set it, so an
+     * unflagged entry is judged by shape: no album, and the better part of an
+     * hour per listen, which is an episode (or a long mix), not a song.
+     */
+    fun countsAsPodcast(): Boolean {
+        if (podcast) return true
+        if (album != null || albumId != null) return false
+        return ms >= LONG_LISTEN_MS * plays.coerceAtLeast(1)
+    }
+
     fun absorb(other: TrackEntry) {
         ms += other.ms
         plays += other.plays
         last = maxOf(last, other.last)
+        podcast = podcast || other.podcast
         if (album == null) album = other.album
         if (albumId == null) albumId = other.albumId
         if (artistId == null) artistId = other.artistId
@@ -988,8 +1150,42 @@ data class RankedEntry(
     val plays: Int,
 )
 
+/** A calendar year, for the Replay year story. See [ListeningStats.year]. */
+data class ReplayYearData(
+    val year: Int,
+    val summary: ReplaySummary,
+    /** Milliseconds listened per day, keyed `YYYY-MM-DD`. Days with nothing are absent. */
+    val dayMs: Map<String, Long>,
+    /** Each month's top song, oldest month first. Months with nothing are absent. */
+    val monthTops: List<ReplayMonthTop>,
+    /** The song played most on [ReplaySummary.busiestDay], when the months kept per-day counts. */
+    val busiestDaySong: Song?,
+)
+
+/** One month's top song. */
+data class ReplayMonthTop(val month: YearMonth, val song: RankedSong)
+
+/** Average listening per play past which an unflagged, album-less track reads as a podcast. */
+private const val LONG_LISTEN_MS = 20 * 60_000L
+
 /** A song row, which keeps the whole [Song] so tapping it can play it. */
 data class RankedSong(val song: Song, val ms: Long, val plays: Int)
+
+/**
+ * Orders songs by time listened and times played together, so a short track
+ * on repeat isn't buried under one long mix heard once. Each counts as a share
+ * of the period's highest (time / most time + plays / most plays), which
+ * weighs them equally whatever the scale; time, then plays, breaks a tie.
+ */
+internal fun <T> List<T>.rankedByTimeAndPlays(ms: (T) -> Long, plays: (T) -> Int): List<T> {
+    if (isEmpty()) return this
+    val topMs = maxOf(ms).coerceAtLeast(1L).toDouble()
+    val topPlays = maxOf(plays).coerceAtLeast(1).toDouble()
+    val score = { item: T -> ms(item) / topMs + plays(item) / topPlays }
+    return sortedWith(
+        compareByDescending(score).thenByDescending(ms).thenByDescending(plays),
+    )
+}
 
 /** How far back a Replay reaches. */
 enum class ReplayPeriod(val chip: String) {

@@ -2,6 +2,7 @@ package com.music.bitchord.data.sources.module
 
 import android.util.Log
 import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.sources.readBounded
 import com.music.bitchord.data.Http
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +13,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.Request
 
 /**
@@ -34,7 +39,8 @@ internal fun redactModuleUrl(url: String): String =
  * module's exported search/stream functions.
  *
  * Ported from Convx's `ModuleManager`, adapted to use BitChord's shared
- * [Http.client] OkHttp instance rather than a separate Ktor client.
+ * [Http.transportClient] OkHttp instance rather than a separate Ktor client.
+ * The transport deliberately excludes the ambient WebDAV credential.
  *
  * One instance should be held per [ModuleSource] config so that loaded
  * engines survive across successive search calls.
@@ -132,7 +138,7 @@ class ModuleManager {
                 TrackLog.d(TAG, "▶ fetchIndex(${redactModuleUrl(sourceUrl)})")
                 runCatching {
                     val request = Request.Builder().url(sourceUrl).build()
-                    Http.client.newCall(request).execute().use { resp ->
+                    Http.transportClient.newCall(request).execute().use { resp ->
                         if (!resp.isSuccessful) {
                             throw Exception("HTTP ${resp.code} from ${redactModuleUrl(sourceUrl)}")
                         }
@@ -215,12 +221,23 @@ class ModuleManager {
             }
 
             TrackLog.d(TAG, "  Resolved download URL: ${redactModuleUrl(downloadUrl)}")
+            if (!ModuleSandboxPolicy.allowsModuleDownload(downloadUrl)) {
+                throw Exception("Module ${module.id} must be served over HTTPS (or a local index)")
+            }
             val request = Request.Builder().url(downloadUrl).build()
-            val jsCode = Http.client.newCall(request).execute().use { resp ->
+            val jsCode = Http.transportClient.newCall(request).execute().use { resp ->
+                // The client follows redirects, so check where the code really
+                // came from: an https URL redirecting to http would otherwise
+                // load module code over plaintext.
+                if (!ModuleSandboxPolicy.allowsModuleDownload(resp.request.url.toString())) {
+                    throw Exception("Module ${module.id} redirected to an address that is not HTTPS")
+                }
                 if (!resp.isSuccessful) {
                     throw Exception("HTTP ${resp.code} downloading module ${module.id}")
                 }
-                resp.body?.string() ?: throw Exception("Empty body for module ${module.id}")
+                val body = resp.body ?: throw Exception("Empty body for module ${module.id}")
+                val bytes = body.byteStream().use { readBounded(it, ModuleSandboxPolicy.MAX_MODULE_BYTES) }
+                bytes.toString(Charsets.UTF_8)
             }
             val baseUrl = downloadUrl.substringBeforeLast("/")
 
@@ -265,7 +282,7 @@ class ModuleManager {
             val result = QuickJsExecutor.callExport(
                 moduleId = loaded.module.id,
                 functionName = "searchTracks",
-                args = listOf("\"$query\"", limit.toString(), contextArg),
+                args = listOf(JsLiteral.encode(query), limit.toString(), contextArg),
             ).getOrThrow()
             json.decodeFromString<ModuleSearchResponse>(result).also {
                 TrackLog.d(TAG, "  ✓ Parsed ${it.tracks.size} tracks (total=${it.total})")
@@ -311,7 +328,7 @@ class ModuleManager {
             val result = QuickJsExecutor.callExport(
                 moduleId = loaded.module.id,
                 functionName = "getTrackStreamUrl",
-                args = listOf("\"$trackId\"", "\"$quality\"", contextArg),
+                args = listOf(JsLiteral.encode(trackId), JsLiteral.encode(quality), contextArg),
             ).getOrThrow()
             json.decodeFromString<ModuleStreamResponse>(result).also {
                 TrackLog.d(TAG, "  ✓ streamUrl=${it.streamUrl?.take(100) ?: "<none>"} quality=${it.track?.audioQuality}")
@@ -353,12 +370,9 @@ class ModuleManager {
      * out of it: every lookup landed on undefined and fell through to the
      * module's own default. Silent, and worth exactly one misplaced brace.
      */
-    private fun contextArg(settings: Map<String, String>): String =
-        settings.entries.joinToString(
-            separator = ",",
-            prefix = "{settings:{",
-            postfix = "}}",
-        ) { (key, value) -> "\"$key\":{\"value\":\"$value\"}" }
+    internal fun contextArg(settings: Map<String, String>): String = settingsContextArg(settings)
+
+    internal fun jsString(value: String): String = JsLiteral.encode(value)
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 

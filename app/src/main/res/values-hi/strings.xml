@@ -1293,6 +1293,10 @@
 
     <string name="source_needs_lossless_output">लॉसलेस आउटपुट चाहिए · लॉसलेस सपोर्ट करने वाला डिवाइस इस्तेमाल करें</string>
     <string name="source_needs_lossless_bt_codec">लॉसलेस आउटपुट चाहिए · Bluetooth %1$s पर है; लॉसलेस सपोर्ट करने वाला डिवाइस इस्तेमाल करें</string>
+    <string name="bt_codec_upgrade_title">%1$s पर बदलें</string>
+    <string name="bt_codec_upgrade_detail">आपके हेडफ़ोन %1$s सपोर्ट करते हैं, लेकिन फ़ोन %2$s इस्तेमाल कर रहा है। डेवलपर विकल्प खोलने के लिए टैप करें, फिर Bluetooth ऑडियो कोडेक को %1$s पर सेट करें।</string>
+    <string name="bt_codec_upgrade_detail_enable">आपके हेडफ़ोन %1$s सपोर्ट करते हैं, लेकिन फ़ोन %2$s इस्तेमाल कर रहा है। फ़ोन के बारे में खोलने के लिए टैप करें, डेवलपर विकल्प चालू करने के लिए बिल्ड नंबर पर 7 बार टैप करें, फिर Bluetooth ऑडियो कोडेक को %1$s पर सेट करें।</string>
+    <string name="source_needs_lossless_bt_upgrade">लॉसलेस आउटपुट चाहिए · Bluetooth %1$s पर है, लेकिन आपके हेडफ़ोन %2$s सपोर्ट करते हैं</string>
     <string name="source_needs_lossless_bt_unknown">लॉसलेस आउटपुट चाहिए · पता नहीं चल रहा कि कौन-सा Bluetooth कोडेक चल रहा है</string>
     <string name="source_downloads_on">डाउनलोड की अनुमति है</string>
     <string name="source_downloads_off">सिर्फ़ स्ट्रीमिंग</string>

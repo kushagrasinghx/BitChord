@@ -1210,6 +1210,10 @@
 
     <string name="source_needs_lossless_output">Cần đầu ra lossless · hãy dùng thiết bị hỗ trợ lossless</string>
     <string name="source_needs_lossless_bt_codec">Cần đầu ra lossless · Bluetooth đang dùng %1$s; hãy dùng thiết bị hỗ trợ lossless</string>
+    <string name="bt_codec_upgrade_title">Chuyển sang %1$s</string>
+    <string name="bt_codec_upgrade_detail">Tai nghe của bạn hỗ trợ %1$s nhưng điện thoại đang dùng %2$s. Nhấn để mở Tùy chọn nhà phát triển, rồi đặt Codec âm thanh Bluetooth thành %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Tai nghe của bạn hỗ trợ %1$s nhưng điện thoại đang dùng %2$s. Nhấn để mở Thông tin điện thoại, nhấn Số hiệu bản tạo 7 lần để bật Tùy chọn nhà phát triển, rồi đặt Codec âm thanh Bluetooth thành %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Cần đầu ra lossless · Bluetooth đang dùng %1$s nhưng tai nghe của bạn hỗ trợ %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Cần đầu ra lossless · không xác định được codec Bluetooth đang dùng</string>
     <string name="source_downloads_on">Cho phép tải xuống</string>
     <string name="source_downloads_off">Chỉ phát trực tuyến</string>

@@ -1270,6 +1270,10 @@
 
     <string name="source_needs_lossless_output">Perlu output lossless · gunakan perangkat yang mendukung lossless</string>
     <string name="source_needs_lossless_bt_codec">Perlu output lossless · Bluetooth memakai %1$s; gunakan perangkat yang mendukung lossless</string>
+    <string name="bt_codec_upgrade_title">Beralih ke %1$s</string>
+    <string name="bt_codec_upgrade_detail">Headphone Anda mendukung %1$s, tetapi ponsel memakai %2$s. Ketuk untuk membuka Opsi pengembang, lalu atur Codec Audio Bluetooth ke %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Headphone Anda mendukung %1$s, tetapi ponsel memakai %2$s. Ketuk untuk membuka Tentang ponsel, ketuk Nomor versi 7 kali untuk mengaktifkan Opsi pengembang, lalu atur Codec Audio Bluetooth ke %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Perlu output lossless · Bluetooth memakai %1$s, tetapi headphone Anda mendukung %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Perlu output lossless · codec Bluetooth yang dipakai tidak bisa diketahui</string>
     <string name="source_downloads_on">Unduhan diizinkan</string>
     <string name="source_downloads_off">Hanya streaming</string>

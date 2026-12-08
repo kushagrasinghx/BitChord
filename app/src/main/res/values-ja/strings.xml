@@ -1271,6 +1271,10 @@
 
     <string name="source_needs_lossless_output">ロスレス出力が必要 · ロスレス対応のデバイスを使用してください</string>
     <string name="source_needs_lossless_bt_codec">ロスレス出力が必要 · Bluetoothは%1$sです。ロスレス対応のデバイスを使用してください</string>
+    <string name="bt_codec_upgrade_title">%1$s に切り替え</string>
+    <string name="bt_codec_upgrade_detail">ヘッドホンは %1$s に対応していますが、スマートフォンは %2$s を使用しています。タップして開発者向けオプションを開き、Bluetooth オーディオ コーデックを %1$s に設定してください。</string>
+    <string name="bt_codec_upgrade_detail_enable">ヘッドホンは %1$s に対応していますが、スマートフォンは %2$s を使用しています。タップして「端末情報」を開き、ビルド番号を 7 回タップして開発者向けオプションを有効にしてから、Bluetooth オーディオ コーデックを %1$s に設定してください。</string>
+    <string name="source_needs_lossless_bt_upgrade">ロスレス出力が必要 · Bluetoothは%1$sですが、ヘッドホンは%2$sに対応しています</string>
     <string name="source_needs_lossless_bt_unknown">ロスレス出力が必要 · 使用中のBluetoothコーデックを判別できません</string>
     <string name="source_downloads_on">ダウンロード可</string>
     <string name="source_downloads_off">ストリーミングのみ</string>

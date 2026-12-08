@@ -1270,6 +1270,10 @@
 
     <string name="source_needs_lossless_output">需要無損輸出 · 請使用支援無損的裝置</string>
     <string name="source_needs_lossless_bt_codec">需要無損輸出 · 藍芽當前為 %1$s；請使用支援無損的裝置</string>
+    <string name="bt_codec_upgrade_title">切換至 %1$s</string>
+    <string name="bt_codec_upgrade_detail">你的耳機支援 %1$s，但手機正在使用 %2$s。輕觸以開啟開發人員選項，然後將藍牙音訊編解碼器設為 %1$s。</string>
+    <string name="bt_codec_upgrade_detail_enable">你的耳機支援 %1$s，但手機正在使用 %2$s。輕觸以開啟「關於手機」，連續輕觸版本號碼 7 次開啟開發人員選項，然後將藍牙音訊編解碼器設為 %1$s。</string>
+    <string name="source_needs_lossless_bt_upgrade">需要無損輸出 · 藍牙正在使用 %1$s，但你的耳機支援 %2$s</string>
     <string name="source_needs_lossless_bt_unknown">需要無損輸出 · 無法識別正在使用的藍芽編解碼器</string>
     <string name="source_downloads_off">僅限線上播放</string>
     <string name="lossless_output_permission">檢查藍芽編解碼器</string>

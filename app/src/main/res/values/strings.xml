@@ -1264,6 +1264,10 @@
 
     <string name="source_needs_lossless_output">Needs a lossless output · use a lossless supported device</string>
     <string name="source_needs_lossless_bt_codec">Needs a lossless output · Bluetooth is on %1$s; use a lossless supported device</string>
+    <string name="bt_codec_upgrade_title">Switch to %1$s</string>
+    <string name="bt_codec_upgrade_detail">Your headphones support %1$s, but the phone is using %2$s. Tap to open Developer options, then set Bluetooth audio codec to %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Your headphones support %1$s, but the phone is using %2$s. Tap to open About phone, tap Build number 7 times to turn on Developer options, then set Bluetooth audio codec to %1$s there.</string>
+    <string name="source_needs_lossless_bt_upgrade">Needs a lossless output · Bluetooth is on %1$s, but your headphones support %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Needs a lossless output · can’t tell which Bluetooth codec is in use</string>
     <string name="source_downloads_on">Downloads allowed</string>
     <string name="source_downloads_off">Streaming only</string>

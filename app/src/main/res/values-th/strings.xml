@@ -1276,6 +1276,10 @@
 
     <string name="source_needs_lossless_output">ต้องใช้เอาต์พุตแบบ lossless · ใช้อุปกรณ์ที่รองรับ lossless</string>
     <string name="source_needs_lossless_bt_codec">ต้องใช้เอาต์พุตแบบ lossless · Bluetooth ใช้ %1$s อยู่ ใช้อุปกรณ์ที่รองรับ lossless</string>
+    <string name="bt_codec_upgrade_title">เปลี่ยนเป็น %1$s</string>
+    <string name="bt_codec_upgrade_detail">หูฟังของคุณรองรับ %1$s แต่โทรศัพท์ใช้ %2$s แตะเพื่อเปิดตัวเลือกสำหรับนักพัฒนา แล้วตั้งค่าตัวแปลงสัญญาณเสียง Bluetooth เป็น %1$s</string>
+    <string name="bt_codec_upgrade_detail_enable">หูฟังของคุณรองรับ %1$s แต่โทรศัพท์ใช้ %2$s แตะเพื่อเปิดเกี่ยวกับโทรศัพท์ แตะหมายเลขบิลด์ 7 ครั้งเพื่อเปิดตัวเลือกสำหรับนักพัฒนา แล้วตั้งค่าตัวแปลงสัญญาณเสียง Bluetooth เป็น %1$s</string>
+    <string name="source_needs_lossless_bt_upgrade">ต้องใช้เอาต์พุตแบบ Lossless · Bluetooth ใช้ %1$s แต่หูฟังของคุณรองรับ %2$s</string>
     <string name="source_needs_lossless_bt_unknown">ต้องใช้เอาต์พุตแบบ lossless · ไม่ทราบว่ากำลังใช้ตัวแปลงสัญญาณ Bluetooth ใด</string>
     <string name="source_downloads_on">อนุญาตให้ดาวน์โหลด</string>
     <string name="source_downloads_off">สตรีมมิงเท่านั้น</string>

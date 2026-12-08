@@ -1302,6 +1302,10 @@
 
     <string name="source_needs_lossless_output">דורש פלט ללא אובדן · השתמשו במכשיר שתומך באודיו ללא אובדן</string>
     <string name="source_needs_lossless_bt_codec">דורש פלט ללא אובדן · ה‑Bluetooth משתמש ב‑%1$s; השתמשו במכשיר שתומך באודיו ללא אובדן</string>
+    <string name="bt_codec_upgrade_title">מעבר ל-%1$s</string>
+    <string name="bt_codec_upgrade_detail">האוזניות שלך תומכות ב-%1$s, אבל הטלפון משתמש ב-%2$s. הקישו כדי לפתוח את אפשרויות המפתחים, ושם הגדירו את קודק האודיו של Bluetooth ל-%1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">האוזניות שלך תומכות ב-%1$s, אבל הטלפון משתמש ב-%2$s. הקישו כדי לפתוח את \'אודות הטלפון\', הקישו 7 פעמים על \'מספר Build\' כדי להפעיל את אפשרויות המפתחים, ושם הגדירו את קודק האודיו של Bluetooth ל-%1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">נדרש פלט ללא אובדן · Bluetooth פועל ב-%1$s, אבל האוזניות שלך תומכות ב-%2$s</string>
     <string name="source_needs_lossless_bt_unknown">דורש פלט ללא אובדן · לא ניתן לדעת באיזה קודק Bluetooth נעשה שימוש</string>
     <string name="source_downloads_on">הורדות מותרות</string>
     <string name="source_downloads_off">הזרמה בלבד</string>

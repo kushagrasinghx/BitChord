@@ -1250,6 +1250,10 @@
 
     <string name="source_needs_lossless_output">Kayıpsız çıkış gerekir · kayıpsız sesi destekleyen bir cihaz kullanın</string>
     <string name="source_needs_lossless_bt_codec">Kayıpsız çıkış gerekir · Bluetooth %1$s kullanıyor; kayıpsız sesi destekleyen bir cihaz kullanın</string>
+    <string name="bt_codec_upgrade_title">%1$s kodeğine geç</string>
+    <string name="bt_codec_upgrade_detail">Kulaklığınız %1$s destekliyor ama telefon %2$s kullanıyor. Geliştirici seçeneklerini açmak için dokunun, ardından Bluetooth ses kodeğini %1$s yapın.</string>
+    <string name="bt_codec_upgrade_detail_enable">Kulaklığınız %1$s destekliyor ama telefon %2$s kullanıyor. Telefon hakkında sayfasını açmak için dokunun, Geliştirici seçeneklerini açmak için Yapım numarasına 7 kez dokunun, ardından Bluetooth ses kodeğini %1$s yapın.</string>
+    <string name="source_needs_lossless_bt_upgrade">Kayıpsız çıkış gerekli · Bluetooth %1$s kullanıyor ama kulaklığınız %2$s destekliyor</string>
     <string name="source_needs_lossless_bt_unknown">Kayıpsız çıkış gerekir · hangi Bluetooth kodeğinin kullanıldığı anlaşılamıyor</string>
     <string name="source_downloads_on">İndirmeye izin veriliyor</string>
     <string name="source_downloads_off">Yalnızca akış</string>

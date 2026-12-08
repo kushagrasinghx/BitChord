@@ -1232,6 +1232,10 @@
 
     <string name="source_needs_lossless_output">Richiede un’uscita lossless · usa un dispositivo compatibile con il lossless</string>
     <string name="source_needs_lossless_bt_codec">Richiede un’uscita lossless · il Bluetooth usa %1$s; usa un dispositivo compatibile con il lossless</string>
+    <string name="bt_codec_upgrade_title">Passa a %1$s</string>
+    <string name="bt_codec_upgrade_detail">Le tue cuffie supportano %1$s, ma il telefono usa %2$s. Tocca per aprire Opzioni sviluppatore, poi imposta Codec audio Bluetooth su %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Le tue cuffie supportano %1$s, ma il telefono usa %2$s. Tocca per aprire Info telefono, tocca 7 volte Numero build per attivare Opzioni sviluppatore, poi imposta Codec audio Bluetooth su %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Serve un\'uscita lossless · Il Bluetooth usa %1$s, ma le tue cuffie supportano %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Richiede un’uscita lossless · impossibile sapere quale codec Bluetooth è in uso</string>
     <string name="source_downloads_on">Download consentiti</string>
     <string name="source_downloads_off">Solo streaming</string>

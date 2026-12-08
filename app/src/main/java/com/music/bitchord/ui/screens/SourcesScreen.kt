@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.music.bitchord.playback.audio.LosslessOutput
+import com.music.bitchord.playback.audio.bluetooth.CodecSettings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Column
@@ -289,6 +290,15 @@ fun SourcesScreen(
             if (waiting && losslessOutput.bluetoothCodecUnknown) {
                 RowDivider()
                 BluetoothCodecPermissionRow()
+            }
+            // Headphones that offer a codec that would pass but are using
+            // another — they picked it themselves when they connected. Only the
+            // phone's Developer options can switch it, so point there.
+            val better = losslessOutput.betterBluetoothCodec
+            val current = losslessOutput.bluetoothCodec
+            if (waiting && better != null && current != null) {
+                RowDivider()
+                BluetoothCodecUpgradeRow(current = current, better = better)
             }
 
             RowDivider()
@@ -757,6 +767,55 @@ private fun BluetoothCodecPermissionRow() {
     }
 }
 
+/**
+ * "Switch to LDAC": the headphones offer a codec that passes the lossless
+ * gate, but the phone is on another. Opens Developer options, where
+ * Bluetooth audio codec is the only switch for it — or About phone, to turn
+ * Developer options on first.
+ */
+@Composable
+private fun BluetoothCodecUpgradeRow(current: String, better: String) {
+    val context = LocalContext.current
+    var developerOptions by remember { mutableStateOf(CodecSettings.developerOptionsEnabled(context)) }
+    // Back from Settings, where Developer options may have just been turned on.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        developerOptions = CodecSettings.developerOptionsEnabled(context)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { CodecSettings.open(context) }
+            .heightIn(min = 60.dp)
+            .padding(horizontal = ROW_INSET, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(24.dp))
+        Icon(
+            imageVector = SfIcons.Bluetooth,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(ICON_SIZE),
+        )
+        Spacer(Modifier.width(ICON_GAP))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.bt_codec_upgrade_title, better),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(
+                    if (developerOptions) R.string.bt_codec_upgrade_detail else R.string.bt_codec_upgrade_detail_enable,
+                    better,
+                    current,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 private fun SourceRow(
     position: Int,
@@ -878,6 +937,12 @@ private fun SourceRow(
                     awaitingOutput != null -> when {
                         awaitingOutput.bluetoothCodecUnknown ->
                             stringResource(R.string.source_needs_lossless_bt_unknown)
+                        awaitingOutput.bluetoothCodec != null && awaitingOutput.betterBluetoothCodec != null ->
+                            stringResource(
+                                R.string.source_needs_lossless_bt_upgrade,
+                                awaitingOutput.bluetoothCodec,
+                                awaitingOutput.betterBluetoothCodec,
+                            )
                         awaitingOutput.bluetoothCodec != null ->
                             stringResource(R.string.source_needs_lossless_bt_codec, awaitingOutput.bluetoothCodec)
                         else -> stringResource(R.string.source_needs_lossless_output)

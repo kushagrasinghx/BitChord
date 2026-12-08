@@ -496,7 +496,7 @@ private fun HomeTitle(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(
-                    text = "NOVA MUSIC",
+                    text = "NOVA.",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.6.sp,

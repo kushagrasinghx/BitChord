@@ -32,6 +32,7 @@ jobs:
         shell: bash
         run: |
           git apply --whitespace=nowarn fix6/fix6_wavr.patch
+          git apply --whitespace=nowarn handoff1/handoff1_wavr.patch
           # The K2 compile of the full app needs more heap than the default.
           echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC" >> gradle.properties
           ./gradlew :app:compileProdReleaseKotlin
@@ -50,7 +51,8 @@ jobs:
           git rm -rq --cached .
           git reset -q --hard
           git apply --index --whitespace=nowarn fix6/fix6_wavr.patch
-          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.3"|' build.gradle.kts
+          git apply --whitespace=nowarn handoff1/handoff1_wavr.patch
+          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.4"|' build.gradle.kts
           grep -n bitchordVersionName build.gradle.kts
       # Pinned mpv: exact release asset + SHA-256. Fails loudly instead of shipping a mute player.
       - name: Download and bundle mpv.exe (pinned + SHA-256 verified)

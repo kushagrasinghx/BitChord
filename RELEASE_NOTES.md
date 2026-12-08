@@ -1,12 +1,14 @@
 # wavr desktop PRERELEASE: Fix 7 for the play crash (UNTESTED, may fix the play crash on Krishna's PC)
 
-This is a prerelease for testing only. It is not the recommended Windows download; build 25 (1.0.7) stays the current one.
+This is a prerelease for testing only. It is not the recommended Windows download; build 25 (1.0.7) stays the current one. None of this has been run on a real Windows PC (compile-checked in CI only).
 
-What it changes on top of build 25 (compile-checked in CI only, never run on a real Windows PC):
-- Desktop AppUi host: the shared pages (Now Playing queue) threw "AppUi.install was not called" on desktop; a desktop host now answers (downloaded marks and library sort are real, swipe-to-play-next and pinned playlists are stubs).
-- mpv pipe fix: the Windows named pipe is read through kernel32 PeekNamedPipe/ReadFile so a blocked read can no longer freeze the player thread on loadfile.
-- Crossfade: equal-power curve, and the track handoff happens at the midpoint of the blend.
+What it changes on top of build 25:
+- Play crash: the shared pages (Now Playing queue) threw "AppUi.install was not called" on desktop; a desktop host now answers (downloaded marks and library sort are real, swipe-to-play-next and pinned playlists are stubs).
+- mpv pipe: the Windows named pipe is read through kernel32 PeekNamedPipe/ReadFile, so a blocked read can no longer freeze the player thread on loadfile.
 - Crash log: a plain-text log at %APPDATA%\wavr\logs\wavr.log with uncaught exceptions and play-path steps. It stays on the PC, nothing is uploaded.
+- Crossfade: equal-power curve, and the track handoff happens at the midpoint of the blend.
+- Settings: a "Download and install update" button next to "Check for updates". It uses the same updater as before: it reads the releases of flamex111/wavr on GitHub, checks the .sha256 file published with the same release, then starts the installer. The updater counts prereleases, so existing installs are offered this build.
+- Now Playing: the reCover theme shows the still cover instead of the looping clip.
 - Left out on purpose: animated album covers on Home. Their lookup uses Tidal's unofficial API (and Apple and community indexes), which wavr does not use on desktop, so that part of the submitted patch was removed.
 - Version 1.0.9. Unsigned, so SmartScreen may warn. mpv is bundled as before.
 

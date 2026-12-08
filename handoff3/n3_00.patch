@@ -1,0 +1,2388 @@
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+index 68b5232d..2316c16f 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+@@ -1,5 +1,10 @@
+ package com.music.wavr.desktop
+ 
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.ui.window.Tray
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.remember
+@@ -90,6 +95,31 @@ fun main(args: Array<String>) {
+             if (System.getProperty("wavr.autoReceive") == "true") {
+                 appState.handoffReceiver.start()
+             }
++            // -Dwavr.lyricsTheme=<id> picks a lyrics theme; -Dwavr.demoSong=<videoId>|<title>|<artist>
++            // loads a track's lyrics and opens Now Playing for theme verification.
++            System.getProperty("wavr.lyricsTheme")?.let(appState::setLyricsTheme)
++            System.getProperty("wavr.demoSong")?.let { spec ->
++                val parts = spec.split("|")
++                val song = com.music.bitchord.data.model.Song(
++                    videoId = parts[0],
++                    title = parts.getOrElse(1) { "Demo" },
++                    artist = parts.getOrElse(2) { "" },
++                    // YouTube's thumbnail URL is deterministic, so the staged
++                    // track still gets its real cover without a metadata call.
++                    thumbnailUrl = parts.getOrElse(3) {
++                        "https://i.ytimg.com/vi/${parts[0]}/hqdefault.jpg"
++                    },
++                )
++                // wavr.demoPlay=false stages the track without starting mpv,
++                // so verification runs never touch the native video path.
++                if (System.getProperty("wavr.demoPlay") == "false") {
++                    appState.player.stageSingle(song)
++                } else {
++                    appState.player.playSingle(song)
++                }
++                appState.loadLyricsFor(song)
++                appState.setShowNowPlaying(true)
++            }
+         }
+ 
+         // The usable screen area (taskbar excluded). A window taller than this puts the
+@@ -105,11 +135,57 @@ fun main(args: Array<String>) {
+         )
+ 
+         val icon = painterResource("icons/1-wavrmark.png")
++        val uiNow by appState.ui.collectAsState()
++        val playNow by appState.player.state.collectAsState()
++        val x = uiNow.settings.extras
++        var windowVisible by remember { mutableStateOf(true) }
++        val trayState = androidx.compose.ui.window.rememberTrayState()
++
++        // Opt-in tray: menu + hide-to-tray on close.
++        if (x.trayEnabled) {
++            Tray(
++                icon = icon, state = trayState, tooltip = "wavr",
++                onAction = { windowVisible = true },
++                menu = {
++                    Item("Show wavr", onClick = { windowVisible = true })
++                    Item(if (playNow.isPlaying) "Pause" else "Play", onClick = { appState.player.togglePlayPause() })
++                    Item("Next", onClick = { appState.player.next() })
++                    Item("Previous", onClick = { appState.player.previous() })
++                    Separator()
++                    Item("Quit", onClick = { appState.close(); exitApplication() })
++                },
++            )
++            LaunchedEffect(playNow.currentTrack?.videoId, x.notifyOnTrack) {
++                val t = playNow.currentTrack
++                if (x.notifyOnTrack && t != null && !windowVisible) {
++                    trayState.sendNotification(androidx.compose.ui.window.Notification(t.title, t.artist))
++                }
++            }
++        }
++
++        if (x.miniPlayer) {
++            androidx.compose.ui.window.Window(
++                onCloseRequest = { appState.updateExtras { it.copy(miniPlayer = false) } },
++                title = "wavr mini", alwaysOnTop = true, resizable = false,
++                state = rememberWindowState(size = DpSize(360.dp, 120.dp), position = WindowPosition.Aligned(Alignment.BottomEnd)),
++            ) {
++                com.music.wavr.desktop.theme.WavrTheme(mode = uiNow.settings.theme) {
++                    com.music.wavr.desktop.ui.MiniPlayer(
++                        title = playNow.currentTrack?.title ?: "Nothing playing",
++                        artist = playNow.currentTrack?.artist ?: "",
++                        playing = playNow.isPlaying,
++                        onPrev = { appState.player.previous() },
++                        onPlay = { appState.player.togglePlayPause() },
++                        onNext = { appState.player.next() },
++                    )
++                }
++            }
++        }
+ 
+         Window(
++            visible = windowVisible,
+             onCloseRequest = {
+-                appState.close()
+-                exitApplication()
++                if (x.trayEnabled) windowVisible = false else { appState.close(); exitApplication() }
+             },
+             title = "wavr",
+             icon = icon,
+@@ -168,13 +244,25 @@ fun main(args: Array<String>) {
+                 minOf(940, workArea?.width ?: 940),
+                 minOf(620, workArea?.height ?: 620),
+             )
+-            WavrDesktopApp(
+-                appState = appState,
+-                onExitApp = {
+-                    appState.close()
+-                    exitApplication()
+-                },
+-            )
++            LaunchedEffect(x.micaBackdrop, uiNow.settings.theme) {
++                if (x.micaBackdrop) com.music.wavr.desktop.services.WindowsIntegration.applyMica(
++                    runCatching { window.windowHandle }.getOrDefault(0L),
++                    uiNow.settings.theme == com.music.wavr.desktop.storage.WavrThemeMode.OBSIDIAN,
++                )
++            }
++            val base = androidx.compose.ui.platform.LocalDensity.current
++            val zoom = x.uiZoomPercent / 100f
++            androidx.compose.runtime.CompositionLocalProvider(
++                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * zoom, base.fontScale),
++            ) {
++                WavrDesktopApp(
++                    appState = appState,
++                    onExitApp = {
++                        appState.close()
++                        exitApplication()
++                    },
++                )
++            }
+         }
+     }
+ }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/AudioFx.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/AudioFx.kt
+new file mode 100644
+index 00000000..c6753d8a
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/AudioFx.kt
+@@ -0,0 +1,40 @@
++package com.music.wavr.desktop.audio
++
++import com.music.wavr.desktop.storage.ExtraSettings
++
++/** Ported from ytm-rs audio/eq.rs: same 10 bands and presets, realised as mpv lavfi filters. */
++object AudioFx {
++    val BANDS = listOf(31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
++    const val MAX_DB = 12f
++    val PRESETS: List<Pair<String, List<Float>>> = listOf(
++        "Flat" to listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
++        "Bass boost" to listOf(6f, 5f, 4f, 2f, 0.5f, 0f, 0f, 0f, 0f, 0f),
++        "Treble boost" to listOf(0f, 0f, 0f, 0f, 0f, 0.5f, 2f, 4f, 5f, 6f),
++        "Vocal" to listOf(-2f, -2f, -1f, 0f, 2f, 3f, 3f, 2f, 0f, -1f),
++        "Rock" to listOf(4f, 3f, 2f, 0f, -1f, -1f, 1f, 2f, 3f, 4f),
++        "Pop" to listOf(-1f, 1f, 2f, 3f, 2f, 0f, -1f, -1f, 1f, 1f),
++        "Electronic" to listOf(5f, 4f, 1f, 0f, -2f, 0f, 1f, 2f, 4f, 5f),
++        "Acoustic" to listOf(3f, 3f, 2f, 1f, 1f, 1f, 2f, 3f, 2f, 2f),
++        "Classical" to listOf(3f, 2f, 1f, 0f, 0f, 0f, -1f, 1f, 2f, 3f),
++        "Late night" to listOf(5f, 4f, 2f, 0f, 0f, 0f, 0f, 1f, 3f, 4f),
++    )
++
++    /** mpv `af` value for these settings, or "" when everything is neutral. */
++    fun filterChain(x: ExtraSettings): String {
++        val f = mutableListOf<String>()
++        if (x.eqEnabled && x.eqGains.size == 10 && x.eqGains.any { it != 0f }) {
++            // Pre-gain by the largest boost so a bass-heavy curve can't clip.
++            val pre = -(x.eqGains.maxOrNull() ?: 0f).coerceAtLeast(0f)
++            if (pre != 0f) f += "volume=${"%.1f".format(java.util.Locale.ROOT, pre)}dB"
++            x.eqGains.forEachIndexed { i, g ->
++                if (g != 0f) {
++                    f += "equalizer=f=${BANDS[i]}:t=o:w=1:g=${"%.1f".format(java.util.Locale.ROOT, g.coerceIn(-MAX_DB, MAX_DB))}"
++                }
++            }
++        }
++        if (x.monoDownmix) f += "pan=mono|c0=0.5*c0+0.5*c1"
++        if (x.normalize) f += "dynaudnorm=f=250:g=15"
++        if (x.skipSilence) f += "silenceremove=stop_periods=-1:stop_duration=0.8:stop_threshold=-50dB"
++        return if (f.isEmpty()) "" else "lavfi=[" + f.joinToString(",") + "]"
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
+new file mode 100644
+index 00000000..e81d275c
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
+@@ -0,0 +1,148 @@
++package com.music.wavr.desktop.party
++
++import com.music.bitchord.data.model.Song
++import com.music.wavr.desktop.player.DesktopPlaybackState
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.update
++import kotlinx.coroutines.launch
++import kotlinx.serialization.json.buildJsonObject
++import kotlinx.serialization.json.put
++
++/**
++ * Listen Together for the desktop (same relay + wire protocol as BitChord / ytm-rs jam).
++ * Host: whatever you play, change, seek or pause is broadcast. Guest: you follow the host,
++ * re-syncing if you drift more than 3 s. Compile-verified only; not run against the live relay.
++ */
++class ListenTogether(
++    private val scope: CoroutineScope,
++    private val identity: () -> PartyIdentity,
++    private val playback: () -> DesktopPlaybackState,
++    private val playSong: (Song, Long) -> Unit,
++    private val seekTo: (Long) -> Unit,
++    private val setPlaying: (Boolean) -> Unit,
++) {
++    enum class Role { NONE, HOST, GUEST }
++
++    data class UiState(
++        val role: Role = Role.NONE,
++        val server: String = HandoffReceiver.DEFAULT_SERVER,
++        val code: String = "",
++        val members: List<PartyMember> = emptyList(),
++        val maxMembers: Int = 5,
++        val status: String = "Not in a room",
++        val nowPlaying: String = "",
++    )
++
++    private val _state = MutableStateFlow(UiState())
++    val state: StateFlow<UiState> = _state.asStateFlow()
++    private var client: PartyClient? = null
++    private var syncJob: kotlinx.coroutines.Job? = null
++    private var lastSentTrack: String? = null
++    private var lastSentPlaying: Boolean? = null
++    private var lastSentPos = 0L
++    private var lastSeq = -1L
++
++    fun create(server: String, maxMembers: Int) = launch("Creating room…") { c ->
++        c.create(server, identity(), maxMembers, autoplayEnabled = false)
++        c.connect(server)
++        _state.update { it.copy(role = Role.HOST, server = server, code = c.membership?.code.orEmpty(), maxMembers = maxMembers, status = "Hosting. Share the code.") }
++        startHostLoop()
++    }
++
++    fun join(server: String, code: String) = launch("Joining…") { c ->
++        c.join(server, code.trim(), identity())
++        c.connect(server)
++        _state.update { it.copy(role = Role.GUEST, server = server, code = c.membership?.code.orEmpty(), status = "Joined. Following the host.") }
++    }
++
++    private fun launch(msg: String, block: suspend (PartyClient) -> Unit) {
++        leave()
++        _state.update { it.copy(status = msg) }
++        val c = PartyClient(scope, Listener())
++        client = c
++        scope.launch(Dispatchers.IO) {
++            runCatching { block(c) }.onFailure { e ->
++                _state.update { it.copy(role = Role.NONE, status = "Couldn't connect: ${e.message}") }
++            }
++        }
++    }
++
++    fun leave() {
++        syncJob?.cancel()
++        val c = client ?: return
++        val server = _state.value.server
++        client = null
++        scope.launch(Dispatchers.IO) { runCatching { c.leave(server) }; c.close() }
++        lastSentTrack = null; lastSentPlaying = null; lastSeq = -1
++        _state.update { UiState(server = server) }
++    }
++
++    private fun control(action: String, extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}) {
++        client?.sendRaw(buildJsonObject { put("type", "control"); put("action", action); extra() })
++    }
++
++    private fun startHostLoop() {
++        syncJob?.cancel()
++        syncJob = scope.launch {
++            while (true) {
++                delay(700)
++                val st = playback()
++                val t = st.currentTrack ?: continue
++                if (t.videoId != lastSentTrack) {
++                    lastSentTrack = t.videoId; lastSentPlaying = st.isPlaying; lastSentPos = st.positionMs
++                    control("setTrack") {
++                        put("track", partyJson.encodeToJsonElement(PartyTrack.serializer(), PartyTrack(t.videoId, t.title, t.artist, t.thumbnailUrl, st.durationMs.takeIf { it > 0 })))
++                        put("positionMs", st.positionMs); put("isPlaying", st.isPlaying)
++                    }
++                    _state.update { it.copy(nowPlaying = "${t.title} · ${t.artist}") }
++                } else {
++                    if (st.isPlaying != lastSentPlaying) {
++                        lastSentPlaying = st.isPlaying
++                        control(if (st.isPlaying) "play" else "pause") { put("positionMs", st.positionMs) }
++                    } else if (kotlin.math.abs(st.positionMs - lastSentPos - 700) > 2500 && st.isPlaying) {
++                        control("seek") { put("positionMs", st.positionMs) }
++                    }
++                    lastSentPos = st.positionMs
++                }
++            }
++        }
++    }
++
++    private inner class Listener : PartyClient.Listener {
++        override fun onWelcome(you: PartyMember?, party: PartySnapshot) {
++            _state.update { it.copy(members = party.members.filter { m -> m.connected }, maxMembers = party.maxMembers) }
++            if (_state.value.role == Role.GUEST) onState(party.playback)
++        }
++
++        override fun onState(playback: PartyPlayback) {
++            if (_state.value.role != Role.GUEST) return
++            if (playback.seq <= lastSeq) return
++            lastSeq = playback.seq
++            val t = playback.track ?: return
++            val cur = playback()
++            val pos = playback.effectivePositionMs.takeIf { it > 0 } ?: playback.positionMs
++            _state.update { it.copy(nowPlaying = "${t.title} · ${t.artist}") }
++            if (cur.currentTrack?.videoId != t.videoId) {
++                playSong(Song(videoId = t.videoId, title = t.title, artist = t.artist, thumbnailUrl = t.thumbnailUrl), pos)
++            } else {
++                if (cur.isPlaying != playback.isPlaying) setPlaying(playback.isPlaying)
++                if (kotlin.math.abs(cur.positionMs - pos) > 3000) seekTo(pos)
++            }
++        }
++
++        override fun onQueue(queue: PartyQueue) = Unit
++
++        override fun onMembers(members: List<PartyMember>, maxMembers: Int, hostOnlyControl: Boolean) {
++            _state.update { it.copy(members = members.filter { m -> m.connected }, maxMembers = maxMembers) }
++        }
++
++        override fun onRelay(from: String?, name: String?, data: kotlinx.serialization.json.JsonObject?) = Unit
++        override fun onClosed(reason: String) { syncJob?.cancel(); _state.update { it.copy(role = Role.NONE, status = "Room closed: $reason") } }
++        override fun onError(message: String) { _state.update { it.copy(status = "Server: $message") } }
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
+index 313c9bfd..2027be6f 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
+@@ -127,6 +127,31 @@ class MpvPlayerEngine(
+         ipc?.sendCommand("set_property", "volume", volume.coerceIn(0, 100))
+     }
+ 
++    /** Set by the app: a downloaded song's file, so it plays offline. */
++    var localPathFor: (String) -> String? = { null }
++
++    fun setAutomixFade(seconds: Int) { automixFadeSeconds = seconds.coerceIn(3, 30) }
++
++    private var fxChain: String = ""
++    private var fxSpeed: Double = 1.0
++
++    /** Equaliser / speed / normalise chain from the opt-in Audio settings; applied to both decks. */
++    fun setAudioFx(chain: String, speed: Double) {
++        fxChain = chain
++        fxSpeed = speed.coerceIn(0.5, 2.0)
++        applyFx(ipc)
++        applyFx(standbyIpc)
++    }
++
++    private fun applyFx(c: MpvIpcClient?) {
++        c ?: return
++        runCatching {
++            c.sendCommand("set_property", "af", fxChain)
++            c.sendCommand("set_property", "speed", fxSpeed)
++            c.sendCommand("set_property", "audio-pitch-correction", true)
++        }
++    }
++
+     /** Live toggle for the Settings screen; mirrors [configure]'s automix. */
+     fun setAutomix(enabled: Boolean) {
+         automixEnabled = enabled
+@@ -151,6 +176,34 @@ class MpvPlayerEngine(
+         playTracks(listOf(song), 0)
+     }
+ 
++    /**
++     * Shows a track in the player without touching mpv: the screenshot and
++     * theme hooks use it so a verification run never starts the native
++     * player (whose software-rendered video path can crash headless boxes).
++     */
++    fun stageSingle(song: Song) {
++        cancelCrossfade()
++        playbackPosition.seeks += 1
++        playbackPosition.advancing = false
++        // Demo captures sit mid-song so the active lyric line shows its
++        // highlighted style; real playback is unaffected.
++        val demoMs = System.getProperty("wavr.demoPositionMs")?.toLongOrNull() ?: 0L
++        playbackPosition.report(demoMs, System.nanoTime(), false)
++        _state.update {
++            it.copy(
++                queue = listOf(song),
++                queueIndex = 0,
++                currentTrack = song,
++                isBuffering = false,
++                isPlaying = false,
++                positionMs = demoMs,
++                durationMs = song.durationMillis(),
++                statusMessage = null,
++                errorMessage = null,
++            )
++        }
++    }
++
+     fun addToQueue(song: Song) {
+         _state.update { s ->
+             if (s.queue.isEmpty()) {
+@@ -385,7 +438,7 @@ class MpvPlayerEngine(
+             }
+ 
+             // Local file fast path
+-            val localFile = song.localPath?.takeIf { File(it).isFile }
++            val localFile = (song.localPath ?: localPathFor(song.videoId))?.takeIf { File(it).isFile }
+             val resolvedUrl = if (localFile != null) {
+                 localFile
+             } else {
+@@ -540,6 +593,7 @@ class MpvPlayerEngine(
+             return false
+         }
+         ipc = c
++        if (fxChain.isNotEmpty() || fxSpeed != 1.0) applyFx(c)
+ 
+         // Observe live playback properties
+         c.sendCommand("observe_property", 1, "time-pos")
+@@ -842,6 +896,7 @@ class MpvPlayerEngine(
+             return false
+         }
+         standbyIpc = c
++        if (fxChain.isNotEmpty() || fxSpeed != 1.0) applyFx(c)
+         return true
+     }
+ 
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/services/Connections.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/services/Connections.kt
+new file mode 100644
+index 00000000..5963c224
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/services/Connections.kt
+@@ -0,0 +1,295 @@
++package com.music.wavr.desktop.services
++
++import com.music.bitchord.data.model.Song
++import com.music.wavr.desktop.player.DesktopPlaybackState
++import com.music.wavr.desktop.storage.ExtraSettings
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.launch
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.JsonObject
++import kotlinx.serialization.json.buildJsonObject
++import kotlinx.serialization.json.jsonObject
++import kotlinx.serialization.json.jsonPrimitive
++import kotlinx.serialization.json.put
++import kotlinx.serialization.json.putJsonArray
++import kotlinx.serialization.json.putJsonObject
++import java.io.Closeable
++import java.io.InputStream
++import java.io.OutputStream
++import java.net.URI
++import java.net.URLEncoder
++import java.net.http.HttpClient
++import java.net.http.HttpRequest
++import java.net.http.HttpResponse
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import java.security.MessageDigest
++
++/** Ported from ytm-rs lastfm.rs. Needs the user's own free API key + secret. */
++class LastFm(private val http: HttpClient) {
++    private val root = "https://ws.audioscrobbler.com/2.0/"
++
++    private fun sign(params: Map<String, String>, secret: String): String {
++        val raw = params.toSortedMap().entries.joinToString("") { it.key + it.value } + secret
++        return MessageDigest.getInstance("MD5").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
++    }
++
++    private fun call(method: String, params: Map<String, String>, key: String, secret: String, sk: String? = null, post: Boolean = true): JsonObject {
++        val all = params.toMutableMap()
++        all["method"] = method
++        all["api_key"] = key
++        if (sk != null) all["sk"] = sk
++        val sig = sign(all, secret)
++        all["api_sig"] = sig
++        all["format"] = "json"
++        val body = all.entries.joinToString("&") { URLEncoder.encode(it.key, "UTF-8") + "=" + URLEncoder.encode(it.value, "UTF-8") }
++        val req = if (post) HttpRequest.newBuilder(URI(root)).header("Content-Type", "application/x-www-form-urlencoded")
++            .POST(HttpRequest.BodyPublishers.ofString(body)).build()
++        else HttpRequest.newBuilder(URI("$root?$body")).GET().build()
++        val resp = http.send(req, HttpResponse.BodyHandlers.ofString())
++        val obj = Json.parseToJsonElement(resp.body()).jsonObject
++        obj["error"]?.let { error("Last.fm: ${obj["message"]?.jsonPrimitive?.content ?: it}") }
++        return obj
++    }
++
++    /** Step 1 of sign-in: returns (token, URL to open in the browser). */
++    fun beginAuth(key: String, secret: String): Pair<String, String> {
++        val token = call("auth.getToken", emptyMap(), key, secret, post = false)["token"]!!.jsonPrimitive.content
++        return token to "https://www.last.fm/api/auth/?api_key=$key&token=$token"
++    }
++
++    /** Step 2, after the user approved in the browser: returns the session key. */
++    fun finishAuth(key: String, secret: String, token: String): String =
++        call("auth.getSession", mapOf("token" to token), key, secret, post = false)["session"]!!.jsonObject["key"]!!.jsonPrimitive.content
++
++    fun nowPlaying(x: ExtraSettings, s: Song) {
++        call("track.updateNowPlaying", mapOf("artist" to s.artist, "track" to s.title), x.lastfmApiKey, x.lastfmApiSecret, x.lastfmSession)
++    }
++
++    fun scrobble(x: ExtraSettings, s: Song, startedAtSec: Long) {
++        call("track.scrobble", mapOf("artist[0]" to s.artist, "track[0]" to s.title, "timestamp[0]" to startedAtSec.toString()), x.lastfmApiKey, x.lastfmApiSecret, x.lastfmSession)
++    }
++
++    /** Public tag lookup (API key only), used by Taste Evaluation. */
++    fun artistTags(key: String, artist: String): List<String> = runCatching {
++        val u = root + "?method=artist.getTopTags&format=json&api_key=$key&artist=" + URLEncoder.encode(artist, "UTF-8")
++        val resp = http.send(HttpRequest.newBuilder(URI(u)).GET().build(), HttpResponse.BodyHandlers.ofString())
++        Json.parseToJsonElement(resp.body()).jsonObject["toptags"]!!.jsonObject["tag"]!!
++            .let { it as kotlinx.serialization.json.JsonArray }.take(5).map { it.jsonObject["name"]!!.jsonPrimitive.content.lowercase() }
++    }.getOrDefault(emptyList())
++}
++
++/** Ported from ytm-rs listenbrainz.rs. User token from listenbrainz.org/settings. */
++class ListenBrainz(private val http: HttpClient) {
++    private val root = "https://api.listenbrainz.org/1/"
++    private fun post(token: String, body: JsonObject) {
++        val req = HttpRequest.newBuilder(URI(root + "submit-listens"))
++            .header("Authorization", "Token $token").header("Content-Type", "application/json")
++            .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build()
++        val r = http.send(req, HttpResponse.BodyHandlers.ofString())
++        require(r.statusCode() in 200..299) { "ListenBrainz HTTP ${r.statusCode()}" }
++    }
++
++    fun validate(token: String): String {
++        val r = http.send(HttpRequest.newBuilder(URI(root + "validate-token")).header("Authorization", "Token $token").GET().build(), HttpResponse.BodyHandlers.ofString())
++        val o = Json.parseToJsonElement(r.body()).jsonObject
++        require(o["valid"]?.jsonPrimitive?.content == "true") { "ListenBrainz rejected that token" }
++        return o["user_name"]?.jsonPrimitive?.content ?: ""
++    }
++
++    private fun meta(s: Song) = buildJsonObject {
++        putJsonObject("track_metadata") {
++            put("artist_name", s.artist); put("track_name", s.title)
++            s.albumName?.let { put("release_name", it) }
++            putJsonObject("additional_info") {
++                put("media_player", "wavr"); put("submission_client", "wavr")
++                put("origin_url", "https://music.youtube.com/watch?v=${s.videoId}")
++            }
++        }
++    }
++
++    fun nowPlaying(token: String, s: Song) = post(token, buildJsonObject {
++        put("listen_type", "playing_now"); putJsonArray("payload") { add(meta(s)) }
++    })
++
++    fun listen(token: String, s: Song, startedAtSec: Long) = post(token, buildJsonObject {
++        put("listen_type", "single")
++        putJsonArray("payload") { add(buildJsonObject { put("listened_at", startedAtSec); put("track_metadata", meta(s)["track_metadata"]!!) }) }
++    })
++}
++
++/** Discord Rich Presence over local IPC (ported from ytm-rs discord.rs). Windows pipe or unix socket. */
++class DiscordPresence : Closeable {
++    private var out: OutputStream? = null
++    private var inp: InputStream? = null
++    private var closer: Closeable? = null
++    private var appId: String = ""
++
++    private fun frame(op: Int, json: String) {
++        val b = json.toByteArray()
++        val buf = ByteBuffer.allocate(8 + b.size).order(ByteOrder.LITTLE_ENDIAN)
++        buf.putInt(op).putInt(b.size).put(b)
++        out!!.write(buf.array()); out!!.flush()
++    }
++
++    private fun readFrame() {
++        val h = ByteArray(8); var n = 0
++        while (n < 8) { val r = inp!!.read(h, n, 8 - n); if (r < 0) error("closed"); n += r }
++        val len = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN).getInt(4)
++        val body = ByteArray(len); n = 0
++        while (n < len) { val r = inp!!.read(body, n, len - n); if (r < 0) error("closed"); n += r }
++    }
++
++    @Synchronized
++    private fun connect(id: String): Boolean {
++        if (out != null && appId == id) return true
++        close()
++        val isWin = System.getProperty("os.name").lowercase().contains("win")
++        for (i in 0..9) {
++            try {
++                if (isWin) {
++                    val f = java.io.RandomAccessFile("\\\\.\\pipe\\discord-ipc-$i", "rw")
++                    out = object : OutputStream() {
++                        override fun write(b: Int) = f.write(b)
++                        override fun write(b: ByteArray, o: Int, l: Int) = f.write(b, o, l)
++                    }
++                    inp = object : InputStream() {
++                        override fun read(): Int = f.read()
++                        override fun read(b: ByteArray, o: Int, l: Int): Int = f.read(b, o, l)
++                    }
++                    closer = f
++                } else {
++                    val dirs = listOfNotNull(System.getenv("XDG_RUNTIME_DIR"), System.getenv("TMPDIR"), "/tmp")
++                    val path = dirs.map { java.io.File(it, "discord-ipc-$i") }.firstOrNull { it.exists() } ?: continue
++                    val ch = java.nio.channels.SocketChannel.open(java.net.UnixDomainSocketAddress.of(path.toPath()))
++                    out = java.nio.channels.Channels.newOutputStream(ch)
++                    inp = java.nio.channels.Channels.newInputStream(ch)
++                    closer = ch
++                }
++                frame(0, """{"v":1,"client_id":"$id"}""")
++                readFrame()
++                appId = id
++                return true
++            } catch (_: Throwable) { close() }
++        }
++        return false
++    }
++
++    fun update(id: String, state: DesktopPlaybackState) {
++        val s = state.currentTrack
++        try {
++            if (!connect(id)) return
++            val act = if (s == null || !state.isPlaying) "null" else buildJsonObject {
++                put("type", 2)
++                put("details", s.title.take(120).padEnd(2))
++                put("state", s.artist.take(120).padEnd(2))
++                val now = System.currentTimeMillis()
++                putJsonObject("timestamps") {
++                    put("start", now - state.positionMs)
++                    if (state.durationMs > 0) put("end", now - state.positionMs + state.durationMs)
++                }
++                s.thumbnailUrl?.takeIf { it.startsWith("http") }?.let { putJsonObject("assets") { put("large_image", it); put("large_text", s.albumName ?: s.title) } }
++            }.toString()
++            frame(1, """{"cmd":"SET_ACTIVITY","args":{"pid":${ProcessHandle.current().pid()},"activity":$act},"nonce":"${java.util.UUID.randomUUID()}"}""")
++            readFrame()
++        } catch (_: Throwable) { close() }
++    }
++
++    @Synchronized
++    override fun close() {
++        runCatching { closer?.close() }
++        out = null; inp = null; closer = null; appId = ""
++    }
++
++    companion object {
++        /** wavr's own Discord application (users can override the app id in Settings). */
++        const val DEFAULT_APP_ID = "1579825880635670591"
++    }
++}
++
++/**
++ * Watches the player: now-playing pings, scrobbles at 50% / 4 min (min 30 s, same rule as Last.fm),
++ * Discord presence, and the local play log used by Taste Evaluation. Everything is opt-in via [ExtraSettings].
++ */
++class ConnectionsService(
++    private val state: StateFlow<DesktopPlaybackState>,
++    private val settings: () -> ExtraSettings,
++    private val playLog: PlayLog,
++    private val onStatus: (String) -> Unit = {},
++    private val seek: (Long) -> Unit = {},
++) : Closeable {
++    private val sponsor = SponsorBlock()
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++    private val http: HttpClient = HttpClient.newHttpClient()
++    val lastfm = LastFm(http)
++    val listenbrainz = ListenBrainz(http)
++    private val discord = DiscordPresence()
++
++    private var trackId: String? = null
++    private var startedAtSec = 0L
++    private var playedMs = 0L
++    private var lastPos = 0L
++    private var scrobbled = false
++    private var lastDiscordKey = ""
++    private var lastDiscordWall = 0L
++    private var lastDiscordPos = 0L
++
++    fun start() {
++        scope.launch {
++            while (true) {
++                delay(1000)
++                runCatching { tick(state.value) }
++            }
++        }
++    }
++
++    private fun tick(st: DesktopPlaybackState) {
++        val x = settings()
++        val s = st.currentTrack
++        if (s?.videoId != trackId) {
++            trackId = s?.videoId; playedMs = 0; scrobbled = false; lastPos = st.positionMs
++            startedAtSec = System.currentTimeMillis() / 1000
++            if (s != null && x.scrobbleEnabled) scope.launch { sendNowPlaying(x, s) }
++        }
++        if (s != null && st.isPlaying) {
++            val d = st.positionMs - lastPos
++            if (d in 0..3000) playedMs += d
++        }
++        lastPos = st.positionMs
++        if (s != null && !scrobbled) {
++            val need = minOf(240_000L, maxOf(30_000L, st.durationMs / 2))
++            if (playedMs >= need) {
++                scrobbled = true
++                playLog.append(s, startedAtSec)
++                if (x.scrobbleEnabled) scope.launch { sendScrobble(x, s, startedAtSec) }
++            }
++        }
++        if (x.sponsorBlock && s != null && st.isPlaying) {
++            sponsor.load(s.videoId)
++            sponsor.skipTarget(st.positionMs)?.let { seek(it) }
++        }
++        if (x.discordEnabled) {
++            val key = "${s?.videoId}|${st.isPlaying}|${st.positionMs / 5000 - (if (st.isPlaying) System.currentTimeMillis() / 5000 else 0)}"
++            // Re-send on track / pause change, or when the playhead jumped (seek).
++            val drift = if (st.isPlaying) Math.abs(st.positionMs - (System.currentTimeMillis() - lastDiscordWall + lastDiscordPos)) else 0L
++            val k2 = "${s?.videoId}|${st.isPlaying}|${if (drift > 3000) System.nanoTime() else 0}"
++            if (k2 != lastDiscordKey) { lastDiscordKey = k2; lastDiscordWall = System.currentTimeMillis(); lastDiscordPos = st.positionMs; discord.update(x.discordAppId.ifBlank { DiscordPresence.DEFAULT_APP_ID }, st) }
++        } else if (lastDiscordKey.isNotEmpty()) { lastDiscordKey = ""; discord.close() }
++    }
++
++    private fun sendNowPlaying(x: ExtraSettings, s: Song) {
++        if (x.lastfmSession.isNotBlank()) runCatching { lastfm.nowPlaying(x, s) }.onFailure { onStatus("Last.fm: ${it.message}") }
++        if (x.listenbrainzToken.isNotBlank()) runCatching { listenbrainz.nowPlaying(x.listenbrainzToken, s) }.onFailure { onStatus("ListenBrainz: ${it.message}") }
++    }
++
++    private fun sendScrobble(x: ExtraSettings, s: Song, at: Long) {
++        if (x.lastfmSession.isNotBlank()) runCatching { lastfm.scrobble(x, s, at) }.onFailure { onStatus("Last.fm: ${it.message}") }
++        if (x.listenbrainzToken.isNotBlank()) runCatching { listenbrainz.listen(x.listenbrainzToken, s, at) }.onFailure { onStatus("ListenBrainz: ${it.message}") }
++    }
++
++    override fun close() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); discord.close() }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/services/Downloads.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/services/Downloads.kt
+new file mode 100644
+index 00000000..1f0c751f
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/services/Downloads.kt
+@@ -0,0 +1,166 @@
++package com.music.wavr.desktop.services
++
++import com.music.bitchord.data.innertube.StreamResolver
++import com.music.bitchord.data.lyrics.LyricAlignment
++import com.music.bitchord.data.lyrics.LyricLine
++import com.music.bitchord.data.lyrics.LyricSyllable
++import com.music.bitchord.data.lyrics.LyricWord
++import com.music.bitchord.data.lyrics.LyricsRepository
++import com.music.bitchord.data.model.Song
++import com.music.bitchord.data.model.durationMillis
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.update
++import kotlinx.serialization.Serializable
++import kotlinx.serialization.encodeToString
++import kotlinx.serialization.json.Json
++import java.io.File
++import java.io.RandomAccessFile
++import java.net.URI
++import java.net.http.HttpClient
++import java.net.http.HttpRequest
++import java.net.http.HttpResponse
++
++@Serializable
++data class SavedSyllable(val s: Long, val e: Long, val sc: Int, val ec: Int)
++
++@Serializable
++data class SavedWord(val s: Long, val e: Long, val t: String, val syl: List<SavedSyllable> = emptyList())
++
++@Serializable
++data class SavedLine(
++    val t: Long, val text: String, val words: List<SavedWord> = emptyList(),
++    val until: Long? = null, val end: Boolean = false, val bg: SavedLine? = null,
++)
++
++@Serializable
++data class DownloadEntry(val videoId: String, val title: String, val artist: String, val album: String? = null,
++                         val thumbnailUrl: String? = null, val durationText: String? = null,
++                         val path: String, val lrcPath: String? = null, val bytes: Long = 0)
++
++/** Offline copy of the synced lyrics, kept with word timing so the player shows it exactly as online. */
++object OfflineLyrics {
++    private fun toSaved(l: LyricLine): SavedLine = SavedLine(
++        l.timeMs, l.text,
++        l.words.map { w -> SavedWord(w.startMs, w.endMs, w.text, w.syllables.map { SavedSyllable(it.startMs, it.endMs, it.startChar, it.endChar) }) },
++        l.sungUntilMs, l.alignment == LyricAlignment.End, l.background?.let(::toSaved),
++    )
++
++    private fun fromSaved(l: SavedLine): LyricLine = LyricLine(
++        timeMs = l.t, text = l.text,
++        words = l.words.map { w -> LyricWord(w.s, w.e, w.t, w.syl.map { LyricSyllable(it.s, it.e, it.sc, it.ec) }) },
++        sungUntilMs = l.until, background = l.bg?.let(::fromSaved),
++        alignment = if (l.end) LyricAlignment.End else LyricAlignment.Start,
++    )
++
++    fun save(dir: File, videoId: String, lines: List<LyricLine>) {
++        dir.mkdirs()
++        File(dir, "$videoId.json").writeText(Json.encodeToString(lines.map(::toSaved)))
++    }
++
++    fun load(dir: File, videoId: String): List<LyricLine>? = runCatching {
++        val f = File(dir, "$videoId.json")
++        if (!f.isFile) null else Json.decodeFromString<List<SavedLine>>(f.readText()).map(::fromSaved)
++    }.getOrNull()
++
++    /** Standard .lrc text (line timing only; word timing stays in the app's own copy). */
++    fun toLrc(song: Song, lines: List<LyricLine>): String = buildString {
++        appendLine("[ti:${song.title}]"); appendLine("[ar:${song.artist}]")
++        song.albumName?.let { appendLine("[al:$it]") }
++        appendLine("[by:wavr]")
++        lines.forEach { l ->
++            val m = l.timeMs / 60000; val s = (l.timeMs % 60000) / 1000.0
++            appendLine("[%02d:%05.2f]%s".format(java.util.Locale.ROOT, m, s, l.text))
++        }
++    }
++}
++
++/**
++ * Port of ytm-rs downloads.rs: saves the audio exactly as YouTube serves it into the downloads folder,
++ * keeps an index so a downloaded song plays from its file (offline), and keeps its synced lyrics too.
++ */
++class DownloadManager(private val dataDir: File, private val downloadsDir: () -> File) {
++    private val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS).build()
++    private val indexFile = File(dataDir, "downloads.json")
++    val lyricsDir = File(dataDir, "lyrics")
++
++    private val _entries = MutableStateFlow(loadIndex())
++    val entries: StateFlow<List<DownloadEntry>> = _entries
++    private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
++    val progress: StateFlow<Map<String, Float>> = _progress
++    val message = MutableStateFlow("")
++
++    private fun loadIndex(): List<DownloadEntry> = runCatching {
++        Json.decodeFromString<List<DownloadEntry>>(indexFile.readText()).filter { File(it.path).isFile }
++    }.getOrDefault(emptyList())
++
++    private fun saveIndex() { runCatching { dataDir.mkdirs(); indexFile.writeText(Json.encodeToString(_entries.value)) } }
++
++    fun localPathFor(videoId: String): String? = _entries.value.firstOrNull { it.videoId == videoId }?.path?.takeIf { File(it).isFile }
++    fun isDownloaded(videoId: String) = localPathFor(videoId) != null
++
++    fun delete(videoId: String) {
++        _entries.value.firstOrNull { it.videoId == videoId }?.let {
++            File(it.path).delete(); it.lrcPath?.let { p -> File(p).delete() }
++            File(lyricsDir, "$videoId.json").delete()
++        }
++        _entries.update { l -> l.filterNot { it.videoId == videoId } }; saveIndex()
++    }
++
++    private fun safe(s: String) = s.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().take(80)
++
++    /** Blocking; call from a background coroutine. */
++    fun download(song: Song, saveLyrics: Boolean): Result<DownloadEntry> = runCatching {
++        if (isDownloaded(song.videoId)) return@runCatching _entries.value.first { it.videoId == song.videoId }
++        _progress.update { it + (song.videoId to 0f) }
++        try {
++            val url = kotlinx.coroutines.runBlocking { StreamResolver.resolve(song.videoId) }
++            val headers = StreamResolver.mediaHeadersFor(url)
++            val ext = if (Regex("mime=audio%2Fwebm|mime=audio/webm").containsMatchIn(url)) "webm" else "m4a"
++            val dir = downloadsDir().also { it.mkdirs() }
++            val base = safe("${song.artist} - ${song.title}")
++            val out = File(dir, "$base.$ext")
++            val part = File(dir, "$base.$ext.part")
++            // YouTube's CDN serves audio in ranged chunks; ask for them 4 MB at a time.
++            var got = 0L; var total = -1L
++            RandomAccessFile(part, "rw").use { raf ->
++                raf.setLength(0)
++                while (total < 0 || got < total) {
++                    val end = got + 4_000_000 - 1
++                    val rb = HttpRequest.newBuilder(URI(url)).header("Range", "bytes=$got-$end")
++                    headers.forEach { (k, v) -> if (!k.equals("Range", true) && !k.equals("Host", true)) runCatching { rb.header(k, v) } }
++                    val r = http.send(rb.build(), HttpResponse.BodyHandlers.ofByteArray())
++                    require(r.statusCode() in 200..299) { "HTTP ${r.statusCode()}" }
++                    val body = r.body()
++                    if (r.statusCode() == 200) { // server ignored Range: it sent the whole file
++                        raf.setLength(0); raf.write(body); got = body.size.toLong(); total = got
++                    } else {
++                        raf.write(body); got += body.size
++                        if (total < 0) total = r.headers().firstValue("Content-Range").orElse("").substringAfter("/").toLongOrNull() ?: -1
++                        if (total < 0 || body.isEmpty()) { if (body.size < 4_000_000) total = got }
++                    }
++                    if (total > 0) _progress.update { it + (song.videoId to (got.toFloat() / total).coerceIn(0f, 1f)) }
++                }
++            }
++            out.delete(); part.renameTo(out)
++
++            var lrcPath: String? = null
++            if (saveLyrics) {
++                val res = runCatching {
++                    kotlinx.coroutines.runBlocking {
++                        LyricsRepository.lyrics(song.videoId, song.title, song.artist, song.durationMillis(), song.albumName, prioritizeSyllableSync = true)
++                    }
++                }.getOrNull()
++                if (res != null && res.lines.isNotEmpty()) {
++                    OfflineLyrics.save(lyricsDir, song.videoId, res.lines)
++                    val lrc = File(dir, "$base.lrc"); lrc.writeText(OfflineLyrics.toLrc(song, res.lines)); lrcPath = lrc.path
++                }
++            }
++            val e = DownloadEntry(song.videoId, song.title, song.artist, song.albumName, song.thumbnailUrl, song.durationText, out.path, lrcPath, out.length())
++            _entries.update { it.filterNot { x -> x.videoId == song.videoId } + e }; saveIndex()
++            e
++        } finally {
++            _progress.update { it - song.videoId }
++        }
++    }.onFailure { message.value = "Download failed: ${it.message}" }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/services/PlayLog.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/services/PlayLog.kt
+new file mode 100644
+index 00000000..6bb4393b
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/services/PlayLog.kt
+@@ -0,0 +1,26 @@
++package com.music.wavr.desktop.services
++
++import com.music.bitchord.data.model.Song
++import kotlinx.serialization.Serializable
++import kotlinx.serialization.encodeToString
++import kotlinx.serialization.json.Json
++import java.io.File
++
++@Serializable
++data class PlayEntry(val at: Long, val videoId: String, val title: String, val artist: String, val album: String? = null, val durationText: String? = null)
++
++/** Local-only play history (one JSON object per line) used by Taste Evaluation. Never leaves the machine. */
++class PlayLog(private val file: File) {
++    @Synchronized
++    fun append(s: Song, atSec: Long) {
++        runCatching {
++            file.parentFile?.mkdirs()
++            file.appendText(Json.encodeToString(PlayEntry(atSec, s.videoId, s.title, s.artist, s.albumName, s.durationText)) + "\n")
++        }
++    }
++
++    @Synchronized
++    fun read(): List<PlayEntry> = runCatching {
++        if (!file.exists()) emptyList() else file.readLines().mapNotNull { runCatching { Json.decodeFromString<PlayEntry>(it) }.getOrNull() }
++    }.getOrDefault(emptyList())
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/services/SponsorBlock.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/services/SponsorBlock.kt
+new file mode 100644
+index 00000000..46b2b9b0
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/services/SponsorBlock.kt
+@@ -0,0 +1,39 @@
++package com.music.wavr.desktop.services
++
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.jsonArray
++import kotlinx.serialization.json.jsonObject
++import kotlinx.serialization.json.jsonPrimitive
++import java.net.URI
++import java.net.URLEncoder
++import java.net.http.HttpClient
++import java.net.http.HttpRequest
++import java.net.http.HttpResponse
++import java.security.MessageDigest
++
++/** Ported from ytm-rs sponsorblock.rs: skips non-music sections (intros, sponsor reads, off-topic) of videos. Privacy-preserving hash-prefix lookup. */
++class SponsorBlock {
++    private val http = HttpClient.newHttpClient()
++    private var videoId: String? = null
++    private var segments: List<LongRange> = emptyList()
++
++    fun load(id: String) {
++        if (id == videoId) return
++        videoId = id
++        segments = runCatching {
++            val full = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }
++            val cats = URLEncoder.encode("[\"music_offtopic\",\"sponsor\",\"intro\",\"outro\",\"selfpromo\"]", "UTF-8")
++            val r = http.send(HttpRequest.newBuilder(URI("https://sponsor.ajay.app/api/skipSegments/${full.take(4)}?categories=$cats")).GET().build(), HttpResponse.BodyHandlers.ofString())
++            if (r.statusCode() != 200) emptyList() else
++                Json.parseToJsonElement(r.body()).jsonArray.filter { it.jsonObject["videoID"]?.jsonPrimitive?.content == id }.flatMap { v ->
++                    v.jsonObject["segments"]!!.jsonArray.map {
++                        val seg = it.jsonObject["segment"]!!.jsonArray
++                        (seg[0].jsonPrimitive.content.toDouble() * 1000).toLong()..(seg[1].jsonPrimitive.content.toDouble() * 1000).toLong()
++                    }
++                }
++        }.getOrDefault(emptyList())
++    }
++
++    /** Where to jump to if [positionMs] sits inside a segment, else null. */
++    fun skipTarget(positionMs: Long): Long? = segments.firstOrNull { positionMs in it && it.last - positionMs > 500 }?.last
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/services/TasteEval.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/services/TasteEval.kt
+new file mode 100644
+index 00000000..496427b6
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/services/TasteEval.kt
+@@ -0,0 +1,75 @@
++package com.music.wavr.desktop.services
++
++import kotlinx.serialization.encodeToString
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.jsonArray
++import kotlinx.serialization.json.jsonObject
++import kotlinx.serialization.json.jsonPrimitive
++import java.io.File
++import java.net.URI
++import java.net.URLEncoder
++import java.net.http.HttpClient
++import java.net.http.HttpRequest
++import java.net.http.HttpResponse
++import java.time.Instant
++import java.time.ZoneId
++
++data class MonthTaste(
++    val label: String, val plays: Int,
++    val genres: List<Pair<String, Int>>, val artists: List<Pair<String, Int>>, val moods: List<Pair<String, Int>>,
++)
++
++/**
++ * Taste Evaluation: how genres, artists and moods moved over time, from the LOCAL play log only.
++ * Genre per artist comes from Apple's public iTunes Search (no key), cached in genres.json;
++ * mood is derived from genre by a fixed table. Nothing about plays is uploaded: only artist+title lookups.
++ */
++class TasteEval(private val log: PlayLog, dataDir: File) {
++    private val cacheFile = File(dataDir, "genres.json")
++    private val http = HttpClient.newHttpClient()
++    private val cache: MutableMap<String, String> = runCatching {
++        Json.decodeFromString<Map<String, String>>(cacheFile.readText()).toMutableMap()
++    }.getOrDefault(mutableMapOf())
++
++    private fun genreOf(artist: String, title: String): String {
++        cache[artist]?.let { return it }
++        val g = runCatching {
++            val q = URLEncoder.encode("$artist $title", "UTF-8")
++            val r = http.send(HttpRequest.newBuilder(URI("https://itunes.apple.com/search?media=music&entity=song&limit=1&term=$q")).GET().build(), HttpResponse.BodyHandlers.ofString())
++            Json.parseToJsonElement(r.body()).jsonObject["results"]!!.jsonArray.firstOrNull()?.jsonObject?.get("primaryGenreName")?.jsonPrimitive?.content
++        }.getOrNull() ?: runCatching {
++            // Fallback: look the artist up on its own, which finds artists whose song title didn't match.
++            val q = URLEncoder.encode(artist, "UTF-8")
++            val r = http.send(HttpRequest.newBuilder(URI("https://itunes.apple.com/search?media=music&entity=musicArtist&limit=1&term=$q")).GET().build(), HttpResponse.BodyHandlers.ofString())
++            Json.parseToJsonElement(r.body()).jsonObject["results"]!!.jsonArray.firstOrNull()?.jsonObject?.get("primaryGenreName")?.jsonPrimitive?.content
++        }.getOrNull() ?: "Unclassified"
++        if (g != "Unclassified") { cache[artist] = g; runCatching { cacheFile.writeText(Json.encodeToString<Map<String, String>>(cache)) } }
++        return g
++    }
++
++    fun moodOf(genre: String): String {
++        val g = genre.lowercase()
++        fun has(vararg k: String) = k.any { g.contains(it) }
++        return when {
++            has("ambient", "chill", "lo-fi", "acoustic", "jazz", "classical", "new age", "singer", "folk", "instrumental") -> "Calm"
++            has("dance", "electronic", "house", "techno", "edm", "rock", "metal", "punk", "hip-hop", "rap", "trap", "workout") -> "Energetic"
++            has("blues", "soul", "r&b", "ballad", "alternative", "indie") -> "Mellow"
++            has("bollywood", "romantic", "love", "ghazal", "sufi") -> "Romantic"
++            has("pop", "reggae", "latin", "k-pop", "j-pop", "country", "disco") -> "Upbeat"
++            else -> "Mixed"
++        }
++    }
++
++    /** Blocking (network lookups for new artists); run off the UI thread. */
++    fun evaluate(): List<MonthTaste> {
++        val zone = ZoneId.systemDefault()
++        return log.read().groupBy {
++            val d = Instant.ofEpochSecond(it.at).atZone(zone); "%04d-%02d".format(d.year, d.monthValue)
++        }.toSortedMap().map { (month, plays) ->
++            val genres = plays.groupingBy { genreOf(it.artist, it.title) }.eachCount().toList().sortedByDescending { it.second }
++            val moods = genres.groupBy({ moodOf(it.first) }, { it.second }).map { it.key to it.value.sum() }.sortedByDescending { it.second }
++            val artists = plays.groupingBy { it.artist }.eachCount().toList().sortedByDescending { it.second }.take(5)
++            MonthTaste(month, plays.size, genres.take(6), artists, moods)
++        }
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/services/WindowsIntegration.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/services/WindowsIntegration.kt
+new file mode 100644
+index 00000000..d14340df
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/services/WindowsIntegration.kt
+@@ -0,0 +1,158 @@
++package com.music.wavr.desktop.services
++
++import com.sun.jna.Library
++import com.sun.jna.Native
++import com.sun.jna.Pointer
++import com.sun.jna.Structure
++import java.io.Closeable
++
++/**
++ * Windows-only extras ported from ytm-rs (hotkeys.rs, awake.rs, autostart.rs). Every call is a no-op elsewhere.
++ * Compile-verified only: this was written on Linux and has NOT been run on a Windows machine.
++ */
++object WindowsIntegration {
++    val isWindows = System.getProperty("os.name").lowercase().contains("win")
++
++    // ---- Autostart: HKCU\Software\Microsoft\Windows\CurrentVersion\Run ------------------
++    private const val RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
++
++    fun setAutostart(on: Boolean) {
++        if (!isWindows) return
++        runCatching {
++            val cmd = if (on) {
++                val exe = ProcessHandle.current().info().command().orElse(null) ?: return
++                listOf("reg", "add", RUN_KEY, "/v", "wavr", "/t", "REG_SZ", "/d", "\"$exe\"", "/f")
++            } else listOf("reg", "delete", RUN_KEY, "/v", "wavr", "/f")
++            ProcessBuilder(cmd).redirectErrorStream(true).start().waitFor()
++        }
++    }
++
++    // ---- Keep the PC awake while music plays --------------------------------------------
++    private interface Kernel32 : Library {
++        fun SetThreadExecutionState(flags: Int): Int
++    }
++
++    private var awakeThread: Thread? = null
++
++    fun setKeepAwake(on: Boolean) {
++        if (!isWindows) return
++        awakeThread?.interrupt(); awakeThread = null
++        if (!on) return
++        val t = Thread {
++            // The execution state is per thread, so this thread owns it for as long as it lives.
++            val k = Native.load("kernel32", Kernel32::class.java)
++            k.SetThreadExecutionState(0x80000001.toInt()) // ES_CONTINUOUS | ES_SYSTEM_REQUIRED
++            try { Thread.sleep(Long.MAX_VALUE) } catch (_: InterruptedException) {}
++            k.SetThreadExecutionState(0x80000000.toInt())
++        }
++        t.isDaemon = true; t.name = "wavr-awake"; t.start(); awakeThread = t
++    }
++
++    // ---- Global media keys + Ctrl+Alt hotkeys --------------------------------------------
++    @Structure.FieldOrder("hwnd", "message", "wParam", "lParam", "time", "x", "y")
++    class MSG : Structure() {
++        @JvmField var hwnd: Pointer? = null
++        @JvmField var message: Int = 0
++        @JvmField var wParam: Long = 0
++        @JvmField var lParam: Long = 0
++        @JvmField var time: Int = 0
++        @JvmField var x: Int = 0
++        @JvmField var y: Int = 0
++    }
++
++    private interface User32 : Library {
++        fun RegisterHotKey(hwnd: Pointer?, id: Int, mods: Int, vk: Int): Boolean
++        fun UnregisterHotKey(hwnd: Pointer?, id: Int): Boolean
++        fun GetMessageW(msg: MSG, hwnd: Pointer?, min: Int, max: Int): Int
++    }
++
++    class Hotkeys(
++        private val playPause: () -> Unit, private val next: () -> Unit,
++        private val prev: () -> Unit, private val stop: () -> Unit,
++    ) : Closeable {
++        private var thread: Thread? = null
++
++        fun start() {
++            if (!isWindows || thread != null) return
++            thread = Thread {
++                val u = Native.load("user32", User32::class.java)
++                // id -> (mods, vk). MOD_ALT=1, MOD_CONTROL=2. 0xB0-0xB3 are the media keys.
++                val keys = mapOf(
++                    1 to (0 to 0xB3), 2 to (0 to 0xB0), 3 to (0 to 0xB1), 4 to (0 to 0xB2),
++                    5 to (3 to 0x20), 6 to (3 to 0x27), 7 to (3 to 0x25),
++                )
++                keys.forEach { (id, mv) -> u.RegisterHotKey(null, id, mv.first, mv.second) }
++                val msg = MSG()
++                while (u.GetMessageW(msg, null, 0, 0) > 0) {
++                    if (msg.message == 0x0312) when (msg.wParam.toInt()) { // WM_HOTKEY
++                        1, 5 -> playPause(); 2, 6 -> next(); 3, 7 -> prev(); 4 -> stop()
++                    }
++                }
++            }.also { it.isDaemon = true; it.name = "wavr-hotkeys"; it.start() }
++        }
++
++        override fun close() { /* the daemon thread dies with the app; Windows frees the hotkeys then */ }
++    }
++
++    // ---- Windows media overlay (SMTC) through a PowerShell WinRT helper ---------------------
++    /** Spawns a hidden PowerShell that owns a SystemMediaTransportControls; button presses come back on stdout. */
++    class Smtc(private val onButton: (String) -> Unit) : Closeable {
++        private var proc: Process? = null
++        private var out: java.io.BufferedWriter? = null
++        private var lastMeta = ""
++        private var lastState = ""
++
++        fun start() {
++            if (!isWindows || proc != null) return
++            val script = """
++                ${'$'}ErrorActionPreference='Stop'
++                [void][Windows.Media.Playback.MediaPlayer,Windows.Media.Playback,ContentType=WindowsRuntime]
++                ${'$'}p = New-Object Windows.Media.Playback.MediaPlayer
++                ${'$'}p.CommandManager.IsEnabled = ${'$'}false
++                ${'$'}s = ${'$'}p.SystemMediaTransportControls
++                ${'$'}s.IsEnabled=${'$'}true; ${'$'}s.IsPlayEnabled=${'$'}true; ${'$'}s.IsPauseEnabled=${'$'}true; ${'$'}s.IsNextEnabled=${'$'}true; ${'$'}s.IsPreviousEnabled=${'$'}true
++                ${'$'}u = ${'$'}s.DisplayUpdater; ${'$'}u.Type = [Windows.Media.MediaPlaybackType]::Music
++                Register-ObjectEvent ${'$'}s ButtonPressed -Action { [Console]::Out.WriteLine('BTN ' + ${'$'}EventArgs.Button); [Console]::Out.Flush() } | Out-Null
++                while ((${'$'}l = [Console]::In.ReadLine()) -ne ${'$'}null) {
++                  ${'$'}a = ${'$'}l.Split([char]9)
++                  if (${'$'}a[0] -eq 'meta') { ${'$'}u.MusicProperties.Title=${'$'}a[1]; ${'$'}u.MusicProperties.Artist=${'$'}a[2]; ${'$'}u.Update() }
++                  elseif (${'$'}a[0] -eq 'state') { if (${'$'}a[1] -eq 'playing') { ${'$'}s.PlaybackStatus=[Windows.Media.MediaPlaybackStatus]::Playing } else { ${'$'}s.PlaybackStatus=[Windows.Media.MediaPlaybackStatus]::Paused } }
++                }
++            """.trimIndent()
++            val enc = java.util.Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
++            val pr = runCatching { ProcessBuilder("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", enc).redirectErrorStream(true).start() }.getOrNull() ?: return
++            proc = pr
++            out = pr.outputStream.bufferedWriter()
++            Thread {
++                runCatching { pr.inputStream.bufferedReader().forEachLine { l -> if (l.startsWith("BTN ")) onButton(l.removePrefix("BTN ").trim()) } }
++            }.also { it.isDaemon = true; it.start() }
++        }
++
++        private fun send(line: String) { runCatching { out?.write(line + "\n"); out?.flush() } }
++
++        fun update(title: String, artist: String, playing: Boolean) {
++            val meta = "meta\t${title.replace('\t', ' ')}\t${artist.replace('\t', ' ')}"
++            if (meta != lastMeta) { lastMeta = meta; send(meta) }
++            val st = "state\t" + if (playing) "playing" else "paused"
++            if (st != lastState) { lastState = st; send(st) }
++        }
++
++        override fun close() { runCatching { proc?.destroy() }; proc = null }
++    }
++
++    // ---- Mica (Windows 11) ------------------------------------------------------------------
++    private interface Dwm : Library {
++        fun DwmSetWindowAttribute(hwnd: Pointer, attr: Int, value: com.sun.jna.ptr.IntByReference, size: Int): Int
++    }
++
++    /** DWMWA_SYSTEMBACKDROP_TYPE = 38 (2 = Mica); also asks for the dark title bar (20). Needs Windows 11 22H2+. */
++    fun applyMica(hwnd: Long, dark: Boolean) {
++        if (!isWindows || hwnd == 0L) return
++        runCatching {
++            val d = Native.load("dwmapi", Dwm::class.java)
++            val h = Pointer(hwnd)
++            d.DwmSetWindowAttribute(h, 20, com.sun.jna.ptr.IntByReference(if (dark) 1 else 0), 4)
++            d.DwmSetWindowAttribute(h, 38, com.sun.jna.ptr.IntByReference(2), 4)
++        }
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+index 93a22c4c..94c14d35 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -55,6 +55,8 @@ enum class WavrTab {
+     RECEIVE,
+     SPOTIFY,
+     SETTINGS,
++    TASTE,
++    TOGETHER,
+ }
+ 
+ enum class LibrarySegment {
+@@ -126,10 +128,41 @@ class WavrAppState(
+         },
+     )
+ 
++    val playLog = com.music.wavr.desktop.services.PlayLog(java.io.File(com.music.wavr.desktop.storage.DesktopPaths.dataDir, "plays.jsonl"))
++    val downloads = com.music.wavr.desktop.services.DownloadManager(
++        com.music.wavr.desktop.storage.DesktopPaths.dataDir,
++    ) {
++        val d = _ui.value.settings.extras.downloadsDir
++        if (d.isNotBlank()) java.io.File(d) else java.io.File(System.getProperty("user.home"), "Music/wavr")
++    }
++    val together = com.music.wavr.desktop.party.ListenTogether(
++        scope = scope,
++        identity = { partyIdentity() },
++        playback = { player.state.value },
++        playSong = { song, pos ->
++            player.playSingle(song)
++            scope.launch { delay(2500); player.seekTo(pos) }
++        },
++        seekTo = { player.seekTo(it) },
++        setPlaying = { want -> if (player.state.value.isPlaying != want) player.togglePlayPause() },
++    )
++    val connectionStatus = MutableStateFlow("")
++    val connections = com.music.wavr.desktop.services.ConnectionsService(
++        state = player.state,
++        settings = { _ui.value.settings.extras },
++        playLog = playLog,
++        onStatus = { connectionStatus.value = it },
++        seek = { player.seekTo(it) },
++    )
++    private var smtcJob: kotlinx.coroutines.Job? = null
++    private var smtc: com.music.wavr.desktop.services.WindowsIntegration.Smtc? = null
++    private var hotkeys: com.music.wavr.desktop.services.WindowsIntegration.Hotkeys? = null
++
+     init {
+         // The sharedUi player surfaces (video picture, video-mode choice)
+         // read the engine through the host.
+         DesktopPlayerHost.attach(player)
++        player.localPathFor = { downloads.localPathFor(it) }
+         scope.launch {
+             player.state.collect { DesktopPlayerHost.setVideoMode(it.videoMode) }
+         }
+@@ -172,6 +205,30 @@ class WavrAppState(
+         )
+     }
+ 
++    // --- Lyrics themes (Better Lyrics community presets, via ytm-rs) -------
++
++    private val _lyricsThemeId = MutableStateFlow(partyConfig.getString("lyrics.themeId"))
++    val lyricsThemeId: StateFlow<String?> = _lyricsThemeId.asStateFlow()
++
++    fun setLyricsTheme(id: String?) {
++        if (id == null) partyConfig.putString("lyrics.themeId", "") else partyConfig.putString("lyrics.themeId", id)
++        _lyricsThemeId.value = id?.takeIf { it.isNotBlank() }
++        applyThemeMix()
++    }
++
++    /** Mixing is ON in every theme; each lyrics theme just sets its own crossfade length. Default look keeps the Settings value. */
++    fun applyThemeMix() {
++        val id = _lyricsThemeId.value
++        val sec = when {
++            id == null -> _ui.value.settings.automixFadeSeconds
++            Regex("record|vinyl|burn|darky|classic|recover").containsMatchIn(id) -> 12
++            Regex("apple|clarity|expressive|material|m3").containsMatchIn(id) -> 8
++            Regex("spicy|dynamic|colorful|eblp|nextgen|ad-").containsMatchIn(id) -> 6
++            else -> _ui.value.settings.automixFadeSeconds
++        }
++        player.setAutomixFade(sec)
++    }
++
+     private fun partyIdentity(): PartyIdentity {
+         var userId = partyConfig.getString("party.userId")
+         var deviceId = partyConfig.getString("party.deviceId")
+@@ -248,6 +305,10 @@ class WavrAppState(
+             automixFadeSeconds = persisted.settings.automixFadeSeconds,
+         )
+         DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
++        applyAudioFx()
++        applyWindowsExtras()
++        applyThemeMix()
++        connections.start()
+ 
+         if (autoLoadNetwork) {
+             refreshHome()
+@@ -355,6 +416,55 @@ class WavrAppState(
+         player.setAutomix(enabled)
+     }
+ 
++    fun updateExtras(transform: (com.music.wavr.desktop.storage.ExtraSettings) -> com.music.wavr.desktop.storage.ExtraSettings) {
++        updateSettings { it.copy(extras = transform(it.extras)) }
++        applyAudioFx()
++        onExtrasChanged()
++    }
++
++    fun applyAudioFx() {
++        val x = _ui.value.settings.extras
++        player.setAudioFx(com.music.wavr.desktop.audio.AudioFx.filterChain(x), x.speed.toDouble())
++    }
++
++
++    /** Re-applies the opt-in Windows switches whenever Settings change. */
++    private fun applyWindowsExtras() {
++        val x = _ui.value.settings.extras
++        val w = com.music.wavr.desktop.services.WindowsIntegration
++        if (!w.isWindows) return
++        w.setKeepAwake(x.keepAwake)
++        if (x.smtc) {
++            if (smtc == null) smtc = com.music.wavr.desktop.services.WindowsIntegration.Smtc { b ->
++                when (b) { "Play", "Pause" -> player.togglePlayPause(); "Next" -> player.next(); "Previous" -> player.previous() }
++            }.also { it.start() }
++            if (smtcJob == null) smtcJob = scope.launch { player.state.collect { st -> st.currentTrack?.let { smtc?.update(it.title, it.artist, st.isPlaying) } } }
++        } else { smtc?.close(); smtc = null; smtcJob?.cancel(); smtcJob = null }
++        if (x.mediaKeys && hotkeys == null) {
++            hotkeys = com.music.wavr.desktop.services.WindowsIntegration.Hotkeys({ player.togglePlayPause() }, { player.next() }, { player.previous() }, { player.stop() }).also { it.start() }
++        }
++    }
++
++    fun setAutostart(on: Boolean) {
++        updateExtras { it.copy(autostart = on) }
++        com.music.wavr.desktop.services.WindowsIntegration.setAutostart(on)
++    }
++
++    /** Hook for the services (scrobbling, Discord, Windows integration) to re-read settings. */
++    var onExtrasChanged: () -> Unit = { applyWindowsExtras() }
++
++    fun downloadSong(song: Song) {
++        scope.launch {
++            downloads.message.value = "Downloading ${song.title}…"
++            downloads.download(song, _ui.value.settings.extras.downloadLyrics)
++                .onSuccess { downloads.message.value = "Saved ${song.title}" + if (it.lrcPath != null) " + synced lyrics" else "" }
++        }
++    }
++
++    fun downloadAllLiked() { _ui.value.likedSongs.forEach { s -> if (!downloads.isDownloaded(s.videoId)) scope.launch { downloads.download(s, _ui.value.settings.extras.downloadLyrics) } } }
++
++    fun runBg(block: suspend () -> Unit) { scope.launch { block() } }
++
+     fun setVolume(vol: Int) {
+         player.setVolume(vol)
+         updateSettings { it.copy(volume = vol.coerceIn(0, 100)) }
+@@ -725,6 +835,11 @@ class WavrAppState(
+             )
+         }
+         lyricsJob = scope.launch {
++            // A downloaded song's lyrics are kept on disk, so they show with no network.
++            com.music.wavr.desktop.services.OfflineLyrics.load(downloads.lyricsDir, song.videoId)?.takeIf { it.isNotEmpty() }?.let { saved ->
++                _ui.update { it.copy(lyrics = LyricsUiState(trackId = song.videoId, loading = false, lines = saved, source = null, error = null)) }
++                return@launch
++            }
+             val dur = player.state.value.durationMs.takeIf { it > 0L } ?: song.durationMillis()
+             val result = runCatching {
+                 LyricsRepository.lyrics(
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
+index 79e627ff..36f73345 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
+@@ -33,6 +33,40 @@ data class DesktopSettings(
+     val libraryGridColumns: Int = 5,
+     val librarySortOrder: LibrarySortOrder = LibrarySortOrder.RECENT,
+     val volume: Int = 85,
++    val extras: ExtraSettings = ExtraSettings(),
++)
++
++/** Everything added from ytm-rs. All of it is OFF / neutral by default. */
++@Serializable
++data class ExtraSettings(
++    val eqEnabled: Boolean = false,
++    val eqPreset: String = "Flat",
++    val eqGains: List<Float> = List(10) { 0f },
++    val speed: Float = 1f,
++    val normalize: Boolean = false,
++    val monoDownmix: Boolean = false,
++    val skipSilence: Boolean = false,
++    val scrobbleEnabled: Boolean = false,
++    val lastfmApiKey: String = "",
++    val lastfmApiSecret: String = "",
++    val lastfmSession: String = "",
++    val listenbrainzToken: String = "",
++    val discordEnabled: Boolean = false,
++    val discordAppId: String = "",
++    val mediaKeys: Boolean = false,
++    val autostart: Boolean = false,
++    val keepAwake: Boolean = false,
++    val downloadsDir: String = "",
++    val downloadLyrics: Boolean = true,
++    val tasteEnabled: Boolean = false,
++    val togetherEnabled: Boolean = false,
++    val sponsorBlock: Boolean = false,
++    val uiZoomPercent: Int = 100,
++    val trayEnabled: Boolean = false,
++    val notifyOnTrack: Boolean = false,
++    val miniPlayer: Boolean = false,
++    val micaBackdrop: Boolean = false,
++    val smtc: Boolean = false,
+ )
+ 
+ @Serializable
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/theme/LyricsThemes.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/theme/LyricsThemes.kt
+new file mode 100644
+index 00000000..e1ebc7f9
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/theme/LyricsThemes.kt
+@@ -0,0 +1,48 @@
++package com.music.wavr.desktop.theme
++
++import androidx.compose.ui.text.font.FontFamily
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.platform.Font as ResFont
++import com.music.bitchord.ui.player.LyricsThemeSpec
++import com.music.bitchord.ui.player.lyricsThemeById
++
++/**
++ * Resolves a lyrics theme's named font to a real FontFamily on desktop.
++ *
++ * Bundled OFL faces (Inter, Figtree, DM Sans, licenses in resources/fonts/OFL.txt)
++ * cover the presets that name them; proprietary faces (Google Sans Flex,
++ * Spotify Mix, Segoe UI, Switzer) map to Inter as the closest free match —
++ * the presets' look comes through in size, dim and glow regardless.
++ */
++object LyricsThemeFonts {
++
++    val inter: FontFamily by lazy {
++        runCatching { FontFamily(ResFont(resource = "fonts/inter.ttf", weight = FontWeight.Normal)) }
++            .getOrDefault(WavrFonts.sans)
++    }
++    val figtree: FontFamily by lazy {
++        runCatching { FontFamily(ResFont(resource = "fonts/figtree.ttf", weight = FontWeight.Normal)) }
++            .getOrDefault(WavrFonts.sans)
++    }
++    val dmSans: FontFamily by lazy {
++        runCatching { FontFamily(ResFont(resource = "fonts/dmsans.ttf", weight = FontWeight.Normal)) }
++            .getOrDefault(WavrFonts.sans)
++    }
++
++    private fun familyFor(fontName: String?): FontFamily? = when (fontName) {
++        null -> null
++        "SF Pro Display" -> WavrFonts.sans
++        "Figtree" -> figtree
++        "Inter" -> inter
++        "DM Sans" -> dmSans
++        // Not freely redistributable; Inter stands in for them.
++        "Google Sans Flex", "Spotify Mix UI Title", "Switzer" -> inter
++        else -> if (fontName.startsWith("Segoe UI")) inter else null
++    }
++
++    /** The preset with its font resolved, ready for LocalLyricsTheme. */
++    fun resolve(id: String?): LyricsThemeSpec {
++        val spec = lyricsThemeById(id)
++        return spec.copy(fontFamily = familyFor(spec.fontName))
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/Components.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/Components.kt
+index 4e2d6051..477b10f0 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/Components.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/Components.kt
+@@ -1,5 +1,9 @@
+ package com.music.wavr.desktop.ui
+ 
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.collectAsState
++import androidx.compose.foundation.interaction.collectIsHoveredAsState
++import androidx.compose.foundation.hoverable
+ import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.Image
+ import androidx.compose.foundation.background
+@@ -239,7 +243,7 @@ fun QueueDrawer(
+         modifier = modifier
+             .width(340.dp)
+             .fillMaxHeight()
+-            .background(colors.surface)
++            .glassFill()
+             .border(1.dp, colors.divider)
+             .padding(20.dp),
+     ) {
+@@ -310,6 +314,7 @@ private fun QueueRow(
+             .fillMaxWidth()
+             .clip(RoundedCornerShape(12.dp))
+             .background(if (active) colors.accentMuted else Color.Transparent)
++            .hoverHighlight(RoundedCornerShape(12.dp))
+             .clickable(onClick = onClick)
+             .padding(horizontal = 8.dp, vertical = 7.dp),
+         verticalAlignment = Alignment.CenterVertically,
+@@ -339,6 +344,7 @@ private fun QueueRow(
+                 overflow = TextOverflow.Ellipsis,
+             )
+         }
++        SavedBadge(song.videoId)
+         IconButton(onClick = onRemove, modifier = Modifier.size(26.dp)) {
+             Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = colors.textTertiary, modifier = Modifier.size(14.dp))
+         }
+@@ -401,3 +407,47 @@ fun WavrThinSlider(
+         }
+     }
+ }
++
++
++/**
++ * Glass surface (Android-app style): a translucent panel with a soft top
++ * highlight so the app's colour wash shows through, instead of a flat fill.
++ * Pair with a hairline [glassEdge] border. Layout is unchanged.
++ */
++@androidx.compose.runtime.Composable
++fun Modifier.glassFill(): Modifier {
++    val c = WavrThemeTokens.colors
++    val top = if (c.isDark) Color.White.copy(alpha = 0.085f) else Color.White.copy(alpha = 0.88f)
++    val bottom = if (c.isDark) Color.White.copy(alpha = 0.035f) else Color.White.copy(alpha = 0.50f)
++    return this.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom)))
++}
++
++/** Hairline brush for glass edges: bright on top, fading down. */
++@androidx.compose.runtime.Composable
++fun glassEdge(): androidx.compose.ui.graphics.Brush {
++    val c = WavrThemeTokens.colors
++    val hi = if (c.isDark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.95f)
++    val lo = if (c.isDark) Color.White.copy(alpha = 0.06f) else c.accent.copy(alpha = 0.40f)
++    return androidx.compose.ui.graphics.Brush.verticalGradient(listOf(hi, lo))
++}
++
++/** List polish: a soft highlight while the pointer is over a row. */
++@Composable
++fun Modifier.hoverHighlight(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp)): Modifier {
++    val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
++    val hovered by source.collectIsHoveredAsState()
++    return this
++        .hoverable(source)
++        .background(if (hovered) WavrThemeTokens.colors.textPrimary.copy(alpha = 0.07f) else Color.Transparent, shape)
++}
++
++/** Small "saved" tag for songs that are downloaded for offline play. */
++@Composable
++fun SavedBadge(videoId: String) {
++    val app = ExtrasHost.app ?: return
++    val entries by app.downloads.entries.collectAsState()
++    if (entries.none { it.videoId == videoId }) return
++    val colors = WavrThemeTokens.colors
++    Text("SAVED", fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = colors.accent,
++        modifier = Modifier.border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp))
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
+index dc8c6eac..b4ba94d0 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
+@@ -97,7 +97,7 @@ fun WavrSidebar(
+         modifier = modifier
+             .width(232.dp)
+             .fillMaxHeight()
+-            .background(colors.backgroundElevated)
++            .background(colors.backgroundElevated.copy(alpha = 0.55f))
+             .padding(top = 24.dp, bottom = 14.dp),
+     ) {
+         WavrWordmark(
+@@ -160,6 +160,18 @@ fun WavrSidebar(
+             selected = activeTab == WavrTab.SPOTIFY,
+             onClick = { onSelectTab(WavrTab.SPOTIFY) },
+         )
++        if (ExtrasHost.togetherOn) SidebarNavItem(
++            icon = Icons.Rounded.PhoneAndroid,
++            label = "Listen Together",
++            selected = activeTab == WavrTab.TOGETHER,
++            onClick = { onSelectTab(WavrTab.TOGETHER) },
++        )
++        if (ExtrasHost.tasteOn) SidebarNavItem(
++            icon = Icons.Rounded.Album,
++            label = "Taste",
++            selected = activeTab == WavrTab.TASTE,
++            onClick = { onSelectTab(WavrTab.TASTE) },
++        )
+         Box(
+             modifier = Modifier
+                 .padding(horizontal = 24.dp, vertical = 10.dp)
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ExtrasScreens.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ExtrasScreens.kt
+new file mode 100644
+index 00000000..ea701a69
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ExtrasScreens.kt
+@@ -0,0 +1,379 @@
++package com.music.wavr.desktop.ui
++
++import androidx.compose.foundation.layout.fillMaxHeight
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.layout.offset
++import androidx.compose.ui.layout.onSizeChanged
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.foundation.gestures.detectVerticalDragGestures
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.material3.Slider
++import androidx.compose.material3.SliderDefaults
++import androidx.compose.material3.Switch
++import androidx.compose.material3.SwitchDefaults
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.collectAsState
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.layout.layout
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.SolidColor
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.music.wavr.desktop.audio.AudioFx
++import com.music.wavr.desktop.services.MonthTaste
++import com.music.wavr.desktop.services.TasteEval
++import com.music.wavr.desktop.services.WindowsIntegration
++import com.music.wavr.desktop.state.WavrAppState
++import com.music.wavr.desktop.storage.DesktopPaths
++import com.music.wavr.desktop.theme.WavrThemeTokens
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++
++/** Bridges the opt-in extras (EQ, connections, downloads, taste) to the app state without widening every screen's signature. */
++object ExtrasHost {
++    var app: WavrAppState? = null
++    var tasteOn by mutableStateOf(false)
++    var togetherOn by mutableStateOf(false)
++}
++
++@Composable
++private fun Card(title: String, content: @Composable () -> Unit) {
++    val colors = WavrThemeTokens.colors
++    Column(
++        Modifier.widthIn(max = 760.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).glassFill()
++            .border(1.dp, glassEdge(), RoundedCornerShape(22.dp)).padding(22.dp),
++    ) {
++        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
++        Spacer(Modifier.height(14.dp))
++        content()
++    }
++}
++
++@Composable
++private fun Toggle(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
++    val colors = WavrThemeTokens.colors
++    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
++        Column(Modifier.weight(1f)) {
++            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++            Text(subtitle, fontSize = 11.sp, color = colors.textSecondary)
++        }
++        Switch(
++            checked = checked, onCheckedChange = onChange,
++            colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent,
++                uncheckedThumbColor = colors.textSecondary, uncheckedTrackColor = colors.pillBackground),
++        )
++    }
++}
++
++@Composable
++private fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
++    val colors = WavrThemeTokens.colors
++    val shape = RoundedCornerShape(50)
++    Text(
++        text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
++        color = if (selected) colors.onAccent else colors.textPrimary,
++        modifier = Modifier.clip(shape).background(if (selected) colors.accent else colors.pillBackground)
++            .border(1.dp, colors.divider, shape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
++    )
++}
++
++@Composable
++private fun Field(label: String, value: String, onDone: (String) -> Unit, secret: Boolean = false) {
++    val colors = WavrThemeTokens.colors
++    var v by remember(value) { mutableStateOf(value) }
++    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
++        Text(label, fontSize = 11.sp, color = colors.textSecondary)
++        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.pillBackground)
++            .border(1.dp, colors.divider, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 9.dp)) {
++            BasicTextField(
++                value = v, onValueChange = { v = it; onDone(it.trim()) }, singleLine = true,
++                textStyle = TextStyle(fontSize = 13.sp, color = colors.textPrimary),
++                cursorBrush = SolidColor(colors.accent),
++                visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
++            )
++        }
++    }
++}
++
++@Composable
++private fun Action(text: String, onClick: () -> Unit) = Pill(text, false, onClick)
++
++/** All the opt-in extras as Settings cards. Everything starts OFF. */
++@Composable
++fun ExtrasSettingsCards() {
++    val app = ExtrasHost.app ?: return
++    val ui by app.ui.collectAsState()
++    val x = ui.settings.extras
++    val colors = WavrThemeTokens.colors
++    val status by app.connectionStatus.collectAsState()
++    val dlMsg by app.downloads.message.collectAsState()
++    val dlList by app.downloads.entries.collectAsState()
++    val progress by app.downloads.progress.collectAsState()
++    var lfmToken by remember { mutableStateOf<String?>(null) }
++    var lfmMsg by remember { mutableStateOf("") }
++    val note = if (WindowsIntegration.isWindows) "" else "  (Windows only; no effect on this OS)"
++
++    Card("Equalizer") {
++        Toggle("Equalizer", "10-band, applied inside mpv to both decks. Off by default.", x.eqEnabled) { on -> app.updateExtras { it.copy(eqEnabled = on) } }
++        if (x.eqEnabled) {
++            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                AudioFx.PRESETS.forEach { (name, g) -> Pill(name, x.eqPreset == name) { app.updateExtras { it.copy(eqPreset = name, eqGains = g) } } }
++            }
++            Spacer(Modifier.height(10.dp))
++            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
++                AudioFx.BANDS.forEachIndexed { i, f ->
++                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
++                        Text("%+.0f".format(x.eqGains.getOrElse(i) { 0f }), fontSize = 10.sp, color = colors.textSecondary)
++                        Box(Modifier.height(130.dp), contentAlignment = Alignment.Center) {
++                            VBand(
++                                value = x.eqGains.getOrElse(i) { 0f },
++                                onChange = { nv ->
++                                    app.updateExtras { e -> e.copy(eqPreset = "Custom", eqGains = e.eqGains.toMutableList().also { l -> l[i] = nv.coerceIn(-AudioFx.MAX_DB, AudioFx.MAX_DB) }) }
++                                },
++                            )
++                        }
++                        Text(if (f >= 1000) "${(f / 1000).toString().removeSuffix(".0")}k" else f.toInt().toString(), fontSize = 10.sp, color = colors.textTertiary)
++                    }
++                }
++            }
++        }
++    }
++
++    Card("Playback extras") {
++        Text("Speed", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++        Spacer(Modifier.height(6.dp))
++        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++            listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { sp -> Pill("${sp}x", x.speed == sp) { app.updateExtras { it.copy(speed = sp) } } }
++        }
++        Toggle("Normalise loudness", "Evens out quiet and loud tracks (dynaudnorm)", x.normalize) { on -> app.updateExtras { it.copy(normalize = on) } }
++        Toggle("Mono downmix", "Left and right mixed to one", x.monoDownmix) { on -> app.updateExtras { it.copy(monoDownmix = on) } }
++        Toggle("Skip silence", "Cuts long silent gaps", x.skipSilence) { on -> app.updateExtras { it.copy(skipSilence = on) } }
++    }
++
++    Card("Scrobbling") {
++        Toggle("Scrobble plays", "Sends now-playing and finished plays (50% or 4 min) to the services below", x.scrobbleEnabled) { on -> app.updateExtras { it.copy(scrobbleEnabled = on) } }
++        if (x.scrobbleEnabled) {
++            Text("ListenBrainz", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++            Field("User token (listenbrainz.org/settings)", x.listenbrainzToken, { t -> app.updateExtras { it.copy(listenbrainzToken = t) } }, secret = true)
++            Spacer(Modifier.height(8.dp))
++            Text("Last.fm", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++            Field("API key (free, last.fm/api/account/create)", x.lastfmApiKey, { t -> app.updateExtras { it.copy(lastfmApiKey = t) } })
++            Field("Shared secret", x.lastfmApiSecret, { t -> app.updateExtras { it.copy(lastfmApiSecret = t) } }, secret = true)
++            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
++                Action(if (x.lastfmSession.isBlank()) "Connect Last.fm" else "Reconnect Last.fm") {
++                    app.runBg { runCatching { app.connections.lastfm.beginAuth(x.lastfmApiKey, x.lastfmApiSecret) }
++                        .onSuccess { (tok, url) -> lfmToken = tok; lfmMsg = "Approve in the browser, then press Finish."; runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } }
++                        .onFailure { lfmMsg = it.message ?: "failed" } }
++                }
++                if (lfmToken != null) Action("Finish") {
++                    val tok = lfmToken!!
++                    app.runBg { runCatching { app.connections.lastfm.finishAuth(x.lastfmApiKey, x.lastfmApiSecret, tok) }
++                        .onSuccess { sk -> app.updateExtras { it.copy(lastfmSession = sk) }; lfmMsg = "Last.fm connected"; lfmToken = null }
++                        .onFailure { lfmMsg = it.message ?: "failed" } }
++                }
++            }
++            if (lfmMsg.isNotBlank()) Text(lfmMsg, fontSize = 11.sp, color = colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
++            if (status.isNotBlank()) Text(status, fontSize = 11.sp, color = colors.textSecondary)
++        }
++    }
++
++    Card("Discord Rich Presence") {
++        Toggle("Show what I'm listening to", "Needs the Discord desktop app running. Off by default.", x.discordEnabled) { on -> app.updateExtras { it.copy(discordEnabled = on) } }
++        if (x.discordEnabled) Field("Discord application ID (blank = default)", x.discordAppId, { t -> app.updateExtras { it.copy(discordAppId = t) } })
++    }
++
++    Card("Windows integration") {
++        Toggle("Global media keys + hotkeys", "Play/pause, next, previous, stop; Ctrl+Alt+Space / ← / →$note", x.mediaKeys) { on -> app.updateExtras { it.copy(mediaKeys = on) } }
++        Toggle("Open when I sign in", "Adds wavr to the Windows startup list$note", x.autostart) { on -> app.setAutostart(on) }
++        Toggle("Keep PC awake while playing", "Stops sleep during listening$note", x.keepAwake) { on -> app.updateExtras { it.copy(keepAwake = on) } }
++    }
++
++    Card("Downloads") {
++        Field("Folder (blank = Music/wavr)", x.downloadsDir, { t -> app.updateExtras { it.copy(downloadsDir = t) } })
++        Toggle("Save synced lyrics", "Keeps the synced lyrics (with word timing) so they show offline, and writes an .lrc beside the file", x.downloadLyrics) { on -> app.updateExtras { it.copy(downloadLyrics = on) } }
++        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
++            Action("Download current song") { ui.let { _ -> app.player.state.value.currentTrack?.let(app::downloadSong) } }
++            Action("Download all liked songs") { app.downloadAllLiked() }
++        }
++        if (dlMsg.isNotBlank()) Text(dlMsg, fontSize = 11.sp, color = colors.textSecondary)
++        progress.forEach { (id, p) -> Text("$id  ${(p * 100).toInt()}%", fontSize = 11.sp, color = colors.textSecondary) }
++        dlList.takeLast(30).reversed().forEach { e ->
++            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
++                Text("${e.title}  ·  ${e.artist}" + if (e.lrcPath != null) "  ·  lyrics" else "", fontSize = 12.sp, color = colors.textPrimary, modifier = Modifier.weight(1f), maxLines = 1)
++                Text("Remove", fontSize = 11.sp, color = colors.textSecondary, modifier = Modifier.clickable { app.downloads.delete(e.videoId) }.padding(6.dp))
++            }
++        }
++    }
++
++    Card("Window & display") {
++        Text("Zoom", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++        Spacer(Modifier.height(6.dp))
++        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++            listOf(85, 100, 115, 130, 150).forEach { z -> Pill("$z%", x.uiZoomPercent == z) { app.updateExtras { it.copy(uiZoomPercent = z) } } }
++        }
++        Toggle("SponsorBlock", "Skips non-music parts (intros, sponsor reads, off-topic) when the community has marked them", x.sponsorBlock) { on -> app.updateExtras { it.copy(sponsorBlock = on) } }
++        Toggle("System tray icon", "Tray menu with play/pause, next, previous. Closing the window hides to tray.", x.trayEnabled) { on -> app.updateExtras { it.copy(trayEnabled = on) } }
++        Toggle("Song change notifications", "Desktop notification when a new track starts (needs the tray icon)", x.notifyOnTrack) { on -> app.updateExtras { it.copy(notifyOnTrack = on) } }
++        Toggle("Mini player", "Small always-on-top window with the current song and controls", x.miniPlayer) { on -> app.updateExtras { it.copy(miniPlayer = on) } }
++        Toggle("Windows media overlay (SMTC)", "Shows the song in the Windows volume / lock-screen media panel and answers its buttons$note", x.smtc) { on -> app.updateExtras { it.copy(smtc = on) } }
++        Toggle("Mica window backdrop (Windows 11)", "Applies the Windows 11 Mica material to the window frame$note", x.micaBackdrop) { on -> app.updateExtras { it.copy(micaBackdrop = on) } }
++    }
++
++    Card("Listen Together") {
++        Toggle("Listen Together", "Opt-in. Adds a sidebar tab to host or join a room and listen in sync (same relay as the Android app).", x.togetherEnabled) { on -> app.updateExtras { it.copy(togetherEnabled = on) } }
++    }
++
++    Card("Taste Evaluation") {
++        Toggle("Taste Evaluation", "Opt-in. Logs finished plays on this PC only and adds a Taste tab to the sidebar showing how your genres, artists and moods changed month to month.", x.tasteEnabled) { on -> app.updateExtras { it.copy(tasteEnabled = on) } }
++    }
++}
++
++@Composable
++private fun VBand(value: Float, onChange: (Float) -> Unit) {
++    val colors = WavrThemeTokens.colors
++    val h = 130.dp
++    var heightPx by remember { mutableStateOf(1f) }
++    fun at(y: Float) = ((0.5f - y / heightPx) * 2f * AudioFx.MAX_DB).coerceIn(-AudioFx.MAX_DB, AudioFx.MAX_DB)
++    Box(
++        Modifier.height(h).width(28.dp)
++            .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }
++            .pointerInput(Unit) { detectTapGestures { onChange(at(it.y).let { v -> Math.round(v).toFloat() }) } }
++            .pointerInput(Unit) { detectVerticalDragGestures { change, _ -> change.consume(); onChange(Math.round(at(change.position.y)).toFloat()) } },
++        contentAlignment = Alignment.TopCenter,
++    ) {
++        Box(Modifier.align(Alignment.Center).width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.divider))
++        val frac = 0.5f - value / (2f * AudioFx.MAX_DB) // 0 = top
++        Box(Modifier.align(Alignment.TopCenter).offset(y = h * frac - 7.dp).size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colors.accent))
++    }
++}
++
++private val bars = listOf(Color(0xFFD8B26A), Color(0xFFB8864A), Color(0xFF8FAF9A), Color(0xFF6F9BB5), Color(0xFFC9806B), Color(0xFFA3A3A3))
++
++@Composable
++fun TasteScreen() {
++    val app = ExtrasHost.app
++    val colors = WavrThemeTokens.colors
++    var data by remember { mutableStateOf<List<MonthTaste>?>(null) }
++    LaunchedEffect(Unit) {
++        if (app != null) data = withContext(Dispatchers.IO) { TasteEval(app.playLog, DesktopPaths.dataDir).evaluate() }
++    }
++    val d = data
++    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 12.dp, bottom = 100.dp),
++        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
++        if (d == null) item { Text("Reading your plays…", color = colors.textSecondary) }
++        else if (d.isEmpty()) item {
++            Card("Taste Evaluation") { Text("Nothing logged yet. Plays are counted once you've listened to half a song; come back after a few days of listening.", fontSize = 13.sp, color = colors.textSecondary) }
++        } else {
++            item {
++                val first = d.first(); val last = d.last()
++                Card("How your taste moved") {
++                    Text("${d.sumOf { it.plays }} plays across ${d.size} month(s).", fontSize = 13.sp, color = colors.textPrimary)
++                    if (d.size > 1) Text(
++                        "Top genre went from ${first.genres.firstOrNull { it.first != "Unclassified" }?.first ?: "?"} (${first.label}) to ${last.genres.firstOrNull { it.first != "Unclassified" }?.first ?: "?"} (${last.label}). Mood shifted from ${first.moods.firstOrNull()?.first ?: "?"} to ${last.moods.firstOrNull()?.first ?: "?"}.",
++                        fontSize = 12.sp, color = colors.textSecondary, modifier = Modifier.padding(top = 6.dp))
++                }
++            }
++            items(d.reversed()) { m ->
++                Card(m.label + "  ·  ${m.plays} plays") {
++                    Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp))) {
++                        val tot = m.genres.sumOf { it.second }.coerceAtLeast(1)
++                        m.genres.forEachIndexed { i, (_, c) -> Box(Modifier.weight(c.toFloat() / tot).fillMaxSize().background(bars[i % bars.size])) }
++                    }
++                    Spacer(Modifier.height(8.dp))
++                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
++                        m.genres.forEachIndexed { i, (g, c) ->
++                            Row(verticalAlignment = Alignment.CenterVertically) {
++                                Box(Modifier.height(8.dp).widthIn(min = 8.dp, max = 8.dp).clip(RoundedCornerShape(4.dp)).background(bars[i % bars.size]))
++                                Text("  $g $c", fontSize = 11.sp, color = colors.textSecondary)
++                            }
++                        }
++                    }
++                    Spacer(Modifier.height(10.dp))
++                    Text("Top artists: " + m.artists.joinToString(", ") { "${it.first} (${it.second})" }, fontSize = 12.sp, color = colors.textPrimary)
++                    Spacer(Modifier.height(4.dp))
++                    val tot = m.moods.sumOf { it.second }.coerceAtLeast(1)
++                    Text("Moods: " + m.moods.joinToString("  ·  ") { "${it.first} ${it.second * 100 / tot}%" }, fontSize = 12.sp, color = colors.textSecondary)
++                }
++            }
++        }
++    }
++}
++
++@Composable
++fun TogetherScreen() {
++    val app = ExtrasHost.app ?: return
++    val colors = WavrThemeTokens.colors
++    val st by app.together.state.collectAsState()
++    var code by remember { mutableStateOf("") }
++    var server by remember(st.server) { mutableStateOf(st.server) }
++    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 12.dp, bottom = 100.dp),
++        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
++        item {
++            Card(if (st.role == com.music.wavr.desktop.party.ListenTogether.Role.NONE) "Start or join a room" else "Room ${st.code}") {
++                Text(st.status, fontSize = 12.sp, color = colors.textSecondary)
++                Spacer(Modifier.height(10.dp))
++                if (st.role == com.music.wavr.desktop.party.ListenTogether.Role.NONE) {
++                    Field("Relay server", server, { server = it })
++                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
++                        Action("Host a room") { app.together.create(server.ifBlank { st.server }, 5) }
++                    }
++                    Field("Room code", code, { code = it })
++                    Action("Join room") { app.together.join(server.ifBlank { st.server }, code) }
++                } else {
++                    if (st.nowPlaying.isNotBlank()) Text("Now: ${st.nowPlaying}", fontSize = 13.sp, color = colors.textPrimary)
++                    Text(if (st.role == com.music.wavr.desktop.party.ListenTogether.Role.HOST) "You are the host: what you play is shared." else "You are following the host.", fontSize = 12.sp, color = colors.textSecondary, modifier = Modifier.padding(vertical = 6.dp))
++                    Action("Leave room") { app.together.leave() }
++                }
++            }
++        }
++        if (st.members.isNotEmpty()) item {
++            Card("Listeners (${st.members.size}/${st.maxMembers})") {
++                st.members.forEach { m ->
++                    Text(m.displayName + if (m.isHost) "  ·  host" else "", fontSize = 13.sp, color = colors.textPrimary, modifier = Modifier.padding(vertical = 3.dp))
++                }
++            }
++        }
++    }
++}
++
++@Composable
++fun MiniPlayer(title: String, artist: String, playing: Boolean, onPrev: () -> Unit, onPlay: () -> Unit, onNext: () -> Unit) {
++    val colors = WavrThemeTokens.colors
++    Column(Modifier.fillMaxSize().background(colors.background).padding(16.dp), verticalArrangement = Arrangement.Center) {
++        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, maxLines = 1)
++        Text(artist, fontSize = 12.sp, color = colors.textSecondary, maxLines = 1)
++        Spacer(Modifier.height(10.dp))
++        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++            Pill("Prev", false, onPrev); Pill(if (playing) "Pause" else "Play", true, onPlay); Pill("Next", false, onNext)
++        }
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt
+index 25e89db9..5cb99ac7 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt
+@@ -151,8 +151,8 @@ private fun ReceiveCard(title: String, content: @Composable () -> Unit) {
+             .widthIn(max = 760.dp)
+             .fillMaxWidth()
+             .clip(RoundedCornerShape(22.dp))
+-            .background(colors.surface)
+-            .border(1.dp, colors.divider, RoundedCornerShape(22.dp))
++            .glassFill()
++            .border(1.dp, glassEdge(), RoundedCornerShape(22.dp))
+             .padding(22.dp),
+     ) {
+         Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SearchScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SearchScreen.kt
+index 8df9d85d..b6983238 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SearchScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SearchScreen.kt
+@@ -164,7 +164,7 @@ fun SearchScreen(
+                         color = colors.textSecondary,
+                         modifier = Modifier
+                             .clip(CircleShape)
+-                            .background(colors.surface)
++                            .glassFill()
+                             .border(1.dp, colors.divider, CircleShape)
+                             .clickable {
+                                 onQueryChange(suggestion)
+@@ -248,8 +248,9 @@ private fun SearchTrackRow(
+         modifier = Modifier
+             .fillMaxWidth()
+             .clip(RoundedCornerShape(14.dp))
+-            .background(if (promoted) colors.surfaceElevated else colors.surface)
++            .glassFill()
+             .border(1.dp, if (promoted) colors.glassBorder else colors.divider.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
++            .hoverHighlight(RoundedCornerShape(14.dp))
+             .clickable(onClick = onPlay)
+             .padding(horizontal = 14.dp, vertical = 10.dp),
+         verticalAlignment = Alignment.CenterVertically,
+@@ -275,6 +276,7 @@ private fun SearchTrackRow(
+                 overflow = TextOverflow.Ellipsis,
+             )
+         }
++        SavedBadge(song.videoId)
+         if (!song.durationText.isNullOrBlank()) {
+             Text(song.durationText!!, fontSize = 12.sp, color = colors.textTertiary)
+         }
+@@ -302,8 +304,8 @@ private fun SearchBrowseRow(
+         modifier = Modifier
+             .fillMaxWidth()
+             .clip(RoundedCornerShape(14.dp))
+-            .background(colors.surface)
+-            .border(1.dp, colors.divider.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
++            .glassFill()
++            .border(1.dp, glassEdge(), RoundedCornerShape(14.dp))
+             .clickable(onClick = onClick)
+             .padding(horizontal = 14.dp, vertical = 10.dp),
+         verticalAlignment = Alignment.CenterVertically,
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+index 17328af7..cd6fe240 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+@@ -57,6 +57,8 @@ fun SettingsScreen(
+     onToggleAutoplay: (Boolean) -> Unit,
+     onToggleAnimatedArtwork: (Boolean) -> Unit = {},
+     onToggleAutomix: (Boolean) -> Unit = {},
++    lyricsThemeId: String? = null,
++    onSelectLyricsTheme: (String?) -> Unit = {},
+ ) {
+     val colors = WavrThemeTokens.colors
+ 
+@@ -97,6 +99,41 @@ fun SettingsScreen(
+             }
+         }
+ 
++
++        // Lyrics themes: opt-in. "Default" keeps wavr's own look.
++        item {
++            SettingsCard(title = "Lyrics theme") {
++                Text(
++                    text = "Default keeps the current look. Pick a theme to restyle the lyrics view.",
++                    fontSize = 12.sp,
++                    color = colors.textSecondary,
++                )
++                Spacer(Modifier.height(10.dp))
++                val options = listOf<Pair<String?, String>>(null to "Default") +
++                    com.music.bitchord.ui.player.LYRICS_THEME_PRESETS.map { it.id to it.name }
++                androidx.compose.foundation.layout.FlowRow(
++                    horizontalArrangement = Arrangement.spacedBy(8.dp),
++                    verticalArrangement = Arrangement.spacedBy(8.dp),
++                ) {
++                    options.forEach { (id, name) ->
++                        val sel = lyricsThemeId == id
++                        Text(
++                            text = name,
++                            fontSize = 12.sp,
++                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
++                            color = if (sel) colors.accent else colors.textPrimary,
++                            modifier = Modifier
++                                .clip(CircleShape)
++                                .background(if (sel) colors.accentMuted else colors.backgroundElevated)
++                                .border(1.dp, if (sel) colors.accent else colors.divider, CircleShape)
++                                .clickable { onSelectLyricsTheme(id) }
++                                .padding(horizontal = 12.dp, vertical = 7.dp),
++                        )
++                    }
++                }
++            }
++        }
++
+         // Audio Engine (mpv) & Quality
+         item {
+             SettingsCard(title = "Playback & mpv Engine") {
+@@ -227,6 +264,8 @@ fun SettingsScreen(
+             }
+         }
+ 
++        item { Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) { ExtrasSettingsCards() } }
++
+         // Keyboard shortcuts
+         item {
+             SettingsCard(title = "Keyboard Shortcuts") {
+@@ -335,8 +374,8 @@ private fun SettingsCard(
+             .widthIn(max = 760.dp)
+             .fillMaxWidth()
+             .clip(RoundedCornerShape(22.dp))
+-            .background(colors.surface)
+-            .border(1.dp, colors.divider, RoundedCornerShape(22.dp))
++            .glassFill()
++            .border(1.dp, glassEdge(), RoundedCornerShape(22.dp))
+             .padding(22.dp),
+     ) {
+         Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SpotifyImportScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SpotifyImportScreen.kt
+index 2b373480..d93e7f13 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SpotifyImportScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SpotifyImportScreen.kt
+@@ -63,8 +63,8 @@ fun SpotifyImportScreen(
+                 .widthIn(max = 760.dp)
+                 .fillMaxWidth()
+                 .clip(RoundedCornerShape(22.dp))
+-                .background(colors.surface)
+-                .border(1.dp, colors.divider, RoundedCornerShape(22.dp))
++                .glassFill()
++                .border(1.dp, glassEdge(), RoundedCornerShape(22.dp))
+                 .padding(24.dp),
+         ) {
+             Row(
+@@ -195,7 +195,7 @@ fun SpotifyImportScreen(
+                         modifier = Modifier
+                             .fillMaxWidth()
+                             .clip(RoundedCornerShape(12.dp))
+-                            .background(colors.surface)
++                            .glassFill()
+                             .padding(horizontal = 12.dp, vertical = 8.dp),
+                         verticalAlignment = Alignment.CenterVertically,
+                         horizontalArrangement = Arrangement.spacedBy(10.dp),
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+index a264697b..ad6c0b89 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+@@ -45,6 +45,9 @@ fun WavrDesktopApp(
+     onExitApp: () -> Unit = {},
+ ) {
+     val ui by appState.ui.collectAsState()
++    ExtrasHost.app = appState
++    ExtrasHost.tasteOn = ui.settings.extras.tasteEnabled
++    ExtrasHost.togetherOn = ui.settings.extras.togetherEnabled
+     val playback by appState.player.state.collectAsState()
+     val updateState by appState.updates.state.collectAsState()
+     val updateDismissed by appState.updateDismissed.collectAsState()
+@@ -56,8 +59,12 @@ fun WavrDesktopApp(
+         }
+     }
+ 
++    val lyricsThemeId by appState.lyricsThemeId.collectAsState()
++    val lyricsTheme = remember(lyricsThemeId) { com.music.wavr.desktop.theme.LyricsThemeFonts.resolve(lyricsThemeId) }
++
+     WavrDesktopRoot(
+         handoffReceiver = appState.handoffReceiver,
++        lyricsTheme = lyricsTheme,
+         ui = ui,
+         playback = playback,
+         playbackPosition = appState.player.playbackPosition,
+@@ -110,7 +117,10 @@ fun WavrDesktopApp(
+         onSpotifyUrlChange = appState::onSpotifyUrlChanged,
+         onStartSpotifyImport = appState::startSpotifyImport,
+         onSaveSpotifyPlaylist = appState::saveImportedSpotifyPlaylist,
+-        onSelectTheme = appState::setTheme,        onSelectQuality = appState::setAudioQuality,
++        onSelectTheme = appState::setTheme,
++        lyricsThemeId = lyricsThemeId,
++        onSelectLyricsTheme = appState::setLyricsTheme,
++        onSelectQuality = appState::setAudioQuality,
+         onMpvPathChange = appState::setCustomMpvPath,
+         onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
+         onToggleGapless = appState::setGapless,
+@@ -141,6 +151,7 @@ fun WavrDesktopApp(
+ @Composable
+ fun WavrDesktopRoot(
+     handoffReceiver: com.music.wavr.desktop.party.HandoffReceiver? = null,
++    lyricsTheme: com.music.bitchord.ui.player.LyricsThemeSpec = com.music.bitchord.ui.player.LyricsThemeSpec.DEFAULT,
+     ui: WavrUiState,
+     playback: DesktopPlaybackState,
+     playbackPosition: PlaybackPosition,
+@@ -193,6 +204,8 @@ fun WavrDesktopRoot(
+     onStartSpotifyImport: () -> Unit = {},
+     onSaveSpotifyPlaylist: (Boolean) -> Unit = {},
+     onSelectTheme: (com.music.wavr.desktop.storage.WavrThemeMode) -> Unit = {},
++    lyricsThemeId: String? = null,
++    onSelectLyricsTheme: (String?) -> Unit = {},
+     onSelectQuality: (Int) -> Unit = {},
+     onMpvPathChange: (String) -> Unit = {},
+     onRedetectMpv: () -> Unit = {},
+@@ -205,10 +218,36 @@ fun WavrDesktopRoot(
+         val colors = WavrThemeTokens.colors
+         val hazeState = remember { HazeState() }
+ 
++        androidx.compose.runtime.CompositionLocalProvider(
++            com.music.bitchord.ui.player.LocalLyricsTheme provides lyricsTheme,
++        ) {
++
+         Box(
+             modifier = Modifier
+                 .fillMaxSize()
+-                .background(colors.background),
++                .background(colors.background)
++                // Glass look: a soft warm colour wash behind the translucent
++                // panels (what the frosted surfaces show through).
++                .background(
++                    androidx.compose.ui.graphics.Brush.radialGradient(
++                        colors = listOf(
++                            colors.accent.copy(alpha = if (colors.isDark) 0.26f else 0.62f),
++                            androidx.compose.ui.graphics.Color.Transparent,
++                        ),
++                        center = androidx.compose.ui.geometry.Offset(300f, 120f),
++                        radius = 1100f,
++                    ),
++                )
++                .background(
++                    androidx.compose.ui.graphics.Brush.radialGradient(
++                        colors = listOf(
++                            colors.accent.copy(alpha = if (colors.isDark) 0.16f else 0.50f),
++                            androidx.compose.ui.graphics.Color.Transparent,
++                        ),
++                        center = androidx.compose.ui.geometry.Offset(1400f, 900f),
++                        radius = 1200f,
++                    ),
++                ),
+         ) {
+             // Desktop-native shell: left sidebar + content column under a glass player bar
+             Row(modifier = Modifier.fillMaxSize()) {
+@@ -234,6 +273,8 @@ fun WavrDesktopRoot(
+                                 WavrTab.RECEIVE -> "Receive from Phone"
+                                 WavrTab.SPOTIFY -> "Spotify Import"
+                                 WavrTab.SETTINGS -> "Settings"
++                                WavrTab.TASTE -> "Taste Evaluation"
++                                WavrTab.TOGETHER -> "Listen Together"
+                             },
+                             showBack = ui.detailPage != null,
+                             onBack = onBack,
+@@ -307,12 +348,18 @@ fun WavrDesktopRoot(
+                                 onSavePlaylist = onSaveSpotifyPlaylist,
+                             )
+ 
++                            WavrTab.TASTE -> TasteScreen()
++
++                            WavrTab.TOGETHER -> TogetherScreen()
++
+                             WavrTab.SETTINGS -> SettingsScreen(
+                                 settings = ui.settings,
+                                 mpvStatus = playback.mpvStatus,
+                                 updateStatus = updateStatus,
+                                 onCheckUpdates = onCheckUpdates,
+                                 onSelectTheme = onSelectTheme,
++                                lyricsThemeId = lyricsThemeId,
++                                onSelectLyricsTheme = onSelectLyricsTheme,
+                                 onSelectQuality = onSelectQuality,
+                                 onMpvPathChange = onMpvPathChange,
+                                 onRedetectMpv = onRedetectMpv,
+@@ -409,5 +456,6 @@ fun WavrDesktopRoot(
+                 }
+             }
+         }
++        }
+     }
+ }
+diff --git a/desktop/src/main/resources/fonts/OFL.txt b/desktop/src/main/resources/fonts/OFL.txt
+new file mode 100644
+index 00000000..2c35267f
+--- /dev/null
++++ b/desktop/src/main/resources/fonts/OFL.txt
+@@ -0,0 +1,97 @@
++Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
++
++This Font Software is licensed under the SIL Open Font License, Version 1.1.
++This license is copied below, and is also available with a FAQ at:
++https://scripts.sil.org/OFL
++
++
++-----------------------------------------------------------
++SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
++-----------------------------------------------------------
++
++PREAMBLE
++The goals of the Open Font License (OFL) are to stimulate worldwide
++development of collaborative font projects, to support the font creation
++efforts of academic and linguistic communities, and to provide a free and
++open framework in which fonts may be shared and improved in partnership
++with others.
++
++The OFL allows the licensed fonts to be used, studied, modified and
++redistributed freely as long as they are not sold by themselves. The
++fonts, including any derivative works, can be bundled, embedded, 
++redistributed and/or sold with any software provided that any reserved
++names are not used by derivative works. The fonts and derivatives,
++however, cannot be released under any other type of license. The
++requirement for fonts to remain under this license does not apply
++to any document created using the fonts or their derivatives.
++
++DEFINITIONS
++"Font Software" refers to the set of files released by the Copyright
++Holder(s) under this license and clearly marked as such. This may
++include source files, build scripts and documentation.
++
++"Reserved Font Name" refers to any names specified as such after the
++copyright statement(s).
++
++"Original Version" refers to the collection of Font Software components as
++distributed by the Copyright Holder(s).
++
++"Modified Version" refers to any derivative made by adding to, deleting,
++or substituting -- in part or in whole -- any of the components of the
++Original Version, by changing formats or by porting the Font Software to a
++new environment.
++
++"Author" refers to any designer, engineer, programmer, technical
++writer or other person who contributed to the Font Software.
++
++PERMISSION & CONDITIONS
++Permission is hereby granted, free of charge, to any person obtaining
++a copy of the Font Software, to use, study, copy, merge, embed, modify,
++redistribute, and sell modified and unmodified copies of the Font
++Software, subject to the following conditions:
++
++1) Neither the Font Software nor any of its individual components,
++in Original or Modified Versions, may be sold by itself.
++
++2) Original or Modified Versions of the Font Software may be bundled,
++redistributed and/or sold with any software, provided that each copy
++contains the above copyright notice and this license. These can be
++included either as stand-alone text files, human-readable headers or
++in the appropriate machine-readable metadata fields within text or
++binary files as long as those fields can be easily viewed by the user.
++
++3) No Modified Version of the Font Software may use the Reserved Font
++Name(s) unless explicit written permission is granted by the corresponding
++Copyright Holder. This restriction only applies to the primary font name as
++presented to the users.
++
++4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
++Software shall not be used to promote, endorse or advertise any
++Modified Version, except to acknowledge the contribution(s) of the
++Copyright Holder(s) and the Author(s) or with their explicit written
++permission.
++
++5) The Font Software, modified or unmodified, in part or in whole,
++must be distributed entirely under this license, and must not be
++distributed under any other license. The requirement for fonts to
++remain under this license does not apply to any document created
++using the Font Software.
++
++TERMINATION
++This license becomes null and void if any of the above conditions are
++not met.
++
++DISCLAIMER
++THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
++MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
++OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
++COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
++INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
++DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
++OTHER DEALINGS IN THE FONT SOFTWARE.
++
++
++Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
++Copyright 2014-2017 Indian Type Foundry (info@indiantypefoundry.com). DM Sans

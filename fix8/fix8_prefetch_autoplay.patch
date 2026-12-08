@@ -1,0 +1,138 @@
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
+index 6ae2b04..66fbd49 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
+@@ -55,6 +55,8 @@ data class DesktopPlaybackState(
+  */
+ class MpvPlayerEngine(
+     private val onTrackStarted: (Song) -> Unit = {},
++    /** Called once per upcoming track, well before the mix, so its cover and lyrics are ready at the swap. */
++    private val onPrefetchNext: (Song) -> Unit = {},
+ ) : Closeable {
+     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ 
+@@ -83,6 +85,7 @@ class MpvPlayerEngine(
+     private var standbyIpc: MpvIpcClient? = null
+     private var standbyIpcFile: File? = null
+     private var fadeJob: Job? = null
++    private var lastPrefetchedId: String? = null
+     @Volatile private var fading: Boolean = false
+ 
+     /** Mirrored into :sharedUi ("Mixing" label) via DesktopPlayerHost. */
+@@ -528,14 +531,21 @@ class MpvPlayerEngine(
+ 
+     private fun extendQueueWithRadioAndPlay(seed: Song) {
+         scope.launch {
+-            val candidates = YtMusicRepository.radio(seed.videoId).getOrNull().orEmpty()
+-            val added = QueueBuilder.extend(_state.value.queue, candidates, limit = 15)
++            // One retry: the radio call fails now and then (network, rate limit), and a silent stop looks like a bug.
++            var added: List<Song> = emptyList()
++            for (attempt in 1..2) {
++                val candidates = YtMusicRepository.radio(seed.videoId).getOrNull().orEmpty()
++                added = QueueBuilder.extend(_state.value.queue, candidates, limit = 15)
++                if (added.isNotEmpty()) break
++                if (attempt == 1) delay(1500)
++            }
+             if (added.isNotEmpty()) {
+                 val nextIndex = _state.value.queue.size
+                 _state.update { s -> s.copy(queue = s.queue + added) }
+                 loadIndex(nextIndex)
+             } else {
+-                _state.update { it.copy(isPlaying = false) }
++                com.music.wavr.desktop.CrashLog.log("autoplay: radio returned nothing for ${seed.videoId}")
++                _state.update { it.copy(isPlaying = false, errorMessage = "AutoPlay could not find similar songs. Pick a song to keep playing.") }
+             }
+         }
+     }
+@@ -732,6 +742,18 @@ class MpvPlayerEngine(
+      */
+     private fun maybeStartCrossfade(positionMs: Long) {
+         if (!automixEnabled || fading || fadeJob != null) return
++        run {
++            val cur = _state.value
++            val dur = cur.durationMs
++            if (cur.isPlaying && dur > 0 && positionMs >= dur / 2) {
++                val idx = peekNextIndex()
++                val nxt = idx?.let { cur.queue.getOrNull(it) }
++                if (nxt != null && nxt.videoId != lastPrefetchedId) {
++                    lastPrefetchedId = nxt.videoId
++                    runCatching { onPrefetchNext(nxt) }
++                }
++            }
++        }
+         val s = _state.value
+         if (!s.isPlaying || s.isBuffering || s.currentTrack == null) return
+         val duration = s.durationMs
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+index e7f865a..511673f 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -6,6 +6,7 @@ import com.music.bitchord.data.lyrics.LyricLine
+ import com.music.bitchord.data.lyrics.LyricsRepository
+ import com.music.bitchord.data.lyrics.LyricsSource
+ import com.music.bitchord.data.model.BrowseItem
++import com.music.bitchord.data.model.artworkAt
+ import com.music.bitchord.data.model.BrowseType
+ import com.music.bitchord.data.model.DetailPage
+ import com.music.bitchord.data.model.HomeShelf
+@@ -32,6 +33,7 @@ import com.music.wavr.desktop.storage.WavrThemeMode
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
++import kotlinx.coroutines.async
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.cancel
+ import kotlinx.coroutines.delay
+@@ -126,6 +128,7 @@ class WavrAppState(
+             recordHistory(song)
+             loadLyricsFor(song)
+         },
++        onPrefetchNext = { song -> prefetchNext(song) },
+     )
+ 
+     val playLog = com.music.wavr.desktop.services.PlayLog(java.io.File(com.music.wavr.desktop.storage.DesktopPaths.dataDir, "plays.jsonl"))
+@@ -822,6 +825,34 @@ class WavrAppState(
+     fun isAlbumSaved(browseId: String): Boolean =
+         _ui.value.savedAlbums.any { it.id == browseId || it.browseId == browseId }
+ 
++    private val lyricsPrefetch = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<LyricsRepository.Result?>>()
++
++    /** Warms the next track's cover (image cache) and lyrics while the current one still plays. */
++    fun prefetchNext(song: Song) {
++        runCatching {
++            val ctx = coil3.PlatformContext.INSTANCE
++            val loader = coil3.SingletonImageLoader.get(ctx)
++            listOf(1200, 600).mapNotNull { song.artworkAt(it) }.distinct().forEach { url ->
++                loader.enqueue(coil3.request.ImageRequest.Builder(ctx).data(url).build())
++            }
++        }
++        if (lyricsPrefetch.size > 4) lyricsPrefetch.clear()
++        lyricsPrefetch.getOrPut(song.videoId) {
++            scope.async {
++                runCatching {
++                    LyricsRepository.lyrics(
++                        videoId = song.videoId,
++                        title = song.title,
++                        artist = song.artist,
++                        durationMs = song.durationMillis(),
++                        album = song.albumName,
++                        prioritizeSyllableSync = true,
++                    )
++                }.getOrNull()
++            }
++        }
++    }
++
+     fun loadLyricsFor(song: Song) {
+         lyricsJob?.cancel()
+         _ui.update {
+@@ -842,7 +873,8 @@ class WavrAppState(
+                 return@launch
+             }
+             val dur = player.state.value.durationMs.takeIf { it > 0L } ?: song.durationMillis()
+-            val result = runCatching {
++            val prefetched = lyricsPrefetch.remove(song.videoId)?.let { runCatching { it.await() }.getOrNull() }
++            val result = if (prefetched != null && prefetched.lines.isNotEmpty()) prefetched else runCatching {
+                 LyricsRepository.lyrics(
+                     videoId = song.videoId,
+                     title = song.title,

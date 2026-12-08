@@ -37,7 +37,7 @@ jobs:
           cat handoff3/n3p_02a.txt handoff3/n3p_02b.txt handoff3/n3p_02c.txt handoff3/n3p_02d.txt > handoff3/n3_02.patch
           for f in handoff3/n3_*.patch; do git apply --whitespace=nowarn "$f"; done
           python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
-          git apply --whitespace=nowarn fix7/fix7_crashlog_v3.patch
+          git apply --whitespace=nowarn fix7/fix7_crashlog_v4.patch
           base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
           base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
           # The K2 compile of the full app needs more heap than the default.
@@ -63,7 +63,7 @@ jobs:
           cat handoff3/n3p_02a.txt handoff3/n3p_02b.txt handoff3/n3p_02c.txt handoff3/n3p_02d.txt > handoff3/n3_02.patch
           for f in handoff3/n3_*.patch; do git apply --whitespace=nowarn "$f"; done
           python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
-          git apply --whitespace=nowarn fix7/fix7_crashlog_v3.patch
+          git apply --whitespace=nowarn fix7/fix7_crashlog_v4.patch
           base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
           base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
           sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.9"|' build.gradle.kts

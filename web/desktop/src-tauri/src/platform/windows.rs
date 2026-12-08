@@ -81,7 +81,7 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
         let icon = tauri::image::Image::from_bytes(include_bytes!("../../icons/128x128.png"))?;
         builder.icon(icon)?
     };
-    let window = builder
+    let _window = builder
     .initialization_script(&script)
     .on_navigation(move |url| {
         if url.origin().ascii_serialization() == origin {

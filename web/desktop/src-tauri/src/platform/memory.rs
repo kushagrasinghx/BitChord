@@ -18,7 +18,7 @@ pub fn release_page_memory(app: &AppHandle) {
 /// playback keeps what it needs.
 #[cfg(target_os = "windows")]
 fn trim_working_sets() {
-    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
         TH32CS_SNAPPROCESS,

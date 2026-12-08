@@ -245,11 +245,9 @@ mod win {
     use std::sync::Mutex;
 
     use tauri::{AppHandle, Manager};
-    use windows::core::Interface;
-
     use crate::state::AppState;
-    use windows::Win32::Foundation::{CloseHandle, HWND};
-    use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject, HBITMAP};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
     };
@@ -315,6 +313,10 @@ mod win {
         dark: bool,
         icons: Vec<HICON>,
     }
+
+    // HICON is a raw handle (*mut c_void) and is not Send by default. Access is
+    // serialized through the THUMBBAR mutex and only used on the window thread.
+    unsafe impl Send for Icons {}
 
     struct Thumbar {
         state: Option<ThumbarState>,
@@ -384,7 +386,9 @@ mod win {
         if !window.is_visible().unwrap_or(false) {
             return Ok(false);
         }
-        let hwnd: HWND = window.hwnd()?;
+        let hwnd: HWND = window
+            .hwnd()
+            .map_err(|e| windows::core::Error::new(windows::core::HRESULT(-1), e.to_string()))?;
         // Subclassing must happen on the thread that owns the window.
         let app_for_subclass = app.clone();
         let _ = app_for_subclass.run_on_main_thread(move || subclass(hwnd));
@@ -395,7 +399,10 @@ mod win {
 
         let state = {
             let mut guard = THUMBBAR.lock().expect("thumbar lock");
-            let Some(state) = guard.as_ref().and_then(|thumbar| thumbar.state) else {
+            let Some(state) = guard
+                .as_ref()
+                .and_then(|thumbar| thumbar.state.clone())
+            else {
                 return Ok(false);
             };
             if guard
@@ -478,7 +485,7 @@ mod win {
 
     pub fn update(app: &AppHandle, next: ThumbarState) {
         let mut guard = THUMBBAR.lock().expect("thumbar lock");
-        if guard.as_ref().and_then(|thumbar| thumbar.state) == Some(next) {
+        if guard.as_ref().and_then(|thumbar| thumbar.state.as_ref()) == Some(&next) {
             return;
         }
         let generation = guard.as_ref().map(|thumbar| thumbar.generation).unwrap_or(0) + 1;

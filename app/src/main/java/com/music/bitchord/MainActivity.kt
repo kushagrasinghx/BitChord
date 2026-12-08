@@ -3147,6 +3147,14 @@ private fun AzmusicApp(
                 .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
         ) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
+                // The same destination the AnimatedContent below is about to show, as a key.
+                val pageBlur = rememberPageTransitionBlur(
+                    when {
+                        visibleEntry != null -> AppDestination.Route(visibleEntry)
+                        detail != null -> AppDestination.Release(detail.browseId)
+                        else -> AppDestination.Tab(selectedTab)
+                    }.key,
+                )
                 AnimatedContent(
                     // Whatever is on top of the back stack — see [AppNavigator].
                     targetState = when {
@@ -3192,6 +3200,7 @@ private fun AzmusicApp(
                         }
                     },
                     modifier = Modifier
+                        .then(pageBlur)
                         .hazeSource(hazeState)
                         .then(
                             if (glassActive) {
@@ -4956,6 +4965,22 @@ private fun AzmusicApp(
                 // The player backfills its own track; any other row is
                 // looked up as the menu opens — see `needsLinks` above.
                 resolvingLinks = if (fromPlayer && !fromQueue) linksLoading else needsLinks && menuLinksLoading,
+                onSoundEffects = if (fromPlayer && !fromQueue) {
+                    {
+                        songActions = null
+                        (context as? android.app.Activity)?.showSoundEffects()
+                    }
+                } else {
+                    null
+                },
+                onAmbientMode = if (fromPlayer && !fromQueue) {
+                    {
+                        songActions = null
+                        (context as? android.app.Activity)?.showAmbientMode()
+                    }
+                } else {
+                    null
+                },
                 showSleepTimer = fromPlayer && !fromQueue,
                 onHide = {
                     com.music.azmusic.data.settings.HiddenSongs.hide(song.videoId, song.title, song.artist)

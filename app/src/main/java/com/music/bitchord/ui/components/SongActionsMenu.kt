@@ -178,6 +178,10 @@ fun SongActionsMenu(
     onCopyLog: (() -> Unit)? = null,
     /** Opens the timing control offered only by the main player's menu. */
     onLyricsOffset: (() -> Unit)? = null,
+    /** Opens the sound styles (sped up, slowed, nightcore) and tempo and pitch. */
+    onSoundEffects: (() -> Unit)? = null,
+    /** Opens ambient mode. */
+    onAmbientMode: (() -> Unit)? = null,
     /**
      * Opens the Automix mix popup on the next transition. Null hides the row —
      * the player passes one only while Automix is on.
@@ -413,6 +417,22 @@ fun SongActionsMenu(
                     value = sleepTimerStatus(),
                     accent = palette.accent,
                 ) { pickingSleepTimer = true }
+            }
+            onSoundEffects?.let {
+                ActionRow(
+                    icon = SfIcons.Waves,
+                    label = if (java.util.Locale.getDefault().language == "id") "Efek suara" else "Sound effects",
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onAmbientMode?.let {
+                ActionRow(
+                    icon = SfIcons.Fullscreen,
+                    label = if (java.util.Locale.getDefault().language == "id") "Mode ambient" else "Ambient mode",
+                    accent = palette.accent,
+                    onClick = it,
+                )
             }
             // The same popup "Mixing" opens mid-blend, on the transition
             // still to come.

@@ -2604,6 +2604,7 @@ class PlaybackService : MediaLibraryService() {
             // Advanced Automix blend the active player is still easing off its
             // beatmatch stretch, and copying that would keep it for good.
             standbyPlayer.setPlaybackSpeed(AppSettings.playbackSpeed.value)
+            standbyPlayer.playbackParameters = standbyPlayer.playbackParameters.withPitch(AppSettings.playbackPitch.value)
             standbyPlayer.volume = 0f
             standbyPlayer.setMediaItems(newItems, currentIndex, alignedStartPos)
             spareLoudness().track(mediaId, nextMediaIdOf(standbyPlayer))
@@ -7741,6 +7742,7 @@ class PlaybackService : MediaLibraryService() {
     private fun applySettings(player: ExoPlayer) {
         player.skipSilenceEnabled = AppSettings.skipSilence.value
         player.setPlaybackSpeed(AppSettings.playbackSpeed.value)
+        player.playbackParameters = player.playbackParameters.withPitch(AppSettings.playbackPitch.value)
         // Restore persisted shuffle and repeat states on startup. Assign both
         // values: Android can destroy and recreate the service while retaining
         // this process, so QueueShuffle's process-wide object may still hold
@@ -8164,6 +8166,13 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.playbackSpeed.collect { speed ->
                 if (crossfade?.isTransitioning() == true) return@collect
                 crossfade?.applyPlaybackSpeed(speed) ?: eachPlayer { it.setPlaybackSpeed(speed) }
+            }
+        }
+        scope.launch {
+            // Pitch rides on the same PlaybackParameters as speed, and setPlaybackSpeed keeps it,
+            // so the crossfade's own speed changes leave it alone.
+            AppSettings.playbackPitch.collect { pitch ->
+                eachPlayer { it.playbackParameters = it.playbackParameters.withPitch(pitch) }
             }
         }
         scope.launch {

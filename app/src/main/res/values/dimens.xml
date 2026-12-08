@@ -23,6 +23,14 @@
     -->
     <dimen name="widget_band_compact">66dp</dimen>
     <dimen name="widget_band_wide">60dp</dimen>
+    <!--
+      Large controls (Appearance → Large widget controls): title, artist and a
+      row of big buttons stacked. Tall enough that blur and scrim cover most of
+      a two-row widget, which is what keeps the bigger type legible.
+    -->
+    <dimen name="widget_band_large">130dp</dimen>
+    <!-- Space under the button row of the large layout. -->
+    <dimen name="widget_band_large_bottom">14dp</dimen>
 
     <!-- Inset of the transport from the widget's edges. -->
     <dimen name="widget_band_padding">8dp</dimen>
@@ -32,6 +40,14 @@
     <dimen name="widget_button_wide">44dp</dimen>
     <dimen name="widget_glyph_compact">22dp</dimen>
     <dimen name="widget_glyph_wide">24dp</dimen>
+    <dimen name="widget_button_large">60dp</dimen>
+    <!--
+      Visible size of a large glyph (ic_widget_large_*, whose viewport is
+      cropped to the ink), against ~14dp for the 24dp ic_widget_* glyphs.
+    -->
+    <dimen name="widget_glyph_large">34dp</dimen>
+    <!-- (widget_button_large − widget_glyph_large) / 2: keeps the glyph at 34dp. -->
+    <dimen name="widget_button_large_vpad">13dp</dimen>
 
     <!-- The 4×1 capsule: its height, round cover, and its row of five buttons. -->
     <dimen name="widget_pill_height">78dp</dimen>

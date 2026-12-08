@@ -1,0 +1,322 @@
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/CrashLog.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/CrashLog.kt
+new file mode 100644
+index 00000000..4e993d72
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/CrashLog.kt
+@@ -0,0 +1,39 @@
++package com.music.wavr.desktop
++
++import com.music.wavr.desktop.storage.DesktopPaths
++import java.io.File
++import java.io.PrintWriter
++import java.io.StringWriter
++import java.text.SimpleDateFormat
++import java.util.Date
++
++/**
++ * Plain-text log at %APPDATA%\wavr\logs\wavr.log (Windows). Every uncaught exception on any thread is
++ * written here with its stack, and the play path leaves breadcrumbs, so a native crash that kills the JVM
++ * still shows the last step reached. Never throws.
++ */
++object CrashLog {
++    private val file: File? by lazy {
++        runCatching { File(DesktopPaths.dataDir, "logs").apply { mkdirs() }.let { File(it, "wavr.log") } }.getOrNull()
++    }
++
++    @Synchronized
++    fun log(msg: String) {
++        runCatching {
++            val f = file ?: return
++            if (f.length() > 2_000_000) f.writeText("")
++            f.appendText("${SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(Date())} [${Thread.currentThread().name}] $msg\n")
++        }
++    }
++
++    fun error(msg: String, t: Throwable) {
++        val sw = StringWriter()
++        t.printStackTrace(PrintWriter(sw))
++        log("$msg\n$sw")
++    }
++
++    fun install() {
++        log("wavr start, java ${System.getProperty("java.version")}, os ${System.getProperty("os.name")} ${System.getProperty("os.version")}")
++        Thread.setDefaultUncaughtExceptionHandler { th, t -> error("UNCAUGHT on ${th.name}", t) }
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+index 2316c16f..c0b814e4 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+@@ -33,6 +33,7 @@ import java.io.File
+ import kotlinx.coroutines.flow.first
+ 
+ fun main(args: Array<String>) {
++    com.music.wavr.desktop.CrashLog.install()
+     com.music.wavr.desktop.player.DesktopPlayerHost.install()
+ 
+     // Live integration smoke test: YTM search + home + lyrics + StreamResolver + real mpv JSON IPC
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopAppUiHost.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopAppUiHost.kt
+new file mode 100644
+index 00000000..fac9ca5b
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopAppUiHost.kt
+@@ -0,0 +1,52 @@
++package com.music.wavr.desktop.player
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.collectAsState
++import com.music.bitchord.data.settings.LibrarySort
++import com.music.bitchord.ui.AppUiHost
++import com.music.wavr.desktop.services.DownloadEntry
++import com.music.wavr.desktop.state.WavrUiState
++import com.music.wavr.desktop.storage.LibrarySortOrder
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.map
++import kotlinx.coroutines.launch
++
++/**
++ * What the shared pages read through AppUi.host. The phone installs its own in Application; the desktop
++ * never did, so the first shared row (Now Playing's queue) threw "AppUi.install was not called".
++ * REAL: downloadedIds (desktop DownloadManager index) and librarySort (desktop library sort setting).
++ * STUB: swipeToPlayNext (false) and pinnedPlaylists (empty), the desktop has no such settings.
++ * Until bind() runs (WavrAppState init) everything answers with the defaults.
++ */
++object DesktopAppUiHost : AppUiHost {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++    private val downloaded = MutableStateFlow<Set<String>>(emptySet())
++    private val sort = MutableStateFlow(LibrarySort.DEFAULT)
++
++    override val swipeToPlayNext: StateFlow<Boolean> = MutableStateFlow(false)
++    override val pinnedPlaylists: StateFlow<List<String>> = MutableStateFlow(emptyList())
++    override val librarySort: StateFlow<LibrarySort> = sort
++
++    fun bind(entries: StateFlow<List<DownloadEntry>>, ui: StateFlow<WavrUiState>) {
++        scope.launch0 { entries.collect { list -> downloaded.value = list.map { it.videoId }.toSet() } }
++        scope.launch0 {
++            ui.map { it.settings.librarySortOrder }.collect {
++                // Desktop has RECENT / TITLE / ARTIST; the shared enum has DEFAULT / TITLE_ASC / TITLE_DESC.
++                sort.value = if (it == LibrarySortOrder.TITLE) LibrarySort.TITLE_ASC else LibrarySort.DEFAULT
++            }
++        }
++    }
++
++    private fun CoroutineScope.launch0(block: suspend () -> Unit) { this.launch { block() } }
++
++    @Composable
++    override fun downloadedIds(): Set<String> {
++        val ids by downloaded.collectAsState()
++        return ids
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
+index 8478896a..d2af7d32 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
+@@ -330,5 +330,6 @@ object DesktopPlayerHost : PlayerHost {
+ 
+     fun install() {
+         PlayerPlatform.install(this)
++        com.music.bitchord.ui.AppUi.install(DesktopAppUiHost)
+     }
+ }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvIpcClient.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvIpcClient.kt
+index 836eb73a..f4937446 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvIpcClient.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvIpcClient.kt
+@@ -45,7 +45,7 @@ class MpvIpcClient(
+ 
+     private var unixChannel: SocketChannel? = null
+     private var unixWriter: OutputStreamWriter? = null
+-    private var winPipe: RandomAccessFile? = null
++    private var winPipe: WinPipe? = null
+     private var readerJob: Job? = null
+ 
+     @Volatile
+@@ -66,7 +66,7 @@ class MpvIpcClient(
+ 
+     private fun tryConnectOnce(): Boolean = runCatching {
+         if (DesktopPaths.os == DesktopOs.WINDOWS) {
+-            winPipe = RandomAccessFile(ipcPath, "rw")
++            winPipe = WinPipe.open(ipcPath)
+         } else {
+             val addr = UnixDomainSocketAddress.of(Path.of(ipcPath))
+             val ch = SocketChannel.open(StandardProtocolFamily.UNIX)
+@@ -86,9 +86,10 @@ class MpvIpcClient(
+                     val sb = StringBuilder()
+                     val buf = ByteArray(4096)
+                     while (isActive && connected) {
+-                        val n = runCatching { pipe.read(buf) }.getOrDefault(-1)
+-                        if (n <= 0) {
+-                            delay(25)
++                        val n = runCatching { pipe.readAvailable(buf) }.getOrDefault(-1)
++                        if (n < 0) break
++                        if (n == 0) {
++                            delay(10)
+                             continue
+                         }
+                         sb.append(String(buf, 0, n, StandardCharsets.UTF_8))
+@@ -172,3 +173,60 @@ class MpvIpcClient(
+         winPipe = null
+     }
+ }
++
++/**
++ * Windows named-pipe client over kernel32 (JNA). Replaces RandomAccessFile: Windows serializes I/O on a
++ * synchronous handle, so a thread blocked in read() stops every write() on the same handle, and the
++ * player thread that sends "loadfile"/pause then hangs forever (app "Not responding"). Here the reader
++ * only calls ReadFile when PeekNamedPipe says bytes are waiting, so nothing ever blocks a write.
++ * UNTESTED on a real Windows machine (compile-verified only).
++ */
++class WinPipe private constructor(private var handle: com.sun.jna.Pointer?) : Closeable {
++    private interface K32 : com.sun.jna.Library {
++        fun CreateFileW(name: com.sun.jna.WString, access: Int, share: Int, sec: com.sun.jna.Pointer?, disp: Int, flags: Int, tmpl: com.sun.jna.Pointer?): com.sun.jna.Pointer?
++        fun PeekNamedPipe(h: com.sun.jna.Pointer, buf: ByteArray?, size: Int, read: com.sun.jna.ptr.IntByReference?, avail: com.sun.jna.ptr.IntByReference, left: com.sun.jna.ptr.IntByReference?): Boolean
++        fun ReadFile(h: com.sun.jna.Pointer, buf: ByteArray, n: Int, read: com.sun.jna.ptr.IntByReference, ov: com.sun.jna.Pointer?): Boolean
++        fun WriteFile(h: com.sun.jna.Pointer, buf: ByteArray, n: Int, written: com.sun.jna.ptr.IntByReference, ov: com.sun.jna.Pointer?): Boolean
++        fun CloseHandle(h: com.sun.jna.Pointer): Boolean
++    }
++
++    /** Bytes read now (0 = nothing waiting), or -1 when the pipe is closed or broken. */
++    fun readAvailable(buf: ByteArray): Int {
++        val h = handle ?: return -1
++        val avail = com.sun.jna.ptr.IntByReference()
++        if (!k32.PeekNamedPipe(h, null, 0, null, avail, null)) return -1
++        if (avail.value <= 0) return 0
++        val got = com.sun.jna.ptr.IntByReference()
++        if (!k32.ReadFile(h, buf, minOf(buf.size, avail.value), got, null)) return -1
++        return got.value
++    }
++
++    fun write(bytes: ByteArray) {
++        val h = handle ?: return
++        var off = 0
++        while (off < bytes.size) {
++            val chunk = if (off == 0) bytes else bytes.copyOfRange(off, bytes.size)
++            val w = com.sun.jna.ptr.IntByReference()
++            if (!k32.WriteFile(h, chunk, chunk.size, w, null) || w.value <= 0) return
++            off += w.value
++        }
++    }
++
++    @Synchronized
++    override fun close() {
++        val h = handle ?: return
++        handle = null
++        runCatching { k32.CloseHandle(h) }
++    }
++
++    companion object {
++        private val k32: K32 by lazy { com.sun.jna.Native.load("kernel32", K32::class.java) }
++
++        /** Throws when the pipe does not exist yet (the connect loop retries). */
++        fun open(path: String): WinPipe {
++            val h = k32.CreateFileW(com.sun.jna.WString(path), 0x80000000.toInt() or 0x40000000, 3, null, 3, 0, null)
++            if (h == null || com.sun.jna.Pointer.nativeValue(h) == -1L) error("pipe not ready")
++            return WinPipe(h)
++        }
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
+index 2027be6f..b31b1af8 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
+@@ -424,7 +424,10 @@ class MpvPlayerEngine(
+         onTrackStarted(song)
+ 
+         loadJob = scope.launch {
++          try {
++            com.music.wavr.desktop.CrashLog.log("play: ${song.videoId} resolving mpv")
+             val status = refreshMpvStatus()
++            com.music.wavr.desktop.CrashLog.log("play: mpv available=${status.available} path=${status.executablePath}")
+             if (!status.available) {
+                 _state.update {
+                     it.copy(
+@@ -458,7 +461,9 @@ class MpvPlayerEngine(
+             }
+ 
+             currentStreamUrl = resolvedUrl
++            com.music.wavr.desktop.CrashLog.log("play: stream resolved, starting mpv")
+             if (!ensureMpvRunning()) {
++                com.music.wavr.desktop.CrashLog.log("play: mpv IPC failed")
+                 _state.update {
+                     it.copy(
+                         isBuffering = false,
+@@ -484,6 +489,7 @@ class MpvPlayerEngine(
+ 
+             ipc?.sendCommand("set_property", "volume", _state.value.volume)
+             ipc?.sendCommand("set_property", "mute", _state.value.isMuted)
++            com.music.wavr.desktop.CrashLog.log("play: loadfile")
+             ipc?.sendCommand("loadfile", resolvedUrl, "replace")
+             ipc?.sendCommand("set_property", "pause", false)
+ 
+@@ -498,6 +504,13 @@ class MpvPlayerEngine(
+             if (autoplayEnabled && index >= queue.lastIndex - 1) {
+                 prefetchRadio(song)
+             }
++            com.music.wavr.desktop.CrashLog.log("play: started")
++          } catch (e: kotlinx.coroutines.CancellationException) {
++            throw e
++          } catch (t: Throwable) {
++            com.music.wavr.desktop.CrashLog.error("play failed", t)
++            _state.update { it.copy(isBuffering = false, isPlaying = false, statusMessage = null, errorMessage = "Playback error: ${t.message ?: t.javaClass.simpleName} (see %APPDATA%\\wavr\\logs\\wavr.log)") }
++          }
+         }
+     }
+ 
+@@ -576,7 +589,7 @@ class MpvPlayerEngine(
+         process = started
+         // Drain stdout/stderr so mpv never blocks on a full pipe buffer
+         scope.launch(Dispatchers.IO) {
+-            runCatching { started.inputStream.bufferedReader().forEachLine { /* consume */ } }
++            runCatching { started.inputStream.bufferedReader().forEachLine { com.music.wavr.desktop.CrashLog.log("mpv: $it") } }
+         }
+ 
+         // Route events by CURRENT ownership: after a crossfade swaps decks,
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
+index 56e66c57..2f0e1ef3 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
+@@ -122,6 +122,7 @@ class MpvVideoCore {
+     fun init(): Boolean {
+         if (mpv != null) return true
+         if (closed) return false
++        com.music.wavr.desktop.CrashLog.log("libmpv init: loading")
+         val loaded = runCatching {
+             val bundled = bundledLibraryFile()
+             if (bundled != null) {
+@@ -139,8 +140,10 @@ class MpvVideoCore {
+                 Native.load("mpv", MpvLib::class.java, emptyMap<String, Any>())
+             }
+         }.getOrElse {
++            com.music.wavr.desktop.CrashLog.error("libmpv load failed", it)
+             return false
+         }
++        com.music.wavr.desktop.CrashLog.log("libmpv init: loaded, creating context")
+         val handle = loaded.mpv_create() ?: return false
+         fun opt(name: String, value: String) {
+             val rc = loaded.mpv_set_option_string(handle, name, value)
+@@ -168,6 +171,7 @@ class MpvVideoCore {
+         }
+         lib = loaded
+         mpv = handle
++        com.music.wavr.desktop.CrashLog.log("libmpv init: initialized, creating render ctx")
+         // Rule 1: the render context exists before any file loads.
+         synchronized(mpvLock) { ensureRenderCtx(loaded) }
+         startRenderLoop(loaded)
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+index 94c14d35..e7f865a2 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -277,6 +277,7 @@ class WavrAppState(
+     private var spotifyJob: Job? = null
+ 
+     init {
++        com.music.wavr.desktop.player.DesktopAppUiHost.bind(downloads.entries, ui)
+         InnerTubeXResolver.init(
+             filesDir = DesktopPaths.dataDir,
+             store = DesktopConfigStore(),

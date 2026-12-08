@@ -1621,6 +1621,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
+            com.music.bitchord.data.NetworkConnectivityMonitor.isOffline.drop(1).collect {
+                if (_detailStack.value.any { page -> page.browseId == CACHE_FOLDER_BROWSE_ID }) {
+                    reloadLocalDetail(CACHE_FOLDER_BROWSE_ID)
+                }
+            }
+        }
+        viewModelScope.launch {
             AppSettings.webdavUrl.drop(1).collect {
                 reloadRemoteDetail(com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID)
             }
@@ -3253,10 +3260,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * The Cached songs folder: the YouTube and JioSaavn tracks the song cache
-     * is holding, most recently played first. See [AudioCache.cachedSongs].
+     * is holding, most recently played first. When offline, returns only
+     * complete tracks on disk so every row plays cleanly without a network.
      */
     private suspend fun cachedSongsState(): UiState<List<Song>> {
-        val songs = AudioCache.cachedSongs().map { it.song }
+        val offline = com.music.bitchord.data.NetworkConnectivityMonitor.isCurrentlyOffline()
+        val songs = (if (offline) AudioCache.offlinePlayableSongs() else AudioCache.cachedSongs())
+            .map { it.song }
         return if (songs.isEmpty()) UiState.Error(text(R.string.cached_songs_empty)) else UiState.Success(songs)
     }
 

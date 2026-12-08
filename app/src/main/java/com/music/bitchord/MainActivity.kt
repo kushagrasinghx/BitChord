@@ -879,18 +879,51 @@ private fun BitChordApp(
     )
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
+    val isOffline by com.music.bitchord.data.NetworkConnectivityMonitor.isOffline.collectAsStateWithLifecycle()
+    val cacheVersion by AudioCache.contentsChanged.collectAsStateWithLifecycle()
+    val offlineCachedSongs by produceState(
+        initialValue = emptyList<Song>(),
+        key1 = isOffline,
+        key2 = cacheVersion,
+    ) {
+        value = if (isOffline) {
+            AudioCache.offlinePlayableSongs().map { it.song }
+        } else {
+            emptyList()
+        }
+    }
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val cachedSongsLabel = stringResource(R.string.cached_songs)
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
-    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
+    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, isOffline, offlineCachedSongs, cachedSongsLabel) {
+        val offlineShelf = if (isOffline && offlineCachedSongs.isNotEmpty()) {
+            HomeShelf(
+                title = cachedSongsLabel,
+                items = listOf(
+                    ShelfItem(
+                        title = cachedSongsLabel,
+                        subtitle = "${offlineCachedSongs.size} cached tracks",
+                        thumbnailUrl = offlineCachedSongs.firstOrNull()?.thumbnailUrl,
+                        videoId = null,
+                        browseId = CACHE_FOLDER_BROWSE_ID,
+                    ),
+                ),
+            )
+        } else {
+            null
+        }
         val loaded = homeState as? UiState.Success
-        if (loaded != null && (hideHomeVideos || hideRecents)) {
+        if (loaded != null) {
             var shelves = loaded.data
             if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
             if (hideHomeVideos) shelves = shelves.withoutVideos()
+            if (offlineShelf != null) shelves = listOf(offlineShelf) + shelves
             UiState.Success(shelves)
+        } else if (offlineShelf != null) {
+            UiState.Success(listOf(offlineShelf))
         } else {
             homeState
         }

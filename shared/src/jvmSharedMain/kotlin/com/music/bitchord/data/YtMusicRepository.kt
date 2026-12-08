@@ -59,6 +59,17 @@ object YtMusicRepository {
     fun cachedAudioVersion(videoId: String): Song? = audioVersionCache[videoId]
     fun cachedVideoVersion(videoId: String): Song? = videoVersionCache[videoId]
 
+    /**
+     * Records the audio row chosen for [videoId] by a caller that did not find
+     * it through [resolveAudio] — currently an addon match from the setting
+     * that replaces music videos with their tracks. Caching it here keeps the
+     * next queue conversion, and a manual switch back to audio, from searching
+     * again for a row that has already been picked.
+     */
+    fun rememberAudioVersion(videoId: String, audio: Song) {
+        audioVersionCache[videoId] = audio
+    }
+
     /** Switching [audioId] back to video returns to [video], the row it was converted from. */
     fun rememberVideoVersion(audioId: String, video: Song) {
         videoVersionCache[audioId] = video
@@ -429,7 +440,7 @@ object YtMusicRepository {
      * Returns [song] unchanged when it isn't a video, or when nothing better
      * turns up — playing the video's own audio track beats guessing at a
      * substitute. It only runs when asked for: the player's switch, or the
-     * music-only setting, never otherwise as part of queueing or playback.
+     * video-to-track setting, never otherwise as part of queueing or playback.
      *
      * "Nothing turned up" is only remembered when the searches actually
      * answered. A search that failed says nothing about the song, and caching

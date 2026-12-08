@@ -649,6 +649,11 @@ object AppSettings {
     /** Shows the track's total duration at the end of the player scrubber. */
     val showTotalDuration = MutableStateFlow(false)
 
+    /** Bigger title, artist and transport on the home-screen cover widget. */
+    val largeWidgetControls = MutableStateFlow(
+        com.music.bitchord.widget.MediaWidget.LARGE_CONTROLS_DEFAULT,
+    )
+
     /**
      * What the main player stands on below the artwork.
      *
@@ -1155,6 +1160,10 @@ object AppSettings {
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
         fullBleedDetailArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_DETAIL_ARTWORK, false)
         showTotalDuration.value = prefs.getBoolean(KEY_SHOW_TOTAL_DURATION, false)
+        largeWidgetControls.value = prefs.getBoolean(
+            com.music.bitchord.widget.MediaWidget.KEY_LARGE_CONTROLS,
+            com.music.bitchord.widget.MediaWidget.LARGE_CONTROLS_DEFAULT,
+        )
         // The old legacy mesh switch answers until a theme has been picked.
         playerTheme.value = runCatching {
             PlayerTheme.valueOf(prefs.getString(KEY_PLAYER_THEME, null).orEmpty())
@@ -1858,6 +1867,14 @@ object AppSettings {
     fun setShowTotalDuration(value: Boolean) {
         showTotalDuration.value = value
         prefs.edit().putBoolean(KEY_SHOW_TOTAL_DURATION, value).apply()
+    }
+
+    /** Also redraw placed widgets yourself: see [com.music.bitchord.widget.MediaWidget.refresh]. */
+    fun setLargeWidgetControls(value: Boolean) {
+        largeWidgetControls.value = value
+        prefs.edit()
+            .putBoolean(com.music.bitchord.widget.MediaWidget.KEY_LARGE_CONTROLS, value)
+            .apply()
     }
 
     fun setPlayerTheme(value: PlayerTheme) {

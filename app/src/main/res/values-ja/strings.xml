@@ -1458,6 +1458,8 @@
     <string name="hide_lyrics_preview_subtitle">プレーヤーの歌詞の行を非表示にします</string>
     <string name="show_total_duration">合計時間を表示</string>
     <string name="show_total_duration_subtitle">残り時間の代わりに曲の長さを表示します</string>
+    <string name="large_widget_controls">ウィジェットのコントロールを大きく</string>
+    <string name="large_widget_controls_subtitle">ホーム画面のアルバムアート ウィジェットで曲名・アーティスト・ボタンを大きく表示します</string>
     <string name="sleep_timer_fade_out">一時停止前にフェードアウト</string>
     <string name="sleep_timer_fade_out_subtitle">最後の30秒で音量を徐々に下げます</string>
     <string name="disable_spotify_canvas">Spotify Canvasを無効にする</string>

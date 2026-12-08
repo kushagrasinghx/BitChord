@@ -1512,6 +1512,8 @@
     <string name="hide_lyrics_preview_subtitle">Скрывает строку текста в плеере</string>
     <string name="show_total_duration">Показывать общую длительность</string>
     <string name="show_total_duration_subtitle">Показывает полную длительность трека вместо оставшегося времени</string>
+    <string name="large_widget_controls">Крупные элементы виджета</string>
+    <string name="large_widget_controls_subtitle">Крупнее название, исполнитель и кнопки на виджете с обложкой на главном экране</string>
     <string name="sleep_timer_fade_out">Затухание перед паузой</string>
     <string name="sleep_timer_fade_out_subtitle">Плавно уменьшает громкость в последние 30 секунд</string>
     <string name="disable_spotify_canvas">Отключить Spotify Canvas</string>

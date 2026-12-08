@@ -1333,6 +1333,8 @@
     <string name="hide_lyrics_preview_subtitle">플레이어의 가사 줄을 숨깁니다</string>
     <string name="show_total_duration">전체 재생 시간 표시</string>
     <string name="show_total_duration_subtitle">남은 시간 대신 곡의 전체 길이를 표시합니다</string>
+    <string name="large_widget_controls">큰 위젯 컨트롤</string>
+    <string name="large_widget_controls_subtitle">홈 화면 앨범 아트 위젯의 제목, 아티스트, 버튼을 크게 표시합니다</string>
     <string name="sleep_timer_fade_out">일시정지 전 페이드 아웃</string>
     <string name="sleep_timer_fade_out_subtitle">마지막 30초 동안 볼륨을 서서히 줄입니다</string>
     <string name="disable_spotify_canvas">Spotify Canvas 사용 안 함</string>

@@ -1489,6 +1489,8 @@
     <string name="hide_lyrics_preview_subtitle">מסתיר את שורת מילות השיר בנגן</string>
     <string name="show_total_duration">הצגת משך כולל</string>
     <string name="show_total_duration_subtitle">מציג את האורך המלא של השיר במקום הזמן שנותר</string>
+    <string name="large_widget_controls">פקדי ווידג\'ט גדולים</string>
+    <string name="large_widget_controls_subtitle">כותרת, אמן ולחצנים גדולים יותר בווידג\'ט העטיפה במסך הבית</string>
     <string name="sleep_timer_fade_out">עמעום לפני השהיה</string>
     <string name="sleep_timer_fade_out_subtitle">מנמיך את עוצמת הקול בהדרגה ב־30 השניות האחרונות</string>
     <string name="disable_spotify_canvas">השבתת Spotify Canvas</string>

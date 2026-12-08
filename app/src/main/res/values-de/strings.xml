@@ -1480,6 +1480,8 @@
     <string name="hide_lyrics_preview_subtitle">Blendet die Songtextzeile im Player aus</string>
     <string name="show_total_duration">Gesamtdauer anzeigen</string>
     <string name="show_total_duration_subtitle">Zeigt die volle Länge des Songs statt der Restzeit</string>
+    <string name="large_widget_controls">Große Widget-Steuerung</string>
+    <string name="large_widget_controls_subtitle">Größerer Titel, Interpret und Tasten im Cover-Widget auf dem Startbildschirm</string>
     <string name="sleep_timer_fade_out">Vor dem Pausieren ausblenden</string>
     <string name="sleep_timer_fade_out_subtitle">Senkt die Lautstärke in den letzten 30 Sekunden langsam ab</string>
     <string name="disable_spotify_canvas">Spotify Canvas deaktivieren</string>

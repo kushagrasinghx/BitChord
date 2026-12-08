@@ -1457,6 +1457,8 @@
     <string name="hide_lyrics_preview_subtitle">隱藏播放器上的歌詞行</string>
     <string name="show_total_duration">顯示總時長</string>
     <string name="show_total_duration_subtitle">顯示歌曲的完整長度，而非剩餘時間</string>
+    <string name="large_widget_controls">大型小工具控制項</string>
+    <string name="large_widget_controls_subtitle">放大主畫面專輯封面小工具上的標題、藝人和按鈕</string>
     <string name="sleep_timer_fade_out">暫停前淡出</string>
     <string name="sleep_timer_fade_out_subtitle">在最後 30 秒內逐漸降低音量</string>
     <string name="disable_spotify_canvas">停用 Spotify Canvas</string>

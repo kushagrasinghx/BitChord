@@ -126,6 +126,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.Widgets
+import com.music.bitchord.widget.MediaWidget
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -264,6 +266,7 @@ fun SettingsScreen(
     val fullBleedArtwork by AppSettings.fullBleedArtwork.collectAsStateWithLifecycle()
     val fullBleedDetailArtwork by AppSettings.fullBleedDetailArtwork.collectAsStateWithLifecycle()
     val showTotalDuration by AppSettings.showTotalDuration.collectAsStateWithLifecycle()
+    val largeWidgetControls by AppSettings.largeWidgetControls.collectAsStateWithLifecycle()
     val playerTheme by AppSettings.playerTheme.collectAsStateWithLifecycle()
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
@@ -1275,6 +1278,26 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setShowTotalDuration(!showTotalDuration) },
+                )
+            }
+            val largeWidgetControlsTitle = stringResource(R.string.large_widget_controls)
+            row(largeWidgetControlsTitle, "widget", "home screen", "buttons", "size", "big") {
+                val setLargeWidgetControls = { value: Boolean ->
+                    AppSettings.setLargeWidgetControls(value)
+                    // Placed widgets only redraw when told to.
+                    MediaWidget.refresh(context)
+                }
+                SettingsRow(
+                    icon = Icons.Rounded.Widgets,
+                    title = largeWidgetControlsTitle,
+                    subtitle = stringResource(R.string.large_widget_controls_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = largeWidgetControls,
+                            onCheckedChange = setLargeWidgetControls,
+                        )
+                    },
+                    onClick = { setLargeWidgetControls(!largeWidgetControls) },
                 )
             }
             val playerThemeTitle = stringResource(R.string.player_theme)

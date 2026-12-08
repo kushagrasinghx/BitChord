@@ -1419,6 +1419,8 @@
     <string name="hide_lyrics_preview_subtitle">Nasconde la riga del testo nel player</string>
     <string name="show_total_duration">Mostra durata totale</string>
     <string name="show_total_duration_subtitle">Mostra la durata completa del brano invece del tempo rimanente</string>
+    <string name="large_widget_controls">Controlli grandi del widget</string>
+    <string name="large_widget_controls_subtitle">Titolo, artista e pulsanti più grandi nel widget con copertina della schermata Home</string>
     <string name="sleep_timer_fade_out">Dissolvenza prima della pausa</string>
     <string name="sleep_timer_fade_out_subtitle">Abbassa gradualmente il volume negli ultimi 30 secondi</string>
     <string name="disable_spotify_canvas">Disattiva Spotify Canvas</string>

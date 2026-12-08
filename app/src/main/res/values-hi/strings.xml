@@ -1480,6 +1480,8 @@
     <string name="hide_lyrics_preview_subtitle">प्लेयर पर लिरिक्स की लाइन छिपाता है</string>
     <string name="show_total_duration">कुल अवधि दिखाएँ</string>
     <string name="show_total_duration_subtitle">बचे हुए समय की जगह गाने की पूरी अवधि दिखाता है</string>
+    <string name="large_widget_controls">बड़े विजेट नियंत्रण</string>
+    <string name="large_widget_controls_subtitle">होम स्क्रीन के एल्बम आर्ट विजेट पर बड़ा शीर्षक, कलाकार और बटन</string>
     <string name="sleep_timer_fade_out">रोकने से पहले आवाज़ धीमी करें</string>
     <string name="sleep_timer_fade_out_subtitle">आख़िरी 30 सेकंड में आवाज़ धीरे-धीरे कम करता है</string>
     <string name="disable_spotify_canvas">Spotify Canvas बंद करें</string>

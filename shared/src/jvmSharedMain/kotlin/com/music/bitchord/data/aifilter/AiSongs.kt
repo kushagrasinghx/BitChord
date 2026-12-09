@@ -65,7 +65,7 @@ object AiSongs {
 
     suspend fun check(videoIds: Collection<String>) = withContext(Dispatchers.IO) {
         load()
-        val unknown = videoIds.filter { it.isNotBlank() && it !in uploaders }.distinct()
+        val unknown = videoIds.filter { it.isNotBlank() && !uploaders.containsKey(it) }.distinct()
         if (unknown.isEmpty()) return@withContext
         val found = coroutineScope {
             unknown.map { id -> async { lookups.withPermit { uploaderOf(id) }?.let { id to it } } }.awaitAll()

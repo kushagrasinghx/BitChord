@@ -84,6 +84,46 @@ object BitChordIcons {
         }.build()
     }
 
+    /**
+     * A chat balloon with a tail on the right and three dots.
+     *
+     * [LyricsQuote] is the same family of stroke but a left-tailed balloon
+     * filled with quotation marks, so the two stay distinct at the same size.
+     */
+    val Comments: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_comments", defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke, strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(6.5f, 4f)
+                lineTo(15f, 4f)
+                quadTo(20f, 4f, 20f, 8.5f)
+                lineTo(20f, 12.2f)
+                quadTo(20f, 16.2f, 16f, 16.2f)
+                lineTo(14.4f, 16.2f)
+                lineTo(17.4f, 20.2f)
+                lineTo(12.2f, 16.2f)
+                lineTo(7.4f, 16.2f)
+                quadTo(4f, 16.2f, 4f, 12.6f)
+                lineTo(4f, 8f)
+                quadTo(4f, 4f, 6.5f, 4f)
+                close()
+            }
+            path(fill = stroke) {
+                for (cx in listOf(8.3f, 12f, 15.7f)) {
+                    moveTo(cx + 1.05f, 10.4f)
+                    arcToRelative(1.05f, 1.05f, 0f, true, true, -2.1f, 0f)
+                    arcToRelative(1.05f, 1.05f, 0f, true, true, 2.1f, 0f)
+                    close()
+                }
+            }
+        }.build()
+    }
+
     val Play: ImageVector by lazy {
         ImageVector.Builder(
             name = "bc_play",

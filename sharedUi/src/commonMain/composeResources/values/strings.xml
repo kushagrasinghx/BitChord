@@ -291,4 +291,13 @@
     <string name="queue_download">Download</string>
     <string name="queue_selection_remove">Remove</string>
     <string name="queue_add_all_to_playlist">Add all to playlist</string>
+    <string name="comments">Comments</string>
+    <string name="comments_with_count">Comments · %1$s</string>
+    <string name="comments_empty">No comments for this track</string>
+    <string name="comments_error">Could not load comments</string>
+    <string name="comments_retry">Try again</string>
+    <string name="comments_load_more">Load more</string>
+    <string name="comments_load_more_error">Could not load more comments</string>
+    <string name="comments_show_replies">Show replies</string>
+    <string name="comments_hide_replies">Hide replies</string>
 </resources>

@@ -13,10 +13,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -108,6 +110,11 @@ fun PlayerDrawer(
      * share — asks for more so they are on screen without a scroll.
      */
     maxHeight: Dp = 560.dp,
+    /**
+     * When true, [content] scrolls itself. The drawer takes a fixed height
+     * instead of wrapping a second vertical scroll around the list.
+     */
+    contentOwnsScroll: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
 
@@ -196,47 +203,102 @@ fun PlayerDrawer(
             enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
             exit = slideOutVertically(tween(180)) { it },
         ) {
-        Column(
-            modifier = Modifier
-                // Capped so a phone full of rows scrolls inside the drawer
-                // rather than growing one into a full-screen page.
-                .heightIn(max = maxHeight)
-                // Capped before the fill, so [Modifier.fillMaxWidth] fills to
-                // the cap rather than to the window. Centred by the parent's
-                // own BottomCenter alignment once it is narrower.
-                .widthIn(max = DRAWER_MAX_WIDTH)
-                .fillMaxWidth()
-                .onSizeChanged { height = it.height }
-                .offset { IntOffset(0, offset.roundToInt()) }
-                .clip(DRAWER_SHAPE)
-                // The ⋯ menu's frost, so the drawers and the menu read as one
-                // material over the player — see [playerMenuSurface].
-                .playerMenuSurface(DRAWER_SHAPE, hazeState)
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = {},
-                )
-                // Dragged down to dismiss, like every other sheet in the app.
-                // Upward drag is clamped to zero rather than followed: there is
-                // nothing above the drawer to reveal.
-                .then(if (drawerFollowsListScroll) Modifier.nestedScroll(drawerScroll) else Modifier)
-                .pointerInput(height) {
-                    detectVerticalDragGestures(
-                        onDragEnd = dismissOnRelease,
+            if (contentOwnsScroll) {
+                BoxWithConstraints(
+                    Modifier
+                        .widthIn(max = DRAWER_MAX_WIDTH)
+                        .fillMaxWidth(),
+                ) {
+                    DrawerColumn(
+                        sheetHeight = minOf(maxHeight, this.maxHeight * 0.92f),
+                        fixedHeight = true,
+                        hazeState = hazeState,
+                        title = title,
+                        titleGap = titleGap,
+                        height = height,
+                        onHeight = { height = it },
+                        offset = offset,
+                        drawerScroll = drawerScroll,
+                        dismissOnRelease = dismissOnRelease,
+                        onDrag = { drag = (drag + it).coerceAtLeast(0f) },
                         onDragCancel = { drag = 0f },
-                    ) { _, delta ->
-                        drag = (drag + delta).coerceAtLeast(0f)
-                    }
+                        content = content,
+                    )
                 }
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(top = 10.dp, bottom = 20.dp)
-                .verticalScroll(rememberScrollState()),
+            } else {
+                DrawerColumn(
+                    sheetHeight = maxHeight,
+                    fixedHeight = false,
+                    hazeState = hazeState,
+                    title = title,
+                    titleGap = titleGap,
+                    height = height,
+                    onHeight = { height = it },
+                    offset = offset,
+                    drawerScroll = drawerScroll,
+                    dismissOnRelease = dismissOnRelease,
+                    onDrag = { drag = (drag + it).coerceAtLeast(0f) },
+                    onDragCancel = { drag = 0f },
+                    content = content,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerColumn(
+    sheetHeight: Dp,
+    fixedHeight: Boolean,
+    hazeState: HazeState,
+    title: String,
+    titleGap: Dp,
+    height: Int,
+    onHeight: (Int) -> Unit,
+    offset: Float,
+    drawerScroll: NestedScrollConnection,
+    dismissOnRelease: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragCancel: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val bodyScroll = rememberScrollState()
+    val dragDismiss = Modifier.pointerInput(height) {
+        detectVerticalDragGestures(
+            onDragEnd = dismissOnRelease,
+            onDragCancel = onDragCancel,
+        ) { _, delta ->
+            onDrag(delta)
+        }
+    }
+    Column(
+        modifier = Modifier
+            .then(if (fixedHeight) Modifier.height(sheetHeight) else Modifier.heightIn(max = sheetHeight))
+            .widthIn(max = DRAWER_MAX_WIDTH)
+            .fillMaxWidth()
+            .onSizeChanged { onHeight(it.height) }
+            .offset { IntOffset(0, offset.roundToInt()) }
+            .clip(DRAWER_SHAPE)
+            .playerMenuSurface(DRAWER_SHAPE, hazeState)
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = {},
+            )
+            .then(if (drawerFollowsListScroll) Modifier.nestedScroll(drawerScroll) else Modifier)
+            .then(if (fixedHeight) Modifier else dragDismiss)
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(top = 10.dp, bottom = 20.dp)
+            .then(if (fixedHeight) Modifier else Modifier.verticalScroll(bodyScroll)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .then(if (fixedHeight) dragDismiss else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // The grab handle every sheet here has, and the thing that says the
-            // drawer can be pulled away before anybody tries it.
             Box(
                 Modifier
                     .padding(bottom = 12.dp)
@@ -255,8 +317,7 @@ fun PlayerDrawer(
                     .fillMaxWidth()
                     .padding(start = 4.dp, bottom = titleGap),
             )
-            content()
         }
-        }
+        content()
     }
 }

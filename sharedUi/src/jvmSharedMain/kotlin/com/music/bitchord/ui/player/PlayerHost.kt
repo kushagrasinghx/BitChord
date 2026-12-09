@@ -295,6 +295,8 @@ interface PlayerSettingsSource {
     val showBestPart: StateFlow<Boolean>
     /** Whether the output / Listen Together pill sits under the transport. */
     val showListenTogetherButton: StateFlow<Boolean>
+    /** Whether the comments glyph sits in the player's bottom row. Off unless turned on. */
+    val showCommentsButton: StateFlow<Boolean>
     val smartAnalysis: StateFlow<SmartAnalysis>
     /**
      * Automix's detailed stats line — both songs' analysis, then the planned

@@ -91,6 +91,8 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
+import com.music.bitchord.ui.theme.NovaBlue
+import com.music.bitchord.ui.theme.NovaBlueMist
 
 /** How far the Listen now heading and feed sit above the shared top inset. */
 private val HOME_TITLE_LIFT = 28.dp
@@ -481,7 +483,7 @@ private fun HomeTitle(
                 modifier = Modifier
                     .size(logoHeight * 1.12f)
                     .clip(RoundedCornerShape(15.dp))
-                    .background(MaterialTheme.colorScheme.surface),
+                    .background(NovaBlue),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -490,7 +492,7 @@ private fun HomeTitle(
                         fontWeight = FontWeight.Black,
                         letterSpacing = (-1.5).sp,
                     ),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = NovaBlueMist,
                 )
             }
             Spacer(Modifier.width(12.dp))

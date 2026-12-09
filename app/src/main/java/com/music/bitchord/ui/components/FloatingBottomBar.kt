@@ -221,7 +221,7 @@ fun FloatingBottomBar(
     // reads everything that can change under it through these. Read plainly,
     // each would stay what it was on the first touch.
     val currentTabStepPx by rememberUpdatedState(tabStepPx)
-    val currentLastIndex by rememberUpdatedState(tabs.lastIndex)
+    val currentLastIndex by rememberUpdatedState(mainTabs.lastIndex)
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
 
     val pillTargetPx = if (tabStepPx > 0f) {
@@ -245,11 +245,11 @@ fun FloatingBottomBar(
         0f
     }
 
-    var lastHapticTab by remember { mutableIntStateOf(selectedIndex) }
+    var lastHapticTab by remember { mutableIntStateOf(activeMainIndex) }
 
     LaunchedEffect(selectedIndex) {
         dragOffset = 0f
-        lastHapticTab = selectedIndex
+        lastHapticTab = activeMainIndex
     }
 
     Row(

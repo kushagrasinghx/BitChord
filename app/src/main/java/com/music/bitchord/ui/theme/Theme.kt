@@ -27,15 +27,20 @@ val NovaSage = Color(0xFF6B7F67)
 val NovaMist = Color(0xFFC7CBB8)
 val NovaCharcoal = Color(0xFF3D4337)
 
+// NOVA's blue signature accent: cool, deep and distinct from Spotify green.
+val NovaBlue = Color(0xFF183A63)
+val NovaBlueGlow = Color(0xFF4D8DCE)
+val NovaBlueMist = Color(0xFFB9D8F5)
+
 // Apple Music's signature red. Kept only for the spots that explicitly need it.
 val AccentRed = Color(0xFFFA2D48)
 
 private val DarkColors = darkColorScheme(
-    primary = NovaMist,
+    primary = NovaBlueMist,
     onPrimary = NovaDeepForest,
-    secondary = NovaSage,
+    secondary = NovaBlueGlow,
     onSecondary = NovaDeepForest,
-    tertiary = NovaMoss,
+    tertiary = NovaBlue,
     onTertiary = NovaMist,
     background = NovaDeepForest,
     onBackground = NovaMist,
@@ -43,13 +48,13 @@ private val DarkColors = darkColorScheme(
     onSurface = NovaMist,
     surfaceVariant = NovaCharcoal,
     onSurfaceVariant = NovaSage,
-    outline = NovaMoss,
+    outline = NovaBlueGlow,
 )
 
 private val LightColors = lightColorScheme(
-    primary = NovaForest,
-    onPrimary = NovaMist,
-    secondary = NovaMoss,
+    primary = NovaBlue,
+    onPrimary = Color.White,
+    secondary = NovaBlueGlow,
     onSecondary = Color.White,
     background = NovaMist,
     onBackground = NovaDeepForest,
@@ -57,7 +62,7 @@ private val LightColors = lightColorScheme(
     onSurface = NovaDeepForest,
     surfaceVariant = NovaMist,
     onSurfaceVariant = NovaCharcoal,
-    outline = NovaSage,
+    outline = NovaBlueGlow,
 )
 
 /**

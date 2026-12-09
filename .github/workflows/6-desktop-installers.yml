@@ -1,13 +1,6 @@
 name: desktop-installers
 
 on:
-  push:
-    branches: [desktop-krishna]
-    paths:
-      - 'desktop/**'
-      - 'sharedUi/**'
-      - 'gradle.properties'
-      - '.github/workflows/desktop-installers.yml'
   workflow_dispatch:
 
 # Builds the wavr desktop installers on the desktop-krishna branch and

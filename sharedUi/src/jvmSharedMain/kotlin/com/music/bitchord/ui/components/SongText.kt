@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import com.music.bitchord.data.aifilter.AiSongs
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,9 +70,16 @@ fun ExplicitSongTitle(
     badgeColor: Color = color,
     fadeOverflow: Boolean = false,
 ) {
+    val aiHide by AiSongs.hide.collectAsState()
+    val aiIds by AiSongs.flagged.collectAsState()
+    LaunchedEffect(song.videoId, aiHide) { if (aiHide) AiSongs.request(listOf(song.videoId)) }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         if (song.isExplicit == true) {
             ExplicitBadge(badgeColor)
+            Spacer(Modifier.width(6.dp))
+        }
+        if (aiHide && song.videoId in aiIds) {
+            AiBadge(badgeColor)
             Spacer(Modifier.width(6.dp))
         }
         if (fadeOverflow) {
@@ -196,3 +208,16 @@ fun ExplicitBadge(color: Color, modifier: Modifier = Modifier) {
 private val BADGE_LETTER_SIZE = 9.5.sp
 private const val BADGE_CAP_SHARE = 0.52f
 private const val CAP_HEIGHT = 0.705f
+
+/** A small outlined "AI" tag, for songs on AiSList. */
+@Composable
+fun AiBadge(color: Color, modifier: Modifier = Modifier) {
+    Text(
+        text = "AI",
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.W800, letterSpacing = 0.sp),
+        color = color,
+        modifier = modifier
+            .border(1.dp, color, RoundedCornerShape(3.dp))
+            .padding(horizontal = 3.dp),
+    )
+}

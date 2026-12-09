@@ -91,6 +91,7 @@ object MpvEngine {
             return false
         }
         if (startPositionMs > 0) nativeSeek(h, startPositionMs / 1000.0)
+        focusPaused = false
         nativeSetPaused(h, false)
         applyVolume()
         registerNoisy()
@@ -102,6 +103,29 @@ object MpvEngine {
         if (h != 0L) nativeSetPaused(h, paused)
     }
 
+    /**
+     * Unpauses, taking audio focus first. False when focus is refused — the
+     * engine stays paused and the caller should too.
+     */
+    fun resume(): Boolean {
+        val h = handle
+        if (h == 0L) return false
+        if (!requestFocus()) return false
+        focusPaused = false
+        nativeSetPaused(h, false)
+        applyVolume()
+        registerNoisy()
+        return true
+    }
+
+    fun setSpeed(speed: Float) {
+        val h = handle
+        if (h != 0L && speed > 0) nativeSetDouble(h, "speed", speed.toDouble())
+    }
+
+    /** Paused by a focus loss the listener has not yet handed back. */
+    fun focusPaused(): Boolean = focusPaused
+
     fun seekTo(positionMs: Long) {
         val h = handle
         if (h != 0L) nativeSeek(h, positionMs / 1000.0)
@@ -110,6 +134,7 @@ object MpvEngine {
     fun stop() {
         val h = handle
         if (h != 0L) nativeStop(h)
+        focusPaused = false
         unregisterNoisy()
         abandonFocus()
     }
@@ -152,9 +177,15 @@ object MpvEngine {
         if (h != 0L) nativeDestroy(h)
     }
 
+    @Volatile
+    private var focusPaused = false
+
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
-            AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> setPaused(true)
+            AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                focusPaused = true
+                setPaused(true)
+            }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 ducked = true
                 applyVolume()
@@ -233,6 +264,7 @@ object MpvEngine {
     private external fun nativeSetPaused(handle: Long, paused: Boolean)
     private external fun nativeSeek(handle: Long, seconds: Double)
     private external fun nativeSetVolume(handle: Long, volume01: Float)
+    private external fun nativeSetDouble(handle: Long, name: String, value: Double)
     private external fun nativeGetDouble(handle: Long, name: String): Double
     private external fun nativeGetFlag(handle: Long, name: String): Boolean
     private external fun nativePollEvents(handle: Long): Int

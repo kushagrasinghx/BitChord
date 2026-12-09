@@ -84,9 +84,11 @@ import com.music.bitchord.playback.cast.RemoteSpeaker
 import com.music.bitchord.playback.cast.Speakers
 import com.music.bitchord.playback.cast.CastStream
 import com.music.bitchord.playback.audio.PrecisionAudioSink
+import com.music.bitchord.playback.audio.AudioDecoder
 import com.music.bitchord.playback.audio.prefersFfmpeg
 import com.music.bitchord.playback.audio.usesFfmpegRenderer
 import com.music.bitchord.playback.mpv.MpvEngine
+import com.music.bitchord.playback.mpv.MpvPlayer
 import com.music.bitchord.playback.dsd.DsdExtractorsFactory
 import com.music.bitchord.playback.audio.DirectAudioProbe
 import com.music.bitchord.playback.audio.OutputNegotiator
@@ -1479,9 +1481,18 @@ class PlaybackService : MediaLibraryService() {
                 }
         }
         // The decoder choice reorders the renderer chain, so the players are
-        // rebuilt in place for it — queue, item, position and play state kept.
+        // rebuilt in place for it — queue, item, position and play state
+        // kept. libmpv instead moves playback onto its own deck, which the
+        // session keeps seeing through the same facade.
         scope.launch {
-            AppSettings.audioDecoder.drop(1).collect { requestOutputReconfiguration(rebuild = true) }
+            AppSettings.audioDecoder.drop(1).collect { mode ->
+                if (mode == AudioDecoder.LIBMPV && MpvEngine.probeLibraries()) {
+                    enterMpvBackend()
+                } else {
+                    exitMpvBackend()
+                    requestOutputReconfiguration(rebuild = true)
+                }
+            }
         }
         // Warm libmpv's availability off the main thread, so the decoder
         // choice already knows whether to offer it before Settings opens.
@@ -2033,6 +2044,14 @@ class PlaybackService : MediaLibraryService() {
             .build()
         refreshCustomLayouts()
 
+        // A stored libmpv choice enters its backend once the session exists,
+        // exactly like a fresh change would.
+        scope.launch {
+            if (AppSettings.audioDecoder.value == AudioDecoder.LIBMPV && MpvEngine.probeLibraries()) {
+                enterMpvBackend()
+            }
+        }
+
         // Last, so a receiver that outlived the app is adopted by a service
         // whose queue is already restored.
         CastController.ensureStarted(this)
@@ -2085,6 +2104,67 @@ class PlaybackService : MediaLibraryService() {
             sessionFacade = replacement
             mediaSession?.player = replacement
         }
+    }
+
+    /** The mpv deck while the libmpv backend is active, else null. */
+    private var mpvPlayer: MpvPlayer? = null
+
+    /**
+     * Moves active playback onto the libmpv deck: the ExoPlayer decks are
+     * parked (paused, queues kept for the way back) and the session facade
+     * switches to an mpv-backed player, so controllers, notifications and
+     * every surface that speaks Player keep working untouched. Blends never
+     * arm under it — the crossfade only follows ExoPlayer decks — and mpv's
+     * own gapless covers the joins.
+     */
+    private suspend fun enterMpvBackend() {
+        if (mpvPlayer != null) return
+        if (!MpvEngine.ensure(this)) {
+            TrackLog.w("MPV", "libmpv backend unavailable; staying on ExoPlayer")
+            return
+        }
+        val facade = mediaSession?.player ?: return
+        val blending = crossfade ?: return
+        while (blending.isTransitioning()) delay(50)
+        val count = facade.mediaItemCount
+        val items = List(count) { facade.getMediaItemAt(it) }
+        val index = facade.currentMediaItemIndex.takeIf { it in 0 until count } ?: 0
+        val position = facade.currentPosition.coerceAtLeast(0L)
+        val playWhenReady = facade.playWhenReady
+        player?.playWhenReady = false
+        spare?.playWhenReady = false
+        val mpv = MpvPlayer(this)
+        mpv.repeatMode = facade.repeatMode
+        mpv.shuffleModeEnabled = facade.shuffleModeEnabled
+        mpv.volume = facade.volume
+        mpv.addListener(playbackListener)
+        if (items.isNotEmpty()) mpv.setMediaItems(items, index, position)
+        mpv.playWhenReady = playWhenReady
+        mpvPlayer = mpv
+        switchSessionPlayer(mpv, blending)
+        TrackLog.i("MPV", "libmpv backend active")
+    }
+
+    /**
+     * Hands playback back to ExoPlayer: mpv state is pushed into the parked
+     * deck first, then the ordinary output rebuild carries it onto a fresh
+     * player — the same path every other engine change takes.
+     */
+    private fun exitMpvBackend() {
+        val mpv = mpvPlayer ?: return
+        mpvPlayer = null
+        mpv.removeListener(playbackListener)
+        val (items, index, position) = mpv.snapshotQueue()
+        val playWhenReady = mpv.playWhenReady
+        val repeatMode = mpv.repeatMode
+        mpv.release()
+        val exo = player
+        if (exo != null && items.isNotEmpty()) {
+            exo.setMediaItems(items, index, position)
+            exo.repeatMode = repeatMode
+            exo.playWhenReady = playWhenReady
+        }
+        TrackLog.i("MPV", "libmpv backend released")
     }
 
     /**
@@ -2950,6 +3030,12 @@ class PlaybackService : MediaLibraryService() {
      * video and audio versions of a track.
      */
     private fun swapCurrentToVersion(args: Bundle) {
+        // Hot version swaps rebuild ExoPlayer sources under the playing item;
+        // the mpv deck owns its own resolved URL and is left alone instead.
+        if (mpvPlayer != null) {
+            TrackLog.d("MPV", "version swap skipped on the mpv deck")
+            return
+        }
         val activePlayer = player ?: return
         val index = activePlayer.currentMediaItemIndex
         if (index !in 0 until activePlayer.mediaItemCount) return
@@ -5308,7 +5394,9 @@ class PlaybackService : MediaLibraryService() {
      * served from the disk cache was never resolved at all and is judged here
      * instead — see [adoptCachedTrack] and [QualityUpgrade.adoptUnresolved].
      */
-    private fun lookForBetterCopy(player: ExoPlayer) {
+    private fun lookForBetterCopy(player: Player) {
+        // Upgrades cut ExoPlayer sources; the mpv deck owns its URL instead.
+        if (mpvPlayer != null) return
         val item = player.currentMediaItem ?: return
         val mediaId = item.mediaId
         val uri = item.localConfiguration?.uri
@@ -5587,6 +5675,12 @@ class PlaybackService : MediaLibraryService() {
      * and quietly keep playing the old stream.
      */
     private suspend fun swapIn(mediaId: String, stream: SourceStream) {
+        // Quality upgrades cut a new ExoPlayer source under the playing item;
+        // mpv plays its own resolved URL, so upgrades wait for the way back.
+        if (mpvPlayer != null) {
+            TrackLog.d("MPV", "upgrade swap skipped on the mpv deck")
+            return
+        }
         // A search or a shelved proof can outlive the ceiling it was made
         // under — see [onCeilingLowered]. Asked again here, where it decides
         // whether the audio is cut, rather than only where it was found.
@@ -6909,7 +7003,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /** Persist index and position without touching or serializing queue contents. */
-    private fun savePlaybackState(player: ExoPlayer) {
+    private fun savePlaybackState(player: Player) {
         if (player.mediaItemCount == 0) return
         if (boundedContextWindow != null && !ListenTogether.state.value.inParty) {
             BoundedContextPersistence.savePlaybackState(
@@ -7439,8 +7533,9 @@ class PlaybackService : MediaLibraryService() {
                 // Re-read every tick rather than captured once: the session
                 // moves between two players, and a sampler pinned to the one
                 // that happened to be first would go on reporting a player that
-                // has been silent since the last crossfade.
-                val player = this@PlaybackService.player
+                // has been silent since the last crossfade. The facade, not
+                // the ExoPlayer field, so the mpv deck reports while active.
+                val player = mediaSession?.player ?: this@PlaybackService.player
                 if (player != null && player.isPlaying) {
                     lastPositionSeconds = player.currentPosition / 1000
                     player.currentMediaItem?.mediaId?.let {

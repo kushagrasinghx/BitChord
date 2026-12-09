@@ -125,6 +125,17 @@ Java_com_music_bitchord_playback_mpv_MpvEngine_nativeSetVolume(
     mpv_set_property(handle(h), "volume", MPV_FORMAT_DOUBLE, &v);
 }
 
+JNIEXPORT void JNICALL
+Java_com_music_bitchord_playback_mpv_MpvEngine_nativeSetDouble(
+    JNIEnv *env, jclass clazz, jlong h, jstring name, jdouble value) {
+    (void)env;
+    (void)clazz;
+    if (!h) return;
+    const char *namePtr = (*env)->GetStringUTFChars(env, name, NULL);
+    mpv_set_property(handle(h), namePtr, MPV_FORMAT_DOUBLE, &value);
+    (*env)->ReleaseStringUTFChars(env, name, namePtr);
+}
+
 JNIEXPORT jdouble JNICALL
 Java_com_music_bitchord_playback_mpv_MpvEngine_nativeGetDouble(
     JNIEnv *env, jclass clazz, jlong h, jstring name) {

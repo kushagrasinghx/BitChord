@@ -117,4 +117,21 @@ assert.deepEqual(socket.protocols, ['bitchord.v1']);
 await window.fetch('http://127.0.0.1:43117/assets/app.js');
 assert.equal(fetched.at(-1).input, 'http://127.0.0.1:43117/assets/app.js');
 
+// Tauri's own IPC is never proxied: on Windows it is fetched over
+// `http://ipc.localhost` (an http URL), on macOS/Linux over the custom
+// `ipc://localhost` scheme. Rewriting it would kill every invoke, so the
+// site fell back to "Needs the extension" on Windows.
+await window.fetch('http://ipc.localhost/bridge_call');
+assert.equal(fetched.at(-1).input, 'http://ipc.localhost/bridge_call');
+
+await window.fetch('ipc://localhost/bridge_call');
+assert.equal(fetched.at(-1).input, 'ipc://localhost/bridge_call');
+
+await window.fetch('https://asset.localhost/icon.png');
+assert.equal(fetched.at(-1).input, 'https://asset.localhost/icon.png');
+
+// Plain `localhost` with a port (a development server) is still proxied.
+await window.fetch('http://localhost:8787/parties/ABC');
+assert.ok(fetched.at(-1).input.includes('/__p/token123/http%3A%2F%2Flocalhost%3A8787'));
+
 console.log('init.js: desktop API, bridge relay, fetch and WebSocket rewriting all pass');

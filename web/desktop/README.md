@@ -80,9 +80,10 @@ this build has no verification service.
 
 The output is in `web/desktop/src-tauri/target/release/bundle/`:
 
-- Windows: `nsis/BitChord_1.10.0_x64-setup.exe`
-- macOS: `dmg/BitChord_1.10.0_arm64.dmg` and `x64`
-- Linux: `appimage/BitChord_1.10.0_amd64.AppImage` and `deb/BitChord_1.10.0_amd64.deb`
+- Windows: `nsis/BitChord_1.10.1_x64-setup.exe`
+- macOS (with `--target universal-apple-darwin`): `dmg/BitChord_1.10.1_universal.dmg`
+  under `target/universal-apple-darwin/release/bundle/`
+- Linux: `appimage/BitChord_1.10.1_amd64.AppImage` and `deb/BitChord_1.10.1_amd64.deb`
 
 ## Tests
 

@@ -181,6 +181,19 @@ cannot read, so addons saved by that build have to be added once again.
    (`services/http.rs::chrome_user_agent`), and the two Rust HTTP clients send
    it by default; sign-in windows keep the webview's own agent, as Electron's
    did.
+3. **Tauri's IPC fetch was being proxied on Windows.** Tauri invokes commands
+   with `fetch`: on macOS, Linux and iOS over the custom `ipc://localhost`
+   scheme, on Windows and Android over `http://ipc.localhost/<cmd>` — an
+   ordinary *http* URL. The compatibility layer redirects the page's
+   cross-origin http(s) requests to the loopback proxy, so on Windows it
+   caught the IPC fetch too (`http://ipc.localhost` is cross-origin) and the
+   proxy answered 502 for it. Every invoke then failed — the bridge ping never
+   got a reply, the site showed "Get the Extension", and Home, Search and
+   Browse stayed empty (all content waits on the bridge). macOS and Linux
+   were unaffected, which is why the Linux smoke test passed. `proxyTarget`
+   now leaves every `*.localhost` host alone (Tauri's IPC, assets and other
+   custom-protocol hosts); plain `localhost` with an explicit port is still
+   proxied. `scripts/test-init.mjs` covers both forms.
 
 ## 8. What is intentionally different
 

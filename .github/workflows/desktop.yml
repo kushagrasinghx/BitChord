@@ -28,12 +28,18 @@ jobs:
           - name: Windows
             os: windows-latest
             args: ''
+            # macOS builds the universal binary with `--target`, which moves
+            # the bundles out of `target/release` into the target-triplet
+            # directory; Windows and Linux keep `release/bundle`.
+            bundle-dir: release/bundle
           - name: macOS
             os: macos-latest
             args: '--target universal-apple-darwin'
+            bundle-dir: universal-apple-darwin/release/bundle
           - name: Linux
             os: ubuntu-latest
             args: ''
+            bundle-dir: release/bundle
     runs-on: ${{ matrix.os }}
     permissions:
       # Attaching the installers to a release.
@@ -123,23 +129,32 @@ jobs:
           VITE_PARTY_SERVER_URL: ${{ secrets.VITE_PARTY_SERVER_URL || vars.VITE_PARTY_SERVER_URL || 'https://party.example.com' }}
           BITCHORD_ADDON_AUTH_URL: ${{ secrets.BITCHORD_ADDON_AUTH_URL }}
 
+      # Each platform lists only the bundles it actually produces, under its
+      # own bundle directory (macOS's universal build lands in
+      # target/universal-apple-darwin/release/bundle, not target/release).
       - uses: actions/upload-artifact@v4
         with:
           name: BitChord-${{ matrix.name }}
           path: |
-            web/desktop/src-tauri/target/release/bundle/nsis/*.exe
-            web/desktop/src-tauri/target/release/bundle/dmg/*.dmg
-            web/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
-            web/desktop/src-tauri/target/release/bundle/deb/*.deb
+            web/desktop/src-tauri/target/${{ matrix.bundle-dir }}/nsis/*.exe
+            web/desktop/src-tauri/target/${{ matrix.bundle-dir }}/msi/*.msi
+            web/desktop/src-tauri/target/${{ matrix.bundle-dir }}/dmg/*.dmg
+            web/desktop/src-tauri/target/${{ matrix.bundle-dir }}/appimage/*.AppImage
+            web/desktop/src-tauri/target/${{ matrix.bundle-dir }}/deb/*.deb
+            web/desktop/src-tauri/target/${{ matrix.bundle-dir }}/rpm/*.rpm
           if-no-files-found: error
 
       - name: Attach to the release
         if: github.event_name == 'release'
-        working-directory: web/desktop/src-tauri/target/release/bundle
+        working-directory: web/desktop/src-tauri/target/${{ matrix.bundle-dir }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
           shopt -s nullglob
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
-            nsis/*.exe dmg/*.dmg appimage/*.AppImage deb/*.deb
+          files=(nsis/*.exe msi/*.msi dmg/*.dmg appimage/*.AppImage deb/*.deb rpm/*.rpm)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::No installers were built for ${{ matrix.name }}."
+            exit 1
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"

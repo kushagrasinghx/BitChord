@@ -160,6 +160,18 @@
     } else if (scheme !== 'http:' && scheme !== 'https:') {
       return url;
     }
+    // Tauri's own IPC and asset protocols live on `<protocol>.localhost`
+    // hosts on Windows (`http://ipc.localhost/<cmd>`); on macOS, Linux and iOS
+    // they are custom schemes (`ipc://localhost`), which the scheme check
+    // above already passes through. Rewriting the `.localhost` form would send
+    // the IPC fetch to the loopback server instead of Tauri's invoke handler,
+    // and every command (the bridge, events, the window) would fail — which
+    // is why the site asked for the extension on Windows. Same for any other
+    // `<protocol>.localhost` host Tauri registers; plain `localhost` with an
+    // explicit port (a development server) is still proxied.
+    if (parsed.hostname.endsWith('.localhost')) {
+      return url;
+    }
     // The app's own origin (and Vite's in development) is left alone.
     if (parsed.origin === location.origin) return url;
     if (parsed.host === location.host) return url;

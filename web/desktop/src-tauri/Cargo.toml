@@ -1,6 +1,6 @@
 [package]
 name = "bitchord-desktop"
-version = "1.10.0"
+version = "1.10.1"
 description = "BitChord desktop app (Tauri 2)"
 authors = ["Kushagra Singh"]
 license = "GPL-3.0"

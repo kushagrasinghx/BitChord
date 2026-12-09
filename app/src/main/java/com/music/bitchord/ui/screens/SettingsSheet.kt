@@ -165,7 +165,6 @@ import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.audio.AudioDecoder
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
-import com.music.bitchord.playback.audio.next
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.playback.smart.AutomixModels
 import com.music.bitchord.R
@@ -602,11 +601,11 @@ fun SettingsScreen(
                         )
                     }
                 }
-                // Which engine decodes the music. A tap cycles the three —
-                // the current one reads under the title, so the row is its
-                // own answer without opening a page.
+                // Which engine decodes the music. The current one reads under
+                // the title; a tap opens the checkbox list, where unavailable
+                // engines show greyed with their reason.
                 val decoderTitle = stringResource(R.string.audio_decoder)
-                row(decoderTitle, "decoder", "ffmpeg", "codec", "audio") {
+                row(decoderTitle, "decoder", "ffmpeg", "codec", "audio", "libmpv", "symphonia") {
                     SettingsRow(
                         icon = SfIcons.SurroundSound,
                         title = decoderTitle,
@@ -626,7 +625,7 @@ fun SettingsScreen(
                                 )
                             }
                         },
-                        onClick = { AppSettings.setAudioDecoder(audioDecoder.next()) },
+                        onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_DECODER) },
                     )
                 }
             }
@@ -2509,6 +2508,18 @@ private fun AudioDecoder.localizedLabel(): String = stringResource(
         AudioDecoder.AUTOMATIC -> R.string.audio_decoder_automatic
         AudioDecoder.PREFER_FFMPEG -> R.string.audio_decoder_prefer_ffmpeg
         AudioDecoder.SYSTEM_ONLY -> R.string.audio_decoder_system_only
+        AudioDecoder.LIBMPV -> R.string.audio_decoder_libmpv
+        AudioDecoder.SYMPHONIA -> R.string.audio_decoder_symphonia
+    },
+)
+
+@Composable
+private fun AudioDecoder.detail(): String = stringResource(
+    when (this) {
+        AudioDecoder.AUTOMATIC -> R.string.audio_decoder_automatic_detail
+        AudioDecoder.PREFER_FFMPEG -> R.string.audio_decoder_prefer_ffmpeg_detail
+        AudioDecoder.SYSTEM_ONLY -> R.string.audio_decoder_system_only_detail
+        AudioDecoder.LIBMPV, AudioDecoder.SYMPHONIA -> R.string.audio_decoder_unavailable
     },
 )
 
@@ -3129,6 +3140,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
+    AUDIO_DECODER(R.string.audio_decoder),
 }
 
 /** The main page's list of categories: a glyph and a name each, and a chevron into it. */
@@ -3245,6 +3257,21 @@ fun SettingsChoicePage(
                     // Leaving the mode needs no warning; entering it hands
                     // volume to the DAC, at full scale.
                     if (mode == BitPerfectMode.OFF) AppSettings.setBitPerfectMode(mode) else onConfirmBitPerfect(mode)
+                }
+            }
+
+            SettingsChoiceKind.AUDIO_DECODER -> {
+                val selected by AppSettings.audioDecoder.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = AudioDecoder.entries,
+                    selected = selected,
+                    label = { it.localizedLabel() },
+                    detail = { it.detail() },
+                    footer = stringResource(R.string.audio_decoder_footer),
+                    enabled = { it.available },
+                ) { decoder ->
+                    AppSettings.setAudioDecoder(decoder)
+                    onChosen()
                 }
             }
 

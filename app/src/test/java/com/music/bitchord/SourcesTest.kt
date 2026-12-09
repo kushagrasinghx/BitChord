@@ -648,6 +648,40 @@ class SourcesTest {
         assertEquals(listOf(enabledAddon.id, youtube.id), enabled.map { it.id })
     }
 
+    /**
+     * A row queued from an addon is deliberately kept away from YouTube while
+     * that addon is enabled: the listener picked that catalogue's copy, not a
+     * different upload's Opus. Disabling or removing the addon takes the choice
+     * away with it, and the row must not become permanently unplayable just
+     * because it is still in the queue or a playlist.
+     */
+    @Test
+    fun `a source-backed row falls back to YouTube once its addon is off`() {
+        val jioSaavn = FakeSource("JioSaavn", answerAfterMs = 0, format = null)
+        val youtube = FakeSource("YouTube", answerAfterMs = 0, format = null, kind = SourceKind.YOUTUBE)
+
+        // The addon is no longer active, so it is absent from the list entirely.
+        assertEquals(
+            listOf("JioSaavn", "YouTube"),
+            SourceResolver.fallbackCandidates(
+                active = listOf(jioSaavn, youtube),
+                configId = "Ricky's Addon",
+                pickedFromAddon = false,
+            ).map { it.displayName },
+        )
+
+        // While it is enabled, the pick still wins and YouTube stays out.
+        val addon = FakeSource("Ricky's Addon", answerAfterMs = 0, format = null, kind = SourceKind.ADDON)
+        assertEquals(
+            listOf("JioSaavn"),
+            SourceResolver.fallbackCandidates(
+                active = listOf(addon, jioSaavn, youtube),
+                configId = addon.configId,
+                pickedFromAddon = true,
+            ).map { it.displayName },
+        )
+    }
+
     @Test
     fun `JioSaavn upgrades a parameterized 96kbps CDN URL without losing its query`() {
         val url = "https://aac.saavncdn.com/871/song_96.mp4?Expires=123&Signature=abc"

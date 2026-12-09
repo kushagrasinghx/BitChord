@@ -249,12 +249,19 @@ object SourceResolver {
         // is the difference between a dead server skipping the queue forward
         // and a dead server being invisible.
         //
-        // Not YouTube, though, for a row picked from the Addons search: its
-        // Opus is a lesser copy of a different upload, and the listener chose
-        // this addon's precisely to not be hearing it — see [MIX_PARAM].
-        val fallbacks = active.filterNot {
-            it.configId == configId || (pickedMix != null && it.kind == SourceKind.YOUTUBE)
-        }
+        // Not YouTube, though, for a row picked from the Addons search while
+        // that addon is still enabled: its Opus is a lesser copy of a different
+        // upload, and the listener chose this addon's precisely to not be
+        // hearing it - see [MIX_PARAM].
+        //
+        // Once that addon is switched off or removed, though, "the addon or
+        // nothing" is no longer a choice the listener is making. The row can
+        // still be sitting in the queue or a playlist, and refusing YouTube
+        // then leaves it permanently unplayable - the silent spinner this
+        // fallback exists to prevent. The pin only outranks YouTube while the
+        // source it names is enabled; with the pin gone, YouTube is a fallback
+        // again.
+        val fallbacks = fallbackCandidates(active, configId, picked)
         val (fallbackSource, stream) = bestAcross(fallbacks, target, request) ?: return null
         TrackLog.d(TAG, "fallback: '${target.title}' served by ${fallbackSource.displayName}")
         return stream
@@ -1025,6 +1032,25 @@ object SourceResolver {
         active.indexOfFirst { it.configId == configId }
             .let { if (it < 0) active.size else it }
             .let { active.take(it) }
+
+    /**
+     * The sources a source-backed row may fall back to when its own source
+     * cannot serve it.
+     *
+     * A row picked by hand from an addon deliberately keeps YouTube out while
+     * that addon is enabled: the listener chose this catalogue's copy, and
+     * YouTube's Opus is a different upload. That preference ends with the
+     * switch, though. If the addon is disabled or removed, [pickedFromAddon]
+     * is false and YouTube rejoins the list, so a row still sitting in the
+     * queue or a playlist can play instead of spinning forever.
+     */
+    internal fun fallbackCandidates(
+        active: List<MusicSource>,
+        configId: String,
+        pickedFromAddon: Boolean,
+    ): List<MusicSource> = active.filterNot {
+        it.configId == configId || (pickedFromAddon && it.kind == SourceKind.YOUTUBE)
+    }
 
     /**
      * The best stream the configured [sources] can serve for [target] — **all

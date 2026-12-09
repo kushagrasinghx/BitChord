@@ -390,6 +390,18 @@ internal class MpvPlayer(
         }
     }
 
+    /** Past an unplayable track, or parked at the end when none remain. */
+    private fun skipUnplayable() {
+        loading = false
+        loadedIndex = null
+        if (index + 1 < items.size) {
+            loadAt(index + 1, 0L)
+        } else {
+            ended = true
+            invalidateState()
+        }
+    }
+
     private fun loadAt(i: Int, positionMs: Long) {
         val item = items.getOrNull(i) ?: run {
             fail(PlaybackException("mpv has no item at $i", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
@@ -408,24 +420,24 @@ internal class MpvPlayer(
             // Sources initialise lazily after a cold start; the ExoPlayer path
             // resolves minutes later at first play and never notices, but this
             // deck resolves up front — so a miss is retried, not reported.
+            // An unplayable verdict is not a miss: it skips to the next track.
             var resolved: Resolved? = null
-            repeat(RESOLVE_ATTEMPTS) {
-                resolved = resolveUrl(item)
-                if (resolved != null || !isActive) return@repeat
-                delay(RESOLVE_RETRY_MS)
+            try {
+                repeat(RESOLVE_ATTEMPTS) {
+                    resolved = resolveUrl(item)
+                    if (resolved != null || !isActive) return@repeat
+                    delay(RESOLVE_RETRY_MS)
+                }
+            } catch (unplayable: UnplayableTrack) {
+                withContext(Dispatchers.Main.immediate) {
+                    if (generation != loadGeneration || released) return@withContext
+                    TrackLog.d(TAG, "mpv skipping unplayable ${unplayable.videoId}")
+                    skipUnplayable()
+                }
+                return@launch
             }
             withContext(Dispatchers.Main.immediate) {
                 if (generation != loadGeneration || released) return@withContext
-                if (resolved == null) {
-                    fail(
-                        PlaybackException(
-                            "mpv could not resolve a stream for ${item.mediaId}",
-                            null,
-                            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
-                        ),
-                    )
-                    return@withContext
-                }
                 if (!MpvEngine.ensure(appContext)) {
                     fail(
                         PlaybackException(
@@ -436,7 +448,18 @@ internal class MpvPlayer(
                     )
                     return@withContext
                 }
-                val ok = MpvEngine.play(resolved.url, resolved.headers, positionMs)
+                val stream = resolved
+                if (stream == null) {
+                    fail(
+                        PlaybackException(
+                            "mpv could not resolve a stream for ${item.mediaId}",
+                            null,
+                            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                        ),
+                    )
+                    return@withContext
+                }
+                val ok = MpvEngine.play(stream.url, stream.headers, positionMs)
                 if (generation != loadGeneration || released) return@withContext
                 loading = false
                 if (!ok) {
@@ -488,17 +511,26 @@ internal class MpvPlayer(
     private suspend fun resolveWatch(uri: android.net.Uri): Resolved? {
         val videoId = uri.getQueryParameter("v") ?: return null
         DirectSourceGate.lookup(videoId, SourceResolver.targetIn(uri))?.let {
+            TrackLog.d(TAG, "mpv direct hit for $videoId")
             return Resolved(it.url, it.headers)
         }
         return try {
             StreamResolver.resolve(videoId).let { url ->
+                TrackLog.d(TAG, "mpv YouTube hit for $videoId")
                 Resolved(url, StreamResolver.mediaHeadersFor(url))
             }
-        } catch (_: Exception) {
-            TrackLog.w(TAG, "mpv YouTube resolve failed for $videoId")
+        } catch (e: StreamResolver.PermanentlyUnplayableException) {
+            // An age gate or takedown, not a failure: retrying cannot change
+            // the answer, so this travels as a skip rather than an error.
+            throw UnplayableTrack(videoId, e.message)
+        } catch (e: Exception) {
+            TrackLog.w(TAG, "mpv YouTube resolve failed for $videoId: ${e.javaClass.simpleName}: ${e.message}")
             null
         }
     }
+
+    /** The track cannot play for a reason retrying cannot fix — skip it. */
+    private class UnplayableTrack(val videoId: String, message: String?) : Exception(message)
 
     private fun fail(cause: PlaybackException) {
         loading = false

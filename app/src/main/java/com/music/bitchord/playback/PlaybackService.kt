@@ -84,6 +84,8 @@ import com.music.bitchord.playback.cast.RemoteSpeaker
 import com.music.bitchord.playback.cast.Speakers
 import com.music.bitchord.playback.cast.CastStream
 import com.music.bitchord.playback.audio.PrecisionAudioSink
+import com.music.bitchord.playback.audio.prefersFfmpeg
+import com.music.bitchord.playback.audio.usesFfmpegRenderer
 import com.music.bitchord.playback.dsd.DsdExtractorsFactory
 import com.music.bitchord.playback.audio.DirectAudioProbe
 import com.music.bitchord.playback.audio.OutputNegotiator
@@ -1474,6 +1476,11 @@ class PlaybackService : MediaLibraryService() {
                     publishWidgetState()
                     (mediaSession?.player as? SessionPlayer)?.onShuffleChanged(enabled)
                 }
+        }
+        // The decoder choice reorders the renderer chain, so the players are
+        // rebuilt in place for it — queue, item, position and play state kept.
+        scope.launch {
+            AppSettings.audioDecoder.drop(1).collect { requestOutputReconfiguration(rebuild = true) }
         }
         // While the watch is the speaker this process serves its audio, and a
         // paused service drops out of the foreground after ten minutes — after
@@ -10877,6 +10884,9 @@ class PlaybackService : MediaLibraryService() {
  * Shared by the real players and the upgrade audition, which must be able to
  * decode whatever it is auditioning or it can never prove it — and with the
  * same decoder, or the proof is of something else.
+ *
+ * Ordered by the listener's [AudioDecoder][com.music.bitchord.playback.audio.AudioDecoder]
+ * choice: FFmpeg first when preferred, absent entirely on system-only.
  */
 private open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
     override fun buildAudioRenderers(
@@ -10889,17 +10899,27 @@ private open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRen
         eventListener: AudioRendererEventListener,
         out: ArrayList<Renderer>,
     ) {
+        val decoder = AppSettings.audioDecoder.value
+        val withFfmpeg = decoder.usesFfmpegRenderer()
+        // Preferred first: everything FFmpeg can decode never reaches the
+        // platform renderers. Otherwise it stays the fallback at the end —
+        // or out of the chain entirely on system-only.
+        if (withFfmpeg && decoder.prefersFfmpeg()) {
+            out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
+        }
         super.buildAudioRenderers(
             context,
             extensionRendererMode,
-            withoutUnreliablePlatformDecoders(mediaCodecSelector),
+            if (withFfmpeg) withoutUnreliablePlatformDecoders(mediaCodecSelector) else mediaCodecSelector,
             enableDecoderFallback,
             audioSink,
             eventHandler,
             eventListener,
             out,
         )
-        out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
+        if (withFfmpeg && !decoder.prefersFfmpeg()) {
+            out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
+        }
     }
 }
 

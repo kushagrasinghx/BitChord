@@ -970,6 +970,19 @@
     <string name="converting_to_audio">音声に変換中…</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="audio_decoder">デコーダー</string>
+    <string name="audio_decoder_subtitle">ファイルを音に変えるエンジン。すぐに適用され、再生は続きます。</string>
+    <string name="audio_decoder_automatic">自動</string>
+    <string name="audio_decoder_automatic_detail">システム優先、不足分はFFmpeg</string>
+    <string name="audio_decoder_prefer_ffmpeg">FFmpegを優先</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">統一されたソフトウェアデコーダー</string>
+    <string name="audio_decoder_system_only">システムのみ</string>
+    <string name="audio_decoder_system_only_detail">FFmpegなしでは特殊な形式は再生できません</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">独立した完全なプレーヤー — 途切れなく全形式に対応</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">このビルドにはまだありません — エンジンとして追加予定</string>
+    <string name="audio_decoder_footer">切り替えると再生はその場で再構築されます — 曲は流れ続けます。</string>
 
     <string name="dolby_atmos_subtitle">利用可能な場合は、より臨場感のあるサラウンド バージョンの曲を再生します。</string>
 

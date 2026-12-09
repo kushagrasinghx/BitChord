@@ -861,6 +861,19 @@
     <string name="card_views_format">%1$s görüntüleme</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="audio_decoder">Kod çözücü</string>
+    <string name="audio_decoder_subtitle">Dosyayı sese dönüştüren motor. Anında uygulanır, çalma sürer.</string>
+    <string name="audio_decoder_automatic">Otomatik</string>
+    <string name="audio_decoder_automatic_detail">Önce sistem, eksiği FFmpeg kapatır</string>
+    <string name="audio_decoder_prefer_ffmpeg">FFmpeg\u2019i tercih et</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">Tek tutarlı yazılım kod çözücü</string>
+    <string name="audio_decoder_system_only">Yalnızca sistem</string>
+    <string name="audio_decoder_system_only_detail">FFmpeg yok; egzotik biçimler çalmayabilir</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">Bağımsız tam oynatıcı — kesintisiz, tüm biçimler</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">Bu derlemede henüz yok — motor olarak gelecek</string>
+    <string name="audio_decoder_footer">Geçiş, oynatmayı yerinde yeniden kurar — şarkı çalmaya devam eder.</string>
 
     <string name="dolby_atmos_subtitle">Varsa parçanın daha etkileyici surround versiyonunu oynatır.</string>
 

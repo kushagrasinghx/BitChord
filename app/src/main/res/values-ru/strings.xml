@@ -893,6 +893,19 @@
     <string name="default_youtube_profile">Стандартный профиль YouTube Music</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="audio_decoder">Декодер</string>
+    <string name="audio_decoder_subtitle">Движок, превращающий файл в звук. Применяется сразу, воспроизведение продолжается.</string>
+    <string name="audio_decoder_automatic">Автоматически</string>
+    <string name="audio_decoder_automatic_detail">Сначала системный, пробелы закрывает FFmpeg</string>
+    <string name="audio_decoder_prefer_ffmpeg">Предпочитать FFmpeg</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">Единый программный декодер</string>
+    <string name="audio_decoder_system_only">Только системный</string>
+    <string name="audio_decoder_system_only_detail">Без FFmpeg; экзотические форматы могут не играть</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">Отдельный полноценный плеер — без пауз, все форматы</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">Пока нет в этой сборке — появится как движок</string>
+    <string name="audio_decoder_footer">Переключение пересобирает воспроизведение на месте — трек играет дальше.</string>
 
     <string name="dolby_atmos_subtitle">Воспроизводит более объемный объемный звук, если доступно.</string>
 

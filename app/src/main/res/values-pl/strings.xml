@@ -903,6 +903,19 @@
     <string name="default_youtube_profile">Domyślny profil YouTube Music</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="audio_decoder">Dekoder</string>
+    <string name="audio_decoder_subtitle">Silnik zamieniający plik na dźwięk. Działa od razu, odtwarzanie trwa dalej.</string>
+    <string name="audio_decoder_automatic">Automatyczny</string>
+    <string name="audio_decoder_automatic_detail">Najpierw system, luki wypełnia FFmpeg</string>
+    <string name="audio_decoder_prefer_ffmpeg">Preferuj FFmpeg</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">Jeden spójny dekoder programowy</string>
+    <string name="audio_decoder_system_only">Tylko system</string>
+    <string name="audio_decoder_system_only_detail">Bez FFmpeg; egzotyczne formaty mogą nie działać</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">Osobny pełny odtwarzacz — bez przerw, wszystkie formaty</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">Jeszcze nie w tej wersji — pojawi się jako silnik</string>
+    <string name="audio_decoder_footer">Przełączenie przebudowuje odtwarzanie w miejscu — utwór gra dalej.</string>
 
     <string name="dolby_atmos_subtitle">Odtwarza bardziej wciągający dźwięk przestrzenny, jeśli jest dostępny.</string>
 

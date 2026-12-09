@@ -865,6 +865,19 @@
     <string name="default_youtube_profile">YouTube Music डिफ़ॉल्ट प्रोफ़ाइल</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="audio_decoder">डिकोडर</string>
+    <string name="audio_decoder_subtitle">वह इंजन जो फ़ाइल को ध्वनि में बदलता है। तुरंत लागू होता है, प्लेबैक चलता रहता है।</string>
+    <string name="audio_decoder_automatic">स्वचालित</string>
+    <string name="audio_decoder_automatic_detail">पहले सिस्टम, बाकी FFmpeg संभालता है</string>
+    <string name="audio_decoder_prefer_ffmpeg">FFmpeg को प्राथमिकता दें</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">एक सुसंगत सॉफ़्टवेयर डिकोडर</string>
+    <string name="audio_decoder_system_only">केवल सिस्टम</string>
+    <string name="audio_decoder_system_only_detail">FFmpeg नहीं; असामान्य फ़ॉर्मैट नहीं चल सकते</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">अपना पूर्ण प्लेयर — बिना रुकावट, सभी फ़ॉर्मैट</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">अभी इस बिल्ड में नहीं — इंजन के रूप में आएगा</string>
+    <string name="audio_decoder_footer">बदलने पर प्लेबैक वहीं फिर से बनता है — गाना बजता रहता है।</string>
 
     <string name="dolby_atmos_subtitle">उपलब्ध होने पर अधिक सराउंड और इमर्सिव संस्करण चलाएं।</string>
 

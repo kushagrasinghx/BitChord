@@ -844,6 +844,19 @@
     <string name="default_youtube_profile">Profil default YouTube Music</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="audio_decoder">Dekoder</string>
+    <string name="audio_decoder_subtitle">Mesin yang mengubah berkas menjadi suara. Berlaku seketika, pemutaran berlanjut.</string>
+    <string name="audio_decoder_automatic">Otomatis</string>
+    <string name="audio_decoder_automatic_detail">Sistem dulu, FFmpeg menutup sisanya</string>
+    <string name="audio_decoder_prefer_ffmpeg">Utamakan FFmpeg</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">Satu dekoder perangkat lunak yang konsisten</string>
+    <string name="audio_decoder_system_only">Hanya sistem</string>
+    <string name="audio_decoder_system_only_detail">Tanpa FFmpeg; format eksotis mungkin tidak dapat diputar</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">Pemutar utuh tersendiri — tanpa jeda, semua format</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">Belum ada di versi ini — segera hadir sebagai mesin</string>
+    <string name="audio_decoder_footer">Peralihan membangun ulang pemutaran di tempat — lagu terus berbunyi.</string>
 
     <string name="dolby_atmos_subtitle">Putar versi suara surround yang lebih imersif jika tersedia.</string>
 

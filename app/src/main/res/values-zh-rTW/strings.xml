@@ -844,6 +844,19 @@
     <string name="default_youtube_profile">YouTube Music 預設個人資料</string>
 
     <string name="dolby_atmos">杜比全景聲 （Dolby Atmos）</string>
+    <string name="audio_decoder">解碼器</string>
+    <string name="audio_decoder_subtitle">將檔案轉換為聲音的引擎。立即生效，播放不會中斷。</string>
+    <string name="audio_decoder_automatic">自動</string>
+    <string name="audio_decoder_automatic_detail">優先系統，其餘由 FFmpeg 補足</string>
+    <string name="audio_decoder_prefer_ffmpeg">優先使用 FFmpeg</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">統一的軟體解碼器</string>
+    <string name="audio_decoder_system_only">僅系統</string>
+    <string name="audio_decoder_system_only_detail">沒有 FFmpeg；特殊格式可能無法播放</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">獨立完整的播放器 — 無縫接軌，支援所有格式</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">此版本暫未提供 — 將作為引擎加入</string>
+    <string name="audio_decoder_footer">切換會在原地重建播放 — 歌曲繼續播放。</string>
 
     <string name="dolby_atmos_subtitle">如果歌曲有更沉浸的環繞聲版本，則優先播放。</string>
 

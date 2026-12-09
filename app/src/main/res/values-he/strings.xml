@@ -874,6 +874,19 @@
     <string name="default_youtube_profile">פרופיל ברירת מחדל של YouTube Music</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="audio_decoder">מפענח</string>
+    <string name="audio_decoder_subtitle">המנוע שהופך את הקובץ לצליל. חל מיד, הניגון נמשך.</string>
+    <string name="audio_decoder_automatic">אוטומטי</string>
+    <string name="audio_decoder_automatic_detail">קודם המערכת, FFmpeg משלים את השאר</string>
+    <string name="audio_decoder_prefer_ffmpeg">העדף FFmpeg</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">מפענח תוכנה עקבי אחד</string>
+    <string name="audio_decoder_system_only">מערכת בלבד</string>
+    <string name="audio_decoder_system_only_detail">בלי FFmpeg; פורמטים נדירים עלולים לא להתנגן</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">נגן שלם משלו — בלי הפסקות, כל הפורמטים</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">עדיין לא בגרסה הזו — יגיע כמנוע</string>
+    <string name="audio_decoder_footer">המעבר בונה מחדש את הניגון במקום — השיר ממשיך להתנגן.</string>
 
     <string name="dolby_atmos_subtitle">משמיע גרסה מרחבית עשירה יותר כאשר זמינה.</string>
 

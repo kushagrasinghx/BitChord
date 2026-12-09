@@ -879,6 +879,19 @@
     <string name="card_views_format">%1$s visualizzazioni</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="audio_decoder">Decoder</string>
+    <string name="audio_decoder_subtitle">Il motore che trasforma il file in suono. Si applica subito, la riproduzione continua.</string>
+    <string name="audio_decoder_automatic">Automatico</string>
+    <string name="audio_decoder_automatic_detail">Prima il sistema, FFmpeg copre il resto</string>
+    <string name="audio_decoder_prefer_ffmpeg">Preferisci FFmpeg</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">Un unico decoder software</string>
+    <string name="audio_decoder_system_only">Solo sistema</string>
+    <string name="audio_decoder_system_only_detail">Senza FFmpeg; i formati esotici potrebbero non funzionare</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">Un lettore completo a sé — senza interruzioni, tutti i formati</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">Non ancora in questa versione — arriverà come motore</string>
+    <string name="audio_decoder_footer">Il cambio ricostruisce la riproduzione sul posto — il brano continua.</string>
 
     <string name="dolby_atmos_subtitle">Riproduce la versione audio surround più immersiva quando disponibile.</string>
 

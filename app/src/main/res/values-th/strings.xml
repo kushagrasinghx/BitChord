@@ -874,6 +874,19 @@
     <string name="upgrade_quality">Upgrade quality</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="audio_decoder">ตัวถอดรหัส</string>
+    <string name="audio_decoder_subtitle">เอนจินที่แปลงไฟล์เป็นเสียง มีผลทันที การเล่นดำเนินต่อ</string>
+    <string name="audio_decoder_automatic">อัตโนมัติ</string>
+    <string name="audio_decoder_automatic_detail">ระบบก่อน FFmpeg เติมส่วนที่เหลือ</string>
+    <string name="audio_decoder_prefer_ffmpeg">ใช้ FFmpeg เป็นหลัก</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">ตัวถอดรหัสซอฟต์แวร์เดียวที่สม่ำเสมอ</string>
+    <string name="audio_decoder_system_only">ระบบเท่านั้น</string>
+    <string name="audio_decoder_system_only_detail">ไม่มี FFmpeg อาจเล่นฟอร์แมตแปลกๆ ไม่ได้</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">เครื่องเล่นเต็มรูปแบบของตัวเอง — ไม่สะดุด ทุกฟอร์แมต</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">ยังไม่มีในบิลด์นี้ — จะมาเป็นเอนจิน</string>
+    <string name="audio_decoder_footer">การสลับจะสร้างการเล่นขึ้นใหม่ตรงนั้น — เพลงเล่นต่อ</string>
 
     <string name="dolby_atmos_subtitle">Play the more immersive, surround version of a song when there is one.</string>
 

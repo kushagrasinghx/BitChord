@@ -870,6 +870,19 @@
     <string name="default_youtube_profile">Perfil padrão do YouTube Music</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
+    <string name="audio_decoder">Descodificador</string>
+    <string name="audio_decoder_subtitle">O motor que transforma o ficheiro em som. Aplica-se na hora, a reprodução continua.</string>
+    <string name="audio_decoder_automatic">Automático</string>
+    <string name="audio_decoder_automatic_detail">O sistema primeiro, o FFmpeg cobre o resto</string>
+    <string name="audio_decoder_prefer_ffmpeg">Preferir FFmpeg</string>
+    <string name="audio_decoder_prefer_ffmpeg_detail">Um único descodificador por software</string>
+    <string name="audio_decoder_system_only">Só sistema</string>
+    <string name="audio_decoder_system_only_detail">Sem FFmpeg; formatos exóticos podem não tocar</string>
+    <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">Um leitor completo à parte — sem pausas, todos os formatos</string>
+    <string name="audio_decoder_symphonia">Symphonia</string>
+    <string name="audio_decoder_unavailable">Ainda não nesta versão — chegará como motor</string>
+    <string name="audio_decoder_footer">A troca reconstrói a reprodução no lugar — a música continua a tocar.</string>
 
     <string name="dolby_atmos_subtitle">Toca a versão surround mais imersiva de uma música quando disponível.</string>
 

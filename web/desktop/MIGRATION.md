@@ -139,7 +139,50 @@ cannot read, so addons saved by that build have to be added once again.
 - Manual smoke test: startup, navigation, playback, sign-in windows, settings,
   downloads, tray, window controls.
 
-## 7. What is intentionally different
+### Validation performed while completing the migration
+
+- `cargo test --release`: 17/17 pass (rule engine, loopback proxy serving the
+  SPA and proxying a remote request, Spotify parsing/TOTP/secrets,
+  `yt.auth` cookie and SAPISID-hash shape, session-cookie recognition).
+- `scripts/test-init.mjs` (the compatibility-layer harness): desktop API,
+  bridge relay, fetch/XHR/WebSocket rewriting all pass.
+- `web/app`'s suite: 255 tests in 35 files, all pass (the frontend is
+  unchanged; these run against the same code the app ships).
+- `pnpm tauri build`: the optimized binary (LTO, `opt-level = "s"`, stripped;
+  ~9 MB) plus the `.deb` and `.rpm` bundles. The AppImage step was exercised up
+  to linuxdeploy, which needs a standard `/usr` GTK layout (it builds in CI on
+  GitHub runners; this sandbox had no root for the system packages).
+- Headless end-to-end run (Xvfb + a real WebKitGTK session): the app started,
+  the webview loaded the built player through the loopback proxy (root and
+  deep routes 200, hashed assets 200), the bridge pinged, and the Home feed
+  rendered real YouTube Music content through `yt.fetch` — with the frontend
+  build byte-for-byte the one `web/app` produces.
+
+## 7. Fixes applied while completing the migration
+
+1. **The page's commands were rejected by Tauri's IPC access control.** Tauri
+   classifies `http://127.0.0.1:<port>` — the origin the app serves the player
+   on — as a *remote* URL, and every invoke from a remote origin needs an
+   explicit capability grant. `bridge_call` (the bridge) and every window
+   command were therefore denied, and the page showed "Get the Extension"
+   instead of its content. Two changes fix it, both in `src-tauri`:
+   - `build.rs` registers the app's commands in the application ACL manifest
+     (`AppManifest::new().commands(&[…])`), which generates
+     `allow-<command>` permissions for them.
+   - `capabilities/default.json` adds `"remote": { "urls": ["http://127.0.0.1:*",
+     "http://localhost:*"] }` (the loopback origins the app itself creates) and
+     lists those `allow-<command>` permissions alongside the existing
+     `core:*`/`opener`/`log` ones. Sign-in windows are not covered by the
+     capability (it names `windows: ["main"]`), so they still cannot invoke
+     anything.
+2. **User-agent parity.** Electron presented Chromium's user agent to the site,
+   the bridge's requests and the proxy (`app.userAgentFallback`,
+   `chromeUserAgent()`). The main window now sets the same Chrome UA
+   (`services/http.rs::chrome_user_agent`), and the two Rust HTTP clients send
+   it by default; sign-in windows keep the webview's own agent, as Electron's
+   did.
+
+## 8. What is intentionally different
 
 - The app origin is `http://127.0.0.1:<port>` instead of `app://bitchord`. The
   frontend only uses `location.origin` for its own relay, so behaviour is

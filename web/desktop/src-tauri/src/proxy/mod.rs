@@ -151,6 +151,13 @@ pub async fn start(
 
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
+        // The site's requests went out as Chromium's in the Electron build.
+        .default_headers(std::iter::once((
+            header::USER_AGENT,
+            HeaderValue::from_str(&crate::services::http::chrome_user_agent())
+                .expect("the user agent is ASCII"),
+        ))
+        .collect())
         // The proxy forwards bodies as-is; decompressing here would break
         // Content-Length and Range semantics for media.
         .gzip(false)

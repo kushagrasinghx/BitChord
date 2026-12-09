@@ -65,7 +65,11 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     .inner_size(1280.0, 820.0)
     .min_inner_size(760.0, 560.0)
     .decorations(false)
-    .visible(false);
+    .visible(false)
+    // The page saw Chromium's user agent in the Electron build; sign-in
+    // windows are built without this and keep the webview's own agent, as
+    // Electron's did (browserShim.ts's chromeUserAgent vs windows.ts).
+    .user_agent(&*crate::services::http::chrome_user_agent());
     #[cfg(target_os = "macos")]
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use base64::Engine;
-use http::header::{HeaderMap, HeaderName, HeaderValue};
+use http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use serde::Serialize;
 use tauri::Manager;
 
@@ -27,6 +27,22 @@ pub struct HttpResponse {
     pub url: String,
 }
 
+/// The site and the bridge's requests saw Chromium's user agent in the Electron
+/// build (`app.userAgentFallback`, browserShim.ts's `chromeUserAgent`); the
+/// webview and Rust's clients present the same, so YouTube's Innertube,
+/// Spotify's and Discord's APIs see the client the app says it is. Sign-in
+/// windows keep the webview's own agent, exactly as Electron's did.
+pub fn chrome_user_agent() -> String {
+    let platform = if cfg!(target_os = "windows") {
+        "Windows NT 10.0; Win64; x64"
+    } else if cfg!(target_os = "macos") {
+        "Macintosh; Intel Mac OS X 10_15_7"
+    } else {
+        "X11; Linux x86_64"
+    };
+    format!("Mozilla/5.0 ({platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36")
+}
+
 pub struct Http {
     client: reqwest::Client,
     engine: RuleEngine,
@@ -40,9 +56,14 @@ impl Default for Http {
 
 impl Http {
     pub fn new() -> Self {
+        let mut headers = HeaderMap::new();
+        if let Ok(value) = HeaderValue::from_str(&chrome_user_agent()) {
+            headers.insert(header::USER_AGENT, value);
+        }
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(20))
             .redirect(reqwest::redirect::Policy::limited(10))
+            .default_headers(headers)
             .build()
             .expect("a reqwest client");
         Self {

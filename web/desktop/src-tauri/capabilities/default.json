@@ -1,11 +1,34 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main BitChord window: the bridge, window controls and file reveals.",
+  "description": "The main BitChord window: the bridge, window controls and file reveals. The page lives on the loopback server's origin (http://127.0.0.1:<port>, the address the app itself serves the web player on), which Tauri's ACL treats as a remote URL — so the capability covers both the local origin (development, Vite) and the app's own loopback origins.",
   "windows": [
     "main"
   ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*",
+      "http://localhost:*"
+    ]
+  },
   "permissions": [
+    "allow-bridge-call",
+    "allow-desktop-settings-get",
+    "allow-desktop-settings-set",
+    "allow-app-root",
+    "allow-downloads-save",
+    "allow-downloads-reveal",
+    "allow-config-get",
+    "allow-config-set",
+    "allow-playback-get",
+    "allow-playback-set",
+    "allow-playback-save-now",
+    "allow-thumbar-update",
+    "allow-window-state",
+    "allow-window-set-fullscreen",
+    "allow-window-minimize",
+    "allow-window-maximize",
+    "allow-window-close",
     "core:default",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",

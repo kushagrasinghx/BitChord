@@ -43,6 +43,8 @@ jobs:
           git apply --whitespace=nowarn fix10/2-fix10_rebased.patch
           git apply --whitespace=nowarn fix11/7-fix11v2_ffmpeg.patch
           git apply --whitespace=nowarn fix11/8-fix12_automix_filters.patch
+          git apply --whitespace=nowarn fix12/1-00-fix12b_automix_port-7f90d94c.patch
+          git apply --whitespace=nowarn fix12/2-00-fix12c_transition_ride-7f364bbf.patch
           base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
           base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
           # The K2 compile of the full app needs more heap than the default.
@@ -74,6 +76,8 @@ jobs:
           git apply --whitespace=nowarn fix10/2-fix10_rebased.patch
           git apply --whitespace=nowarn fix11/7-fix11v2_ffmpeg.patch
           git apply --whitespace=nowarn fix11/8-fix12_automix_filters.patch
+          git apply --whitespace=nowarn fix12/1-00-fix12b_automix_port-7f90d94c.patch
+          git apply --whitespace=nowarn fix12/2-00-fix12c_transition_ride-7f364bbf.patch
           base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
           base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
           sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.10"|' build.gradle.kts

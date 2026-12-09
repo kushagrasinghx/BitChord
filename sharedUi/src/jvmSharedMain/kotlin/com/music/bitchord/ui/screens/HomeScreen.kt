@@ -485,7 +485,7 @@ private fun HomeTitle(
             Box(
                 modifier = Modifier
                     .size(logoHeight * 1.12f)
-                    .clip(RoundedCornerShape(15.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(
                         Brush.linearGradient(
                             listOf(
@@ -494,14 +494,14 @@ private fun HomeTitle(
                                 Color(0xFF071523),
                             ),
                         ),
-                        RoundedCornerShape(15.dp),
+                        RoundedCornerShape(18.dp),
                     )
                     .border(
                         width = 1.dp,
                         brush = Brush.linearGradient(
                             listOf(Color.White.copy(alpha = 0.52f), NovaBlueGlow.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f)),
                         ),
-                        shape = RoundedCornerShape(15.dp),
+                        shape = RoundedCornerShape(18.dp),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -525,7 +525,7 @@ private fun HomeTitle(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "SOUND, IN YOUR ELEMENT",
+                    text = "YOUR SOUND. YOUR UNIVERSE.",
                     style = MaterialTheme.typography.labelSmall.copy(
                         letterSpacing = 1.35.sp,
                     ),

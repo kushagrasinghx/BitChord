@@ -538,7 +538,7 @@ private fun HomeTitle(
             }
         }
         Text(
-            text = "Your sound. Your space.",
+            text = "A universe of sound.",
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(bottom = 5.dp),

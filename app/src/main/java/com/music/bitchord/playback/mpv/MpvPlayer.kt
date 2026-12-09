@@ -96,6 +96,8 @@ internal class MpvPlayer(
             Player.COMMAND_SET_SHUFFLE_MODE,
             Player.COMMAND_SET_SPEED_AND_PITCH,
             Player.COMMAND_SET_PLAYLIST_METADATA,
+            Player.COMMAND_GET_VOLUME,
+            Player.COMMAND_SET_VOLUME,
         )
         .build()
 
@@ -237,6 +239,8 @@ internal class MpvPlayer(
             index = 0
             loading = false
             loadedIndex = null
+            ended = false
+            error = null
             MpvEngine.stop()
         } else {
             val at = when {
@@ -479,6 +483,10 @@ internal class MpvPlayer(
     private fun tick() {
         if (released || items.isEmpty()) return
         val events = MpvEngine.drainEvents()
+        // Stale events belong to the item loading before this one — only the
+        // loaded index may end or fail. Without this a previous file's EOF,
+        // arriving a beat after its replacement started, skips a live track.
+        if (loadedIndex != index) return
         if (events and MpvEngine.EVENT_ERROR != 0) {
             fail(
                 PlaybackException(

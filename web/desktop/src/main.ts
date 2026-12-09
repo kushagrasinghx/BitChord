@@ -15,7 +15,8 @@ import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
 import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
-import { ensureAppFolders } from './appPaths';
+import { ensureAppFolders, appRoot } from './appPaths';
+import { ConnectHost } from './connect/host';
 import { revealDownload, saveDownload } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
@@ -68,6 +69,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
 let thumbar: ThumbarController | null = null;
+let connectHost: ConnectHost | null = null;
 
 // ---- The site, from the app's own files ------------------------------------------
 
@@ -350,6 +352,61 @@ app.whenReady().then(async () => {
     if (fromPage(event)) thumbar?.update(state);
   });
 
+  // BitChord LAN Connect receiver: HTTP/WebSocket + mDNS host for remote control from BitChord Android.
+  connectHost = new ConnectHost({
+    configDir: join(appRoot(), 'config'),
+    appVersion: app.getVersion(),
+    onSnapshot(snapshot) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('bitchord-connect:snapshot', snapshot);
+      }
+    },
+    onCommand(command, window) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('bitchord-connect:command', { command, window });
+      }
+    },
+  });
+  if (connectHost.isEnabled) {
+    void connectHost.start();
+  }
+
+  ipcMain.handle('bitchord-connect:snapshot', (event) => (fromPage(event) ? connectHost?.snapshot() ?? null : null));
+  ipcMain.handle('bitchord-connect:set-enabled', (event, enabled: unknown) =>
+    fromPage(event) && connectHost ? connectHost.setEnabled(Boolean(enabled)) : { ok: false, error: 'Unavailable' },
+  );
+  ipcMain.handle('bitchord-connect:set-device-name', (event, name: unknown) =>
+    fromPage(event) && connectHost && typeof name === 'string'
+      ? connectHost.setDeviceName(name)
+      : { ok: false, error: 'Invalid device name.' },
+  );
+  ipcMain.handle('bitchord-connect:set-custom-pin', (event, pin: unknown) =>
+    fromPage(event) && connectHost && typeof pin === 'string'
+      ? connectHost.setCustomPin(pin)
+      : { ok: false, error: 'Invalid PIN.' },
+  );
+  ipcMain.handle('bitchord-connect:regenerate-pin', (event) =>
+    fromPage(event) && connectHost ? connectHost.regeneratePin() : { ok: false, error: 'Unavailable' },
+  );
+  ipcMain.handle('bitchord-connect:revoke-client', (event, clientId: unknown) =>
+    fromPage(event) && connectHost && typeof clientId === 'string'
+      ? connectHost.revokeClient(clientId)
+      : { ok: false, error: 'Invalid client id.' },
+  );
+  ipcMain.handle('bitchord-connect:refresh-addresses', (event) =>
+    fromPage(event) ? connectHost?.refreshAddresses() ?? null : null,
+  );
+  ipcMain.on('bitchord-connect:publish', (event, report: unknown) => {
+    if (!fromPage(event) || !connectHost || !report || typeof report !== 'object') return;
+    connectHost.publishPlayback(report as Parameters<ConnectHost['publishPlayback']>[0]);
+  });
+  ipcMain.on('bitchord-connect:force-resync', (event) => {
+    if (fromPage(event)) connectHost?.forceResync();
+  });
+  ipcMain.on('bitchord-connect:invalidate-window', (event) => {
+    if (fromPage(event)) connectHost?.invalidatePublishedWindow();
+  });
+
   // Window full screen, backed by the OS (Windows API) rather than the page's
   // document.fullscreenElement, so it remembers and restores the windowed bounds.
   ipcMain.handle('bitchord-window:state', (event) => (!fromPage(event) ? null : {
@@ -384,6 +441,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  connectHost?.stop();
   thumbar?.dispose();
   playbackFlush();
   extensionStorage().flush();

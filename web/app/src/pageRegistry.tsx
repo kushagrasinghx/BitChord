@@ -41,6 +41,7 @@ export const pages: PageRoute[] = [
   { path: '/settings/content', load: () => import('@/pages/ContentSettingsPage'), skeleton: <PlainSkeleton /> },
   { path: '/settings/appearance', load: () => import('@/pages/AppearanceSettingsPage'), skeleton: <PlainSkeleton /> },
   { path: '/settings/desktop', load: () => import('@/pages/DesktopSettingsPage'), skeleton: <PlainSkeleton /> },
+  { path: '/settings/connect', load: () => import('@/pages/ConnectSettingsPage'), skeleton: <PlainSkeleton /> },
   { path: '/settings/addons', load: () => import('@/pages/AddonsPage'), skeleton: <PlainSkeleton /> },
   { path: '/settings/discord', load: () => import('@/pages/DiscordSettingsPage'), skeleton: <PlainSkeleton /> },
   { path: '/settings/listen-together', load: () => import('@/pages/ListenTogetherPage'), skeleton: <PlainSkeleton /> },

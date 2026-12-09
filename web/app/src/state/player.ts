@@ -663,6 +663,8 @@ const inParty = () => !!partyHooks?.inParty();
 
 /** Each load gets a number; an answer for an older one is dropped. */
 let loadToken = 0;
+/** If a remote Pause/Stop arrives mid-load, suppress autoplay when that token finishes loading. */
+let pausePendingForToken: number | null = null;
 /** Canonical positions of the queue before shuffle, for turning it off again. */
 let canonical: Map<string, number> | null = null;
 
@@ -1032,7 +1034,11 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
     if (token !== loadToken) return;
     applyTrack(track, entry.track);
-    if (!autoplay) usePlayer.setState({ status: 'paused' });
+    if (!autoplay || pausePendingForToken === token) {
+      pausePendingForToken = null;
+      if (!deck.audio.paused) deck.audio.pause();
+      usePlayer.setState({ status: 'paused' });
+    }
     afterTrackStarted();
     convertNextMusicOnly();
     syncAutomix();
@@ -1761,6 +1767,135 @@ export const partyPlayer = {
     const { queue, index } = usePlayer.getState();
     if (index < 0) return;
     usePlayer.setState({ queue: [...queue.slice(0, index + 1), ...tracks.map((t, i) => asEntry(t, tiers[i] ?? 'user', PARTY_SOURCE))] });
+  },
+};
+
+// ---- BitChord LAN Connect's door (desktopConnectSync.ts) ------------------------------
+
+const CONNECT_SOURCE: QueueSource = { title: 'Remote Queue', type: 'queue' };
+
+export const connectPlayer = {
+  play(): void {
+    const state = usePlayer.getState();
+    if (!state.nowPlaying) return;
+    if (state.status === 'playing') return;
+    if (state.status === 'loading') {
+      pausePendingForToken = null;
+      return;
+    }
+    state.togglePlay();
+  },
+
+  pause(): void {
+    const state = usePlayer.getState();
+    if (!state.nowPlaying) return;
+    if (prefetching && prefetching.videoId === state.nowPlaying.videoId) {
+      prefetching.startPlay = false;
+      usePlayer.setState({ status: 'paused' });
+      intent();
+      return;
+    }
+    if (state.status === 'loading') {
+      pausePendingForToken = loadToken;
+    }
+    if (graph?.dj.loopMixing) cancelCrossfade();
+    const audio = getAudio();
+    if (audio && !audio.paused) {
+      cancelCrossfade();
+      audio.pause();
+      intent();
+    } else if (state.status === 'buffering' || state.status === 'loading') {
+      usePlayer.setState({ status: 'paused' });
+      intent();
+    }
+  },
+
+  stop(): void {
+    const state = usePlayer.getState();
+    if (!state.nowPlaying) return;
+    pausePendingForToken = loadToken;
+    if (prefetching && prefetching.videoId === state.nowPlaying.videoId) {
+      prefetching.startPlay = false;
+      prefetching.seekToSec = 0;
+    }
+    cancelCrossfade();
+    const audio = getAudio();
+    if (audio) {
+      if (!audio.paused) audio.pause();
+      audio.currentTime = 0;
+      updatePositionState();
+    } else {
+      restoredPositionSec = 0;
+    }
+    usePlayer.setState((s) => ({ status: 'paused', deck: s.deck + 1 }));
+    intent();
+  },
+
+  setRepeat(repeat: RepeatMode): void {
+    if (usePlayer.getState().repeat === repeat) return;
+    usePlayer.setState({ repeat });
+    saveSettings(usePlayer.getState());
+    if (repeat === 'off') void refillAutoplay(true);
+  },
+
+  setShuffle(want: boolean): void {
+    const state = usePlayer.getState();
+    if (state.shuffle !== want) state.toggleShuffle();
+  },
+
+  loadQueue(
+    tracks: Track[],
+    tiers: ('context' | 'autoplay')[],
+    index: number,
+    positionSec: number,
+    play: boolean,
+    repeat?: RepeatMode,
+  ): Promise<void> {
+    if (tracks.length === 0) return Promise.resolve();
+    const safeIndex = Math.min(Math.max(0, index), tracks.length - 1);
+    const existingById = new Map<string, Track>();
+    for (const entry of usePlayer.getState().queue) {
+      if (!existingById.has(entry.track.videoId)) existingById.set(entry.track.videoId, entry.track);
+    }
+    const entries = tracks.map((t, i) => {
+      const known = existingById.get(t.videoId);
+      return asEntry(known ?? t, tiers[i] ?? 'context', CONNECT_SOURCE);
+    });
+    canonical = null;
+    if (repeat !== undefined) {
+      usePlayer.setState({ queue: entries, repeat });
+      saveSettings(usePlayer.getState());
+    } else {
+      usePlayer.setState({ queue: entries });
+    }
+    pausePendingForToken = null;
+    const p = startAt(safeIndex, { startSec: Math.max(0, positionSec), autoplay: play });
+    intent();
+    return p;
+  },
+
+  replaceUpcomingSlice(replaceStart: number, replaceEnd: number, upcoming: Track[], tiers: ('user' | 'autoplay')[]): void {
+    const { queue } = usePlayer.getState();
+    if (replaceStart < 0 || replaceEnd < replaceStart || replaceEnd > queue.length) return;
+    const existingById = new Map<string, Track>();
+    for (const entry of queue) {
+      if (!existingById.has(entry.track.videoId)) existingById.set(entry.track.videoId, entry.track);
+    }
+    const entries = upcoming.map((t, i) => asEntry(existingById.get(t.videoId) ?? t, tiers[i] ?? 'user', CONNECT_SOURCE));
+    canonical = null;
+    usePlayer.setState({
+      queue: [...queue.slice(0, replaceStart), ...entries, ...queue.slice(replaceEnd)],
+    });
+    intent();
+  },
+
+  jumpToIndex(targetIndex: number, positionSec: number, play: boolean): Promise<void> {
+    const { queue } = usePlayer.getState();
+    if (targetIndex < 0 || targetIndex >= queue.length) return Promise.resolve();
+    pausePendingForToken = null;
+    const p = startAt(targetIndex, { startSec: Math.max(0, positionSec), autoplay: play });
+    intent();
+    return p;
   },
 };
 

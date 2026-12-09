@@ -39,6 +39,7 @@ jobs:
           python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
           git apply --whitespace=nowarn fix7/fix7_crashlog_v4.patch
           git apply --whitespace=nowarn fix8/fix8_prefetch_autoplay.patch
+          git apply --whitespace=nowarn fix9/1-fix9_mpv_ipc.patch
           base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
           base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
           # The K2 compile of the full app needs more heap than the default.
@@ -66,6 +67,7 @@ jobs:
           python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
           git apply --whitespace=nowarn fix7/fix7_crashlog_v4.patch
           git apply --whitespace=nowarn fix8/fix8_prefetch_autoplay.patch
+          git apply --whitespace=nowarn fix9/1-fix9_mpv_ipc.patch
           base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
           base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
           sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.10"|' build.gradle.kts

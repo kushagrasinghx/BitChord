@@ -1,11 +1,13 @@
-# wavr desktop PRERELEASE 1.0.10: Fix 7 + fix8 (UNTESTED, compile-checked in CI only)
+# wavr desktop PRERELEASE: Fix 7 + Fix 8 + Fix 9 (UNTESTED, compile-checked in CI only)
 
 Prerelease for testing only. Not the recommended Windows download; build 25 (1.0.7) stays the current one. Nothing here has been run on a real Windows PC.
 
-Includes everything in desktop-build-27 (Fix 7: play crash fix, mpv pipe fix, crash log, equal-power crossfade with midpoint handoff, Settings update button, reCover still cover, cover 404 fallback), plus:
-- Cover and lyrics prefetch: halfway through a song, the next track's cover and lyrics are loaded in the background, so the song change shows them right away instead of a few seconds later.
-- AutoPlay: when the queue ends and the radio lookup finds nothing, it retries once and then shows "AutoPlay could not find similar songs" instead of stopping silently.
-- Left out on purpose: animated album covers on Home (their lookup uses Tidal's unofficial API, which wavr does not use on desktop).
+Fix 9 (mpv IPC), on top of Fix 7 and Fix 8:
+- The player now retries the connection to mpv for up to 15 seconds instead of giving up early.
+- A real connect failure is logged instead of being swallowed.
+- Compile-checked only. Whether it fixes the Windows playback problem is untested.
+
+Includes everything in the previous Fix 7 + Fix 8 prerelease (cover and lyrics prefetch, AutoPlay retry, crash log, mpv pipe fix, crossfade handoff).
 - Updater note: the in-app updater counts prereleases, so existing installs are offered this build.
 - Unsigned, so SmartScreen may warn. mpv is bundled as before.
 

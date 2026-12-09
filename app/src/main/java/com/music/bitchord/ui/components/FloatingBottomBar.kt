@@ -197,8 +197,6 @@ fun FloatingBottomBar(
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val haptics = rememberHaptics()
     val density = LocalDensity.current
-    val currentSelectedIndex by rememberUpdatedState(activeMainIndex)
-
     var rowSize by remember { mutableStateOf(IntSize.Zero) }
     val gapPx = with(density) { 6.dp.toPx() }
     // The final tab is Search: keep it outside the grouped navigation pill.
@@ -206,6 +204,7 @@ fun FloatingBottomBar(
     val searchTab = tabs.lastOrNull()
     val n = mainTabs.size
     val activeMainIndex = selectedIndex.coerceIn(0, (mainTabs.size - 1).coerceAtLeast(0))
+    val currentSelectedIndex by rememberUpdatedState(activeMainIndex)
 
     // With weight(1f) + spacedBy(gap):
     //   tabWidth = (rowWidth - gap*(n-1)) / n

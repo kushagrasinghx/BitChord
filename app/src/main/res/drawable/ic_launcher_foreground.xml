@@ -4,11 +4,16 @@
     android:height="108dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
-    <!-- NOVA monogram: a confident N with a subtle sound-wave orbit. -->
+    <!-- NOVA glass-drop mascot, inspired by the user's selected blue icon. -->
     <path
-        android:fillColor="#FFC7CBB8"
-        android:pathData="M268,744V280c0,-22 18,-40 40,-40h48c14,0 27,7 35,18l285,370V280c0,-22 18,-40 40,-40h40c22,0 40,18 40,40v464c0,22 -18,40 -40,40h-47c-14,0 -27,-7 -36,-18L388,397v347c0,22 -18,40 -40,40h-40c-22,0 -40,-18 -40,-40z" />
+        android:fillColor="#DDF5FFFF"
+        android:strokeColor="#BFFFFFFF"
+        android:strokeWidth="22"
+        android:pathData="M512,150 C475,226 296,415 296,592 C296,735 389,835 512,835 C635,835 728,735 728,592 C728,415 549,226 512,150 Z"/>
     <path
-        android:fillColor="#FF6B7F67"
-        android:pathData="M695,178c66,17 122,59 160,117c9,14 5,33 -9,42c-14,9 -33,5 -42,-9c-29,-44 -72,-76 -122,-89c-16,-4 -26,-21 -22,-37c4,-17 20,-28 35,-24z" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M421,562 C392,562 371,592 371,630 C371,668 392,698 421,698 C450,698 471,668 471,630 C471,592 450,562 421,562 Z"/>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M603,562 C574,562 553,592 553,630 C553,668 574,698 603,698 C632,698 653,668 653,630 C653,592 632,562 603,562 Z"/>
 </vector>

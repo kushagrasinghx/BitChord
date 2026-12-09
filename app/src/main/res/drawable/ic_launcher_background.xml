@@ -7,15 +7,10 @@
     android:viewportHeight="1024">
     <path android:pathData="M0,0h1024v1024h-1024z">
         <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="120"
-                android:startY="80"
-                android:endX="900"
-                android:endY="980"
-                android:type="linear">
-                <item android:color="#FF0F1F17" android:offset="0.0" />
-                <item android:color="#FF1E3A2E" android:offset="0.62" />
-                <item android:color="#FF0B1711" android:offset="1.0" />
+            <gradient android:startX="90" android:startY="60" android:endX="940" android:endY="1000" android:type="linear">
+                <item android:color="#FFB6DFFF" android:offset="0.0" />
+                <item android:color="#FF2879E8" android:offset="0.52" />
+                <item android:color="#FF071B48" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>

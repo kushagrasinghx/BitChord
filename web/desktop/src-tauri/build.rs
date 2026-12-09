@@ -25,6 +25,7 @@ fn main() {
             "window_minimize",
             "window_maximize",
             "window_close",
+            "open_url",
         ])),
     )
     .expect("BitChord's build script should run");

@@ -3,10 +3,21 @@ name: Release Desktop
 # Builds the desktop version only (Windows, macOS, Linux) using the Tauri 2
 # shell in web/desktop.
 #
-# - A published GitHub release: builds all desktop targets, versions them from
-#   the tag, and attaches installers to that release.
-# - Run workflow (workflow_dispatch): builds all desktop targets on any branch.
+# - Pushes to main and pull requests that touch web/: build all three and
+#   keep the installers as workflow artifacts (Actions → the run → Artifacts).
+# - Run workflow (workflow_dispatch): the same, on any branch.
+# - A published GitHub release: the same, versioned from its tag, and the
+#   installers are attached to that release.
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'web/**'
+      - '.github/workflows/desktop.yml'
   workflow_dispatch:
   release:
     types: [published]

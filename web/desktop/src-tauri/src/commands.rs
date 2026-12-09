@@ -141,6 +141,19 @@ pub fn window_close(app: AppHandle) {
     windows::close(&app);
 }
 
+/// Where a new window goes, as Electron's `setWindowOpenHandler` decided:
+/// a sign-in host opens in the app's own window, everything else in the
+/// system browser. init.js calls this for window.open and target="_blank"
+/// links; the webview's own new-window handler is the backstop.
+#[tauri::command]
+pub fn open_url(app: AppHandle, url: String) {
+    if crate::platform::signin::opens_in_app(&url) {
+        let _ = crate::platform::signin::open_browser_window(&app, &url);
+    } else {
+        crate::platform::signin::open_external(&app, &url);
+    }
+}
+
 /// Saves audio bytes into `Music/BitChord/downloads`, with the same name
 /// cleaning and extension allowlist as the Electron build.
 pub mod downloads {
@@ -224,20 +237,23 @@ pub mod downloads {
         if let Some(path) = path {
             let target = Path::new(path);
             if let Ok(relative) = target.strip_prefix(&dir) {
-                if !relative.to_string_lossy().contains("..")
-                    && AUDIO_EXTENSIONS.contains(
-                        &target
-                            .extension()
-                            .map(|e| format!(".{}", e.to_string_lossy()))
-                            .unwrap_or_default()
-                            .as_str(),
-                    )
-                    && target.exists()
-                {
-                    return app
-                        .opener()
-                        .reveal_item_in_dir(target)
-                        .is_ok();
+                // The same confinement Electron's relative() check enforced: a
+                // path component may not climb out (`..`), but a file merely
+                // named `Song..Title.mp3` is fine.
+                let rel = relative.to_string_lossy();
+                let confined = !rel.starts_with("..")
+                    && !rel.contains("../")
+                    && !rel.contains("..\\")
+                    && !rel.contains('/');
+                let extension_ok = AUDIO_EXTENSIONS.contains(
+                    &target
+                        .extension()
+                        .map(|e| format!(".{}", e.to_string_lossy()))
+                        .unwrap_or_default()
+                        .as_str(),
+                );
+                if confined && extension_ok && target.exists() {
+                    return app.opener().reveal_item_in_dir(target).is_ok();
                 }
             }
         }

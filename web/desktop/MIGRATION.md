@@ -194,6 +194,60 @@ cannot read, so addons saved by that build have to be added once again.
    now leaves every `*.localhost` host alone (Tauri's IPC, assets and other
    custom-protocol hosts); plain `localhost` with an explicit port is still
    proxied. `scripts/test-init.mjs` covers both forms.
+4. **Google sign-in opened the system browser instead of the app's window.**
+   The opener plugin's injected script intercepts clicks on every
+   `target="_blank"` link and opens it with the OS — which sent
+   accounts.google.com to Chrome, where signing in does nothing for the app.
+   The plugin is now built with `open_js_links_on_click(false)`, and the
+   compatibility layer routes new windows itself: `window.open` and
+   `target="_blank"`/modifier clicks invoke `open_url`, which opens sign-in
+   hosts in the app's own window and everything else externally, exactly as
+   Electron's `setWindowOpenHandler` did. The webview's own
+   `on_new_window`/`on_navigation` remain as the backstop. Sign-in popups
+   (Google's account chooser) load in the same window, as Electron's did.
+5. **Plain addon files didn't play ("not found").** Shaka plays a plain file
+   by assigning it to the audio element's `src` (src= mode), which the patched
+   `fetch` never sees — and no webview can load `bitchord-media://`. The
+   compatibility layer now rewrites media-element `src` values (and
+   `setAttribute('src')`) to the proxy's `/__m/` route. HLS/DASH manifests
+   keep flowing through the patched fetch, where Shaka resolves relative
+   segment URLs against the original `bitchord-media://` address. The `/__m/`
+   route now forwards only `Range`/`If-Range`/`Accept` and the app's own
+   User-Agent (as Electron's protocol did — media CDNs fingerprint
+   browser-ish requests), answers media preflights with `GET, HEAD` +
+   `Range`, and serves nothing but GET/HEAD.
+6. **Discord sign-in never delivered its token.** The discord.com window's
+   script POSTed the token to `/__callback` as `application/json` from an
+   https page: the browser preflighted first, the proxy had no OPTIONS
+   answer, and the fetch failed silently. The script now sets the window
+   title (`BC:<token>`, read by `on_document_title_changed`) and posts
+   no-cors with a simple content type; `/__callback` also answers preflights,
+   with `Access-Control-Allow-Private-Network`. The account check retries
+   three times, as the extension's polling did.
+7. **Every `discord.state` push said `gateway: "off"`.** `set_status` held the
+   service mutex while `announce` tried to `try_lock` it; the fallback always
+   reported "off". Status changes are now read under the lock and announced
+   outside it.
+8. **Addon auth sent the wrong platform string.** `std::env::consts::OS`
+   ("windows"/"macos"/"linux") went into the attestation and the fetch
+   User-Agent where Electron sent `process.platform` ("win32"/"darwin"/"
+   linux"); a service that validates the platform would refuse every desktop.
+   `platform::process_platform()` reports the Electron strings, also to the
+   frontend's `window.bitchordDesktop.platform`.
+9. **Smaller parity gaps closed:** the cookie watcher now watches all six
+   YouTube session cookies (a sign-out can rotate `SID` alone), plus Spotify's
+   `sp_dc`; `spotify.setConnected` broadcasts `spotify.authState` again;
+   minimized windows release memory (Electron's 'minimize' hook); the taskbar
+   buttons are re-applied when the window comes back or the theme switches;
+   the tray picks its icon for the screen density and shows the first-hide
+   hint; the main window's close takes the Discord presence down and closes
+   sign-in windows on every platform; the `.deb` declares its webview
+   dependencies; macOS builds are ad-hoc signed; the NSIS installer removes
+   the old Compose MSI (`installer-hooks.nsh`); `bitchord-addons.json` keeps
+   Electron's `clockOffset` key; an `outdated_app` refusal backs off for 30
+   seconds instead of 15 minutes; `downloads.reveal` no longer rejects names
+   containing `..`; a zero `savedAt` is replaced as Electron did; and the
+   desktop workflow builds on pushes and pull requests again.
 
 ## 8. What is intentionally different
 

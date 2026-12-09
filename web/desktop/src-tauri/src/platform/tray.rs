@@ -11,13 +11,29 @@ use crate::state::AppState;
 
 const TRAY_ID: &str = "main-tray";
 
+/// The tray icon for the screen's density, as Electron's nativeImage picked
+/// tray.png, tray@2x.png and tray@3x.png apart.
+fn tray_icon(app: &AppHandle) -> tauri::Result<tauri::image::Image<'static>> {
+    let scale = app
+        .get_webview_window("main")
+        .and_then(|window| window.scale_factor().ok())
+        .unwrap_or(1.0);
+    let bytes: &[u8] = if scale >= 2.25 {
+        include_bytes!("../../icons/tray@3x.png")
+    } else if scale >= 1.75 {
+        include_bytes!("../../icons/tray@2x.png")
+    } else {
+        include_bytes!("../../icons/tray.png")
+    };
+    tauri::image::Image::from_bytes(bytes)
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Show BitChord", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit BitChord", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &separator, &quit])?;
-    let icon_bytes = include_bytes!("../../icons/tray@2x.png");
-    let icon = tauri::image::Image::from_bytes(icon_bytes)?;
+    let icon = tray_icon(app)?;
     let tray = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .tooltip("BitChord")
@@ -64,5 +80,33 @@ pub fn sync_tray(app: &AppHandle) {
     } else if let Ok(mut slot) = app.state::<AppState>().tray.lock() {
         *slot = None;
         let _ = app.remove_tray_by_id(&TrayIconId::new(TRAY_ID));
+    }
+}
+
+/// The first close-to-tray says where the app went, once (Electron's Windows
+/// balloon; Tauri has none, so the tooltip says it until the window is back).
+pub fn first_hide_hint(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.desktop.tray_hint_shown() {
+        return;
+    }
+    state.desktop.mark_tray_hint_shown();
+    if let Some(tray) = state.tray.lock().ok().and_then(|slot| slot.clone()) {
+        let _ = tray.set_tooltip(Some(
+            "BitChord is still running: music keeps playing. Click the tray icon to bring it back, right-click it to quit.",
+        ));
+    }
+}
+
+/// The window is back: the tooltip returns to the plain name.
+pub fn reset_tooltip(app: &AppHandle) {
+    if let Some(tray) = app
+        .state::<AppState>()
+        .tray
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+    {
+        let _ = tray.set_tooltip(Some("BitChord"));
     }
 }

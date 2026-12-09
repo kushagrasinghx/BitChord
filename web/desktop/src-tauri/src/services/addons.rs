@@ -78,12 +78,13 @@ struct Sealed {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredSession {
     token: String,
-    #[serde(rename = "expiresAt")]
+    #[serde(default)]
     expires_at: f64,
     key: Sealed,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Stored {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sources: Option<Sealed>,
@@ -276,6 +277,18 @@ async fn service(app: &AppHandle, path: &str, body: Option<Value>) -> BridgeResu
             "BitChord's addon verification service doesn't support the desktop app yet",
         ));
     }
+    // An outdated app is worth asking about again soon: a refusal would lock
+    // the user out for fifteen minutes after an update lands (addons.ts).
+    if error.get("error").map(String::as_str) == Some("outdated_app") {
+        let message = error
+            .get("message")
+            .map(String::as_str)
+            .unwrap_or("This BitChord is too old for the addon verification service");
+        return Err(BridgeError::new(
+            "outdated_app",
+            format!("BitChord couldn't verify this computer: {message}"),
+        ));
+    }
     let message = error
         .get("message")
         .cloned()
@@ -317,7 +330,7 @@ async fn attest(app: &AppHandle, state: &AddonState) -> BridgeResult<Session> {
             "challenge": challenge_text,
             "publicKey": { "kty": "EC", "crv": "P-256", "x": b64url(x), "y": b64url(y) },
             "signature": b64url(signature_bytes.as_slice()),
-            "platform": std::env::consts::OS,
+            "platform": crate::platform::process_platform(),
             "version": app.package_info().version.to_string()
         })),
     )
@@ -355,7 +368,9 @@ async fn current_session(app: &AppHandle, rejected: Option<&str>) -> BridgeResul
     let fresh = match attest(app, &state.addons).await {
         Ok(session) => session,
         Err(error) => {
-            let transient = error.code == "network";
+            // An outdated app is a short wait, not a refusal: the update is
+            // the fix, and asking again in fifteen minutes helps nobody.
+            let transient = error.code == "network" || error.code == "outdated_app";
             let refusal = Refusal {
                 message: error.message.clone(),
                 until_ms: now_ms()
@@ -481,7 +496,7 @@ fn user_agent(app: &AppHandle) -> String {
     format!(
         "BitChord/v{} (desktop; {})",
         app.package_info().version,
-        std::env::consts::OS
+        crate::platform::process_platform()
     )
 }
 

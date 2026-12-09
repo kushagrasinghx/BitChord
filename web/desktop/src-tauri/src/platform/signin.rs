@@ -7,17 +7,26 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+/// How a host is matched, exactly as Electron's windows.ts regexes did:
+/// google/youtube/gstatic and their subdomains; spotify's account and open
+/// hosts alone; spotify.com and discord.com with `www.` only.
+enum HostRule {
+    /// `host` and any `*.host`.
+    Subdomains(&'static str),
+    /// The host alone.
+    Exact(&'static str),
+    /// The host and `www.host`.
+    WwwOnly(&'static str),
+}
 
-/// Hosts a sign-in opens inside the app; every other link goes to the system
-/// browser.
-const IN_APP_HOSTS: [(&str, bool); 7] = [
-    ("google.com", true),
-    ("youtube.com", true),
-    ("gstatic.com", true),
-    ("accounts.spotify.com", false),
-    ("open.spotify.com", false),
-    ("spotify.com", true),
-    ("discord.com", true),
+const IN_APP_HOSTS: [HostRule; 7] = [
+    HostRule::Subdomains("google.com"),
+    HostRule::Subdomains("youtube.com"),
+    HostRule::Subdomains("gstatic.com"),
+    HostRule::Exact("accounts.spotify.com"),
+    HostRule::Exact("open.spotify.com"),
+    HostRule::WwwOnly("spotify.com"),
+    HostRule::WwwOnly("discord.com"),
 ];
 
 pub fn opens_in_app(url: &str) -> bool {
@@ -30,13 +39,19 @@ pub fn opens_in_app(url: &str) -> bool {
     let Some(host) = parsed.host_str() else {
         return false;
     };
-    IN_APP_HOSTS.iter().any(|(suffix, allow_subdomains)| {
-        host == *suffix
-            || (*allow_subdomains
-                && host
-                    .strip_suffix(suffix)
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    IN_APP_HOSTS.iter().any(|rule| match rule {
+        HostRule::Subdomains(base) => {
+            host == *base
+                || host
+                    .strip_suffix(base)
                     .map(|rest| rest.ends_with('.'))
-                    .unwrap_or(false))
+                    .unwrap_or(false)
+        }
+        HostRule::Exact(base) => host == *base,
+        HostRule::WwwOnly(base) => {
+            host == *base || host == format!("www.{base}")
+        }
     })
 }
 
@@ -97,6 +112,7 @@ fn finish_for(url: &str) -> Option<&'static Finish> {
 pub fn open_browser_window(app: &AppHandle, url: &str) -> tauri::Result<()> {
     let label = next_label();
     let app_for_popups = app.clone();
+    let label_for_popups = label.clone();
     let window = WebviewWindowBuilder::new(
         app,
         &label,
@@ -108,7 +124,17 @@ pub fn open_browser_window(app: &AppHandle, url: &str) -> tauri::Result<()> {
         let app = app_for_popups.clone();
         let url = url.to_string();
         if opens_in_app(&url) {
-            let _ = open_browser_window(&app, &url);
+            // Popups inside a sign-in (Google's account chooser, "Continue
+            // with…") stay in this window, as Electron's did.
+            let parsed: tauri::Url = match url.parse() {
+                Ok(parsed) => parsed,
+                Err(_) => return tauri::webview::NewWindowResponse::Deny,
+            };
+            if let Some(window) = app.get_webview_window(&label_for_popups) {
+                let _ = window.navigate(parsed);
+            } else {
+                let _ = open_browser_window(&app, &url);
+            }
         } else {
             open_external(&app, &url);
         }
@@ -187,6 +213,16 @@ pub fn windows(_app: &AppHandle) -> Vec<(String, String)> {
 pub fn close_window(_app: &AppHandle, label: &str) {
     if let Ok(mut windows) = windows_map().lock() {
         if let Some(window) = windows.remove(label) {
+            let _ = window.close();
+        }
+    }
+}
+
+/// Every sign-in window goes: the player window has closed (Electron's
+/// 'closed' handler closed them along with it).
+pub fn close_all_windows(_app: &AppHandle) {
+    if let Ok(mut windows) = windows_map().lock() {
+        for (_, window) in windows.drain() {
             let _ = window.close();
         }
     }

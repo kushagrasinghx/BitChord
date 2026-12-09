@@ -75,10 +75,15 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
     // The switches Electron set: a music player keeps working while it is behind
-    // other windows or in the tray, and its timers keep their pace.
+    // other windows or in the tray, and its timers keep their pace. wry's own
+    // defaults (--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection)
+    // are kept, as additional_browser_args replaces them.
     #[cfg(target_os = "windows")]
     let builder = builder.additional_browser_args(
-        "--disable-renderer-backgrounding --disable-backgrounding-occluded-windows          --disable-background-timer-throttling --js-flags=--expose-gc          --autoplay-policy=no-user-gesture-required          --disable-features=CalculateNativeWinOcclusion",
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion \
+         --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
+         --disable-background-timer-throttling --js-flags=--expose-gc \
+         --autoplay-policy=no-user-gesture-required",
     );
     #[cfg(not(target_os = "macos"))]
     let builder = {
@@ -121,6 +126,8 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
 
 /// Brings the window back: from the tray, the dock, or launching BitChord again.
 pub fn show_main_window(app: &AppHandle) {
+    // The tray's first-hide hint (if any) is done with.
+    crate::platform::tray::reset_tooltip(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();

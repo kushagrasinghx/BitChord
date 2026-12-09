@@ -554,10 +554,31 @@ mod win {
             }
         }
     }
+
+    /// Puts the last state's buttons back: Windows can drop them when the
+    /// window is minimized or hidden and shown again, and a light/dark switch
+    /// needs them redrawn (Electron's 'show'/'restore'/'nativeTheme' hooks).
+    pub fn reapply(app: &AppHandle) {
+        let has_state = THUMBBAR
+            .lock()
+            .ok()
+            .and_then(|guard| guard.as_ref().and_then(|thumbar| thumbar.state.clone()))
+            .is_some();
+        if !has_state {
+            return;
+        }
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            // Add when the taskbar has none (it was dropped), update otherwise.
+            if !apply(&app, false).unwrap_or(false) {
+                let _ = apply(&app, true);
+            }
+        });
+    }
 }
 
 #[cfg(target_os = "windows")]
-pub use win::{attach, dispose, update};
+pub use win::{attach, dispose, reapply, update};
 
 #[cfg(not(target_os = "windows"))]
 pub fn update(_app: &tauri::AppHandle, _state: ThumbarState) {}
@@ -567,6 +588,9 @@ pub fn dispose() {}
 
 #[cfg(not(target_os = "windows"))]
 pub fn attach(_app: &tauri::AppHandle) {}
+
+#[cfg(not(target_os = "windows"))]
+pub fn reapply(_app: &tauri::AppHandle) {}
 
 #[cfg(test)]
 mod tests {

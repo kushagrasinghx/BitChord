@@ -257,6 +257,105 @@
     window.WebSocket = ProxyWebSocket;
   }
 
+  // ---- Addon media on the audio element ----------------------------------------
+
+  // Shaka plays a plain addon file by assigning it to the audio element's src
+  // (src= mode), which the patched fetch never sees. Electron served
+  // bitchord-media:// from its main process through a registered protocol;
+  // here the src is rewritten to the loopback proxy (/__m, no Origin or
+  // Referer on the way out). Manifest requests (HLS/DASH) keep going through
+  // fetch above, where relative segment URLs resolve against the original
+  // bitchord-media:// address, which the proxy URL is never shown to.
+  function patchMediaSrc(constructor) {
+    if (!constructor || !constructor.prototype) return;
+    var descriptor = Object.getOwnPropertyDescriptor(constructor.prototype, 'src');
+    if (!descriptor || !descriptor.set || !descriptor.get) return;
+    Object.defineProperty(constructor.prototype, 'src', {
+      get: function () { return descriptor.get.call(this); },
+      set: function (value) {
+        var url = String(value);
+        var target = proxyTarget(url, false);
+        return descriptor.set.call(this, target === url ? value : target);
+      },
+      enumerable: descriptor.enumerable,
+      configurable: true
+    });
+  }
+  patchMediaSrc(window.HTMLMediaElement);
+  patchMediaSrc(window.HTMLSourceElement);
+  if (window.HTMLMediaElement && window.Element && window.Element.prototype && window.Element.prototype.setAttribute) {
+    var realSetAttribute = window.Element.prototype.setAttribute;
+    window.HTMLMediaElement.prototype.setAttribute = function (name, value) {
+      if (typeof name === 'string' && name.toLowerCase() === 'src') {
+        var url = String(value);
+        var target = proxyTarget(url, false);
+        if (target !== url) return realSetAttribute.call(this, name, target);
+      }
+      return realSetAttribute.call(this, name, value);
+    };
+  }
+
+  // ---- Sign-ins and external links ----------------------------------------------
+
+  // The opener plugin's automatic link handling is off (lib.rs): this app
+  // routes its own windows. New-window requests reach the webview's handler on
+  // most platforms, but WebView2 misses target="_blank" anchors in some
+  // versions, so the layer routes them itself, exactly as Electron's
+  // setWindowOpenHandler did: sign-in hosts in the app's own window, every
+  // other link in the system browser.
+  function routeUrl(url) {
+    if (!url) return;
+    invoke('open_url', { url: String(url) }).catch(function () {});
+  }
+
+  if (window.open) {
+    var realWindowOpen = window.open.bind(window);
+    window.open = function (url) {
+      if (url !== undefined && url !== null && String(url) !== '' && String(url) !== 'about:blank') {
+        routeUrl(url);
+        return null;
+      }
+      return realWindowOpen.apply(window, arguments);
+    };
+  }
+
+  function anchorOf(event) {
+    var target = event.target;
+    if (target && target.closest && typeof target.closest === 'function') {
+      return target.closest('a[href]');
+    }
+    return null;
+  }
+
+  function wantsNewWindow(event, anchor) {
+    if (anchor.getAttribute) {
+      var target = anchor.getAttribute('target');
+      // A target that names a new browsing context (_blank, a window name);
+      // _self/_parent/_top stay in this one.
+      if (target && !/^_(self|parent|top)$/i.test(target)) return true;
+    }
+    return !!(event.ctrlKey || event.metaKey || event.shiftKey);
+  }
+
+  document.addEventListener('click', function (event) {
+    if (event.button !== 0 || event.defaultPrevented) return;
+    var anchor = anchorOf(event);
+    if (!anchor || !anchor.href) return;
+    if (!wantsNewWindow(event, anchor)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    routeUrl(anchor.href);
+  }, true);
+
+  document.addEventListener('auxclick', function (event) {
+    if (event.button !== 1 || event.defaultPrevented) return;
+    var anchor = anchorOf(event);
+    if (!anchor || !anchor.href) return;
+    event.preventDefault();
+    event.stopPropagation();
+    routeUrl(anchor.href);
+  }, true);
+
   // ---- The frameless window's drag region -------------------------------------
 
   function interactive(target) {

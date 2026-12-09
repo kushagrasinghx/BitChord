@@ -15,7 +15,7 @@ cross-origin requests to the app's loopback proxy.
 | Piece | What it does |
 |---|---|
 | `src-tauri/src/proxy/` | A loopback HTTP server on `127.0.0.1:<port>`. It serves the built web player with an SPA fallback, and `/__p/<token>/<url>` forwards the page's requests with the header rules Electron's `webRequest` used to apply (YouTube/Googlevideo impersonation, lyric CORS, Listen Together's native-client `Origin` removal). Responses stream, so `Range` and media work; `/__ws/<token>/<url>` proxies WebSockets the same way. |
-| `src-tauri/src/platform/init.js` | The compatibility layer: `window.bitchordDesktop` (settings, paths, downloads, config, playback, thumbar, window controls), the `window.postMessage` ↔ Tauri command bridge, and the `fetch`/`XHR`/`WebSocket` rewrite to the proxy. |
+| `src-tauri/src/platform/init.js` | The compatibility layer: `window.bitchordDesktop` (settings, paths, downloads, config, playback, thumbar, window controls), the `window.postMessage` ↔ Tauri command bridge, the `fetch`/`XHR`/`WebSocket` rewrite to the proxy, the audio-element `src` rewrite that keeps plain addon files playing (`bitchord-media://`), and the new-window routing (`window.open`, `target="_blank"` links) that sends sign-ins to the app's own windows instead of the system browser. |
 | `src-tauri/src/bridge.rs` | The bridge's method table (`ping`, `yt.*`, `lyrics.*`, `spotify.*`, `discord.*`, `addon.*`), served over Tauri commands instead of Electron IPC. |
 | `src-tauri/src/services/` | YouTube sign-in and fetching, Spotify, Discord rich presence, lyric providers and addon auth, ported from `web/extension/lib`. Cookies are read from the webview's jar through Tauri's cookie API, including httpOnly cookies. |
 | `src-tauri/src/platform/` | The main window, sign-in windows, the tray, the Windows taskbar buttons and memory release while hidden. |
@@ -91,9 +91,13 @@ The output is in `web/desktop/src-tauri/target/release/bundle/`:
 corepack pnpm --dir web/desktop test
 ```
 
-This runs the compatibility-layer harness (`scripts/test-init.mjs`) and the
-Rust unit/integration tests (`cargo test`), which cover the DNR rule engine, the
-loopback proxy, Spotify parsing/TOTP, playback state and the taskbar glyphs.
+This runs the compatibility-layer harness (`scripts/test-init.mjs` — the desktop
+API, the bridge relay and its error/event envelopes, fetch/XHR/WebSocket
+rewriting, the media-element `src` rewrite, link routing and the downloads
+invoke shape) and the Rust unit/integration tests (`cargo test`), which cover
+the DNR rule engine, the loopback proxy (SPA serving, media header parity,
+the callback preflight), Spotify parsing/TOTP, playback state and the taskbar
+glyphs.
 
 ## Data
 
@@ -107,10 +111,23 @@ loopback proxy, Spotify parsing/TOTP, playback state and the taskbar glyphs.
 - The page's origin is `http://127.0.0.1:<port>` (same-origin with the proxy)
   instead of `app://bitchord`. The frontend only uses `location.origin` for its
   own relay, so behaviour is unchanged.
+- Sign-ins and external links are routed by the compatibility layer
+  (`open_url`) plus the webview's own new-window handler, where Electron used
+  `setWindowOpenHandler`: sign-in hosts (google.com, youtube.com, gstatic.com,
+  accounts/open.spotify.com, www.spotify.com, www.discord.com) open in the
+  app's own windows; everything else goes to the system browser. The opener
+  plugin's automatic link opening is disabled for this.
+- Addon audio (`bitchord-media://`) is served by the proxy's `/__m/` route with
+  only `Range`/`If-Range`/`Accept` and the app's own User-Agent forwarded, as
+  Electron's registered protocol did; the audio element's `src` is rewritten
+  to it so plain files play (Shaka's src= mode).
 - Windows tray balloon hints are replaced by the tray tooltip; close-to-tray
   itself is unchanged.
 - Background memory release uses `window.gc()` where the webview exposes it and
   Windows working-set trimming, instead of Electron's `backgroundThrottling`.
+- macOS builds are ad-hoc signed (`signingIdentity: "-"`), as the Electron
+  DMGs were; the Windows NSIS installer removes the old Compose MSI first
+  (`installer-hooks.nsh`).
 
 ## Unsigned builds
 

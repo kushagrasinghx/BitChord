@@ -172,10 +172,16 @@ pub fn normalize(raw: &Value) -> Option<SavedPlayback> {
         position_sec: position,
         duration_sec: duration,
         source,
-        saved_at: root
-            .get("savedAt")
-            .and_then(number)
-            .unwrap_or_else(now_seconds),
+        saved_at: {
+            // Electron's `Number(obj.savedAt) || Date.now()`: a missing or zero
+            // timestamp is replaced, so the resume hint ages honestly.
+            let saved = root.get("savedAt").and_then(number).unwrap_or(0.0);
+            if saved > 0.0 {
+                saved
+            } else {
+                now_seconds()
+            }
+        },
     })
 }
 

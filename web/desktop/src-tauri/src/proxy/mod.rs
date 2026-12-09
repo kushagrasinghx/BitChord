@@ -23,9 +23,8 @@ use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get, post};
+use axum::routing::{any, get};
 use axum::Router;
-
 pub mod rules;
 use futures_util::{SinkExt, StreamExt};
 use rand::RngCore;
@@ -99,6 +98,9 @@ struct ProxyState {
     dist: Option<PathBuf>,
     engine: RuleEngine,
     client: reqwest::Client,
+    /// The User-Agent addon media is fetched with, as Electron's protocol
+    /// handler did (addons.ts): the app's own name, not the webview's agent.
+    media_user_agent: String,
     callbacks: tokio::sync::broadcast::Sender<Callback>,
 }
 
@@ -124,6 +126,7 @@ fn save_port(port: u16) {
 /// used last time, then a small fixed range, and falls back to any free port.
 pub async fn start(
     dist: Option<PathBuf>,
+    media_user_agent: String,
 ) -> std::io::Result<(ProxyInfo, tokio::sync::broadcast::Sender<Callback>)> {
     let mut candidates: Vec<u16> = Vec::new();
     if let Some(port) = saved_port() {
@@ -174,6 +177,7 @@ pub async fn start(
         dist,
         engine,
         client,
+        media_user_agent,
         callbacks: callbacks.clone(),
     });
 
@@ -181,7 +185,7 @@ pub async fn start(
         .route("/__p/{token}/{url}", any(proxy_handler))
         .route("/__m/{token}/{url}", any(media_handler))
         .route("/__ws/{token}/{url}", any(ws_handler))
-        .route("/__callback/{token}", post(callback_handler))
+        .route("/__callback/{token}", any(callback_handler))
         .route("/__health", get(|| async { "ok" }))
         .fallback(static_handler)
         .with_state(state);
@@ -219,17 +223,25 @@ fn page_request(url: &str) -> RequestContext {
 
 /// Listen Together's API: the party server accepts the browser origins it lists
 /// and native clients, which send no Origin. The desktop app is the latter, as
-/// the Android app is.
+/// the Android app is. The path is matched by whole segments, as the Electron
+/// regex's `(\/|$)` did (`/api/parties`, not `/api/parties2`).
 fn is_party_request(url: &str) -> bool {
     let Ok(parsed) = url::Url::parse(url) else {
         return false;
     };
-    let path = parsed.path();
-    path.starts_with("/api/time")
-        || path.starts_with("/api/parties")
-        || path.starts_with("/api/presence")
-        || path.starts_with("/api/stats/live")
-        || path.starts_with("/ws/parties")
+    let segments: Vec<&str> = parsed
+        .path()
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    match segments.as_slice() {
+        ["api", "time", ..]
+        | ["api", "parties", ..]
+        | ["api", "presence", ..]
+        | ["api", "stats", "live", ..]
+        | ["ws", "parties", ..] => true,
+        _ => false,
+    }
 }
 
 fn is_hop_by_hop(name: &HeaderName) -> bool {
@@ -287,6 +299,16 @@ async fn proxy_request(
     if !check_token(&state, &token) {
         return StatusCode::FORBIDDEN.into_response();
     }
+    if media {
+        // Exactly what Electron's media protocol answered (addons.ts): a
+        // preflight for GET/HEAD with Range, and nothing but GET/HEAD served.
+        if method == Method::OPTIONS {
+            return media_preflight();
+        }
+        if !matches!(method, Method::GET | Method::HEAD) {
+            return StatusCode::METHOD_NOT_ALLOWED.into_response();
+        }
+    }
     if method == Method::OPTIONS {
         return cors_preflight();
     }
@@ -303,6 +325,29 @@ async fn proxy_request(
 
     let target = url.to_string();
     let request_context = page_request(&target);
+
+    if media {
+        // Addon media is asked for with only what identifies the request to a
+        // CDN — a range to resume, what the player accepts, the app's own
+        // agent — and nothing that identifies the page, as Electron's
+        // serveAddonMedia forwarded (addons.ts): media CDNs fingerprint and
+        // refuse browser-ish requests.
+        let mut out = HeaderMap::new();
+        if let Ok(value) = HeaderValue::from_str(&state.media_user_agent) {
+            out.insert(header::USER_AGENT, value);
+        }
+        for name in ["range", "if-range", "accept"] {
+            if let Some(value) = headers.get(name).and_then(|value| value.to_str().ok()) {
+                if let (Ok(name), Ok(value)) = (
+                    HeaderName::from_bytes(name.as_bytes()),
+                    HeaderValue::from_str(value),
+                ) {
+                    out.insert(name, value);
+                }
+            }
+        }
+        return forward(state, token, target, method, out, body, true).await;
+    }
 
     // Every header the page sent, minus the ones the transport owns and the ones
     // the rules replace. Cookies never ride along on a page request: the site
@@ -334,12 +379,20 @@ async fn proxy_request(
     if is_party_request(&target) {
         out.remove(header::ORIGIN);
     }
-    if media {
-        out.remove(header::ORIGIN);
-        out.remove(header::REFERER);
-        out.remove(header::COOKIE);
-    }
+    forward(state, token, target, method, out, body, false).await
+}
 
+/// Sends the prepared request upstream and streams the answer back.
+async fn forward(
+    state: Arc<ProxyState>,
+    _token: String,
+    target: String,
+    method: Method,
+    out: HeaderMap,
+    body: Body,
+    media: bool,
+) -> Response {
+    let request_context = page_request(&target);
     log::debug!("BitChord: proxy {} {target}", method.as_str());
     let is_get = method == Method::GET;
     let is_head = method == Method::HEAD;
@@ -383,14 +436,24 @@ async fn proxy_request(
     for rule in rules::matching(&state.engine, &request_context) {
         rules::apply(&mut response_headers, &rule.action.response_headers, &mut touched);
     }
-    // The page is same-origin in production; in development it is not, and the
-    // lyric hosts answer with no CORS headers of their own.
+    if media {
+        // Exactly the range headers the player needs to seek (addons.ts).
+        response_headers.insert(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            HeaderValue::from_static(
+                "Content-Length, Content-Range, Content-Type, Accept-Ranges",
+            ),
+        );
+    } else {
+        // The page is same-origin in production; in development it is not, and
+        // the lyric hosts answer with no CORS headers of their own.
+        response_headers.insert(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            HeaderValue::from_static("*"),
+        );
+    }
     response_headers.insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
-        HeaderValue::from_static("*"),
-    );
-    response_headers.insert(
-        header::ACCESS_CONTROL_EXPOSE_HEADERS,
         HeaderValue::from_static("*"),
     );
     response_headers.insert(header::VARY, HeaderValue::from_static("Origin"));
@@ -414,6 +477,25 @@ fn cors_preflight() -> Response {
     headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     headers.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("*"));
     headers.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("*"));
+    headers.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("86400"));
+    response
+}
+
+/// Addon media's own preflight, as Electron's protocol answered it (addons.ts):
+/// GET and HEAD, with Range the only extra header allowed.
+fn media_preflight() -> Response {
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, HEAD"),
+    );
+    headers.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("Range"));
+    headers.insert(
+        header::ACCESS_CONTROL_EXPOSE_HEADERS,
+        HeaderValue::from_static("Content-Length, Content-Range, Content-Type, Accept-Ranges"),
+    );
     headers.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("86400"));
     response
 }
@@ -483,10 +565,35 @@ async fn serve_file(path: &FsPath, immutable: bool) -> Response {
 async fn callback_handler(
     State(state): State<Arc<ProxyState>>,
     Path(token): Path<String>,
+    method: Method,
+    headers: HeaderMap,
     body: String,
 ) -> Response {
     if !check_token(&state, &token) {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    // A page on another origin posting here (the Discord sign-in's token)
+    // preflights first; the answer allows it, including from a public site to
+    // this private address (Access-Control-Allow-Private-Network).
+    if method == Method::OPTIONS {
+        let mut response = StatusCode::NO_CONTENT.into_response();
+        let out = response.headers_mut();
+        out.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+        out.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("POST, OPTIONS"));
+        out.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("Content-Type"));
+        out.insert(
+            header::HeaderName::from_static("access-control-allow-private-network"),
+            HeaderValue::from_static("true"),
+        );
+        out.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("86400"));
+        return response;
+    }
+    if method != Method::POST {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    let _ = headers;
+    if body.trim().is_empty() {
+        return StatusCode::BAD_REQUEST.into_response();
     }
     let Ok(value) = serde_json::from_str::<Callback>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
@@ -662,7 +769,9 @@ mod tests {
             let _ = axum::serve(echo_listener, echo).await;
         });
 
-        let (proxy, _callbacks) = start(Some(dir.clone())).await.unwrap();
+        let (proxy, _callbacks) = start(Some(dir.clone()), "BitChord/v0.0.0 (desktop; test)".into())
+            .await
+            .unwrap();
         let client = reqwest::Client::new();
 
         let index = client.get(format!("{}/", proxy.origin)).send().await.unwrap();
@@ -720,7 +829,9 @@ mod real_dist_tests {
         let Some(dist) = crate::paths::web_dist_dir(None) else {
             return; // The site has not been built in this checkout.
         };
-        let (proxy, _callbacks) = start(Some(dist)).await.unwrap();
+        let (proxy, _callbacks) = start(Some(dist), "BitChord/v0.0.0 (desktop; test)".into())
+            .await
+            .unwrap();
         let client = reqwest::Client::new();
         let index = client.get(format!("{}/", proxy.origin)).send().await.unwrap();
         assert_eq!(index.status().as_u16(), 200);

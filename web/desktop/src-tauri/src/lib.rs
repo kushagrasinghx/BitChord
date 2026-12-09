@@ -27,7 +27,17 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             platform::windows::show_main_window(app);
         }))
-        .plugin(tauri_plugin_opener::init())
+        // The plugin's automatic link handling is off: it opens every
+        // target="_blank" link in the system browser, which would send
+        // Google's sign-in to Chrome instead of the app's own window
+        // (exactly what Electron's setWindowOpenHandler existed to prevent).
+        // init.js routes new windows instead, and on_navigation/
+        // on_new_window in Rust are the backstop.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_log::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::bridge_call,
@@ -47,12 +57,19 @@ pub fn run() {
             commands::window_minimize,
             commands::window_maximize,
             commands::window_close,
+            commands::open_url,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
             let _ = paths::ensure_app_folders();
             let dist = paths::web_dist_dir(handle.path().resource_dir().ok().as_deref());
-            let (proxy, callbacks) = tauri::async_runtime::block_on(proxy::start(dist))?;
+            // The agent addon media is fetched with (Electron's addons.ts).
+            let media_user_agent = format!(
+                "BitChord/v{} (desktop; {})",
+                handle.package_info().version,
+                platform::process_platform()
+            );
+            let (proxy, callbacks) = tauri::async_runtime::block_on(proxy::start(dist, media_user_agent))?;
             log::info!("BitChord: the web player is served from {}", proxy.origin);
             app.manage(AppState::new(proxy, callbacks));
 
@@ -83,6 +100,7 @@ pub fn run() {
                 if !state.is_quitting() && state.desktop.now().close_to_tray && has_tray {
                     api.prevent_close();
                     let _ = window.hide();
+                    platform::tray::first_hide_hint(window.app_handle());
                     platform::memory::release_page_memory(window.app_handle());
                 }
             }
@@ -91,12 +109,35 @@ pub fn run() {
                     platform::windows::broadcast_window_state(window.app_handle());
                 }
             }
+            // Coming back to the front (restore, un-tray, focus): Windows can
+            // have dropped the taskbar hover buttons, so they're put back, as
+            // Electron did on 'show'/'restore'. A theme switch redraws them.
+            WindowEvent::Focused(gained) => {
+                if window.label() == "main" && *gained {
+                    platform::thumbar::reapply(window.app_handle());
+                }
+            }
+            WindowEvent::ThemeChanged(_) => {
+                if window.label() == "main" {
+                    platform::thumbar::reapply(window.app_handle());
+                }
+            }
             WindowEvent::Destroyed => {
                 let label = window.label().to_string();
                 if label != "main" {
                     crate::platform::signin::close_window(window.app_handle(), &label);
                 } else {
                     let app = window.app_handle();
+                    // Sign-in windows don't outlive the player; the Discord
+                    // presence comes down too (Electron's 'closed' handler).
+                    crate::platform::signin::close_all_windows(app);
+                    crate::services::discord::close_discord_window(app);
+                    {
+                        let app = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            crate::services::discord::all_pages_closed(&app).await;
+                        });
+                    }
                     let state = app.state::<AppState>();
                     if !state.is_quitting() && !cfg!(target_os = "macos") {
                         app.exit(0);
@@ -121,43 +162,62 @@ pub fn run() {
     });
 }
 
-/// Polls the two session cookies, as Electron's `cookies.onChanged` did.
+/// Polls the session cookies, as Electron's `cookies.onChanged` did: every
+/// YouTube session cookie (a sign-out can rotate `SID` alone) and Spotify's
+/// `sp_dc`. While the loop is awake it also notices a minimized window and
+/// lets the memory the page isn't using go back to the system, as Electron's
+/// 'minimize' hook did.
 async fn watch_cookies(app: tauri::AppHandle) {
-    let mut last_sapisid: Option<String> = None;
+    const YOUTUBE_COOKIES: [&str; 6] = [
+        "SAPISID",
+        "__Secure-3PAPISID",
+        "__Secure-1PAPISID",
+        "SID",
+        "__Secure-1PSID",
+        "__Secure-3PSID",
+    ];
+    let mut last_youtube: Option<String> = None;
     let mut last_sp_dc: Option<String> = None;
     let mut pending_yt = false;
     let mut pending_spotify = false;
+    let mut was_minimized = false;
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         let Some(window) = app.get_webview_window("main") else {
             continue;
         };
-        let sapisid = window
-            .cookies_for_url("https://music.youtube.com/".parse().expect("a url"))
-            .ok()
-            .and_then(|cookies| {
-                cookies
-                    .into_iter()
-                    .find(|cookie| cookie.name() == "SAPISID")
-                    .map(|cookie| cookie.value().to_string())
-            });
-        let sp_dc = window
-            .cookies_for_url("https://open.spotify.com/".parse().expect("a url"))
-            .ok()
-            .and_then(|cookies| {
-                cookies
-                    .into_iter()
-                    .find(|cookie| cookie.name() == "sp_dc")
-                    .map(|cookie| cookie.value().to_string())
-            });
-        if sapisid != last_sapisid {
-            last_sapisid = sapisid;
+        let cookie = |url: &str, name: &str| -> Option<String> {
+            window
+                .cookies_for_url(url.parse().expect("a url"))
+                .ok()
+                .and_then(|cookies| {
+                    cookies
+                        .into_iter()
+                        .find(|cookie| cookie.name() == name)
+                        .map(|cookie| cookie.value().to_string())
+                })
+        };
+        // The whole YouTube set, so a rotation in any one of them is a change.
+        let youtube = YOUTUBE_COOKIES
+            .iter()
+            .map(|name| format!("{name}={}", cookie("https://music.youtube.com/", name).unwrap_or_default()))
+            .collect::<Vec<_>>()
+            .join(";");
+        let sp_dc = cookie("https://open.spotify.com/", "sp_dc");
+        if last_youtube.as_deref() != Some(youtube.as_str()) {
+            last_youtube = Some(youtube);
             pending_yt = true;
         }
         if sp_dc != last_sp_dc {
             last_sp_dc = sp_dc;
             pending_spotify = true;
         }
+        // Minimized: nobody sees the page, so its memory goes back (memory.rs).
+        let minimized = window.is_minimized().unwrap_or(false);
+        if minimized && !was_minimized {
+            platform::memory::release_page_memory(&app);
+        }
+        was_minimized = minimized;
         if pending_yt || pending_spotify {
             // Signing in sets several cookies in a burst; answer the last one.
             tokio::time::sleep(std::time::Duration::from_millis(1000)).await;

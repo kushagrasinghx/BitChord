@@ -29,6 +29,7 @@
     "allow-window-minimize",
     "allow-window-maximize",
     "allow-window-close",
+    "allow-open-url",
     "core:default",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",

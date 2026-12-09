@@ -97,7 +97,6 @@ pub struct DiscordNowPlaying {
     pub playback_rate: f64,
 }
 
-#[derive(Default)]
 struct Inner {
     status: &'static str,
     problem: Option<String>,
@@ -106,6 +105,18 @@ struct Inner {
     /// Bumped by every presence push, so a pending idle close can tell whether
     /// the player has moved on.
     generation: u64,
+}
+
+impl Default for Inner {
+    fn default() -> Self {
+        Self {
+            status: "off",
+            problem: None,
+            last_presence: None,
+            supervisor: None,
+            generation: 0,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -145,8 +156,20 @@ fn os_name() -> &'static str {
     }
 }
 
-fn user_agent() -> &'static str {
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+fn user_agent() -> String {
+    // The same Chromium the site's requests presented (http.rs), as the
+    // extension's shim did with the real navigator agent.
+    crate::services::http::chrome_user_agent()
+}
+
+fn browser_version() -> String {
+    let agent = user_agent();
+    agent
+        .split_whitespace()
+        .find(|part| part.starts_with("Chrome/"))
+        .and_then(|part| part.strip_prefix("Chrome/"))
+        .unwrap_or("142.0.0.0")
+        .to_string()
 }
 
 fn super_properties() -> String {
@@ -156,7 +179,7 @@ fn super_properties() -> String {
         "device": "",
         "system_locale": "en-US",
         "browser_user_agent": user_agent(),
-        "browser_version": "131.0.0.0",
+        "browser_version": browser_version(),
         "os_version": "",
         "referrer": "",
         "referring_domain": "",
@@ -369,36 +392,44 @@ async fn build_presence(
     })
 }
 
-fn announce(app: &AppHandle) {
-    let state = app.state::<AppState>();
+/// The state as the page sees it. Callers holding the service lock use
+/// `announce_with`; `announce` is for the rest.
+fn announce_with(app: &AppHandle, gateway: &str, problem: &Option<String>) {
     let held = account(app);
-    let (gateway, problem) = state
-        .discord
-        .inner
-        .try_lock()
-        .map(|inner| (inner.status, inner.problem.clone()))
-        .unwrap_or(("off", None));
     let value = json!({
         "available": true,
         "connected": held.is_some(),
         "enabled": enabled(app),
-        "user": held.as_ref().map(|account| account.user.clone()),
+        "user": held.as_ref().map(|account| json!({
+            "name": account.user.name,
+            "username": account.user.username,
+            "avatarUrl": account.user.avatar_url,
+        })),
         "gateway": gateway,
         "problem": problem
     });
     let _ = app.emit("bitchord-bridge:event", json!({ "event": "discord.state", "data": value }));
 }
 
+async fn announce(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let (gateway, problem) = state.discord.inner.lock().await.clone_inner();
+    announce_with(app, gateway, &problem);
+}
+
 async fn set_status(app: &AppHandle, status: &'static str, problem: Option<String>) {
     let state = app.state::<AppState>();
-    let mut inner = state.discord.inner.lock().await;
-    inner.status = status;
-    if status != "error" {
-        inner.problem = problem;
-    } else {
-        inner.problem = problem.or_else(|| inner.problem.clone());
-    }
-    announce(app);
+    let (gateway, problem) = {
+        let mut inner = state.discord.inner.lock().await;
+        inner.status = status;
+        if status != "error" {
+            inner.problem = problem;
+        } else {
+            inner.problem = problem.or_else(|| inner.problem.clone());
+        }
+        (inner.status, inner.problem.clone())
+    };
+    announce_with(app, gateway, &problem);
 }
 
 async fn ensure_supervisor(app: &AppHandle, token: &str) {
@@ -688,21 +719,39 @@ pub async fn connect(app: &AppHandle) -> BridgeResult<Value> {
                     return;
                 };
                 let token = token.to_string();
-                match user_info(&app, &token).await {
-                    Ok(user) => {
-                        let state = app.state::<AppState>();
-                        state.storage.set_one(
-                            ACCOUNT_KEY,
-                            json!({ "token": token, "user": user }),
-                        );
-                        state.storage.set_one(ENABLED_KEY, json!(true));
-                        let mut inner = state.discord.inner.lock().await;
-                        inner.problem = None;
-                        close_discord_window(&app);
-                        announce(&app);
+                // The extension kept asking within its window; a single network
+                // hiccup shouldn't lose the sign-in.
+                let mut user = None;
+                for attempt in 0..3 {
+                    match user_info(&app, &token).await {
+                        Ok(found) => {
+                            user = Some(found);
+                            break;
+                        }
+                        Err(error) => {
+                            if attempt == 2 {
+                                log::warn!("BitChord: Discord account check failed: {error}");
+                            } else {
+                                tokio::time::sleep(Duration::from_secs(2)).await;
+                            }
+                        }
                     }
-                    Err(error) => log::warn!("BitChord: Discord account check failed: {error}"),
                 }
+                let Some(user) = user else {
+                    return;
+                };
+                let state = app.state::<AppState>();
+                state.storage.set_one(
+                    ACCOUNT_KEY,
+                    json!({ "token": token, "user": user }),
+                );
+                state.storage.set_one(ENABLED_KEY, json!(true));
+                {
+                    let mut inner = state.discord.inner.lock().await;
+                    inner.problem = None;
+                }
+                close_discord_window(&app);
+                announce(&app).await;
             }
             None => log::warn!("BitChord: no Discord session turned up"),
         }
@@ -722,7 +771,7 @@ pub async fn disconnect(app: &AppHandle) -> BridgeResult<Value> {
         inner.last_presence = None;
         inner.supervisor = None;
     }
-    announce(app);
+    announce(app).await;
     Ok(state(app).await)
 }
 
@@ -737,7 +786,7 @@ pub async fn set_enabled(app: &AppHandle, on: bool) -> BridgeResult<Value> {
         inner.supervisor = None;
         inner.last_presence = None;
     }
-    announce(app);
+    announce(app).await;
     Ok(state(app).await)
 }
 
@@ -822,10 +871,25 @@ async fn open_discord_window(app: &AppHandle) -> BridgeResult<()> {
       return raw ? raw.slice(1, -1) : '';
     }} catch (e) {{ return ''; }}
   }}
+  function deliver(token) {{
+    // Two channels, because a page on https://discord.com can't always POST
+    // to the loopback server: the title is read by the window's own
+    // on_document_title_changed handler, and the fetch is sent no-cors with
+    // a simple content type, so no CORS preflight can refuse it.
+    try {{ document.title = 'BC:' + token; }} catch (e) {{}}
+    try {{
+      fetch(CALLBACK, {{
+        method: 'POST',
+        mode: 'no-cors',
+        headers: {{ 'Content-Type': 'text/plain' }},
+        body: JSON.stringify({{ kind: 'discord', value: {{ token: token }} }})
+      }}).catch(function () {{}});
+    }} catch (e) {{}}
+  }}
   function poll() {{
     var token = readToken();
     if (token) {{
-      fetch(CALLBACK, {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ kind: 'discord', value: {{ token: token }} }}) }}).catch(function() {{}});
+      deliver(token);
       return;
     }}
     setTimeout(poll, 1000);

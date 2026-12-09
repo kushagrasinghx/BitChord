@@ -172,7 +172,16 @@ async fn handle(app: &AppHandle, method: &str, params: &Value) -> Result<Value, 
             }
             spotify::auth_state(app).await
         }
-        "spotify.setConnected" => spotify::set_connected(app, bool(params, "connected")).await,
+        // The page's Spotify connect toggle: the state it returns is also
+        // pushed, as the extension's dispatcher did, so every listener hears it.
+        "spotify.setConnected" => {
+            let state = spotify::set_connected(app, bool(params, "connected")).await?;
+            let _ = app.emit(
+                "bitchord-bridge:event",
+                json!({ "event": "spotify.authState", "data": state }),
+            );
+            Ok(state)
+        }
         "spotify.signIn" => {
             crate::platform::signin::open_spotify_sign_in(app)
                 .map_err(|error| BridgeError::internal(error.to_string()))?;

@@ -22,3 +22,9 @@ wavr is not affiliated with YouTube, Google, Spotify or Tidal.
 This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
 Source code: https://github.com/flamex111/wavr
+
+## Desktop Automix (beta) credits
+
+- The Automix beat and tempo analysis in the desktop app is ported from BitChord-Desktop-Revived and BitChord (GPL-3.0), https://github.com/kushagrasinghx/BitChord . The Automix model files are downloaded from the BitChord v1.10 release. No separate licence is stated for the model files, so they are treated as covered by the BitChord GPL-3.0 licence.
+- The transition design is modeled on Orchard by SFG545 and Julian-FF2000 (AGPL-3.0), https://github.com/SFG5453/Orchard . AGPL-3.0 and GPL-3.0 are compatible for combined works.
+- ONNX Runtime 1.20.0 (MIT licence, Copyright (c) Microsoft Corporation), https://github.com/microsoft/onnxruntime , is used to run the model.

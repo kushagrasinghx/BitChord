@@ -11,6 +11,7 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -92,6 +94,7 @@ import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
 import com.music.bitchord.ui.theme.NovaBlue
+import com.music.bitchord.ui.theme.NovaBlueGlow
 import com.music.bitchord.ui.theme.NovaBlueMist
 
 /** How far the Listen now heading and feed sit above the shared top inset. */
@@ -483,7 +486,23 @@ private fun HomeTitle(
                 modifier = Modifier
                     .size(logoHeight * 1.12f)
                     .clip(RoundedCornerShape(15.dp))
-                    .background(NovaBlue),
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                NovaBlueGlow.copy(alpha = 0.96f),
+                                NovaBlue,
+                                Color(0xFF071523),
+                            ),
+                        ),
+                        RoundedCornerShape(15.dp),
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            listOf(Color.White.copy(alpha = 0.52f), NovaBlueGlow.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f)),
+                        ),
+                        shape = RoundedCornerShape(15.dp),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

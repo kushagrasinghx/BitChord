@@ -26,6 +26,7 @@ data class DesktopSettings(
     val mpvCustomPath: String = "",
     val gaplessEnabled: Boolean = true,
     val autoplayEnabled: Boolean = true,
+    val hideAiSongs: Boolean = true,
     val videoModeEnabled: Boolean = false,
     val libraryGridColumns: Int = 5,
     val librarySortOrder: LibrarySortOrder = LibrarySortOrder.RECENT,

@@ -206,7 +206,10 @@ object YtMusicRepository {
     /**
      * Recommended discovery tracks for Quick Picks, strictly excluding listening history and recents.
      */
-    suspend fun quickPicks(excludeSongIds: Set<String> = emptySet()): Result<List<Song>> = call("quickPicks") {
+    suspend fun quickPicks(excludeSongIds: Set<String> = emptySet()): Result<List<Song>> =
+        quickPicksUnfiltered(excludeSongIds).map { picks -> com.music.bitchord.data.aifilter.AiSongs.keep(picks) { it.videoId } }
+
+    private suspend fun quickPicksUnfiltered(excludeSongIds: Set<String>): Result<List<Song>> = call("quickPicks") {
         val homeRaw = runCatching { Innertube.browse("FEmusic_home") }.getOrNull()
         val shelves = if (homeRaw != null) InnertubeParser.parseHome(homeRaw) else emptyList()
 
@@ -343,7 +346,7 @@ object YtMusicRepository {
                 Innertube.search(query, filter.params, anonymous),
                 includeVideos = filter == SearchFilter.VIDEOS,
             ).let { page ->
-                SearchPage(page.rows.distinctBy { it.identityKey() }, page.continuation)
+                SearchPage(aiClean(page.rows.distinctBy { it.identityKey() }), page.continuation)
             }
         }
 
@@ -353,7 +356,7 @@ object YtMusicRepository {
             Innertube.searchContinuation(token),
             includeVideos = filter == SearchFilter.VIDEOS,
         ).let { page ->
-            SearchPage(page.rows.distinctBy { it.identityKey() }, page.continuation)
+            SearchPage(aiClean(page.rows.distinctBy { it.identityKey() }), page.continuation)
         }
     }
 
@@ -655,7 +658,8 @@ object YtMusicRepository {
      */
     suspend fun radio(videoId: String, preferVideo: Boolean = false): Result<List<Song>> =
         call("radio:$videoId:$preferVideo") {
-            InnertubeParser.parseWatchQueue(Innertube.next(videoId), preferVideo = preferVideo)
+            val queue = InnertubeParser.parseWatchQueue(Innertube.next(videoId), preferVideo = preferVideo)
+            if (queue.size < 2) queue else queue.take(1) + com.music.bitchord.data.aifilter.AiSongs.keep(queue.drop(1)) { it.videoId }
         }
 
     /**
@@ -1277,6 +1281,16 @@ object YtMusicRepository {
     private var historyMemo: HistoryMemo? = null
 
     private const val HISTORY_MEMO_MS = 120_000L
+
+    /** Search rows without the AI songs, when the setting is on. */
+    private suspend fun aiClean(rows: List<SearchResult>): List<SearchResult> =
+        com.music.bitchord.data.aifilter.AiSongs.keep(rows) {
+            when (it) {
+                is SearchResult.Track -> it.song.videoId
+                is SearchResult.TopTrack -> it.song.videoId
+                else -> null
+            }
+        }
 
     private suspend fun <T> call(label: String, block: suspend () -> T): Result<T> =
         withContext(Dispatchers.IO) {

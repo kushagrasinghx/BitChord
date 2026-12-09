@@ -93,6 +93,16 @@
 
 Grab the latest signed APK from the [Releases](https://github.com/kushagrasinghx/BitChord/releases) page. Sideloading requires enabling "Install unknown apps" for whichever app you download it with.
 
+BitChord is also available for **Windows, macOS and Linux** as a native desktop app built with Tauri 2. The same web player runs in the OS webview, with the companion extension's work done in Rust: lower memory use and a faster start than the old Electron build. Grab the installer for your platform from the same [Releases](https://github.com/kushagrasinghx/BitChord/releases) page, or build it yourself:
+
+```bash
+corepack pnpm --dir web install
+VITE_PARTY_SERVER_URL=https://your-party-server.example \
+  corepack pnpm --dir web/desktop build
+```
+
+The desktop build, its system dependencies and its data layout are documented in [`web/desktop/README.md`](web/desktop/README.md).
+
 
 </div>
 

@@ -877,12 +877,6 @@ fun SignInBanner(
                 fontWeight = FontWeight.W700,
                 color = Color(0xFFC7CBB8),
             )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = stringResource(Res.string.sign_in_with_google),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFC7CBB8).copy(alpha = 0.72f),
-            )
         }
         Row(
             Modifier

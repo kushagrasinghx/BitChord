@@ -53,6 +53,8 @@ internal class MpvPlayer(
         const val PREVIOUS_RESTART_MS = 3_000L
         const val SEEK_BACK_MS = 5_000L
         const val SEEK_FORWARD_MS = 10_000L
+        const val RESOLVE_ATTEMPTS = 3
+        const val RESOLVE_RETRY_MS = 2_000L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -401,7 +403,15 @@ internal class MpvPlayer(
         invalidateState()
         startPoll()
         loadJob = scope.launch(Dispatchers.IO) {
-            val resolved = resolveUrl(item)
+            // Sources initialise lazily after a cold start; the ExoPlayer path
+            // resolves minutes later at first play and never notices, but this
+            // deck resolves up front — so a miss is retried, not reported.
+            var resolved: Resolved? = null
+            repeat(RESOLVE_ATTEMPTS) {
+                resolved = resolveUrl(item)
+                if (resolved != null || !isActive) return@repeat
+                delay(RESOLVE_RETRY_MS)
+            }
             withContext(Dispatchers.Main.immediate) {
                 if (generation != loadGeneration || released) return@withContext
                 if (resolved == null) {

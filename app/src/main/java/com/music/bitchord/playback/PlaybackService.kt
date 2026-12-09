@@ -2095,6 +2095,15 @@ class PlaybackService : MediaLibraryService() {
      * against the current delegate rather than a demoted SessionPlayer.
      */
     private fun switchSessionPlayer(player: Player, crossfade: CrossfadeController) {
+        // The facade no longer shows the mpv deck: an ExoPlayer takeover
+        // (recovery rebuild, version swap) retired it outside the mpv exit
+        // path, so drop the stale pointer before it can push dead state back.
+        if (mpvPlayer != null && player !== mpvPlayer) {
+            TrackLog.d("MPV", "mpv deck superseded; releasing")
+            mpvPlayer?.removeListener(playbackListener)
+            mpvPlayer?.release()
+            mpvPlayer = null
+        }
         val next = newSessionPlayer(player, crossfade)
         val facade = sessionFacade
         if (facade != null) {

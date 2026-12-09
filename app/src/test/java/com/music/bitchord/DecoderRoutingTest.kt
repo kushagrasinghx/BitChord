@@ -30,9 +30,21 @@ class DecoderRoutingTest {
     }
 
     @Test
-    fun `settings row cycles automatic, prefer FFmpeg, system only`() {
+    fun `cycling skips engines that are not in this build`() {
         assertEquals(AudioDecoder.PREFER_FFMPEG, AudioDecoder.AUTOMATIC.next())
         assertEquals(AudioDecoder.SYSTEM_ONLY, AudioDecoder.PREFER_FFMPEG.next())
         assertEquals(AudioDecoder.AUTOMATIC, AudioDecoder.SYSTEM_ONLY.next())
+    }
+
+    @Test
+    fun `future engines are listed but unavailable and route safely`() {
+        assertFalse(AudioDecoder.LIBMPV.available)
+        assertFalse(AudioDecoder.SYMPHONIA.available)
+        assertTrue(AudioDecoder.LIBMPV.usesFfmpegRenderer())
+        assertTrue(AudioDecoder.SYMPHONIA.usesFfmpegRenderer())
+        assertFalse(AudioDecoder.LIBMPV.prefersFfmpeg())
+        assertFalse(AudioDecoder.SYMPHONIA.prefersFfmpeg())
+        // A stored future engine falls back to the first selectable mode.
+        assertEquals(AudioDecoder.AUTOMATIC, AudioDecoder.LIBMPV.next())
     }
 }

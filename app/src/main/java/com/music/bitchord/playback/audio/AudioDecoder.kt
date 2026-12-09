@@ -17,25 +17,47 @@ package com.music.bitchord.playback.audio
  *   the way FFmpeg did: a renderer appended to the chain, ordered by the
  *   same preference.
  */
-enum class AudioDecoder {
+enum class AudioDecoder(val available: Boolean) {
     /** System decoders first; FFmpeg decodes what they cannot. */
-    AUTOMATIC,
+    AUTOMATIC(true),
 
     /** FFmpeg decodes everything it can; the system covers the rest. */
-    PREFER_FFMPEG,
+    PREFER_FFMPEG(true),
 
     /** System decoders only — no FFmpeg renderer in the chain at all. */
-    SYSTEM_ONLY,
+    SYSTEM_ONLY(true),
+
+    /**
+     * Whole-player engine: mpv demuxes, clocks and renders itself, so it
+     * cannot ride the ExoPlayer chain — it arrives as an alternate backend
+     * behind the session. Listed so the choice is the whole menu; not in
+     * this build, and never selectable until its backend lands.
+     */
+    LIBMPV(false),
+
+    /**
+     * Decode-only engine over JNI, emitting PCM exactly the way FFmpeg's
+     * renderer does. Listed so the choice is the whole menu; not in this
+     * build, and never selectable until its renderer lands.
+     */
+    SYMPHONIA(false),
 }
 
-/** The next mode in the settings row's cycle. */
-fun AudioDecoder.next(): AudioDecoder = when (this) {
-    AudioDecoder.AUTOMATIC -> AudioDecoder.PREFER_FFMPEG
-    AudioDecoder.PREFER_FFMPEG -> AudioDecoder.SYSTEM_ONLY
-    AudioDecoder.SYSTEM_ONLY -> AudioDecoder.AUTOMATIC
+/**
+ * The next *selectable* mode, for rows that cycle. Unavailable engines are
+ * skipped — and a stored one from a newer build falls back to the first.
+ */
+fun AudioDecoder.next(): AudioDecoder {
+    val selectable = AudioDecoder.entries.filter { it.available }
+    val at = selectable.indexOf(this).takeIf { it >= 0 } ?: -1
+    return selectable[(at + 1) % selectable.size]
 }
 
-/** Whether the bundled FFmpeg renderer is in the chain at all. */
+/**
+ * Whether the bundled FFmpeg renderer is in the chain at all. Only
+ * system-only drops it; unavailable engines keep today's fallback chain, so
+ * a stored one can never strand playback without a decoder.
+ */
 fun AudioDecoder.usesFfmpegRenderer(): Boolean = this != AudioDecoder.SYSTEM_ONLY
 
 /** Whether FFmpeg is tried before the platform decoders. */

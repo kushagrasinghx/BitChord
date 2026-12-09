@@ -164,8 +164,6 @@ class WavrAppState(
             videoMode = persisted.settings.videoModeEnabled,
             volume = persisted.settings.volume,
         )
-        com.music.bitchord.data.lyrics.LyricsTranslation.cacheDir = com.music.wavr.desktop.storage.DesktopPaths.cacheDir
-        com.music.bitchord.data.aifilter.AiSongs.hide.value = persisted.settings.hideAiSongs
 
         if (autoLoadNetwork) {
             refreshHome()
@@ -243,11 +241,6 @@ class WavrAppState(
             videoMode = _ui.value.settings.videoModeEnabled,
             volume = player.state.value.volume,
         )
-    }
-
-    fun setHideAiSongs(enabled: Boolean) {
-        updateSettings { it.copy(hideAiSongs = enabled) }
-        com.music.bitchord.data.aifilter.AiSongs.hide.value = enabled
     }
 
     fun setAutoplay(enabled: Boolean) {

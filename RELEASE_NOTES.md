@@ -1,4 +1,4 @@
-# wavr desktop PRERELEASE: Fix 7 + Fix 8 + Fix 9 (UNTESTED, compile-checked in CI only)
+# wavr desktop PRERELEASE: Fix 7 to Fix 10 (UNTESTED, compile-checked in CI only)
 
 Prerelease for testing only. Not the recommended Windows download; build 25 (1.0.7) stays the current one. Nothing here has been run on a real Windows PC.
 
@@ -6,6 +6,11 @@ Fix 9 (mpv IPC), on top of Fix 7 and Fix 8:
 - The player now retries the connection to mpv for up to 15 seconds instead of giving up early.
 - A real connect failure is logged instead of being swallowed.
 - Compile-checked only. Whether it fixes the Windows playback problem is untested.
+
+Fix 10 (fallback audio):
+- If mpv cannot start or its pipe never connects, playback switches to a built-in JavaFX audio backend (OpenJFX 21.0.4 from Maven Central) so songs still play.
+- The installer grows by about 15-20 MB.
+- The fallback has no EQ (speed, volume, seek, mute and crossfade are mapped). Never run on a real PC.
 
 Includes everything in the previous Fix 7 + Fix 8 prerelease (cover and lyrics prefetch, AutoPlay retry, crash log, mpv pipe fix, crossfade handoff).
 - Updater note: the in-app updater counts prereleases, so existing installs are offered this build.

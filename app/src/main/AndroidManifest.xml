@@ -279,6 +279,20 @@
         </activity>
 
         <!--
+          The playing track's lyrics on a screen of their own, opened from the
+          player menu and kept visible over the lock screen. No intent filters:
+          only the app itself opens it, for the track already playing.
+        -->
+        <activity
+            android:name=".ui.player.LockscreenLyricsActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.BitChord" />
+
+        <!--
           The launcher entries live on aliases, not on MainActivity, so the user can
           swap the home-screen icon by enabling one alias and disabling the others
           (see AppIcon). Exactly one is enabled at a time; Default is the shipped one.

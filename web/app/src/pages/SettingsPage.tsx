@@ -1,8 +1,8 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { ChevronRight, Download, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
+import { ChevronRight, Download, Monitor, Palette, PlayCircle, Puzzle, Search, Smartphone, User, Users, Video, X } from 'lucide-react';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { config } from '@/config';
-import { desktop } from '@/desktop';
+import { desktop, useDesktopConnect } from '@/desktop';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useParty } from '@/party/useParty';
@@ -46,6 +46,20 @@ function AddonsLinkRow() {
 
 const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tray';
 
+function ConnectLinkRow() {
+  const { data: snap } = useDesktopConnect();
+  const value = !snap
+    ? 'Remote control from Android'
+    : !snap.enabled
+      ? 'Off'
+      : snap.connectedClients.length > 0
+        ? `Connected · ${snap.connectedClients[0]!.clientName}`
+        : snap.running
+          ? `Ready · port ${snap.port}`
+          : 'Starting…';
+  return <LinkRow to="/settings/connect" icon={<Smartphone size={20} />} title="LAN Connect" value={value} />;
+}
+
 /** Main settings page, mirroring the Android SettingsSheet layout. */
 export default function SettingsPage() {
   const party = useParty();
@@ -53,10 +67,15 @@ export default function SettingsPage() {
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
   const accountMatch = match('Accounts') || match('Account & Integrations');
+  const connectMatch =
+    config.desktop && (match('LAN Connect') || match('Remote') || match('Phone') || match('Android') || match('QR'));
   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
   const generalMatch =
-    addonsMatch || desktopMatch || ['Downloads', 'Playback', 'Content Preference', 'Appearance'].some((title) => match(title));
+    addonsMatch ||
+    connectMatch ||
+    desktopMatch ||
+    ['Downloads', 'Playback', 'Content Preference', 'Appearance'].some((title) => match(title));
 
   return (
     <div className={settingsUi.centered}>
@@ -123,6 +142,7 @@ export default function SettingsPage() {
             {desktopMatch && (
               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
             )}
+            {connectMatch && <ConnectLinkRow />}
           </Card>
         )}
       </div>

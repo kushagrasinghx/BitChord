@@ -6,6 +6,7 @@ import {
   type BridgeEvent,
   type BridgeEventMessage,
 } from '@bitchord/shared/bridge';
+import type { ConnectCommand, ConnectPlaybackReport, ConnectSnapshot, PublishedWindow } from '@bitchord/shared/connect';
 
 /**
  * The desktop app's half of the bridge's relay transport, the one the
@@ -70,6 +71,29 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       const handler = (_event: unknown, value: { maximized: boolean; fullscreen: boolean }) => callback(value);
       ipcRenderer.on('bitchord-desktop:window-state', handler);
       return () => ipcRenderer.removeListener('bitchord-desktop:window-state', handler);
+    },
+  },
+  connect: {
+    snapshot: () => ipcRenderer.invoke('bitchord-connect:snapshot'),
+    setEnabled: (enabled: boolean) => ipcRenderer.invoke('bitchord-connect:set-enabled', enabled),
+    setDeviceName: (name: string) => ipcRenderer.invoke('bitchord-connect:set-device-name', name),
+    setCustomPin: (pin: string) => ipcRenderer.invoke('bitchord-connect:set-custom-pin', pin),
+    regeneratePin: () => ipcRenderer.invoke('bitchord-connect:regenerate-pin'),
+    revokeClient: (clientId: string) => ipcRenderer.invoke('bitchord-connect:revoke-client', clientId),
+    refreshAddresses: () => ipcRenderer.invoke('bitchord-connect:refresh-addresses'),
+    publish: (report: ConnectPlaybackReport) => ipcRenderer.send('bitchord-connect:publish', report),
+    forceResync: () => ipcRenderer.send('bitchord-connect:force-resync'),
+    invalidateWindow: () => ipcRenderer.send('bitchord-connect:invalidate-window'),
+    onSnapshot: (callback: (snapshot: ConnectSnapshot) => void) => {
+      const handler = (_event: unknown, snapshot: ConnectSnapshot) => callback(snapshot);
+      ipcRenderer.on('bitchord-connect:snapshot', handler);
+      return () => ipcRenderer.removeListener('bitchord-connect:snapshot', handler);
+    },
+    onCommand: (callback: (payload: { command: ConnectCommand; window: PublishedWindow | null }) => void) => {
+      const handler = (_event: unknown, payload: { command: ConnectCommand; window: PublishedWindow | null }) =>
+        callback(payload);
+      ipcRenderer.on('bitchord-connect:command', handler);
+      return () => ipcRenderer.removeListener('bitchord-connect:command', handler);
     },
   },
 });

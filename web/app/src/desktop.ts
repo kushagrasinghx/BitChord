@@ -1,4 +1,12 @@
+import { useEffect } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import type {
+  ConnectActionResult,
+  ConnectCommand,
+  ConnectPlaybackReport,
+  ConnectSnapshot,
+  PublishedWindow,
+} from '@bitchord/shared/connect';
 import type { Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { queryClient } from '@/lib/queryClient';
@@ -44,6 +52,21 @@ export interface ThumbarState {
   repeat: 'off' | 'all' | 'one';
 }
 
+export interface DesktopConnectApi {
+  snapshot(): Promise<ConnectSnapshot | null>;
+  setEnabled(enabled: boolean): Promise<ConnectActionResult<ConnectSnapshot>>;
+  setDeviceName(name: string): Promise<ConnectActionResult<ConnectSnapshot>>;
+  setCustomPin(pin: string): Promise<ConnectActionResult<ConnectSnapshot>>;
+  regeneratePin(): Promise<ConnectActionResult<ConnectSnapshot>>;
+  revokeClient(clientId: string): Promise<ConnectActionResult<ConnectSnapshot>>;
+  refreshAddresses(): Promise<ConnectSnapshot | null>;
+  publish(report: ConnectPlaybackReport): void;
+  forceResync(): void;
+  invalidateWindow(): void;
+  onSnapshot(callback: (snapshot: ConnectSnapshot) => void): () => void;
+  onCommand(callback: (payload: { command: ConnectCommand; window: PublishedWindow | null }) => void): () => void;
+}
+
 interface DesktopApi {
   platform: string;
   settings: {
@@ -72,6 +95,7 @@ interface DesktopApi {
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;
+  connect?: DesktopConnectApi;
 }
 
 export const desktop: DesktopApi | null =
@@ -94,4 +118,58 @@ export function useSetDesktopSettings() {
     onSuccess: (settings) => queryClient.setQueryData(settingsKey, settings),
     onError: (_error, _change, before) => before && queryClient.setQueryData(settingsKey, before),
   });
+}
+
+const connectKey = ['desktop', 'connect'] as const;
+
+export function useDesktopConnect() {
+  const api = desktop?.connect;
+  useEffect(() => {
+    if (!api) return;
+    return api.onSnapshot((snapshot) => {
+      queryClient.setQueryData(connectKey, snapshot);
+    });
+  }, [api]);
+  return useQuery({
+    queryKey: connectKey,
+    queryFn: () => api!.snapshot(),
+    enabled: !!api,
+    staleTime: Infinity,
+  });
+}
+
+export function useConnectActions() {
+  const api = desktop?.connect;
+  const apply = (res: ConnectActionResult<ConnectSnapshot>) => {
+    if (res.ok && res.value) queryClient.setQueryData(connectKey, res.value);
+    return res;
+  };
+  return {
+    setEnabled: useMutation({
+      mutationFn: (enabled: boolean) => api!.setEnabled(enabled),
+      onSuccess: apply,
+    }),
+    setDeviceName: useMutation({
+      mutationFn: (name: string) => api!.setDeviceName(name),
+      onSuccess: apply,
+    }),
+    setCustomPin: useMutation({
+      mutationFn: (pin: string) => api!.setCustomPin(pin),
+      onSuccess: apply,
+    }),
+    regeneratePin: useMutation({
+      mutationFn: () => api!.regeneratePin(),
+      onSuccess: apply,
+    }),
+    revokeClient: useMutation({
+      mutationFn: (clientId: string) => api!.revokeClient(clientId),
+      onSuccess: apply,
+    }),
+    refreshAddresses: useMutation({
+      mutationFn: () => api!.refreshAddresses(),
+      onSuccess: (snap) => {
+        if (snap) queryClient.setQueryData(connectKey, snap);
+      },
+    }),
+  };
 }

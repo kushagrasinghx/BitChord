@@ -16,7 +16,9 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.sources.SourceResolver
+import com.music.bitchord.playback.DirectSourceGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -460,14 +462,40 @@ internal class MpvPlayer(
 
     private suspend fun resolveUrl(item: MediaItem): Resolved? {
         val uri = item.localConfiguration?.uri ?: return null
-        val scheme = uri.scheme?.lowercase()
-        if (scheme != null && scheme != "bitchord") {
+        if (uri.scheme != null && !uri.scheme.equals("bitchord", ignoreCase = true)) {
+            // Files, downloads and plain streams open as they are.
             return Resolved(uri.toString(), emptyMap())
         }
         return try {
-            SourceResolver.resolve(uri)?.let { Resolved(it.url, it.headers) }
+            if (uri.authority == "source") {
+                SourceResolver.resolve(uri)?.let { Resolved(it.url, it.headers) }
+            } else {
+                resolveWatch(uri)
+            }
         } catch (_: Exception) {
             TrackLog.w(TAG, "mpv resolve failed for ${item.mediaId}")
+            null
+        }
+    }
+
+    /**
+     * A `bitchord://watch` item the same way the ExoPlayer path opens it: a
+     * direct addon stream where one is waiting, else YouTube itself with the
+     * headers its URLs are bound to. `SourceResolver.resolve` alone only
+     * answers the `bitchord://source` shape, which is why watch items used
+     * to fail here while playing fine everywhere else.
+     */
+    private suspend fun resolveWatch(uri: android.net.Uri): Resolved? {
+        val videoId = uri.getQueryParameter("v") ?: return null
+        DirectSourceGate.lookup(videoId, SourceResolver.targetIn(uri))?.let {
+            return Resolved(it.url, it.headers)
+        }
+        return try {
+            StreamResolver.resolve(videoId).let { url ->
+                Resolved(url, StreamResolver.mediaHeadersFor(url))
+            }
+        } catch (_: Exception) {
+            TrackLog.w(TAG, "mpv YouTube resolve failed for $videoId")
             null
         }
     }

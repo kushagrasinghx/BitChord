@@ -349,6 +349,16 @@ object SourceRegistry {
     }
 
     /**
+     * Whether [configId] may still serve playback right now.
+     *
+     * Asked of a stream that was resolved earlier, before the listener
+     * disabled its source, removed it, or lowered the quality ceiling past it.
+     * A remembered choice from a source this says no to must not be served.
+     */
+    fun isActiveForPlayback(configId: String): Boolean =
+        activeForPlayback().any { it.configId == configId }
+
+    /**
      * Whether a stream [configId] served may still be played under the ceiling
      * in force — the same test as [activeForPlayback], asked of a stream that
      * was found earlier, under whatever ceiling applied then.

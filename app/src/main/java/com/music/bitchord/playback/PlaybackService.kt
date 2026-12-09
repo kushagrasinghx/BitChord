@@ -1705,7 +1705,17 @@ class PlaybackService : MediaLibraryService() {
             // the end of the cached bytes. Deciding afresh each time is how
             // the middle of an MP4 ended up appended to a WebM. See
             // [StreamChoice].
-            StreamChoice.of(videoId)?.let { serving ->
+            StreamChoice.ofActive(videoId) { configId ->
+                // Keep the pin while a substitute still outranks YouTube: the
+                // rendition cache key is shared by every substitute, so
+                // dropping it here would let another stream finish a
+                // half-written entry - the mixed-file corruption
+                // [StreamChoice] exists to prevent. With nothing left above
+                // YouTube, the fresh resolve reads the plain key instead and
+                // the old substitute's bytes cannot be mixed in.
+                SourceRegistry.isActiveForPlayback(configId) ||
+                    SourceResolver.canSubstituteForYouTube()
+            }?.let { serving ->
                 // What the stream claims to be, restated on every open rather
                 // than only on the one that chose it.
                 //

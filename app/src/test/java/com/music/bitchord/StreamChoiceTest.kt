@@ -55,6 +55,47 @@ class StreamChoiceTest {
     }
 
     /**
+     * Read-ahead can pin a source for a track before the listener disables
+     * that source. The pin must not keep the app trying a source it has been
+     * told to leave alone - and with every source off, it must let the track
+     * resolve through YouTube instead of spinning forever.
+     */
+    @Test
+    fun `a choice from a source that is no longer active is released`() {
+        StreamChoice.remember(
+            "track-6",
+            stream("addon.example").copy(sourceConfigId = "addon"),
+            substituted = true,
+        )
+
+        assertNull(StreamChoice.ofActive("track-6") { false })
+        // Released, not merely hidden: the next read must resolve afresh.
+        assertNull(StreamChoice.of("track-6"))
+    }
+
+    @Test
+    fun `a choice from a source that is still active is kept`() {
+        StreamChoice.remember(
+            "track-7",
+            stream("addon.example").copy(sourceConfigId = "addon"),
+            substituted = true,
+        )
+
+        assertEquals(
+            "https://addon.example/track.mp4",
+            StreamChoice.ofActive("track-7") { it == "addon" }?.url,
+        )
+    }
+
+    /** YouTube's own choice names no source, so no switch can invalidate it. */
+    @Test
+    fun `a YouTube choice has no source to outlive`() {
+        StreamChoice.remember("track-8", stream("googlevideo.com"), substituted = false)
+
+        assertNotNull(StreamChoice.ofActive("track-8") { false })
+    }
+
+    /**
      * The eviction that mattered. Overflow used to `clear()` the whole map,
      * which releases every track being served — including ones with bytes
      * half-written under a key only their own stream may finish.

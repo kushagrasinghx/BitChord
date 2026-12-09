@@ -68,6 +68,30 @@ object StreamChoice {
     }
 
     /**
+     * [of], but only while the source that produced the stream is still one
+     * playback may use.
+     *
+     * A choice can outlive the switch that enabled it: read-ahead pins the next
+     * track before it is reached, and the listener may then turn that addon off
+     * (or remove it) while the pin is still sitting in [chosen]. Serving it
+     * afterwards means continuing to try a source the app has been told not to
+     * use - and when every source is off, it means a track that never plays
+     * while the plain YouTube copy sits one resolve away.
+     *
+     * A choice with no source is YouTube's own and is always kept; it has no
+     * switch to outlive. The caller decides what "active" means, so this class
+     * stays independent of [SourceRegistry][com.music.bitchord.data.sources.SourceRegistry]
+     * and can be tested without it.
+     */
+    fun ofActive(videoId: String, isSourceActive: (String) -> Boolean): SourceStream? {
+        val stream = of(videoId) ?: return null
+        val configId = stream.sourceConfigId ?: return stream
+        if (isSourceActive(configId)) return stream
+        forget(videoId)
+        return null
+    }
+
+    /**
      * Records [stream] as the one copy of [videoId] this play is reading.
      *
      * @param substituted whether this came from a source standing in for

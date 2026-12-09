@@ -18,6 +18,7 @@ import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.playback.AutoMixVisualFeed
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
+import com.music.bitchord.playback.audio.AudioDecoder
 import com.music.bitchord.ui.player.AutoMixArtworkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -372,6 +373,13 @@ object AppSettings {
      * quietly rewriting itself.
      */
     val dolbyAtmos = MutableStateFlow(true)
+
+    /**
+     * Which engine decodes the music — see [AudioDecoder]. Like [dolbyAtmos]
+     * this is the listener's answer and is persisted as-is, even where the
+     * device cannot honour every mode.
+     */
+    val audioDecoder = MutableStateFlow(AudioDecoder.AUTOMATIC)
 
     /**
      * Play a YouTube-queued track straight from an addon ranked above YouTube,
@@ -1082,6 +1090,9 @@ object AppSettings {
         loudnessNormalization.value = prefs.getBoolean(KEY_LOUDNESS_NORMALIZATION, true)
         loudnessOffOnSpeaker.value = prefs.getBoolean(KEY_LOUDNESS_OFF_ON_SPEAKER, true)
         dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
+        audioDecoder.value = runCatching {
+            AudioDecoder.valueOf(prefs.getString(KEY_AUDIO_DECODER, null) ?: AudioDecoder.AUTOMATIC.name)
+        }.getOrDefault(AudioDecoder.AUTOMATIC)
         directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
         youtubePremiumAudio.value = prefs.getBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, false)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
@@ -1438,6 +1449,11 @@ object AppSettings {
     fun setDolbyAtmos(value: Boolean) {
         dolbyAtmos.value = value
         prefs.edit().putBoolean(KEY_DOLBY_ATMOS, value).apply()
+    }
+
+    fun setAudioDecoder(value: AudioDecoder) {
+        audioDecoder.value = value
+        prefs.edit().putString(KEY_AUDIO_DECODER, value.name).apply()
     }
 
     fun setDirectSourceStream(value: Boolean) {
@@ -2429,6 +2445,7 @@ object AppSettings {
     private const val KEY_LOUDNESS_NORMALIZATION = "loudness_normalization"
     private const val KEY_LOUDNESS_OFF_ON_SPEAKER = "loudness_off_on_speaker"
     private const val KEY_DOLBY_ATMOS = "dolby_atmos"
+    private const val KEY_AUDIO_DECODER = "audio_decoder"
     private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
     private const val KEY_YOUTUBE_PREMIUM_AUDIO = "youtube_premium_audio"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"

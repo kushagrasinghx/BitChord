@@ -93,12 +93,12 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
-import com.music.bitchord.ui.theme.NovaBlue
-import com.music.bitchord.ui.theme.NovaBlueGlow
-import com.music.bitchord.ui.theme.NovaBlueMist
 
 /** How far the Listen now heading and feed sit above the shared top inset. */
 private val HOME_TITLE_LIFT = 28.dp
+private val NovaBlue = Color(0xFF174A78)
+private val NovaBlueGlow = Color(0xFF55A9F5)
+private val NovaBlueMist = Color(0xFFE4F2FF)
 
 private const val RECENTS_TITLE = "Recents"
 private const val RECENT_TRACKS_PER_COLUMN = 4
@@ -488,7 +488,7 @@ private fun HomeTitle(
                     .clip(RoundedCornerShape(18.dp))
                     .background(
                         Brush.linearGradient(
-                            listOf(
+                            colors = listOf(
                                 NovaBlueGlow.copy(alpha = 0.96f),
                                 NovaBlue,
                                 Color(0xFF071523),
@@ -499,7 +499,7 @@ private fun HomeTitle(
                     .border(
                         width = 1.dp,
                         brush = Brush.linearGradient(
-                            listOf(Color.White.copy(alpha = 0.52f), NovaBlueGlow.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f)),
+                            colors = listOf(Color.White.copy(alpha = 0.52f), NovaBlueGlow.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f)),
                         ),
                         shape = RoundedCornerShape(18.dp),
                     ),

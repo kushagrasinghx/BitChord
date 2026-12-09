@@ -16,6 +16,8 @@ wavr is free software, released under the GNU General Public License v3.0 (see t
 - Signalsmith Linear and Signalsmith Stretch (native audio code): see `native/third_party/*/LICENSE.txt`.
 - DSD/DST decoder (`app/src/main/cpp/dsd/dst`): LGPL-2.1, see its NOTICE.md and COPYING.LGPL-2.1.
 - mpv is used by the Windows build as a separate program the user installs. It is not bundled.
+- The song-change artwork dissolve (`SongChangeReveal`) and the "Hide AI songs" filter (`AiSongs`) are ported from [Laya](https://github.com/impin2rex/Laya) (GPL-3.0) and adapted to wavr.
+- Hide AI songs uses the community list [AiSList](https://github.com/Override92/AiSList) (aisloplist.com), licensed CC BY-NC 4.0. The list is downloaded at run time and is not bundled with the app.
 
 wavr is not affiliated with YouTube, Google, Spotify or Tidal.
 

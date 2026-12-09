@@ -43,6 +43,21 @@ target_compile_options(bitchord_analysis PRIVATE -O3 -fvisibility=hidden)
 find_library(log-lib log)
 target_link_libraries(bitchord_analysis ${log-lib})
 
+# JNI glue for the vendored libmpv (see native/mpv/README.md): the app's own
+# bridge, linked against the prebuilt per the ABI being built. libmpv.so
+# itself ships under src/main/jniLibs and needs no build.
+add_library(mpv SHARED IMPORTED)
+set_target_properties(mpv PROPERTIES IMPORTED_LOCATION
+    ${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libmpv.so)
+
+add_library(bitchord_mpv SHARED
+    ${BITCHORD_NATIVE_DIR}/mpv/mpv_bridge.c)
+target_include_directories(bitchord_mpv PRIVATE
+    ${BITCHORD_NATIVE_DIR}/mpv/include)
+target_compile_options(bitchord_mpv PRIVATE -O2 -fvisibility=hidden)
+target_link_libraries(bitchord_mpv mpv ${log-lib})
+target_link_options(bitchord_mpv PRIVATE "-Wl,-z,max-page-size=16384")
+
 # 16KB page-size support (Android 15+ 16KB kernels, Play requirement): align
 # LOAD segments to 16KB. A superset of 4KB alignment, so 4KB devices are
 # unaffected. APK-side alignment of uncompressed .so files is handled by AGP.

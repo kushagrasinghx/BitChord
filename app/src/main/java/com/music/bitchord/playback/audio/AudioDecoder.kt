@@ -44,11 +44,25 @@ enum class AudioDecoder(val available: Boolean) {
 }
 
 /**
+ * Runtime availability, set by engines that probe native libraries after
+ * load. The enum's own [AudioDecoder.available] is the static answer; this
+ * is the live one — libmpv flips it once its `.so` proves loadable.
+ */
+object DecoderAvailability {
+    @Volatile
+    var libmpv: Boolean = false
+}
+
+/** Whether this engine can be chosen right now, on this device, in this build. */
+fun AudioDecoder.isAvailable(): Boolean =
+    available || (this == AudioDecoder.LIBMPV && DecoderAvailability.libmpv)
+
+/**
  * The next *selectable* mode, for rows that cycle. Unavailable engines are
  * skipped — and a stored one from a newer build falls back to the first.
  */
 fun AudioDecoder.next(): AudioDecoder {
-    val selectable = AudioDecoder.entries.filter { it.available }
+    val selectable = AudioDecoder.entries.filter { it.isAvailable() }
     val at = selectable.indexOf(this).takeIf { it >= 0 } ?: -1
     return selectable[(at + 1) % selectable.size]
 }

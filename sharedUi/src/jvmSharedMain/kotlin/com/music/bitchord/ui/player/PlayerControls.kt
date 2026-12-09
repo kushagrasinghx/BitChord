@@ -251,9 +251,9 @@ internal fun PlayerScrubber(
             mixPulse = mixPulse,
             transitionWindow = transitionWindow,
             vibrant = ink != null,
-            activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
-            inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
-            markerColor = ink?.marker ?: Color.White.copy(alpha = 0.5f),
+            activeColor = ink?.active ?: Color(0xFFC7CBB8),
+            inactiveColor = ink?.inactive ?: Color(0xFF6B7F67).copy(alpha = 0.42f),
+            markerColor = ink?.marker ?: Color(0xFF6B7F67).copy(alpha = 0.72f),
         )
         Box(
             modifier = Modifier
@@ -1178,6 +1178,22 @@ private fun TransportGlyph(
     Box(
         modifier = Modifier
             .size(touchSize)
+            .then(
+                if (playPauseMotion != null) {
+                    Modifier
+                        .background(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF75B8F2).copy(alpha = 0.96f),
+                                    Color(0xFF245A91).copy(alpha = 0.94f),
+                                    Color(0xFF102B4B).copy(alpha = 0.98f),
+                                ),
+                            ),
+                            shape = CircleShape,
+                        )
+                        .glassRim(CircleShape)
+                } else Modifier,
+            )
             .then(
                 if (skipMotion != null) Modifier.playerSkipPressCircle(
                     motion = skipMotion,

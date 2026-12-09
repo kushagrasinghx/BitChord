@@ -296,12 +296,12 @@ private fun TopPickCard(
         when (pick.kind) {
             TopPickKind.PERSONAL_STATION -> {
                 PersonalStationArt(Modifier.fillMaxSize())
-                eyebrowColor = Color(0xFFFFD2DA)
+                eyebrowColor = Color(0xFFC7CBB8)
                 branded = true
             }
             TopPickKind.DISCOVERY_STATION -> {
                 DiscoveryStationArt(Modifier.fillMaxSize())
-                eyebrowColor = Color(0xFFCDBDFF)
+                eyebrowColor = Color(0xFFC7CBB8)
                 branded = true
             }
             TopPickKind.MOOD -> {
@@ -745,10 +745,10 @@ private fun PersonalStationArt(modifier: Modifier) {
         SizeCache { size ->
             PersonalBrushes(
                 background = Brush.horizontalGradient(
-                    0f to Color(0xFFF7334F),
-                    0.38f to Color(0xFFFA6094),
-                    0.75f to Color(0xFFF02A4A),
-                    1f to Color(0xFFEE213D),
+                    0f to Color(0xFF0F1F17),
+                    0.38f to Color(0xFF1E3A2E),
+                    0.75f to Color(0xFF294936),
+                    1f to Color(0xFF0F1F17),
                 ),
                 // Each fold's shading runs to where its tip rests; the tip's
                 // swing is small enough that the shading needn't chase it.
@@ -777,12 +777,12 @@ private fun PersonalStationArt(modifier: Modifier) {
 }
 
 private val DiscoveryTopColors = listOf(
-    Color(0xFF3A2496), Color(0xFF2F4FB0), Color(0xFF3B30A0),
-    Color(0xFF2E7FB8), Color(0xFF27988A), Color(0xFF3C8DA8),
+    Color(0xFF1E3A2E), Color(0xFF294936), Color(0xFF365B43),
+    Color(0xFF6B7F67), Color(0xFF466B50), Color(0xFF3A5943),
 )
 private val DiscoveryBottomColors = listOf(
-    Color(0xFF3A2496), Color(0xFF333EA4), Color(0xFF2F62B6),
-    Color(0xFF288B99), Color(0xFF3477BA), Color(0xFF42A296),
+    Color(0xFF0F1F17), Color(0xFF1E3A2E), Color(0xFF294936),
+    Color(0xFF466B50), Color(0xFF6B7F67), Color(0xFF365B43),
 )
 
 /** Where each shard meets the edge, as a share of the width; the inner ones swing. */
@@ -808,16 +808,16 @@ private fun DiscoveryStationArt(modifier: Modifier) {
             }
             DiscoveryBrushes(
                 background = Brush.linearGradient(
-                    listOf(Color(0xFF2A869F), Color(0xFF3477BA)),
+                    listOf(Color(0xFF0F1F17), Color(0xFF1E3A2E)),
                     Offset.Zero,
                     Offset(size.width, size.height),
                 ),
                 top = shards(0f, DiscoveryTopColors),
                 bottom = shards(size.height, DiscoveryBottomColors),
                 arrow = Brush.horizontalGradient(
-                    0f to Color(0xFF502798),
-                    0.55f to Color(0xFF421C88),
-                    1f to Color(0xFF4A2292),
+                    0f to Color(0xFF0F1F17),
+                    0.55f to Color(0xFF294936),
+                    1f to Color(0xFF1E3A2E),
                 ),
             )
         }
@@ -861,7 +861,7 @@ private fun DiscoveryStationArt(modifier: Modifier) {
     }
 }
 
-private val DiscoveryInnerArrow = Color(0xFF3C1981).copy(alpha = 0.35f)
+private val DiscoveryInnerArrow = Color(0xFF0F1F17).copy(alpha = 0.42f)
 
 // ---- Mood for You -------------------------------------------------------------
 

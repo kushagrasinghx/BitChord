@@ -5,9 +5,11 @@
 
 <img src="Logo.png" alt="BitChord app icon" width="200" />
 
-# BitChord
+# NOVA MUSIC
 
-### Aesthetic YouTube Music Client
+### A premium music player built on the open-source BitChord project
+
+> NOVA MUSIC is a customized fork of BitChord. Original project, contributors and GPL-3.0 license are credited below.
 
 <br/>
 

@@ -142,16 +142,32 @@ pub fn window_close(app: AppHandle) {
 }
 
 /// Where a new window goes, as Electron's `setWindowOpenHandler` decided:
-/// a sign-in host opens in the app's own window, everything else in the
+/// a sign-in host opens in the app's agent window, everything else in the
 /// system browser. init.js calls this for window.open and target="_blank"
 /// links; the webview's own new-window handler is the backstop.
+///
+/// Async on purpose: on Windows, creating a webview window from a
+/// *synchronous* command deadlocks the WebView2 event loop — the window
+/// opens white, the whole app freezes (Alt+F4 included) and only Task
+/// Manager ends it (the `WebviewWindowBuilder` known issue the Tauri docs
+/// warn about). Async commands run off the main thread, which is the
+/// documented-safe pattern for `build()` — this sync command was exactly
+/// what froze the app with Google's white sign-in box.
 #[tauri::command]
-pub fn open_url(app: AppHandle, url: String) {
-    if crate::platform::signin::opens_in_app(&url) {
-        let _ = crate::platform::signin::open_browser_window(&app, &url);
-    } else {
-        crate::platform::signin::open_external(&app, &url);
+pub async fn open_url(app: AppHandle, url: String) {
+    match crate::platform::agent::kind_for_url(&url) {
+        Some(kind) => crate::platform::agent::open_signin(&app, kind, Some(url)),
+        None => crate::platform::agent::open_external(&app, &url),
     }
+}
+
+/// The agent window's session report: the shim injected into the sign-in
+/// page sends the cookies it can see (or Discord's token) from the real
+/// service origins, where the session lives. Async for the same reason as
+/// open_url — a verified report closes a webview window.
+#[tauri::command]
+pub async fn agent_report(app: AppHandle, kind: String, payload: String) -> Result<(), String> {
+    crate::platform::agent::handle_report(&app, &kind, &payload).await
 }
 
 /// Saves audio bytes into `Music/BitChord/downloads`, with the same name

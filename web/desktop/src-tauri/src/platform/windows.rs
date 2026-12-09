@@ -4,8 +4,27 @@
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
-use crate::platform::signin::{open_browser_window, open_external, opens_in_app};
 use crate::state::AppState;
+
+/// The WebView2 argument set every window of the app is built with. One set
+/// for all of them: WebView2 only shares one browser process between webviews
+/// whose environments agree, and a second process for a differing arg set is
+/// memory spent on nothing — worse, the environment creation refuses it
+/// outright. The switches Electron set: a music player keeps working while it
+/// is behind other windows or in the tray, and its timers keep their pace.
+/// wry's own defaults (--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection)
+/// are kept, as additional_browser_args replaces them.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion \
+         --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
+         --disable-background-timer-throttling --js-flags=--expose-gc \
+         --autoplay-policy=no-user-gesture-required";
+
+/// A URL the app doesn't host goes to the system browser (the agent module's
+/// opener, re-exported here for the two routing handlers above).
+fn open_external_of(app: &AppHandle, url: &str) {
+    crate::platform::agent::open_external(app, url);
+}
 
 /// Where the page lives: the loopback server in a packaged build, Vite in
 /// development.
@@ -74,17 +93,8 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
-    // The switches Electron set: a music player keeps working while it is behind
-    // other windows or in the tray, and its timers keep their pace. wry's own
-    // defaults (--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection)
-    // are kept, as additional_browser_args replaces them.
     #[cfg(target_os = "windows")]
-    let builder = builder.additional_browser_args(
-        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion \
-         --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
-         --disable-background-timer-throttling --js-flags=--expose-gc \
-         --autoplay-policy=no-user-gesture-required",
-    );
+    let builder = builder.additional_browser_args(BROWSER_ARGS);
     #[cfg(not(target_os = "macos"))]
     let builder = {
         let icon = tauri::image::Image::from_bytes(include_bytes!("../../icons/128x128.png"))?;
@@ -97,11 +107,18 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
             return true;
         }
         let url = url.to_string();
-        if opens_in_app(&url) {
-            let app = app_nav.clone();
-            let _ = open_browser_window(&app, &url);
-        } else {
-            open_external(&app_nav, &url);
+        // Sign-in hosts open in the app's agent window, everything else in
+        // the system browser. The routing itself is spawned: this handler
+        // runs on the main thread, and building a webview window here
+        // deadlocks WebView2 on Windows — the same rules open_url follows.
+        match crate::platform::agent::kind_for_url(&url) {
+            Some(kind) => {
+                let app = app_nav.clone();
+                tauri::async_runtime::spawn(async move {
+                    crate::platform::agent::open_signin(&app, kind, Some(url));
+                });
+            }
+            None => open_external_of(&app_nav, &url),
         }
         false
     })
@@ -112,11 +129,16 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     })
     .on_new_window(move |url, _features| {
         let url = url.to_string();
-        if opens_in_app(&url) {
-            let app = app_new.clone();
-            let _ = open_browser_window(&app, &url);
-        } else {
-            open_external(&app_new, &url);
+        // Same routing and the same deadlock rules as on_navigation: the
+        // window is built in a spawned task, this handler only denies.
+        match crate::platform::agent::kind_for_url(&url) {
+            Some(kind) => {
+                let app = app_new.clone();
+                tauri::async_runtime::spawn(async move {
+                    crate::platform::agent::open_signin(&app, kind, Some(url));
+                });
+            }
+            None => open_external_of(&app_new, &url),
         }
         tauri::webview::NewWindowResponse::Deny
     })

@@ -1,0 +1,31 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "agent",
+  "description": "The sign-in agent window on the real service origins (agent.rs); it reports the session back to the app. Remote origins are denied everything unless this capability grants it — the report is exactly what the sign-in page sends.",
+  "windows": [
+    "agent"
+  ],
+  "remote": {
+    "urls": [
+      "https://music.youtube.com/*",
+      "https://www.youtube.com/*",
+      "https://youtube.com/*",
+      "https://accounts.google.com/*",
+      "https://accounts.youtube.com/*",
+      "https://consent.google.com/*",
+      "https://myaccount.google.com/*",
+      "https://www.google.com/*",
+      "https://open.spotify.com/*",
+      "https://accounts.spotify.com/*",
+      "https://www.spotify.com/*",
+      "https://discord.com/*",
+      "https://canary.discord.com/*",
+      "https://ptb.discord.com/*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "allow-agent-report",
+    "allow-open-url"
+  ]
+}

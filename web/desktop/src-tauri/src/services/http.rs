@@ -178,33 +178,101 @@ pub fn decode_body(body: &str, encoding: &str) -> Vec<u8> {
     }
 }
 
+/// The cookies the given URL's host would receive, read straight from the
+/// webview's native cookie store — HttpOnly cookies included, which is where
+/// YouTube's whole session lives. Every cookie reader in the app goes through
+/// this one.
+///
+/// Platform split, and it matters: wry's `cookies_for_url` is only correct
+/// where the engine itself does the matching (WebView2 asks its cookie
+/// manager; WebKitGTK asks libsoup). On macOS wry fetches every cookie and
+/// then compares `cookie.domain() == url.domain()` as *strings* — but
+/// `NSHTTPCookie.domain` carries the `Set-Cookie` attribute verbatim
+/// (`.youtube.com`), which the cookie crate surfaces without the leading
+/// dot, while the URL's host is `music.youtube.com`. A host never equals its
+/// parent domain, so on WKWebView that filter drops every cookie a site set
+/// with a `Domain=` attribute — which is YouTube's whole session: SID, the
+/// `__Secure-1PSID`/`__Secure-3PSID` pair, the rotating `PSIDTS` pair,
+/// `LOGIN_INFO`, SAPISID. There the whole store is read instead
+/// ([tauri::WebviewWindow::cookies]) and matched with [domain_matches], the
+/// rules a browser applies. Windows and Linux keep `cookies_for_url` — their
+/// engines match correctly.
+pub fn jar_cookies(app: &tauri::AppHandle, url: &str) -> Vec<(String, String)> {
+    let Ok(parsed) = url::Url::parse(url) else {
+        return Vec::new();
+    };
+    let Some(webview) = app
+        .get_webview_window("main")
+        .or_else(|| app.webview_windows().into_values().next())
+    else {
+        return Vec::new();
+    };
+    #[cfg(target_os = "macos")]
+    let cookies = match webview.cookies() {
+        Ok(all) => {
+            let host = parsed.host_str().unwrap_or_default().trim().to_ascii_lowercase();
+            let scheme = parsed.scheme().to_ascii_lowercase();
+            all.into_iter()
+                // A secure cookie rides https only.
+                .filter(|cookie| {
+                    let secure = cookie.secure().unwrap_or(false);
+                    (secure && scheme == "https") || !secure
+                })
+                .filter(|cookie| {
+                    let domain = cookie.domain().unwrap_or_default();
+                    domain_matches(domain, &host)
+                })
+                .collect::<Vec<_>>()
+        }
+        Err(_) => Vec::new(),
+    };
+    #[cfg(not(target_os = "macos"))]
+    let cookies = webview.cookies_for_url(parsed).unwrap_or_default();
+    cookies
+        .into_iter()
+        .filter(|cookie| !cookie.name().trim().is_empty() && !cookie.value().trim().is_empty())
+        .map(|cookie| (cookie.name().trim().to_string(), cookie.value().trim().to_string()))
+        .collect()
+}
+
+/// RFC 6265 §5.1.4 domain-match, the way a browser decides which cookies a
+/// host receives: an exact match, or the host ending in the cookie's domain
+/// at a dot — `music.youtube.com` matches `.youtube.com` and itself, never
+/// `notyoutube.com`. This is the matching `cookies_for_url` stands in for on
+/// the engines that do it natively (and gets wrong on macOS, see
+/// [jar_cookies]).
+#[cfg(target_os = "macos")]
+fn domain_matches(cookie_domain: &str, host: &str) -> bool {
+    let domain = cookie_domain.trim().trim_start_matches('.').trim_end_matches('.').to_ascii_lowercase();
+    let host = host.trim().to_ascii_lowercase();
+    if domain.is_empty() || host.is_empty() {
+        return false;
+    }
+    if host == domain {
+        return true;
+    }
+    host.len() > domain.len()
+        && host.ends_with(&domain)
+        && host.as_bytes()[host.len() - domain.len() - 1] == b'.'
+}
+
 /// Reads one cookie from the webview's jar, including httpOnly cookies.
 pub async fn cookie(
     app: &tauri::AppHandle,
     url: &str,
     name: &str,
 ) -> Option<String> {
-    let parsed = url::Url::parse(url).ok()?;
-    let webview = app
-        .get_webview_window("main")
-        .or_else(|| app.webview_windows().into_values().next())?;
-    let cookies = webview.cookies_for_url(parsed).ok()?;
-    cookies
+    jar_cookies(app, url)
         .into_iter()
-        .find(|cookie| cookie.name() == name && !cookie.value().is_empty())
-        .map(|cookie| cookie.value().to_string())
+        .find(|(cookie_name, value)| cookie_name == name && !value.is_empty())
+        .map(|(_, value)| value)
 }
 
 /// Every cookie for a URL, as a `Cookie` header value.
 pub async fn cookie_header(app: &tauri::AppHandle, url: &str) -> Option<String> {
-    let parsed = url::Url::parse(url).ok()?;
-    let webview = app
-        .get_webview_window("main")
-        .or_else(|| app.webview_windows().into_values().next())?;
-    let cookies = webview.cookies_for_url(parsed).ok()?;
-    let value = cookies
+    let value = jar_cookies(app, url)
         .iter()
-        .map(|cookie| format!("{}={}", cookie.name(), cookie.value()))
+        .map(|(name, value)| format!("{name}={value}"))
         .collect::<Vec<_>>()
         .join("; ");
     if value.is_empty() {

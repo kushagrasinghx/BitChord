@@ -21,6 +21,13 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 use crate::state::AppState;
 
+/// The scripts the agent window runs on every service page it lands on: the
+/// shim reports the session (cookies or Discord's token) over IPC, and the
+/// chrome spoof papers over the fingerprints Google checks before serving
+/// the sign-in (agent.rs).
+pub const AGENT_SHIM: &str = include_str!("platform/agent_shim.js");
+pub const CHROME_SPOOF: &str = include_str!("platform/chrome_spoof.js");
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -58,6 +65,7 @@ pub fn run() {
             commands::window_maximize,
             commands::window_close,
             commands::open_url,
+            commands::agent_report,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -125,13 +133,13 @@ pub fn run() {
             WindowEvent::Destroyed => {
                 let label = window.label().to_string();
                 if label != "main" {
-                    crate::platform::signin::close_window(window.app_handle(), &label);
+                    // The agent window's own destruction needs no bookkeeping.
                 } else {
                     let app = window.app_handle();
-                    // Sign-in windows don't outlive the player; the Discord
-                    // presence comes down too (Electron's 'closed' handler).
-                    crate::platform::signin::close_all_windows(app);
-                    crate::services::discord::close_discord_window(app);
+                    // The sign-in window doesn't outlive the player; the
+                    // Discord presence comes down too (Electron's 'closed'
+                    // handler).
+                    crate::platform::agent::close_agent(app);
                     {
                         let app = app.clone();
                         tauri::async_runtime::spawn(async move {
@@ -166,7 +174,11 @@ pub fn run() {
 /// YouTube session cookie (a sign-out can rotate `SID` alone) and Spotify's
 /// `sp_dc`. While the loop is awake it also notices a minimized window and
 /// lets the memory the page isn't using go back to the system, as Electron's
-/// 'minimize' hook did.
+/// 'minimize' hook did. The reads go through http::jar_cookies, whose
+/// macOS path matches cookies the way a browser does (wry's own
+/// `cookies_for_url` filter drops YouTube's whole session on WKWebView).
+/// The agent window's sign-ins land in the same store, so this loop is the
+/// backstop that keeps the page current even without a shim report.
 async fn watch_cookies(app: tauri::AppHandle) {
     const YOUTUBE_COOKIES: [&str; 6] = [
         "SAPISID",
@@ -183,19 +195,11 @@ async fn watch_cookies(app: tauri::AppHandle) {
     let mut was_minimized = false;
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        let Some(window) = app.get_webview_window("main") else {
-            continue;
-        };
         let cookie = |url: &str, name: &str| -> Option<String> {
-            window
-                .cookies_for_url(url.parse().expect("a url"))
-                .ok()
-                .and_then(|cookies| {
-                    cookies
-                        .into_iter()
-                        .find(|cookie| cookie.name() == name)
-                        .map(|cookie| cookie.value().to_string())
-                })
+            crate::services::http::jar_cookies(&app, url)
+                .into_iter()
+                .find(|(cookie_name, value)| cookie_name == name && !value.is_empty())
+                .map(|(_, value)| value)
         };
         // The whole YouTube set, so a rotation in any one of them is a change.
         let youtube = YOUTUBE_COOKIES
@@ -213,7 +217,10 @@ async fn watch_cookies(app: tauri::AppHandle) {
             pending_spotify = true;
         }
         // Minimized: nobody sees the page, so its memory goes back (memory.rs).
-        let minimized = window.is_minimized().unwrap_or(false);
+        let minimized = app
+            .get_webview_window("main")
+            .and_then(|window| window.is_minimized().ok())
+            .unwrap_or(false);
         if minimized && !was_minimized {
             platform::memory::release_page_memory(&app);
         }

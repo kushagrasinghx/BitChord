@@ -183,8 +183,11 @@ async fn handle(app: &AppHandle, method: &str, params: &Value) -> Result<Value, 
             Ok(state)
         }
         "spotify.signIn" => {
-            crate::platform::signin::open_spotify_sign_in(app)
-                .map_err(|error| BridgeError::internal(error.to_string()))?;
+            // The agent window on accounts.spotify.com holds the session the
+            // app reads from the shared webview store (bridge_call is async,
+            // so the window is built off the main thread, as WebView2
+            // requires).
+            crate::platform::agent::open_signin(&app, crate::platform::agent::AgentKind::Spotify, None);
             Ok(json!({}))
         }
         "spotify.playlists" => spotify::playlists(app, number(params, "offset")).await,

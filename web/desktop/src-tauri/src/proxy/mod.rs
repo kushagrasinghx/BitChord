@@ -604,6 +604,9 @@ async fn callback_handler(
 }
 
 /// Waits for a callback of `kind` (used by the Discord sign-in window).
+/// The sign-in window moved to the agent shim's IPC reports (agent.rs), so
+/// this helper sits unused for now — kept as part of the proxy's surface.
+#[allow(dead_code)]
 pub async fn wait_for_callback(
     app: &tauri::AppHandle,
     kind: &'static str,

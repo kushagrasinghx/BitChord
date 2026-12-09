@@ -565,6 +565,11 @@ function TrackMenuItems({
  * The ⋯ button for a track: `'now-playing'` (miniplayer & full-screen player)
  * or `'outside'` (track rows, cards, and search results), matching Android's
  * SongActionsMenu without "Remove from cache" or "Lyrics offset".
+ *
+ * The same menu also serves right-clicks, like a native context menu:
+ * `contextPoint` carries a right-click's cursor position for hosts that open
+ * it from anywhere in a larger region (a track row, a card), and a
+ * right-click on the ⋯ button itself opens it right where the pointer is.
  */
 export function TrackMenu({
   track,
@@ -573,6 +578,8 @@ export function TrackMenu({
   variant = 'outside',
   source,
   onOpenChange,
+  contextPoint,
+  onContextClose,
 }: {
   track: Track;
   className?: string;
@@ -584,12 +591,25 @@ export function TrackMenu({
   source?: QueueSource | null;
   /** Told when the menu opens and closes; most mounts don't need to know. */
   onOpenChange?: (open: boolean) => void;
+  /** The right-click's cursor position; set while the cursor menu is open. */
+  contextPoint?: { x: number; y: number } | null;
+  /** Told to close the cursor menu (the same onClose for every path). */
+  onContextClose?: () => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const close = useCallback(() => setAnchor(null), []);
+  // The button's own right-click; separate from the host's contextPoint so
+  // both can be open-candidates whichever arrives.
+  const [ownPoint, setOwnPoint] = useState<{ x: number; y: number } | null>(null);
+  const close = useCallback(() => {
+    setAnchor(null);
+    setOwnPoint(null);
+    onContextClose?.();
+  }, [onContextClose]);
+  const fromCursor = contextPoint ?? ownPoint;
+  const open = anchor !== null || fromCursor !== null;
   useEffect(() => {
-    onOpenChange?.(anchor !== null);
-  }, [anchor, onOpenChange]);
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
 
   return (
     <>
@@ -597,20 +617,28 @@ export function TrackMenu({
         className={className}
         aria-label={`More options for ${track.title}`}
         aria-haspopup="menu"
-        aria-expanded={anchor !== null}
-        data-open={anchor !== null || undefined}
+        aria-expanded={open}
+        data-open={open || undefined}
         onClick={(event) => {
           event.stopPropagation();
           setAnchor(anchor ? null : event.currentTarget);
         }}
         onDoubleClick={(event) => event.stopPropagation()}
+        onContextMenu={(event) => {
+          // Right-click on the ⋯ itself: the same menu, at the cursor, the
+          // way the row's own right-click opens it. Kept off the host's
+          // handlers so the two paths can't race.
+          event.preventDefault();
+          event.stopPropagation();
+          setOwnPoint({ x: event.clientX, y: event.clientY });
+        }}
       >
         <MoreHorizontal size={18} strokeWidth={2} />
       </button>
-      {anchor && (
+      {(anchor || fromCursor) && (
         <Menu
-          anchor={anchor}
-          placement={placement}
+          anchor={anchor ?? fromCursor!}
+          placement={anchor ? placement : 'below-start'}
           onClose={close}
           label={track.title}
           panelClassName="w-[252px]"

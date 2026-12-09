@@ -708,55 +708,65 @@ impl Inner {
     }
 }
 
-/// Opens discord.com in a window and waits for the token it reads there.
+/// Opens the sign-in agent window on discord.com (the agent shim reports the
+/// token it reads from localStorage, and [adopt_token] takes it from there).
 pub async fn connect(app: &AppHandle) -> BridgeResult<Value> {
-    open_discord_window(app).await?;
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        match crate::proxy::wait_for_callback(&app, "discord", Duration::from_secs(120)).await {
-            Some(value) => {
-                let Some(token) = value.get("token").and_then(Value::as_str) else {
-                    return;
-                };
-                let token = token.to_string();
-                // The extension kept asking within its window; a single network
-                // hiccup shouldn't lose the sign-in.
-                let mut user = None;
-                for attempt in 0..3 {
-                    match user_info(&app, &token).await {
-                        Ok(found) => {
-                            user = Some(found);
-                            break;
-                        }
-                        Err(error) => {
-                            if attempt == 2 {
-                                log::warn!("BitChord: Discord account check failed: {error}");
-                            } else {
-                                tokio::time::sleep(Duration::from_secs(2)).await;
-                            }
-                        }
-                    }
-                }
-                let Some(user) = user else {
-                    return;
-                };
-                let state = app.state::<AppState>();
-                state.storage.set_one(
-                    ACCOUNT_KEY,
-                    json!({ "token": token, "user": user }),
-                );
-                state.storage.set_one(ENABLED_KEY, json!(true));
-                {
-                    let mut inner = state.discord.inner.lock().await;
-                    inner.problem = None;
-                }
-                close_discord_window(&app);
-                announce(&app).await;
+    {
+        let state = app.state::<AppState>();
+        let mut inner = state.discord.inner.lock().await;
+        inner.problem = None;
+        inner.status = "off";
+    }
+    announce(app).await;
+    // bridge_call is async, so the agent window is built off the main
+    // thread — the only safe place for `build()` on Windows.
+    crate::platform::agent::open_signin(app, crate::platform::agent::AgentKind::Discord, None);
+    Ok(state(app).await)
+}
+
+/// The token the agent shim read from discord.com's localStorage: verified
+/// against the account endpoint, then kept in the bridge's storage — the
+/// same thing the extension's connect flow did with it. Three tries, the
+/// way the extension kept asking within its window: a single network hiccup
+/// shouldn't lose the sign-in.
+pub(crate) async fn adopt_token(app: &AppHandle, token: &str) -> BridgeResult<()> {
+    let mut user = None;
+    let mut last_error = None;
+    for attempt in 0..3 {
+        match user_info(app, token).await {
+            Ok(found) => {
+                user = Some(found);
+                break;
             }
-            None => log::warn!("BitChord: no Discord session turned up"),
+            Err(error) => {
+                last_error = Some(error);
+                if attempt < 2 {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+            }
         }
-    });
-    Ok(json!({}))
+    }
+    let Some(user) = user else {
+        let error = last_error.unwrap_or_else(|| BridgeError::internal("Discord account check failed"));
+        let state = app.state::<AppState>();
+        let mut inner = state.discord.inner.lock().await;
+        inner.problem = Some(error.message.clone());
+        drop(inner);
+        announce(app).await;
+        return Err(error);
+    };
+    let state = app.state::<AppState>();
+    state.storage.set_one(
+        ACCOUNT_KEY,
+        json!({ "token": token, "user": user }),
+    );
+    state.storage.set_one(ENABLED_KEY, json!(true));
+    {
+        let mut inner = state.discord.inner.lock().await;
+        inner.problem = None;
+    }
+    announce(app).await;
+    Ok(())
 }
 
 pub async fn disconnect(app: &AppHandle) -> BridgeResult<Value> {
@@ -850,92 +860,3 @@ pub async fn all_pages_closed(app: &AppHandle) {
     });
 }
 
-// ---- The discord.com window -------------------------------------------------------
-
-fn discord_window_label() -> &'static str {
-    "discord-sign-in"
-}
-
-async fn open_discord_window(app: &AppHandle) -> BridgeResult<()> {
-    let callback = app.state::<AppState>().proxy.callback_url();
-    let script = format!(
-        r#"(function() {{
-  var CALLBACK = {callback:?};
-  function readToken() {{
-    try {{
-      var frame = document.createElement('iframe');
-      frame.style.display = 'none';
-      document.body.appendChild(frame);
-      var raw = frame.contentWindow.localStorage.getItem('token');
-      frame.remove();
-      return raw ? raw.slice(1, -1) : '';
-    }} catch (e) {{ return ''; }}
-  }}
-  function deliver(token) {{
-    // Two channels, because a page on https://discord.com can't always POST
-    // to the loopback server: the title is read by the window's own
-    // on_document_title_changed handler, and the fetch is sent no-cors with
-    // a simple content type, so no CORS preflight can refuse it.
-    try {{ document.title = 'BC:' + token; }} catch (e) {{}}
-    try {{
-      fetch(CALLBACK, {{
-        method: 'POST',
-        mode: 'no-cors',
-        headers: {{ 'Content-Type': 'text/plain' }},
-        body: JSON.stringify({{ kind: 'discord', value: {{ token: token }} }})
-      }}).catch(function () {{}});
-    }} catch (e) {{}}
-  }}
-  function poll() {{
-    var token = readToken();
-    if (token) {{
-      deliver(token);
-      return;
-    }}
-    setTimeout(poll, 1000);
-  }}
-  if (document.readyState === 'loading') {{
-    document.addEventListener('DOMContentLoaded', function() {{ setTimeout(poll, 500); }});
-  }} else {{
-    setTimeout(poll, 500);
-  }}
-}})();"#
-    );
-
-    if let Some(window) = app.get_webview_window(discord_window_label()) {
-        let _ = window.set_focus();
-        let _ = window.eval(&script);
-        return Ok(());
-    }
-    let app_for_title = app.clone();
-    let window = tauri::WebviewWindowBuilder::new(
-        app,
-        discord_window_label(),
-        tauri::WebviewUrl::External("https://discord.com/app".parse().map_err(|_| {
-            BridgeError::internal("discord.com is not a valid URL")
-        })?),
-    )
-    .title("BitChord")
-    .inner_size(1100.0, 760.0)
-    .initialization_script(&script)
-    .on_document_title_changed(move |window, title| {
-        if let Some(token) = title.strip_prefix("BC:") {
-            let state = app_for_title.state::<AppState>();
-            let _ = state.proxy_callbacks.send(crate::proxy::Callback {
-                kind: "discord".into(),
-                value: json!({ "token": token }),
-            });
-            let _ = window.set_title("BitChord");
-        }
-    })
-    .build()
-    .map_err(|error| BridgeError::internal(format!("couldn't open Discord: {error}")))?;
-    let _ = window.show();
-    Ok(())
-}
-
-pub fn close_discord_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(discord_window_label()) {
-        let _ = window.close();
-    }
-}

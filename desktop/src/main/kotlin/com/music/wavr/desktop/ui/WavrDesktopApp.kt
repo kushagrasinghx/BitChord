@@ -112,7 +112,6 @@ fun WavrDesktopApp(
         onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
         onToggleGapless = appState::setGapless,
         onToggleAutoplay = appState::setAutoplay,
-        onToggleHideAiSongs = appState::setHideAiSongs,
     )
 }
 
@@ -173,7 +172,6 @@ fun WavrDesktopRoot(
     onRedetectMpv: () -> Unit = {},
     onToggleGapless: (Boolean) -> Unit = {},
     onToggleAutoplay: (Boolean) -> Unit = {},
-    onToggleHideAiSongs: (Boolean) -> Unit = {},
 ) {
     WavrTheme(mode = ui.settings.theme) {
         val colors = WavrThemeTokens.colors
@@ -287,7 +285,6 @@ fun WavrDesktopRoot(
                                 onRedetectMpv = onRedetectMpv,
                                 onToggleGapless = onToggleGapless,
                                 onToggleAutoplay = onToggleAutoplay,
-                                onToggleHideAiSongs = onToggleHideAiSongs,
                             )
                         }
                     }

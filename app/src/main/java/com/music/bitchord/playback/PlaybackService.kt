@@ -86,6 +86,7 @@ import com.music.bitchord.playback.cast.CastStream
 import com.music.bitchord.playback.audio.PrecisionAudioSink
 import com.music.bitchord.playback.audio.prefersFfmpeg
 import com.music.bitchord.playback.audio.usesFfmpegRenderer
+import com.music.bitchord.playback.mpv.MpvEngine
 import com.music.bitchord.playback.dsd.DsdExtractorsFactory
 import com.music.bitchord.playback.audio.DirectAudioProbe
 import com.music.bitchord.playback.audio.OutputNegotiator
@@ -1482,6 +1483,9 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             AppSettings.audioDecoder.drop(1).collect { requestOutputReconfiguration(rebuild = true) }
         }
+        // Warm libmpv's availability off the main thread, so the decoder
+        // choice already knows whether to offer it before Settings opens.
+        scope.launch(Dispatchers.IO) { MpvEngine.probeLibraries() }
         // While the watch is the speaker this process serves its audio, and a
         // paused service drops out of the foreground after ten minutes — after
         // which Android may freeze the process mid-stream. Held up for the

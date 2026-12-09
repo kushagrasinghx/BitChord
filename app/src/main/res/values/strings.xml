@@ -218,6 +218,7 @@
     <string name="audio_decoder_system_only">System only</string>
     <string name="audio_decoder_system_only_detail">No FFmpeg; exotic formats may not play</string>
     <string name="audio_decoder_libmpv">libmpv</string>
+    <string name="audio_decoder_libmpv_detail">A whole player of its own — gapless, every format</string>
     <string name="audio_decoder_symphonia">Symphonia</string>
     <string name="audio_decoder_unavailable">Not in this build yet — coming as a backend</string>
     <string name="audio_decoder_footer">Switching rebuilds playback in place — the song keeps playing.</string>

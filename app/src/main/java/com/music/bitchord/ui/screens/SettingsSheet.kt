@@ -165,6 +165,7 @@ import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.audio.AudioDecoder
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
+import com.music.bitchord.playback.audio.isAvailable
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.playback.smart.AutomixModels
 import com.music.bitchord.R
@@ -2519,7 +2520,9 @@ private fun AudioDecoder.detail(): String = stringResource(
         AudioDecoder.AUTOMATIC -> R.string.audio_decoder_automatic_detail
         AudioDecoder.PREFER_FFMPEG -> R.string.audio_decoder_prefer_ffmpeg_detail
         AudioDecoder.SYSTEM_ONLY -> R.string.audio_decoder_system_only_detail
-        AudioDecoder.LIBMPV, AudioDecoder.SYMPHONIA -> R.string.audio_decoder_unavailable
+        AudioDecoder.LIBMPV ->
+            if (isAvailable()) R.string.audio_decoder_libmpv_detail else R.string.audio_decoder_unavailable
+        AudioDecoder.SYMPHONIA -> R.string.audio_decoder_unavailable
     },
 )
 
@@ -3268,7 +3271,7 @@ fun SettingsChoicePage(
                     label = { it.localizedLabel() },
                     detail = { it.detail() },
                     footer = stringResource(R.string.audio_decoder_footer),
-                    enabled = { it.available },
+                    enabled = { it.isAvailable() },
                 ) { decoder ->
                     AppSettings.setAudioDecoder(decoder)
                     onChosen()

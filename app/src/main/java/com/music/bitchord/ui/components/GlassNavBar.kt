@@ -73,10 +73,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 
 /**
  * The liquid glass navigation bar: the iOS 26 shape where the now playing
- * controls and the tabs are one component rather than two stacked bars.
+ * controls and the tabs are arranged as a floating glass navigation group.
  *
- * Expanded, it is a full width now playing pill sitting over the tab pill, with
- * Search as the pill's last tab. Scrolling down collapses it inline — the tabs
+ * Expanded, the main tabs stay inside their own long pill and Search remains
+ * in a separate circular glass button beside it, matching NOVA's reference.
+ * Scrolling down collapses it inline — the tabs
  * fold down to just the selected one, the now playing controls narrow into the
  * gap between it and Search, and the whole thing becomes a single row the width
  * of the screen. Scrolling back up expands it. The fold is driven by
@@ -88,7 +89,7 @@ import androidx.compose.foundation.layout.fillMaxSize
  * MainActivity draws [MiniPlayer] and [FloatingBottomBar] instead.
  *
  * [song] null means nothing is playing, and the accessory is simply absent: the
- * bar is then the tab pill and Search alone, and the collapse still works.
+ * main tab pill and standalone Search button remain independently usable.
  */
 @Composable
 fun GlassNavBar(
@@ -133,9 +134,8 @@ fun GlassNavBar(
     // handler out of the key.
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
 
-    // Search is the odd one out when collapsed: a circle of its own at the end
-    // of the row. It is the last tab in BitChord's order, which is where the
-    // shape wants it anyway. Expanded, it is folded back into the pill.
+    // Search stays a standalone circular glass button in both expanded and
+    // inline layouts; all other existing tabs remain grouped in the long pill.
     val standaloneIndex = tabs.lastIndex
 
     // A factory, not a value — see the note in FloatingTabBar's header. Each of
@@ -237,9 +237,8 @@ fun GlassNavBar(
         contentKey = remember(selectedIndex, tabs, contentColor) {
             listOf(selectedIndex, tabs, contentColor)
         },
-        // Expanded, Search shares the tab pill; collapsed, it is the circle at
-        // the end of the row.
-        mergeStandaloneWhenExpanded = true,
+        // Keep Search detached as its own circular glass button in every state.
+        mergeStandaloneWhenExpanded = false,
     ) {
         tabs.forEachIndexed { index, tab ->
             val isSelected = index == selectedIndex

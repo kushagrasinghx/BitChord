@@ -10904,24 +10904,21 @@ private open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRen
 }
 
 /**
- * [selector] with no decoders for ALAC or AC-4, so `MediaCodecAudioRenderer`
- * reports them unsupported and the track selector hands them to FFmpeg —
- * unless this build's FFmpeg cannot decode one (an ABI it was not built for),
- * where a vendor codec is still better than none. Wraps rather than replaces,
- * so a subclass's own selector (the FLAC one) keeps working underneath.
+ * [selector] with no decoders for ALAC, so `MediaCodecAudioRenderer` reports
+ * it unsupported and the track selector hands it to FFmpeg — unless this
+ * build's FFmpeg cannot decode it (an ABI it was not built for), where a
+ * vendor codec is still better than none. Wraps rather than replaces, so a
+ * subclass's own selector (the FLAC one) keeps working underneath.
  *
- * AC-4 joins ALAC for the same reason: the platform decoders that claim it
- * misbehave mid-track, and a codec that fails mid-playback is never retried
- * on the next renderer.
+ * AC-4 is deliberately not excluded: it goes to Android's own AC-4 decoder
+ * for Dolby, which is what renders its Atmos. The platform decoders that
+ * claim ALAC misbehave mid-track, and a codec that fails mid-playback is
+ * never retried on the next renderer — that reasoning never covered AC-4's
+ * Dolby decoder.
  */
 private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
     MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
-        val ffmpegFirst = when (mimeType) {
-            MimeTypes.AUDIO_ALAC -> ffmpegDecodesAlac
-            MimeTypes.AUDIO_AC4 -> ffmpegDecodesAc4
-            else -> false
-        }
-        if (ffmpegFirst) {
+        if (mimeType == MimeTypes.AUDIO_ALAC && ffmpegDecodesAlac) {
             emptyList()
         } else {
             selector.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
@@ -10934,7 +10931,6 @@ private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
  * than on the main thread while a player is built.
  */
 private val ffmpegDecodesAlac by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC) }
-private val ffmpegDecodesAc4 by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_AC4) }
 
 /**
  * Every lyric setting the service's lyrics depend on, emitting once per real

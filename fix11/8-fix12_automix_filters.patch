@@ -1,0 +1,275 @@
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/FfmpegDecoder.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/FfmpegDecoder.kt
+index aa361028..8b7cfd3b 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/FfmpegDecoder.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/FfmpegDecoder.kt
+@@ -1,5 +1,6 @@
+ package com.music.wavr.desktop.audio
+ 
++import com.music.wavr.desktop.CrashLog
+ import org.bytedeco.ffmpeg.avcodec.AVCodecContext
+ import org.bytedeco.ffmpeg.avcodec.AVPacket
+ import org.bytedeco.ffmpeg.avformat.AVFormatContext
+@@ -50,6 +51,20 @@ import org.bytedeco.ffmpeg.global.swresample.swr_free
+ import org.bytedeco.ffmpeg.global.swresample.swr_get_out_samples
+ import org.bytedeco.ffmpeg.global.swresample.swr_init
+ import org.bytedeco.ffmpeg.swresample.SwrContext
++import org.bytedeco.ffmpeg.avfilter.AVFilterContext
++import org.bytedeco.ffmpeg.avfilter.AVFilterGraph
++import org.bytedeco.ffmpeg.global.avfilter.av_buffersink_get_frame
++import org.bytedeco.ffmpeg.global.avfilter.av_buffersrc_add_frame
++import org.bytedeco.ffmpeg.global.avfilter.avfilter_get_by_name
++import org.bytedeco.ffmpeg.global.avfilter.avfilter_graph_alloc
++import org.bytedeco.ffmpeg.global.avfilter.avfilter_graph_config
++import org.bytedeco.ffmpeg.global.avfilter.avfilter_graph_create_filter
++import org.bytedeco.ffmpeg.global.avfilter.avfilter_graph_free
++import org.bytedeco.ffmpeg.global.avfilter.avfilter_graph_parse_ptr
++import org.bytedeco.ffmpeg.global.avfilter.avfilter_inout_alloc
++import org.bytedeco.ffmpeg.global.avutil.av_channel_layout_describe
++import org.bytedeco.ffmpeg.global.avutil.av_get_sample_fmt_name
++import org.bytedeco.ffmpeg.global.avutil.av_frame_unref
+ import org.bytedeco.javacpp.BytePointer
+ import org.bytedeco.javacpp.Pointer
+ import org.bytedeco.javacpp.PointerPointer
+@@ -109,6 +124,25 @@ internal class FfmpegDecoder : SampleSource {
+     var measuredFormat: StreamFormatInfo? = null
+         private set
+ 
++    // --- fix12: in-graph audio filters -----------------------------------------
++    // The same filters mpv would run (dynaudnorm, silenceremove, pan=mono),
++    // run by the same FFmpeg, in-process, between decode and resample. The
++    // engine's lavfi chain supplies the spec; a request is consumed on the
++    // decode thread, which alone touches the graph.
++    private var filterGraph: AVFilterGraph? = null
++    private var filterSrc: AVFilterContext? = null
++    private var filterSink: AVFilterContext? = null
++    private var filterFrame: AVFrame? = null
++    private var filterFlushed = false
++
++    @Volatile private var filterRequested: String? = null
++    private var appliedFilterSpec: String? = null
++
++    /** Ask the decode thread to (re)build its filter graph; null clears it. */
++    fun requestFilterSpec(spec: String?) {
++        filterRequested = spec.orEmpty()
++    }
++
+     /**
+      * Opens [url] (http(s) or a local file path) and prepares to decode it.
+      * [windowed] reads the network a 512 KiB range at a time — required for googlevideo,
+@@ -284,22 +318,117 @@ internal class FfmpegDecoder : SampleSource {
+         val container = format ?: return null
+         val pkt = packet ?: return null
+         val decoded = frame ?: return null
++        refreshFilters(context)
+ 
+         while (true) {
+             // Whatever the decoder is already holding, before asking for more.
+             val received = avcodec_receive_frame(context, decoded)
+             if (received == 0) {
++                val filtered = filterSink
++                if (filtered != null) {
++                    // Through the graph: dynaudnorm / silenceremove / pan, the same
++                    // filters mpv would run, run by the same FFmpeg in-process.
++                    if (av_buffersrc_add_frame(filterSrc, decoded) < 0) continue
++                    val out = filterFrame ?: continue
++                    while (av_buffersink_get_frame(filtered, out) >= 0) {
++                        val block = convert(out)
++                        av_frame_unref(out)
++                        if (block != null && block.isNotEmpty()) return block
++                    }
++                    continue
++                }
+                 val block = convert(decoded) ?: return null
+                 // Empty when the whole frame fell before a seek target; on to the next one.
+                 if (block.isNotEmpty()) return block
+                 continue
+             }
+-            if (received == AVERROR_EOF) return null
++            if (received == AVERROR_EOF) {
++                // Flush what the graph is still holding (dynaudnorm works a window behind).
++                val filtered = filterSink
++                if (filtered != null && !filterFlushed) {
++                    filterFlushed = true
++                    av_buffersrc_add_frame(filterSrc, null as AVFrame?)
++                    val out = filterFrame
++                    while (out != null && av_buffersink_get_frame(filtered, out) >= 0) {
++                        val block = convert(out)
++                        av_frame_unref(out)
++                        if (block != null && block.isNotEmpty()) return block
++                    }
++                }
++                return null
++            }
+             // Every other negative means "not enough input yet".
+             if (!pump(container, pkt, context)) return null
+         }
+     }
+ 
++    // --- fix12: filter graph lifecycle (decode thread only) ----------------------
++
++    /** Applies a pending [requestFilterSpec]: rebuilds the graph when the spec changed. */
++    private fun refreshFilters(context: AVCodecContext) {
++        val requested = filterRequested ?: return
++        if (requested == appliedFilterSpec) return
++        appliedFilterSpec = requested
++        closeFilters()
++        filterFlushed = false
++        val spec = requested.ifBlank { null } ?: return
++        runCatching { buildFilters(context, spec) }
++            .onFailure {
++                CrashLog.log("ffmpeg: filter graph failed ($spec): ${it.message}; playing unfiltered")
++                closeFilters()
++            }
++    }
++
++    private fun buildFilters(context: AVCodecContext, spec: String) {
++        val graph = avfilter_graph_alloc() ?: error("avfilter_graph_alloc failed")
++        val layoutName = ByteArray(128)
++        av_channel_layout_describe(context.ch_layout(), layoutName, layoutName.size.toLong())
++        val layout = String(layoutName, Charsets.UTF_8).substringBefore('\u0000').trim()
++        val args = "time_base=1/${context.sample_rate()}:sample_rate=${context.sample_rate()}:" +
++            "sample_fmt=${av_get_sample_fmt_name(context.sample_fmt())?.string ?: "fltp"}:channel_layout=$layout"
++        val src = AVFilterContext()
++        if (avfilter_graph_create_filter(src, avfilter_get_by_name("abuffer"), "in", args, null, graph) < 0) {
++            avfilter_graph_free(graph)
++            error("abuffer create failed")
++        }
++        val sink = AVFilterContext()
++        if (avfilter_graph_create_filter(sink, avfilter_get_by_name("abuffersink"), "out", null, null, graph) < 0) {
++            avfilter_graph_free(graph)
++            error("abuffersink create failed")
++        }
++        // parse_ptr consumes both inout lists (frees them itself).
++        val outputs = avfilter_inout_alloc()
++        outputs.name(BytePointer("in"))
++        outputs.filter_ctx(src)
++        outputs.pad_idx(0)
++        outputs.next(null)
++        val inputs = avfilter_inout_alloc()
++        inputs.name(BytePointer("out"))
++        inputs.filter_ctx(sink)
++        inputs.pad_idx(0)
++        inputs.next(null)
++        if (avfilter_graph_parse_ptr(graph, spec, inputs, outputs, null) < 0) {
++            avfilter_graph_free(graph)
++            error("could not parse filters")
++        }
++        if (avfilter_graph_config(graph, null) < 0) {
++            avfilter_graph_free(graph)
++            error("could not configure filters")
++        }
++        filterGraph = graph
++        filterSrc = src
++        filterSink = sink
++        if (filterFrame == null) filterFrame = av_frame_alloc()
++        CrashLog.log("ffmpeg: filters active: $spec")
++    }
++
++    private fun closeFilters() {
++        filterGraph?.let { avfilter_graph_free(it) }
++        filterGraph = null
++        filterSrc = null
++        filterSink = null
++    }
++
+     /** The next block as interleaved floats, or null at the end of the stream. */
+     override fun readSamples(): FloatArray? {
+         val block = read() ?: return null
+@@ -408,10 +537,23 @@ internal class FfmpegDecoder : SampleSource {
+         drained = false
+         positionUs = micros
+         trimBeforeUs = micros.takeIf { it > 0 }
++        // dynaudnorm's gain window and silenceremove's hold state belong to the old
++        // position; rebuild the graph so the filter state matches where we landed.
++        val spec = appliedFilterSpec
++        if (!spec.isNullOrBlank()) {
++            closeFilters()
++            filterFlushed = false
++            runCatching { buildFilters(context, spec) }
++                .onFailure { CrashLog.log("ffmpeg: filter rebuild after seek failed: ${it.message}") }
++        }
+         return true
+     }
+ 
+     override fun close() {
++        closeFilters()
++        filterFrame?.let { av_frame_free(it) }
++        filterFrame = null
++        appliedFilterSpec = null
+         frame?.let { av_frame_free(it) }
+         packet?.let { av_packet_free(it) }
+         resampler?.let { swr_free(it) }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
+index b89c3b74..8e5932c7 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
+@@ -41,9 +41,8 @@ import kotlin.math.sin
+  * (WSOLA), and the Automix two-deck equal-power crossfade with the 50% handoff.
+  *
+  * Honest v1 limits under this backend:
+- *  - Normalize (dynaudnorm) and Skip-silence are mpv filters; they are not applied
+- *    here yet (flagged to the user rather than silently dropped).
+- *  - Mono downmix is not applied yet.
++ *  - With Skip-silence on, the rendered playhead drifts from the source timeline by the
++ *    total removed silence, the same trade mpv makes for that opt-in.
+  *  - The Windows WASAPI native output from the source repo is not ported (it needs a
+  *    C library wavr does not build); output is Java Sound on the system default device.
+  * UNTESTED on a real Windows machine (compile-verified only).
+@@ -92,7 +91,7 @@ class FfmpegAudioEngine(
+     @Volatile private var eqPreampDb: Float = 0f
+ 
+     /** Reported once per session, not per track, so the log is honest without spamming it. */
+-    @Volatile private var unsupportedFxLogged: Boolean = false
++    @Volatile private var ffmpegGraphSpec: String = ""
+ 
+     /** False when the FFmpeg natives cannot load on this machine; the caller falls through to mpv. */
+     val isAvailable: Boolean by lazy {
+@@ -190,16 +189,17 @@ class FfmpegAudioEngine(
+ 
+     /**
+      * Parses the deterministic lavfi chain [AudioFx.filterChain] builds for mpv and applies
+-     * what this backend can: the 10-band EQ (with its anti-clip preamp) onto the SVF
+-     * equaliser, and speed onto the WSOLA processor. Normalize, skip-silence and mono are
+-     * mpv-only filters; their presence is logged once, not silently dropped.
++     * all of it: the 10-band EQ (with its anti-clip preamp) onto the SVF equaliser, speed
++     * onto the WSOLA processor, and Normalize (dynaudnorm), Skip-silence and Mono onto an
++     * in-process avfilter graph inside each deck's decoder — the identical filters, run by
++     * the identical FFmpeg, that mpv would run.
+      */
+     fun setMpvAfChain(chain: String, speed: Double) {
+         setTempo(speed)
+         val gains = FloatArray(AudioFx.BANDS.size)
+         var preamp = 0f
+         var sawEq = false
+-        var sawUnsupported = false
++        val graphFilters = mutableListOf<String>()
+         if (chain.startsWith("lavfi=[") && chain.endsWith("]")) {
+             for (filter in chain.removePrefix("lavfi=[").removeSuffix("]").split(',')) {
+                 when {
+@@ -215,14 +215,13 @@ class FfmpegAudioEngine(
+                         }
+                     }
+                     filter.startsWith("pan=mono") || filter.startsWith("dynaudnorm") || filter.startsWith("silenceremove") ->
+-                        sawUnsupported = true
++                        graphFilters += filter
+                 }
+             }
+         }
+-        if (sawUnsupported && !unsupportedFxLogged) {
+-            unsupportedFxLogged = true
+-            CrashLog.log("ffmpeg: normalize / skip-silence / mono are mpv-only filters, not applied by this backend (v1)")
+-        }
++        ffmpegGraphSpec = graphFilters.joinToString(",")
++        deckA?.decoder?.requestFilterSpec(ffmpegGraphSpec)
++        deckB?.decoder?.requestFilterSpec(ffmpegGraphSpec)
+         eqEnabled = sawEq && gains.any { it != 0f }
+         eqGains = gains
+         eqPreampDb = preamp
+@@ -269,6 +268,7 @@ class FfmpegAudioEngine(
+                 cacheIdentity = song.videoId,
+             ).getOrThrow()
+             deck.sink.open(deck.decoder.outputFormat).getOrThrow()
++            deck.decoder.requestFilterSpec(ffmpegGraphSpec)
+         }.onFailure {
+             CrashLog.log("ffmpeg: cannot open ${song.videoId}: ${it.javaClass.simpleName}: ${it.message}")
+             deck.discard()

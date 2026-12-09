@@ -768,7 +768,8 @@ internal fun VolumeRow(
  *
  * The capsule swaps: output and party normally, the three playback modes while
  * the queue is up, since that is when they are what you are about to reach for.
- * It stays centred between the two glyphs either way.
+ * It stays centred between the two glyphs either way. Comments, when Appearance
+ * shows them, is a fourth glyph of the same control — see [PlayerActionRowWithComments].
  */
 @Composable
 internal fun PlayerActionRow(
@@ -786,7 +787,32 @@ internal fun PlayerActionRow(
     onListenTogether: () -> Unit,
     /** Opens [ListenTogetherMembersSheet] rather than settings directly. */
     onOpenListenTogetherMembers: () -> Unit,
+    commentsOpen: Boolean = false,
+    onOpenComments: () -> Unit = {},
 ) {
+    val showCommentsButton by PlayerSettings.showCommentsButton.collectAsStateWithLifecycle()
+    // Off by default, and the row underneath is the one the player has always
+    // drawn. The comments glyph joins it only once Appearance turns it on.
+    if (showCommentsButton) {
+        PlayerActionRowWithComments(
+            lyricsOpen = lyricsOpen,
+            queueOpen = queueOpen,
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = repeatMode,
+            autoplayEnabled = autoplayEnabled,
+            onToggleLyrics = onToggleLyrics,
+            onToggleQueue = onToggleQueue,
+            onToggleShuffle = onToggleShuffle,
+            onCycleRepeat = onCycleRepeat,
+            onToggleAutoplay = onToggleAutoplay,
+            onOpenOutput = onOpenOutput,
+            onListenTogether = onListenTogether,
+            onOpenListenTogetherMembers = onOpenListenTogetherMembers,
+            commentsOpen = commentsOpen,
+            onOpenComments = onOpenComments,
+        )
+        return
+    }
     val showPartyButton by PlayerSettings.showListenTogetherButton.collectAsStateWithLifecycle()
     val inParty = rememberPartyBadge().inParty
     // Just the output glyph in the middle.
@@ -911,6 +937,129 @@ internal fun PlayerActionRow(
         }
     }
 }
+
+/**
+ * The bottom row once comments are shown: lyrics, comments, the capsule and
+ * the queue, each the same control, spaced evenly. Used only while
+ * [PlayerSettings.showCommentsButton] is on, so the row below stays as it was.
+ */
+@Composable
+private fun PlayerActionRowWithComments(
+    lyricsOpen: Boolean,
+    queueOpen: Boolean,
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    autoplayEnabled: Boolean,
+    onToggleLyrics: () -> Unit,
+    onToggleQueue: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleAutoplay: () -> Unit,
+    onOpenOutput: () -> Unit,
+    onListenTogether: () -> Unit,
+    /** Opens [ListenTogetherMembersSheet] rather than settings directly. */
+    onOpenListenTogetherMembers: () -> Unit,
+    commentsOpen: Boolean,
+    onOpenComments: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BottomGlyph(
+            icon = BitChordIcons.LyricsQuote,
+            contentDescription = stringResource(if (lyricsOpen) Res.string.close_lyrics else Res.string.open_lyrics),
+            // Lyrics and the queue are two things to show in one place, so
+            // opening either closes the other; lit to say which is up.
+            onClick = onToggleLyrics,
+            highlighted = lyricsOpen,
+            vibrant = true,
+        )
+        BottomGlyph(
+            icon = BitChordIcons.Comments,
+            contentDescription = stringResource(Res.string.comments),
+            onClick = onOpenComments,
+            highlighted = commentsOpen,
+            vibrant = true,
+        )
+        AnimatedContent(
+            targetState = queueOpen,
+            transitionSpec = {
+                (fadeIn(tween(180, delayMillis = 140)) togetherWith fadeOut(tween(140)))
+                    // Unclipped: the capsule's own rounded ends are what
+                    // the eye follows through the width change, and the
+                    // default clip cuts them square while it happens.
+                    .using(SizeTransform(clip = false) { _, _ -> tween(220) })
+            },
+            label = "playerBottomPill",
+        ) { showQueueModes ->
+            if (showQueueModes) {
+                // Spaced the same as the output/party capsule, so the two
+                // read as one control growing a segment.
+                Pill {
+                    PillSegment(
+                        icon = BitChordIcons.Shuffle,
+                        contentDescription = stringResource(
+                            if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off,
+                        ),
+                        onClick = onToggleShuffle,
+                        highlighted = shuffleEnabled,
+                        haptic = if (shuffleEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
+                        tapWindowMs = SHUFFLE_TAP_WINDOW_MS,
+                    )
+                    PillDivider()
+                    PillSegment(
+                        icon = if (repeatMode == RepeatModes.ONE) null else BitChordIcons.Repeat,
+                        label = if (repeatMode == RepeatModes.ONE) "1" else null,
+                        contentDescription = when (repeatMode) {
+                            RepeatModes.ONE -> stringResource(Res.string.repeat_one)
+                            RepeatModes.ALL -> stringResource(Res.string.repeat_all)
+                            else -> stringResource(Res.string.repeat_off)
+                        },
+                        onClick = onCycleRepeat,
+                        highlighted = repeatMode != RepeatModes.OFF,
+                        // Three states, so the buzz tracks the edges of the
+                        // cycle: leaving off rises, returning to off falls,
+                        // and the step between the two repeat modes is just
+                        // a selection.
+                        haptic = when (repeatMode) {
+                            RepeatModes.OFF -> Haptic.ToggleOn
+                            RepeatModes.ONE -> Haptic.ToggleOff
+                            else -> Haptic.Select
+                        },
+                    )
+                    PillDivider()
+                    PillSegment(
+                        icon = BitChordIcons.Infinity,
+                        contentDescription = stringResource(
+                            if (autoplayEnabled) Res.string.autoplay_on else Res.string.autoplay_off,
+                        ),
+                        onClick = onToggleAutoplay,
+                        highlighted = autoplayEnabled,
+                        haptic = if (autoplayEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
+                        tapWindowMs = AUTOPLAY_TAP_WINDOW_MS,
+                    )
+                }
+            } else {
+                OutputPartyPill(
+                    onOutput = onOpenOutput,
+                    onParty = onListenTogether,
+                    onOpenMembers = onOpenListenTogetherMembers,
+                )
+            }
+        }
+        BottomGlyph(
+            icon = BitChordIcons.Queue,
+            contentDescription = stringResource(Res.string.up_next),
+            onClick = onToggleQueue,
+            highlighted = queueOpen,
+            haptic = if (queueOpen) Haptic.Tap else Haptic.Expand,
+            vibrant = true,
+        )
+    }
+}
+
 
 /** How much more of the ink [CircleGlyph]'s disc takes than its plain white — 0.45 at rest, 0.85 lit. */
 private const val CIRCLE_DISC_DODGE_GAIN = 2.5f

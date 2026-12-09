@@ -1011,6 +1011,7 @@ fun NowPlayingScreen(
     var showAudioOutput by remember { mutableStateOf(false) }
     var showVideoQuality by remember { mutableStateOf(false) }
     var showLyricsProviders by remember { mutableStateOf(false) }
+    var showComments by remember { mutableStateOf(false) }
     // Gated on the Bluetooth permission the first time — see [rememberOutputPicker].
     val openAudioOutput = rememberOutputPicker { showAudioOutput = true }
     // Listening in a party whose host has taken the controls: the transport
@@ -1301,7 +1302,7 @@ fun NowPlayingScreen(
     val overlayOpen = remember {
         derivedStateOf {
             currentMenuOpen() || showAudioPipeline || showCast || showAudioOutput || showVideoQuality ||
-                showLyricsProviders || showListenTogetherMembers || lyricsShare != null || currentLyricsOffsetOpen
+                showLyricsProviders || showComments || showListenTogetherMembers || lyricsShare != null || currentLyricsOffsetOpen
         }
     }
     val lyricsShareEnabled = lyricsShareAvailable
@@ -1407,6 +1408,9 @@ fun NowPlayingScreen(
     // their mind lands on the same verses they started from rather than having
     // to open the whole panel again.
     PlayerBackHandler(enabled = lyricPicker.picking) { lyricPicker.cancel() }
+
+    // Last, so it outranks the panels it is drawn over. See [PlayerBackHandler].
+    PlayerBackHandler(enabled = showComments) { showComments = false }
 
     // 0 = full sleeve, 1 = queue. Everything that moves reads off this.
     //
@@ -1905,6 +1909,8 @@ fun NowPlayingScreen(
             onOpenOutput = openAudioOutput,
             onListenTogether = onListenTogether,
             onOpenListenTogetherMembers = openListenTogetherMembers,
+            commentsOpen = showComments,
+            onOpenComments = { showComments = true },
         )
         // Keep the current output caption visible in every state, except on
         // a phone on its side: its left column is only a phone's width tall,
@@ -1987,6 +1993,13 @@ fun NowPlayingScreen(
                 hazeState = playerHaze,
                 request = request,
                 onDismiss = { lyricsShare = null },
+            )
+        }
+        if (showComments) {
+            CommentsSheet(
+                song = song,
+                hazeState = playerHaze,
+                onDismiss = { showComments = false },
             )
         }
         MixViewOverlay(hazeState = playerHaze)
@@ -2994,7 +3007,7 @@ fun NowPlayingScreen(
                 // only a modest floor rather than an opaque status-bar surface.
                 val playerSubviewOpen = lyricsOpen || queueOpen || lyricsOffsetOpen ||
                     showAudioPipeline || showCast || showAudioOutput || showVideoQuality || showLyricsProviders ||
-                    lyricsShare != null
+                    showComments || lyricsShare != null
                 val topGradientAlpha = if (playerSubviewOpen) {
                     maxOf(artworkStatusScrimAlpha, SUBVIEW_STATUS_SCRIM_MIN_ALPHA)
                 } else {

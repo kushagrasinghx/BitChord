@@ -666,7 +666,22 @@ object Innertube {
      * two, because a miss here only costs a clip starting at a guessed point,
      * and the answer is around half a megabyte.
      */
-    suspend fun webNext(videoId: String): JsonObject = withRetry(attempts = 2) {
+    suspend fun webNext(videoId: String): JsonObject = postWebNext {
+        put("videoId", videoId)
+    }
+
+    /**
+     * The next page of a youtube.com `next` continuation — comments, their
+     * replies, and the Top / Newest sort. Same anonymous WEB client as
+     * [webNext]: a comment thread is not the listener's account history, and
+     * signing it would record a watch-page visit for every song they open
+     * comments on.
+     */
+    suspend fun webNextContinuation(token: String): JsonObject = postWebNext {
+        put("continuation", token)
+    }
+
+    private suspend fun postWebNext(body: JsonObjectBuilder.() -> Unit): JsonObject = withRetry(attempts = 2) {
         client.post("$YOUTUBE_ORIGIN/youtubei/v1/next") {
             contentType(ContentType.Application.Json)
             parameter("prettyPrint", "false")
@@ -686,7 +701,7 @@ object Innertube {
                             put("gl", currentRegion)
                         }
                     }
-                    put("videoId", videoId)
+                    body()
                 },
             )
         }.body<JsonObject>()

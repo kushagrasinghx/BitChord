@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.BlurOff
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.Cached
+import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -250,6 +251,7 @@ fun SettingsScreen(
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val bestPart by AppSettings.showBestPart.collectAsStateWithLifecycle()
     val listenTogetherButton by AppSettings.showListenTogetherButton.collectAsStateWithLifecycle()
+    val showCommentsButton by AppSettings.showCommentsButton.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
@@ -1263,6 +1265,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setFullBleedDetailArtwork(!fullBleedDetailArtwork) },
+                )
+            }
+            val showCommentsButtonTitle = stringResource(R.string.show_comments_button)
+            row(showCommentsButtonTitle, "comments", "player", "icon") {
+                SettingsRow(
+                    icon = Icons.Rounded.Chat,
+                    title = showCommentsButtonTitle,
+                    subtitle = stringResource(R.string.show_comments_button_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = showCommentsButton,
+                            onCheckedChange = AppSettings::setShowCommentsButton,
+                        )
+                    },
+                    onClick = { AppSettings.setShowCommentsButton(!showCommentsButton) },
                 )
             }
             val showTotalDurationTitle = stringResource(R.string.show_total_duration)

@@ -163,7 +163,9 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.OutputPcmMode
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.playback.AudioOutputStatus
+import com.music.bitchord.playback.audio.AudioDecoder
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
+import com.music.bitchord.playback.audio.next
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.playback.smart.AutomixModels
 import com.music.bitchord.R
@@ -241,6 +243,7 @@ fun SettingsScreen(
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
+    val audioDecoder by AppSettings.audioDecoder.collectAsStateWithLifecycle()
     val directSourceStream by AppSettings.directSourceStream.collectAsStateWithLifecycle()
     // A property of the hardware, so it is read once rather than remembered
     // against a key that can never change — see [DeviceCodecs.playsDolbyAtmos],
@@ -598,6 +601,33 @@ fun SettingsScreen(
                             onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
                         )
                     }
+                }
+                // Which engine decodes the music. A tap cycles the three —
+                // the current one reads under the title, so the row is its
+                // own answer without opening a page.
+                val decoderTitle = stringResource(R.string.audio_decoder)
+                row(decoderTitle, "decoder", "ffmpeg", "codec", "audio") {
+                    SettingsRow(
+                        icon = SfIcons.SurroundSound,
+                        title = decoderTitle,
+                        subtitleContent = {
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.audio_decoder_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = audioDecoder.localizedLabel(),
+                                    modifier = Modifier.padding(top = 2.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        },
+                        onClick = { AppSettings.setAudioDecoder(audioDecoder.next()) },
+                    )
                 }
             }
 
@@ -2472,6 +2502,15 @@ private fun BypassedByBitPerfect(bypassed: Boolean, content: @Composable () -> U
         content()
     }
 }
+
+@Composable
+private fun AudioDecoder.localizedLabel(): String = stringResource(
+    when (this) {
+        AudioDecoder.AUTOMATIC -> R.string.audio_decoder_automatic
+        AudioDecoder.PREFER_FFMPEG -> R.string.audio_decoder_prefer_ffmpeg
+        AudioDecoder.SYSTEM_ONLY -> R.string.audio_decoder_system_only
+    },
+)
 
 @Composable
 private fun BitPerfectMode.localizedLabel(): String = stringResource(

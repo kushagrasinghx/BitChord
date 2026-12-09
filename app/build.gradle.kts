@@ -149,7 +149,10 @@ android {
         }
         create("prod") {
             dimension = "env"
-            // Matches defaultConfig — this is the package already shipped/installed.
+            // NOVA is an independent app and must install alongside the original BitChord.
+            // Keep its application ID separate so it never replaces or updates BitChord.
+            applicationId = "com.nova.music"
+            resValue("string", "app_name", "NOVA MUSIC")
         }
     }
 

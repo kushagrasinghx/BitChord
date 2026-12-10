@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +47,27 @@ import com.music.bitchord.playback.AudioDecoders
  * components because the gesture is a thing of its own — see
  * [ReorderableDecoderList].
  */
+
+/**
+ * The format name at the top of each card. The card's own header can't do
+ * this: on a section page [SearchableSettingsGroup] hides its header, since
+ * the page heading already says the word — which would leave five identical
+ * cards with nothing saying which is FLAC and which is Vorbis.
+ */
+@Composable
+internal fun DecoderFormatHeader(label: String) {
+    Text(
+        text = label.uppercase(java.util.Locale.ROOT),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+        style = MaterialTheme.typography.bodyMedium.copy(
+            fontSize = 12.sp,
+            fontWeight = FontWeight.W600,
+        ),
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
 
 /** Short role label for a decoder row and for the settings subtitle. */
 @Composable
@@ -181,7 +203,7 @@ internal fun ReorderableDecoderList(
                                 interactionSource = remember { MutableInteractionSource() },
                                 onClick = { onToggle(entry) },
                             )
-                            .padding(start = 4.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+                            .padding(start = 4.dp, end = 16.dp, top = 11.dp, bottom = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (reorderable) {

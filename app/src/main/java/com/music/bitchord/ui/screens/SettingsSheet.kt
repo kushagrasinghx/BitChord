@@ -92,6 +92,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import com.music.bitchord.ui.components.DecoderFormatHeader
 import com.music.bitchord.ui.components.ReorderableDecoderList
 import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
@@ -1063,10 +1064,15 @@ fun SettingsScreen(
                 val entries = AudioDecoders.displayEntries(format, decoderSavedOrders.getValue(format.key))
                 if (entries.isEmpty()) return@forEach
                 val enabled = AudioDecoders.displayEnabled(format, decoderSavedEnabledSets.getValue(format.key))
-                SearchableSettingsGroup(search, header = format.label) {
+                // No card header: on a section page it is suppressed, and
+                // [DecoderFormatHeader] already names the format inside the
+                // card. Leaving it out also keeps the card's default top
+                // spacing, so the format cards don't sit flush on each other.
+                SearchableSettingsGroup(search) {
                     val keywords = mutableListOf("decoder", "codec", format.key)
                     if (format == AudioDecoders.Format.FLAC) keywords += "samsung"
                     row(format.label, *keywords.toTypedArray()) {
+                        DecoderFormatHeader(label = format.label)
                         ReorderableDecoderList(
                             format = format,
                             entries = entries,
@@ -1115,6 +1121,10 @@ fun SettingsScreen(
                     SettingsRow(
                         title = stringResource(R.string.reset_to_default),
                         onClick = AppSettings::resetAudioDecoderSettings,
+                        // Acts in place rather than opening anything, so no
+                        // chevron — the same suppression the Automix model
+                        // rows use for their inline actions.
+                        trailing = {},
                     )
                 }
             }

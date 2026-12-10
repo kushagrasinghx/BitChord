@@ -7621,6 +7621,9 @@ class PlaybackService : MediaLibraryService() {
             // c2.sec.flac.decoder produces one extra 232.2ms timestamp
             // advance per decoded buffer when Media3 requests float PCM.
             // Decode FLAC through the platform software codec on affected Samsung devices.
+            // Where the system exposes c2.android.inproc.flac.decoder — the
+            // Symphonia Rust implementation — it goes first; elsewhere the
+            // previous order stands, so older systems keep their old decoder.
             setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
                 val selector = if (mimeType == MimeTypes.AUDIO_FLAC) {
                     MediaCodecSelector.PREFER_SOFTWARE
@@ -7633,7 +7636,9 @@ class PlaybackService : MediaLibraryService() {
                     requiresTunnelingDecoder,
                 )
                 if (mimeType == MimeTypes.AUDIO_FLAC) {
-                    candidates.filterNot { AudioOutputPolicy.isUnsafeFloatFlacDecoder(it.name) }
+                    AudioOutputPolicy.preferInprocFlacDecoder(
+                        candidates.filterNot { AudioOutputPolicy.isUnsafeFloatFlacDecoder(it.name) },
+                    ) { it.name }
                 } else {
                     candidates
                 }

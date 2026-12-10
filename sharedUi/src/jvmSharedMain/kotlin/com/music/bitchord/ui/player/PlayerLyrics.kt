@@ -2827,7 +2827,11 @@ private fun stripScrollAmount(positionMs: Long, startMs: Long, endMs: Long): Flo
 
 /** Measures the actual text before clipping it to the row's available width. */
 @Composable
-private fun Modifier.lyricStripScroll(rtl: Boolean, amount: () -> Float): Modifier {
+private fun Modifier.lyricStripScroll(
+    rtl: Boolean,
+    rasterizeText: Boolean,
+    amount: () -> Float,
+): Modifier {
     val overflow = remember { mutableFloatStateOf(0f) }
     return this
         .drawWithCache {
@@ -2876,6 +2880,9 @@ private fun Modifier.lyricStripScroll(rtl: Boolean, amount: () -> Float): Modifi
                     placeable.place(0, 0)
                 } else {
                     placeable.placeWithLayer(0, 0) {
+                        // Move one rasterized plain-text line instead of re-snapping
+                        // individual glyphs as its fractional position changes.
+                        if (rasterizeText) compositingStrategy = CompositingStrategy.Offscreen
                         val consumed = range * amount()
                         translationX = if (rtl) consumed - range else -consumed
                     }
@@ -3072,7 +3079,7 @@ private fun CurrentLyricLine(
                         stripScrollAmount(clock.longValue, start, end)
                     }
                 }
-                fading.lyricStripScroll(rtl = isRtl(lineText)) { amount.value }
+                fading.lyricStripScroll(rtl = isRtl(lineText), rasterizeText = swept == null) { amount.value }
             } else {
                 fading
             }

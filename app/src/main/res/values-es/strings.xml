@@ -889,7 +889,7 @@
     <string name="flac_decoder_google_detail">Decodificador de software anterior</string>
     <string name="flac_decoder_samsung">FLAC de Samsung</string>
     <string name="flac_decoder_samsung_detail">Propietario · solo dispositivos Samsung</string>
-    <string name="flac_decoder_samsung_float_warning">El decodificador de Samsung puede distorsionar con la salida flotante activada.</string>
+    <string name="flac_decoder_samsung_float_warning">Samsung se omite mientras la salida flotante esté activada: sonará el siguiente decodificador.</string>
 
     <string name="prefer_usb_dac">Preferir DAC USB</string>
     <string name="loudness_normalization">Normalización de volumen</string>

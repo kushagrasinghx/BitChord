@@ -894,7 +894,7 @@
     <string name="flac_decoder_google_detail">旧版软件解码器</string>
     <string name="flac_decoder_samsung">三星 FLAC</string>
     <string name="flac_decoder_samsung_detail">专有 · 仅三星设备</string>
-    <string name="flac_decoder_samsung_float_warning">开启 float 输出时，三星解码器可能会导致失真。</string>
+    <string name="flac_decoder_samsung_float_warning">开启 float 输出时跳过三星 — 改由下一个解码器播放。</string>
 
     <string name="personal">个人</string>
 

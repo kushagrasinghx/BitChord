@@ -915,7 +915,7 @@
     <string name="flac_decoder_google_detail">पुराना सॉफ़्टवेयर डिकोडर</string>
     <string name="flac_decoder_samsung">Samsung FLAC</string>
     <string name="flac_decoder_samsung_detail">प्रोपराइटरी · केवल Samsung डिवाइस</string>
-    <string name="flac_decoder_samsung_float_warning">फ़्लोट आउटपुट चालू होने पर Samsung डिकोडर ध्वनि बिगाड़ सकता है।</string>
+    <string name="flac_decoder_samsung_float_warning">फ़्लोट आउटपुट चालू रहने तक Samsung छोड़ दिया जाता है — अगला डिकोडर बजता है।</string>
 
     <string name="personal">व्यक्तिगत</string>
 

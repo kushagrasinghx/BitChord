@@ -943,7 +943,7 @@
     <string name="flac_decoder_google_detail">Устаревший программный декодер</string>
     <string name="flac_decoder_samsung">FLAC от Samsung</string>
     <string name="flac_decoder_samsung_detail">Проприетарный · только устройства Samsung</string>
-    <string name="flac_decoder_samsung_float_warning">Декодер Samsung может искажать звук при включённом float-выводе.</string>
+    <string name="flac_decoder_samsung_float_warning">Samsung пропускается при включённом float-выводе — играет следующий декодер.</string>
 
     <string name="personal">Личный</string>
 

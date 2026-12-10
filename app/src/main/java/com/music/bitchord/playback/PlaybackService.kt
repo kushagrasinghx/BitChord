@@ -7619,11 +7619,12 @@ class PlaybackService : MediaLibraryService() {
             // will open that carries a 24-bit sample intact.
             setEnableAudioFloatOutput(configuredFloatOutput)
             // c2.sec.flac.decoder produces one extra 232.2ms timestamp
-            // advance per decoded buffer when Media3 requests float PCM, so it
-            // stays out of the running unless the listener ticks it on in the
-            // FLAC decoder list. The order there — the in-process Symphonia
-            // (Rust) decoder first where the system exposes it — is what
-            // decides here; the saved order then only needs reading.
+            // advance per decoded buffer when Media3 requests float PCM, so
+            // the selector skips it automatically while float output is on —
+            // even ticked on, it only decodes on the 16-bit path. The order
+            // in the FLAC decoder list — the in-process Symphonia (Rust)
+            // decoder first where the system exposes it — is what decides
+            // here; the saved order then only needs reading.
             setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
                 val selector = if (mimeType == MimeTypes.AUDIO_FLAC) {
                     MediaCodecSelector.PREFER_SOFTWARE

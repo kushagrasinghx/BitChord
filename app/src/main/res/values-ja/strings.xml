@@ -832,7 +832,7 @@
     <string name="flac_decoder_google_detail">レガシーソフトウェアデコーダー</string>
     <string name="flac_decoder_samsung">Samsung FLAC</string>
     <string name="flac_decoder_samsung_detail">プロプライエタリ · Samsungデバイスのみ</string>
-    <string name="flac_decoder_samsung_float_warning">float出力がオンの場合、Samsungデコーダーで音が歪むことがあります。</string>
+    <string name="flac_decoder_samsung_float_warning">float出力がオンの間はSamsungをスキップし、次のデコーダーが再生します。</string>
 
     <string name="prefer_usb_dac">USB DAC を優先</string>
     <string name="loudness_normalization">音量の正規化</string>

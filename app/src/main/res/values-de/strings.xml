@@ -915,7 +915,7 @@
     <string name="flac_decoder_google_detail">Älterer Software-Decoder</string>
     <string name="flac_decoder_samsung">Samsung-FLAC</string>
     <string name="flac_decoder_samsung_detail">Proprietär · nur Samsung-Geräte</string>
-    <string name="flac_decoder_samsung_float_warning">Der Samsung-Decoder kann verzerren, wenn Float-Ausgabe aktiv ist.</string>
+    <string name="flac_decoder_samsung_float_warning">Samsung wird übersprungen, solange Float-Ausgabe aktiv ist — stattdessen spielt der nächste Decoder.</string>
 
     <string name="personal">Persönlich</string>
 

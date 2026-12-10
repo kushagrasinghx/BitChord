@@ -175,7 +175,7 @@ fun FlacDecoderDialog(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 9.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
             }

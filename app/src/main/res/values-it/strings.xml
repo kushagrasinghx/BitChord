@@ -919,7 +919,7 @@
     <string name="flac_decoder_google_detail">Decoder software precedente</string>
     <string name="flac_decoder_samsung">FLAC Samsung</string>
     <string name="flac_decoder_samsung_detail">Proprietario · solo dispositivi Samsung</string>
-    <string name="flac_decoder_samsung_float_warning">Il decoder Samsung può distorcere quando l\'output float è attivo.</string>
+    <string name="flac_decoder_samsung_float_warning">Samsung viene saltato mentre l\'output float è attivo — suona il decoder successivo.</string>
 
     <string name="prefer_usb_dac">Preferisci DAC USB</string>
     <string name="loudness_normalization">Normalizzazione del volume</string>

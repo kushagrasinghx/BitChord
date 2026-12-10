@@ -894,7 +894,7 @@
     <string name="flac_decoder_google_detail">Dekoder perangkat lunak lawas</string>
     <string name="flac_decoder_samsung">FLAC Samsung</string>
     <string name="flac_decoder_samsung_detail">Proprietari · hanya perangkat Samsung</string>
-    <string name="flac_decoder_samsung_float_warning">Dekoder Samsung dapat mendistorsi suara saat output float aktif.</string>
+    <string name="flac_decoder_samsung_float_warning">Samsung dilewati selama output float aktif — dekoder berikutnya yang diputar.</string>
 
     <string name="personal">Pribadi</string>
 

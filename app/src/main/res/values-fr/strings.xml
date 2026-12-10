@@ -916,7 +916,7 @@
     <string name="flac_decoder_google_detail">Décodeur logiciel hérité</string>
     <string name="flac_decoder_samsung">FLAC Samsung</string>
     <string name="flac_decoder_samsung_detail">Propriétaire · appareils Samsung uniquement</string>
-    <string name="flac_decoder_samsung_float_warning">Le décodeur Samsung peut provoquer des distorsions quand la sortie flottante est activée.</string>
+    <string name="flac_decoder_samsung_float_warning">Samsung est ignoré tant que la sortie flottante est activée — c\'est le décodeur suivant qui joue.</string>
 
     <string name="personal">Personnel</string>
 

@@ -953,7 +953,7 @@
     <string name="flac_decoder_google_detail">Starszy dekoder programowy</string>
     <string name="flac_decoder_samsung">FLAC Samsung</string>
     <string name="flac_decoder_samsung_detail">Własnościowy · tylko urządzenia Samsung</string>
-    <string name="flac_decoder_samsung_float_warning">Dekoder Samsung może zniekształcać dźwięk, gdy wyjście float jest włączone.</string>
+    <string name="flac_decoder_samsung_float_warning">Samsung jest pomijany, gdy wyjście float jest włączone — gra następny dekoder.</string>
 
     <string name="personal">Osobisty</string>
 

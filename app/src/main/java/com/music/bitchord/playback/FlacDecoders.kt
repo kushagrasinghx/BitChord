@@ -3,6 +3,7 @@ package com.music.bitchord.playback
 import android.media.MediaCodecList
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.OutputPcmMode
 import java.util.Locale
 
 /**
@@ -131,12 +132,29 @@ object FlacDecoders {
      */
     fun <T> orderForPlayback(candidates: List<T>, nameOf: (T) -> String): List<T> {
         if (candidates.isEmpty()) return candidates
-        return applyPriority(
+        val ordered = applyPriority(
             candidates,
             displayEntries().map { it.name },
             displayEnabled(),
             nameOf,
         )
+        return applyFloatGuard(ordered, AppSettings.outputPcmMode.value, nameOf)
+    }
+
+    /**
+     * Samsung's decoder distorts with float PCM, so when float output is
+     * requested it is skipped automatically and the next decoder plays
+     * instead. An empty answer is intentional where Samsung is all there is:
+     * the selector then reports no platform decoder and the FFmpeg renderer
+     * takes the track, which is the same fallback as before this screen.
+     */
+    fun <T> applyFloatGuard(
+        ordered: List<T>,
+        outputPcmMode: OutputPcmMode,
+        nameOf: (T) -> String,
+    ): List<T> {
+        if (outputPcmMode != OutputPcmMode.FLOAT_32) return ordered
+        return ordered.filterNot { AudioOutputPolicy.isUnsafeFloatFlacDecoder(nameOf(it)) }
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.settings.OutputPcmMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,6 +85,28 @@ class FlacDecoderPriorityTest {
         val candidates = listOf(platform, samsung)
         assertTrue(FlacDecoders.applyPriority(candidates, order = listOf(inproc), enabled = setOf(inproc)) { it } == candidates)
         assertTrue(FlacDecoders.applyPriority<String>(emptyList(), order = listOf(platform), enabled = setOf(platform)) { it }.isEmpty())
+    }
+
+    @Test
+    fun floatGuardSkipsSamsungWhenFloatRequested() {
+        val ordered = listOf(samsung, platform, inproc)
+        assertEquals(
+            listOf(platform, inproc),
+            FlacDecoders.applyFloatGuard(ordered, OutputPcmMode.FLOAT_32) { it },
+        )
+    }
+
+    @Test
+    fun floatGuardKeepsSamsungOnSixteenBit() {
+        val ordered = listOf(samsung, platform)
+        assertTrue(FlacDecoders.applyFloatGuard(ordered, OutputPcmMode.PCM_16) { it } == ordered)
+    }
+
+    @Test
+    fun floatGuardFallsThroughToFfmpegWhenSamsungIsAllThereIs() {
+        assertTrue(
+            FlacDecoders.applyFloatGuard(listOf(samsung), OutputPcmMode.FLOAT_32) { it }.isEmpty(),
+        )
     }
 
     @Test

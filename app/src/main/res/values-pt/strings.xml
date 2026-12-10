@@ -920,7 +920,7 @@
     <string name="flac_decoder_google_detail">Decodificador de software antigo</string>
     <string name="flac_decoder_samsung">FLAC da Samsung</string>
     <string name="flac_decoder_samsung_detail">Proprietário · somente aparelhos Samsung</string>
-    <string name="flac_decoder_samsung_float_warning">O decodificador Samsung pode distorcer com a saída float ativada.</string>
+    <string name="flac_decoder_samsung_float_warning">A Samsung é ignorada com a saída float ativada — o próximo decodificador toca.</string>
 
     <string name="personal">Pessoal</string>
 

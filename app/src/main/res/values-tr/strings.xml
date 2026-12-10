@@ -901,7 +901,7 @@
     <string name="flac_decoder_google_detail">Eski yazılım kod çözücüsü</string>
     <string name="flac_decoder_samsung">Samsung FLAC</string>
     <string name="flac_decoder_samsung_detail">Tescilli · yalnızca Samsung cihazlar</string>
-    <string name="flac_decoder_samsung_float_warning">Float çıkış açıkken Samsung kod çözücü sesi bozabilir.</string>
+    <string name="flac_decoder_samsung_float_warning">Float çıkış açıkken Samsung atlanır — sıradaki kod çözücü çalar.</string>
 
     <string name="prefer_usb_dac">USB DAC tercih et</string>
     <string name="loudness_normalization">Ses yüksekliği normalleştirme</string>

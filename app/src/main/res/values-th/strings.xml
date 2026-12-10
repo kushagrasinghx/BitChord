@@ -1124,7 +1124,7 @@
     <string name="flac_decoder_google_detail">ตัวถอดรหัสซอฟต์แวร์รุ่นเก่า</string>
     <string name="flac_decoder_samsung">FLAC ของ Samsung</string>
     <string name="flac_decoder_samsung_detail">กรรมสิทธิ์ · เฉพาะอุปกรณ์ Samsung</string>
-    <string name="flac_decoder_samsung_float_warning">ตัวถอดรหัส Samsung อาจทำให้เสียงเพี้ยนเมื่อเปิดเอาต์พุต float</string>
+    <string name="flac_decoder_samsung_float_warning">จะข้าม Samsung ขณะเปิดเอาต์พุต float — ตัวถอดรหัสตัวถัดไปจะเล่นแทน</string>
 
     <string name="prefer_usb_dac">Prefer USB DAC</string>
     <string name="loudness_normalization">ปรับระดับความดังให้เท่ากัน</string>

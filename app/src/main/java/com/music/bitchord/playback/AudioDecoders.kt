@@ -34,16 +34,23 @@ object AudioDecoders {
      * codec process, so it avoids the IPC hop per buffer.
      */
     enum class Format(
-        /** Settings-key suffix and section tag: `flac`, `aac`, `opus`, `mp3`. */
+        /** Settings-key suffix and section tag: `flac`, `aac`, `opus`, `mp3`, `vorbis`. */
         val key: String,
         val mime: String,
         /** `flac` in `c2.android.flac.decoder` — names the legacy decoders. */
         val codec: String,
-        val inprocName: String,
+        /**
+         * The in-process decoder, or null where no system ships one: such a
+         * format still gets a priority list — the device decoders in system
+         * order — but nothing to move first. `audio/mpeg` covers MP1 and MP2
+         * alongside MP3, and `audio/mp4a-latm` covers AAC-LC, for the same
+         * reason no extra sections are needed for them.
+         */
+        val inprocName: String?,
         /** Section header; a proper noun, nothing to translate. */
         val label: String,
-        /** What the in-process row says about itself. */
-        @param:StringRes val inprocDetail: Int,
+        /** What the in-process row says about itself, if there is one. */
+        @param:StringRes val inprocDetail: Int?,
     ) {
         FLAC(
             "flac", "audio/flac", "flac",
@@ -64,6 +71,11 @@ object AudioDecoders {
             "mp3", "audio/mpeg", "mp3",
             "c2.android.inproc.mp3.decoder", "MP3",
             R.string.mp3_decoder_inprocess_detail,
+        ),
+        VORBIS(
+            "vorbis", "audio/vorbis", "vorbis",
+            null, "Vorbis",
+            null,
         );
     }
 
@@ -93,8 +105,9 @@ object AudioDecoders {
 
     fun kindOf(format: Format, name: String): Kind {
         val normalized = name.lowercase(Locale.ROOT)
+        val inprocName = format.inprocName
         return when {
-            normalized == format.inprocName -> Kind.INPROC
+            inprocName != null && normalized == inprocName -> Kind.INPROC
             normalized == "c2.android.${format.codec}.decoder" -> Kind.PLATFORM
             normalized == "omx.google.${format.codec}.decoder" -> Kind.GOOGLE
             format == Format.FLAC && AudioOutputPolicy.isUnsafeFloatFlacDecoder(name) -> Kind.SAMSUNG
@@ -155,9 +168,10 @@ object AudioDecoders {
     fun defaultEnabled(names: List<String>): Set<String> =
         names.filterNot { AudioOutputPolicy.isUnsafeFloatFlacDecoder(it) }.toSet()
 
-    /** [entries] with the in-process decoder first where present. */
+    /** [entries] with the in-process decoder first where one exists. */
     fun defaultOrder(format: Format, entries: List<Entry>): List<Entry> {
-        val names = AudioOutputPolicy.preferInprocDecoder(entries.map { it.name }, format.inprocName) { it }
+        val inprocName = format.inprocName ?: return entries
+        val names = AudioOutputPolicy.preferInprocDecoder(entries.map { it.name }, inprocName) { it }
         val byName = entries.associateBy { it.name.lowercase(Locale.ROOT) }
         return names.mapNotNull { byName[it.lowercase(Locale.ROOT)] }
     }

@@ -2,24 +2,17 @@ package com.music.bitchord.ui.components
 
 import com.music.bitchord.R
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DragHandle
@@ -34,207 +27,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.OutputPcmMode
 import com.music.bitchord.playback.AudioDecoders
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 
 /**
- * Which audio decoder the player reaches for, and in what order — per format.
+ * The rows that make up the Audio decoders settings section: one
+ * checkable, drag-reorderable list per format.
  *
- * Same frosted alert as [LyricsSourcesDialog], which solved the same problem
- * first — a checkable, drag-reorderable list where priority and
- * participation are different questions answered in the one dialog. One
- * section per format (FLAC, AAC, Opus, MP3); only the decoders a format
- * actually exposes on the device are shown, so a phone without an in-process
- * decoder simply never sees that row.
- *
- * The last enabled decoder per section can't be unticked. An empty set would
- * read as "decode nothing", and the player answers that by playing through
- * the system's own order instead — so the row reads disabled rather than
- * looking clickable and silently doing nothing.
+ * Only this file's section uses them, but they live with the other shared
+ * components because the gesture is a thing of its own — see
+ * [ReorderableDecoderList].
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
-@Composable
-fun AudioDecodersDialog(
-    hazeState: HazeState,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val flacOrder by AppSettings.flacDecoderOrder.collectAsStateWithLifecycle()
-    val flacEnabled by AppSettings.flacDecodersEnabled.collectAsStateWithLifecycle()
-    val aacOrder by AppSettings.aacDecoderOrder.collectAsStateWithLifecycle()
-    val aacEnabled by AppSettings.aacDecodersEnabled.collectAsStateWithLifecycle()
-    val opusOrder by AppSettings.opusDecoderOrder.collectAsStateWithLifecycle()
-    val opusEnabled by AppSettings.opusDecodersEnabled.collectAsStateWithLifecycle()
-    val mp3Order by AppSettings.mp3DecoderOrder.collectAsStateWithLifecycle()
-    val mp3Enabled by AppSettings.mp3DecodersEnabled.collectAsStateWithLifecycle()
-    val outputPcmMode by AppSettings.outputPcmMode.collectAsStateWithLifecycle()
-    // Subscribed above so a toggle or a drag recomposes; resolved here so a
-    // decoder an OS update removed falls out and a new one slots in.
-    val savedOrders = mapOf(
-        AudioDecoders.Format.FLAC.key to flacOrder,
-        AudioDecoders.Format.AAC.key to aacOrder,
-        AudioDecoders.Format.OPUS.key to opusOrder,
-        AudioDecoders.Format.MP3.key to mp3Order,
-    )
-    val savedEnabled = mapOf(
-        AudioDecoders.Format.FLAC.key to flacEnabled,
-        AudioDecoders.Format.AAC.key to aacEnabled,
-        AudioDecoders.Format.OPUS.key to opusEnabled,
-        AudioDecoders.Format.MP3.key to mp3Enabled,
-    )
-    val sections = AudioDecoders.Format.entries.map { format ->
-        format to AudioDecoders.displayEntries(format, savedOrders.getValue(format.key))
-    }
-    val shape = RoundedCornerShape(ALERT_CORNER)
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SCRIM_COLOR)
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onDismiss,
-            )
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(min = ALERT_WIDTH, max = 320.dp)
-                .fillMaxWidth(0.88f)
-                .clip(shape)
-                .then(
-                    if (reduceDynamicBlur) {
-                        Modifier.background(MaterialTheme.colorScheme.surface)
-                    } else {
-                        Modifier.optimizedHazeEffect(
-                            state = hazeState,
-                            style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
-                        )
-                    }
-                )
-                // Swallows the tap before it reaches the scrim behind, so
-                // touching the card itself never dismisses it.
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = {},
-                )
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 6.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 19.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(R.string.audio_decoders),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.W600,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = stringResource(R.string.flac_decoder_list_order),
-                    modifier = Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-            }
-
-            sections.forEach { (format, entries) ->
-                if (entries.isEmpty()) return@forEach
-                val enabled = AudioDecoders.displayEnabled(format, savedEnabled.getValue(format.key))
-                DecoderSectionHeader(label = format.label)
-                ReorderableDecoderList(
-                    format = format,
-                    entries = entries,
-                    enabled = enabled,
-                    onReorder = { AppSettings.setDecoderOrderFor(format.key, it.map(AudioDecoders.Entry::name)) },
-                    onToggle = { entry ->
-                        val names = entries.map { it.name }
-                        val next = if (entry.name in enabled) {
-                            // The last one enabled can't be unticked — see
-                            // the class doc above.
-                            if (enabled.size <= 1) return@ReorderableDecoderList
-                            enabled - entry.name
-                        } else {
-                            enabled + entry.name
-                        }
-                        AppSettings.setDecoderOrderFor(format.key, names)
-                        AppSettings.setDecodersEnabledFor(format.key, next)
-                    },
-                )
-
-                if (format == AudioDecoders.Format.FLAC &&
-                    outputPcmMode == OutputPcmMode.FLOAT_32 &&
-                    entries.any { it.kind == AudioDecoders.Kind.SAMSUNG && it.name in enabled }
-                ) {
-                    Text(
-                        text = stringResource(R.string.flac_decoder_samsung_float_warning),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 9.dp),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-
-            AlertRule()
-            AlertAction(
-                label = stringResource(R.string.reset_to_default),
-                emphasised = false,
-                onClick = AppSettings::resetAudioDecoderSettings,
-            )
-            AlertRule()
-            AlertAction(label = stringResource(R.string.done), emphasised = true, onClick = onDismiss)
-        }
-    }
-}
-
-@Composable
-private fun DecoderSectionHeader(label: String) {
-    Text(
-        text = label,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
-        style = MaterialTheme.typography.bodyMedium.copy(
-            fontSize = 12.sp,
-            fontWeight = FontWeight.W600,
-        ),
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
 
 /** Short role label for a decoder row and for the settings subtitle. */
 @Composable
@@ -249,7 +60,7 @@ fun AudioDecoderLabel(entry: AudioDecoders.Entry): String = when (entry.kind) {
 /** Dimmer line under a decoder row; unknown decoders are named, not described. */
 @Composable
 private fun AudioDecoderDetail(format: AudioDecoders.Format, entry: AudioDecoders.Entry): String? = when (entry.kind) {
-    AudioDecoders.Kind.INPROC -> stringResource(format.inprocDetail)
+    AudioDecoders.Kind.INPROC -> format.inprocDetail?.let { stringResource(it) }
     AudioDecoders.Kind.PLATFORM -> stringResource(R.string.flac_decoder_platform_detail)
     AudioDecoders.Kind.GOOGLE -> stringResource(R.string.flac_decoder_google_detail)
     AudioDecoders.Kind.SAMSUNG -> stringResource(R.string.flac_decoder_samsung_detail)
@@ -267,7 +78,7 @@ private fun AudioDecoderDetail(format: AudioDecoders.Format, entry: AudioDecoder
  * produced it.
  */
 @Composable
-private fun ReorderableDecoderList(
+internal fun ReorderableDecoderList(
     format: AudioDecoders.Format,
     entries: List<AudioDecoders.Entry>,
     enabled: Set<String>,

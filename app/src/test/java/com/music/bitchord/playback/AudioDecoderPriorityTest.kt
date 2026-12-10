@@ -37,6 +37,32 @@ class AudioDecoderPriorityTest {
     }
 
     @Test
+    fun vorbisHasAListButNoInprocDecoder() {
+        val vorbis = AudioDecoders.Format.VORBIS
+        assertEquals(vorbis, AudioDecoders.formatFor("audio/vorbis"))
+        assertEquals(
+            AudioDecoders.Kind.PLATFORM,
+            AudioDecoders.kindOf(vorbis, "c2.android.vorbis.decoder"),
+        )
+        assertEquals(
+            AudioDecoders.Kind.GOOGLE,
+            AudioDecoders.kindOf(vorbis, "OMX.google.vorbis.decoder"),
+        )
+        // No system ships an in-process Vorbis decoder: the name is unknown
+        // rather than first.
+        assertEquals(
+            AudioDecoders.Kind.UNKNOWN,
+            AudioDecoders.kindOf(vorbis, "c2.android.inproc.vorbis.decoder"),
+        )
+        val entries = listOf("OMX.google.vorbis.decoder", "c2.android.vorbis.decoder")
+            .map { AudioDecoders.Entry(it, AudioDecoders.kindOf(vorbis, it)) }
+        assertEquals(
+            listOf("OMX.google.vorbis.decoder", "c2.android.vorbis.decoder"),
+            AudioDecoders.defaultOrder(vorbis, entries).map { it.name },
+        )
+    }
+
+    @Test
     fun kindOfFollowsTheFormat() {
         assertEquals(
             AudioDecoders.Kind.INPROC,

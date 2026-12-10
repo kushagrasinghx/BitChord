@@ -682,6 +682,38 @@ class SourcesTest {
         )
     }
 
+    /**
+     * "Replace music videos with tracks" picks an addon copy as a preference,
+     * not as a hand pick. If that addon cannot serve the row, YouTube has to be
+     * able to finish the song instead of leaving it on a silent spinner.
+     */
+    @Test
+    fun `an auto-converted addon row may fall back to YouTube`() {
+        val addon = FakeSource("Ricky's Addon", answerAfterMs = 0, format = null, kind = SourceKind.ADDON)
+        val jioSaavn = FakeSource("JioSaavn", answerAfterMs = 0, format = null)
+        val youtube = FakeSource("YouTube", answerAfterMs = 0, format = null, kind = SourceKind.YOUTUBE)
+
+        assertEquals(
+            listOf("JioSaavn", "YouTube"),
+            SourceResolver.fallbackCandidates(
+                active = listOf(addon, jioSaavn, youtube),
+                configId = addon.configId,
+                pickedFromAddon = false,
+            ).map { it.displayName },
+        )
+    }
+
+    @Test
+    fun `auto conversion is not a hand pick but still keeps the addon mix`() {
+        // A hand pick keeps YouTube out while its addon is enabled.
+        assertTrue(SourceResolver.isHandPickedAddonRow("stereo", pinnedIsAddon = true, autoConverted = false))
+        // An auto-converted row asks for the same mix but remains fallback-eligible.
+        assertFalse(SourceResolver.isHandPickedAddonRow("stereo", pinnedIsAddon = true, autoConverted = true))
+        // Rows that were never addon picks are unaffected either way.
+        assertFalse(SourceResolver.isHandPickedAddonRow(null, pinnedIsAddon = true, autoConverted = false))
+        assertFalse(SourceResolver.isHandPickedAddonRow("stereo", pinnedIsAddon = false, autoConverted = false))
+    }
+
     @Test
     fun `JioSaavn upgrades a parameterized 96kbps CDN URL without losing its query`() {
         val url = "https://aac.saavncdn.com/871/song_96.mp4?Expires=123&Signature=abc"

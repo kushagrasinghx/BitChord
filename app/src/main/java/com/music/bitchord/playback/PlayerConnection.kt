@@ -769,6 +769,8 @@ private fun Song.matchQuery(): String = buildString {
 /**
  * `&mix=` on every addon row, naming the mix its search answer said it is, so
  * its play asks for that row and nothing else — see [SourceResolver.MIX_PARAM].
+ * An auto-converted row adds `&auto=1` after this, which keeps the mix but lets
+ * a failed addon stream fall back to YouTube — see [SourceResolver.AUTO_PARAM].
  * Empty for every other source.
  */
 private fun Song.pickedMixQuery(configId: String): String {
@@ -776,7 +778,13 @@ private fun Song.pickedMixQuery(configId: String): String {
     return "&${SourceResolver.MIX_PARAM}=${SourceResolver.mixOf(sourceQuality)}"
 }
 
-fun Song.toMediaItem(): MediaItem {
+/**
+ * @param autoConverted marks a music video's catalogue replacement. The row
+ *   keeps its addon mix, but the addon was the setting's preference rather than
+ *   a hand pick, so a failed addon stream may still fall back to YouTube — see
+ *   [SourceResolver.AUTO_PARAM].
+ */
+fun Song.toMediaItem(autoConverted: Boolean = false): MediaItem {
     val sourceTrack = SourceRegistry.parseTrackKey(videoId)
     // A row from search or a playlist carries no file of its own, but the track
     // may still be on disk from a download — see [Downloads.saved].
@@ -813,7 +821,10 @@ fun Song.toMediaItem(): MediaItem {
         // current item, so reaching back for the session's metadata isn't an
         // option either.
         sourceTrack != null -> SourceRegistry.trackUri(sourceTrack.first, sourceTrack.second)
-            .let { "$it${matchQuery()}${pickedMixQuery(sourceTrack.first)}" }
+            .let {
+                "$it${matchQuery()}${pickedMixQuery(sourceTrack.first)}" +
+                    if (autoConverted) "&${SourceResolver.AUTO_PARAM}=1" else ""
+            }
         // A track the listener reverted by hand stays reverted — see
         // [OriginalVersion]. Applied here rather than at the one menu that
         // reverts, because "stays" has to mean the next queue entry built for

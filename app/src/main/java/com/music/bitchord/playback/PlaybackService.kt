@@ -4936,10 +4936,17 @@ class PlaybackService : MediaLibraryService() {
         error: PlaybackException,
     ): Boolean {
         val playbackUri = uri ?: return false
-        // A track the listener picked from an addon is that addon's or nothing:
-        // a YouTube Opus copy under it is a different, lesser recording they
-        // did not ask for. Let the ordinary retry/skip path deal with it.
-        if (playbackUri.authority == "source") return false
+        // A track the listener picked by hand from an addon is that addon's or
+        // nothing: a YouTube Opus copy under it is a different, lesser recording
+        // they did not ask for. Let the ordinary retry/skip path deal with it.
+        //
+        // An auto-converted row is not that. "Replace music videos with tracks"
+        // chose the addon copy as a preference, so a stream that opened and then
+        // failed must still be able to finish on YouTube instead of skipping the
+        // song - see [SourceResolver.AUTO_PARAM].
+        if (playbackUri.authority == "source" && !SourceResolver.isAutoConvertedRow(playbackUri)) {
+            return false
+        }
         val videoId = playbackUri.getQueryParameter("v")
         val substituted = videoId?.let(StreamChoice::isSubstitute) == true
         if (!PlaybackFallback.isAlternative(playbackUri.toString(), substituted)) return false
@@ -7330,7 +7337,7 @@ class PlaybackService : MediaLibraryService() {
         TrackLog.d("BitChord", "music-only: playing '${audio.title}' (${audio.videoId})", about = video.videoId)
         YtMusicRepository.rememberVideoVersion(audio.videoId, video)
         val replacement = QueueShuffle.withQueueMetadata(
-            audio.asMusicOnlyOf(video).toMediaItem(),
+            audio.asMusicOnlyOf(video).toMediaItem(autoConverted = true),
             newCanonicalIndex = item.canonicalIndex,
             newContextCycleId = item.contextCycleId,
         )

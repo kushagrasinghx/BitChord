@@ -113,6 +113,7 @@ object SourceResolver {
             trackId = trackId,
             target = targetIn(uri),
             pickedMix = uri.getQueryParameter(MIX_PARAM),
+            autoConverted = isAutoConvertedRow(uri),
         )
     }
 
@@ -121,22 +122,47 @@ object SourceResolver {
      * [MIX_ATMOS] or [MIX_STEREO] as its search answer tagged it, or [MIX_ANY]
      * when it said neither.
      *
-     * Present on every addon row and nothing else. Those reach the queue one
-     * way — picked by hand from the Addons search, then replayed from history
-     * or a playlist — and the marker makes that play strict: the row the
-     * listener chose, never its Atmos sibling, another source's better copy,
-     * or YouTube's Opus. That last covers Automix too, which would otherwise
-     * fetch a YouTube match just to measure the track — see
-     * [isPickedAddonRow]. Absent, nothing changes.
+     * Present on every addon row and nothing else. For a row picked by hand
+     * from the Addons search, then replayed from history or a playlist, the
+     * marker makes that play strict: the row the listener chose, never its
+     * Atmos sibling, another source's better copy, or YouTube's Opus. That last
+     * covers Automix too, which would otherwise fetch a YouTube match just to
+     * measure the track — see [isPickedAddonRow]. An auto-converted row carries
+     * [AUTO_PARAM] alongside it so its mix stays strict while YouTube remains
+     * available as a fallback. Absent, nothing changes.
      */
     const val MIX_PARAM = "mix"
     const val MIX_STEREO = "stereo"
     const val MIX_ATMOS = "atmos"
     const val MIX_ANY = "any"
 
+    /**
+     * Marks a source row that "Replace music videos with tracks" chose from an
+     * addon, rather than one the listener picked by hand. The row still asks
+     * for its own mix, but the addon was a preference, not a decision to make
+     * it the only possible source — so YouTube may catch it if the addon has
+     * no stream or hands over one that fails.
+     */
+    const val AUTO_PARAM = "auto"
+
     /** Whether [uri] is an addon row played as itself — see [MIX_PARAM]. */
     fun isPickedAddonRow(uri: Uri): Boolean =
         uri.authority == "source" && uri.getQueryParameter(MIX_PARAM) != null
+
+    /** Whether [uri] is an auto-converted addon row rather than a hand pick. */
+    fun isAutoConvertedRow(uri: Uri): Boolean =
+        uri.authority == "source" && uri.getQueryParameter(AUTO_PARAM) == "1"
+
+    /**
+     * Whether a pinned addon row should keep YouTube out of its fallback list.
+     * Auto-converted rows still ask for their own mix, but they are not a hand
+     * pick and must remain playable when the addon cannot serve them.
+     */
+    internal fun isHandPickedAddonRow(
+        pickedMix: String?,
+        pinnedIsAddon: Boolean,
+        autoConverted: Boolean,
+    ): Boolean = pickedMix != null && pinnedIsAddon && !autoConverted
 
     /** The [MIX_PARAM] value for an addon row whose search answer tagged it [sourceQuality]. */
     fun mixOf(sourceQuality: String?): String = when (sourceQuality) {
@@ -199,6 +225,7 @@ object SourceResolver {
         trackId: String,
         target: TrackMatcher.Target,
         pickedMix: String? = null,
+        autoConverted: Boolean = false,
     ): SourceStream? {
         val request = requestForNow()
         val active = SourceRegistry.activeForPlayback()
@@ -215,7 +242,11 @@ object SourceResolver {
         // what makes "my own FLAC of this, if I have one, else stream it"
         // expressible.
         // A row picked by hand is not up for substitution — see [MIX_PARAM].
+        // An auto-converted row keeps its addon mix but is not a hand pick: the
+        // setting chose this catalogue's copy, and YouTube must still be able
+        // to rescue it if that copy cannot be served.
         val picked = pickedMix != null && pinned is AddonSource
+        val pickedFromAddon = isHandPickedAddonRow(pickedMix, pinned is AddonSource, autoConverted)
         if (!picked && request is StreamRequest.Lossless && pinned?.kind?.canServeLossless != true) {
             for (source in rankedAbove(configId, active)) {
                 if (!source.kind.canServeLossless) continue
@@ -236,7 +267,7 @@ object SourceResolver {
         if (pinned != null) {
             attempt(pinned) {
                 if (picked) {
-                    (pinned as AddonSource).stream(trackId, request, stereoOnly = pickedMix == MIX_STEREO)
+                    pinned.stream(trackId, request, stereoOnly = pickedMix == MIX_STEREO)
                 } else {
                     pinned.stream(trackId, request)
                 }
@@ -249,19 +280,24 @@ object SourceResolver {
         // is the difference between a dead server skipping the queue forward
         // and a dead server being invisible.
         //
-        // Not YouTube, though, for a row picked from the Addons search while
-        // that addon is still enabled: its Opus is a lesser copy of a different
-        // upload, and the listener chose this addon's precisely to not be
-        // hearing it - see [MIX_PARAM].
+        // Not YouTube, though, for a row picked by hand from the Addons search
+        // while that addon is still enabled: its Opus is a lesser copy of a
+        // different upload, and the listener chose this addon's precisely to
+        // not be hearing it - see [MIX_PARAM].
         //
-        // Once that addon is switched off or removed, though, "the addon or
-        // nothing" is no longer a choice the listener is making. The row can
-        // still be sitting in the queue or a playlist, and refusing YouTube
+        // An auto-converted row is different. "Replace music videos with
+        // tracks" picked this addon's copy as a preference, not as a refusal of
+        // every other copy. If the stream is gone, the song still has to play,
+        // so YouTube rejoins the list - see [AUTO_PARAM].
+        //
+        // Once a hand-picked addon is switched off or removed, "the addon or
+        // nothing" is no longer a choice the listener is making either. The row
+        // can still be sitting in the queue or a playlist, and refusing YouTube
         // then leaves it permanently unplayable - the silent spinner this
         // fallback exists to prevent. The pin only outranks YouTube while the
         // source it names is enabled; with the pin gone, YouTube is a fallback
         // again.
-        val fallbacks = fallbackCandidates(active, configId, picked)
+        val fallbacks = fallbackCandidates(active, configId, pickedFromAddon)
         val (fallbackSource, stream) = bestAcross(fallbacks, target, request) ?: return null
         TrackLog.d(TAG, "fallback: '${target.title}' served by ${fallbackSource.displayName}")
         return stream

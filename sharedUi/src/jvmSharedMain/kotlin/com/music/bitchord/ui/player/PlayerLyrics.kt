@@ -2817,7 +2817,7 @@ private const val STRIP_SCROLL_START = 0.12f
 private const val STRIP_SCROLL_END = 0.82f
 private val STRIP_EDGE_FADE = 22.dp
 
-/** Zenith's eased travel, with a hold at each end of the vocal. */
+/** Zenith's eased travel, with a hold at each end of the scroll window. */
 private fun stripScrollAmount(positionMs: Long, startMs: Long, endMs: Long): Float {
     if (endMs <= startMs) return 0f
     val progress = (positionMs - startMs).toFloat() / (endMs - startMs)
@@ -2825,7 +2825,7 @@ private fun stripScrollAmount(positionMs: Long, startMs: Long, endMs: Long): Flo
     return t * t * (3f - 2f * t)
 }
 
-/** Measures the actual swept text before clipping it to the row's available width. */
+/** Measures the actual text before clipping it to the row's available width. */
 @Composable
 private fun Modifier.lyricStripScroll(rtl: Boolean, amount: () -> Float): Modifier {
     val overflow = remember { mutableFloatStateOf(0f) }
@@ -3058,25 +3058,25 @@ private fun CurrentLyricLine(
                     if (!itemInstrumental) alpha = lineAlpha()
                 }
             }
-            if (swept != null) {
-                val scrolling = if (supportsLyricStripMarquee) {
-                    val start = swept.timeMs
-                    val displayEnd = lines.getOrNull(itemIndex + 1)?.timeMs
-                        ?: durationMs.takeIf { it > start }
-                        ?: (start + 4_000L)
-                    // The strip only draws the lead. A late next line or a long outro
-                    // must not leave its last few letters offscreen until after it is sung.
-                    val sungEnd = swept.words.last().endMs
-                    val end = if (sungEnd > start) minOf(sungEnd, displayEnd) else displayEnd
-                    val amount = remember(clock, start, end) {
-                        derivedStateOf(structuralEqualityPolicy()) {
-                            stripScrollAmount(clock.longValue, start, end)
-                        }
+            val scrolling = if (supportsLyricStripMarquee && lineItem != null && !lineItem.isGap) {
+                val start = lineItem.timeMs
+                val displayEnd = lines.getOrNull(itemIndex + 1)?.timeMs
+                    ?: durationMs.takeIf { it > start }
+                    ?: (start + 4_000L)
+                // Follow Zenith's display window for line-synced lyrics. For a swept
+                // line, keep reaching the end before the timed lead vocal finishes.
+                val sungEnd = swept?.words?.last()?.endMs
+                val end = if (sungEnd != null && sungEnd > start) minOf(sungEnd, displayEnd) else displayEnd
+                val amount = remember(clock, start, end) {
+                    derivedStateOf(structuralEqualityPolicy()) {
+                        stripScrollAmount(clock.longValue, start, end)
                     }
-                    fading.lyricStripScroll(rtl = isRtl(lineText)) { amount.value }
-                } else {
-                    fading
                 }
+                fading.lyricStripScroll(rtl = isRtl(lineText)) { amount.value }
+            } else {
+                fading
+            }
+            if (swept != null) {
                 SweptLyricLine(
                     line = swept,
                     clock = clock,
@@ -3097,7 +3097,7 @@ private fun CurrentLyricLine(
                 )
             } else {
                 Text(
-                    modifier = fading,
+                    modifier = scrolling,
                     text = lineText,
                     style = voiceStyle(
                         stripStyle.copy(

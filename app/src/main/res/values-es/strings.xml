@@ -879,6 +879,26 @@
 
     <string name="output_precision">Precisión de salida</string>
 
+    <string name="audio_decoders">Decodificadores de audio</string>
+    <string name="decoder_role_inprocess">En proceso</string>
+    <string name="decoder_role_platform">Plataforma</string>
+    <string name="decoder_role_google">Google</string>
+    <string name="decoder_role_samsung">Samsung</string>
+    <string name="aac_decoder_inprocess_detail">Rust · se ejecuta en la app · Android 17+</string>
+    <string name="opus_decoder_inprocess_detail">C/C++ con LFI · se ejecuta en la app · Android 17+</string>
+    <string name="mp3_decoder_inprocess_detail">Symphonia (Rust) · se ejecuta en la app · Android 17 QPR2+</string>
+    <string name="flac_decoder">Decodificador FLAC</string>
+    <string name="flac_decoder_list_order">El decodificador superior se usa primero. Los no marcados se omiten. Arrastra el asa para reordenar.</string>
+    <string name="flac_decoder_inprocess">FLAC en proceso</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia (Rust) · se ejecuta en la app · Android 17 QPR2+</string>
+    <string name="flac_decoder_platform">FLAC del sistema</string>
+    <string name="flac_decoder_platform_detail">Decodificador de software del sistema</string>
+    <string name="flac_decoder_google">FLAC de Google</string>
+    <string name="flac_decoder_google_detail">Decodificador de software anterior</string>
+    <string name="flac_decoder_samsung">FLAC de Samsung</string>
+    <string name="flac_decoder_samsung_detail">Propietario · solo dispositivos Samsung</string>
+    <string name="flac_decoder_samsung_float_warning">Samsung se omite mientras la salida flotante esté activada: sonará el siguiente decodificador.</string>
+
     <string name="prefer_usb_dac">Preferir DAC USB</string>
     <string name="loudness_normalization">Normalización de volumen</string>
     <string name="loudness_normalization_subtitle">Iguala la sonoridad de todas las pistas</string>

@@ -304,6 +304,48 @@ object AppSettings {
     /** Requested PCM representation at the Android AudioTrack boundary. */
     val outputPcmMode = MutableStateFlow(OutputPcmMode.PCM_16)
 
+    /**
+     * Decoder priority per format (`flac`, `aac`, `opus`, `mp3`), as codec
+     * names top-first — see
+     * [AudioDecoders][com.music.bitchord.playback.AudioDecoders]. Empty until
+     * the listener reorders, which is how the player knows to keep its
+     * built-in default instead.
+     */
+    val flacDecoderOrder = MutableStateFlow<List<String>>(emptyList())
+    val aacDecoderOrder = MutableStateFlow<List<String>>(emptyList())
+    val opusDecoderOrder = MutableStateFlow<List<String>>(emptyList())
+    val mp3DecoderOrder = MutableStateFlow<List<String>>(emptyList())
+    val vorbisDecoderOrder = MutableStateFlow<List<String>>(emptyList())
+
+    /**
+     * Decoders the player may use, per format, as codec names. Null until the
+     * listener ticks one off, which is how the player knows to keep its
+     * built-in set (everything but Samsung's) instead.
+     */
+    val flacDecodersEnabled = MutableStateFlow<Set<String>?>(null)
+    val aacDecodersEnabled = MutableStateFlow<Set<String>?>(null)
+    val opusDecodersEnabled = MutableStateFlow<Set<String>?>(null)
+    val mp3DecodersEnabled = MutableStateFlow<Set<String>?>(null)
+    val vorbisDecodersEnabled = MutableStateFlow<Set<String>?>(null)
+
+    /** The saved priority for [formatKey] (`flac`, `aac`, `opus`, `mp3`, `vorbis`). */
+    fun decoderOrderFor(formatKey: String): List<String> = when (formatKey) {
+        "aac" -> aacDecoderOrder.value
+        "opus" -> opusDecoderOrder.value
+        "mp3" -> mp3DecoderOrder.value
+        "vorbis" -> vorbisDecoderOrder.value
+        else -> flacDecoderOrder.value
+    }
+
+    /** The saved ticked set for [formatKey], or null when never customised. */
+    fun decodersEnabledFor(formatKey: String): Set<String>? = when (formatKey) {
+        "aac" -> aacDecodersEnabled.value
+        "opus" -> opusDecodersEnabled.value
+        "mp3" -> mp3DecodersEnabled.value
+        "vorbis" -> vorbisDecodersEnabled.value
+        else -> flacDecodersEnabled.value
+    }
+
     /** Prefer an attached USB audio output over the system's normal route. */
     val preferUsbDac = MutableStateFlow(false)
 
@@ -1074,6 +1116,16 @@ object AppSettings {
             )
         }.getOrDefault(OutputPcmMode.PCM_16)
         preferUsbDac.value = prefs.getBoolean(KEY_PREFER_USB_DAC, false)
+        flacDecoderOrder.value = readDecoderOrder(KEY_FLAC_DECODER_ORDER)
+        flacDecodersEnabled.value = readDecodersEnabled(KEY_FLAC_DECODERS_ENABLED)
+        aacDecoderOrder.value = readDecoderOrder(KEY_AAC_DECODER_ORDER)
+        aacDecodersEnabled.value = readDecodersEnabled(KEY_AAC_DECODERS_ENABLED)
+        opusDecoderOrder.value = readDecoderOrder(KEY_OPUS_DECODER_ORDER)
+        opusDecodersEnabled.value = readDecodersEnabled(KEY_OPUS_DECODERS_ENABLED)
+        mp3DecoderOrder.value = readDecoderOrder(KEY_MP3_DECODER_ORDER)
+        mp3DecodersEnabled.value = readDecodersEnabled(KEY_MP3_DECODERS_ENABLED)
+        vorbisDecoderOrder.value = readDecoderOrder(KEY_VORBIS_DECODER_ORDER)
+        vorbisDecodersEnabled.value = readDecodersEnabled(KEY_VORBIS_DECODERS_ENABLED)
         bitPerfectMode.value = runCatching {
             BitPerfectMode.valueOf(prefs.getString(KEY_BIT_PERFECT_MODE, null) ?: BitPerfectMode.OFF.name)
         }.getOrDefault(BitPerfectMode.OFF)
@@ -1955,6 +2007,104 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_PREFER_USB_DAC, value).apply()
     }
 
+    /**
+     * Stored as a joined list of codec names: a decoder an OS update removed
+     * since is matched out on read (see
+     * [AudioDecoders][com.music.bitchord.playback.AudioDecoders]), and an empty
+     * list means no custom order rather than no decoders.
+     */
+    fun setFlacDecoderOrder(value: List<String>) = setDecoderOrder(KEY_FLAC_DECODER_ORDER, flacDecoderOrder, value)
+    fun setAacDecoderOrder(value: List<String>) = setDecoderOrder(KEY_AAC_DECODER_ORDER, aacDecoderOrder, value)
+    fun setOpusDecoderOrder(value: List<String>) = setDecoderOrder(KEY_OPUS_DECODER_ORDER, opusDecoderOrder, value)
+    fun setMp3DecoderOrder(value: List<String>) = setDecoderOrder(KEY_MP3_DECODER_ORDER, mp3DecoderOrder, value)
+    fun setVorbisDecoderOrder(value: List<String>) = setDecoderOrder(KEY_VORBIS_DECODER_ORDER, vorbisDecoderOrder, value)
+
+    private fun setDecoderOrder(key: String, flow: MutableStateFlow<List<String>>, value: List<String>) {
+        flow.value = value
+        prefs.edit().putString(key, value.joinToString(",")).apply()
+    }
+
+    private fun readDecoderOrder(key: String): List<String> =
+        prefs.getString(key, null)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+
+    /**
+     * The ticked set, or null when the listener never ticked one off — which
+     * the player reads as its built-in default rather than as "use none".
+     */
+    fun setFlacDecodersEnabled(value: Set<String>) = setDecodersEnabled(KEY_FLAC_DECODERS_ENABLED, flacDecodersEnabled, value)
+    fun setAacDecodersEnabled(value: Set<String>) = setDecodersEnabled(KEY_AAC_DECODERS_ENABLED, aacDecodersEnabled, value)
+    fun setOpusDecodersEnabled(value: Set<String>) = setDecodersEnabled(KEY_OPUS_DECODERS_ENABLED, opusDecodersEnabled, value)
+    fun setMp3DecodersEnabled(value: Set<String>) = setDecodersEnabled(KEY_MP3_DECODERS_ENABLED, mp3DecodersEnabled, value)
+    fun setVorbisDecodersEnabled(value: Set<String>) = setDecodersEnabled(KEY_VORBIS_DECODERS_ENABLED, vorbisDecodersEnabled, value)
+
+    private fun setDecodersEnabled(key: String, flow: MutableStateFlow<Set<String>?>, value: Set<String>) {
+        flow.value = value
+        prefs.edit().putString(key, value.joinToString(",")).apply()
+    }
+
+    private fun readDecodersEnabled(key: String): Set<String>? =
+        prefs.getString(key, null)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+
+    /** The saved priority for [formatKey] — one call wherever an order is written. */
+    fun setDecoderOrderFor(formatKey: String, value: List<String>) = when (formatKey) {
+        "aac" -> setAacDecoderOrder(value)
+        "opus" -> setOpusDecoderOrder(value)
+        "mp3" -> setMp3DecoderOrder(value)
+        "vorbis" -> setVorbisDecoderOrder(value)
+        else -> setFlacDecoderOrder(value)
+    }
+
+    /** The saved ticked set for [formatKey] — one call wherever a tick changes. */
+    fun setDecodersEnabledFor(formatKey: String, value: Set<String>) = when (formatKey) {
+        "aac" -> setAacDecodersEnabled(value)
+        "opus" -> setOpusDecodersEnabled(value)
+        "mp3" -> setMp3DecodersEnabled(value)
+        "vorbis" -> setVorbisDecodersEnabled(value)
+        else -> setFlacDecodersEnabled(value)
+    }
+
+    /**
+     * Puts every decoder list back the way a fresh install finds it: the
+     * built-in priority and everything but Samsung's enabled.
+     */
+    fun resetFlacDecoderSettings() {
+        resetAudioDecoderSettings()
+    }
+
+    /** Puts every decoder list back the way a fresh install finds it. */
+    fun resetAudioDecoderSettings() {
+        flacDecoderOrder.value = emptyList()
+        flacDecodersEnabled.value = null
+        aacDecoderOrder.value = emptyList()
+        aacDecodersEnabled.value = null
+        opusDecoderOrder.value = emptyList()
+        opusDecodersEnabled.value = null
+        mp3DecoderOrder.value = emptyList()
+        mp3DecodersEnabled.value = null
+        vorbisDecoderOrder.value = emptyList()
+        vorbisDecodersEnabled.value = null
+        prefs.edit()
+            .remove(KEY_FLAC_DECODER_ORDER)
+            .remove(KEY_FLAC_DECODERS_ENABLED)
+            .remove(KEY_AAC_DECODER_ORDER)
+            .remove(KEY_AAC_DECODERS_ENABLED)
+            .remove(KEY_OPUS_DECODER_ORDER)
+            .remove(KEY_OPUS_DECODERS_ENABLED)
+            .remove(KEY_MP3_DECODER_ORDER)
+            .remove(KEY_MP3_DECODERS_ENABLED)
+            .remove(KEY_VORBIS_DECODER_ORDER)
+            .remove(KEY_VORBIS_DECODERS_ENABLED)
+            .apply()
+    }
+
     fun setBitPerfectMode(value: BitPerfectMode) {
         bitPerfectMode.value = value
         prefs.edit().putString(KEY_BIT_PERFECT_MODE, value.name).apply()
@@ -2422,6 +2572,16 @@ object AppSettings {
     private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
     private const val KEY_SKIP_SILENCE = "skip_silence"
     private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"
+    private const val KEY_FLAC_DECODER_ORDER = "flac_decoder_order"
+    private const val KEY_FLAC_DECODERS_ENABLED = "flac_decoders_enabled"
+    private const val KEY_AAC_DECODER_ORDER = "aac_decoder_order"
+    private const val KEY_AAC_DECODERS_ENABLED = "aac_decoders_enabled"
+    private const val KEY_OPUS_DECODER_ORDER = "opus_decoder_order"
+    private const val KEY_OPUS_DECODERS_ENABLED = "opus_decoders_enabled"
+    private const val KEY_MP3_DECODER_ORDER = "mp3_decoder_order"
+    private const val KEY_MP3_DECODERS_ENABLED = "mp3_decoders_enabled"
+    private const val KEY_VORBIS_DECODER_ORDER = "vorbis_decoder_order"
+    private const val KEY_VORBIS_DECODERS_ENABLED = "vorbis_decoders_enabled"
     private const val KEY_PREFER_USB_DAC = "prefer_usb_dac"
     private const val KEY_BIT_PERFECT_MODE = "bit_perfect_mode"
     private const val KEY_USB_ALLOW_FIXED_VOLUME = "usb_allow_fixed_volume"

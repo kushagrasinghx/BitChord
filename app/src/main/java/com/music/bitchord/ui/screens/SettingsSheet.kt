@@ -92,6 +92,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import com.music.bitchord.ui.components.DecoderFormatHeader
+import com.music.bitchord.ui.components.ReorderableDecoderList
 import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -163,6 +165,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.OutputPcmMode
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.playback.AudioOutputStatus
+import com.music.bitchord.playback.AudioDecoders
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.playback.smart.AutomixModels
@@ -269,6 +272,16 @@ fun SettingsScreen(
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
+    val flacDecoderOrder by AppSettings.flacDecoderOrder.collectAsStateWithLifecycle()
+    val flacDecodersEnabled by AppSettings.flacDecodersEnabled.collectAsStateWithLifecycle()
+    val aacDecoderOrder by AppSettings.aacDecoderOrder.collectAsStateWithLifecycle()
+    val aacDecodersEnabled by AppSettings.aacDecodersEnabled.collectAsStateWithLifecycle()
+    val opusDecoderOrder by AppSettings.opusDecoderOrder.collectAsStateWithLifecycle()
+    val opusDecodersEnabled by AppSettings.opusDecodersEnabled.collectAsStateWithLifecycle()
+    val mp3DecoderOrder by AppSettings.mp3DecoderOrder.collectAsStateWithLifecycle()
+    val mp3DecodersEnabled by AppSettings.mp3DecodersEnabled.collectAsStateWithLifecycle()
+    val vorbisDecoderOrder by AppSettings.vorbisDecoderOrder.collectAsStateWithLifecycle()
+    val vorbisDecodersEnabled by AppSettings.vorbisDecodersEnabled.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -1020,6 +1033,98 @@ fun SettingsScreen(
                         title = equalizerTitle,
                         subtitle = stringResource(R.string.equalizer_subtitle),
                         onClick = onEqualizer,
+                    )
+                }
+            }
+        }
+
+        // Which decoder the player reaches for, per format — one card each.
+        // ALAC answers from FFmpeg by policy (see `withoutUnreliablePlatformDecoders`)
+        // rather than from a platform decoder, so no list here would ever take
+        // effect; ADPCM and PCM have no platform decoder to choose between.
+        // A format the device exposes nothing for is skipped, so an OS update
+        // that removes a decoder takes its card away rather than leaving an
+        // empty one.
+        val decoderSavedOrders = mapOf(
+            AudioDecoders.Format.FLAC.key to flacDecoderOrder,
+            AudioDecoders.Format.AAC.key to aacDecoderOrder,
+            AudioDecoders.Format.OPUS.key to opusDecoderOrder,
+            AudioDecoders.Format.MP3.key to mp3DecoderOrder,
+            AudioDecoders.Format.VORBIS.key to vorbisDecoderOrder,
+        )
+        val decoderSavedEnabledSets = mapOf(
+            AudioDecoders.Format.FLAC.key to flacDecodersEnabled,
+            AudioDecoders.Format.AAC.key to aacDecodersEnabled,
+            AudioDecoders.Format.OPUS.key to opusDecodersEnabled,
+            AudioDecoders.Format.MP3.key to mp3DecodersEnabled,
+            AudioDecoders.Format.VORBIS.key to vorbisDecodersEnabled,
+        )
+        if (shows(SettingsCategory.AUDIO_DECODERS)) {
+            AudioDecoders.Format.entries.forEach { format ->
+                val entries = AudioDecoders.displayEntries(format, decoderSavedOrders.getValue(format.key))
+                if (entries.isEmpty()) return@forEach
+                val enabled = AudioDecoders.displayEnabled(format, decoderSavedEnabledSets.getValue(format.key))
+                // No card header: on a section page it is suppressed, and
+                // [DecoderFormatHeader] already names the format inside the
+                // card. Leaving it out also keeps the card's default top
+                // spacing, so the format cards don't sit flush on each other.
+                SearchableSettingsGroup(search) {
+                    val keywords = mutableListOf("decoder", "codec", format.key)
+                    if (format == AudioDecoders.Format.FLAC) keywords += "samsung"
+                    row(format.label, *keywords.toTypedArray()) {
+                        DecoderFormatHeader(label = format.label)
+                        ReorderableDecoderList(
+                            format = format,
+                            entries = entries,
+                            enabled = enabled,
+                            onReorder = { AppSettings.setDecoderOrderFor(format.key, it.map(AudioDecoders.Entry::name)) },
+                            onToggle = { entry ->
+                                val next = if (entry.name in enabled) {
+                                    // The last one enabled can't be unticked: an
+                                    // empty set reads as "decode nothing", and the
+                                    // player answers that by playing through the
+                                    // system's own order instead.
+                                    if (enabled.size <= 1) return@ReorderableDecoderList
+                                    enabled - entry.name
+                                } else {
+                                    enabled + entry.name
+                                }
+                                AppSettings.setDecoderOrderFor(format.key, entries.map { it.name })
+                                AppSettings.setDecodersEnabledFor(format.key, next)
+                            },
+                        )
+                    }
+                    if (format == AudioDecoders.Format.FLAC &&
+                        outputPcmMode == OutputPcmMode.FLOAT_32 &&
+                        entries.any { it.kind == AudioDecoders.Kind.SAMSUNG && it.name in enabled }
+                    ) {
+                        row(format.label, "decoder", "samsung", "float", divided = false) {
+                            Text(
+                                text = stringResource(R.string.flac_decoder_samsung_float_warning),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = ROW_INSET, vertical = 9.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            SearchableSettingsGroup(
+                search,
+                footer = stringResource(R.string.flac_decoder_list_order),
+            ) {
+                // The top decoder plays first; unticked ones are skipped —
+                // see the footer. One reset for all formats rather than five.
+                row(stringResource(R.string.reset_to_default), "decoder", "reset", "default", divided = false) {
+                    SettingsRow(
+                        title = stringResource(R.string.reset_to_default),
+                        onClick = AppSettings::resetAudioDecoderSettings,
+                        // Acts in place rather than opening anything, so no
+                        // chevron — the same suppression the Automix model
+                        // rows use for their inline actions.
+                        trailing = {},
                     )
                 }
             }
@@ -3057,6 +3162,7 @@ internal fun SegmentedControl(
 enum class SettingsCategory(@param:StringRes val title: Int) {
     DOWNLOADS(R.string.downloads),
     PLAYBACK(R.string.playback),
+    AUDIO_DECODERS(R.string.audio_decoders),
     CONTENT_PREFERENCES(R.string.content_preferences),
     APPEARANCE(R.string.appearance),
     PERFORMANCE(R.string.performance),
@@ -3071,6 +3177,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
         get() = when (this) {
             DOWNLOADS -> SfIcons.Download
             PLAYBACK -> SfIcons.PlayCircle
+            AUDIO_DECODERS -> SfIcons.MusicNote
             CONTENT_PREFERENCES -> SfIcons.Video
             APPEARANCE -> SfIcons.Appearance
             PERFORMANCE -> SfIcons.Performance

@@ -1045,6 +1045,26 @@
 
     <string name="output_precision">출력 정확도</string>
 
+    <string name="audio_decoders">오디오 디코더</string>
+    <string name="decoder_role_inprocess">인프로세스</string>
+    <string name="decoder_role_platform">플랫폼</string>
+    <string name="decoder_role_google">Google</string>
+    <string name="decoder_role_samsung">Samsung</string>
+    <string name="aac_decoder_inprocess_detail">Rust · 앱 내부에서 실행 · Android 17+</string>
+    <string name="opus_decoder_inprocess_detail">LFI C/C++ · 앱 내부에서 실행 · Android 17+</string>
+    <string name="mp3_decoder_inprocess_detail">Symphonia(Rust) · 앱 내부에서 실행 · Android 17 QPR2+</string>
+    <string name="flac_decoder">FLAC 디코더</string>
+    <string name="flac_decoder_list_order">맨 위 디코더가 먼저 사용됩니다. 체크 해제된 디코더는 건너뜁니다. 핸들을 드래그하여 순서를 변경하세요.</string>
+    <string name="flac_decoder_inprocess">인프로세스 FLAC</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia(Rust) · 앱 내부에서 실행 · Android 17 QPR2+</string>
+    <string name="flac_decoder_platform">플랫폼 FLAC</string>
+    <string name="flac_decoder_platform_detail">시스템 소프트웨어 디코더</string>
+    <string name="flac_decoder_google">Google FLAC</string>
+    <string name="flac_decoder_google_detail">레거시 소프트웨어 디코더</string>
+    <string name="flac_decoder_samsung">Samsung FLAC</string>
+    <string name="flac_decoder_samsung_detail">독점 · Samsung 기기 전용</string>
+    <string name="flac_decoder_samsung_float_warning">float 출력이 켜져 있는 동안 Samsung을 건너뛰고 다음 디코더가 재생합니다.</string>
+
     <string name="prefer_usb_dac">USB DAC 우선</string>
 
     <string name="loudness_normalization">체감 음량 평준화</string>

@@ -52,4 +52,47 @@ internal object AudioOutputPolicy {
         return normalized == "c2.sec.flac.decoder" ||
             (normalized.startsWith("omx.sec.") && normalized.contains("flac"))
     }
+
+    /**
+     * The platform's in-process FLAC decoder, present on systems whose FLAC
+     * stack is the Symphonia Rust implementation rather than the older native
+     * one. In-process means it runs inside the app instead of the codec
+     * process, so it avoids the IPC hop per buffer; as an AOSP software
+     * decoder it is safe for PCM-float output, unlike the vendor decoders
+     * [isUnsafeFloatFlacDecoder] screens out.
+     */
+    const val INPROC_FLAC_DECODER_NAME = "c2.android.inproc.flac.decoder"
+
+    /**
+     * Moves [INPROC_FLAC_DECODER_NAME] to the front of FLAC [candidates],
+     * leaving the order untouched when the system does not expose it.
+     *
+     * Presence is the whole gate: older systems list only
+     * `c2.android.flac.decoder` (or a vendor decoder), and on those the
+     * returned list is the caller's own order, so playback falls back to the
+     * previous decoder exactly as before. Generic over the candidate type so
+     * the ordering stays unit-testable without a codec runtime; [nameOf]
+     * reads the decoder name Media3 reports for each entry.
+     */
+    fun <T> preferInprocFlacDecoder(candidates: List<T>, nameOf: (T) -> String): List<T> =
+        preferInprocDecoder(candidates, INPROC_FLAC_DECODER_NAME, nameOf)
+
+    /**
+     * Moves [inprocName] to the front of [candidates], leaving the order
+     * untouched when the system does not expose it.
+     *
+     * Generic over the candidate type so the ordering stays unit-testable
+     * without a codec runtime; [nameOf] reads the decoder name Media3
+     * reports for each entry.
+     */
+    fun <T> preferInprocDecoder(candidates: List<T>, inprocName: String, nameOf: (T) -> String): List<T> {
+        val index = candidates.indexOfFirst {
+            nameOf(it).equals(inprocName, ignoreCase = true)
+        }
+        if (index <= 0) return candidates
+        return buildList(candidates.size) {
+            add(candidates[index])
+            candidates.forEachIndexed { i, candidate -> if (i != index) add(candidate) }
+        }
+    }
 }

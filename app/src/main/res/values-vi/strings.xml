@@ -744,6 +744,26 @@
     <string name="playlist_sync_done_title">Đã thêm vào %1$s: %2$d</string>
     <string name="playlist_updates_channel">Cập nhật danh sách phát</string>
     <string name="output_precision">Độ chính xác đầu ra</string>
+
+    <string name="audio_decoders">Bộ giải mã âm thanh</string>
+    <string name="decoder_role_inprocess">Trong tiến trình</string>
+    <string name="decoder_role_platform">Nền tảng</string>
+    <string name="decoder_role_google">Google</string>
+    <string name="decoder_role_samsung">Samsung</string>
+    <string name="aac_decoder_inprocess_detail">Rust · chạy bên trong ứng dụng · Android 17+</string>
+    <string name="opus_decoder_inprocess_detail">C/C++ với LFI · chạy bên trong ứng dụng · Android 17+</string>
+    <string name="mp3_decoder_inprocess_detail">Symphonia (Rust) · chạy bên trong ứng dụng · Android 17 QPR2+</string>
+    <string name="flac_decoder">Bộ giải mã FLAC</string>
+    <string name="flac_decoder_list_order">Bộ giải mã trên cùng phát trước. Bộ không được chọn sẽ bị bỏ qua. Kéo tay cầm để sắp xếp lại.</string>
+    <string name="flac_decoder_inprocess">FLAC trong tiến trình</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia (Rust) · chạy bên trong ứng dụng · Android 17 QPR2+</string>
+    <string name="flac_decoder_platform">FLAC nền tảng</string>
+    <string name="flac_decoder_platform_detail">Bộ giải mã phần mềm hệ thống</string>
+    <string name="flac_decoder_google">FLAC của Google</string>
+    <string name="flac_decoder_google_detail">Bộ giải mã phần mềm cũ</string>
+    <string name="flac_decoder_samsung">FLAC của Samsung</string>
+    <string name="flac_decoder_samsung_detail">Độc quyền · chỉ thiết bị Samsung</string>
+    <string name="flac_decoder_samsung_float_warning">Samsung bị bỏ qua khi bật đầu ra float — bộ giải mã tiếp theo sẽ phát.</string>
     <string name="prefer_usb_dac">Ưu tiên DAC USB</string>
     <string name="loudness_normalization">Chuẩn hóa âm lượng</string>
     <string name="loudness_normalization_subtitle">Cân bằng âm lượng giữa các bài hát</string>

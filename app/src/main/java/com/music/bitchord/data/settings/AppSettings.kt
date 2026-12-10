@@ -304,6 +304,21 @@ object AppSettings {
     /** Requested PCM representation at the Android AudioTrack boundary. */
     val outputPcmMode = MutableStateFlow(OutputPcmMode.PCM_16)
 
+    /**
+     * FLAC decoder priority, as codec names top-first — see
+     * [FlacDecoders][com.music.bitchord.playback.FlacDecoders]. Empty until
+     * the listener reorders, which is how the player knows to keep its
+     * built-in default instead.
+     */
+    val flacDecoderOrder = MutableStateFlow<List<String>>(emptyList())
+
+    /**
+     * FLAC decoders the player may use, as codec names. Null until the
+     * listener ticks one off, which is how the player knows to keep its
+     * built-in set (everything but Samsung's) instead.
+     */
+    val flacDecodersEnabled = MutableStateFlow<Set<String>?>(null)
+
     /** Prefer an attached USB audio output over the system's normal route. */
     val preferUsbDac = MutableStateFlow(false)
 
@@ -1074,6 +1089,8 @@ object AppSettings {
             )
         }.getOrDefault(OutputPcmMode.PCM_16)
         preferUsbDac.value = prefs.getBoolean(KEY_PREFER_USB_DAC, false)
+        flacDecoderOrder.value = readFlacDecoderOrder()
+        flacDecodersEnabled.value = readFlacDecodersEnabled()
         bitPerfectMode.value = runCatching {
             BitPerfectMode.valueOf(prefs.getString(KEY_BIT_PERFECT_MODE, null) ?: BitPerfectMode.OFF.name)
         }.getOrDefault(BitPerfectMode.OFF)
@@ -1955,6 +1972,53 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_PREFER_USB_DAC, value).apply()
     }
 
+    /**
+     * Stored as a joined list of codec names: a decoder an OS update removed
+     * since is matched out on read (see
+     * [FlacDecoders][com.music.bitchord.playback.FlacDecoders]), and an empty
+     * list means no custom order rather than no decoders.
+     */
+    fun setFlacDecoderOrder(value: List<String>) {
+        flacDecoderOrder.value = value
+        prefs.edit().putString(KEY_FLAC_DECODER_ORDER, value.joinToString(",")).apply()
+    }
+
+    private fun readFlacDecoderOrder(): List<String> =
+        prefs.getString(KEY_FLAC_DECODER_ORDER, null)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+
+    /**
+     * The ticked set, or null when the listener never ticked one off — which
+     * the player reads as its built-in default rather than as "use none".
+     */
+    fun setFlacDecodersEnabled(value: Set<String>) {
+        flacDecodersEnabled.value = value
+        prefs.edit().putString(KEY_FLAC_DECODERS_ENABLED, value.joinToString(",")).apply()
+    }
+
+    private fun readFlacDecodersEnabled(): Set<String>? =
+        prefs.getString(KEY_FLAC_DECODERS_ENABLED, null)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+
+    /**
+     * Puts the decoder list back the way a fresh install finds it: the
+     * built-in priority and everything but Samsung's enabled.
+     */
+    fun resetFlacDecoderSettings() {
+        flacDecoderOrder.value = emptyList()
+        flacDecodersEnabled.value = null
+        prefs.edit()
+            .remove(KEY_FLAC_DECODER_ORDER)
+            .remove(KEY_FLAC_DECODERS_ENABLED)
+            .apply()
+    }
+
     fun setBitPerfectMode(value: BitPerfectMode) {
         bitPerfectMode.value = value
         prefs.edit().putString(KEY_BIT_PERFECT_MODE, value.name).apply()
@@ -2422,6 +2486,8 @@ object AppSettings {
     private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
     private const val KEY_SKIP_SILENCE = "skip_silence"
     private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"
+    private const val KEY_FLAC_DECODER_ORDER = "flac_decoder_order"
+    private const val KEY_FLAC_DECODERS_ENABLED = "flac_decoders_enabled"
     private const val KEY_PREFER_USB_DAC = "prefer_usb_dac"
     private const val KEY_BIT_PERFECT_MODE = "bit_perfect_mode"
     private const val KEY_USB_ALLOW_FIXED_VOLUME = "usb_allow_fixed_volume"

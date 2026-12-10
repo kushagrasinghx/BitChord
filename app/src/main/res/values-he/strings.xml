@@ -914,6 +914,18 @@
 
     <string name="output_precision">דיוק פלט</string>
 
+    <string name="flac_decoder">מפענח FLAC</string>
+    <string name="flac_decoder_list_order">המפענח העליון מנגן ראשון. מפענחים לא מסומנים מדולגים. גררו את הידית כדי לסדר מחדש.</string>
+    <string name="flac_decoder_inprocess">FLAC בתוך האפליקציה</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia (Rust) · רץ בתוך האפליקציה</string>
+    <string name="flac_decoder_platform">FLAC מערכת</string>
+    <string name="flac_decoder_platform_detail">מפענח תוכנה של המערכת</string>
+    <string name="flac_decoder_google">FLAC של Google</string>
+    <string name="flac_decoder_google_detail">מפענח תוכנה מדור קודם</string>
+    <string name="flac_decoder_samsung">FLAC של Samsung</string>
+    <string name="flac_decoder_samsung_detail">קנייני · מכשירי Samsung בלבד</string>
+    <string name="flac_decoder_samsung_float_warning">מפענח Samsung עלול לגרום לעיוותים כשפלט float פעיל.</string>
+
     <string name="personal">אישי</string>
 
 

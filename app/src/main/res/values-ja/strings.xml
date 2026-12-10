@@ -822,6 +822,18 @@
 
     <string name="output_precision">出力精度</string>
 
+    <string name="flac_decoder">FLACデコーダー</string>
+    <string name="flac_decoder_list_order">一番上のデコーダーが最初に使われます。チェックを外したデコーダーはスキップされます。ハンドルをドラッグして並び替えます。</string>
+    <string name="flac_decoder_inprocess">インプロセスFLAC</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia（Rust）· アプリ内で動作</string>
+    <string name="flac_decoder_platform">プラットフォームFLAC</string>
+    <string name="flac_decoder_platform_detail">システムソフトウェアデコーダー</string>
+    <string name="flac_decoder_google">Google FLAC</string>
+    <string name="flac_decoder_google_detail">レガシーソフトウェアデコーダー</string>
+    <string name="flac_decoder_samsung">Samsung FLAC</string>
+    <string name="flac_decoder_samsung_detail">プロプライエタリ · Samsungデバイスのみ</string>
+    <string name="flac_decoder_samsung_float_warning">float出力がオンの場合、Samsungデコーダーで音が歪むことがあります。</string>
+
     <string name="prefer_usb_dac">USB DAC を優先</string>
     <string name="loudness_normalization">音量の正規化</string>
     <string name="loudness_normalization_subtitle">すべての曲を同じラウドネスにそろえます</string>

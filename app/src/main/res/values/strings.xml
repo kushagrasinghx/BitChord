@@ -1110,6 +1110,18 @@
 
     <string name="output_precision">Output precision</string>
 
+    <string name="flac_decoder">FLAC decoder</string>
+    <string name="flac_decoder_list_order">The top decoder plays first. Unticked decoders are skipped. Drag the handle to reorder.</string>
+    <string name="flac_decoder_inprocess">In-process FLAC</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia (Rust) · runs inside the app</string>
+    <string name="flac_decoder_platform">Platform FLAC</string>
+    <string name="flac_decoder_platform_detail">System software decoder</string>
+    <string name="flac_decoder_google">Google FLAC</string>
+    <string name="flac_decoder_google_detail">Legacy software decoder</string>
+    <string name="flac_decoder_samsung">Samsung FLAC</string>
+    <string name="flac_decoder_samsung_detail">Proprietary · Samsung devices only</string>
+    <string name="flac_decoder_samsung_float_warning">The Samsung decoder can distort when float output is on.</string>
+
     <string name="prefer_usb_dac">Prefer USB DAC</string>
 
     <string name="bit_perfect_output">Bit-perfect output</string>

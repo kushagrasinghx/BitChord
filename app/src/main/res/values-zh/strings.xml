@@ -884,6 +884,18 @@
 
     <string name="output_precision">输出精度</string>
 
+    <string name="flac_decoder">FLAC 解码器</string>
+    <string name="flac_decoder_list_order">顶部的解码器优先播放。未勾选的解码器将被跳过。拖动手柄可重新排序。</string>
+    <string name="flac_decoder_inprocess">进程内 FLAC</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia（Rust）· 在应用内运行</string>
+    <string name="flac_decoder_platform">平台 FLAC</string>
+    <string name="flac_decoder_platform_detail">系统软件解码器</string>
+    <string name="flac_decoder_google">Google FLAC</string>
+    <string name="flac_decoder_google_detail">旧版软件解码器</string>
+    <string name="flac_decoder_samsung">三星 FLAC</string>
+    <string name="flac_decoder_samsung_detail">专有 · 仅三星设备</string>
+    <string name="flac_decoder_samsung_float_warning">开启 float 输出时，三星解码器可能会导致失真。</string>
+
     <string name="personal">个人</string>
 
 

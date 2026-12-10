@@ -92,6 +92,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import com.music.bitchord.ui.components.FlacDecoderLabel
 import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -163,6 +164,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.OutputPcmMode
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.playback.AudioOutputStatus
+import com.music.bitchord.playback.FlacDecoders
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.playback.smart.AutomixModels
@@ -203,6 +205,7 @@ fun SettingsScreen(
     onDriveBackup: () -> Unit,
     onLyricsSources: () -> Unit,
     onTranslationLanguage: () -> Unit,
+    onFlacDecoders: () -> Unit,
     onSources: () -> Unit,
     onListenTogether: () -> Unit,
     onWearOs: () -> Unit,
@@ -269,6 +272,8 @@ fun SettingsScreen(
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
+    val flacDecoderOrder by AppSettings.flacDecoderOrder.collectAsStateWithLifecycle()
+    val flacDecodersEnabled by AppSettings.flacDecodersEnabled.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -704,6 +709,24 @@ fun SettingsScreen(
                     checked = preferUsbDac,
                     onCheckedChange = AppSettings::setPreferUsbDac,
                     badge = stringResource(R.string.connected).takeIf { outputStatus.isUsb },
+                )
+            }
+            val flacDecoderTitle = stringResource(R.string.flac_decoder)
+            row(flacDecoderTitle, "decoder", "flac", "codec", "samsung") {
+                // Resolved here rather than stored: a decoder an OS update
+                // removed falls out and a new one slots in, and the player
+                // reads the same resolution when it picks a decoder.
+                val flacEntries = FlacDecoders.displayEntries(flacDecoderOrder)
+                val flacEnabled = FlacDecoders.displayEnabled(flacDecodersEnabled)
+                val flacLabels = flacEntries
+                    .filter { it.name in flacEnabled }
+                    .map { FlacDecoderLabel(it) }
+                SettingsRow(
+                    icon = SfIcons.MusicNote,
+                    title = flacDecoderTitle,
+                    subtitle = flacLabels.joinToString(" · ").ifEmpty { stringResource(R.string.off) },
+                    trailing = { Chevron() },
+                    onClick = onFlacDecoders,
                 )
             }
             val bitPerfectTitle = stringResource(R.string.bit_perfect_output)

@@ -933,6 +933,18 @@
 
     <string name="output_precision">Точность вывода</string>
 
+    <string name="flac_decoder">Декодер FLAC</string>
+    <string name="flac_decoder_list_order">Верхний декодер используется первым. Неотмеченные декодеры пропускаются. Потяните за ручку, чтобы изменить порядок.</string>
+    <string name="flac_decoder_inprocess">FLAC в процессе</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia (Rust) · работает внутри приложения</string>
+    <string name="flac_decoder_platform">Системный FLAC</string>
+    <string name="flac_decoder_platform_detail">Системный программный декодер</string>
+    <string name="flac_decoder_google">FLAC от Google</string>
+    <string name="flac_decoder_google_detail">Устаревший программный декодер</string>
+    <string name="flac_decoder_samsung">FLAC от Samsung</string>
+    <string name="flac_decoder_samsung_detail">Проприетарный · только устройства Samsung</string>
+    <string name="flac_decoder_samsung_float_warning">Декодер Samsung может искажать звук при включённом float-выводе.</string>
+
     <string name="personal">Личный</string>
 
 

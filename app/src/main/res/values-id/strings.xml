@@ -884,6 +884,18 @@
 
     <string name="output_precision">Presisi output</string>
 
+    <string name="flac_decoder">Dekoder FLAC</string>
+    <string name="flac_decoder_list_order">Dekoder teratas diputar lebih dulu. Dekoder yang tidak dicentang dilewati. Seret gagang untuk menyusun ulang.</string>
+    <string name="flac_decoder_inprocess">FLAC dalam proses</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia (Rust) · berjalan di dalam aplikasi</string>
+    <string name="flac_decoder_platform">FLAC platform</string>
+    <string name="flac_decoder_platform_detail">Dekoder perangkat lunak sistem</string>
+    <string name="flac_decoder_google">FLAC Google</string>
+    <string name="flac_decoder_google_detail">Dekoder perangkat lunak lawas</string>
+    <string name="flac_decoder_samsung">FLAC Samsung</string>
+    <string name="flac_decoder_samsung_detail">Proprietari · hanya perangkat Samsung</string>
+    <string name="flac_decoder_samsung_float_warning">Dekoder Samsung dapat mendistorsi suara saat output float aktif.</string>
+
     <string name="personal">Pribadi</string>
 
 

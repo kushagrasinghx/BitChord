@@ -909,6 +909,18 @@
 
     <string name="output_precision">Precisione di uscita</string>
 
+    <string name="flac_decoder">Decoder FLAC</string>
+    <string name="flac_decoder_list_order">Il decoder in cima viene usato per primo. I decoder deselezionati vengono saltati. Trascina la maniglia per riordinare.</string>
+    <string name="flac_decoder_inprocess">FLAC in-process</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia (Rust) · gira dentro l\'app</string>
+    <string name="flac_decoder_platform">FLAC di sistema</string>
+    <string name="flac_decoder_platform_detail">Decoder software di sistema</string>
+    <string name="flac_decoder_google">FLAC Google</string>
+    <string name="flac_decoder_google_detail">Decoder software precedente</string>
+    <string name="flac_decoder_samsung">FLAC Samsung</string>
+    <string name="flac_decoder_samsung_detail">Proprietario · solo dispositivi Samsung</string>
+    <string name="flac_decoder_samsung_float_warning">Il decoder Samsung può distorcere quando l\'output float è attivo.</string>
+
     <string name="prefer_usb_dac">Preferisci DAC USB</string>
     <string name="loudness_normalization">Normalizzazione del volume</string>
     <string name="loudness_normalization_subtitle">Porta ogni brano alla stessa intensità sonora</string>

@@ -943,6 +943,18 @@
 
     <string name="output_precision">Precyzja wyjścia</string>
 
+    <string name="flac_decoder">Dekoder FLAC</string>
+    <string name="flac_decoder_list_order">Dekoder na górze odtwarza jako pierwszy. Odznaczone dekodery są pomijane. Przeciągnij uchwyt, aby zmienić kolejność.</string>
+    <string name="flac_decoder_inprocess">FLAC w procesie</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia (Rust) · działa w aplikacji</string>
+    <string name="flac_decoder_platform">FLAC platformy</string>
+    <string name="flac_decoder_platform_detail">Systemowy dekoder programowy</string>
+    <string name="flac_decoder_google">FLAC Google</string>
+    <string name="flac_decoder_google_detail">Starszy dekoder programowy</string>
+    <string name="flac_decoder_samsung">FLAC Samsung</string>
+    <string name="flac_decoder_samsung_detail">Własnościowy · tylko urządzenia Samsung</string>
+    <string name="flac_decoder_samsung_float_warning">Dekoder Samsung może zniekształcać dźwięk, gdy wyjście float jest włączone.</string>
+
     <string name="personal">Osobisty</string>
 
 

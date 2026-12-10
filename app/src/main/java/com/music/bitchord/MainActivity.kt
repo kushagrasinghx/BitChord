@@ -307,7 +307,7 @@ import com.music.bitchord.ui.components.topBarContentPadding
 import com.music.bitchord.ui.components.topBarHeight
 import com.music.bitchord.ui.components.AppLanguageDialog
 import com.music.bitchord.ui.components.TranslationLanguageDialog
-import com.music.bitchord.ui.components.FlacDecoderDialog
+import com.music.bitchord.ui.components.AudioDecodersDialog
 import com.music.bitchord.ui.components.LyricsSourcesDialog
 import com.music.bitchord.ui.components.ServerEditorHost
 import com.music.bitchord.ui.components.UpdateAvailableDialog
@@ -5907,7 +5907,7 @@ private fun BitChordApp(
 
         if (showFlacDecoders) {
             BackHandler { showFlacDecoders = false }
-            FlacDecoderDialog(
+            AudioDecodersDialog(
                 hazeState = hazeState,
                 onDismiss = { showFlacDecoders = false },
             )

@@ -884,10 +884,18 @@
 
     <string name="output_precision">Presisi output</string>
 
+    <string name="audio_decoders">Dekoder audio</string>
+    <string name="decoder_role_inprocess">Dalam proses</string>
+    <string name="decoder_role_platform">Platform</string>
+    <string name="decoder_role_google">Google</string>
+    <string name="decoder_role_samsung">Samsung</string>
+    <string name="aac_decoder_inprocess_detail">Rust · berjalan di dalam aplikasi · Android 17+</string>
+    <string name="opus_decoder_inprocess_detail">C/C++ dengan LFI · berjalan di dalam aplikasi · Android 17+</string>
+    <string name="mp3_decoder_inprocess_detail">Symphonia (Rust) · berjalan di dalam aplikasi · Android 17 QPR2+</string>
     <string name="flac_decoder">Dekoder FLAC</string>
     <string name="flac_decoder_list_order">Dekoder teratas diputar lebih dulu. Dekoder yang tidak dicentang dilewati. Seret gagang untuk menyusun ulang.</string>
     <string name="flac_decoder_inprocess">FLAC dalam proses</string>
-    <string name="flac_decoder_inprocess_detail">Symphonia (Rust) · berjalan di dalam aplikasi</string>
+    <string name="flac_decoder_inprocess_detail">Symphonia (Rust) · berjalan di dalam aplikasi · Android 17 QPR2+</string>
     <string name="flac_decoder_platform">FLAC platform</string>
     <string name="flac_decoder_platform_detail">Dekoder perangkat lunak sistem</string>
     <string name="flac_decoder_google">FLAC Google</string>

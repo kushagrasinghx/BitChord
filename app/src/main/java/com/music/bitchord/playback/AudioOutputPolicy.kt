@@ -74,9 +74,20 @@ internal object AudioOutputPolicy {
      * the ordering stays unit-testable without a codec runtime; [nameOf]
      * reads the decoder name Media3 reports for each entry.
      */
-    fun <T> preferInprocFlacDecoder(candidates: List<T>, nameOf: (T) -> String): List<T> {
+    fun <T> preferInprocFlacDecoder(candidates: List<T>, nameOf: (T) -> String): List<T> =
+        preferInprocDecoder(candidates, INPROC_FLAC_DECODER_NAME, nameOf)
+
+    /**
+     * Moves [inprocName] to the front of [candidates], leaving the order
+     * untouched when the system does not expose it.
+     *
+     * Generic over the candidate type so the ordering stays unit-testable
+     * without a codec runtime; [nameOf] reads the decoder name Media3
+     * reports for each entry.
+     */
+    fun <T> preferInprocDecoder(candidates: List<T>, inprocName: String, nameOf: (T) -> String): List<T> {
         val index = candidates.indexOfFirst {
-            nameOf(it).equals(INPROC_FLAC_DECODER_NAME, ignoreCase = true)
+            nameOf(it).equals(inprocName, ignoreCase = true)
         }
         if (index <= 0) return candidates
         return buildList(candidates.size) {

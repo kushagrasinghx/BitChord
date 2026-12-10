@@ -92,7 +92,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import com.music.bitchord.ui.components.FlacDecoderLabel
+import com.music.bitchord.ui.components.AudioDecoderLabel
 import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -164,7 +164,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.OutputPcmMode
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.playback.AudioOutputStatus
-import com.music.bitchord.playback.FlacDecoders
+import com.music.bitchord.playback.AudioDecoders
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.playback.smart.AutomixModels
@@ -274,6 +274,12 @@ fun SettingsScreen(
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val flacDecoderOrder by AppSettings.flacDecoderOrder.collectAsStateWithLifecycle()
     val flacDecodersEnabled by AppSettings.flacDecodersEnabled.collectAsStateWithLifecycle()
+    val aacDecoderOrder by AppSettings.aacDecoderOrder.collectAsStateWithLifecycle()
+    val aacDecodersEnabled by AppSettings.aacDecodersEnabled.collectAsStateWithLifecycle()
+    val opusDecoderOrder by AppSettings.opusDecoderOrder.collectAsStateWithLifecycle()
+    val opusDecodersEnabled by AppSettings.opusDecodersEnabled.collectAsStateWithLifecycle()
+    val mp3DecoderOrder by AppSettings.mp3DecoderOrder.collectAsStateWithLifecycle()
+    val mp3DecodersEnabled by AppSettings.mp3DecodersEnabled.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -711,20 +717,34 @@ fun SettingsScreen(
                     badge = stringResource(R.string.connected).takeIf { outputStatus.isUsb },
                 )
             }
-            val flacDecoderTitle = stringResource(R.string.flac_decoder)
-            row(flacDecoderTitle, "decoder", "flac", "codec", "samsung") {
+            val audioDecodersTitle = stringResource(R.string.audio_decoders)
+            row(audioDecodersTitle, "decoder", "flac", "codec", "samsung", "aac", "opus", "mp3") {
                 // Resolved here rather than stored: a decoder an OS update
                 // removed falls out and a new one slots in, and the player
                 // reads the same resolution when it picks a decoder.
-                val flacEntries = FlacDecoders.displayEntries(flacDecoderOrder)
-                val flacEnabled = FlacDecoders.displayEnabled(flacDecodersEnabled)
-                val flacLabels = flacEntries
-                    .filter { it.name in flacEnabled }
-                    .map { FlacDecoderLabel(it) }
+                val savedOrders = mapOf(
+                    AudioDecoders.Format.FLAC.key to flacDecoderOrder,
+                    AudioDecoders.Format.AAC.key to aacDecoderOrder,
+                    AudioDecoders.Format.OPUS.key to opusDecoderOrder,
+                    AudioDecoders.Format.MP3.key to mp3DecoderOrder,
+                )
+                val savedEnabledSets = mapOf(
+                    AudioDecoders.Format.FLAC.key to flacDecodersEnabled,
+                    AudioDecoders.Format.AAC.key to aacDecodersEnabled,
+                    AudioDecoders.Format.OPUS.key to opusDecodersEnabled,
+                    AudioDecoders.Format.MP3.key to mp3DecodersEnabled,
+                )
+                val segments = AudioDecoders.Format.entries.mapNotNull { format ->
+                    val entries = AudioDecoders.displayEntries(format, savedOrders.getValue(format.key))
+                    if (entries.isEmpty()) return@mapNotNull null
+                    val enabled = AudioDecoders.displayEnabled(format, savedEnabledSets.getValue(format.key))
+                    val top = entries.firstOrNull { it.name in enabled } ?: return@mapNotNull null
+                    "${format.label} ${AudioDecoderLabel(top)}"
+                }
                 SettingsRow(
                     icon = SfIcons.MusicNote,
-                    title = flacDecoderTitle,
-                    subtitle = flacLabels.joinToString(" · ").ifEmpty { stringResource(R.string.off) },
+                    title = audioDecodersTitle,
+                    subtitle = segments.joinToString(" · ").ifEmpty { stringResource(R.string.off) },
                     trailing = { Chevron() },
                     onClick = onFlacDecoders,
                 )

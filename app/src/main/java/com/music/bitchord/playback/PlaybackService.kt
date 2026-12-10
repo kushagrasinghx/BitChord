@@ -7622,9 +7622,9 @@ class PlaybackService : MediaLibraryService() {
             // advance per decoded buffer when Media3 requests float PCM, so
             // the selector skips it automatically while float output is on —
             // even ticked on, it only decodes on the 16-bit path. The order
-            // in the FLAC decoder list — the in-process Symphonia (Rust)
-            // decoder first where the system exposes it — is what decides
-            // here; the saved order then only needs reading.
+            // in the audio decoder list — the in-process decoder first where
+            // the system exposes it — is what decides here; the saved order
+            // then only needs reading.
             setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
                 val selector = if (mimeType == MimeTypes.AUDIO_FLAC) {
                     MediaCodecSelector.PREFER_SOFTWARE
@@ -7636,11 +7636,9 @@ class PlaybackService : MediaLibraryService() {
                     requiresSecureDecoder,
                     requiresTunnelingDecoder,
                 )
-                if (mimeType == MimeTypes.AUDIO_FLAC) {
-                    FlacDecoders.orderForPlayback(candidates) { it.name }
-                } else {
-                    candidates
-                }
+                AudioDecoders.formatFor(mimeType)?.let { format ->
+                    AudioDecoders.orderForPlayback(format, candidates) { it.name }
+                } ?: candidates
             }
         }
 

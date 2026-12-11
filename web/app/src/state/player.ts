@@ -519,17 +519,30 @@ function automixHandoff() {
   intent();
 }
 
+/** Unmutes a deck that may have been prefetched silently and starts element playback. */
+function playDeckAudio(audio: HTMLAudioElement): Promise<void> {
+  audio.muted = false;
+  return audio.play();
+}
+
 /** Starts or stops the mix loop to match the setting; the first start builds the graph. */
 function syncAutomix() {
-  if (!usePlayer.getState().automix) {
+  const { automix, status } = usePlayer.getState();
+  if (!automix) {
+    graph?.dj.stop();
+    return;
+  }
+  // Avoid creating/resuming a live AudioContext while nothing is playing (e.g. startup restore),
+  // which would otherwise open the OS audio stream before playback starts.
+  if (status !== 'playing' && status !== 'buffering') {
     graph?.dj.stop();
     return;
   }
   void ensureAutomix().then((g) => {
-    const { automix, automixBars } = usePlayer.getState();
-    if (!g || !automix) return;
+    const current = usePlayer.getState();
+    if (!g || !current.automix || (current.status !== 'playing' && current.status !== 'buffering')) return;
     void g.ctx.resume();
-    g.dj.transitionBars = automixBars;
+    g.dj.transitionBars = current.automixBars;
     g.dj.start();
   });
 }
@@ -864,7 +877,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     } else if (audio.paused) {
       decks?.[active]?.engine.promotePrefetched();
       // In a party, a resume waits for the instant the server schedules for everyone.
-      if (!partyHooks?.shouldDeferPlay()) void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+      if (!partyHooks?.shouldDeferPlay()) void playDeckAudio(audio).catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
     } else {
       cancelCrossfade();
       audio.pause();
@@ -1125,7 +1138,7 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
     const audio = getAudio();
     if (audio) {
       audio.currentTime = 0;
-      if (autoplay) void audio.play();
+      if (autoplay) void playDeckAudio(audio);
       else usePlayer.setState({ status: 'paused' });
     }
     return;
@@ -1305,7 +1318,7 @@ async function tryPromoteNextPrefetch(plan: { kind: 'index'; queue: QueueEntry[]
   back.gain = 1;
   applyVolumes();
   if (!partyHooks?.shouldDeferPlay()) {
-    void back.audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`, entry.track.videoId));
+    void playDeckAudio(back.audio).catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`, entry.track.videoId));
   }
   back.engine.promotePrefetched();
   usePlayer.setState((s) => ({ queue: plan.queue, index: plan.index, deck: s.deck + 1, status: 'playing', error: null }));
@@ -1490,7 +1503,7 @@ function maybeCrossfade() {
         if (track) {
           if (back.audio.currentTime > 0.05) back.audio.currentTime = 0;
           if (back.audio.paused && !partyHooks?.shouldDeferPlay()) {
-            void back.audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`, entry.track.videoId));
+            void playDeckAudio(back.audio).catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`, entry.track.videoId));
           }
           back.engine.promotePrefetched();
           return track;
@@ -1744,7 +1757,7 @@ async function swapSourceUpgrade(
   const stillPlaying = !front.audio.paused;
   if (stillPlaying) {
     try {
-      await back.audio.play();
+      await playDeckAudio(back.audio);
     } catch (error: unknown) {
       if (error instanceof DOMException && error.name === 'NotAllowedError') {
         trackLog.w('autoplay was blocked by the browser during source merge', videoId);
@@ -1860,6 +1873,7 @@ function bindElement(deck: Deck, n: number) {
     if (prefetching && !prefetching.startPlay) return;
     if (usePlayer.getState().status === 'error' && status !== 'playing') return;
     usePlayer.setState({ status });
+    if (status === 'playing') syncAutomix();
   };
   element.addEventListener('playing', () => set('playing'));
   element.addEventListener('pause', () => {
@@ -1976,7 +1990,7 @@ export const partyPlayer = {
   },
   play(): void {
     const audio = getAudio();
-    if (audio?.paused) void audio.play().catch((e: unknown) => trackLog.w(`party play() refused: ${String(e)}`));
+    if (audio?.paused) void playDeckAudio(audio).catch((e: unknown) => trackLog.w(`party play() refused: ${String(e)}`));
   },
   pause(): void {
     const audio = getAudio();
@@ -2018,7 +2032,7 @@ export function restoreLastPlayback({
   const state = usePlayer.getState();
   if (!replace && (state.nowPlaying !== null || state.queue.length > 0)) return false;
   ++loadToken;
-  if (prefetching && decks) void decks[active]?.engine.stop().catch(() => {});
+  if ((prefetching || prefetchedVideoId) && decks) void decks[active]?.engine.stop().catch(() => {});
   prefetching = null;
   prefetchedVideoId = null;
   cancelNextPrefetch(true);
@@ -2103,7 +2117,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
     try {
       applyTrack(track, entry.track);
       if (shouldPlay && !partyHooks?.shouldDeferPlay()) {
-        void deck.audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+        void playDeckAudio(deck.audio).catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
       } else {
         usePlayer.setState((s) => ({ status: 'paused', deck: s.deck + 1 }));
       }
@@ -2113,7 +2127,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
 
     afterTrackStarted();
     convertNextMusicOnly();
-    syncAutomix();
+    if (shouldPlay && !partyHooks?.shouldDeferPlay()) syncAutomix();
   } catch (error) {
     if (prefetching === job) prefetching = null;
     if (!(error instanceof Error && error.name === 'SupersededError')) {

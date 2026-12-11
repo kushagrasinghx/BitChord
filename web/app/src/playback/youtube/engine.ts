@@ -657,6 +657,8 @@ export class YouTubeEngine {
     this.proxyMedia = true;
     this.onYouTube = null;
     this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
+    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+    this.audio.muted = !autoplay;
 
     await timed(`${resolved.sourceName} load`, key, () =>
       player.load(proxied(resolved.url), startSec, mimeTypeFor(resolved.transport, resolved.format.codec)),
@@ -677,6 +679,7 @@ export class YouTubeEngine {
     const variant = best ?? variants.find((t) => t.active) ?? null;
 
     if (autoplay) {
+      this.audio.muted = false;
       await this.audio.play().catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'NotAllowedError') {
           trackLog.w('autoplay was blocked by the browser; waiting for a tap', key);
@@ -760,6 +763,8 @@ export class YouTubeEngine {
     this.direct = null;
     this.proxyMedia = false;
     this.addonPlaying = null;
+    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+    this.audio.muted = !autoplay;
 
     const direct = hasDirectAudio(info);
     const manifest = direct ? await this.directManifest(resolved) : await this.sabrManifest(player, resolved);
@@ -775,6 +780,7 @@ export class YouTubeEngine {
     if (direct) this.direct = resolved;
 
     if (autoplay) {
+      this.audio.muted = false;
       await this.audio.play().catch((error: unknown) => {
         // Autoplay without a gesture is refused; the track is loaded and the
         // play button will start it.

@@ -36,7 +36,8 @@ export type TrayPlaybackAction =
   | 'repeatOff'
   | 'repeatAll'
   | 'repeatOne'
-  | 'toggleMute';
+  | 'toggleMute'
+  | 'toggleLike';
 
 export interface TrayPlaybackState {
   hasTrack: boolean;
@@ -45,6 +46,8 @@ export interface TrayPlaybackState {
   shuffle: boolean;
   repeat: TrayRepeatMode;
   muted: boolean;
+  canRate: boolean;
+  liked: boolean;
   title: string | null;
   artist: string | null;
   artworkUrl: string | null;
@@ -57,15 +60,17 @@ const DEFAULT_PLAYBACK: TrayPlaybackState = {
   shuffle: false,
   repeat: 'off',
   muted: false,
+  canRate: false,
+  liked: false,
   title: null,
   artist: null,
   artworkUrl: null,
 };
 
 const DEFAULTS: DesktopSettings = { closeToTray: true };
-const TRAY_POPUP_WIDTH = 292;
-const TRAY_POPUP_DEFAULT_HEIGHT = 304;
-const TRAY_SHADOW_MARGIN = 12;
+const TRAY_POPUP_WIDTH = 268;
+const TRAY_POPUP_DEFAULT_HEIGHT = 280;
+const TRAY_POPUP_GAP = 8;
 
 let store: FileStorage | null = null;
 function settingsStore(): FileStorage {
@@ -161,6 +166,8 @@ export function normalizeTrayState(raw: unknown): TrayPlaybackState | null {
     shuffle: Boolean(value.shuffle),
     repeat,
     muted: Boolean(value.muted),
+    canRate: Boolean(value.canRate),
+    liked: Boolean(value.liked),
     title: cleanText(value.title),
     artist: cleanText(value.artist),
     artworkUrl: cleanArtworkUrl(value.artworkUrl),
@@ -175,6 +182,8 @@ export function sameTrayState(a: TrayPlaybackState, b: TrayPlaybackState): boole
     a.shuffle === b.shuffle &&
     a.repeat === b.repeat &&
     a.muted === b.muted &&
+    a.canRate === b.canRate &&
+    a.liked === b.liked &&
     a.title === b.title &&
     a.artist === b.artist &&
     a.artworkUrl === b.artworkUrl
@@ -204,8 +213,8 @@ export function computeTrayPopupBounds(
 
   const onTopEdge = anchorY < workArea.y + workArea.height / 2;
   const rawY = onTopEdge
-    ? Math.max(workArea.y, hasTrayBounds ? trayBounds.y + trayBounds.height : cursorPoint.y) - TRAY_SHADOW_MARGIN + 4
-    : Math.min(workArea.y + workArea.height, hasTrayBounds ? trayBounds.y : cursorPoint.y) - height + TRAY_SHADOW_MARGIN - 4;
+    ? Math.max(workArea.y, hasTrayBounds ? trayBounds.y + trayBounds.height : cursorPoint.y) + TRAY_POPUP_GAP
+    : Math.min(workArea.y + workArea.height, hasTrayBounds ? trayBounds.y : cursorPoint.y) - height - TRAY_POPUP_GAP;
 
   const minY = workArea.y + 4;
   const maxY = Math.max(minY, workArea.y + workArea.height - height - 4);
@@ -295,6 +304,36 @@ function positionPopup(popup: BrowserWindow): void {
   popup.setBounds(computeTrayPopupBounds(trayBounds, cursor, display.workArea, TRAY_POPUP_WIDTH, popupHeight));
 }
 
+let nextRpcId = 1;
+const pendingRpc = new Map<number, { resolve: (value: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
+
+export function resolveTrayRpc(raw: unknown): void {
+  if (!raw || typeof raw !== 'object') return;
+  const result = raw as { id?: unknown };
+  if (typeof result.id !== 'number') return;
+  const entry = pendingRpc.get(result.id);
+  if (!entry) return;
+  pendingRpc.delete(result.id);
+  clearTimeout(entry.timer);
+  entry.resolve(result);
+}
+
+function callMainTrayRpc(payload: { type: 'getPlaylists' } | { type: 'addToPlaylist'; playlistId: string }): Promise<unknown> {
+  const win = trayWindowGetter?.();
+  if (!win || win.isDestroyed()) {
+    return Promise.resolve({ ok: false, playlists: [], error: 'BitChord window is not ready' });
+  }
+  const id = nextRpcId++;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingRpc.delete(id);
+      resolve({ ok: false, playlists: [], error: 'Timed out' });
+    }, 12_000);
+    pendingRpc.set(id, { resolve, timer });
+    win.webContents.send('bitchord-playback:tray-rpc', { id, ...payload });
+  });
+}
+
 function installTrayPopupIpc(): void {
   if (trayIpcInstalled) return;
   trayIpcInstalled = true;
@@ -303,6 +342,17 @@ function installTrayPopupIpc(): void {
     Boolean(trayPopup && !trayPopup.isDestroyed() && event.sender === trayPopup.webContents);
 
   ipcMain.handle('bitchord-tray:get-state', (event) => (isPopup(event) ? popupPayload() : null));
+
+  ipcMain.handle('bitchord-tray:get-playlists', async (event) =>
+    isPopup(event) ? callMainTrayRpc({ type: 'getPlaylists' }) : { ok: false, playlists: [] },
+  );
+
+  ipcMain.handle('bitchord-tray:add-to-playlist', async (event, playlistId: unknown) => {
+    if (!isPopup(event) || typeof playlistId !== 'string' || !playlistId.trim()) {
+      return { ok: false, error: 'Invalid playlist' };
+    }
+    return callMainTrayRpc({ type: 'addToPlaylist', playlistId });
+  });
 
   ipcMain.on('bitchord-tray:resize', (event, height: unknown) => {
     if (!isPopup(event) || typeof height !== 'number' || !Number.isFinite(height)) return;
@@ -331,6 +381,7 @@ function installTrayPopupIpc(): void {
       case 'repeatAll':
       case 'repeatOne':
       case 'toggleMute':
+      case 'toggleLike':
         sendTrayAction(action);
         break;
       case 'show':
@@ -384,6 +435,9 @@ function ensureTrayPopup(): BrowserWindow {
   });
   popup.on('blur', () => {
     if (Date.now() - lastShownAt > 140) popup.hide();
+  });
+  popup.on('hide', () => {
+    if (trayPopupReady && !popup.isDestroyed()) popup.webContents.send('bitchord-tray:reset');
   });
   popup.on('close', (event) => {
     if (quitting) return;

@@ -13,7 +13,7 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
-import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray, updateTrayPlayback } from './tray';
+import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
 import { revealDownload, saveDownload } from './downloads';
@@ -352,6 +352,9 @@ app.whenReady().then(async () => {
   });
   ipcMain.on('bitchord-playback:tray', (event, state: unknown) => {
     if (fromPage(event)) updateTrayPlayback(state);
+  });
+  ipcMain.on('bitchord-playback:tray-rpc-result', (event, result: unknown) => {
+    if (fromPage(event)) resolveTrayRpc(result);
   });
 
   // Window full screen, backed by the OS (Windows API) rather than the page's

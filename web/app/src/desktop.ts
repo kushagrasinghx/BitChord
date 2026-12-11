@@ -44,7 +44,8 @@ export type TrayAction =
   | 'repeatOff'
   | 'repeatAll'
   | 'repeatOne'
-  | 'toggleMute';
+  | 'toggleMute'
+  | 'toggleLike';
 
 export interface ThumbarState {
   hasTrack: boolean;
@@ -56,10 +57,28 @@ export interface ThumbarState {
 
 export interface TrayState extends ThumbarState {
   muted: boolean;
+  canRate: boolean;
+  liked: boolean;
   title: string | null;
   artist: string | null;
   artworkUrl: string | null;
 }
+
+export interface TrayPlaylistOption {
+  playlistId: string;
+  title: string;
+}
+
+export type TrayRpcRequest =
+  | { id: number; type: 'getPlaylists' }
+  | { id: number; type: 'addToPlaylist'; playlistId: string };
+
+export type TrayRpcResult = {
+  id: number;
+  ok: boolean;
+  playlists?: TrayPlaylistOption[];
+  error?: string;
+};
 
 interface DesktopApi {
   platform: string;
@@ -88,6 +107,8 @@ interface DesktopApi {
     onThumbarAction?(callback: (action: ThumbarAction) => void): () => void;
     updateTray?(state: TrayState): void;
     onTrayAction?(callback: (action: TrayAction) => void): () => void;
+    onTrayRpc?(callback: (request: TrayRpcRequest) => void): () => void;
+    sendTrayRpcResult?(result: TrayRpcResult): void;
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;

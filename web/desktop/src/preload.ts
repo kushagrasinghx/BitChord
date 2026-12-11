@@ -64,6 +64,8 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       shuffle: boolean;
       repeat: 'off' | 'all' | 'one';
       muted: boolean;
+      canRate: boolean;
+      liked: boolean;
       title: string | null;
       artist: string | null;
       artworkUrl: string | null;
@@ -79,7 +81,8 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
           | 'repeatOff'
           | 'repeatAll'
           | 'repeatOne'
-          | 'toggleMute',
+          | 'toggleMute'
+          | 'toggleLike',
       ) => void,
     ) => {
       const handler = (
@@ -93,11 +96,28 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
           | 'repeatOff'
           | 'repeatAll'
           | 'repeatOne'
-          | 'toggleMute',
+          | 'toggleMute'
+          | 'toggleLike',
       ) => callback(action);
       ipcRenderer.on('bitchord-playback:tray-action', handler);
       return () => ipcRenderer.removeListener('bitchord-playback:tray-action', handler);
     },
+    onTrayRpc: (
+      callback: (request: { id: number; type: 'getPlaylists' } | { id: number; type: 'addToPlaylist'; playlistId: string }) => void,
+    ) => {
+      const handler = (
+        _event: unknown,
+        request: { id: number; type: 'getPlaylists' } | { id: number; type: 'addToPlaylist'; playlistId: string },
+      ) => callback(request);
+      ipcRenderer.on('bitchord-playback:tray-rpc', handler);
+      return () => ipcRenderer.removeListener('bitchord-playback:tray-rpc', handler);
+    },
+    sendTrayRpcResult: (result: {
+      id: number;
+      ok: boolean;
+      playlists?: { playlistId: string; title: string }[];
+      error?: string;
+    }) => ipcRenderer.send('bitchord-playback:tray-rpc-result', result),
   },
   windowControls: {
     minimize: () => ipcRenderer.send('window:minimize'),

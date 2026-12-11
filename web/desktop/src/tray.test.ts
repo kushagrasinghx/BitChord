@@ -28,7 +28,7 @@ vi.mock('electron', () => ({
   Tray: class {},
 }));
 
-const { buildTrayMenuTemplate, computeTrayPopupBounds, formatTrayTooltip, normalizeTrayState } = await import('./tray');
+const { buildTrayMenuTemplate, computeTrayPopupBounds, formatTrayTooltip, normalizeTrayState, resolveTrayRpc } = await import('./tray');
 
 describe('tray', () => {
   it('normalizes playback state and sanitizes artwork URLs safely', () => {
@@ -41,6 +41,8 @@ describe('tray', () => {
         shuffle: 1,
         repeat: 'one',
         muted: 1,
+        canRate: 1,
+        liked: 1,
         title: '  Let Down  ',
         artist: '  Radiohead  ',
         artworkUrl: 'https://lh3.googleusercontent.com/cover.jpg',
@@ -52,6 +54,8 @@ describe('tray', () => {
       shuffle: true,
       repeat: 'one',
       muted: true,
+      canRate: true,
+      liked: true,
       title: 'Let Down',
       artist: 'Radiohead',
       artworkUrl: 'https://lh3.googleusercontent.com/cover.jpg',
@@ -74,6 +78,8 @@ describe('tray', () => {
       shuffle: false,
       repeat: 'off',
       muted: false,
+      canRate: false,
+      liked: false,
       title: null,
       artist: null,
       artworkUrl: null,
@@ -86,24 +92,24 @@ describe('tray', () => {
       { x: 1760, y: 1036, width: 24, height: 40 },
       { x: 1772, y: 1050 },
       workArea,
-      292,
-      300,
+      268,
+      280,
     );
-    // Clamped inside right edge and hovering neatly above the bottom taskbar.
-    expect(bottomBounds.x).toBe(1622);
-    expect(bottomBounds.y).toBe(728);
-    expect(bottomBounds.width).toBe(292);
-    expect(bottomBounds.height).toBe(300);
+    // Centered on the tray icon and hovering cleanly above the bottom taskbar.
+    expect(bottomBounds.x).toBe(1638);
+    expect(bottomBounds.y).toBe(744);
+    expect(bottomBounds.width).toBe(268);
+    expect(bottomBounds.height).toBe(280);
 
     const topWorkArea = { x: 0, y: 40, width: 1920, height: 1040 };
     const topBounds = computeTrayPopupBounds(
       { x: 1700, y: 0, width: 24, height: 40 },
       { x: 1712, y: 20 },
       topWorkArea,
-      292,
-      300,
+      268,
+      280,
     );
-    expect(topBounds.y).toBe(44);
+    expect(topBounds.y).toBe(48);
   });
 
   it('formats tray tooltip with active track or app name', () => {
@@ -115,6 +121,8 @@ describe('tray', () => {
         shuffle: false,
         repeat: 'off',
         muted: false,
+        canRate: false,
+        liked: false,
         title: null,
         artist: null,
         artworkUrl: null,
@@ -129,6 +137,8 @@ describe('tray', () => {
         shuffle: false,
         repeat: 'off',
         muted: false,
+        canRate: true,
+        liked: false,
         title: 'Paranoid Android',
         artist: 'Radiohead',
         artworkUrl: null,
@@ -146,6 +156,8 @@ describe('tray', () => {
         shuffle: true,
         repeat: 'all',
         muted: false,
+        canRate: true,
+        liked: false,
         title: 'Simon & Garfunkel',
         artist: 'Bridge Over Troubled Water',
         artworkUrl: null,
@@ -158,5 +170,6 @@ describe('tray', () => {
       enabled: false,
     });
     expect(template.find((item) => item.label === 'Minimize to Tray')).toBeDefined();
+    expect(() => resolveTrayRpc({ id: 999, ok: true })).not.toThrow();
   });
 });

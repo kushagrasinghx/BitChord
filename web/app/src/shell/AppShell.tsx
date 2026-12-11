@@ -4,7 +4,7 @@ import { startPartySync } from '@/party/partySync';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
-import { Outlet } from 'react-router';
+import { Outlet, useNavigate } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
@@ -42,6 +42,7 @@ function FullScreenHost() {
   );
 }
 export function AppShell() {
+  const navigate = useNavigate();
   useKeyboardShortcuts();
   useDiscordPresence();
   // Listen Together: pick a party back up after a reload, and keep the player in step with it.
@@ -56,7 +57,7 @@ export function AppShell() {
   // Desktop app: mirror settings into the user's Music folder config file.
   useEffect(() => startConfigSync(), []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
-  useDesktopPlaybackSync();
+  useDesktopPlaybackSync(navigate);
   const extension = useExtension();
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);

@@ -44,6 +44,8 @@ let likeStatusMock: 'LIKE' | 'DISLIKE' | 'INDIFFERENT' = 'INDIFFERENT';
 const setTrackLikedSpy = vi.fn(async () => {});
 const fetchPlaylistOptionsSpy = vi.fn(async () => [{ playlistId: 'PL1', title: 'Favorites' }]);
 const addToPlaylistSpy = vi.fn(async () => {});
+let trackLinksMock: { album: { name: string; id: string | null } | null; artists: Array<{ name: string; id: string | null }> } | null = null;
+const navigateSpy = vi.fn();
 const thumbarActionListeners = new Set<
   (action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') => void
 >();
@@ -117,6 +119,7 @@ vi.mock('@/data/music/api', async (importOriginal) => {
     setTrackLiked: setTrackLikedSpy,
     fetchPlaylistOptions: fetchPlaylistOptionsSpy,
     addToPlaylist: addToPlaylistSpy,
+    fetchTrackLinks: async () => trackLinksMock,
   };
 });
 
@@ -124,10 +127,11 @@ const { chooseSignedInResume, useDesktopPlaybackSync } = await import('./desktop
 const { extensionQueryKey } = await import('./extension/useExtension');
 const { queryClient } = await import('./lib/queryClient');
 const { usePlayer } = await import('./state/player');
+const { useUi } = await import('./state/ui');
 import * as playerModule from './state/player';
 
 function Harness({ tick: _tick }: { tick: number }) {
-  useDesktopPlaybackSync();
+  useDesktopPlaybackSync(navigateSpy);
   return null;
 }
 
@@ -577,5 +581,101 @@ describe('useDesktopPlaybackSync', () => {
       expect(usePlayer.getState().nowPlaying?.videoId).toBe('phoneSong99');
     });
     prefetchSpy.mockRestore();
+  });
+
+  it('opens artist page, album page, or fullscreen fallback from tray header clicks', async () => {
+    navigateSpy.mockClear();
+    trackLinksMock = null;
+    useUi.setState({ fullScreen: false, fullScreenPhase: 'closed' });
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+
+    await act(async () => {
+      usePlayer.setState({
+        queue: [
+          {
+            entryId: 'e1',
+            track: {
+              ...song,
+              videoId: 'v-album-1',
+              artists: [{ name: 'Radiohead', id: 'UC_RADIOHEAD' }],
+              album: { name: 'OK Computer', id: 'MPREb_OKC' },
+            },
+            tier: 'context',
+            source: null,
+          },
+        ],
+        index: 0,
+        nowPlaying: {
+          videoId: 'v-album-1',
+          title: 'Let Down',
+          artist: 'Radiohead',
+          artworkUrl: null,
+          durationSec: 299,
+          streamInfo: null,
+          stream: null,
+        },
+        status: 'playing',
+      });
+    });
+
+    useUi.getState().setFullScreen(true);
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('openArtist');
+    });
+    await vi.waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith('/artist/UC_RADIOHEAD');
+    });
+    expect(useUi.getState().fullScreenPhase).toBe('closing');
+
+    navigateSpy.mockClear();
+    useUi.setState({ fullScreen: true, fullScreenPhase: 'open' });
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('openSong');
+    });
+    await vi.waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith('/album/MPREb_OKC');
+    });
+    expect(useUi.getState().fullScreenPhase).toBe('closing');
+
+    navigateSpy.mockClear();
+    useUi.setState({ fullScreen: false, fullScreenPhase: 'closed' });
+    await act(async () => {
+      usePlayer.setState({
+        queue: [
+          {
+            entryId: 'e2',
+            track: {
+              ...song,
+              videoId: 'v-single-1',
+              artists: [{ name: 'Solo Artist', id: 'UC_SOLO' }],
+              album: null,
+            },
+            tier: 'context',
+            source: null,
+          },
+        ],
+        index: 0,
+        nowPlaying: {
+          videoId: 'v-single-1',
+          title: 'Live Clip',
+          artist: 'Solo Artist',
+          artworkUrl: null,
+          durationSec: 180,
+          streamInfo: null,
+          stream: null,
+        },
+      });
+    });
+
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('openSong');
+    });
+    await vi.waitFor(() => {
+      expect(useUi.getState().fullScreen).toBe(true);
+    });
+    expect(navigateSpy).not.toHaveBeenCalled();
   });
 });

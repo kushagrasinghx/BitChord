@@ -79,15 +79,22 @@
         position: relative;
         width: 42px;
         height: 42px;
+        padding: 0;
+        border: 0;
         flex: none;
         border-radius: 8px;
         overflow: hidden;
         background: rgba(255, 255, 255, 0.08);
         display: grid;
         place-items: center;
+        cursor: pointer;
         box-shadow:
           inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
           0 4px 12px rgba(0, 0, 0, 0.35);
+      }
+
+      .art-wrap:disabled {
+        cursor: default;
       }
 
       .art-img {
@@ -110,27 +117,65 @@
       .meta {
         min-width: 0;
         flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
       }
 
       .title {
+        border: 0;
+        padding: 0;
+        background: transparent;
+        font: inherit;
         font-size: 13.5px;
         line-height: 18px;
         font-weight: 600;
         letter-spacing: -0.01em;
         color: rgba(255, 255, 255, 0.94);
+        text-align: left;
+        max-width: 100%;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        cursor: pointer;
+        transition: color 0.1s ease;
+      }
+
+      .title:hover:not(:disabled) {
+        color: #ffffff;
+        text-decoration: underline;
+        text-decoration-color: rgba(255, 255, 255, 0.45);
+        text-underline-offset: 2px;
       }
 
       .artist {
+        border: 0;
+        padding: 0;
+        background: transparent;
+        font: inherit;
         margin-top: 1px;
         font-size: 12px;
         line-height: 16px;
         color: rgba(255, 255, 255, 0.62);
+        text-align: left;
+        max-width: 100%;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        cursor: pointer;
+        transition: color 0.1s ease;
+      }
+
+      .artist:hover:not(:disabled) {
+        color: rgba(255, 255, 255, 0.9);
+        text-decoration: underline;
+        text-decoration-color: rgba(255, 255, 255, 0.35);
+        text-underline-offset: 2px;
+      }
+
+      .title:disabled,
+      .artist:disabled {
+        cursor: default;
       }
 
       .eq {
@@ -455,6 +500,9 @@
         background: rgba(255, 255, 255, 0.09);
       }
 
+      .art-wrap:focus,
+      .title:focus,
+      .artist:focus,
       .icon-btn:focus,
       .play-btn:focus,
       .menu-item:focus {
@@ -473,17 +521,17 @@
         <div class="surface">
           <div id="view-main">
             <div class="header">
-              <div class="art-wrap">
+              <button class="art-wrap" id="art-btn" type="button" disabled aria-label="Open song">
                 <svg class="art-fallback" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M9 18V5l12-2v13" />
                   <circle cx="6" cy="18" r="3" />
                   <circle cx="18" cy="16" r="3" />
                 </svg>
                 <img class="art-img" id="art" alt="" referrerpolicy="no-referrer" />
-              </div>
+              </button>
               <div class="meta">
-                <div class="title" id="title">BitChord</div>
-                <div class="artist" id="artist">Nothing playing</div>
+                <button class="title" id="title" type="button" disabled>BitChord</button>
+                <button class="artist" id="artist" type="button" disabled>Nothing playing</button>
               </div>
               <div class="eq" id="eq" aria-hidden="true">
                 <span></span><span></span><span></span>
@@ -622,6 +670,7 @@
       const api = window.bitchordTray;
       const cardEl = document.getElementById('card');
       const glowEl = document.getElementById('glow');
+      const artBtn = document.getElementById('art-btn');
       const artEl = document.getElementById('art');
       const titleEl = document.getElementById('title');
       const artistEl = document.getElementById('artist');
@@ -762,6 +811,9 @@
 
         titleEl.textContent = title;
         artistEl.textContent = artist;
+        titleEl.disabled = !hasTrack;
+        artBtn.disabled = !hasTrack;
+        artistEl.disabled = !hasTrack || !artist;
         setHidden(artistEl, !artist);
 
         eqEl.classList.toggle('visible', hasTrack);
@@ -825,6 +877,15 @@
         glowEl.classList.remove('visible');
       });
 
+      artBtn.addEventListener('click', () => {
+        if (!artBtn.disabled) api.sendAction('openSong');
+      });
+      titleEl.addEventListener('click', () => {
+        if (!titleEl.disabled) api.sendAction('openSong');
+      });
+      artistEl.addEventListener('click', () => {
+        if (!artistEl.disabled) api.sendAction('openArtist');
+      });
       btnShuffle.addEventListener('click', () => api.sendAction('toggleShuffle'));
       btnPrev.addEventListener('click', () => api.sendAction('previous'));
       btnPlay.addEventListener('click', () => api.sendAction('togglePlay'));

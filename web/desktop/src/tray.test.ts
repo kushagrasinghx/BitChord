@@ -93,13 +93,13 @@ describe('tray', () => {
       { x: 1772, y: 1050 },
       workArea,
       268,
-      280,
+      290,
     );
     // Centered on the tray icon and hovering cleanly above the bottom taskbar.
     expect(bottomBounds.x).toBe(1638);
-    expect(bottomBounds.y).toBe(744);
+    expect(bottomBounds.y).toBe(734);
     expect(bottomBounds.width).toBe(268);
-    expect(bottomBounds.height).toBe(280);
+    expect(bottomBounds.height).toBe(290);
 
     const topWorkArea = { x: 0, y: 40, width: 1920, height: 1040 };
     const topBounds = computeTrayPopupBounds(
@@ -107,7 +107,7 @@ describe('tray', () => {
       { x: 1712, y: 20 },
       topWorkArea,
       268,
-      280,
+      290,
     );
     expect(topBounds.y).toBe(48);
   });

@@ -69,7 +69,7 @@ const DEFAULT_PLAYBACK: TrayPlaybackState = {
 
 const DEFAULTS: DesktopSettings = { closeToTray: true };
 const TRAY_POPUP_WIDTH = 268;
-const TRAY_POPUP_DEFAULT_HEIGHT = 280;
+const TRAY_POPUP_DEFAULT_HEIGHT = 290;
 const TRAY_POPUP_GAP = 8;
 
 let store: FileStorage | null = null;

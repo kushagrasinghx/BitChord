@@ -215,7 +215,8 @@ export class YouTubeEngine {
       // callback restarts streaming instead, which builds a fresh request.
       streaming: {
         bufferingGoal: 45,
-        rebufferingGoal: 0.01,
+        rebufferingGoal: 0.5,
+        stallSkip: 0,
         bufferBehind: 30,
         retryParameters: { maxAttempts: 1, baseDelay: 1000, backoffFactor: 1, fuzzFactor: 0.5, timeout: 30_000 },
         // A refusal is handled by moving to the next client (onShakaError);

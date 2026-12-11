@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
@@ -45,5 +46,37 @@ class MusicOnlyConversionTest {
         assertEquals("Playlist", converted.playbackSource)
         assertEquals(PlaybackSourceType.BROWSE, converted.playbackSourceType)
         assertEquals("PL1", converted.playbackSourceId)
+    }
+
+    /**
+     * An addon row is often a bare title and artist. The queue still has to
+     * keep the artwork, credits and playlist identity it was given, or the
+     * replacement looks like a different entry and can no longer be removed
+     * from the list it came from.
+     */
+    @Test
+    fun convertedRowKeepsWhatTheAudioRowDoesNotCarry() {
+        val richVideo = video.copy(
+            thumbnailUrl = "video-art",
+            durationText = "4:00",
+            artistId = "artist-id",
+            artists = listOf(ArtistRef("Artist", "artist-id")),
+            albumId = "album-id",
+            albumName = "Album",
+            isExplicit = true,
+            setVideoId = "set-video",
+            feedbackToken = "feedback",
+        )
+        val converted = audio.asMusicOnlyOf(richVideo)
+
+        assertEquals("video-art", converted.thumbnailUrl)
+        assertEquals("4:00", converted.durationText)
+        assertEquals("artist-id", converted.artistId)
+        assertEquals(richVideo.artists, converted.artists)
+        assertEquals("album-id", converted.albumId)
+        assertEquals("Album", converted.albumName)
+        assertEquals(true, converted.isExplicit)
+        assertEquals("set-video", converted.setVideoId)
+        assertEquals("feedback", converted.feedbackToken)
     }
 }

@@ -1682,6 +1682,8 @@
     <string name="replay_year_summary_minutes">Przesłuchane minuty</string>
     <string name="replay_year_mute">Wycisz historię</string>
     <string name="replay_year_unmute">Włącz dźwięk historii</string>
+    <string name="haptic_feedback">Sprzężenie haptyczne</string>
+    <string name="haptic_feedback_subtitle">Wibruje podczas korzystania z elementów sterujących oraz gdy odtwarzanie zostaje wstrzymane, wznowione lub zmienia się utwór, na tym telefonie i połączonym zegarku.</string>
     <string name="network">Sieć</string>
     <string name="proxy">Proxy</string>
     <string name="proxy_auth_failed">Proxy odrzuciło nazwę użytkownika lub hasło.</string>

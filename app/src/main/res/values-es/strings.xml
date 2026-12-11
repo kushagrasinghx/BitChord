@@ -1607,6 +1607,8 @@
     <string name="replay_year_summary_minutes">Minutos escuchados</string>
     <string name="replay_year_mute">Silenciar la historia</string>
     <string name="replay_year_unmute">Activar el sonido de la historia</string>
+    <string name="haptic_feedback">Respuesta táctil</string>
+    <string name="haptic_feedback_subtitle">Vibra al usar los controles y cuando la reproducción se pausa, se reanuda o cambia de pista, en este teléfono y en un reloj vinculado.</string>
     <string name="network">Red</string>
     <string name="proxy">Proxy</string>
     <string name="proxy_auth_failed">El proxy rechazó el nombre de usuario o la contraseña.</string>

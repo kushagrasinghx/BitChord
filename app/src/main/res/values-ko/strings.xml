@@ -1466,4 +1466,7 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="queue_playlist_in_order">재생목록 순서대로</string>
+    <string name="queue_playlist_shuffled">무작위 순서로</string>
+    <string name="queue_playlist_loading">재생목록 불러오는 중…</string>
 </resources>

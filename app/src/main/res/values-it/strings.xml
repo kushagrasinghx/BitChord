@@ -1563,4 +1563,7 @@
     <string name="replay_year_summary_minutes">Minuti ascoltati</string>
     <string name="replay_year_mute">Disattiva l’audio della storia</string>
     <string name="replay_year_unmute">Riattiva l’audio della storia</string>
+    <string name="queue_playlist_in_order">Nell’ordine della playlist</string>
+    <string name="queue_playlist_shuffled">In ordine casuale</string>
+    <string name="queue_playlist_loading">Caricamento della playlist…</string>
 </resources>

@@ -1663,4 +1663,7 @@
     <string name="replay_year_summary_minutes">Минут прослушано</string>
     <string name="replay_year_mute">Выключить звук истории</string>
     <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="queue_playlist_in_order">По порядку</string>
+    <string name="queue_playlist_shuffled">В случайном порядке</string>
+    <string name="queue_playlist_loading">Загрузка плейлиста…</string>
 </resources>

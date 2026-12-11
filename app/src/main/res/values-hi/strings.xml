@@ -1619,4 +1619,7 @@
     <string name="replay_year_summary_minutes">सुने गए मिनट</string>
     <string name="replay_year_mute">स्टोरी म्यूट करें</string>
     <string name="replay_year_unmute">स्टोरी अनम्यूट करें</string>
+    <string name="queue_playlist_in_order">प्लेलिस्ट के क्रम में</string>
+    <string name="queue_playlist_shuffled">बेतरतीब क्रम में</string>
+    <string name="queue_playlist_loading">प्लेलिस्ट लोड हो रही है…</string>
 </resources>

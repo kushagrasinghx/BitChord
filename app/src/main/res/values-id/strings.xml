@@ -1590,4 +1590,7 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="queue_playlist_in_order">Sesuai urutan playlist</string>
+    <string name="queue_playlist_shuffled">Dalam urutan acak</string>
+    <string name="queue_playlist_loading">Memuat playlist…</string>
 </resources>

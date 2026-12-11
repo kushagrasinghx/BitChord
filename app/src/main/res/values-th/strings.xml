@@ -1596,4 +1596,7 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="queue_playlist_in_order">ตามลำดับในเพลย์ลิสต์</string>
+    <string name="queue_playlist_shuffled">เรียงแบบสุ่ม</string>
+    <string name="queue_playlist_loading">กำลังโหลดเพลย์ลิสต์…</string>
 </resources>

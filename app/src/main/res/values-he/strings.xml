@@ -1629,4 +1629,7 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="queue_playlist_in_order">לפי סדר הפלייליסט</string>
+    <string name="queue_playlist_shuffled">בסדר אקראי</string>
+    <string name="queue_playlist_loading">טוען את הפלייליסט…</string>
 </resources>

@@ -3442,13 +3442,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onResult: (Result<List<Song>>) -> Unit,
     ) {
         viewModelScope.launch {
-            val result = when (val local = localPageState(browseId)) {
-                is UiState.Success -> Result.success(local.data)
-                is UiState.Error -> Result.failure(IllegalStateException(local.message))
-                UiState.Loading -> Result.failure(IllegalStateException(text(R.string.no_tracks_here)))
-                null -> YtMusicRepository.allSongs(browseId)
-            }
-            onResult(result.map { it.withArtwork(artworkFallback) })
+            onResult(loadBrowseSongs(browseId, artworkFallback))
+        }
+    }
+
+    private suspend fun loadBrowseSongs(
+        browseId: String,
+        artworkFallback: String?,
+        requireComplete: Boolean = false,
+    ): Result<List<Song>> {
+        val result = when (val local = localPageState(browseId)) {
+            is UiState.Success -> Result.success(local.data)
+            is UiState.Error -> Result.failure(IllegalStateException(local.message))
+            UiState.Loading -> Result.failure(IllegalStateException(text(R.string.no_tracks_here)))
+            null -> YtMusicRepository.allSongs(browseId, requireComplete)
+        }
+        return result.map { it.withArtwork(artworkFallback) }
+    }
+
+    suspend fun collectPlaylistForQueue(
+        browseId: String,
+        artworkFallback: String?,
+        fromDetail: Boolean,
+    ): Result<List<Song>> {
+        val accountId = _activeAccountId.value
+        val profileId = _activeProfileId.value
+        val loaded = if (fromDetail) {
+            fillInJobs[browseId]?.join()
+            _detailStack.value.lastOrNull { it.browseId == browseId && it.continuation == null }
+                ?.let { (it.songs as? UiState.Success)?.data }
+        } else null
+        val result = loaded?.let { Result.success(it) }
+            ?: loadBrowseSongs(browseId, artworkFallback, requireComplete = true)
+        return if (accountId == _activeAccountId.value && profileId == _activeProfileId.value) {
+            result
+        } else {
+            Result.failure(IllegalStateException(text(R.string.couldnt_load_tracks)))
         }
     }
 

@@ -1590,4 +1590,7 @@
     <string name="replay_year_summary_minutes">收聽分鐘數</string>
     <string name="replay_year_mute">將故事靜音</string>
     <string name="replay_year_unmute">取消故事靜音</string>
+    <string name="queue_playlist_in_order">依清單順序</string>
+    <string name="queue_playlist_shuffled">隨機順序</string>
+    <string name="queue_playlist_loading">正在載入播放清單…</string>
 </resources>

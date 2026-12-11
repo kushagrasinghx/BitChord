@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.music.bitchord.playback.audio.LosslessOutput
+import com.music.bitchord.playback.audio.bluetooth.CodecSettings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.proxy.ProxyMode
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.permits
 import com.music.bitchord.data.smb.SmbRepository
@@ -113,8 +115,8 @@ fun SourcesScreen(
     onEditSource: (SourceConfig) -> Unit,
     /** Asks the activity to open an addon's quality list — raised for the same reason as [onEditSource]. */
     onChooseSourceQuality: (SourceConfig) -> Unit,
-    /** Asks the activity to explain an addon's "Outdated addon" line — raised for the same reason. */
-    onExplainOutdatedAddon: (SourceConfig) -> Unit,
+    /** Asks the activity to open one addon's proxy editor. */
+    onEditSourceProxy: (SourceConfig) -> Unit,
     /**
      * Asks the activity to open the WebDAV editor — raised for the same
      * reason as [onEditSource]: the frosted alert cannot be drawn from inside
@@ -151,7 +153,11 @@ fun SourcesScreen(
     // say why. Except an addon waiting on a lossless output: it is not to be
     // contacted at all until one is connected, and connecting one re-runs this.
     val probeKey = configs.filter { it.kind.needsServer }
-        .joinToString { "${it.id}@${it.baseUrl}@${it.checkValidLossless}" } + "@${losslessOutput.capable}"
+        .joinToString {
+            "${it.id}@${it.baseUrl}@${it.checkValidLossless}@" +
+                "${it.proxy.mode}@${it.proxy.protocol}@${it.proxy.host}@${it.proxy.port}@" +
+                "${it.proxy.username}@${it.proxy.password.isNotEmpty()}"
+        } + "@${losslessOutput.capable}"
     LaunchedEffect(probeKey) {
         configs.filter { it.kind.needsServer && it.isComplete && !it.awaitsLosslessOutput }.forEach { config ->
             val source = SourceRegistry.instance(config.id) ?: return@forEach
@@ -245,9 +251,6 @@ fun SourcesScreen(
                         // today".
                         skippedByQuality = config.enabled && !ceiling.permits(config.kind),
                         awaitingOutput = if (config.enabled && config.awaitsLosslessOutput) losslessOutput else null,
-                        // Read off the stored manifest, so it shows before the
-                        // probe below answers, and on a server that is down.
-                        needsUpdate = config.needsAddonUpdate,
                         onMetered = metered == true,
                         ceiling = ceiling,
                         // Anything the user configured is theirs to edit or
@@ -255,7 +258,7 @@ fun SourcesScreen(
                         // change, so a tap on them would open an empty editor.
                         onClick = if (config.kind.needsServer) ({ onEditSource(config) }) else null,
                         onChooseQuality = { onChooseSourceQuality(config) },
-                        onExplainOutdated = { onExplainOutdatedAddon(config) },
+                        onEditProxy = { onEditSourceProxy(config) },
                         // YouTube gets no switch at all — see
                         // [SourceRegistry.setEnabled] for why one would be a lie.
                         onToggle = if (config.kind == SourceKind.YOUTUBE) {
@@ -295,6 +298,15 @@ fun SourcesScreen(
             if (waiting && losslessOutput.bluetoothCodecUnknown) {
                 RowDivider()
                 BluetoothCodecPermissionRow()
+            }
+            // Headphones that offer a codec that would pass but are using
+            // another — they picked it themselves when they connected. Only the
+            // phone's Developer options can switch it, so point there.
+            val better = losslessOutput.betterBluetoothCodec
+            val current = losslessOutput.bluetoothCodec
+            if (waiting && better != null && current != null) {
+                RowDivider()
+                BluetoothCodecUpgradeRow(current = current, better = better)
             }
 
             RowDivider()
@@ -763,6 +775,55 @@ private fun BluetoothCodecPermissionRow() {
     }
 }
 
+/**
+ * "Switch to LDAC": the headphones offer a codec that passes the lossless
+ * gate, but the phone is on another. Opens Developer options, where
+ * Bluetooth audio codec is the only switch for it — or About phone, to turn
+ * Developer options on first.
+ */
+@Composable
+private fun BluetoothCodecUpgradeRow(current: String, better: String) {
+    val context = LocalContext.current
+    var developerOptions by remember { mutableStateOf(CodecSettings.developerOptionsEnabled(context)) }
+    // Back from Settings, where Developer options may have just been turned on.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        developerOptions = CodecSettings.developerOptionsEnabled(context)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { CodecSettings.open(context) }
+            .heightIn(min = 60.dp)
+            .padding(horizontal = ROW_INSET, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(24.dp))
+        Icon(
+            imageVector = SfIcons.Bluetooth,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(ICON_SIZE),
+        )
+        Spacer(Modifier.width(ICON_GAP))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.bt_codec_upgrade_title, better),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(
+                    if (developerOptions) R.string.bt_codec_upgrade_detail else R.string.bt_codec_upgrade_detail_enable,
+                    better,
+                    current,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 private fun SourceRow(
     position: Int,
@@ -770,16 +831,13 @@ private fun SourceRow(
     health: SourceHealth?,
     onClick: (() -> Unit)?,
     onChooseQuality: () -> Unit,
-    /** Explains the "Outdated addon" line, which only an addon with [needsUpdate] shows. */
-    onExplainOutdated: () -> Unit,
+    onEditProxy: () -> Unit,
     /** Null for a source that cannot be switched off, which gets a label instead. */
     onToggle: ((Boolean) -> Unit)?,
     /** On, but skipped by the ceiling the current connection is set to. */
     skippedByQuality: Boolean = false,
     /** On, but its addon needs a lossless output and this is what is connected instead. Null when not waiting. */
     awaitingOutput: LosslessOutput.State? = null,
-    /** An addon that is out of date (no `bitchordAuth` in its manifest). Still used; flagged on a line of its own. */
-    needsUpdate: Boolean = false,
     /** Which of the two ceilings [ceiling] is, so the row can name it. */
     onMetered: Boolean = false,
     ceiling: AudioQuality = AudioQuality.LOSSLESS,
@@ -888,6 +946,12 @@ private fun SourceRow(
                     awaitingOutput != null -> when {
                         awaitingOutput.bluetoothCodecUnknown ->
                             stringResource(R.string.source_needs_lossless_bt_unknown)
+                        awaitingOutput.bluetoothCodec != null && awaitingOutput.betterBluetoothCodec != null ->
+                            stringResource(
+                                R.string.source_needs_lossless_bt_upgrade,
+                                awaitingOutput.bluetoothCodec,
+                                awaitingOutput.betterBluetoothCodec,
+                            )
                         awaitingOutput.bluetoothCodec != null ->
                             stringResource(R.string.source_needs_lossless_bt_codec, awaitingOutput.bluetoothCodec)
                         else -> stringResource(R.string.source_needs_lossless_output)
@@ -948,31 +1012,53 @@ private fun SourceRow(
                     )
                 }
             }
-            // A caution, not a block: the addon still works, but its developer
-            // should update it. Short here, with the full explanation a tap
-            // away, so it costs the row one line.
-            if (needsUpdate) {
+            // Per-source routing is shown on the row rather than buried in the
+            // editor: "this addon uses a different proxy" is part of what the
+            // row means, and the line is also the way in to change it.
+            if (config.kind.isUserAdded && config.isComplete) {
                 Row(
                     modifier = Modifier
                         .clickable(
-                            onClickLabel = stringResource(R.string.source_outdated),
-                            onClick = onExplainOutdated,
+                            onClickLabel = stringResource(R.string.source_proxy_edit),
+                            onClick = onEditProxy,
                         )
-                        .padding(top = 2.dp),
+                        .padding(vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = SfIcons.Warning,
+                        imageVector = SfIcons.Dns,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(14.dp),
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = stringResource(R.string.source_outdated),
+                        text = when (config.proxy.mode) {
+                            ProxyMode.INHERIT -> stringResource(R.string.source_proxy_summary_inherit)
+                            ProxyMode.DIRECT -> stringResource(R.string.source_proxy_summary_direct)
+                            ProxyMode.CUSTOM -> if (config.proxy.host.isBlank() || config.proxy.port == 0) {
+                                stringResource(R.string.proxy_not_configured)
+                            } else {
+                                stringResource(
+                                    R.string.source_proxy_summary_custom,
+                                    config.proxy.protocol.name,
+                                    config.proxy.host,
+                                    config.proxy.port,
+                                )
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = SfIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(10.dp),
                     )
                 }
             }

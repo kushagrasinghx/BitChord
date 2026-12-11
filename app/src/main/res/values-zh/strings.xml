@@ -384,6 +384,10 @@
     <string name="integrate_spotify_canvas">设置 Spotify Canvas</string>
     <string name="lastfm_login">Last.fm 登录</string>
     <string name="lastfm_login_description">使用你的 Last.fm 账号登录以启用 Scrobbling。</string>
+    <string name="lastfm_waiting_for_approval">请在 Last.fm 页面上授权 BitChord，然后返回此处。其余步骤会自动完成。</string>
+    <string name="lastfm_continue_in_browser">前往 Last.fm</string>
+    <string name="lastfm_open_again">重新打开 Last.fm</string>
+    <string name="lastfm_sign_in_expired">此次登录已过期。请点按“前往 Last.fm”重试。</string>
     <string name="lastfm_now_playing_subtitle">将你正在收听的内容更新到 Last.fm</string>
     <string name="lead_with_song">优先显示歌曲</string>
     <string name="lead_with_song_subtitle">将歌曲标题显示在粗体行，而不是艺人名</string>
@@ -646,7 +650,7 @@
     <string name="no_lyrics_sources_enabled">无。将不会获取歌词。</string>
     <string name="song_cache_large_subtitle">最多在磁盘上保留 %1$s 的已下载音频，这可能会占用较多可用空间。</string>
     <string name="song_cache_limit_subtitle">将已下载的音频保留在磁盘上，以便即时跳转和重播</string>
-    <string name="replay_genres_enabled_subtitle">向 Last.fm 请求艺人的流派信息，仅会发送艺人名称。</string>
+    <string name="replay_genres_enabled_subtitle">向 MusicBrainz 请求艺人的流派信息，仅会发送艺人名称。</string>
     <string name="replay_genres_disabled_subtitle">关闭此项时，Replay 的流派图表将保持隐藏</string>
     <string name="swipe_plays_next">滑动歌曲后将其设为下一首播放</string>
     <string name="swipe_adds_to_queue">关闭后，滑动会将歌曲添加到播放队列末尾</string>
@@ -1083,8 +1087,8 @@
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">智能音频对齐</string>
     <string name="smart_version_alignment_subtitle">分析音频波形，精确匹配对应的播放时刻</string>
 
@@ -1266,6 +1270,10 @@
 
     <string name="source_needs_lossless_output">需要无损输出 · 请使用支持无损的设备</string>
     <string name="source_needs_lossless_bt_codec">需要无损输出 · 蓝牙当前为 %1$s；请使用支持无损的设备</string>
+    <string name="bt_codec_upgrade_title">切换到 %1$s</string>
+    <string name="bt_codec_upgrade_detail">你的耳机支持 %1$s，但手机正在使用 %2$s。点按打开开发者选项，然后将蓝牙音频编解码器设为 %1$s。</string>
+    <string name="bt_codec_upgrade_detail_enable">你的耳机支持 %1$s，但手机正在使用 %2$s。点按打开“关于手机”，连续点按版本号 7 次开启开发者选项，然后将蓝牙音频编解码器设为 %1$s。</string>
+    <string name="source_needs_lossless_bt_upgrade">需要无损输出 · 蓝牙正在使用 %1$s，但你的耳机支持 %2$s</string>
     <string name="source_needs_lossless_bt_unknown">需要无损输出 · 无法识别正在使用的蓝牙编解码器</string>
     <string name="source_downloads_on">允许下载</string>
     <string name="source_downloads_off">仅限在线播放</string>

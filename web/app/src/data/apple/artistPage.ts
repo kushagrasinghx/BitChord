@@ -1,22 +1,26 @@
+import type { AppleMotion } from './motion';
+
 /**
  * Reading an Apple Music artist page (no network here, so it can be tested on its own).
  */
 
 /**
- * What Apple Music's artist page shows at the top, as the phone reads it
- * (app/…/data/canvas/AppleArtistArt.kt): the hero photograph, usually the
- * artist's title logo drawn over it as a separate transparent image, and
- * Apple's own colours for that photograph. Most artists have no logo.
+ * What Apple Music's artist page shows at the top (Mac / Apple TV quality):
+ * the full-resolution hero photograph, an optional looping HLS motion header,
+ * the artist's title logo drawn over it as a separate transparent image, and
+ * Apple's own colours for that artwork. Most artists have no logo.
  */
 export interface AppleArtistArt {
   heroUrl: string;
   /** Width over height of the photograph. */
   heroAspect: number;
+  /** Apple Music Mac/TV animated artist header HLS clip, or null when absent. */
+  motion: AppleMotion | null;
   /** A transparent PNG, or null for the many artists without one. */
   logoUrl: string | null;
   /** Width over height, so the logo can be sized before it decodes. */
   logoAspect: number;
-  /** Apple's `bgColor` for the photograph: what the page is tinted with. */
+  /** Apple's `bgColor` for the artwork: what the page is tinted with. */
   background: string;
   /** Apple's `textColor1`. */
   accent: string;
@@ -24,8 +28,31 @@ export interface AppleArtistArt {
   keyColor: string | null;
 }
 
-const HERO_WIDTH = 1200;
-const LOGO_WIDTH = 1000;
+/** Apple Music Mac/TV serve up to 4K (4320px) wide artist heroes and crisp Retina logos. */
+const HERO_MAX_WIDTH = 4320;
+const LOGO_MAX_WIDTH = 2400;
+
+const ARTIST_MOTION_KEYS = [
+  'motionArtistWide16x9',
+  'motionArtistFullscreen16x9',
+  'motionDetailWide',
+  'motionArtistWide',
+  'motionArtistSquare1x1',
+  'motionSquareVideo1x1',
+  'motionDetailSquare',
+  'motionDetailTall',
+] as const;
+
+const EDITORIAL_ARTWORK_KEYS = [
+  'bannerUber',
+  'storeFlowcase',
+  'artistBanner',
+  'superHeroWide',
+  'centeredFullscreenBackground',
+  'subscriptionHero',
+  'heroPlaceholder',
+  'vip',
+] as const;
 
 export type Json = Record<string, unknown>;
 export const obj = (v: unknown): Json | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : null);
@@ -76,6 +103,67 @@ function findHeader(node: unknown): Json | null {
   return null;
 }
 
+function artistMotionOf(videoArtwork: Json | null): { motion: AppleMotion; previewFrame: Json | null } | null {
+  if (!videoArtwork) return null;
+  const picks: { url: string; previewFrame: Json | null }[] = [];
+  for (const key of ARTIST_MOTION_KEYS) {
+    const asset = obj(videoArtwork[key]);
+    if (!asset) continue;
+    const url = str(asset.video) || str(asset.videoUrl) || str(asset.hlsUrl) || str(asset.url);
+    if (!url || !url.startsWith('http')) continue;
+    if (!picks.some((p) => p.url === url)) {
+      picks.push({ url, previewFrame: obj(asset.previewFrame) });
+    }
+  }
+  const first = picks[0];
+  if (!first) return null;
+  return {
+    motion: { url: first.url, fallbackUrl: picks[1]?.url ?? null },
+    previewFrame: first.previewFrame,
+  };
+}
+
+function buildArt({
+  hero,
+  logo,
+  videoArtwork,
+  keyColor,
+}: {
+  hero: Json;
+  logo: Json | null;
+  videoArtwork: Json | null;
+  keyColor: string | null;
+}): AppleArtistArt | null {
+  const heroW = num(hero.width);
+  const heroH = num(hero.height);
+  if (!heroW || !heroH) return null;
+  const targetHeroW = Math.min(heroW, HERO_MAX_WIDTH);
+  const heroUrl = fill(hero.url, targetHeroW, Math.round((targetHeroW * heroH) / heroW), 'jpg');
+  if (!heroUrl) return null;
+
+  const logoW = num(logo?.width);
+  const logoH = num(logo?.height);
+  const targetLogoW = logo && logoW ? Math.min(logoW, LOGO_MAX_WIDTH) : 0;
+  const logoUrl =
+    logo && targetLogoW && logoH ? fill(logo.url, targetLogoW, Math.round((targetLogoW * logoH) / logoW), 'png') : null;
+
+  const motionInfo = artistMotionOf(videoArtwork);
+  const colourSource = motionInfo?.previewFrame ?? hero;
+  const background = hex(colourSource.bgColor) ?? hex(hero.bgColor);
+  if (!background) return null;
+
+  return {
+    heroUrl,
+    heroAspect: heroW / heroH,
+    motion: motionInfo?.motion ?? null,
+    logoUrl,
+    logoAspect: logoUrl ? logoW / logoH : 1,
+    background,
+    accent: hex(colourSource.textColor1) ?? hex(hero.textColor1) ?? background,
+    keyColor,
+  };
+}
+
 /** The header art in an artist page's hydration JSON; null when it has none. */
 export function parseArtistPage(html: string): AppleArtistArt | null {
   const marker = html.indexOf('id="serialized-server-data"');
@@ -90,25 +178,35 @@ export function parseArtistPage(html: string): AppleArtistArt | null {
   const logo = obj(obj(header.artistLogo)?.dictionary);
   const hero = obj(obj(header.artwork)?.dictionary) ?? obj(obj(header.colorBackdropArtwork)?.dictionary);
   if (!hero) return null;
-  const heroW = num(hero.width);
-  const heroH = num(hero.height);
-  if (!heroW || !heroH) return null;
-  const heroUrl = fill(hero.url, HERO_WIDTH, Math.round((HERO_WIDTH * heroH) / heroW), 'jpg');
-  if (!heroUrl) return null;
+  // Prefer Apple's widescreen desktop header loops (`wideVideoArtwork` -> `motionArtistWide16x9`)
+  // over square mobile loops (`videoArtwork` -> `motionArtistSquare1x1`) while preserving fallback retry.
+  const wideVideo = obj(obj(header.wideVideoArtwork)?.dictionary) ?? obj(header.wideVideoArtwork);
+  const squareVideo = obj(obj(header.videoArtwork)?.dictionary) ?? obj(header.videoArtwork);
+  const videoArtwork = wideVideo || squareVideo ? { ...squareVideo, ...wideVideo } : null;
+  return buildArt({ hero, logo, videoArtwork, keyColor: hex(header.keyColor) });
+}
 
-  const logoW = num(logo?.width);
-  const logoH = num(logo?.height);
-  const logoUrl = logo && logoW && logoH ? fill(logo.url, LOGO_WIDTH, Math.round((LOGO_WIDTH * logoH) / logoW), 'png') : null;
-
-  const background = hex(hero.bgColor);
-  if (!background) return null;
-  return {
-    heroUrl,
-    heroAspect: heroW / heroH,
-    logoUrl,
-    logoAspect: logoUrl ? logoW / logoH : 1,
-    background,
-    accent: hex(hero.textColor1) ?? background,
-    keyColor: hex(header.keyColor),
-  };
+/**
+ * Parses an Apple Music Catalog API artist record (`/v1/catalog/.../artists/{id}?extend=editorialArtwork,editorialVideo`)
+ * into Mac/TV-quality hero + motion art.
+ */
+export function parseCatalogArtist(root: unknown): AppleArtistArt | null {
+  const record = obj(((obj(root)?.data as unknown[] | undefined) ?? [])[0]);
+  const attributes = obj(record?.attributes);
+  if (!attributes) return null;
+  const editorial = obj(attributes.editorialArtwork);
+  let hero: Json | null = null;
+  if (editorial) {
+    for (const key of EDITORIAL_ARTWORK_KEYS) {
+      const candidate = obj(editorial[key]);
+      if (candidate && num(candidate.width) > 0 && num(candidate.height) > 0) {
+        hero = candidate;
+        break;
+      }
+    }
+  }
+  hero ??= obj(attributes.artwork);
+  if (!hero) return null;
+  const videoArtwork = obj(attributes.editorialVideo);
+  return buildArt({ hero, logo: null, videoArtwork, keyColor: null });
 }

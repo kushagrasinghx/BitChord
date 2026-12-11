@@ -398,6 +398,10 @@
     <string name="integrate_spotify_canvas">Spotify Canvas सेट अप करें</string>
     <string name="lastfm_login">Last.fm लॉगिन</string>
     <string name="lastfm_login_description">स्क्रॉबलिंग चालू करने के लिए अपने Last.fm खाते से साइन इन करें।</string>
+    <string name="lastfm_waiting_for_approval">Last.fm पेज पर BitChord को अनुमति दें, फिर यहाँ वापस आएँ। बाकी अपने आप हो जाएगा।</string>
+    <string name="lastfm_continue_in_browser">Last.fm पर जारी रखें</string>
+    <string name="lastfm_open_again">Last.fm फिर से खोलें</string>
+    <string name="lastfm_sign_in_expired">यह साइन-इन समाप्त हो गया। फिर से कोशिश करने के लिए Last.fm पर जारी रखें पर टैप करें।</string>
     <string name="lastfm_now_playing_subtitle">आप जो सुन रहे हैं उससे Last.fm अपडेट करें</string>
     <string name="lead_with_song">गाने को आगे रखें</string>
     <string name="lead_with_song_subtitle">कलाकार की जगह शीर्षक को बोल्ड लाइन पर रखता है</string>
@@ -665,7 +669,7 @@
     <string name="no_lyrics_sources_enabled">कोई नहीं। लिरिक्स नहीं लिए जाएंगे।</string>
     <string name="song_cache_large_subtitle">डिस्क पर %1$s तक डाउनलोड किया गया ऑडियो रखता है। इससे आपकी खाली जगह का एक बड़ा हिस्सा इस्तेमाल हो सकता है।</string>
     <string name="song_cache_limit_subtitle">तुरंत सीक करने और दोबारा सुनने के लिए डाउनलोड किया गया ऑडियो डिस्क पर रखता है</string>
-    <string name="replay_genres_enabled_subtitle">किसी कलाकार की शैलियों के लिए Last.fm से पूछता है। केवल कलाकार का नाम भेजा जाता है।</string>
+    <string name="replay_genres_enabled_subtitle">किसी कलाकार की शैलियों के लिए MusicBrainz से पूछता है। केवल कलाकार का नाम भेजा जाता है।</string>
     <string name="replay_genres_disabled_subtitle">यह बंद रहने पर Replay शैली चार्ट छिपा रहता है</string>
     <string name="swipe_plays_next">किसी गाने को स्वाइप करने पर वह आगे चलता है</string>
     <string name="swipe_adds_to_queue">बंद होने पर, स्वाइप करने से गाना कतार के आखिर में जुड़ जाता है</string>
@@ -1104,8 +1108,8 @@
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">स्मार्ट ऑडियो अलाइनमेंट</string>
     <string name="smart_version_alignment_subtitle">ठीक मेल खाने वाला प्लेबैक पल ढूँढने के लिए ऑडियो वेवफ़ॉर्म का विश्लेषण करता है</string>
 
@@ -1289,6 +1293,10 @@
 
     <string name="source_needs_lossless_output">लॉसलेस आउटपुट चाहिए · लॉसलेस सपोर्ट करने वाला डिवाइस इस्तेमाल करें</string>
     <string name="source_needs_lossless_bt_codec">लॉसलेस आउटपुट चाहिए · Bluetooth %1$s पर है; लॉसलेस सपोर्ट करने वाला डिवाइस इस्तेमाल करें</string>
+    <string name="bt_codec_upgrade_title">%1$s पर बदलें</string>
+    <string name="bt_codec_upgrade_detail">आपके हेडफ़ोन %1$s सपोर्ट करते हैं, लेकिन फ़ोन %2$s इस्तेमाल कर रहा है। डेवलपर विकल्प खोलने के लिए टैप करें, फिर Bluetooth ऑडियो कोडेक को %1$s पर सेट करें।</string>
+    <string name="bt_codec_upgrade_detail_enable">आपके हेडफ़ोन %1$s सपोर्ट करते हैं, लेकिन फ़ोन %2$s इस्तेमाल कर रहा है। फ़ोन के बारे में खोलने के लिए टैप करें, डेवलपर विकल्प चालू करने के लिए बिल्ड नंबर पर 7 बार टैप करें, फिर Bluetooth ऑडियो कोडेक को %1$s पर सेट करें।</string>
+    <string name="source_needs_lossless_bt_upgrade">लॉसलेस आउटपुट चाहिए · Bluetooth %1$s पर है, लेकिन आपके हेडफ़ोन %2$s सपोर्ट करते हैं</string>
     <string name="source_needs_lossless_bt_unknown">लॉसलेस आउटपुट चाहिए · पता नहीं चल रहा कि कौन-सा Bluetooth कोडेक चल रहा है</string>
     <string name="source_downloads_on">डाउनलोड की अनुमति है</string>
     <string name="source_downloads_off">सिर्फ़ स्ट्रीमिंग</string>

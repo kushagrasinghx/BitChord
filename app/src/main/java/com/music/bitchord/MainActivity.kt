@@ -150,6 +150,7 @@ import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.UserPlaylist
@@ -248,6 +249,7 @@ import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.BrowseActionsMenu
 import com.music.bitchord.ui.components.BrowseTarget
+import com.music.bitchord.ui.components.ArtistPickerDialog
 import com.music.bitchord.ui.components.ConfirmationAlert
 import com.music.bitchord.ui.components.InfoAlert
 import com.music.bitchord.ui.components.DownloadManagerPage
@@ -779,6 +781,10 @@ private fun BitChordApp(
     // Separate from [songActions] so the menu can close behind it — the picker
     // is the next step, not a second sheet stacked on the first.
     var playlistTarget by remember { mutableStateOf<Song?>(null) }
+    // Which credited artist of a collaboration to open, or null when the picker
+    // is closed. Separate from [songActions] for the same reason as
+    // [playlistTarget]: the menu closes behind the picker it hands over to.
+    var artistPickerTarget by remember { mutableStateOf<Song?>(null) }
     // The album whose complete track list is being added to selected playlists.
     var albumPlaylistTarget by remember { mutableStateOf<BrowseTarget?>(null) }
     var queuePlaylistSongs by remember { mutableStateOf<List<Song>?>(null) }
@@ -896,6 +902,15 @@ private fun BitChordApp(
         }
     }
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
+    val homeChips by viewModel.homeChips.collectAsStateWithLifecycle()
+    val selectedHomeChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
+    val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
+    val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
+    // A chip's feed goes through the same video filter as the whole one.
+    val visibleHomeChipFeed = remember(homeChipFeed, hideHomeVideos) {
+        val loaded = homeChipFeed as? UiState.Success
+        if (loaded != null && hideHomeVideos) UiState.Success(loaded.data.withoutVideos()) else homeChipFeed
+    }
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
@@ -2579,7 +2594,8 @@ private fun BitChordApp(
     // Whatever started this track knew its title and its artwork, but rarely
     // which album or artist page it belongs to. Fill that in while the player
     // is actually up — when the sheet is raised, so playing an album from the
-    // mini player still costs nothing.
+    // mini player still costs nothing. The watch entry also carries the rest of
+    // a collaboration's byline, which a queue started from a feed card did not.
     val playerShowing = showNowPlaying
     var links by remember { mutableStateOf<Song?>(null) }
     LaunchedEffect(player.song?.videoId, playerShowing) {
@@ -2587,7 +2603,9 @@ private fun BitChordApp(
         linksLoading = false
         if (!playerShowing) return@LaunchedEffect
         val current = player.song ?: return@LaunchedEffect
-        if (current.albumId != null && current.artistId != null) return@LaunchedEffect
+        if (current.albumId != null && current.artistId != null && current.artists.isNotEmpty()) {
+            return@LaunchedEffect
+        }
         linksLoading = true
         links = YtMusicRepository.trackLinks(current.videoId).getOrNull()
         linksLoading = false
@@ -2596,6 +2614,12 @@ private fun BitChordApp(
         val extra = links?.takeIf { it.videoId == current.videoId } ?: return@let current
         current.copy(
             artistId = current.artistId ?: extra.artistId,
+            artists = if (current.artists.size >= extra.artists.size) {
+                current.artists
+            } else {
+                extra.artists
+            },
+            artist = current.artist.ifBlank { extra.artist },
             albumId = current.albumId ?: extra.albumId,
             albumName = current.albumName ?: extra.albumName,
         )
@@ -3558,7 +3582,7 @@ private fun BitChordApp(
                             )
                         } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
                             TAB_HOME -> HomeScreen(
-                                state = visibleHomeState,
+                                state = if (selectedHomeChip != null) visibleHomeChipFeed else visibleHomeState,
                                 listState = homeListState,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
@@ -3585,13 +3609,22 @@ private fun BitChordApp(
                                     }
                                 },
                                 onItemLongPress = onShelfLongPress,
-                                onRetry = viewModel::loadHome,
+                                onRetry = {
+                                    selectedHomeChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
+                                },
                                 refreshing = MainViewModel.Feed.HOME in refreshing,
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
                                 pullState = homePull,
                                 contentPadding = listPadding,
-                                onLoadMore = viewModel::loadMoreHome,
-                                loadingMore = homeLoadingMore,
+                                onLoadMore = if (selectedHomeChip != null) viewModel::loadMoreHomeChip else viewModel::loadMoreHome,
+                                loadingMore = if (selectedHomeChip != null) homeChipLoadingMore else homeLoadingMore,
+                                chips = homeChips,
+                                selectedChip = selectedHomeChip,
+                                onChipSelect = { chip ->
+                                    viewModel.selectHomeChip(chip)
+                                    // The chip row is at the head of the feed; a new feed starts there.
+                                    scope.launch { homeListState.scrollToItem(0) }
+                                },
                                 recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
                                 topPicks = topPicks,
                                 topPicksLoading = topPicksLoading,
@@ -4527,6 +4560,18 @@ private fun BitChordApp(
             val song = menuLinks?.takeIf { needsLinks && it.videoId == heldSong.videoId }?.let { extra ->
                 heldSong.copy(
                     artistId = heldSong.artistId ?: extra.artistId,
+                    // A row from a feed states the lead but not the rest of the
+                    // byline; the watch-queue entry is the only place the other
+                    // credited channels are. Keep whichever list is complete
+                    // enough to be worth showing, not just whichever is non-empty.
+                    artists = if (heldSong.artists.size >= extra.artists.size) {
+                        heldSong.artists
+                    } else {
+                        extra.artists
+                    },
+                    // A feed row can also leave the byline blank while its
+                    // watch entry has it, and the sheet's header draws it.
+                    artist = heldSong.artist.ifBlank { extra.artist },
                     albumId = heldSong.albumId ?: extra.albumId,
                     albumName = heldSong.albumName ?: extra.albumName,
                 )
@@ -4777,8 +4822,21 @@ private fun BitChordApp(
                         BrowseType.ALBUM,
                     )
                 },
-                onOpenArtist = { id ->
-                    openPage(id, song.artist, context.getString(R.string.artist), BrowseType.ARTIST)
+                onOpenArtist = { credited ->
+                    // One credit has one page; a collaboration has one per
+                    // name, and the menu row alone cannot say which was meant.
+                    // Hand the whole list to a picker rather than opening the
+                    // lead and leaving the rest unreachable.
+                    if (credited.size > 1) {
+                        songActions = null
+                        artistPickerTarget = song
+                    } else {
+                        credited.firstOrNull()?.let { only ->
+                            only.browseId?.let { id ->
+                                openPage(id, only.name, context.getString(R.string.artist), BrowseType.ARTIST)
+                            }
+                        }
+                    }
                 },
                 // The player backfills its own track; any other row is
                 // looked up as the menu opens — see `needsLinks` above.
@@ -5196,6 +5254,32 @@ private fun BitChordApp(
                     onDismiss = { finish(false) },
                 )
             }
+        }
+
+        // ---- Pick which credited artist to open ----
+        // The track menu has one "Open artist" row; a collaboration's byline
+        // carries a page per name, so the menu hands the whole song over and
+        // the card offers each name and face. Picking navigates the way the
+        // menu's own row does, with the player taken down first.
+        artistPickerTarget?.let { target ->
+            ArtistPickerDialog(
+                song = target,
+                artists = target.openableArtists(),
+                onDismiss = { artistPickerTarget = null },
+                onPick = { artist ->
+                    artistPickerTarget = null
+                    artist.browseId?.let { id ->
+                        dismissPlayer()
+                        viewModel.openDetail(
+                            browseId = id,
+                            title = artist.name,
+                            subtitle = context.getString(R.string.artist),
+                            thumbnailUrl = null,
+                            type = BrowseType.ARTIST,
+                        )
+                    }
+                },
+            )
         }
 
         // ---- Add to playlist / new playlist ----
@@ -5917,45 +6001,63 @@ private fun BitChordApp(
         }
 
         if (showLastfmLogin) {
-            var usernameInput by remember { mutableStateOf("") }
-            var passwordInput by remember { mutableStateOf("") }
+            // Last.fm's web sign-in: a token, the person approves it on
+            // last.fm, and the token is traded for a session. Password sign-in
+            // (auth.getMobileSession) needs Pro on the key's owner since
+            // December 2026; these calls don't. The scope is this alert's own,
+            // so closing the alert stops the waiting.
+            val loginScope = rememberCoroutineScope()
+            var lastfmToken by remember { mutableStateOf<String?>(null) }
             var lastfmError by remember { mutableStateOf<String?>(null) }
-            var lastfmLoading by remember { mutableStateOf(false) }
+            var lastfmStarting by remember { mutableStateOf(false) }
+            fun openLastfmPage(token: String) {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LastFM.getAuthUrl(token))))
+                }.onFailure { lastfmError = it.message ?: context.getString(R.string.login_failed) }
+            }
             LastfmLoginAlert(
                 hazeState = hazeState,
-                usernameInput = usernameInput,
-                onUsernameInputChange = { usernameInput = it },
-                passwordInput = passwordInput,
-                onPasswordInputChange = { passwordInput = it },
+                waiting = lastfmToken != null,
                 error = lastfmError,
-                loading = lastfmLoading,
                 onSignIn = {
-                    lastfmLoading = true
                     lastfmError = null
-                    scope.launch {
-                        try {
+                    lastfmToken?.let { openLastfmPage(it); return@LastfmLoginAlert }
+                    if (lastfmStarting) return@LastfmLoginAlert
+                    lastfmStarting = true
+                    loginScope.launch {
+                        val token = runCatching {
                             LastFM.initialize(
                                 apiKey = AppSettings.lastfmApiKey.value,
                                 secret = AppSettings.lastfmSecret.value,
                             )
-                            LastFM.getMobileSession(usernameInput.trim(), passwordInput)
-                                .onSuccess { auth ->
-                                    AppSettings.setLastfmSessionKey(auth.session.key)
-                                    AppSettings.setLastfmUsername(auth.session.name)
-                                    AppSettings.setLastfmEnabled(true)
-                                    showLastfmLogin = false
-                                }
-                                .onFailure { e ->
-                                    lastfmError = e.message ?: context.getString(R.string.login_failed)
-                                }
-                        } catch (e: Exception) {
+                            LastFM.getToken().getOrThrow().token
+                        }.getOrElse { e ->
                             lastfmError = e.message ?: context.getString(R.string.login_failed)
-                        } finally {
-                            lastfmLoading = false
+                            lastfmStarting = false
+                            return@launch
                         }
+                        lastfmStarting = false
+                        lastfmToken = token
+                        openLastfmPage(token)
+                        LastFM.awaitSession(token)
+                            .onSuccess { auth ->
+                                AppSettings.setLastfmSessionKey(auth.session.key)
+                                AppSettings.setLastfmUsername(auth.session.name)
+                                AppSettings.setLastfmEnabled(true)
+                                showLastfmLogin = false
+                            }
+                            .onFailure { e ->
+                                lastfmToken = null
+                                lastfmError =
+                                    if ((e as? LastFM.LastFmException)?.code == LastFM.ERROR_TOKEN_EXPIRED) {
+                                        context.getString(R.string.lastfm_sign_in_expired)
+                                    } else {
+                                        e.message ?: context.getString(R.string.login_failed)
+                                    }
+                            }
                     }
                 },
-                onDismiss = { if (!lastfmLoading) showLastfmLogin = false },
+                onDismiss = { showLastfmLogin = false },
             )
         }
 

@@ -446,27 +446,50 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
+        if (compactMetadata) return autoTrackItems(token, context, songs.indices)
         return songs.mapIndexed { index, song ->
-            val item = if (compactMetadata) {
-                // Send the artwork URI without embedding image data in the browse response.
-                // Playback resolves this ID against the full song in the context.
-                val artworkUri = song.artworkAt(NOTIFICATION_ART_PX)
-                    ?.let { youTubeThumbnailFallback(it) ?: it }
-                    ?.let(Uri::parse)
-                MediaItem.Builder().setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(song.title)
-                        .setArtist(song.artist)
-                        .setArtworkUri(artworkUri)
-                        .setIsBrowsable(false)
-                        .setIsPlayable(true)
-                        .build(),
-                )
-            } else {
-                song.toMediaItem().buildUpon()
-            }
-            item.setMediaId("auto-browse:$token:$index").build()
+            song.toMediaItem().buildUpon().setMediaId("auto-browse:$token:$index").build()
         }
+    }
+
+    private fun autoTrackItems(token: String, context: AutoBrowseContext, range: IntRange): List<MediaItem> =
+        autoBrowseRangeItems(
+            range,
+            itemAt = { index ->
+                val song = context.page.songs[index]
+                val artwork = song.artworkAt(NOTIFICATION_ART_PX)?.let { youTubeThumbnailFallback(it) ?: it }
+                MediaItem.Builder().setMediaId("auto-browse:$token:$index").setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(song.title.take(4096))
+                        .setArtist(song.artist.take(4096))
+                        .setArtworkUri(artwork?.takeIf { it.length <= 16_384 }?.let(Uri::parse))
+                        .setIsBrowsable(false).setIsPlayable(true).build(),
+                ).build()
+            },
+            bytesOf = { item ->
+                val metadata = item.mediaMetadata
+                // Compact rows contain only strings and flags. Allow for the legacy parcel fields
+                // and UTF-16 encoding of the ID, both labels and the artwork URI.
+                256L + 2L * (item.mediaId.length + (metadata.title?.length ?: 0) +
+                    (metadata.artist?.length ?: 0) + (metadata.artworkUri?.toString()?.length ?: 0))
+            },
+            folder = { autoTrackFolder(token, it) },
+        )
+
+    private fun autoTrackFolder(token: String, range: IntRange): MediaItem =
+        createFolderItem("auto-range:$token:${range.first}:${range.last}", "${range.first + 1}–${range.last + 1}")
+
+    private data class AutoRange(val token: String, val context: AutoBrowseContext, val indices: IntRange)
+
+    private fun autoRange(mediaId: String): AutoRange? {
+        val parts = mediaId.split(':', limit = 4)
+        if (parts.size != 4 || parts[0] != "auto-range") return null
+        val context = synchronized(autoBrowseContexts) { autoBrowseContexts[parts[1]] } ?: return null
+        if (context.cookie != com.music.bitchord.data.innertube.Innertube.cookie) return null
+        val first = parts[2].toIntOrNull() ?: return null
+        val last = parts[3].toIntOrNull() ?: return null
+        if (first < 0 || last < first || last >= context.page.songs.size) return null
+        return AutoRange(parts[1], context, first..last)
     }
 
     private suspend fun completeAutoSongPage(
@@ -9902,6 +9925,9 @@ class PlaybackService : MediaLibraryService() {
                 }
                 else -> {
                     when {
+                        parentId.startsWith("auto-range:") -> autoRange(parentId)?.let {
+                            autoTrackItems(it.token, it.context, it.indices)
+                        } ?: listOf(createInfoItem("msg:unavailable", getString(R.string.auto_unavailable_title), getString(R.string.auto_unavailable_subtitle)))
                         isBrowseTrackFolder -> {
                             val id = parentId.substringAfter(':')
                             val browseId = if (parentId.startsWith("playlist:")) "VL$id" else id
@@ -9951,7 +9977,7 @@ class PlaybackService : MediaLibraryService() {
                 ),
             ).build()
             // Android Auto requests a single unpaged list for a folder.
-            val pageLimit = if (isBrowseTrackFolder || parentId == MEDIA_LIKED_ID) Int.MAX_VALUE else MAX_AUTO_PAGE_SIZE
+            val pageLimit = if (isBrowseTrackFolder || parentId == MEDIA_LIKED_ID || parentId.startsWith("auto-range:")) Int.MAX_VALUE else MAX_AUTO_PAGE_SIZE
             LibraryResult.ofItemList(ImmutableList.copyOf(paginate(items, page, pageSize, pageLimit)), returnParams)
         }
 
@@ -9960,6 +9986,9 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.IO) {
+            if (mediaId.startsWith("auto-range:")) {
+                autoRange(mediaId)?.let { return@future LibraryResult.ofItem(autoTrackFolder(it.token, it.indices), null) }
+            }
             if (mediaId.startsWith("auto-browse:")) {
                 val selection = runCatching { autoBrowseSelection(mediaId) }.getOrNull()
                 if (selection != null) {

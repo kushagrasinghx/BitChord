@@ -21,6 +21,16 @@ class PlaylistContinuationTest {
           ]
         } }"""
 
+    @Test
+    fun `distinct positions of a repeated video survive a playlist page`() {
+        val entries = listOf(row("aaaaaaaaaaa", "A"), row("aaaaaaaaaaa", "B"), row("aaaaaaaaaaa", "A"))
+        val response = Json.parseToJsonElement(
+            """{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[${entries.joinToString(",")}]}}}""",
+        )
+        val songs = assertNotNull(InnertubeParser.parsePlaylistShelf(response)).songs
+        assertEquals(listOf("A", "B"), songs.map { it.setVideoId })
+    }
+
     private val appendedPage = Json.parseToJsonElement(
         """
         { "onResponseReceivedActions": [ { "appendContinuationItemsAction": { "continuationItems": [

@@ -973,7 +973,8 @@ private fun BitChordApp(
     var playlistQueueOrderTarget by remember(activeAccountId, activeProfileId) {
         mutableStateOf<BrowseTarget?>(null)
     }
-    var playlistQueueJob by remember { mutableStateOf<Job?>(null) }
+    val playlistQueueScope = key(activeAccountId, activeProfileId) { rememberCoroutineScope() }
+    var playlistQueueJob by remember(activeAccountId, activeProfileId) { mutableStateOf<Job?>(null) }
     val historyState by viewModel.history.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
@@ -1587,15 +1588,15 @@ private fun BitChordApp(
         source: QueueSource,
         boundedContext: Boolean = false,
         continuationToken: String? = null,
-    ) {
+    ): Job? {
         // A Spotify page lists songs it has not found on YouTube Music yet (or
         // never will); those can't be queued, so play the rest in their order.
-        if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return
+        if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return null
         val songs = allSongs.filterNot { it.isUnresolvedSpotify }
         val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
         playRequestGeneration++
         activeRadioSeed = null
-        scope.launch {
+        return scope.launch {
             if (refusedByHost()) return@launch
             val c = controller ?: return@launch
             val currentTimeline = player.queue.takeIf { it.size == c.mediaItemCount }
@@ -1648,15 +1649,16 @@ private fun BitChordApp(
     // collection action fetched before this callback). The explicit wrappers
     // below are preferred because a track's album is not necessarily where it
     // was played from.
-    val play: (List<Song>, Int) -> Unit = { songs, index ->
+    fun playWithSongSource(songs: List<Song>, index: Int): Job? {
         val first = songs.getOrNull(index)
         val source = QueueSource(
             title = first?.playbackSource ?: first?.albumName ?: queueLabel,
             type = first?.playbackSourceType ?: PlaybackSourceType.QUEUE,
             id = first?.playbackSourceId,
         )
-        playFrom(songs, index, source)
+        return playFrom(songs, index, source)
     }
+    val play: (List<Song>, Int) -> Unit = { songs, index -> playWithSongSource(songs, index) }
     LaunchedEffect(player.song?.videoId) {
         if (optimisticVersionSong?.videoId == player.song?.videoId ||
             (optimisticVersionSong != null && player.song?.videoId != convertedAudioId && player.song?.videoId != convertedVideoId && player.song?.videoId != keepVideoId)
@@ -1983,7 +1985,7 @@ private fun BitChordApp(
      * shut, the current track carries on — so the count is said out loud, the
      * same way a batch download is.
      */
-    val queueSongs: (List<Song>, Boolean) -> Unit = { songs, next ->
+    val queueSongs: (List<Song>, Boolean) -> Job? = { songs, next ->
         if (songs.isNotEmpty()) {
             scope.launch {
                 if (refusedByHost()) return@launch
@@ -1993,7 +1995,7 @@ private fun BitChordApp(
                     // player can only mean start here — and adding without
                     // preparing would leave the list sitting in a player that
                     // never gets round to it.
-                    play(songs, 0)
+                    playWithSongSource(songs, 0)?.join()
                 } else {
                     val toAdd = if (ListenTogether.state.value.inParty) {
                         val upcoming = (c.mediaItemCount - (c.currentMediaItemIndex + 1)).coerceAtLeast(0)
@@ -2034,7 +2036,7 @@ private fun BitChordApp(
                     showQueueNotice(message)
                 }
             }
-        }
+        } else null
     }
     val addSongsToQueue: (List<Song>) -> Unit = { songs -> queueSongs(songs, false) }
     val playSongsNext: (List<Song>) -> Unit = { songs -> queueSongs(songs, true) }
@@ -2199,23 +2201,16 @@ private fun BitChordApp(
      * otherwise a track queued from an album card reaches the player and the
      * download folder with nothing to file it under.
      */
+    fun withBrowseSource(target: BrowseTarget, songs: List<Song>) = songs.map { song ->
+        song.copy(
+            albumName = if (target.type == BrowseType.ALBUM) song.albumName ?: target.title else song.albumName,
+            playbackSource = target.title,
+            playbackSourceType = PlaybackSourceType.BROWSE,
+            playbackSourceId = target.browseId,
+        )
+    }
     val withBrowseSongs: (BrowseTarget, (List<Song>) -> Unit) -> Unit = { target, action ->
-        val stamp: (List<Song>) -> Unit = { songs ->
-            action(
-                songs.map { song ->
-                    song.copy(
-                        albumName = if (target.type == BrowseType.ALBUM) {
-                            song.albumName ?: target.title
-                        } else {
-                            song.albumName
-                        },
-                        playbackSource = target.title,
-                        playbackSourceType = PlaybackSourceType.BROWSE,
-                        playbackSourceId = target.browseId,
-                    )
-                },
-            )
-        }
+        val stamp: (List<Song>) -> Unit = { songs -> action(withBrowseSource(target, songs)) }
         when {
             target.songs.isNotEmpty() -> stamp(target.songs)
             target.browseId == null ->
@@ -5362,10 +5357,12 @@ private fun BitChordApp(
         // the whole release — the queue rows above all.
         // One body for every frame alike — see songMenuBody.
         fun enqueuePlaylist(target: BrowseTarget, shuffled: Boolean) {
-            if (playlistQueueJob?.isActive == true) return
+            val previous = playlistQueueJob
             val browseId = target.browseId
             val sort = songSort
-            playlistQueueJob = scope.launch {
+            playlistQueueJob = playlistQueueScope.launch {
+                previous?.join()
+                if (activeAccountId != viewModel.activeAccountId.value || activeProfileId != viewModel.activeProfileId.value) return@launch
                 if (browseId != null && (target.fromCard || detail?.browseId != browseId || detail?.continuation != null)) {
                     Toast.makeText(context, R.string.queue_playlist_loading, Toast.LENGTH_SHORT).show()
                 }
@@ -5380,14 +5377,12 @@ private fun BitChordApp(
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     return@launch
                 }
-                withBrowseSongs(target.copy(songs = songs)) { loaded ->
-                    val ordered = when {
-                        shuffled -> loaded.shuffled()
-                        !target.fromCard && browseId != null -> loaded.sortedForDetail(sort)
-                        else -> loaded
-                    }
-                    addSongsToQueue(ordered)
+                val ordered = when {
+                    shuffled -> songs.shuffled()
+                    !target.fromCard && browseId != null -> songs.sortedForDetail(sort)
+                    else -> songs
                 }
+                queueSongs(withBrowseSource(target, ordered), false)?.join()
             }
         }
 
@@ -5463,8 +5458,7 @@ private fun BitChordApp(
                     browseActions = null
                     when {
                         target.type != BrowseType.PLAYLIST -> withBrowseSongs(target, addSongsToQueue)
-                        playlistQueueJob?.isActive == true -> Unit
-                        (controller?.mediaItemCount ?: 0) > 0 -> playlistQueueOrderTarget = target
+                        playlistQueueJob?.isActive == true || (controller?.mediaItemCount ?: 0) > 0 -> playlistQueueOrderTarget = target
                         else -> enqueuePlaylist(target, shuffled = false)
                     }
                 },

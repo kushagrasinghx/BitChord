@@ -913,11 +913,10 @@ object YtMusicRepository {
             // Library Songs auto-playlist included) is read from its own
             // shelf so a trailing "Suggested tracks" shelf never joins in.
             val shelf = InnertubeParser.parsePlaylistShelf(response)
-            (shelf?.songs ?: InnertubeParser.collectSongsDeep(response, show)).forEach {
-                out[if (requireComplete) it.contextEntryKey() else it.videoId] = it
+            (shelf?.songs ?: InnertubeParser.collectSongsDeep(response, show)).forEach { song ->
+                out[if (shelf != null) song.contextEntryKey() else song.videoId] = song
             }
-            if (requireComplete && shelf != null && shelf.continuation == null) break
-            val token = shelf?.continuation ?: InnertubeParser.continuationToken(response)
+            val token = if (shelf != null) shelf.continuation else InnertubeParser.continuationToken(response)
             if (token == null) break
             response = if (requireComplete) {
                 check(seen.add(token)) { "Playlist continuation repeated" }

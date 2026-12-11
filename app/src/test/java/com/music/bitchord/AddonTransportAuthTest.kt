@@ -54,7 +54,7 @@ class AddonTransportAuthTest {
         WebDavAuth.update(server.url("/").host, "Basic dXNlcjpwYXNz")
         try {
             server.enqueue(MockResponse().setBody("""{"category:music":[]}"""))
-            val result = ModuleManager().fetchIndex(server.url("/index.json").toString())
+            val result = ModuleManager("test-source").fetchIndex(server.url("/index.json").toString())
             assertTrue(result.isSuccess)
             assertNull(
                 "a module index must not receive the saved WebDAV Authorization header",

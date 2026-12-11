@@ -4584,7 +4584,9 @@ fun NowPlayingScreen(
                             // When there is no preview to show, collapse the slot
                             // rather than leave an empty gap where the line would be.
                             .height(lyricSlot)
-                            .clipToBounds(),
+                            // Clipped only mid-animation: at rest the lines sit 6dp
+                            // low and are meant to overhang the slot.
+                            .then(if (lyricSlot < lyricSlotHeight) Modifier.clipToBounds() else Modifier),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                     if (!lyricsOpen && !lyricsPreviewHidden) {

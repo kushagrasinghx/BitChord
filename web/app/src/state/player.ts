@@ -125,6 +125,7 @@ interface PlayerState extends Settings {
   togglePlay: () => void;
   seek: (seconds: number) => void;
   toggleShuffle: () => void;
+  setRepeat: (repeat: RepeatMode) => void;
   cycleRepeat: () => void;
   setAutoplay: (on: boolean) => void;
   setVolume: (volume: number) => void;
@@ -885,11 +886,15 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     saveSettings(get());
   },
 
-  cycleRepeat() {
-    const repeat: RepeatMode = { off: 'all', all: 'one', one: 'off' }[get().repeat] as RepeatMode;
+  setRepeat(repeat) {
     set({ repeat });
     saveSettings(get());
     if (repeat === 'off') void refillAutoplay(true);
+  },
+
+  cycleRepeat() {
+    const repeat: RepeatMode = { off: 'all', all: 'one', one: 'off' }[get().repeat] as RepeatMode;
+    get().setRepeat(repeat);
   },
 
   setAutoplay(autoplay) {

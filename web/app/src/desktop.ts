@@ -35,6 +35,16 @@ interface DesktopWindow {
 }
 
 export type ThumbarAction = 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat';
+export type TrayAction =
+  | 'togglePlay'
+  | 'previous'
+  | 'next'
+  | 'toggleShuffle'
+  | 'cycleRepeat'
+  | 'repeatOff'
+  | 'repeatAll'
+  | 'repeatOne'
+  | 'toggleMute';
 
 export interface ThumbarState {
   hasTrack: boolean;
@@ -42,6 +52,13 @@ export interface ThumbarState {
   hasNext: boolean;
   shuffle: boolean;
   repeat: 'off' | 'all' | 'one';
+}
+
+export interface TrayState extends ThumbarState {
+  muted: boolean;
+  title: string | null;
+  artist: string | null;
+  artworkUrl: string | null;
 }
 
 interface DesktopApi {
@@ -69,6 +86,8 @@ interface DesktopApi {
     saveNow(state: SavedPlayback): void;
     updateThumbar?(state: ThumbarState): void;
     onThumbarAction?(callback: (action: ThumbarAction) => void): () => void;
+    updateTray?(state: TrayState): void;
+    onTrayAction?(callback: (action: TrayAction) => void): () => void;
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;

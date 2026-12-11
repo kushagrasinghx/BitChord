@@ -36,6 +36,8 @@ const thumbarUpdates: Array<{
   shuffle: boolean;
   repeat: 'off' | 'all' | 'one';
 }> = [];
+const trayUpdates: Array<Record<string, unknown>> = [];
+const trayActionListeners = new Set<(action: string) => void>();
 const thumbarActionListeners = new Set<
   (action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') => void
 >();
@@ -66,6 +68,15 @@ vi.mock('@/desktop', () => ({
         thumbarActionListeners.add(callback);
         return () => {
           thumbarActionListeners.delete(callback);
+        };
+      },
+      updateTray: (state: Record<string, unknown>) => {
+        trayUpdates.push(state);
+      },
+      onTrayAction: (callback: (action: string) => void) => {
+        trayActionListeners.add(callback);
+        return () => {
+          trayActionListeners.delete(callback);
         };
       },
     },
@@ -296,5 +307,59 @@ describe('useDesktopPlaybackSync', () => {
     toggleSpy.mockRestore();
     nextSpy.mockRestore();
     repeatSpy.mockRestore();
+  });
+
+  it('syncs system tray playback state and routes tray menu actions to player controls', async () => {
+    authStatusMock = { state: 'checking' };
+    trayUpdates.length = 0;
+
+    const setRepeatSpy = vi.spyOn(usePlayer.getState(), 'setRepeat').mockImplementation(() => {});
+    const muteSpy = vi.spyOn(usePlayer.getState(), 'toggleMute').mockImplementation(() => {});
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+
+    await act(async () => {
+      usePlayer.setState({
+        nowPlaying: {
+          videoId: 'v1',
+          title: 'Track 1',
+          artist: 'Artist 1',
+          artworkUrl: null,
+          durationSec: 180,
+          streamInfo: null,
+          stream: null,
+        },
+        status: 'playing',
+        shuffle: true,
+        repeat: 'one',
+        muted: true,
+        queue: [{ entryId: '1', track: song, tier: 'context', source: { title: 'Test', type: 'other' } }],
+        index: 0,
+      });
+    });
+
+    expect(trayUpdates.at(-1)).toEqual({
+      hasTrack: true,
+      playing: true,
+      hasNext: true,
+      shuffle: true,
+      repeat: 'one',
+      muted: true,
+      title: 'Track 1',
+      artist: 'Artist 1',
+      artworkUrl: null,
+    });
+
+    for (const listener of trayActionListeners) {
+      listener('repeatAll');
+      listener('toggleMute');
+    }
+    expect(setRepeatSpy).toHaveBeenCalledWith('all');
+    expect(muteSpy).toHaveBeenCalledTimes(1);
+
+    setRepeatSpy.mockRestore();
+    muteSpy.mockRestore();
   });
 });

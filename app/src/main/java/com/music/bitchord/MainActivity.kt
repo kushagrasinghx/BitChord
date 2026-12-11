@@ -920,31 +920,6 @@ private fun BitChordApp(
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
 
-    // The rows Home would draw, in the feed's own order, for the Home editor:
-    // Top Picks, the lead shelf, Find Your Mood, then the rest. Titles here are
-    // only ever seen in the editor, so they use the app's language even when
-    // YouTube names a shelf in another.
-    val homeTopPicksTitle = stringResource(R.string.home_section_top_picks)
-    val homeMoodsTitle = stringResource(R.string.find_your_mood)
-    val homeRecentsTitle = stringResource(R.string.shelf_recents)
-    val homeSections = remember(
-        visibleHomeState,
-        hideTopPicks,
-        hideHomeMoods,
-        homeTopPicksTitle,
-        homeMoodsTitle,
-        homeRecentsTitle,
-    ) {
-        homeSectionsFor(
-            state = visibleHomeState,
-            topPicksTitle = homeTopPicksTitle,
-            moodsTitle = homeMoodsTitle,
-            recentsTitle = homeRecentsTitle,
-            includeTopPicks = !hideTopPicks,
-            includeMoods = !hideHomeMoods,
-        )
-    }
-
     // The top bar's icon is the quiet, always-there nudge; this is the
     // once-per-launch popup version of the same news. `updateDialogShown`
     // rides out configuration changes on rememberSaveable so a rotation
@@ -5923,9 +5898,10 @@ private fun BitChordApp(
         }
 
         if (showHomeLayoutEditor) {
-            BackHandler { showHomeLayoutEditor = false }
-            HomeLayoutDialog(
-                sections = homeSections,
+            HomeLayoutEditorHost(
+                state = visibleHomeState,
+                includeTopPicks = !hideTopPicks,
+                includeMoods = !hideHomeMoods,
                 hazeState = hazeState,
                 onDismiss = { showHomeLayoutEditor = false },
             )
@@ -6042,64 +6018,7 @@ private fun BitChordApp(
         }
 
         if (showLastfmLogin) {
-            // Last.fm's web sign-in: a token, the person approves it on
-            // last.fm, and the token is traded for a session. Password sign-in
-            // (auth.getMobileSession) needs Pro on the key's owner since
-            // December 2026; these calls don't. The scope is this alert's own,
-            // so closing the alert stops the waiting.
-            val loginScope = rememberCoroutineScope()
-            var lastfmToken by remember { mutableStateOf<String?>(null) }
-            var lastfmError by remember { mutableStateOf<String?>(null) }
-            var lastfmStarting by remember { mutableStateOf(false) }
-            fun openLastfmPage(token: String) {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LastFM.getAuthUrl(token))))
-                }.onFailure { lastfmError = it.message ?: context.getString(R.string.login_failed) }
-            }
-            LastfmLoginAlert(
-                hazeState = hazeState,
-                waiting = lastfmToken != null,
-                error = lastfmError,
-                onSignIn = {
-                    lastfmError = null
-                    lastfmToken?.let { openLastfmPage(it); return@LastfmLoginAlert }
-                    if (lastfmStarting) return@LastfmLoginAlert
-                    lastfmStarting = true
-                    loginScope.launch {
-                        val token = runCatching {
-                            LastFM.initialize(
-                                apiKey = AppSettings.lastfmApiKey.value,
-                                secret = AppSettings.lastfmSecret.value,
-                            )
-                            LastFM.getToken().getOrThrow().token
-                        }.getOrElse { e ->
-                            lastfmError = e.message ?: context.getString(R.string.login_failed)
-                            lastfmStarting = false
-                            return@launch
-                        }
-                        lastfmStarting = false
-                        lastfmToken = token
-                        openLastfmPage(token)
-                        LastFM.awaitSession(token)
-                            .onSuccess { auth ->
-                                AppSettings.setLastfmSessionKey(auth.session.key)
-                                AppSettings.setLastfmUsername(auth.session.name)
-                                AppSettings.setLastfmEnabled(true)
-                                showLastfmLogin = false
-                            }
-                            .onFailure { e ->
-                                lastfmToken = null
-                                lastfmError =
-                                    if ((e as? LastFM.LastFmException)?.code == LastFM.ERROR_TOKEN_EXPIRED) {
-                                        context.getString(R.string.lastfm_sign_in_expired)
-                                    } else {
-                                        e.message ?: context.getString(R.string.login_failed)
-                                    }
-                            }
-                    }
-                },
-                onDismiss = { showLastfmLogin = false },
-            )
+            LastfmSignInHost(hazeState = hazeState, onClose = { showLastfmLogin = false })
         }
 
         if (showWebDavEditor) {
@@ -6812,6 +6731,109 @@ private suspend fun LazyListState.scrollToTopEased() {
 
 /** Safely converts a nullable Float to non-null, defaulting to 0f for null. */
 private fun Float?.orZero(): Float = this ?: 0f
+
+/**
+ * The Last.fm sign-in alert and the web-auth flow behind it.
+ *
+ * Its own composable rather than inline in [BitChordApp], which sits at the
+ * JVM's 64 KB method-size limit.
+ */
+@Composable
+private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
+    val context = LocalContext.current
+    // Last.fm's web sign-in: a token, the person approves it on
+    // last.fm, and the token is traded for a session. Password sign-in
+    // (auth.getMobileSession) needs Pro on the key's owner since
+    // December 2026; these calls don't. The scope is this alert's own,
+    // so closing the alert stops the waiting.
+    val loginScope = rememberCoroutineScope()
+    var lastfmToken by remember { mutableStateOf<String?>(null) }
+    var lastfmError by remember { mutableStateOf<String?>(null) }
+    var lastfmStarting by remember { mutableStateOf(false) }
+    fun openLastfmPage(token: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LastFM.getAuthUrl(token))))
+        }.onFailure { lastfmError = it.message ?: context.getString(R.string.login_failed) }
+    }
+    LastfmLoginAlert(
+        hazeState = hazeState,
+        waiting = lastfmToken != null,
+        error = lastfmError,
+        onSignIn = {
+            lastfmError = null
+            lastfmToken?.let { openLastfmPage(it); return@LastfmLoginAlert }
+            if (lastfmStarting) return@LastfmLoginAlert
+            lastfmStarting = true
+            loginScope.launch {
+                val token = runCatching {
+                    LastFM.initialize(
+                        apiKey = AppSettings.lastfmApiKey.value,
+                        secret = AppSettings.lastfmSecret.value,
+                    )
+                    LastFM.getToken().getOrThrow().token
+                }.getOrElse { e ->
+                    lastfmError = e.message ?: context.getString(R.string.login_failed)
+                    lastfmStarting = false
+                    return@launch
+                }
+                lastfmStarting = false
+                lastfmToken = token
+                openLastfmPage(token)
+                LastFM.awaitSession(token)
+                    .onSuccess { auth ->
+                        AppSettings.setLastfmSessionKey(auth.session.key)
+                        AppSettings.setLastfmUsername(auth.session.name)
+                        AppSettings.setLastfmEnabled(true)
+                        onClose()
+                    }
+                    .onFailure { e ->
+                        lastfmToken = null
+                        lastfmError =
+                            if ((e as? LastFM.LastFmException)?.code == LastFM.ERROR_TOKEN_EXPIRED) {
+                                context.getString(R.string.lastfm_sign_in_expired)
+                            } else {
+                                e.message ?: context.getString(R.string.login_failed)
+                            }
+                    }
+            }
+        },
+        onDismiss = { onClose() },
+    )
+}
+
+/**
+ * [HomeLayoutDialog] with the rows it edits, worked out only while it is open.
+ *
+ * Its own composable rather than inline in [BitChordApp], which sits at the
+ * JVM's 64 KB method-size limit: every remembered key and string resource read
+ * there costs bytecode in that one method.
+ */
+@Composable
+private fun HomeLayoutEditorHost(
+    state: UiState<List<HomeShelf>>,
+    includeTopPicks: Boolean,
+    includeMoods: Boolean,
+    hazeState: HazeState,
+    onDismiss: () -> Unit,
+) {
+    // Titles here are only ever seen in the editor, so they use the app's
+    // language even when YouTube names a shelf in another.
+    val topPicksTitle = stringResource(R.string.home_section_top_picks)
+    val moodsTitle = stringResource(R.string.find_your_mood)
+    val recentsTitle = stringResource(R.string.shelf_recents)
+    val sections = remember(state, includeTopPicks, includeMoods, topPicksTitle, moodsTitle, recentsTitle) {
+        homeSectionsFor(
+            state = state,
+            topPicksTitle = topPicksTitle,
+            moodsTitle = moodsTitle,
+            recentsTitle = recentsTitle,
+            includeTopPicks = includeTopPicks,
+            includeMoods = includeMoods,
+        )
+    }
+    BackHandler(onBack = onDismiss)
+    HomeLayoutDialog(sections = sections, hazeState = hazeState, onDismiss = onDismiss)
+}
 
 /**
  * The Home rows as the feed would draw them, for [HomeLayoutDialog].

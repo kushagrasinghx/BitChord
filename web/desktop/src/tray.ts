@@ -37,7 +37,9 @@ export type TrayPlaybackAction =
   | 'repeatAll'
   | 'repeatOne'
   | 'toggleMute'
-  | 'toggleLike';
+  | 'toggleLike'
+  | 'openArtist'
+  | 'openSong';
 
 export interface TrayPlaybackState {
   hasTrack: boolean;
@@ -382,6 +384,12 @@ function installTrayPopupIpc(): void {
       case 'repeatOne':
       case 'toggleMute':
       case 'toggleLike':
+        sendTrayAction(action);
+        break;
+      case 'openArtist':
+      case 'openSong':
+        trayPopup?.hide();
+        if (trayWindowCreator) showWindow(trayWindowGetter?.() ?? null, trayWindowCreator);
         sendTrayAction(action);
         break;
       case 'show':

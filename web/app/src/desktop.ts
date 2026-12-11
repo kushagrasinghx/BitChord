@@ -45,7 +45,9 @@ export type TrayAction =
   | 'repeatAll'
   | 'repeatOne'
   | 'toggleMute'
-  | 'toggleLike';
+  | 'toggleLike'
+  | 'openArtist'
+  | 'openSong';
 
 export interface ThumbarState {
   hasTrack: boolean;

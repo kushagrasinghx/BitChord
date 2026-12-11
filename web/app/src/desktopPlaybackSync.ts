@@ -11,9 +11,20 @@ import { LIKED_MUSIC_PLAYLIST } from '@/data/music/library';
 import type { Track } from '@/data/music/types';
 import { desktop, type SavedPlayback } from '@/desktop';
 import { useYtAuth, ytAuthSnapshot } from '@/extension/useYtAuth';
+import { artistCredits } from '@/lib/artistCredits';
+import { queryClient } from '@/lib/queryClient';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
-import { getAudio, getPlayhead, isApplyingPrefetch, prefetchRestoredTrack, restoreLastPlayback, usePlayer } from '@/state/player';
+import { artistPageFor, resolveAlbumHref } from '@/shell/nowPlayingLinks';
+import {
+  getAudio,
+  getPlayhead,
+  isApplyingPrefetch,
+  prefetchRestoredTrack,
+  restoreLastPlayback,
+  usePlayer,
+} from '@/state/player';
+import { useUi } from '@/state/ui';
 
 const SAVE_INTERVAL_MS = 5_000;
 const RESYNC_MIN_INTERVAL_MS = 5_000;
@@ -111,12 +122,14 @@ function capturePlaybackSnapshot(): SavedPlayback | null {
  *    launch and when returning from tray/background, updating the miniplayer
  *    and config/playback.json if a newer track was played on another device.
  */
-export function useDesktopPlaybackSync(): void {
+export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void {
   const authStatus = useYtAuth();
   const authReady = authStatus.state !== 'checking';
   const signedIn = authStatus.state === 'ready' && authStatus.auth.signedIn;
   const activeId = signedIn ? (authStatus.auth.active?.id ?? null) : null;
 
+  const onNavigateRef = useRef(onNavigate);
+  onNavigateRef.current = onNavigate;
   const syncedKeyRef = useRef<string | null>(null);
   const restoredVideoRef = useRef<string | null>(null);
   const restoringRef = useRef(false);
@@ -369,6 +382,46 @@ export function useDesktopPlaybackSync(): void {
             void queryClient.invalidateQueries({ queryKey: ['music', 'library', 'songs'] });
             void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', LIKED_MUSIC_PLAYLIST] });
             void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
+          });
+      } else if (action === 'openArtist') {
+        const state = usePlayer.getState();
+        const videoId = state.nowPlaying?.videoId;
+        if (!videoId) return;
+        const entry = state.queue[state.index];
+        const activeTrack = entry && entry.track.videoId === videoId ? entry.track : null;
+        const credit =
+          activeTrack?.artists[0] ??
+          (state.nowPlaying?.artist
+            ? (artistCredits(state.nowPlaying.artist, [])[0] ?? { name: state.nowPlaying.artist, id: null })
+            : null);
+        if (!credit) return;
+        void artistPageFor(videoId, credit)
+          .then((href) => {
+            if (usePlayer.getState().nowPlaying?.videoId !== videoId) return;
+            useUi.getState().setFullScreen(false);
+            onNavigateRef.current?.(href);
+          })
+          .catch(() => {});
+      } else if (action === 'openSong') {
+        const state = usePlayer.getState();
+        const videoId = state.nowPlaying?.videoId;
+        if (!videoId) return;
+        const entry = state.queue[state.index];
+        const activeTrack = entry && entry.track.videoId === videoId ? entry.track : null;
+        void resolveAlbumHref(videoId, activeTrack?.album ?? null)
+          .then((href) => {
+            if (usePlayer.getState().nowPlaying?.videoId !== videoId) return;
+            if (href) {
+              useUi.getState().setFullScreen(false);
+              onNavigateRef.current?.(href);
+            } else {
+              useUi.getState().setFullScreen(true);
+            }
+          })
+          .catch(() => {
+            if (usePlayer.getState().nowPlaying?.videoId === videoId) {
+              useUi.getState().setFullScreen(true);
+            }
           });
       }
     });

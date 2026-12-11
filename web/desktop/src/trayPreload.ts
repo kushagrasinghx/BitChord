@@ -8,6 +8,8 @@ export type TrayPopupAction =
   | 'cycleRepeat'
   | 'toggleMute'
   | 'toggleLike'
+  | 'openArtist'
+  | 'openSong'
   | 'show'
   | 'hide'
   | 'quit';

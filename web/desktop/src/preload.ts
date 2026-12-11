@@ -82,7 +82,9 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
           | 'repeatAll'
           | 'repeatOne'
           | 'toggleMute'
-          | 'toggleLike',
+          | 'toggleLike'
+          | 'openArtist'
+          | 'openSong',
       ) => void,
     ) => {
       const handler = (
@@ -97,7 +99,9 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
           | 'repeatAll'
           | 'repeatOne'
           | 'toggleMute'
-          | 'toggleLike',
+          | 'toggleLike'
+          | 'openArtist'
+          | 'openSong',
       ) => callback(action);
       ipcRenderer.on('bitchord-playback:tray-action', handler);
       return () => ipcRenderer.removeListener('bitchord-playback:tray-action', handler);

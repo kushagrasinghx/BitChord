@@ -24,6 +24,7 @@ import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.VersionPair
 import com.music.bitchord.data.model.VersionTimeMap
 import com.music.bitchord.data.model.WatchTarget
+import com.music.bitchord.playback.contextEntryKey
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -630,7 +631,7 @@ object InnertubeParser {
         } else {
             emptyList()
         }
-        val songs = playlistRows.mapNotNull { parseResponsiveListItem(it, pageCredit) }.distinctBy { it.videoId }
+        val songs = playlistRows.mapNotNull { parseResponsiveListItem(it, pageCredit) }.distinctBy { it.contextEntryKey() }
         val knownSongs = songs.mapTo(HashSet()) { it.videoId }
         val suggested = suggestionShelves
             .flatMap { collectRenderers(it, "musicResponsiveListItemRenderer") }
@@ -643,7 +644,11 @@ object InnertubeParser {
         // continuation means more real tracks.
         val token = when {
             playlistScope != null -> continuationToken(playlistScope)
-            appendedScope != null && songs.isNotEmpty() -> continuationToken(appendedScope)
+            appendedScope != null && songs.isNotEmpty() -> {
+                appendedScope.a("continuationItems").orEmpty()
+                    .firstOrNull { it.o("continuationItemRenderer") != null }?.let(::continuationToken)
+                    ?: appendedScope.a("continuations")?.let(::continuationToken)
+            }
             else -> null
         }
         return PlaylistShelfPage(songs, suggested, token)

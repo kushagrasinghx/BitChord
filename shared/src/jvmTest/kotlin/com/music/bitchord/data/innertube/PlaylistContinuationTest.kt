@@ -22,6 +22,16 @@ class PlaylistContinuationTest {
           ]
         } }"""
 
+    @Test
+    fun `distinct positions of a repeated video survive a playlist page`() {
+        val entries = listOf(row("aaaaaaaaaaa", "A"), row("aaaaaaaaaaa", "B"), row("aaaaaaaaaaa", "A"))
+        val response = Json.parseToJsonElement(
+            """{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[${entries.joinToString(",")}]}}}""",
+        )
+        val songs = assertNotNull(InnertubeParser.parsePlaylistShelf(response)).songs
+        assertEquals(listOf("A", "B"), songs.map { it.setVideoId })
+    }
+
     private val appendedPage = Json.parseToJsonElement(
         """
         { "onResponseReceivedActions": [ { "appendContinuationItemsAction": { "continuationItems": [
@@ -29,7 +39,9 @@ class PlaylistContinuationTest {
           ${row("bbbbbbbbbbb", "SET2")},
           ${row("suggestion1")},
           { "musicShelfRenderer": { "title": { "runs": [{ "text": "Sugerencias" }] },
-            "contents": [ ${row("suggestion2")} ] } },
+            "contents": [ ${row("suggestion2")},
+              { "continuationItemRenderer": { "continuationEndpoint": { "continuationCommand": { "token": "SUGGESTIONS" } } } }
+            ] } },
           { "continuationItemRenderer": { "continuationEndpoint": { "continuationCommand": { "token": "PAGE3" } } } }
         ] } } ] }
         """,
@@ -40,6 +52,19 @@ class PlaylistContinuationTest {
         val page = assertNotNull(InnertubeParser.parsePlaylistShelf(appendedPage))
         assertEquals(listOf("SET1", "SET2"), page.songs.map { it.setVideoId })
         assertEquals("PAGE3", page.continuation)
+    }
+
+    @Test
+    fun `a final playlist append never follows the suggestions shelf`() {
+        val response = Json.parseToJsonElement(
+            """{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[
+                ${row("aaaaaaaaaaa", "A")},
+                {"musicShelfRenderer":{"continuations":[{"nextContinuationData":{"continuation":"SUGGESTIONS"}}]}}
+            ]}}]}""",
+        )
+        val page = assertNotNull(InnertubeParser.parsePlaylistShelf(response, playlistContinuation = true))
+        assertEquals(listOf("A"), page.songs.map { it.setVideoId })
+        assertNull(page.continuation)
     }
 
     @Test

@@ -41,17 +41,10 @@ class WearHaptics internal constructor(context: Context) {
         intArrayOf(0, 120, 0, 200),
         -1,
     )
-    private val trackEffect = VibrationEffect.createWaveform(
-        longArrayOf(0L, 16L, 42L, 16L),
-        intArrayOf(0, 150, 0, 100),
-        -1,
-    )
 
     fun pause() = play(pauseEffect)
 
     fun resume() = play(resumeEffect)
-
-    fun trackChange() = play(trackEffect)
 
     private fun play(effect: VibrationEffect) {
         val motor = vibrator ?: return
@@ -78,10 +71,13 @@ fun rememberWearHaptics(): WearHaptics {
 }
 
 /**
- * Buzzes once when the phone's playback pauses or resumes, and once when the
- * track changes. The first now-playing state only establishes a baseline: a
- * watch that has just connected has not seen a pause, and should not claim it
- * felt one.
+ * Buzzes once when the phone's playback pauses or resumes. The first
+ * now-playing state only establishes a baseline: a watch that has just
+ * connected has not seen a pause, and should not claim it felt one.
+ *
+ * Not on a track change: the now-playing state does not say whether a new
+ * track was skipped to or simply came next, and a buzz on the wrist at the
+ * end of every song is not feedback anyone asked for.
  */
 @Composable
 fun PlaybackHapticsEffect(np: NowPlaying) {
@@ -102,9 +98,9 @@ fun PlaybackHapticsEffect(np: NowPlaying) {
         ) {
             return@LaunchedEffect
         }
-        if (previousMediaId != np.mediaId) {
-            haptics.trackChange()
-        } else if (previousPlaying != np.playing) {
+        // A new track arriving can flip playing as it loads; that is not a
+        // pause or resume anyone made.
+        if (previousMediaId == np.mediaId && previousPlaying != np.playing) {
             if (np.playing) haptics.resume() else haptics.pause()
         }
     }

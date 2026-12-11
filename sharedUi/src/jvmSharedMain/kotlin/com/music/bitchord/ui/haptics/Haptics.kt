@@ -53,8 +53,9 @@ enum class Haptic {
     Slam,
 
     /**
-     * The queue moved on by itself: one track ended and the next arrived.
-     * Softer and shorter than [SkipNext], which is someone pressing a button.
+     * The track changed from outside the app's own controls: a headset button,
+     * the notification or the watch. Softer than [SkipNext], which is the
+     * listener pressing a button on the screen they are holding.
      */
     TrackChange,
 }

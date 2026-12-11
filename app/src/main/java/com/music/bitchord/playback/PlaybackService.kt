@@ -1158,14 +1158,16 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
 
-            // A real change of song: the queue moving on, a repeat, or a skip.
-            // The first item of a freshly loaded playlist is not a change, and
-            // a quality swap was already sent back above.
+            // A skip someone asked for: a headset button, the notification or
+            // the watch (an in-app press has already buzzed, and the gate in
+            // playPlayback drops this echo of it). Not the queue moving on by
+            // itself or a repeat-one loop: a buzz at the end of every song is
+            // the phone vibrating on the desk for no one. The first item of a
+            // freshly loaded playlist is not a change, and a quality swap was
+            // already sent back above.
             if (!isQueueUndoRestoring(exoPlayer) &&
                 mediaItem != null &&
-                (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
-                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
-                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
             ) {
                 playbackHaptics.playPlayback(Haptic.TrackChange)
             }

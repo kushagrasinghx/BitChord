@@ -411,6 +411,10 @@
     <string name="integrate_spotify_canvas">Configurar Spotify Canvas</string>
     <string name="lastfm_login">Inicio de sesión en Last.fm</string>
     <string name="lastfm_login_description">Inicia sesión con tu cuenta de Last.fm para activar el scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Autoriza a BitChord en la página de Last.fm y vuelve aquí. Se completará solo.</string>
+    <string name="lastfm_continue_in_browser">Continuar en Last.fm</string>
+    <string name="lastfm_open_again">Abrir Last.fm de nuevo</string>
+    <string name="lastfm_sign_in_expired">El inicio de sesión ha caducado. Toca Continuar en Last.fm para intentarlo de nuevo.</string>
     <string name="lastfm_now_playing_subtitle">Actualiza Last.fm con lo que estás escuchando</string>
     <string name="lead_with_song">Mostrar primero la canción</string>
     <string name="lead_with_song_subtitle">Coloca el título en la línea destacada en vez del artista</string>
@@ -678,7 +682,7 @@
     <string name="no_lyrics_sources_enabled">Ninguna. No se buscarán letras.</string>
     <string name="song_cache_large_subtitle">Conserva hasta %1$s de audio descargado en el dispositivo. Puede ocupar una parte importante del espacio libre.</string>
     <string name="song_cache_limit_subtitle">Conserva el audio descargado para búsquedas instantáneas y nuevas reproducciones</string>
-    <string name="replay_genres_enabled_subtitle">Consulta en Last.fm los géneros de un artista. Solo se envía el nombre del artista.</string>
+    <string name="replay_genres_enabled_subtitle">Consulta en MusicBrainz los géneros de un artista. Solo se envía el nombre del artista.</string>
     <string name="replay_genres_disabled_subtitle">El gráfico de géneros de Replay permanece oculto mientras esta opción está desactivada</string>
     <string name="swipe_plays_next">Al deslizar una canción, se reproduce a continuación</string>
     <string name="swipe_adds_to_queue">Cuando está desactivado, deslizar añade la canción al final de la cola</string>
@@ -1074,10 +1078,13 @@
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">Personalizar Inicio</string>
+    <string name="customize_home_subtitle">Muestra, oculta y reordena secciones</string>
+    <string name="home_section_top_picks">Lo mejor para ti</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Alineación de audio inteligente</string>
     <string name="smart_version_alignment_subtitle">Analiza las formas de onda para encontrar el momento exacto de reproducción correspondiente</string>
 
@@ -1249,12 +1256,6 @@
     </plurals>
     <string name="party_queue_full">La cola está llena (máximo %d canciones en la fiesta)</string>
 
-    <string name="paxsenix_api_key">PaxSenix API key</string>
-
-    <string name="paxsenix_api_key_configured">PaxSenix API key — configured</string>
-
-    <string name="paxsenix_api_key_missing">PaxSenix API key — optional, not configured</string>
-
 
 
 
@@ -1267,6 +1268,10 @@
 
     <string name="source_needs_lossless_output">Necesita una salida sin pérdida · usa un dispositivo compatible con audio sin pérdida</string>
     <string name="source_needs_lossless_bt_codec">Necesita una salida sin pérdida · el Bluetooth usa %1$s; usa un dispositivo compatible con audio sin pérdida</string>
+    <string name="bt_codec_upgrade_title">Cambiar a %1$s</string>
+    <string name="bt_codec_upgrade_detail">Tus auriculares admiten %1$s, pero el teléfono usa %2$s. Toca para abrir Opciones de desarrollador y elige %1$s en Códec de audio Bluetooth.</string>
+    <string name="bt_codec_upgrade_detail_enable">Tus auriculares admiten %1$s, pero el teléfono usa %2$s. Toca para abrir Información del teléfono, toca 7 veces Número de compilación para activar Opciones de desarrollador y elige %1$s en Códec de audio Bluetooth.</string>
+    <string name="source_needs_lossless_bt_upgrade">Necesita una salida sin pérdida · Bluetooth usa %1$s, pero tus auriculares admiten %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Necesita una salida sin pérdida · no se puede saber qué códec Bluetooth se usa</string>
     <string name="source_downloads_on">Descargas permitidas</string>
     <string name="source_downloads_off">Solo streaming</string>
@@ -1532,4 +1537,74 @@
     <string name="drive_backup_row_subtitle">Copia y sincroniza Replay entre tus dispositivos</string>
     <string name="drive_over_cellular">Sincronizar con datos móviles</string>
     <string name="drive_over_cellular_subtitle">Si está desactivado, las sincronizaciones automáticas esperan al Wi-Fi</string>
+    <string name="automix_art_transition">Transición de portada</string>
+    <string name="automix_art_transition_subtitle">Funde suavemente las portadas entre canciones durante AutoMix.</string>
+    <string name="automix_mini_art_transition">Transición de portada en el minirreproductor</string>
+    <string name="automix_mini_art_transition_subtitle">Muestra transiciones de portada en el minirreproductor durante AutoMix.</string>
+    <string name="show_best_part">Botón Mejor parte</string>
+    <string name="show_best_part_subtitle">Un botón en la portada que salta a la parte de la canción que más se repite</string>
+    <string name="replay_year_open">Abrir tu Replay %1$s</string>
+    <string name="replay_year_building">Preparando tu año…</string>
+    <string name="replay_year_opener_start">Tu</string>
+    <string name="replay_year_opener_end">en BitChord</string>
+    <string name="replay_year_opener_detail">Repasemos lo que escuchaste.</string>
+    <string name="replay_year_minutes_start">Este año escuchaste durante</string>
+    <plurals name="replay_year_minutes_word">
+        <item quantity="one">minuto</item>
+        <item quantity="many">minutos</item>
+        <item quantity="other">minutos</item>
+    </plurals>
+    <string name="replay_year_minutes_days_start">Eso son</string>
+    <string name="replay_year_minutes_days_value">%1$s días</string>
+    <string name="replay_year_minutes_hours_value">%1$s horas</string>
+    <string name="replay_year_minutes_days_end">de música.</string>
+    <string name="replay_year_busiest_start">Tu día más intenso fue</string>
+    <string name="replay_year_busiest_minutes">%1$s minutos de música en un día</string>
+    <string name="replay_year_busiest_song">Sobre todo %1$s</string>
+    <string name="replay_year_clock_start">Cobrabas vida hacia las</string>
+    <string name="replay_year_night_owl">Ave nocturna</string>
+    <string name="replay_year_night_owl_detail">Gran parte de lo que escuchaste fue después de las 22:00.</string>
+    <string name="replay_year_early_bird">Madrugador</string>
+    <string name="replay_year_early_bird_detail">Tus días empezaban con música antes de las 10:00.</string>
+    <string name="replay_year_golden_hour">Hora dorada</string>
+    <string name="replay_year_golden_hour_detail">La música salía por las tardes.</string>
+    <string name="replay_year_daytime">Soñador diurno</string>
+    <string name="replay_year_daytime_detail">Mantuviste la música sonando todo el día.</string>
+    <string name="replay_year_all_day">A todas horas</string>
+    <string name="replay_year_all_day_detail">Mañana, tarde o noche, siempre sonaba algo.</string>
+    <string name="replay_year_genres_start">Tu sonido de este año</string>
+    <string name="replay_year_artist_start">Tu artista principal de este año fue…</string>
+    <string name="replay_year_minutes_together">%1$s minutos juntos</string>
+    <string name="replay_year_top_artists">Tus artistas principales</string>
+    <string name="replay_year_song_start">Y tu canción del año…</string>
+    <plurals name="replay_year_played_times">
+        <item quantity="one">Reproducida %1$s vez</item>
+        <item quantity="many">Reproducida %1$s veces</item>
+        <item quantity="other">Reproducida %1$s veces</item>
+    </plurals>
+    <string name="replay_year_top_songs">El resto de tus canciones principales</string>
+    <string name="replay_year_albums">Álbumes en los que viviste</string>
+    <string name="replay_year_months">Tu año, mes a mes</string>
+    <string name="replay_year_discovery_start">Este año exploraste</string>
+    <plurals name="replay_year_songs_word">
+        <item quantity="one">canción</item>
+        <item quantity="many">canciones</item>
+        <item quantity="other">canciones</item>
+    </plurals>
+    <plurals name="replay_year_artists_word">
+        <item quantity="one">artista</item>
+        <item quantity="many">artistas</item>
+        <item quantity="other">artistas</item>
+    </plurals>
+    <plurals name="replay_year_albums_word">
+        <item quantity="one">álbum</item>
+        <item quantity="many">álbumes</item>
+        <item quantity="other">álbumes</item>
+    </plurals>
+    <string name="replay_year_summary_title">Tu %1$s</string>
+    <string name="replay_year_summary_artists">Artistas principales</string>
+    <string name="replay_year_summary_songs">Canciones principales</string>
+    <string name="replay_year_summary_minutes">Minutos escuchados</string>
+    <string name="replay_year_mute">Silenciar la historia</string>
+    <string name="replay_year_unmute">Activar el sonido de la historia</string>
 </resources>

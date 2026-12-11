@@ -132,15 +132,51 @@ object LastFM {
         }
     }
 
-    suspend fun getMobileSession(
-        username: String,
-        password: String,
-    ) = runCatching {
-        postAndDecode<Authentication>(
-            method = "auth.getMobileSession",
-            extra = mapOf("username" to username, "password" to password),
-        )
+    /**
+     * Waits for the person to approve [token] on the page [getAuthUrl] opened,
+     * and returns the session that approval grants.
+     *
+     * This is Last.fm's web sign-in, and the only one left that every API key
+     * may use: since December 2026 `auth.getMobileSession` (username and
+     * password) needs a Pro subscription on the key's owner, while
+     * `auth.getToken` and `auth.getSession` stay free. Last.fm has no way to
+     * tell an app that the page was approved — the callback URL belongs to the
+     * key, not to this build — so it is asked every [pollMs] until it says yes.
+     * Until then `auth.getSession` answers [ERROR_TOKEN_UNAUTHORIZED].
+     */
+    suspend fun awaitSession(
+        token: String,
+        pollMs: Long = 2_500L,
+        timeoutMs: Long = 10 * 60_000L,
+        ask: suspend (token: String) -> Result<Authentication> = { getSession(it) },
+    ): Result<Authentication> {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            val result = ask(token)
+            if (!isAwaitingApproval(result)) return result
+            if (System.currentTimeMillis() + pollMs > deadline) {
+                return Result.failure(LastFmException(ERROR_TOKEN_EXPIRED, "Sign-in timed out"))
+            }
+            kotlinx.coroutines.delay(pollMs)
+        }
     }
+
+    /**
+     * Whether a `getSession` answer means "not approved yet" rather than an
+     * outcome. A dropped connection counts as not yet too: the person is
+     * switching between apps, which is exactly when a phone's network blips.
+     */
+    internal fun isAwaitingApproval(result: Result<*>): Boolean {
+        val failure = result.exceptionOrNull() ?: return false
+        val code = (failure as? LastFmException)?.code ?: return true
+        return code == ERROR_TOKEN_UNAUTHORIZED || code == 8 || code == 11 || code == 16 || code in 500..599
+    }
+
+    /** `auth.getSession` before the person has approved the token. */
+    const val ERROR_TOKEN_UNAUTHORIZED = 14
+
+    /** A token is good for an hour; after that it has to start over. */
+    const val ERROR_TOKEN_EXPIRED = 15
 
     class LastFmException(
         val code: Int,
@@ -282,12 +318,15 @@ object LastFM {
             }
 
         val responseText = response.bodyAsText()
+        // Last.fm's own code first: a refusal arrives as HTTP 403 *and* a JSON
+        // body naming why — an unapproved token, a bad session, a key that
+        // needs Pro — and the HTTP status alone can't tell those apart.
+        if (responseText.contains("\"error\"")) {
+            val error = runCatching { json.decodeFromString<LastFmError>(responseText) }.getOrNull()
+            if (error != null) throw LastFmException(error.error, error.message)
+        }
         if (!response.status.isSuccess()) {
             throw LastFmException(response.status.value, response.status.description)
-        }
-        if (responseText.contains("\"error\"")) {
-            val error = json.decodeFromString<LastFmError>(responseText)
-            throw LastFmException(error.error, error.message)
         }
         return responseText
     }

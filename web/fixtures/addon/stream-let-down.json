@@ -1,0 +1,13 @@
+{
+ "url": "https://im-fa.manifest.tidal.com/1/manifests/Egg1ODk5MDUxNRgCKAEwAliUjoNkYLRmaghQTEFZQkFDS3IEAgMEAXgDgAECiAEA.mpd?token=REDACTED",
+ "format": "dash",
+ "quality": "Tidal · Lossless FLAC (DASH)",
+ "streamQuality": "[Tidal] LOSSLESS",
+ "provider": "Tidal",
+ "codec": "flac",
+ "container": "mp4",
+ "manifest": "dash",
+ "bitDepth": 16,
+ "encrypted": false,
+ "expiresAt": 1796049168
+}

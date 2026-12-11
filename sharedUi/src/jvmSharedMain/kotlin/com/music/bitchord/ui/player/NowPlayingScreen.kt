@@ -30,6 +30,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -93,6 +94,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.stringArrayResource
 import androidx.compose.ui.draw.clip
@@ -4570,12 +4572,19 @@ fun NowPlayingScreen(
                     // 24sp, taller again in Devanagari or Thai — so every track change
                     // (sung line → loading line) grew the deck and shrank the sleeve.
                     val lyricsPreviewHidden = hideLyricsPreview || !syncedLyricsEnabled
+                    // Animated, so opening the lyrics panel eases the controls down
+                    // to make room for the source label rather than snapping them.
+                    val lyricSlot by animateDpAsState(
+                        targetValue = if (lyricsPreviewHidden && !lyricsOpen) 0.dp else lyricSlotHeight,
+                        label = "lyricSlot",
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             // When there is no preview to show, collapse the slot
                             // rather than leave an empty gap where the line would be.
-                            .height(if (lyricsPreviewHidden && !lyricsOpen) 0.dp else lyricSlotHeight),
+                            .height(lyricSlot)
+                            .clipToBounds(),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                     if (!lyricsOpen && !lyricsPreviewHidden) {

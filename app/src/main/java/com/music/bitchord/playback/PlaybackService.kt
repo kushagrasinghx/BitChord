@@ -7304,7 +7304,12 @@ class PlaybackService : MediaLibraryService() {
             // YouTube has an audio row, but an addon that was already close
             // still wins. The wait is short by design: no catalogue gets to
             // hold the track open just because it was installed.
-            withTimeoutOrNull(MusicOnlyPlayback.ADDON_PREFERENCE_WINDOW_MS) { addon.await() }
+            // The timeout only stops waiting; the search itself has to be
+            // cancelled too, or this scope sits on it until it finishes and
+            // the outer answer timeout can turn YouTube's row into no row.
+            val nearby = withTimeoutOrNull(MusicOnlyPlayback.ADDON_PREFERENCE_WINDOW_MS) { addon.await() }
+            addon.cancel()
+            nearby
                 ?.also {
                     TrackLog.d(
                         "BitChord",

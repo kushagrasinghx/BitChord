@@ -399,6 +399,10 @@
     <string name="integrate_spotify_canvas">Configurer Spotify Canvas</string>
     <string name="lastfm_login">Connexion à Last.fm</string>
     <string name="lastfm_login_description">Connectez-vous avec votre compte Last.fm pour activer le scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Autorisez BitChord sur la page Last.fm, puis revenez ici. La suite se fait toute seule.</string>
+    <string name="lastfm_continue_in_browser">Continuer vers Last.fm</string>
+    <string name="lastfm_open_again">Rouvrir Last.fm</string>
+    <string name="lastfm_sign_in_expired">Cette connexion a expiré. Appuyez sur Continuer vers Last.fm pour réessayer.</string>
     <string name="lastfm_now_playing_subtitle">Met à jour Last.fm avec ce que vous écoutez</string>
     <string name="lead_with_song">Mettre la chanson en avant</string>
     <string name="lead_with_song_subtitle">Place le titre sur la ligne en gras au lieu de l\'artiste</string>
@@ -666,7 +670,7 @@
     <string name="no_lyrics_sources_enabled">Aucune. Les paroles ne seront pas récupérées.</string>
     <string name="song_cache_large_subtitle">Conserve jusqu\'à %1$s d\'audio téléchargé sur le disque. Cela peut occuper une part importante de votre espace libre.</string>
     <string name="song_cache_limit_subtitle">Conserve l\'audio téléchargé sur le disque pour une recherche instantanée et de nouvelles écoutes</string>
-    <string name="replay_genres_enabled_subtitle">Demande à Last.fm les genres d\'un artiste. Seul le nom de l\'artiste est envoyé.</string>
+    <string name="replay_genres_enabled_subtitle">Demande à MusicBrainz les genres d\'un artiste. Seul le nom de l\'artiste est envoyé.</string>
     <string name="replay_genres_disabled_subtitle">Le graphique des genres de Replay reste masqué tant que cette option est désactivée</string>
     <string name="swipe_plays_next">Glisser une chanson la fait jouer ensuite</string>
     <string name="swipe_adds_to_queue">Lorsque c\'est désactivé, glisser ajoute la chanson à la fin de la file d\'attente</string>
@@ -1105,8 +1109,8 @@
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Alignement audio intelligent</string>
     <string name="smart_version_alignment_subtitle">Analyse les formes d\'onde pour retrouver le moment de lecture exactement correspondant</string>
 
@@ -1290,6 +1294,10 @@
 
     <string name="source_needs_lossless_output">Nécessite une sortie sans perte · utilisez un appareil compatible sans perte</string>
     <string name="source_needs_lossless_bt_codec">Nécessite une sortie sans perte · le Bluetooth utilise %1$s ; utilisez un appareil compatible sans perte</string>
+    <string name="bt_codec_upgrade_title">Passer en %1$s</string>
+    <string name="bt_codec_upgrade_detail">Vos écouteurs prennent en charge %1$s, mais le téléphone utilise %2$s. Touchez pour ouvrir les Options pour les développeurs, puis réglez Codec audio Bluetooth sur %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Vos écouteurs prennent en charge %1$s, mais le téléphone utilise %2$s. Touchez pour ouvrir À propos du téléphone, touchez 7 fois Numéro de build pour activer les Options pour les développeurs, puis réglez Codec audio Bluetooth sur %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Nécessite une sortie sans perte · Le Bluetooth est en %1$s, mais vos écouteurs prennent en charge %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Nécessite une sortie sans perte · impossible de savoir quel codec Bluetooth est utilisé</string>
     <string name="source_downloads_on">Téléchargements autorisés</string>
     <string name="source_downloads_off">Streaming uniquement</string>

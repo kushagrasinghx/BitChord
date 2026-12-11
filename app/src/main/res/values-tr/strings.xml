@@ -425,6 +425,10 @@
     <string name="integrate_spotify_canvas">Spotify Canvas\'ı kur</string>
     <string name="lastfm_login">Last.fm girişi</string>
     <string name="lastfm_login_description">Scrobbling\'i etkinleştirmek için Last.fm hesabınızla giriş yapın.</string>
+    <string name="lastfm_waiting_for_approval">Last.fm sayfasında BitChord\'a izin verin, ardından buraya dönün. Gerisi kendiliğinden tamamlanır.</string>
+    <string name="lastfm_continue_in_browser">Last.fm\'e devam et</string>
+    <string name="lastfm_open_again">Last.fm\'i yeniden aç</string>
+    <string name="lastfm_sign_in_expired">Bu oturum açma işleminin süresi doldu. Yeniden denemek için Last.fm\'e devam et\'e dokunun.</string>
     <string name="lastfm_now_playing_subtitle">Last.fm\'i ne dinlediğinle güncelle</string>
     <string name="scrobble_primary_artist_only">Yalnızca birincil sanatçıyı scrobble et</string>
     <string name="scrobble_primary_artist_only_subtitle">Bir parçanın birden fazla sanatçısı olduğunda ilk sanatçıyı kullan</string>
@@ -695,7 +699,7 @@
     <string name="no_lyrics_sources_enabled">Yok. Sözler alınmayacak.</string>
     <string name="song_cache_large_subtitle">Diskte %1$s\'a kadar indirilen sesi tutar. Bu, boş alanının önemli bir kısmını kaplayabilir.</string>
     <string name="song_cache_limit_subtitle">Anında atlama ve tekrar dinleme için indirilen sesi diskte tutar</string>
-    <string name="replay_genres_enabled_subtitle">Last.fm\'den bir sanatçının türlerini ister. Yalnızca sanatçı adı gönderilir.</string>
+    <string name="replay_genres_enabled_subtitle">MusicBrainz\'den bir sanatçının türlerini ister. Yalnızca sanatçı adı gönderilir.</string>
     <string name="replay_genres_disabled_subtitle">Bu kapalıyken Replay tür grafiği gizli kalır</string>
     <string name="swipe_plays_next">Bir şarkıyı kaydırmak onu sonraki olarak çalar</string>
     <string name="swipe_adds_to_queue">Kapalıyken kaydırmak şarkıyı sıranın sonuna ekler</string>
@@ -1059,8 +1063,8 @@
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Akıllı ses hizalama</string>
     <string name="smart_version_alignment_subtitle">Tam karşılık gelen çalma anını bulmak için ses dalga biçimlerini analiz eder</string>
 
@@ -1246,6 +1250,10 @@
 
     <string name="source_needs_lossless_output">Kayıpsız çıkış gerekir · kayıpsız sesi destekleyen bir cihaz kullanın</string>
     <string name="source_needs_lossless_bt_codec">Kayıpsız çıkış gerekir · Bluetooth %1$s kullanıyor; kayıpsız sesi destekleyen bir cihaz kullanın</string>
+    <string name="bt_codec_upgrade_title">%1$s kodeğine geç</string>
+    <string name="bt_codec_upgrade_detail">Kulaklığınız %1$s destekliyor ama telefon %2$s kullanıyor. Geliştirici seçeneklerini açmak için dokunun, ardından Bluetooth ses kodeğini %1$s yapın.</string>
+    <string name="bt_codec_upgrade_detail_enable">Kulaklığınız %1$s destekliyor ama telefon %2$s kullanıyor. Telefon hakkında sayfasını açmak için dokunun, Geliştirici seçeneklerini açmak için Yapım numarasına 7 kez dokunun, ardından Bluetooth ses kodeğini %1$s yapın.</string>
+    <string name="source_needs_lossless_bt_upgrade">Kayıpsız çıkış gerekli · Bluetooth %1$s kullanıyor ama kulaklığınız %2$s destekliyor</string>
     <string name="source_needs_lossless_bt_unknown">Kayıpsız çıkış gerekir · hangi Bluetooth kodeğinin kullanıldığı anlaşılamıyor</string>
     <string name="source_downloads_on">İndirmeye izin veriliyor</string>
     <string name="source_downloads_off">Yalnızca akış</string>

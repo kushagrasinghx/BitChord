@@ -87,4 +87,20 @@ class LyricsShareCardTest {
         assertFalse(isRtl(englishPronunciation))
         assertFalse(isRtl(englishTranslation))
     }
+
+    /**
+     * Short lines picked across a whole song each bring a break of their own,
+     * so the character budget alone does not bound the clip: it stops at a
+     * story's minute.
+     */
+    @Test fun aClipSpreadAcrossTheSongStopsAtAMinute() {
+        val lines = buildList {
+            repeat(12) { i ->
+                if (i > 0) add(LyricsShareLine(text = "", subText = null, isGap = true, startMs = i * 20_000L - 15_000L, endMs = i * 20_000L))
+                add(LyricsShareLine(text = "la", subText = null, startMs = i * 20_000L, endMs = i * 20_000L + 3_000L))
+            }
+        }
+        val timeline = shareTimeline(lines)!!
+        assertTrue("was ${timeline.durationMs} ms", timeline.durationMs <= 60_000L)
+    }
 }

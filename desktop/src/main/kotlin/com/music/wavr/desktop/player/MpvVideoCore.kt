@@ -10,7 +10,6 @@ import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.PointerByReference
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
@@ -98,10 +97,6 @@ class MpvVideoCore {
     @Volatile var renderedFrame: Boolean = false
         private set
 
-    /** The video this core most recently loaded; null until one loads. */
-    @Volatile var loadedVideoId: String? = null
-        private set
-
     @Volatile private var closed = false
 
     @Volatile private var skipRenderUntil = 0L
@@ -179,7 +174,6 @@ class MpvVideoCore {
             if (!init()) return@withContext false
             renderedFrame = false
             streamAspect = 0f
-            loadedVideoId = null
             val local = localPath?.takeIf { File(it).isFile }
             val url: String
             val headers: Map<String, String>
@@ -187,18 +181,11 @@ class MpvVideoCore {
                 url = local
                 headers = emptyMap()
             } else {
-                // A prefetched stream wins, so the switch tap does not pay for
-                // the resolve; a fresh one is kept for the next ask.
-                val stream = cachedStream(videoId, capHeight) ?: runCatching {
+                val stream = runCatching {
                     InnerTubeXResolver.extractVideo(videoId, capHeight)
                 }.getOrElse {
                     return@withContext false
-                }?.also { rememberStream(videoId, it, capHeight) }
-                    ?: return@withContext false
-                // A catalogue track's "video" is its cover held still: nothing
-                // to show, and never asked again.
-                if (!isRealVideo(stream.aspect)) {
-                    noPicture += videoId
+                } ?: run {
                     return@withContext false
                 }
                 url = stream.url
@@ -221,7 +208,6 @@ class MpvVideoCore {
                 rc >= 0
             }
             if (!ok) return@withContext false
-            loadedVideoId = videoId
             true
         }
 
@@ -243,31 +229,8 @@ class MpvVideoCore {
         }
     }
 
-    /**
-     * Playback rate, for the drift nudge: a small offset is caught up (or
-     * waited out) over about a second at a few percent rather than with a
-     * seek. The core is muted, so the rate touches only the picture.
-     */
-    fun setSpeed(speed: Float) {
-        val l = lib ?: return
-        val h = mpv ?: return
-        synchronized(mpvLock) {
-            l.mpv_set_property_string(h, "speed", "%.3f".format(java.util.Locale.US, speed))
-        }
-    }
-
-    /** True while mpv is starved on the network (its own `paused-for-cache`). */
-    fun buffering(): Boolean = getFlag("paused-for-cache")
-
     fun positionSeconds(): Double = getDouble("time-pos")
     fun durationSeconds(): Double = getDouble("duration")
-
-    private fun getFlag(name: String): Boolean {
-        val l = lib ?: return false
-        val h = mpv ?: return false
-        val mem = Memory(4)
-        return if (l.mpv_get_property(h, name, MPV_FORMAT_FLAG, mem) == 0) mem.getInt(0) != 0 else false
-    }
 
     private fun getDouble(name: String): Double {
         val l = lib ?: return 0.0
@@ -402,7 +365,6 @@ class MpvVideoCore {
 
     companion object {
         private const val MPV_FORMAT_DOUBLE = 5
-        private const val MPV_FORMAT_FLAG = 1
         private const val MPV_RENDER_PARAM_INVALID = 0
         private const val MPV_RENDER_PARAM_API_TYPE = 1
         private const val MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 12
@@ -412,101 +374,6 @@ class MpvVideoCore {
         private const val MPV_RENDER_PARAM_SW_POINTER = 20
         private const val MPV_RENDER_UPDATE_FRAME = 1L
         private const val MAX_RENDER_WIDTH = 1280
-
-        /**
-         * Narrower than this is a cover held still, not a picture worth showing:
-         * the same rule the Android player uses before it offers the switch.
-         */
-        const val MIN_VIDEO_ASPECT = 1.2f
-
-        /** A googlevideo URL lives about six hours; a resolved stream is reused well inside that. */
-        private const val STREAM_TTL_MS = 60 * 60 * 1000L
-
-        /** Resolved streams by video id: the stream, the height cap it was minted for, and when. */
-        private class CachedStream(
-            val stream: InnerTubeXResolver.VideoStream,
-            val cap: Int,
-            val at: Long,
-        )
-
-        private val streams = LinkedHashMap<String, CachedStream>()
-
-        /** Tracks whose only "video" is a cover held still; never resolved twice. */
-        private val noPicture = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-
-        private val prefetchScope = kotlinx.coroutines.CoroutineScope(
-            kotlinx.coroutines.SupervisorJob() + Dispatchers.IO,
-        )
-
-        /** Whether a resolved stream is a real picture rather than a still cover. */
-        internal fun isRealVideo(aspect: Float): Boolean = aspect >= MIN_VIDEO_ASPECT
-
-        internal fun cachedStream(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
-            val hit = synchronized(streams) { streams[videoId] } ?: return null
-            if (hit.cap != cap || System.currentTimeMillis() - hit.at > STREAM_TTL_MS) {
-                synchronized(streams) { streams.remove(videoId) }
-                return null
-            }
-            return hit.stream
-        }
-
-        internal fun rememberStream(videoId: String, stream: InnerTubeXResolver.VideoStream, cap: Int) {
-            synchronized(streams) {
-                streams[videoId] = CachedStream(stream, cap, System.currentTimeMillis())
-                while (streams.size > 8) streams.remove(streams.keys.first())
-            }
-        }
-
-        /** Whether [videoId] was already found to have no picture at all. */
-        internal fun knownPictureless(videoId: String): Boolean = videoId in noPicture
-
-        /**
-         * Asks for [videoId]'s picture before any surface wants it — the track
-         * has started and the Audio/Video switch may be tapped — so pressing it
-         * finds the stream already in hand. Resolution only: no decoder opens
-         * and no media flows until the listener actually switches.
-         */
-        fun prefetch(videoId: String, capHeight: Int = 720) {
-            if (videoId.isBlank() || knownPictureless(videoId)) return
-            if (cachedStream(videoId, capHeight) != null) return
-            prefetchScope.launch { hasPicture(videoId, capHeight) }
-        }
-
-        private val _pictures = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Boolean>>(emptyMap())
-
-        /**
-         * Every track's answered video check: true when a real video exists (the
-         * switch may be offered), false when its only "video" is a still cover or
-         * nothing resolved. A missing key means nobody has asked yet.
-         */
-        val pictures: kotlinx.coroutines.flow.StateFlow<Map<String, Boolean>> = _pictures
-
-        /**
-         * Whether [videoId] has a real picture to show: its stream resolves and
-         * is not a cover held still. Asked before the switch is offered, so a
-         * track whose only "video" is nothing to watch shows no switch rather
-         * than one that loads forever. The stream it finds is kept for [prefetch].
-         */
-        suspend fun hasPicture(videoId: String, capHeight: Int = 720): Boolean {
-            if (videoId.isBlank()) return false
-            if (knownPictureless(videoId)) {
-                publishPicture(videoId, false)
-                return false
-            }
-            val stream = cachedStream(videoId, capHeight) ?: runCatching {
-                InnerTubeXResolver.extractVideo(videoId, capHeight)
-            }.getOrNull()?.also { rememberStream(videoId, it, capHeight) }
-            val ok = stream != null && isRealVideo(stream.aspect)
-            if (!ok) noPicture += videoId
-            publishPicture(videoId, ok)
-            return ok
-        }
-
-        private fun publishPicture(videoId: String, ok: Boolean) {
-            if (_pictures.value[videoId] != ok) {
-                _pictures.value = _pictures.value + (videoId to ok)
-            }
-        }
 
         /** One core for the whole app; the surface reuses it across songs. */
         val shared: MpvVideoCore by lazy { MpvVideoCore() }

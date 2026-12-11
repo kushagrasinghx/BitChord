@@ -1648,4 +1648,6 @@
     <string name="source_proxy_summary_direct">直接連線</string>
     <string name="source_proxy_summary_inherit">正在使用應用程式代理</string>
     <string name="source_proxy_test">測試此來源的代理</string>
+    <string name="auto_play_on_bluetooth_connection">連接藍牙時自動播放</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">藍牙耳機或喇叭連接時繼續播放，除非是你自己暫停的</string>
 </resources>

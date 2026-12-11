@@ -1683,4 +1683,6 @@
     <string name="source_proxy_summary_direct">Connexion directe</string>
     <string name="source_proxy_summary_inherit">Utilisation du proxy de l\'app</string>
     <string name="source_proxy_test">Tester le proxy de cette source</string>
+    <string name="auto_play_on_bluetooth_connection">Lecture auto à la connexion Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Reprend la lecture quand un casque ou une enceinte Bluetooth se connecte, sauf si vous l\'avez mise en pause vous-même</string>
 </resources>

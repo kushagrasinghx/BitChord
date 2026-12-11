@@ -1649,4 +1649,6 @@
     <string name="source_proxy_summary_direct">直接接続</string>
     <string name="source_proxy_summary_inherit">アプリのプロキシを使用中</string>
     <string name="source_proxy_test">このソースのプロキシをテスト</string>
+    <string name="auto_play_on_bluetooth_connection">Bluetooth接続時に自動再生</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Bluetoothのヘッドホンやスピーカーが接続されたら再生を再開します（自分で一時停止した場合を除く）</string>
 </resources>

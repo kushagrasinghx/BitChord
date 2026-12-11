@@ -1677,4 +1677,6 @@
     <string name="source_proxy_summary_direct">सीधा कनेक्शन</string>
     <string name="source_proxy_summary_inherit">ऐप प्रॉक्सी का उपयोग हो रहा है</string>
     <string name="source_proxy_test">इस स्रोत की प्रॉक्सी जांचें</string>
+    <string name="auto_play_on_bluetooth_connection">Bluetooth कनेक्ट होने पर ऑटो-प्ले</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Bluetooth हेडफ़ोन या स्पीकर कनेक्ट होने पर प्लेबैक फिर से शुरू करता है, जब तक आपने इसे खुद रोका न हो</string>
 </resources>

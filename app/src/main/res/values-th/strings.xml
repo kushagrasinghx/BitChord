@@ -1654,4 +1654,6 @@
     <string name="source_proxy_summary_direct">การเชื่อมต่อโดยตรง</string>
     <string name="source_proxy_summary_inherit">กำลังใช้พร็อกซีของแอป</string>
     <string name="source_proxy_test">ทดสอบพร็อกซีของแหล่งนี้</string>
+    <string name="auto_play_on_bluetooth_connection">เล่นอัตโนมัติเมื่อเชื่อมต่อบลูทูธ</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">เล่นต่อเมื่อหูฟังหรือลำโพงบลูทูธเชื่อมต่อ เว้นแต่คุณหยุดชั่วคราวเอง</string>
 </resources>

@@ -1721,4 +1721,6 @@
     <string name="source_proxy_summary_direct">Прямое подключение</string>
     <string name="source_proxy_summary_inherit">Используется прокси приложения</string>
     <string name="source_proxy_test">Проверить прокси этого источника</string>
+    <string name="auto_play_on_bluetooth_connection">Автовоспроизведение при подключении Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Возобновляет воспроизведение при подключении Bluetooth-наушников или колонки, если вы не ставили паузу сами</string>
 </resources>

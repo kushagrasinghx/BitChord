@@ -1729,4 +1729,6 @@
     <string name="source_proxy_summary_direct">Połączenie bezpośrednie</string>
     <string name="source_proxy_summary_inherit">Używane jest proxy aplikacji</string>
     <string name="source_proxy_test">Testuj proxy tego źródła</string>
+    <string name="auto_play_on_bluetooth_connection">Autoodtwarzanie po połączeniu Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Wznawia odtwarzanie po połączeniu słuchawek lub głośnika Bluetooth, chyba że sam je wstrzymałeś</string>
 </resources>

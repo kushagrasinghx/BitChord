@@ -1588,4 +1588,6 @@
     <string name="source_proxy_summary_direct">Kết nối trực tiếp</string>
     <string name="source_proxy_summary_inherit">Đang dùng proxy của ứng dụng</string>
     <string name="source_proxy_test">Kiểm tra proxy của nguồn này</string>
+    <string name="auto_play_on_bluetooth_connection">Tự động phát khi kết nối Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Tiếp tục phát khi tai nghe hoặc loa Bluetooth kết nối, trừ khi bạn tự tạm dừng</string>
 </resources>

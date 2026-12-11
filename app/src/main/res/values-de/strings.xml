@@ -1677,4 +1677,6 @@
     <string name="source_proxy_summary_direct">Direkte Verbindung</string>
     <string name="source_proxy_summary_inherit">App-Proxy wird verwendet</string>
     <string name="source_proxy_test">Proxy dieser Quelle testen</string>
+    <string name="auto_play_on_bluetooth_connection">Automatisch abspielen bei Bluetooth-Verbindung</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Setzt die Wiedergabe fort, wenn sich Bluetooth-Kopfhörer oder ein Lautsprecher verbinden – außer du hast selbst pausiert</string>
 </resources>

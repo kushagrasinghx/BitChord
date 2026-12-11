@@ -1621,4 +1621,6 @@
     <string name="source_proxy_summary_direct">Connessione diretta</string>
     <string name="source_proxy_summary_inherit">Uso del proxy dell\'app</string>
     <string name="source_proxy_test">Verifica il proxy di questa fonte</string>
+    <string name="auto_play_on_bluetooth_connection">Riproduzione automatica alla connessione Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Riprende la riproduzione quando si collegano cuffie o un altoparlante Bluetooth, a meno che tu non l\'abbia messa in pausa</string>
 </resources>

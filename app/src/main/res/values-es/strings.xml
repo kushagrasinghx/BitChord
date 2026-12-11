@@ -1654,4 +1654,6 @@
     <string name="source_proxy_summary_direct">Conexión directa</string>
     <string name="source_proxy_summary_inherit">Usando el proxy de la app</string>
     <string name="source_proxy_test">Probar el proxy de esta fuente</string>
+    <string name="auto_play_on_bluetooth_connection">Reproducir al conectar Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Reanuda la reproducción cuando se conectan auriculares o un altavoz Bluetooth, salvo que la hayas pausado tú</string>
 </resources>

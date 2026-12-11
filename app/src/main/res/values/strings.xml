@@ -1556,4 +1556,6 @@
     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
     <string name="source_proxy_edit">Proxy settings</string>
     <string name="source_proxy_test">Test this source\'s proxy</string>
+    <string name="auto_play_on_bluetooth_connection">Auto-play on Bluetooth connection</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Resumes playback when Bluetooth headphones or a speaker connect, unless you paused it yourself</string>
 </resources>

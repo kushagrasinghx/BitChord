@@ -1524,4 +1524,6 @@
     <string name="source_proxy_summary_direct">직접 연결</string>
     <string name="source_proxy_summary_inherit">앱 프록시 사용 중</string>
     <string name="source_proxy_test">이 소스의 프록시 테스트</string>
+    <string name="auto_play_on_bluetooth_connection">블루투스 연결 시 자동 재생</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">블루투스 헤드폰이나 스피커가 연결되면 재생을 다시 시작합니다. 직접 일시정지한 경우는 제외됩니다</string>
 </resources>

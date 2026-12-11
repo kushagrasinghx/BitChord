@@ -1634,4 +1634,6 @@
     <string name="source_proxy_summary_direct">Doğrudan bağlantı</string>
     <string name="source_proxy_summary_inherit">Uygulama proxy\'si kullanılıyor</string>
     <string name="source_proxy_test">Bu kaynağın proxy\'sini test et</string>
+    <string name="auto_play_on_bluetooth_connection">Bluetooth bağlanınca otomatik oynat</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Bluetooth kulaklık veya hoparlör bağlandığında çalmayı sürdürür; kendin duraklattıysan sürdürmez</string>
 </resources>

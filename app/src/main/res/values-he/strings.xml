@@ -1687,4 +1687,6 @@
     <string name="source_proxy_summary_direct">חיבור ישיר</string>
     <string name="source_proxy_summary_inherit">משתמש בפרוקסי של האפליקציה</string>
     <string name="source_proxy_test">בדוק את הפרוקסי של מקור זה</string>
+    <string name="auto_play_on_bluetooth_connection">הפעלה אוטומטית בחיבור Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">ממשיך את הניגון כשאוזניות או רמקול Bluetooth מתחברים, אלא אם השהית אותו בעצמך</string>
 </resources>

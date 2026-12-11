@@ -3,6 +3,7 @@ package com.music.bitchord.data
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.InnertubeParser
+import com.music.bitchord.data.innertube.UploadedTracks
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.model.AccountChannel
 import com.music.bitchord.data.model.isExactArtistMatch
@@ -763,6 +764,13 @@ object YtMusicRepository {
      * being read — see [moreSongs].
      */
     suspend fun browseSongs(browseId: String): Result<SongPage> = call("browse:$browseId") {
+        if (browseId == Innertube.PRIVATE_UPLOADS_BROWSE_ID) {
+            val page = pageOf(Innertube.privateUploadsPage())
+            return@call page.copy(
+                songs = page.songs.filter { UploadedTracks.contains(it.videoId) },
+                library = null,
+            )
+        }
         val response = Innertube.browse(browseId)
         val page = if (browseId.startsWith("MPREb")) {
             albumPageOf(response)

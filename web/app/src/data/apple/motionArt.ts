@@ -1,28 +1,72 @@
 import { useQuery } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { metered, useReducedMotion } from '@/data/spotify/canvas';
 import { lyricsGet, onGranted, urlWith } from '@/lyrics/http';
 import { queryClient } from '@/lib/queryClient';
 import { obj, parse, str, type Json } from './artistPage';
-import { albumIdOf, isCompilation, matches, motionUrls, ranked, songTerm, type AppleMotion } from './motion';
+import {
+  albumIdOf,
+  connectionSpeedTier,
+  isCompilation,
+  matches,
+  motionUrls,
+  ranked,
+  songTerm,
+  type AppleMotion,
+  type ConnectionTier,
+  type MotionQuality,
+  type NetworkConnectionLike,
+} from './motion';
 import { appleWebToken } from './webToken';
 
-export type { AppleMotion };
+export type { AppleMotion, ConnectionTier, MotionQuality };
+
+export function isMotionQuality(value: unknown): value is MotionQuality {
+  return value === 'auto' || value === 'high' || value === 'low';
+}
+
+interface NavigatorConnection extends NetworkConnectionLike {
+  addEventListener?: (type: 'change', listener: () => void) => void;
+  removeEventListener?: (type: 'change', listener: () => void) => void;
+}
+
+const navConnection = (): NavigatorConnection | undefined =>
+  typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { connection?: NavigatorConnection }).connection;
+
+/** Live connection speed tier (`high` | `medium` | `low`) from the Network Information API. */
+export function useConnectionTier(): ConnectionTier {
+  return useSyncExternalStore(
+    (onChange) => {
+      const conn = navConnection();
+      conn?.addEventListener?.('change', onChange);
+      return () => conn?.removeEventListener?.('change', onChange);
+    },
+    () => connectionSpeedTier(navConnection()),
+    () => 'high',
+  );
+}
 
 /** What this page takes from Apple Music: the artist header, and the animated sleeves. */
 export const useAppleSettings = create<{
   artistArt: boolean;
   motion: boolean;
+  motionQuality: MotionQuality;
   setArtistArt: (on: boolean) => void;
   setMotion: (on: boolean) => void;
+  setMotionQuality: (quality: MotionQuality) => void;
+  hydrate: (patch: { artistArt?: boolean; motion?: boolean; motionQuality?: MotionQuality }) => void;
 }>()(
   persist(
     (set) => ({
       artistArt: true,
       motion: true,
+      motionQuality: 'auto',
       setArtistArt: (artistArt) => set({ artistArt }),
       setMotion: (motion) => set({ motion }),
+      setMotionQuality: (motionQuality) => set({ motionQuality }),
+      hydrate: (patch) => set((state) => ({ ...state, ...patch })),
     }),
     { name: 'bitchord:apple', version: 1 },
   ),

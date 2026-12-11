@@ -430,6 +430,10 @@
     <string name="integrate_spotify_canvas">Thiết lập Spotify Canvas</string>
     <string name="lastfm_login">Đăng nhập Last.fm</string>
     <string name="lastfm_login_description">Đăng nhập bằng tài khoản Last.fm của bạn để bật tính năng scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Cho phép BitChord trên trang Last.fm rồi quay lại đây. Phần còn lại sẽ tự hoàn tất.</string>
+    <string name="lastfm_continue_in_browser">Tiếp tục đến Last.fm</string>
+    <string name="lastfm_open_again">Mở lại Last.fm</string>
+    <string name="lastfm_sign_in_expired">Phiên đăng nhập đã hết hạn. Nhấn Tiếp tục đến Last.fm để thử lại.</string>
     <string name="lastfm_now_playing_subtitle">Cập nhật lên Last.fm nội dung bạn đang nghe</string>
     <string name="scrobble_primary_artist_only">Chỉ scrobble nghệ sĩ chính</string>
     <string name="scrobble_primary_artist_only_subtitle">Chỉ dùng nghệ sĩ đầu tiên khi bản nhạc ghi nhận nhiều nghệ sĩ</string>
@@ -695,7 +699,7 @@
     <string name="no_lyrics_sources_enabled">Không có. Sẽ không tải lời bài hát.</string>
     <string name="song_cache_large_subtitle">Lưu tối đa %1$s âm thanh đã tải trên ổ đĩa. Tùy chọn này có thể chiếm dung lượng đáng kể trong bộ nhớ trống của bạn.</string>
     <string name="song_cache_limit_subtitle">Lưu trữ âm thanh đã tải trên đĩa để tua nhanh và phát lại tức thì</string>
-    <string name="replay_genres_enabled_subtitle">Hỏi Last.fm về thể loại của nghệ sĩ. Chỉ tên nghệ sĩ được gửi đi.</string>
+    <string name="replay_genres_enabled_subtitle">Hỏi MusicBrainz về thể loại của nghệ sĩ. Chỉ tên nghệ sĩ được gửi đi.</string>
     <string name="replay_genres_disabled_subtitle">Biểu đồ thể loại Replay sẽ ẩn khi tắt tùy chọn này</string>
     <string name="swipe_plays_next">Vuốt bài hát để phát tiếp theo</string>
     <string name="swipe_adds_to_queue">Khi tắt, vuốt sẽ thêm bài hát vào cuối hàng đợi</string>
@@ -854,10 +858,13 @@
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">Tùy chỉnh Trang chủ</string>
+    <string name="customize_home_subtitle">Hiện, ẩn và sắp xếp lại các mục</string>
+    <string name="home_section_top_picks">Lựa chọn hàng đầu cho bạn</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Smart audio alignment</string>
 
     <string name="smart_version_alignment_subtitle">Analyze audio waveforms to match the exact corresponding playback moment</string>
@@ -1031,12 +1038,6 @@
     <string name="song_will_play_next">Song will play next</string>
 
     <string name="song_added_to_queue">Song added to queue</string>
-
-    <string name="paxsenix_api_key">PaxSenix API key</string>
-
-    <string name="paxsenix_api_key_configured">PaxSenix API key — configured</string>
-
-    <string name="paxsenix_api_key_missing">PaxSenix API key — optional, not configured</string>
 
 
 
@@ -1212,6 +1213,10 @@
 
     <string name="source_needs_lossless_output">Cần đầu ra lossless · hãy dùng thiết bị hỗ trợ lossless</string>
     <string name="source_needs_lossless_bt_codec">Cần đầu ra lossless · Bluetooth đang dùng %1$s; hãy dùng thiết bị hỗ trợ lossless</string>
+    <string name="bt_codec_upgrade_title">Chuyển sang %1$s</string>
+    <string name="bt_codec_upgrade_detail">Tai nghe của bạn hỗ trợ %1$s nhưng điện thoại đang dùng %2$s. Nhấn để mở Tùy chọn nhà phát triển, rồi đặt Codec âm thanh Bluetooth thành %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Tai nghe của bạn hỗ trợ %1$s nhưng điện thoại đang dùng %2$s. Nhấn để mở Thông tin điện thoại, nhấn Số hiệu bản tạo 7 lần để bật Tùy chọn nhà phát triển, rồi đặt Codec âm thanh Bluetooth thành %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Cần đầu ra lossless · Bluetooth đang dùng %1$s nhưng tai nghe của bạn hỗ trợ %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Cần đầu ra lossless · không xác định được codec Bluetooth đang dùng</string>
     <string name="source_downloads_on">Cho phép tải xuống</string>
     <string name="source_downloads_off">Chỉ phát trực tuyến</string>
@@ -1476,4 +1481,113 @@
     <string name="drive_backup_row_subtitle">Sao lưu và đồng bộ Replay trên mọi thiết bị</string>
     <string name="drive_over_cellular">Đồng bộ qua dữ liệu di động</string>
     <string name="drive_over_cellular_subtitle">Khi tắt, đồng bộ tự động sẽ chờ Wi-Fi</string>
+    <string name="automix_art_transition">Chuyển ảnh bìa</string>
+    <string name="automix_art_transition_subtitle">Chuyển mượt ảnh bìa giữa các bài khi dùng AutoMix.</string>
+    <string name="automix_mini_art_transition">Chuyển ảnh bìa trên trình phát mini</string>
+    <string name="automix_mini_art_transition_subtitle">Hiển thị hiệu ứng chuyển ảnh bìa trên trình phát mini khi dùng AutoMix.</string>
+    <string name="show_best_part">Nút Đoạn hay nhất</string>
+    <string name="show_best_part_subtitle">Nút trên ảnh bìa để nhảy tới đoạn được nghe lại nhiều nhất của bài hát</string>
+    <string name="replay_year_open">Mở Replay %1$s của bạn</string>
+    <string name="replay_year_building">Đang tổng hợp năm của bạn…</string>
+    <string name="replay_year_opener_start">Năm</string>
+    <string name="replay_year_opener_end">của bạn trên BitChord</string>
+    <string name="replay_year_opener_detail">Cùng nhìn lại những gì bạn đã nghe.</string>
+    <string name="replay_year_minutes_start">Năm nay bạn đã nghe nhạc trong</string>
+    <plurals name="replay_year_minutes_word">
+        <item quantity="other">phút</item>
+    </plurals>
+    <string name="replay_year_minutes_days_start">Tức là</string>
+    <string name="replay_year_minutes_days_value">%1$s ngày</string>
+    <string name="replay_year_minutes_hours_value">%1$s giờ</string>
+    <string name="replay_year_minutes_days_end">âm nhạc.</string>
+    <string name="replay_year_busiest_start">Ngày nghe nhiều nhất của bạn là</string>
+    <string name="replay_year_busiest_minutes">%1$s phút nghe nhạc trong một ngày</string>
+    <string name="replay_year_busiest_song">Chủ yếu là %1$s</string>
+    <string name="replay_year_clock_start">Bạn sôi nổi nhất vào khoảng</string>
+    <string name="replay_year_night_owl">Cú đêm</string>
+    <string name="replay_year_night_owl_detail">Phần lớn thời gian nghe của bạn là sau 22 giờ.</string>
+    <string name="replay_year_early_bird">Người dậy sớm</string>
+    <string name="replay_year_early_bird_detail">Ngày của bạn bắt đầu bằng âm nhạc trước 10 giờ sáng.</string>
+    <string name="replay_year_golden_hour">Giờ vàng</string>
+    <string name="replay_year_golden_hour_detail">Buổi tối là lúc âm nhạc vang lên.</string>
+    <string name="replay_year_daytime">Kẻ mơ mộng ban ngày</string>
+    <string name="replay_year_daytime_detail">Bạn để nhạc chạy suốt cả ngày.</string>
+    <string name="replay_year_all_day">Suốt ngày đêm</string>
+    <string name="replay_year_all_day_detail">Sáng, trưa hay tối, lúc nào cũng có nhạc.</string>
+    <string name="replay_year_genres_start">Âm thanh của bạn năm nay</string>
+    <string name="replay_year_artist_start">Nghệ sĩ hàng đầu của bạn năm nay là…</string>
+    <string name="replay_year_minutes_together">%1$s phút bên nhau</string>
+    <string name="replay_year_top_artists">Nghệ sĩ hàng đầu của bạn</string>
+    <string name="replay_year_song_start">Và bài hát của năm của bạn…</string>
+    <plurals name="replay_year_played_times">
+        <item quantity="other">Đã phát %1$s lần</item>
+    </plurals>
+    <string name="replay_year_top_songs">Các bài hát hàng đầu còn lại</string>
+    <string name="replay_year_albums">Những album bạn đắm chìm</string>
+    <string name="replay_year_months">Năm của bạn, từng tháng một</string>
+    <string name="replay_year_discovery_start">Năm nay bạn đã khám phá</string>
+    <plurals name="replay_year_songs_word">
+        <item quantity="other">bài hát</item>
+    </plurals>
+    <plurals name="replay_year_artists_word">
+        <item quantity="other">nghệ sĩ</item>
+    </plurals>
+    <plurals name="replay_year_albums_word">
+        <item quantity="other">album</item>
+    </plurals>
+    <string name="replay_year_summary_title">%1$s của bạn</string>
+    <string name="replay_year_summary_artists">Nghệ sĩ hàng đầu</string>
+    <string name="replay_year_summary_songs">Bài hát hàng đầu</string>
+    <string name="replay_year_summary_minutes">Số phút đã nghe</string>
+    <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
+    <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="haptic_feedback">Phản hồi xúc giác</string>
+    <string name="haptic_feedback_subtitle">Rung khi dùng các nút điều khiển và khi phát lại tạm dừng, tiếp tục hoặc chuyển bài, trên điện thoại này và đồng hồ đã ghép nối.</string>
+    <string name="network">Mạng</string>
+    <string name="proxy">Proxy</string>
+    <string name="proxy_auth_failed">Proxy đã từ chối tên người dùng hoặc mật khẩu.</string>
+    <string name="proxy_credentials_hint">Chỉ khi proxy yêu cầu. Mật khẩu được lưu trữ mã hóa trên thiết bị này.</string>
+    <string name="proxy_enable">Sử dụng proxy</string>
+    <string name="proxy_enable_subtitle">Gửi các yêu cầu mạng của BitChord qua proxy bên dưới.</string>
+    <string name="proxy_host">Máy chủ</string>
+    <string name="proxy_host_hint">proxy.example.com hoặc 192.0.2.10</string>
+    <string name="proxy_host_required">Nhập máy chủ proxy.</string>
+    <string name="proxy_https_note">Android không thể mở kết nối TLS tới chính proxy. Dùng HTTP cho đích HTTPS; chúng được truyền qua đường hầm CONNECT.</string>
+    <string name="proxy_invalid_host">Nhập tên máy chủ hoặc địa chỉ IP hợp lệ.</string>
+    <string name="proxy_invalid_port">Nhập cổng từ 1 đến 65535.</string>
+    <string name="proxy_mode">Chế độ</string>
+    <string name="proxy_not_configured">Đã bật nhưng chưa đặt điểm cuối</string>
+    <string name="proxy_off">Tắt - đang dùng kết nối trực tiếp</string>
+    <string name="proxy_on">Bật</string>
+    <string name="proxy_password">Mật khẩu (tùy chọn)</string>
+    <string name="proxy_port">Cổng</string>
+    <string name="proxy_port_hint">8080</string>
+    <string name="proxy_port_required">Nhập cổng proxy.</string>
+    <string name="proxy_protocol">Giao thức</string>
+    <string name="proxy_protocol_http">HTTP</string>
+    <string name="proxy_protocol_https">HTTPS</string>
+    <string name="proxy_protocol_socks5">SOCKS5</string>
+    <string name="proxy_reset">Đặt lại</string>
+    <string name="proxy_save">Lưu</string>
+    <string name="proxy_subtitle">Định tuyến BitChord qua proxy HTTP, HTTPS hoặc SOCKS5.</string>
+    <string name="proxy_test">Kiểm tra kết nối</string>
+    <string name="proxy_test_failed">Không thể kết nối: %1$s</string>
+    <string name="proxy_test_ok">Đã kết nối.</string>
+    <string name="proxy_testing">Đang kiểm tra...</string>
+    <string name="proxy_unavailable">Không thể truy cập proxy.</string>
+    <string name="proxy_username">Tên người dùng (tùy chọn)</string>
+    <string name="source_proxy">Proxy</string>
+    <string name="source_proxy_custom">Proxy tùy chỉnh</string>
+    <string name="source_proxy_custom_detail">Chỉ dùng proxy khác cho nguồn này.</string>
+    <string name="source_proxy_direct">Kết nối trực tiếp</string>
+    <string name="source_proxy_direct_detail">Luôn kết nối không qua proxy, kể cả khi proxy được bật.</string>
+    <string name="source_proxy_edit">Cài đặt proxy</string>
+    <string name="source_proxy_inherit">Dùng proxy của ứng dụng</string>
+    <string name="source_proxy_inherit_detail">Theo cài đặt Mạng của toàn ứng dụng.</string>
+    <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+    <string name="source_proxy_summary_direct">Kết nối trực tiếp</string>
+    <string name="source_proxy_summary_inherit">Đang dùng proxy của ứng dụng</string>
+    <string name="source_proxy_test">Kiểm tra proxy của nguồn này</string>
+    <string name="auto_play_on_bluetooth_connection">Tự động phát khi kết nối Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Tiếp tục phát khi tai nghe hoặc loa Bluetooth kết nối, trừ khi bạn tự tạm dừng</string>
 </resources>

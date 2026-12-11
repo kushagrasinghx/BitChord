@@ -398,6 +398,10 @@
     <string name="integrate_spotify_canvas">Spotify Canvas einrichten</string>
     <string name="lastfm_login">Last.fm-Anmeldung</string>
     <string name="lastfm_login_description">Melde dich mit deinem Last.fm-Konto an, um Scrobbling zu aktivieren.</string>
+    <string name="lastfm_waiting_for_approval">Erlaube BitChord auf der Last.fm-Seite und kehre dann hierher zurück. Der Rest geschieht automatisch.</string>
+    <string name="lastfm_continue_in_browser">Weiter zu Last.fm</string>
+    <string name="lastfm_open_again">Last.fm erneut öffnen</string>
+    <string name="lastfm_sign_in_expired">Diese Anmeldung ist abgelaufen. Tippe auf „Weiter zu Last.fm“, um es erneut zu versuchen.</string>
     <string name="lastfm_now_playing_subtitle">Aktualisiert Last.fm mit dem, was du gerade hörst</string>
     <string name="lead_with_song">Mit dem Song beginnen</string>
     <string name="lead_with_song_subtitle">Setzt den Titel statt des Künstlers in die fett gedruckte Zeile</string>
@@ -665,7 +669,7 @@
     <string name="no_lyrics_sources_enabled">Keine. Songtexte werden nicht abgerufen.</string>
     <string name="song_cache_large_subtitle">Behält bis zu %1$s heruntergeladenes Audio auf dem Speicher. Das kann einen spürbaren Teil deines freien Speicherplatzes beanspruchen.</string>
     <string name="song_cache_limit_subtitle">Behält heruntergeladenes Audio auf dem Speicher für sofortiges Springen und Wiederholen</string>
-    <string name="replay_genres_enabled_subtitle">Fragt Last.fm nach den Genres eines Künstlers. Nur der Künstlername wird gesendet.</string>
+    <string name="replay_genres_enabled_subtitle">Fragt MusicBrainz nach den Genres eines Künstlers. Nur der Künstlername wird gesendet.</string>
     <string name="replay_genres_disabled_subtitle">Das Replay-Genre-Diagramm bleibt ausgeblendet, solange dies deaktiviert ist</string>
     <string name="swipe_plays_next">Ein gewischter Song wird als Nächstes gespielt</string>
     <string name="swipe_adds_to_queue">Wenn deaktiviert, fügt Wischen den Song ans Ende der Warteschlange hinzu</string>
@@ -1102,10 +1106,13 @@
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">Startseite anpassen</string>
+    <string name="customize_home_subtitle">Bereiche einblenden, ausblenden und sortieren</string>
+    <string name="home_section_top_picks">Top-Titel für dich</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Intelligente Audio-Ausrichtung</string>
     <string name="smart_version_alignment_subtitle">Analysiert Wellenformen, um genau die passende Wiedergabestelle zu finden</string>
 
@@ -1277,12 +1284,6 @@
     </plurals>
     <string name="party_queue_full">Warteschlange ist voll (maximal %d Songs in der Party)</string>
 
-    <string name="paxsenix_api_key">PaxSenix API key</string>
-
-    <string name="paxsenix_api_key_configured">PaxSenix API key — configured</string>
-
-    <string name="paxsenix_api_key_missing">PaxSenix API key — optional, not configured</string>
-
 
 
 
@@ -1295,6 +1296,10 @@
 
     <string name="source_needs_lossless_output">Braucht eine verlustfreie Ausgabe · nutze ein Gerät, das Lossless unterstützt</string>
     <string name="source_needs_lossless_bt_codec">Braucht eine verlustfreie Ausgabe · Bluetooth nutzt %1$s; nutze ein Gerät, das Lossless unterstützt</string>
+    <string name="bt_codec_upgrade_title">Zu %1$s wechseln</string>
+    <string name="bt_codec_upgrade_detail">Deine Kopfhörer unterstützen %1$s, aber das Telefon nutzt %2$s. Tippe, um die Entwickleroptionen zu öffnen, und stelle dort Bluetooth-Audiocodec auf %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Deine Kopfhörer unterstützen %1$s, aber das Telefon nutzt %2$s. Tippe, um „Telefoninfo“ zu öffnen, tippe 7-mal auf Build-Nummer, um die Entwickleroptionen einzuschalten, und stelle dort Bluetooth-Audiocodec auf %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Braucht eine verlustfreie Ausgabe · Bluetooth nutzt %1$s, aber deine Kopfhörer unterstützen %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Braucht eine verlustfreie Ausgabe · der Bluetooth-Codec ist nicht erkennbar</string>
     <string name="source_downloads_on">Downloads erlaubt</string>
     <string name="source_downloads_off">Nur Streaming</string>
@@ -1560,4 +1565,118 @@
     <string name="drive_backup_row_subtitle">Replay auf all deinen Geräten sichern und synchronisieren</string>
     <string name="drive_over_cellular">Über mobile Daten synchronisieren</string>
     <string name="drive_over_cellular_subtitle">Wenn aus, warten automatische Synchronisierungen auf WLAN</string>
+    <string name="automix_art_transition">Cover-Übergang</string>
+    <string name="automix_art_transition_subtitle">Blendet Cover während AutoMix sanft zwischen Titeln über.</string>
+    <string name="automix_mini_art_transition">Cover-Übergang im Mini-Player</string>
+    <string name="automix_mini_art_transition_subtitle">Zeigt Cover-Übergänge im Mini-Player während AutoMix.</string>
+    <string name="show_best_part">Schaltfläche „Bester Teil“</string>
+    <string name="show_best_part_subtitle">Eine Schaltfläche auf dem Cover, die zur meistwiederholten Stelle des Songs springt</string>
+    <string name="replay_year_open">Dein Replay %1$s öffnen</string>
+    <string name="replay_year_building">Dein Jahr wird erstellt…</string>
+    <string name="replay_year_opener_start">Dein</string>
+    <string name="replay_year_opener_end">in BitChord</string>
+    <string name="replay_year_opener_detail">Schauen wir zurück auf das, was du gehört hast.</string>
+    <string name="replay_year_minutes_start">Dieses Jahr hast du Musik gehört für</string>
+    <plurals name="replay_year_minutes_word">
+        <item quantity="one">Minute</item>
+        <item quantity="other">Minuten</item>
+    </plurals>
+    <string name="replay_year_minutes_days_start">Das sind</string>
+    <string name="replay_year_minutes_days_value">%1$s Tage</string>
+    <string name="replay_year_minutes_hours_value">%1$s Stunden</string>
+    <string name="replay_year_minutes_days_end">Musik.</string>
+    <string name="replay_year_busiest_start">Dein größter Tag war</string>
+    <string name="replay_year_busiest_minutes">%1$s Minuten Musik an einem Tag</string>
+    <string name="replay_year_busiest_song">Vor allem %1$s</string>
+    <string name="replay_year_clock_start">Am aktivsten warst du gegen</string>
+    <string name="replay_year_night_owl">Nachteule</string>
+    <string name="replay_year_night_owl_detail">Ein Großteil deines Hörens fand nach 22 Uhr statt.</string>
+    <string name="replay_year_early_bird">Frühaufsteher</string>
+    <string name="replay_year_early_bird_detail">Deine Tage begannen vor 10 Uhr mit Musik.</string>
+    <string name="replay_year_golden_hour">Goldene Stunde</string>
+    <string name="replay_year_golden_hour_detail">Abends kam die Musik zum Vorschein.</string>
+    <string name="replay_year_daytime">Tagträumer</string>
+    <string name="replay_year_daytime_detail">Du hast die Musik den ganzen Tag laufen lassen.</string>
+    <string name="replay_year_all_day">Rund um die Uhr</string>
+    <string name="replay_year_all_day_detail">Morgens, mittags oder nachts – irgendetwas lief immer.</string>
+    <string name="replay_year_genres_start">Dein Sound in diesem Jahr</string>
+    <string name="replay_year_artist_start">Dein Top-Künstler in diesem Jahr war…</string>
+    <string name="replay_year_minutes_together">%1$s Minuten zusammen</string>
+    <string name="replay_year_top_artists">Deine Top-Künstler</string>
+    <string name="replay_year_song_start">Und dein Song des Jahres…</string>
+    <plurals name="replay_year_played_times">
+        <item quantity="one">%1$s-mal gespielt</item>
+        <item quantity="other">%1$s-mal gespielt</item>
+    </plurals>
+    <string name="replay_year_top_songs">Deine weiteren Top-Songs</string>
+    <string name="replay_year_albums">Alben, in denen du gelebt hast</string>
+    <string name="replay_year_months">Dein Jahr, Monat für Monat</string>
+    <string name="replay_year_discovery_start">Dieses Jahr hast du entdeckt</string>
+    <plurals name="replay_year_songs_word">
+        <item quantity="one">Song</item>
+        <item quantity="other">Songs</item>
+    </plurals>
+    <plurals name="replay_year_artists_word">
+        <item quantity="one">Künstler</item>
+        <item quantity="other">Künstler</item>
+    </plurals>
+    <plurals name="replay_year_albums_word">
+        <item quantity="one">Album</item>
+        <item quantity="other">Alben</item>
+    </plurals>
+    <string name="replay_year_summary_title">Dein %1$s</string>
+    <string name="replay_year_summary_artists">Top-Künstler</string>
+    <string name="replay_year_summary_songs">Top-Songs</string>
+    <string name="replay_year_summary_minutes">Gehörte Minuten</string>
+    <string name="replay_year_mute">Story stummschalten</string>
+    <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <string name="haptic_feedback">Haptisches Feedback</string>
+    <string name="haptic_feedback_subtitle">Vibriert bei Bedienelementen und wenn die Wiedergabe pausiert, fortgesetzt wird oder der Titel wechselt, auf diesem Telefon und einer verbundenen Uhr.</string>
+    <string name="network">Netzwerk</string>
+    <string name="proxy">Proxy</string>
+    <string name="proxy_auth_failed">Der Proxy hat den Benutzernamen oder das Passwort abgelehnt.</string>
+    <string name="proxy_credentials_hint">Nur wenn der Proxy sie verlangt. Das Passwort wird verschlüsselt auf diesem Gerät gespeichert.</string>
+    <string name="proxy_enable">Proxy verwenden</string>
+    <string name="proxy_enable_subtitle">Netzwerkanfragen von BitChord über den untenstehenden Proxy senden.</string>
+    <string name="proxy_host">Host</string>
+    <string name="proxy_host_hint">proxy.example.com oder 192.0.2.10</string>
+    <string name="proxy_host_required">Proxy-Host eingeben.</string>
+    <string name="proxy_https_note">Android kann keine TLS-Verbindung zum Proxy selbst aufbauen. Verwende HTTP für HTTPS-Ziele; sie werden per CONNECT getunnelt.</string>
+    <string name="proxy_invalid_host">Gültigen Hostnamen oder gültige IP-Adresse eingeben.</string>
+    <string name="proxy_invalid_port">Port zwischen 1 und 65535 eingeben.</string>
+    <string name="proxy_mode">Modus</string>
+    <string name="proxy_not_configured">Aktiviert, aber kein Endpunkt festgelegt</string>
+    <string name="proxy_off">Aus - direkte Verbindung</string>
+    <string name="proxy_on">An</string>
+    <string name="proxy_password">Passwort (optional)</string>
+    <string name="proxy_port">Port</string>
+    <string name="proxy_port_hint">8080</string>
+    <string name="proxy_port_required">Proxy-Port eingeben.</string>
+    <string name="proxy_protocol">Protokoll</string>
+    <string name="proxy_protocol_http">HTTP</string>
+    <string name="proxy_protocol_https">HTTPS</string>
+    <string name="proxy_protocol_socks5">SOCKS5</string>
+    <string name="proxy_reset">Zurücksetzen</string>
+    <string name="proxy_save">Speichern</string>
+    <string name="proxy_subtitle">BitChord über einen HTTP-, HTTPS- oder SOCKS5-Proxy leiten.</string>
+    <string name="proxy_test">Verbindung testen</string>
+    <string name="proxy_test_failed">Verbindung fehlgeschlagen: %1$s</string>
+    <string name="proxy_test_ok">Verbunden.</string>
+    <string name="proxy_testing">Wird getestet...</string>
+    <string name="proxy_unavailable">Der Proxy ist nicht erreichbar.</string>
+    <string name="proxy_username">Benutzername (optional)</string>
+    <string name="source_proxy">Proxy</string>
+    <string name="source_proxy_custom">Benutzerdefinierter Proxy</string>
+    <string name="source_proxy_custom_detail">Nur für diese Quelle einen anderen Proxy verwenden.</string>
+    <string name="source_proxy_direct">Direkte Verbindung</string>
+    <string name="source_proxy_direct_detail">Immer ohne Proxy verbinden, auch wenn einer aktiviert ist.</string>
+    <string name="source_proxy_edit">Proxy-Einstellungen</string>
+    <string name="source_proxy_inherit">App-Proxy verwenden</string>
+    <string name="source_proxy_inherit_detail">Der appweiten Netzwerk-Einstellung folgen.</string>
+    <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+    <string name="source_proxy_summary_direct">Direkte Verbindung</string>
+    <string name="source_proxy_summary_inherit">App-Proxy wird verwendet</string>
+    <string name="source_proxy_test">Proxy dieser Quelle testen</string>
+    <string name="auto_play_on_bluetooth_connection">Automatisch abspielen bei Bluetooth-Verbindung</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Setzt die Wiedergabe fort, wenn sich Bluetooth-Kopfhörer oder ein Lautsprecher verbinden – außer du hast selbst pausiert</string>
 </resources>

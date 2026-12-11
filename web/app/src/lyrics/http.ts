@@ -13,16 +13,13 @@ import { getBridge } from '@/extension/bridge';
  *   that send no CORS headers or need headers a page can't set.
  */
 
-/** Hosts the page can't reach itself: KuGou, Musixmatch, Genius and Apple's catalogue (for PaxSenix). */
+/** Hosts the page can't reach itself: KuGou, Genius and Apple's catalogue. */
 export const LYRIC_EXTENSION_ORIGINS = [
   'https://mobileservice.kugou.com',
   'https://lyrics.kugou.com',
-  'https://apic.musixmatch.com',
-  'https://www.musixmatch.com',
   'https://genius.com',
   'https://music.apple.com',
   'https://amp-api.music.apple.com',
-  'https://api.paxsenix.org',
   'https://lyrics-api.boidu.dev',
   'https://unison.boidu.dev',
 ];
@@ -68,7 +65,7 @@ if (typeof window !== 'undefined') {
 export interface GetOptions {
   route?: 'direct' | 'extension';
   headers?: Record<string, string>;
-  /** Longer deadline for authenticated routes that look things up upstream (PaxSenix). */
+  /** Longer deadline for slower upstream lookups. */
   patient?: boolean;
 }
 

@@ -24,6 +24,7 @@ import {
   restoreLastPlayback,
   usePlayer,
 } from '@/state/player';
+import { toast } from '@/state/toast';
 import { useUi } from '@/state/ui';
 
 const SAVE_INTERVAL_MS = 5_000;
@@ -74,29 +75,37 @@ export function chooseSignedInResume(
   return null;
 }
 
-function capturePlaybackSnapshot(): SavedPlayback | null {
+function trackFromNowPlaying(): Track | null {
   const { queue, index, nowPlaying } = usePlayer.getState();
   if (!nowPlaying) return null;
   const entry = queue[index];
   const baseTrack = entry?.track.videoId === nowPlaying.videoId ? entry.track : null;
-  const track: Track = baseTrack
-    ? {
-        ...baseTrack,
-        title: baseTrack.title || nowPlaying.title,
-        thumbnail: baseTrack.thumbnail ?? nowPlaying.artworkUrl,
-        durationSec: baseTrack.durationSec ?? (nowPlaying.durationSec > 0 ? nowPlaying.durationSec : null),
-      }
-    : {
-        videoId: nowPlaying.videoId,
-        title: nowPlaying.title,
-        artists: nowPlaying.artist ? [{ name: nowPlaying.artist, id: null }] : [],
-        album: null,
-        durationSec: nowPlaying.durationSec > 0 ? nowPlaying.durationSec : null,
-        explicit: false,
-        thumbnail: nowPlaying.artworkUrl,
-        index: null,
-        plays: null,
-      };
+  if (baseTrack) {
+    return {
+      ...baseTrack,
+      title: baseTrack.title || nowPlaying.title,
+      thumbnail: baseTrack.thumbnail ?? nowPlaying.artworkUrl,
+      durationSec: baseTrack.durationSec ?? (nowPlaying.durationSec > 0 ? nowPlaying.durationSec : null),
+    };
+  }
+  return {
+    videoId: nowPlaying.videoId,
+    title: nowPlaying.title,
+    artists: nowPlaying.artist ? [{ name: nowPlaying.artist, id: null }] : [],
+    album: null,
+    durationSec: nowPlaying.durationSec > 0 ? nowPlaying.durationSec : null,
+    explicit: false,
+    thumbnail: nowPlaying.artworkUrl,
+    index: null,
+    plays: null,
+  };
+}
+
+function capturePlaybackSnapshot(): SavedPlayback | null {
+  const { queue, index, nowPlaying } = usePlayer.getState();
+  const track = trackFromNowPlaying();
+  if (!nowPlaying || !track) return null;
+  const entry = queue[index];
   const playhead = getPlayhead();
   const positionSec = playhead ? Math.max(0, playhead.sec) : 0;
   const durationSec = nowPlaying.durationSec > 0 ? nowPlaying.durationSec : (track.durationSec ?? 0);
@@ -320,6 +329,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
         repeat: s.repeat,
         muted: s.muted,
         canRate,
+        canRadio: Boolean(videoId && !videoId.startsWith('src:')),
         liked: likeData === 'LIKE',
         title: s.nowPlaying?.title ?? null,
         artist: s.nowPlaying?.artist ?? null,
@@ -382,6 +392,15 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
             void queryClient.invalidateQueries({ queryKey: ['music', 'library', 'songs'] });
             void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', LIKED_MUSIC_PLAYLIST] });
             void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
+          });
+      } else if (action === 'startRadio') {
+        const track = trackFromNowPlaying();
+        if (!track || track.videoId.startsWith('src:')) return;
+        void usePlayer
+          .getState()
+          .startRadio(track)
+          .catch(() => {
+            toast('Couldn’t start a radio for this song');
           });
       } else if (action === 'openArtist') {
         const state = usePlayer.getState();

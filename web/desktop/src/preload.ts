@@ -65,6 +65,7 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       repeat: 'off' | 'all' | 'one';
       muted: boolean;
       canRate: boolean;
+      canRadio?: boolean;
       liked: boolean;
       title: string | null;
       artist: string | null;
@@ -83,6 +84,7 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
           | 'repeatOne'
           | 'toggleMute'
           | 'toggleLike'
+          | 'startRadio'
           | 'openArtist'
           | 'openSong',
       ) => void,
@@ -100,6 +102,7 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
           | 'repeatOne'
           | 'toggleMute'
           | 'toggleLike'
+          | 'startRadio'
           | 'openArtist'
           | 'openSong',
       ) => callback(action);

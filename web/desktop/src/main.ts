@@ -13,7 +13,7 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
 import { releaseMemoryWhileHidden } from './memory';
-import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
+import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
 import { revealDownload, saveDownload } from './downloads';
@@ -248,6 +248,7 @@ function createMainWindow(): void {
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
   thumbar?.attach(mainWindow);
+  attachTrayWindow(mainWindow);
 
   // Tell the page when the window enters or leaves OS full screen, so the
   // full-screen player can show or hide its own toggle accordingly.
@@ -348,6 +349,9 @@ app.whenReady().then(async () => {
   thumbar = setUpThumbar(() => mainWindow);
   ipcMain.on('bitchord-playback:thumbar', (event, state: unknown) => {
     if (fromPage(event)) thumbar?.update(state);
+  });
+  ipcMain.on('bitchord-playback:tray', (event, state: unknown) => {
+    if (fromPage(event)) updateTrayPlayback(state);
   });
 
   // Window full screen, backed by the OS (Windows API) rather than the page's

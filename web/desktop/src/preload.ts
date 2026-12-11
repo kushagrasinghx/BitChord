@@ -57,6 +57,47 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       ipcRenderer.on('bitchord-playback:thumbar-action', handler);
       return () => ipcRenderer.removeListener('bitchord-playback:thumbar-action', handler);
     },
+    updateTray: (state: {
+      hasTrack: boolean;
+      playing: boolean;
+      hasNext: boolean;
+      shuffle: boolean;
+      repeat: 'off' | 'all' | 'one';
+      muted: boolean;
+      title: string | null;
+      artist: string | null;
+      artworkUrl: string | null;
+    }) => ipcRenderer.send('bitchord-playback:tray', state),
+    onTrayAction: (
+      callback: (
+        action:
+          | 'togglePlay'
+          | 'previous'
+          | 'next'
+          | 'toggleShuffle'
+          | 'cycleRepeat'
+          | 'repeatOff'
+          | 'repeatAll'
+          | 'repeatOne'
+          | 'toggleMute',
+      ) => void,
+    ) => {
+      const handler = (
+        _event: unknown,
+        action:
+          | 'togglePlay'
+          | 'previous'
+          | 'next'
+          | 'toggleShuffle'
+          | 'cycleRepeat'
+          | 'repeatOff'
+          | 'repeatAll'
+          | 'repeatOne'
+          | 'toggleMute',
+      ) => callback(action);
+      ipcRenderer.on('bitchord-playback:tray-action', handler);
+      return () => ipcRenderer.removeListener('bitchord-playback:tray-action', handler);
+    },
   },
   windowControls: {
     minimize: () => ipcRenderer.send('window:minimize'),

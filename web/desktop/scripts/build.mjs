@@ -68,6 +68,17 @@ await build({
   format: 'cjs',
 });
 
+await build({
+  ...common,
+  entryPoints: [`${root}src/trayPreload.ts`],
+  outfile: `${root}out/trayPreload.cjs`,
+  platform: 'browser',
+  target: 'chrome130',
+  format: 'cjs',
+});
+
+cpSync(`${root}src/tray.html`, `${root}out/tray.html`);
+
 if (!existsSync(`${root}renderer/index.html`)) {
   console.warn('\nrenderer/ is empty: run with --with-app to build the site into it, or use `pnpm dev` against the Vite server.');
 }

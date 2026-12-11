@@ -335,6 +335,64 @@ export function useDesktopPlaybackSync(): void {
     };
   }, []);
 
+  // System tray context menu playback state & controls.
+  useEffect(() => {
+    const playbackApi = desktop?.playback;
+    if (!playbackApi?.updateTray || !playbackApi?.onTrayAction) return;
+
+    const pushTray = () => {
+      const s = usePlayer.getState();
+      playbackApi.updateTray?.({
+        hasTrack: s.nowPlaying !== null,
+        playing: s.status === 'playing' || s.status === 'buffering',
+        hasNext: s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0),
+        shuffle: s.shuffle,
+        repeat: s.repeat,
+        muted: s.muted,
+        title: s.nowPlaying?.title ?? null,
+        artist: s.nowPlaying?.artist ?? null,
+        artworkUrl: s.nowPlaying?.artworkUrl ?? null,
+      });
+    };
+
+    pushTray();
+    const unsubPlayer = usePlayer.subscribe((s, prev) => {
+      if (
+        s.nowPlaying?.videoId !== prev.nowPlaying?.videoId ||
+        s.nowPlaying?.title !== prev.nowPlaying?.title ||
+        s.nowPlaying?.artist !== prev.nowPlaying?.artist ||
+        s.nowPlaying?.artworkUrl !== prev.nowPlaying?.artworkUrl ||
+        s.status !== prev.status ||
+        s.index !== prev.index ||
+        s.queue.length !== prev.queue.length ||
+        s.repeat !== prev.repeat ||
+        s.shuffle !== prev.shuffle ||
+        s.autoplay !== prev.autoplay ||
+        s.muted !== prev.muted
+      ) {
+        pushTray();
+      }
+    });
+
+    const unsubAction = playbackApi.onTrayAction((action) => {
+      const { togglePlay, previous, next, toggleShuffle, cycleRepeat, setRepeat, toggleMute } = usePlayer.getState();
+      if (action === 'togglePlay') togglePlay();
+      else if (action === 'previous') previous();
+      else if (action === 'next') next();
+      else if (action === 'toggleShuffle') toggleShuffle();
+      else if (action === 'cycleRepeat') cycleRepeat();
+      else if (action === 'repeatOff') setRepeat('off');
+      else if (action === 'repeatAll') setRepeat('all');
+      else if (action === 'repeatOne') setRepeat('one');
+      else if (action === 'toggleMute') toggleMute();
+    });
+
+    return () => {
+      unsubPlayer();
+      unsubAction();
+    };
+  }, []);
+
   // Fast YouTube track sync + background audio prefetch when auth/extension is ready and Sync Song is on.
   useEffect(() => {
     const playbackApi = desktop?.playback;

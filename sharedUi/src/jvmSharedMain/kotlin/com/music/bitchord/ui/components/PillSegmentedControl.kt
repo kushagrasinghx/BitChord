@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
+import com.music.bitchord.ui.haptics.HapticsSettings
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -63,6 +64,8 @@ fun PillSegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** Segments shown but not offered: their labels dimmed, taps ignored. */
+    disabled: Set<Int> = emptySet(),
 ) {
     if (options.isEmpty()) return
     val haptics = LocalHapticFeedback.current
@@ -164,9 +167,15 @@ fun PillSegmentedControl(
                         modifier = Modifier
                             .atX(starts[index])
                             .width(with(density) { widths[index].toDp() })
-                            .clickable(enabled = enabled, interactionSource = null, indication = null) {
+                            .clickable(
+                                enabled = enabled && index !in disabled,
+                                interactionSource = null,
+                                indication = null,
+                            ) {
                                 if (index != selected) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (HapticsSettings.enabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                     onSelect(index)
                                 }
                             }
@@ -176,7 +185,7 @@ fun PillSegmentedControl(
                         Text(
                             text = label,
                             style = style,
-                            color = labelColor,
+                            color = if (index in disabled) labelColor.copy(alpha = DISABLED_LABEL_ALPHA) else labelColor,
                             maxLines = 1,
                             softWrap = false,
                         )
@@ -210,3 +219,4 @@ private val LABEL_PADDING = 18.dp
 private val LABEL_VERTICAL_PADDING = 9.dp
 private val EDGE_FADE = 28.dp
 private const val PILL_DAMPING = 0.8f
+private const val DISABLED_LABEL_ALPHA = 0.3f

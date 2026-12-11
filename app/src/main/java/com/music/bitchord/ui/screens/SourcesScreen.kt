@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.music.bitchord.playback.audio.LosslessOutput
+import com.music.bitchord.playback.audio.bluetooth.CodecSettings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.proxy.ProxyMode
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.permits
 import com.music.bitchord.data.smb.SmbRepository
@@ -111,6 +113,10 @@ fun SourcesScreen(
      * and the mini player.
      */
     onEditSource: (SourceConfig) -> Unit,
+    /** Asks the activity to open an addon's quality list — raised for the same reason as [onEditSource]. */
+    onChooseSourceQuality: (SourceConfig) -> Unit,
+    /** Asks the activity to open one addon's proxy editor. */
+    onEditSourceProxy: (SourceConfig) -> Unit,
     /**
      * Asks the activity to open the WebDAV editor — raised for the same
      * reason as [onEditSource]: the frosted alert cannot be drawn from inside
@@ -147,7 +153,11 @@ fun SourcesScreen(
     // say why. Except an addon waiting on a lossless output: it is not to be
     // contacted at all until one is connected, and connecting one re-runs this.
     val probeKey = configs.filter { it.kind.needsServer }
-        .joinToString { "${it.id}@${it.baseUrl}@${it.checkValidLossless}" } + "@${losslessOutput.capable}"
+        .joinToString {
+            "${it.id}@${it.baseUrl}@${it.checkValidLossless}@" +
+                "${it.proxy.mode}@${it.proxy.protocol}@${it.proxy.host}@${it.proxy.port}@" +
+                "${it.proxy.username}@${it.proxy.password.isNotEmpty()}"
+        } + "@${losslessOutput.capable}"
     LaunchedEffect(probeKey) {
         configs.filter { it.kind.needsServer && it.isComplete && !it.awaitsLosslessOutput }.forEach { config ->
             val source = SourceRegistry.instance(config.id) ?: return@forEach
@@ -168,7 +178,10 @@ fun SourcesScreen(
             if (source is AddonSource) {
                 val named = withContext(Dispatchers.IO) { runCatching { source.manifestName() }.getOrNull() }
                 if (named != null && named != config.label) {
-                    SourceRegistry.update(config.copy(label = named))
+                    // Off the stored config, not the one this pass started with:
+                    // the probe above may have just refreshed it, and the user
+                    // may have picked a quality in the meantime.
+                    SourceRegistry.config(config.id)?.let { SourceRegistry.update(it.copy(label = named)) }
                 }
             }
         }
@@ -244,6 +257,8 @@ fun SourcesScreen(
                         // delete. JioSaavn and YouTube have no address to
                         // change, so a tap on them would open an empty editor.
                         onClick = if (config.kind.needsServer) ({ onEditSource(config) }) else null,
+                        onChooseQuality = { onChooseSourceQuality(config) },
+                        onEditProxy = { onEditSourceProxy(config) },
                         // YouTube gets no switch at all — see
                         // [SourceRegistry.setEnabled] for why one would be a lie.
                         onToggle = if (config.kind == SourceKind.YOUTUBE) {
@@ -283,6 +298,15 @@ fun SourcesScreen(
             if (waiting && losslessOutput.bluetoothCodecUnknown) {
                 RowDivider()
                 BluetoothCodecPermissionRow()
+            }
+            // Headphones that offer a codec that would pass but are using
+            // another — they picked it themselves when they connected. Only the
+            // phone's Developer options can switch it, so point there.
+            val better = losslessOutput.betterBluetoothCodec
+            val current = losslessOutput.bluetoothCodec
+            if (waiting && better != null && current != null) {
+                RowDivider()
+                BluetoothCodecUpgradeRow(current = current, better = better)
             }
 
             RowDivider()
@@ -489,12 +513,17 @@ private fun ReorderableAddons(
     /** Which slot of [liveOrder] it began on. */
     var startIndex by remember { mutableIntStateOf(0) }
 
-    // The distance from one row's top to the next — the row plus the hairline
-    // above it, measured off the wrapper holding both. Frozen for the duration
-    // of a gesture so a relayout mid-drag cannot move the boundaries the drag
-    // is being measured against underneath it.
-    var pitchPx by remember { mutableFloatStateOf(0f) }
-    var lockedPitchPx by remember { mutableFloatStateOf(0f) }
+    // Each row's height — the row plus its trailing hairline, measured off the
+    // wrapper holding both — by addon id. Per row rather than one shared pitch,
+    // because a row's status line wraps to as many lines as its message needs,
+    // so an addon with an error stands taller than its neighbours. Frozen for
+    // the duration of a gesture so a relayout mid-drag cannot move the
+    // boundaries the drag is being measured against underneath it.
+    val heights = remember { mutableStateMapOf<String, Float>() }
+    var lockedHeights by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+
+    /** How far the dragged row's slot has moved since the gesture began: the heights of the rows it has passed. */
+    var slotShift by remember { mutableFloatStateOf(0f) }
 
     liveOrder.forEachIndexed { index, config ->
         // Keyed on the config's id so this composable — gesture and all —
@@ -508,7 +537,7 @@ private fun ReorderableAddons(
                 modifier = Modifier
                     .fillMaxWidth()
                     .zIndex(if (isDragging) 1f else 0f)
-                    .onSizeChanged { pitchPx = it.height.toFloat() }
+                    .onSizeChanged { heights[config.id] = it.height.toFloat() }
                     .graphicsLayer {
                         // Read in the draw phase, so a drag moves the row
                         // without recomposing the list at all. The row sits
@@ -516,12 +545,7 @@ private fun ReorderableAddons(
                         // picked up, less whatever the swaps have already moved
                         // its slot — so a swap relocates the slot and shortens
                         // this by exactly as much, and the row does not budge.
-                        translationY = if (isDragging) {
-                            totalDrag -
-                                (liveOrder.indexOfFirst { it.id == config.id } - startIndex) * lockedPitchPx
-                        } else {
-                            0f
-                        }
+                        translationY = if (isDragging) totalDrag - slotShift else 0f
                     },
             ) {
                 row(index + 1, config) {
@@ -539,39 +563,50 @@ private fun ReorderableAddons(
                                     onDragStart = {
                                         dragged = config.id
                                         totalDrag = 0f
+                                        slotShift = 0f
                                         startIndex = liveOrder.indexOfFirst { it.id == config.id }
-                                        lockedPitchPx = pitchPx
+                                        lockedHeights = heights.toMap()
                                     },
                                     onDrag = { change, delta ->
                                         change.consume()
-                                        val pitch = lockedPitchPx
-                                        if (pitch <= 0f) return@detectDragGestures
+                                        val height = { id: String -> lockedHeights[id] ?: 0f }
                                         var at = liveOrder.indexOfFirst { it.id == config.id }
-                                        if (at < 0) return@detectDragGestures
+                                        if (at < 0 || lockedHeights.isEmpty()) return@detectDragGestures
 
                                         // Held past either end the row stops
                                         // there under the finger, rather than
                                         // running off the list and having to be
-                                        // dragged all the way back.
+                                        // dragged all the way back. The ends are
+                                        // the rows above and below the slot it
+                                        // started in, taken from the current
+                                        // order with the swaps undone.
+                                        val others = liveOrder.filterNot { it.id == config.id }
                                         totalDrag = (totalDrag + delta.y).coerceIn(
-                                            -startIndex * pitch,
-                                            (liveOrder.lastIndex - startIndex) * pitch,
+                                            -others.take(startIndex).sumOf { height(it.id).toDouble() }.toFloat(),
+                                            others.drop(startIndex).sumOf { height(it.id).toDouble() }.toFloat(),
                                         )
 
                                         // A loop, not an `if`: one pointer event
                                         // can cover several rows when the finger
                                         // is quick, and settling one row per
                                         // event would leave the list trailing.
+                                        // A swap with a neighbour moves the slot
+                                        // by that neighbour's height, so the
+                                        // threshold is a share of the row being
+                                        // passed, whatever height either row is.
                                         while (true) {
-                                            val travelled = totalDrag / pitch
-                                            val moved = (at - startIndex).toFloat()
-                                            if (travelled > moved + SWAP_THRESHOLD && at < liveOrder.lastIndex) {
+                                            val offset = totalDrag - slotShift
+                                            val below = liveOrder.getOrNull(at + 1)?.let { height(it.id) }
+                                            val above = liveOrder.getOrNull(at - 1)?.let { height(it.id) }
+                                            if (below != null && below > 0f && offset > below * SWAP_THRESHOLD) {
                                                 liveOrder = liveOrder.toMutableList()
                                                     .apply { add(at + 1, removeAt(at)) }
+                                                slotShift += below
                                                 at++
-                                            } else if (travelled < moved - SWAP_THRESHOLD && at > 0) {
+                                            } else if (above != null && above > 0f && offset < -above * SWAP_THRESHOLD) {
                                                 liveOrder = liveOrder.toMutableList()
                                                     .apply { add(at - 1, removeAt(at)) }
+                                                slotShift -= above
                                                 at--
                                             } else {
                                                 break
@@ -581,11 +616,13 @@ private fun ReorderableAddons(
                                     onDragEnd = {
                                         dragged = null
                                         totalDrag = 0f
+                                        slotShift = 0f
                                         onReorder(liveOrder)
                                     },
                                     onDragCancel = {
                                         dragged = null
                                         totalDrag = 0f
+                                        slotShift = 0f
                                         liveOrder = addons
                                     },
                                 )
@@ -593,10 +630,9 @@ private fun ReorderableAddons(
                     )
                 }
                 // After the row, not before it, so every wrapper is exactly one
-                // row plus one hairline — the pitch the drag measures against.
+                // row plus one hairline — the height the drag measures it by.
                 // With the divider leading, the first wrapper was short by a
-                // rule and whichever row reported its size last decided the
-                // pitch for all of them.
+                // rule.
                 RowDivider()
             }
         }
@@ -605,7 +641,7 @@ private fun ReorderableAddons(
 
 /**
  * How far past a neighbour the finger has to carry a row before the two trade
- * places, as a share of one row's pitch.
+ * places, as a share of the height of the row being passed.
  *
  * Deliberately more than half, for the reason spelled out in
  * [LyricsSourcesDialog][com.music.bitchord.ui.components.LyricsSourcesDialog]:
@@ -734,7 +770,55 @@ private fun BluetoothCodecPermissionRow() {
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+            )
+        }
+    }
+}
+
+/**
+ * "Switch to LDAC": the headphones offer a codec that passes the lossless
+ * gate, but the phone is on another. Opens Developer options, where
+ * Bluetooth audio codec is the only switch for it — or About phone, to turn
+ * Developer options on first.
+ */
+@Composable
+private fun BluetoothCodecUpgradeRow(current: String, better: String) {
+    val context = LocalContext.current
+    var developerOptions by remember { mutableStateOf(CodecSettings.developerOptionsEnabled(context)) }
+    // Back from Settings, where Developer options may have just been turned on.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        developerOptions = CodecSettings.developerOptionsEnabled(context)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { CodecSettings.open(context) }
+            .heightIn(min = 60.dp)
+            .padding(horizontal = ROW_INSET, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(24.dp))
+        Icon(
+            imageVector = SfIcons.Bluetooth,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(ICON_SIZE),
+        )
+        Spacer(Modifier.width(ICON_GAP))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.bt_codec_upgrade_title, better),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(
+                    if (developerOptions) R.string.bt_codec_upgrade_detail else R.string.bt_codec_upgrade_detail_enable,
+                    better,
+                    current,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -746,6 +830,8 @@ private fun SourceRow(
     config: SourceConfig,
     health: SourceHealth?,
     onClick: (() -> Unit)?,
+    onChooseQuality: () -> Unit,
+    onEditProxy: () -> Unit,
     /** Null for a source that cannot be switched off, which gets a label instead. */
     onToggle: ((Boolean) -> Unit)?,
     /** On, but skipped by the ceiling the current connection is set to. */
@@ -811,6 +897,45 @@ private fun SourceRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // Read off the stored manifest, so it can still be set while the
+            // addon is down or waiting on a lossless output. One line whatever
+            // the label's length, so it adds the same height to every addon;
+            // the full label is in the list it opens.
+            val quality = config.activeQuality
+            if (config.kind == SourceKind.ADDON && config.isComplete && quality != null) {
+                Row(
+                    modifier = Modifier
+                        .clickable(
+                            onClickLabel = stringResource(R.string.audio_quality),
+                            onClick = onChooseQuality,
+                        )
+                        .padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = SfIcons.Tune,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = quality.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = SfIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(10.dp),
+                    )
+                }
+            }
             Text(
                 // The ceiling outranks the health line: a source that isn't
                 // going to be asked at all is not usefully described by
@@ -821,6 +946,12 @@ private fun SourceRow(
                     awaitingOutput != null -> when {
                         awaitingOutput.bluetoothCodecUnknown ->
                             stringResource(R.string.source_needs_lossless_bt_unknown)
+                        awaitingOutput.bluetoothCodec != null && awaitingOutput.betterBluetoothCodec != null ->
+                            stringResource(
+                                R.string.source_needs_lossless_bt_upgrade,
+                                awaitingOutput.bluetoothCodec,
+                                awaitingOutput.betterBluetoothCodec,
+                            )
                         awaitingOutput.bluetoothCodec != null ->
                             stringResource(R.string.source_needs_lossless_bt_codec, awaitingOutput.bluetoothCodec)
                         else -> stringResource(R.string.source_needs_lossless_output)
@@ -846,7 +977,9 @@ private fun SourceRow(
                     health is SourceHealth.Rejected -> MaterialTheme.colorScheme.error
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                maxLines = 2,
+                // No line limit: an error is only useful read in full, so the
+                // row grows to fit it. [ReorderableAddons] measures each row's
+                // own height, so a tall row still drags correctly.
             )
             // The addon's own `allowDownloads`, on a line of its own and both
             // ways round, so whether downloads come from it is answered here
@@ -876,6 +1009,56 @@ private fun SourceRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                    )
+                }
+            }
+            // Per-source routing is shown on the row rather than buried in the
+            // editor: "this addon uses a different proxy" is part of what the
+            // row means, and the line is also the way in to change it.
+            if (config.kind.isUserAdded && config.isComplete) {
+                Row(
+                    modifier = Modifier
+                        .clickable(
+                            onClickLabel = stringResource(R.string.source_proxy_edit),
+                            onClick = onEditProxy,
+                        )
+                        .padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = SfIcons.Dns,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = when (config.proxy.mode) {
+                            ProxyMode.INHERIT -> stringResource(R.string.source_proxy_summary_inherit)
+                            ProxyMode.DIRECT -> stringResource(R.string.source_proxy_summary_direct)
+                            ProxyMode.CUSTOM -> if (config.proxy.host.isBlank() || config.proxy.port == 0) {
+                                stringResource(R.string.proxy_not_configured)
+                            } else {
+                                stringResource(
+                                    R.string.source_proxy_summary_custom,
+                                    config.proxy.protocol.name,
+                                    config.proxy.host,
+                                    config.proxy.port,
+                                )
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = SfIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(10.dp),
                     )
                 }
             }

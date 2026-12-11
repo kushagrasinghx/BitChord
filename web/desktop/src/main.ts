@@ -317,7 +317,12 @@ async function serveDesktopSettings(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
-  ensureAppFolders();
+  // The app still runs without them; saving and downloads report their own failures.
+  try {
+    ensureAppFolders();
+  } catch (error) {
+    console.warn('BitChord: couldn’t create the app folder', error);
+  }
   serveRenderer();
   serveAddonMedia(PAGE_ORIGIN);
   installHeaderRules();

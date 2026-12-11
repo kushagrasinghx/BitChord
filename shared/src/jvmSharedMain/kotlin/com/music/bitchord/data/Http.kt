@@ -145,6 +145,7 @@ object Http {
         // derived from this one.
         .proxySelector(ProxyRouter.selector)
         .proxyAuthenticator(ProxyRouter.proxyAuthenticator)
+        .addInterceptor(ProxyRouter.failClosedInterceptor)
         .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
         .build()
 

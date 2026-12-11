@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Authenticator
 import okhttp3.ConnectionPool
 import okhttp3.Credentials
+import okhttp3.Interceptor
 import okhttp3.Request
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -16,6 +17,19 @@ import java.net.SocketAddress
 import java.net.URI
 import java.util.concurrent.TimeUnit
 import java.net.Authenticator as JavaAuthenticator
+
+/**
+ * A proxy that is switched on but cannot be used.
+ *
+ * Raised by [ProxyRouter.proxyFor] and, for real calls, by
+ * [ProxyRouter.failClosedInterceptor] before any connection is planned. It is
+ * never thrown from the [ProxySelector] itself: OkHttp 5's route planner
+ * retries an IOException from route selection forever (the selector never
+ * yields a route list, so the planner always believes more routes remain),
+ * and rethrows anything else on its dispatcher thread, crashing the app on an
+ * async call. A [java.net.ProtocolException] so OkHttp does not retry it.
+ */
+class ProxyConfigurationException(message: String) : java.net.ProtocolException(message)
 
 /**
  * One source's host-to-proxy decision, handed to [ProxyRouter] by the registry.
@@ -85,11 +99,41 @@ object ProxyRouter {
         }
     }
 
+    /**
+     * Where a fail-closed route points the connection: a name under the
+     * reserved `.invalid` domain, which never resolves, so the connection
+     * fails without ever going direct. [failClosedInterceptor] normally stops
+     * the call before this is reached; this covers hops it cannot see, such as
+     * a redirect to a host whose route is broken.
+     */
+    private val failClosed: Proxy =
+        Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("proxy-misconfigured.invalid", 9))
+
     val selector: ProxySelector = object : ProxySelector() {
-        override fun select(uri: URI?): List<Proxy> =
-            listOf(if (uri == null) Proxy.NO_PROXY else proxyFor(uri))
+        override fun select(uri: URI?): List<Proxy> = listOf(
+            if (uri == null) {
+                Proxy.NO_PROXY
+            } else {
+                try {
+                    proxyFor(uri)
+                } catch (_: ProxyConfigurationException) {
+                    failClosed
+                }
+            },
+        )
 
         override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) = Unit
+    }
+
+    /**
+     * Fails a request whose route is an enabled but unusable proxy, with a
+     * [ProxyConfigurationException] that says why, before OkHttp plans a
+     * connection. Installed on the shared client; [ProxyTester] leaves it out
+     * so a new endpoint can be tried while the saved one is broken.
+     */
+    val failClosedInterceptor: Interceptor = Interceptor { chain ->
+        proxyFor(chain.request().url.toUri())
+        chain.proceed(chain.request())
     }
 
     /**
@@ -186,7 +230,7 @@ object ProxyRouter {
                 // endpoint is disabled or invalid, throw rather than falling
                 // back to a direct connection.
                 if (!route.config.enabled) {
-                    throw IOException("Custom proxy is disabled")
+                    throw ProxyConfigurationException("Custom proxy is disabled")
                 }
                 route.config.proxyOrThrow()
             }
@@ -296,11 +340,7 @@ object ProxyRouter {
         if (!enabled) return Proxy.NO_PROXY
         val error = validationError(requireConfigured = true)
         if (error != null) {
-            // An IOException, not an IllegalStateException: OkHttp reports an
-            // IOException from route selection as an ordinary failed call, but
-            // rethrows anything else on its dispatcher thread, which on an
-            // async call (ExoPlayer, Coil, Ktor) crashes the app.
-            throw IOException("Proxy is enabled but invalid: $error")
+            throw ProxyConfigurationException("Proxy is enabled but invalid: $error")
         }
         return toJavaProxy()
     }
@@ -334,7 +374,10 @@ object ProxyTester {
                 }
             }
 
-            val client = Http.client.newBuilder()
+            val client = Http.transportClient.newBuilder()
+                // The tester names its proxy outright; the saved route being
+                // broken is not a reason to refuse to try a new one.
+                .apply { interceptors().remove(ProxyRouter.failClosedInterceptor) }
                 // A test is a one-shot connection: giving it its own pool keeps
                 // it from reusing a socket the app opened through another route.
                 .connectionPool(ConnectionPool())

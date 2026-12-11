@@ -91,15 +91,28 @@ class ProxyRouterTest {
     fun `an invalid proxy fails the call as an IO error`() {
         ProxyRouter.setGlobal(global.copy(host = "bad host"))
         val request = okhttp3.Request.Builder().url("https://music.example/album").build()
-        assertFailsWith<IOException> {
+        // Fails once, as an IO error, before any connection is planned.
+        // Thrown from the selector instead, OkHttp 5 re-planned the same
+        // broken route until the heap ran out.
+        assertFailsWith<ProxyConfigurationException> {
             com.music.bitchord.data.Http.transportClient.newCall(request).execute().close()
         }
+    }
+
+    /** A hop the interceptor cannot see, such as a redirect, still never goes direct. */
+    @Test
+    fun `the selector points a broken route at a dead end, not a direct connection`() {
+        ProxyRouter.setGlobal(global.copy(host = "bad host"))
+        val chosen = ProxyRouter.selector.select(URI("https://music.example/album")).single()
+        kotlin.test.assertNotEquals(Proxy.NO_PROXY, chosen)
+        val address = chosen.address() as java.net.InetSocketAddress
+        kotlin.test.assertTrue(address.hostString.endsWith(".invalid"))
     }
 
     @Test
     fun `an enabled but invalid proxy fails closed`() {
         ProxyRouter.setGlobal(global.copy(host = "bad host"))
-        assertFailsWith<IOException> {
+        assertFailsWith<ProxyConfigurationException> {
             ProxyRouter.proxyFor(URI("https://music.example/album"))
         }
     }
@@ -214,7 +227,7 @@ class ProxyRouterTest {
                 ),
             ),
         )
-        assertFailsWith<IOException> {
+        assertFailsWith<ProxyConfigurationException> {
             ProxyRouter.proxyFor(URI("https://broken.example/"))
         }
     }
@@ -329,7 +342,7 @@ class ProxyRouterTest {
                 ),
             ),
         )
-        assertFailsWith<IOException> {
+        assertFailsWith<ProxyConfigurationException> {
             ProxyRouter.proxyFor(URI("https://disabled.example/"))
         }
     }

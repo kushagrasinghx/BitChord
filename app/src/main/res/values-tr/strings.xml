@@ -425,6 +425,10 @@
     <string name="integrate_spotify_canvas">Spotify Canvas\'ı kur</string>
     <string name="lastfm_login">Last.fm girişi</string>
     <string name="lastfm_login_description">Scrobbling\'i etkinleştirmek için Last.fm hesabınızla giriş yapın.</string>
+    <string name="lastfm_waiting_for_approval">Last.fm sayfasında BitChord\'a izin verin, ardından buraya dönün. Gerisi kendiliğinden tamamlanır.</string>
+    <string name="lastfm_continue_in_browser">Last.fm\'e devam et</string>
+    <string name="lastfm_open_again">Last.fm\'i yeniden aç</string>
+    <string name="lastfm_sign_in_expired">Bu oturum açma işleminin süresi doldu. Yeniden denemek için Last.fm\'e devam et\'e dokunun.</string>
     <string name="lastfm_now_playing_subtitle">Last.fm\'i ne dinlediğinle güncelle</string>
     <string name="scrobble_primary_artist_only">Yalnızca birincil sanatçıyı scrobble et</string>
     <string name="scrobble_primary_artist_only_subtitle">Bir parçanın birden fazla sanatçısı olduğunda ilk sanatçıyı kullan</string>
@@ -695,7 +699,7 @@
     <string name="no_lyrics_sources_enabled">Yok. Sözler alınmayacak.</string>
     <string name="song_cache_large_subtitle">Diskte %1$s\'a kadar indirilen sesi tutar. Bu, boş alanının önemli bir kısmını kaplayabilir.</string>
     <string name="song_cache_limit_subtitle">Anında atlama ve tekrar dinleme için indirilen sesi diskte tutar</string>
-    <string name="replay_genres_enabled_subtitle">Last.fm\'den bir sanatçının türlerini ister. Yalnızca sanatçı adı gönderilir.</string>
+    <string name="replay_genres_enabled_subtitle">MusicBrainz\'den bir sanatçının türlerini ister. Yalnızca sanatçı adı gönderilir.</string>
     <string name="replay_genres_disabled_subtitle">Bu kapalıyken Replay tür grafiği gizli kalır</string>
     <string name="swipe_plays_next">Bir şarkıyı kaydırmak onu sonraki olarak çalar</string>
     <string name="swipe_adds_to_queue">Kapalıyken kaydırmak şarkıyı sıranın sonuna ekler</string>
@@ -1057,10 +1061,13 @@
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">Ana sayfayı özelleştir</string>
+    <string name="customize_home_subtitle">Bölümleri göster, gizle ve yeniden sırala</string>
+    <string name="home_section_top_picks">Sizin için öne çıkanlar</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Akıllı ses hizalama</string>
     <string name="smart_version_alignment_subtitle">Tam karşılık gelen çalma anını bulmak için ses dalga biçimlerini analiz eder</string>
 
@@ -1234,12 +1241,6 @@
     </plurals>
     <string name="party_queue_full">Sıra dolu (partide en fazla %d şarkı)</string>
 
-    <string name="paxsenix_api_key">PaxSenix API anahtarı</string>
-
-    <string name="paxsenix_api_key_configured">PaxSenix API anahtarı — yapılandırıldı</string>
-
-    <string name="paxsenix_api_key_missing">PaxSenix API anahtarı — isteğe bağlı, yapılandırılmadı</string>
-
 
 
 
@@ -1252,6 +1253,10 @@
 
     <string name="source_needs_lossless_output">Kayıpsız çıkış gerekir · kayıpsız sesi destekleyen bir cihaz kullanın</string>
     <string name="source_needs_lossless_bt_codec">Kayıpsız çıkış gerekir · Bluetooth %1$s kullanıyor; kayıpsız sesi destekleyen bir cihaz kullanın</string>
+    <string name="bt_codec_upgrade_title">%1$s kodeğine geç</string>
+    <string name="bt_codec_upgrade_detail">Kulaklığınız %1$s destekliyor ama telefon %2$s kullanıyor. Geliştirici seçeneklerini açmak için dokunun, ardından Bluetooth ses kodeğini %1$s yapın.</string>
+    <string name="bt_codec_upgrade_detail_enable">Kulaklığınız %1$s destekliyor ama telefon %2$s kullanıyor. Telefon hakkında sayfasını açmak için dokunun, Geliştirici seçeneklerini açmak için Yapım numarasına 7 kez dokunun, ardından Bluetooth ses kodeğini %1$s yapın.</string>
+    <string name="source_needs_lossless_bt_upgrade">Kayıpsız çıkış gerekli · Bluetooth %1$s kullanıyor ama kulaklığınız %2$s destekliyor</string>
     <string name="source_needs_lossless_bt_unknown">Kayıpsız çıkış gerekir · hangi Bluetooth kodeğinin kullanıldığı anlaşılamıyor</string>
     <string name="source_downloads_on">İndirmeye izin veriliyor</string>
     <string name="source_downloads_off">Yalnızca akış</string>
@@ -1517,4 +1522,118 @@
     <string name="drive_backup_row_subtitle">Replay\'i tüm cihazlarınızda yedekleyin ve eşitleyin</string>
     <string name="drive_over_cellular">Mobil veriyle eşitle</string>
     <string name="drive_over_cellular_subtitle">Kapalıyken otomatik eşitlemeler Wi-Fi\'ı bekler</string>
+    <string name="automix_art_transition">Kapak geçişi</string>
+    <string name="automix_art_transition_subtitle">AutoMix sırasında parçalar arasında kapakları yumuşakça geçiştirir.</string>
+    <string name="automix_mini_art_transition">Mini oynatıcı kapak geçişi</string>
+    <string name="automix_mini_art_transition_subtitle">AutoMix sırasında mini oynatıcıda kapak geçişlerini gösterir.</string>
+    <string name="show_best_part">En İyi Kısım düğmesi</string>
+    <string name="show_best_part_subtitle">Kapak üzerinde, şarkının en çok tekrar dinlenen kısmına atlayan bir düğme</string>
+    <string name="replay_year_open">%1$s Replay’ini aç</string>
+    <string name="replay_year_building">Yılın hazırlanıyor…</string>
+    <string name="replay_year_opener_start">BitChord’da</string>
+    <string name="replay_year_opener_end">yılın</string>
+    <string name="replay_year_opener_detail">Neler dinlediğine bir bakalım.</string>
+    <string name="replay_year_minutes_start">Bu yıl şu kadar müzik dinledin:</string>
+    <plurals name="replay_year_minutes_word">
+        <item quantity="one">dakika</item>
+        <item quantity="other">dakika</item>
+    </plurals>
+    <string name="replay_year_minutes_days_start">Bu</string>
+    <string name="replay_year_minutes_days_value">%1$s gün</string>
+    <string name="replay_year_minutes_hours_value">%1$s saat</string>
+    <string name="replay_year_minutes_days_end">müzik demek.</string>
+    <string name="replay_year_busiest_start">En yoğun günün</string>
+    <string name="replay_year_busiest_minutes">Bir günde %1$s dakika müzik</string>
+    <string name="replay_year_busiest_song">Çoğunlukla %1$s</string>
+    <string name="replay_year_clock_start">En canlı olduğun saat</string>
+    <string name="replay_year_night_owl">Gece Kuşu</string>
+    <string name="replay_year_night_owl_detail">Dinlemelerinin büyük kısmı saat 22.00’den sonraydı.</string>
+    <string name="replay_year_early_bird">Erkenci</string>
+    <string name="replay_year_early_bird_detail">Günlerin saat 10.00’dan önce müzikle başladı.</string>
+    <string name="replay_year_golden_hour">Altın Saat</string>
+    <string name="replay_year_golden_hour_detail">Müzik akşamları ortaya çıktı.</string>
+    <string name="replay_year_daytime">Gündüz Gezgini</string>
+    <string name="replay_year_daytime_detail">Müziği gün boyu açık tuttun.</string>
+    <string name="replay_year_all_day">Günün Her Saati</string>
+    <string name="replay_year_all_day_detail">Sabah, öğle ya da gece, hep bir şey çalıyordu.</string>
+    <string name="replay_year_genres_start">Bu yılki sound’un</string>
+    <string name="replay_year_artist_start">Bu yılki en çok dinlediğin sanatçı…</string>
+    <string name="replay_year_minutes_together">Birlikte %1$s dakika</string>
+    <string name="replay_year_top_artists">En çok dinlediğin sanatçılar</string>
+    <string name="replay_year_song_start">Ve yılın şarkın…</string>
+    <plurals name="replay_year_played_times">
+        <item quantity="one">%1$s kez çalındı</item>
+        <item quantity="other">%1$s kez çalındı</item>
+    </plurals>
+    <string name="replay_year_top_songs">Diğer en çok dinlediğin şarkılar</string>
+    <string name="replay_year_albums">İçinde yaşadığın albümler</string>
+    <string name="replay_year_months">Ay ay yılın</string>
+    <string name="replay_year_discovery_start">Bu yıl keşfettiğin</string>
+    <plurals name="replay_year_songs_word">
+        <item quantity="one">şarkı</item>
+        <item quantity="other">şarkı</item>
+    </plurals>
+    <plurals name="replay_year_artists_word">
+        <item quantity="one">sanatçı</item>
+        <item quantity="other">sanatçı</item>
+    </plurals>
+    <plurals name="replay_year_albums_word">
+        <item quantity="one">albüm</item>
+        <item quantity="other">albüm</item>
+    </plurals>
+    <string name="replay_year_summary_title">%1$s yılın</string>
+    <string name="replay_year_summary_artists">En iyi sanatçılar</string>
+    <string name="replay_year_summary_songs">En iyi şarkılar</string>
+    <string name="replay_year_summary_minutes">Dinlenen dakika</string>
+    <string name="replay_year_mute">Hikâyenin sesini kapat</string>
+    <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="haptic_feedback">Dokunsal geri bildirim</string>
+    <string name="haptic_feedback_subtitle">Bu telefonda ve eşleştirilmiş bir saatte, kontrollerde ve oynatma duraklatıldığında, devam ettiğinde veya parça değiştiğinde titretir.</string>
+    <string name="network">Ağ</string>
+    <string name="proxy">Proxy</string>
+    <string name="proxy_auth_failed">Proxy kullanıcı adını veya parolayı reddetti.</string>
+    <string name="proxy_credentials_hint">Yalnızca proxy isterse girin. Parola bu cihazda şifrelenmiş olarak saklanır.</string>
+    <string name="proxy_enable">Proxy kullan</string>
+    <string name="proxy_enable_subtitle">BitChord\'un ağ isteklerini aşağıdaki proxy üzerinden gönder.</string>
+    <string name="proxy_host">Sunucu</string>
+    <string name="proxy_host_hint">proxy.example.com veya 192.0.2.10</string>
+    <string name="proxy_host_required">Proxy sunucusunu girin.</string>
+    <string name="proxy_https_note">Android, proxy\'nin kendisine TLS bağlantısı açamaz. HTTPS hedefleri için HTTP kullanın; CONNECT ile tünellenirler.</string>
+    <string name="proxy_invalid_host">Geçerli bir sunucu adı veya IP adresi girin.</string>
+    <string name="proxy_invalid_port">1 ile 65535 arasında bir bağlantı noktası girin.</string>
+    <string name="proxy_mode">Mod</string>
+    <string name="proxy_not_configured">Etkin, ancak uç nokta ayarlanmamış</string>
+    <string name="proxy_off">Kapalı - doğrudan bağlantı kullanılıyor</string>
+    <string name="proxy_on">Açık</string>
+    <string name="proxy_password">Parola (isteğe bağlı)</string>
+    <string name="proxy_port">Bağlantı noktası</string>
+    <string name="proxy_port_hint">8080</string>
+    <string name="proxy_port_required">Proxy bağlantı noktasını girin.</string>
+    <string name="proxy_protocol">Protokol</string>
+    <string name="proxy_protocol_http">HTTP</string>
+    <string name="proxy_protocol_https">HTTPS</string>
+    <string name="proxy_protocol_socks5">SOCKS5</string>
+    <string name="proxy_reset">Sıfırla</string>
+    <string name="proxy_save">Kaydet</string>
+    <string name="proxy_subtitle">BitChord\'u bir HTTP, HTTPS veya SOCKS5 proxy üzerinden yönlendir.</string>
+    <string name="proxy_test">Bağlantıyı test et</string>
+    <string name="proxy_test_failed">Bağlanılamadı: %1$s</string>
+    <string name="proxy_test_ok">Bağlandı.</string>
+    <string name="proxy_testing">Test ediliyor...</string>
+    <string name="proxy_unavailable">Proxy\'ye ulaşılamadı.</string>
+    <string name="proxy_username">Kullanıcı adı (isteğe bağlı)</string>
+    <string name="source_proxy">Proxy</string>
+    <string name="source_proxy_custom">Özel proxy</string>
+    <string name="source_proxy_custom_detail">Yalnızca bu kaynak için farklı bir proxy kullan.</string>
+    <string name="source_proxy_direct">Doğrudan bağlantı</string>
+    <string name="source_proxy_direct_detail">Proxy etkin olsa bile her zaman proxysiz bağlan.</string>
+    <string name="source_proxy_edit">Proxy ayarları</string>
+    <string name="source_proxy_inherit">Uygulama proxy\'sini kullan</string>
+    <string name="source_proxy_inherit_detail">Uygulama genelindeki Ağ ayarını izle.</string>
+    <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+    <string name="source_proxy_summary_direct">Doğrudan bağlantı</string>
+    <string name="source_proxy_summary_inherit">Uygulama proxy\'si kullanılıyor</string>
+    <string name="source_proxy_test">Bu kaynağın proxy\'sini test et</string>
+    <string name="auto_play_on_bluetooth_connection">Bluetooth bağlanınca otomatik oynat</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Bluetooth kulaklık veya hoparlör bağlandığında çalmayı sürdürür; kendin duraklattıysan sürdürmez</string>
 </resources>

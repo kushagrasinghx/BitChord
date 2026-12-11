@@ -1,7 +1,9 @@
 package com.music.bitchord.data.settings
 
+import com.music.bitchord.data.model.HomeLayout
 import com.music.bitchord.data.webdav.update
 import com.music.bitchord.ui.components.VideoThumbnails
+import com.music.bitchord.ui.haptics.HapticsSettings
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
@@ -10,8 +12,13 @@ import android.net.NetworkCapabilities
 import androidx.media3.common.Player
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.auth.AuthStore
+import com.music.bitchord.data.Http
+import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.innertube.StreamResolver
+import com.music.bitchord.data.proxy.ProxyConfig
+import com.music.bitchord.data.proxy.ProxyProtocol
+import com.music.bitchord.data.proxy.ProxyRouter
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.playback.AutoMixVisualFeed
@@ -20,6 +27,7 @@ import com.music.bitchord.playback.EqualizerPreset
 import com.music.bitchord.ui.player.AutoMixArtworkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.Json
 
 
 /**
@@ -195,7 +203,10 @@ object AppSettings {
 
     private lateinit var prefs: SharedPreferences
 
-    /** Only for the Discord, WebDAV and SMB secrets — everything else on here is plain prefs. */
+    /** Home's layout is a list of rows, so it is stored as JSON rather than prefs of its own. */
+    private val homeLayoutJson = Json { ignoreUnknownKeys = true }
+
+    /** Encrypted store for Discord, WebDAV, SMB, proxy and other credentials. */
     private lateinit var authStore: AuthStore
 
     /**
@@ -206,6 +217,28 @@ object AppSettings {
      */
     val audioQualityWifi = MutableStateFlow(AudioQuality.LOSSLESS)
     val audioQualityCellular = MutableStateFlow(AudioQuality.LOSSLESS)
+
+    /**
+     * The app-wide proxy. Host and port are ordinary preferences; the password
+     * is in [authStore] with the other credentials. [proxyConfig] is the
+     * snapshot handed to [ProxyRouter] after every change.
+     */
+    val proxyEnabled = MutableStateFlow(false)
+    val proxyProtocol = MutableStateFlow(ProxyProtocol.HTTP)
+    val proxyHost = MutableStateFlow("")
+    val proxyPort = MutableStateFlow(0)
+    val proxyUsername = MutableStateFlow("")
+    val proxyPassword = MutableStateFlow("")
+
+    val proxyConfig: ProxyConfig
+        get() = ProxyConfig(
+            enabled = proxyEnabled.value,
+            protocol = proxyProtocol.value,
+            host = proxyHost.value,
+            port = proxyPort.value,
+            username = proxyUsername.value,
+            password = proxyPassword.value,
+        )
 
     /** Allowed duration difference when replacing a playing stream with one from a source. */
     val upgradeLengthSlackSeconds = MutableStateFlow(DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS)
@@ -292,6 +325,13 @@ object AppSettings {
      * See [com.music.bitchord.playback.smart.TransitionPlanner].
      */
     val smartFadeEnabled = MutableStateFlow(false)
+
+    /**
+     * BitChord's own haptic switch. On by default, like the controls that were
+     * already buzzing; the system touch-feedback switch still has to be on too.
+     */
+    val hapticFeedbackEnabled = MutableStateFlow(true)
+
     private val _autoMixArtwork = MutableStateFlow(AutoMixArtworkPreferences())
     val autoMixArtwork = _autoMixArtwork.asStateFlow()
     val sleepTimerFadeOut = MutableStateFlow(true)
@@ -449,6 +489,9 @@ object AppSettings {
     /** Keep playing similar music once the queue runs out. */
     val autoplay = MutableStateFlow(true)
 
+    /** Automatically resume playback when a Bluetooth audio device connects. */
+    val autoPlayOnBluetoothConnection = MutableStateFlow(false)
+
     /** Whether the queue is held in shuffled order (Mix button). */
     val shuffleEnabled = MutableStateFlow(false)
 
@@ -509,7 +552,11 @@ object AppSettings {
     /** Once a song has been suggested or played this session, AutoPlay won't offer it again. */
     val dontRepeatSuggestions = MutableStateFlow(false)
 
-    /** Music videos play as their audio version — see [com.music.bitchord.playback.MusicOnlyPlayback]. */
+    /**
+     * Music videos are replaced by their audio track, from an installed addon
+     * when one has it and YouTube Music's own audio version otherwise — see
+     * [com.music.bitchord.playback.MusicOnlyPlayback].
+     */
     val preferMusicOnly = MutableStateFlow(false)
 
     /** Home's Recents shelf. */
@@ -523,6 +570,13 @@ object AppSettings {
 
     /** Home's Find Your Mood shelf. Explore's moods are a page the listener opened, so they stay. */
     val hideHomeMoods = MutableStateFlow(false)
+
+    /**
+     * The listener's own order and visibility for Home's rows. An empty layout
+     * is the default — the feed's own order, every row shown — and is what
+     * "Restore default" returns to.
+     */
+    val homeLayout = MutableStateFlow(HomeLayout.Default)
 
     /** Music videos are square wherever they show — see [com.music.bitchord.ui.components.VideoThumbnails]. */
     val squareVideoThumbnails = MutableStateFlow(false)
@@ -696,9 +750,6 @@ object AppSettings {
      * always behaved.
      */
     val prioritizeSyllableSync = MutableStateFlow(false)
-
-    /** User-issued credential required by api.paxsenix.org. */
-    val paxSenixApiKey = MutableStateFlow("")
 
     /**
      * Disk budget for cached audio. [AudioCache][com.music.bitchord.playback.AudioCache] evicts past it.
@@ -1017,6 +1068,39 @@ object AppSettings {
     }
 
     /**
+     * Saves the app-wide proxy and applies it to new connections.
+     *
+     * One setter rather than six: a form is saved as a whole, and applying the
+     * six fields one at a time would briefly route through a half-written
+     * endpoint. The old connections are evicted after the router has the new
+     * value, so a keep-alive socket cannot carry a request around it.
+     */
+    fun setProxyConfig(config: ProxyConfig) {
+        if (!this::prefs.isInitialized) return
+        val normalized = config.normalized()
+        val previous = proxyConfig
+        proxyEnabled.value = normalized.enabled
+        proxyProtocol.value = normalized.protocol
+        proxyHost.value = normalized.host
+        proxyPort.value = normalized.port
+        proxyUsername.value = normalized.username
+        proxyPassword.value = normalized.password
+        putSecret(KEY_PROXY_PASSWORD, normalized.password)
+        prefs.edit()
+            .putBoolean(KEY_PROXY_ENABLED, normalized.enabled)
+            .putString(KEY_PROXY_PROTOCOL, normalized.protocol.name)
+            .putString(KEY_PROXY_HOST, normalized.host)
+            .putInt(KEY_PROXY_PORT, normalized.port)
+            .putString(KEY_PROXY_USERNAME, normalized.username)
+            .apply()
+        ProxyRouter.setGlobal(normalized)
+        if (previous != normalized) Http.evictConnections()
+    }
+
+    /** Clears the app-wide proxy. Per-source overrides are left alone. */
+    fun clearProxy() = setProxyConfig(ProxyConfig())
+
+    /**
      * Credentials ([SECRETS]) live in [authStore]'s encrypted file, not this
      * one: this file is in Android's Auto Backup, so a scrobbler session key or
      * the Spotify cookie kept here was copied to the cloud in plain text and
@@ -1043,6 +1127,16 @@ object AppSettings {
     private fun putSecret(key: String, value: String) = authStore.setSettingSecret(key, value)
 
     private fun readAll() {
+        proxyEnabled.value = prefs.getBoolean(KEY_PROXY_ENABLED, false)
+        proxyProtocol.value = runCatching {
+            ProxyProtocol.valueOf(prefs.getString(KEY_PROXY_PROTOCOL, null).orEmpty())
+        }.getOrDefault(ProxyProtocol.HTTP)
+        proxyHost.value = prefs.getString(KEY_PROXY_HOST, "").orEmpty()
+        proxyPort.value = prefs.getInt(KEY_PROXY_PORT, 0)
+        proxyUsername.value = prefs.getString(KEY_PROXY_USERNAME, "").orEmpty()
+        proxyPassword.value = secret(KEY_PROXY_PASSWORD)
+        ProxyRouter.setGlobal(proxyConfig)
+
         migrateSingleQuality()
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
@@ -1058,6 +1152,8 @@ object AppSettings {
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         smartFadeEnabled.value = prefs.getBoolean(KEY_SMART_FADE, false)
+        hapticFeedbackEnabled.value = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
+        HapticsSettings.enabled = hapticFeedbackEnabled.value
         _autoMixArtwork.value = AutoMixArtworkPreferences(
             artTransition = prefs.getBoolean(KEY_AUTOMIX_ART_TRANSITION, false),
             miniPlayerTransition = prefs.getBoolean(KEY_AUTOMIX_MINI_ART_TRANSITION, false),
@@ -1105,6 +1201,7 @@ object AppSettings {
             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
         }.getOrDefault(AppFont.DEFAULT)
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
+        autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
         showNerdStats.value = prefs.getBoolean(KEY_NERD_STATS, false)
@@ -1130,6 +1227,11 @@ object AppSettings {
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
         hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
         hideHomeMoods.value = prefs.getBoolean(KEY_HIDE_HOME_MOODS, false)
+        homeLayout.value = prefs.getString(KEY_HOME_LAYOUT, null)
+            ?.let { stored ->
+                runCatching { homeLayoutJson.decodeFromString(HomeLayout.serializer(), stored) }.getOrNull()
+            }
+            ?: HomeLayout.Default
         squareVideoThumbnails.value = prefs.getBoolean(KEY_SQUARE_VIDEO_THUMBNAILS, false)
         VideoThumbnails.square = squareVideoThumbnails.value
         smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
@@ -1172,8 +1274,6 @@ object AppSettings {
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
         prioritizeSyllableSync.value = prefs.getBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, false)
-        paxSenixApiKey.value = secret(KEY_PAXSENIX_API_KEY)
-        com.music.bitchord.data.lyrics.PaxSenix.setApiKey(paxSenixApiKey.value)
         audioCacheLimitBytes.value = clampCacheLimit(prefs.getLong(KEY_CACHE_LIMIT, DEFAULT_CACHE_LIMIT_BYTES))
         showCacheFolder.value = prefs.getBoolean(KEY_SHOW_CACHE_FOLDER, false)
         lastfmEnabled.value = prefs.getBoolean(KEY_LASTFM_ENABLED, false)
@@ -1343,6 +1443,11 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_AUTOPLAY, value).apply()
     }
 
+    fun setAutoPlayOnBluetoothConnection(value: Boolean) {
+        autoPlayOnBluetoothConnection.value = value
+        prefs.edit().putBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, value).apply()
+    }
+
     fun setShuffleEnabled(value: Boolean) {
         shuffleEnabled.value = value
         prefs.edit().putBoolean(KEY_SHUFFLE_ENABLED, value).apply()
@@ -1397,6 +1502,12 @@ object AppSettings {
         }
         smartFadeEnabled.value = value
         prefs.edit().putBoolean(KEY_SMART_FADE, value).apply()
+    }
+
+    fun setHapticFeedbackEnabled(value: Boolean) {
+        hapticFeedbackEnabled.value = value
+        HapticsSettings.enabled = value
+        prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, value).apply()
     }
 
     fun setAutoMixArtTransition(value: Boolean) {
@@ -1638,6 +1749,16 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_HIDE_HOME_MOODS, value).apply()
     }
 
+    /** Saves the listener's Home order and visibility. An empty layout restores the default. */
+    fun setHomeLayout(layout: HomeLayout) {
+        homeLayout.value = layout
+        prefs.edit()
+            .putString(KEY_HOME_LAYOUT, homeLayoutJson.encodeToString(HomeLayout.serializer(), layout))
+            .apply()
+    }
+
+    fun resetHomeLayout() = setHomeLayout(HomeLayout.Default)
+
     fun setSquareVideoThumbnails(value: Boolean) {
         squareVideoThumbnails.value = value
         VideoThumbnails.square = value
@@ -1766,12 +1887,10 @@ object AppSettings {
      */
     private val LEGACY_SOURCES = setOf(
         LyricsSource.LYRICS_PLUS,
-        LyricsSource.PAXSENIX,
         LyricsSource.BETTER_LYRICS,
         LyricsSource.SIMP_MUSIC,
         LyricsSource.KUGOU,
         LyricsSource.LRCLIB,
-        LyricsSource.MUSIXMATCH,
         LyricsSource.GENIUS,
     )
 
@@ -1798,13 +1917,6 @@ object AppSettings {
     fun setPrioritizeSyllableSync(value: Boolean) {
         prioritizeSyllableSync.value = value
         prefs.edit().putBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, value).apply()
-    }
-
-    fun setPaxSenixApiKey(value: String) {
-        val normalized = com.music.bitchord.data.lyrics.normalizePaxSenixApiKey(value)
-        paxSenixApiKey.value = normalized
-        putSecret(KEY_PAXSENIX_API_KEY, normalized)
-        com.music.bitchord.data.lyrics.PaxSenix.setApiKey(normalized)
     }
 
     /**
@@ -1916,6 +2028,10 @@ object AppSettings {
     fun setLastfmSessionKey(value: String) {
         lastfmSessionKey.value = value
         putSecret(KEY_LASTFM_SESSION_KEY, value)
+        // Disconnecting is a sign-out: the listens waiting to be delivered
+        // belong to the account that just left and must not be sent under the
+        // next one, nor left on disk for it to find.
+        if (value.isBlank()) ScrobbleRetry.clearLastFm()
     }
 
     fun setLastfmApiKey(value: String) {
@@ -2032,6 +2148,7 @@ object AppSettings {
     fun setListenBrainzToken(value: String) {
         listenBrainzToken.value = value
         putSecret(KEY_LISTENBRAINZ_TOKEN, value)
+        if (value.isBlank()) ScrobbleRetry.clearListenBrainz()
     }
 
     fun setListenBrainzPrimaryArtistOnly(value: Boolean) {
@@ -2370,7 +2487,7 @@ object AppSettings {
         KEY_LASTFM_SECRET,
         KEY_LISTENBRAINZ_TOKEN,
         KEY_SPOTIFY_SPDC_TOKEN,
-        KEY_PAXSENIX_API_KEY,
+        KEY_PROXY_PASSWORD,
     )
 
     /**
@@ -2425,6 +2542,7 @@ object AppSettings {
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
     private const val KEY_CROSSFADE = "crossfade_seconds"
     private const val KEY_SMART_FADE = "smart_fade_enabled"
+    private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback_enabled"
     private const val KEY_AUTOMIX_ART_TRANSITION = "automix_art_transition"
     private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
     private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
@@ -2452,6 +2570,7 @@ object AppSettings {
     private const val KEY_THEME = "theme_mode"
     private const val KEY_APP_FONT = "app_font"
     private const val KEY_AUTOPLAY = "autoplay"
+    private const val KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION = "auto_play_on_bluetooth_connection"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
     private const val KEY_REPEAT_MODE = "repeat_mode"
     private const val KEY_NERD_STATS = "show_nerd_stats"
@@ -2475,6 +2594,7 @@ object AppSettings {
     private const val KEY_HIDE_RECENTS = "hide_recents"
     private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"
     private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
+    private const val KEY_HOME_LAYOUT = "home_layout"
     private const val KEY_HIDE_HOME_MOODS = "hide_home_moods"
     private const val KEY_SQUARE_VIDEO_THUMBNAILS = "square_video_thumbnails"
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
@@ -2504,7 +2624,6 @@ object AppSettings {
     private const val KEY_LYRICS_SOURCES_SEEN = "lyrics_sources_seen"
     private const val KEY_LYRICS_SOURCE_ORDER = "lyrics_source_order"
     private const val KEY_PRIORITIZE_SYLLABLE_SYNC = "prioritize_syllable_sync"
-    private const val KEY_PAXSENIX_API_KEY = "paxsenix_api_key"
     private const val KEY_REPLAY_GENRES = "replay_genres"
     private const val KEY_FILTER_NON_MUSIC_AUDIO = "filter_non_music_audio"
     private const val KEY_SHOW_CACHE_FOLDER = "show_cache_folder"
@@ -2521,6 +2640,12 @@ object AppSettings {
     private const val KEY_SMB_SHARE = "smb_share"
     private const val KEY_SMB_BASE_PATH = "smb_base_path"
     private const val KEY_SMB_USERNAME = "smb_username"
+    private const val KEY_PROXY_ENABLED = "proxy_enabled"
+    private const val KEY_PROXY_PROTOCOL = "proxy_protocol"
+    private const val KEY_PROXY_HOST = "proxy_host"
+    private const val KEY_PROXY_PORT = "proxy_port"
+    private const val KEY_PROXY_USERNAME = "proxy_username"
+    private const val KEY_PROXY_PASSWORD = "proxy_password"
     private const val KEY_PINNED_PLAYLISTS = "pinned_playlists"
 
     private const val KEY_LASTFM_ENABLED = "lastfm_enabled"

@@ -21,7 +21,7 @@ class BoundedContextRequestsTest {
     }
 
     @Test
-    fun `take consumes only the matching newest token and keeps snapshot`() {
+    fun `only the newest pending token is consumed and only acceptance publishes`() {
         val first = request("first")
         val staleToken = BoundedContextRequests.put(first)
         val newestToken = BoundedContextRequests.put(request("newest"))
@@ -31,6 +31,9 @@ class BoundedContextRequestsTest {
 
         assertEquals("newest", taken?.songs?.single()?.videoId)
         assertEquals(newestToken, taken?.handoffToken)
+        assertNull(BoundedContextRequests.snapshot.value)
+        val accepted = requireNotNull(taken)
+        assertTrue(BoundedContextRequests.publish(accepted, accepted.songs, null))
         assertEquals("newest", BoundedContextRequests.snapshot.value?.songs?.single()?.videoId)
         assertNull(BoundedContextRequests.take(newestToken))
     }
@@ -84,13 +87,60 @@ class BoundedContextRequestsTest {
         val seed = request("one", continuation = "next").copy(songs = listOf(remoteSong()), detailLoadId = loadId)
         val token = BoundedContextRequests.put(seed)
         val page = detailPage(loadId)
-        assertFalse(requireNotNull(BoundedContextRequests.snapshot.value).canUpdateDetail(page))
+        assertNull(BoundedContextRequests.snapshot.value)
 
-        requireNotNull(BoundedContextRequests.take(token))
+        val taken = requireNotNull(BoundedContextRequests.take(token))
+        assertTrue(BoundedContextRequests.publish(taken, seed.songs, "next"))
         BoundedContextRequests.release(token)
         val released = requireNotNull(BoundedContextRequests.snapshot.value)
         assertTrue(released.canUpdateDetail(page))
         assertFalse(released.canUpdateDetail(detailPage(DetailLoadId())))
+        assertFalse(BoundedContextRequests.publish(taken, seed.songs, "next"))
+    }
+
+    @Test
+    fun `rejected replacement keeps the active continuation owner`() {
+        val seed = request("one", "next").copy(detailLoadId = DetailLoadId())
+        val activeToken = BoundedContextRequests.put(seed)
+        val current = requireNotNull(BoundedContextRequests.take(activeToken))
+        assertTrue(BoundedContextRequests.publish(current, seed.songs, "next"))
+
+        val rejected = BoundedContextRequests.put(request("two"))
+        requireNotNull(BoundedContextRequests.take(rejected))
+        BoundedContextRequests.discard(rejected)
+
+        assertEquals(activeToken, BoundedContextRequests.snapshot.value?.request?.handoffToken)
+        assertTrue(BoundedContextRequests.publish(current, seed.songs + song("three"), null))
+
+        val replacement = request("four")
+        val replacementToken = BoundedContextRequests.put(replacement)
+        val accepted = requireNotNull(BoundedContextRequests.take(replacementToken))
+        assertTrue(BoundedContextRequests.publish(accepted, replacement.songs, null))
+        BoundedContextRequests.release(activeToken)
+        assertFalse(BoundedContextRequests.publish(current, seed.songs, "next"))
+        assertEquals(replacementToken, BoundedContextRequests.snapshot.value?.request?.handoffToken)
+    }
+
+    @Test
+    fun `a conflated snapshot can advance an earlier token but not an unrelated token`() {
+        val loadId = DetailLoadId()
+        val origin = detailPage(loadId)
+        val first = remoteSong()
+        val second = first.copy(setVideoId = "slot-two")
+        val request = request("one", "next").copy(songs = listOf(first), detailLoadId = loadId)
+        val taken = requireNotNull(BoundedContextRequests.take(BoundedContextRequests.put(request)))
+        val registry = ContextRegistry()
+        registry.register("context", "source", origin.browseId, request.songs, "next")
+        registry.complete(requireNotNull(registry.claimContinuation()), ContinuationPage(listOf(second), "last"))
+        registry.complete(requireNotNull(registry.claimContinuation()), ContinuationPage(listOf(song("three")), null))
+        assertTrue(BoundedContextRequests.publish(taken, requireNotNull(registry.snapshot())))
+
+        val snapshot = requireNotNull(BoundedContextRequests.snapshot.value)
+        assertEquals(listOf(first, second, song("three")), snapshot.songs)
+        assertNull(snapshot.continuationToken)
+        assertTrue(snapshot.canUpdateDetail(origin))
+        assertTrue(snapshot.canUpdateDetail(origin.copy(continuation = "last")))
+        assertFalse(snapshot.canUpdateDetail(origin.copy(continuation = "ahead")))
     }
 
     private fun detailPage(loadId: DetailLoadId) = DetailPage(

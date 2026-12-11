@@ -48,12 +48,16 @@ object BoundedContextRequests {
         val serviceOwned: Boolean = false,
         /** The service stopped walking the continuation; the page should resume it. */
         val released: Boolean = false,
+        /** Tokens on this queue's paging path, including the next token, if any. */
+        val seenContinuationTokens: List<String> = emptyList(),
     ) {
-        internal fun canUpdateDetail(page: DetailPage): Boolean =
-            (serviceOwned || released) &&
+        internal fun canUpdateDetail(page: DetailPage): Boolean {
+            val pageToken = page.continuation ?: return false
+            return (serviceOwned || released) &&
                 request.detailLoadId != null && request.detailLoadId === page.detailLoadId &&
-                request.source.id == page.browseId && page.continuation != null &&
+                request.source.id == page.browseId && pageToken in seenContinuationTokens &&
                 (page.type == BrowseType.ALBUM || page.type == BrowseType.PLAYLIST)
+        }
     }
 
     private data class Pending(
@@ -62,6 +66,7 @@ object BoundedContextRequests {
     )
 
     private var pending: Pending? = null
+    private var startingToken: String? = null
     private var active: Snapshot? = null
     private var version = 0L
 
@@ -77,16 +82,9 @@ object BoundedContextRequests {
             songs = request.songs.toList(),
             handoffToken = token,
         )
+        // A queued command may be superseded or rejected (e.g. a Cast race).
+        // It does not replace the service's current continuation owner.
         pending = Pending(token, stored)
-        version += 1
-        publishLocked(
-            Snapshot(
-                request = stored,
-                songs = stored.songs,
-                continuationToken = stored.continuationToken,
-                version = version,
-            ),
-        )
         return token
     }
 
@@ -96,6 +94,7 @@ object BoundedContextRequests {
         val current = pending ?: return null
         if (current.token != token) return null
         pending = null
+        startingToken = token
         return current.request
     }
 
@@ -109,23 +108,24 @@ object BoundedContextRequests {
         request: Request,
         songs: List<Song>,
         continuationToken: String?,
+        seenContinuationTokens: List<String> = listOfNotNull(request.continuationToken, continuationToken),
     ): Boolean {
-        val current = active ?: return false
-        if (current.request.handoffToken != request.handoffToken ||
-            request.handoffToken == null
-        ) return false
+        val token = request.handoffToken ?: return false
+        val current = active
+        if (startingToken == token) {
+            startingToken = null
+        } else if (current == null || current.request.handoffToken != token || !current.serviceOwned) {
+            return false
+        }
         version += 1
-        val updatedRequest = current.request.copy(
-            songs = songs.toList(),
-            continuationToken = continuationToken,
-        )
         publishLocked(
             Snapshot(
-                request = updatedRequest,
-                songs = updatedRequest.songs,
-                continuationToken = updatedRequest.continuationToken,
+                request = request,
+                songs = songs.toList(),
+                continuationToken = continuationToken,
                 version = version,
                 serviceOwned = true,
+                seenContinuationTokens = seenContinuationTokens,
             ),
         )
         return true
@@ -139,7 +139,7 @@ object BoundedContextRequests {
     @Synchronized
     fun release(handoffToken: String) {
         val current = active ?: return
-        if (current.request.handoffToken != handoffToken) return
+        if (current.request.handoffToken != handoffToken || !current.serviceOwned) return
         version += 1
         publishLocked(current.copy(version = version, serviceOwned = false, released = true))
     }
@@ -147,7 +147,7 @@ object BoundedContextRequests {
     /** Publishes a shared [ContextRegistry] snapshot without unpacking it first. */
     @Synchronized
     fun publish(request: Request, snapshot: ContextSnapshot): Boolean =
-        publish(request, snapshot.songs, snapshot.continuationToken)
+        publish(request, snapshot.songs, snapshot.continuationToken, snapshot.seenContinuationTokens)
 
     /**
      * Rehydrates the process-local UI handoff after a service restart.  There
@@ -157,6 +157,7 @@ object BoundedContextRequests {
      */
     @Synchronized
     fun restore(request: Request): Request {
+        startingToken = null
         val stored = request.copy(
             songs = request.songs.toList(),
             handoffToken = request.handoffToken ?: UUID.randomUUID().toString(),
@@ -188,6 +189,7 @@ object BoundedContextRequests {
     @Synchronized
     fun discard(token: String) {
         if (pending?.token == token) pending = null
+        if (startingToken == token) startingToken = null
         if (active?.request?.handoffToken == token) {
             active = null
             publishLocked(null)
@@ -198,6 +200,7 @@ object BoundedContextRequests {
     @Synchronized
     fun clear() {
         pending = null
+        startingToken = null
         active = null
         publishLocked(null)
     }

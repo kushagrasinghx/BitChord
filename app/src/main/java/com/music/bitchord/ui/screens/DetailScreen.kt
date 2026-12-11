@@ -466,8 +466,11 @@ fun DetailScreen(
     // list. When no filter is active, matches contains the full running order
     // and plays the complete release/playlist from the tapped position.
     val queue = remember(matches) { matches.map { it.value } }
-    val suggested = remember(page.suggestedSongs, query) {
-        page.suggestedSongs.matching(query).map { it.value }
+    // Never a track the playlist already holds: one added from elsewhere
+    // while the page is open leaves the suggestions it was in.
+    val suggested = remember(page.suggestedSongs, songs, query) {
+        val inPlaylist = songs.mapTo(HashSet()) { it.videoId }
+        page.suggestedSongs.filterNot { it.videoId in inPlaylist }.matching(query).map { it.value }
     }
 
     // A device folder's tab and Downloads selection. The selection answers

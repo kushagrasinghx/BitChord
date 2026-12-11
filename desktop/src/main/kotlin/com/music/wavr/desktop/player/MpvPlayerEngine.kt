@@ -335,6 +335,13 @@ class MpvPlayerEngine(
             )
         }
         onTrackStarted(song)
+        // The track is playing, so its video stream can be resolved now rather
+        // than on the switch tap: the picture is already in hand when the
+        // listener asks for it. Local files resolve nothing, and without libmpv
+        // there is no video surface at all.
+        if (song.localPath == null && MpvVideoCore.supported()) {
+            MpvVideoCore.prefetch(song.videoId)
+        }
 
         loadJob = scope.launch {
             val status = refreshMpvStatus()

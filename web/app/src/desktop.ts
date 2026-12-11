@@ -47,6 +47,7 @@ export type TrayAction =
   | 'repeatOne'
   | 'toggleMute'
   | 'toggleLike'
+  | 'startRadio'
   | 'openArtist'
   | 'openSong';
 
@@ -61,6 +62,7 @@ export interface ThumbarState {
 export interface TrayState extends ThumbarState {
   muted: boolean;
   canRate: boolean;
+  canRadio?: boolean;
   liked: boolean;
   title: string | null;
   artist: string | null;

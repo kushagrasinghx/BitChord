@@ -605,6 +605,17 @@
                 </svg>
               </button>
 
+              <button class="menu-item" id="btn-radio" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+                  <path d="M8.75 8.75a4.6 4.6 0 0 0 0 6.5" />
+                  <path d="M15.25 8.75a4.6 4.6 0 0 1 0 6.5" />
+                  <path d="M6.1 6.1a8.35 8.35 0 0 0 0 11.8" />
+                  <path d="M17.9 6.1a8.35 8.35 0 0 1 0 11.8" />
+                </svg>
+                <span>Start Radio</span>
+              </button>
+
               <button class="menu-item" id="btn-mute" type="button">
                 <svg id="icon-vol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
@@ -694,6 +705,7 @@
       const likeLabel = document.getElementById('like-label');
       const likeBadge = document.getElementById('like-badge');
       const btnPlaylists = document.getElementById('btn-playlists');
+      const btnRadio = document.getElementById('btn-radio');
       const btnMute = document.getElementById('btn-mute');
       const iconVol = document.getElementById('icon-vol');
       const iconMuted = document.getElementById('icon-muted');
@@ -803,6 +815,7 @@
         const repeat = (state && state.repeat) || 'off';
         const muted = Boolean(state && state.muted);
         const canRate = Boolean(state && state.canRate);
+        const canRadio = state && typeof state.canRadio === 'boolean' ? state.canRadio : hasTrack;
         const liked = Boolean(state && state.liked);
         const title = (state && state.title) || (hasTrack ? 'Now Playing' : 'BitChord');
         const artist = (state && state.artist) || (hasTrack ? '' : 'Nothing playing');
@@ -865,6 +878,7 @@
         setHidden(likeBadge, !(canRate && liked));
 
         btnPlaylists.disabled = !canRate;
+        btnRadio.disabled = !canRadio;
 
         // Show only the relevant window action: Minimize when open, Open when in tray.
         setHidden(btnShow, windowVisible);
@@ -893,6 +907,7 @@
       btnRepeat.addEventListener('click', () => api.sendAction('cycleRepeat'));
       btnLike.addEventListener('click', () => api.sendAction('toggleLike'));
       btnPlaylists.addEventListener('click', () => void openPlaylistsView());
+      btnRadio.addEventListener('click', () => api.sendAction('startRadio'));
       btnPlBack.addEventListener('click', showMainView);
       btnMute.addEventListener('click', () => api.sendAction('toggleMute'));
       btnShow.addEventListener('click', () => api.sendAction('show'));

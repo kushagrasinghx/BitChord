@@ -476,6 +476,7 @@ describe('useDesktopPlaybackSync', () => {
       repeat: 'one',
       muted: true,
       canRate: false,
+      canRadio: true,
       liked: false,
       title: 'Track 1',
       artist: 'Artist 1',
@@ -677,5 +678,13 @@ describe('useDesktopPlaybackSync', () => {
       expect(useUi.getState().fullScreen).toBe(true);
     });
     expect(navigateSpy).not.toHaveBeenCalled();
+
+    const startRadioSpy = vi.spyOn(usePlayer.getState(), 'startRadio').mockResolvedValue();
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('startRadio');
+    });
+    expect(startRadioSpy).toHaveBeenCalledWith(expect.objectContaining({ videoId: 'v-single-1' }));
+    expect(trayUpdates.at(-1)).toMatchObject({ canRadio: true });
+    startRadioSpy.mockRestore();
   });
 });

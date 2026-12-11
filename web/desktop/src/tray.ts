@@ -38,6 +38,7 @@ export type TrayPlaybackAction =
   | 'repeatOne'
   | 'toggleMute'
   | 'toggleLike'
+  | 'startRadio'
   | 'openArtist'
   | 'openSong';
 
@@ -49,6 +50,7 @@ export interface TrayPlaybackState {
   repeat: TrayRepeatMode;
   muted: boolean;
   canRate: boolean;
+  canRadio: boolean;
   liked: boolean;
   title: string | null;
   artist: string | null;
@@ -63,6 +65,7 @@ const DEFAULT_PLAYBACK: TrayPlaybackState = {
   repeat: 'off',
   muted: false,
   canRate: false,
+  canRadio: false,
   liked: false,
   title: null,
   artist: null,
@@ -169,6 +172,7 @@ export function normalizeTrayState(raw: unknown): TrayPlaybackState | null {
     repeat,
     muted: Boolean(value.muted),
     canRate: Boolean(value.canRate),
+    canRadio: Boolean(value.canRadio),
     liked: Boolean(value.liked),
     title: cleanText(value.title),
     artist: cleanText(value.artist),
@@ -185,6 +189,7 @@ export function sameTrayState(a: TrayPlaybackState, b: TrayPlaybackState): boole
     a.repeat === b.repeat &&
     a.muted === b.muted &&
     a.canRate === b.canRate &&
+    a.canRadio === b.canRadio &&
     a.liked === b.liked &&
     a.title === b.title &&
     a.artist === b.artist &&
@@ -384,6 +389,7 @@ function installTrayPopupIpc(): void {
       case 'repeatOne':
       case 'toggleMute':
       case 'toggleLike':
+      case 'startRadio':
         sendTrayAction(action);
         break;
       case 'openArtist':

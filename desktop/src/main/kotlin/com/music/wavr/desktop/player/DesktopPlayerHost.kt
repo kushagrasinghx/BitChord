@@ -172,7 +172,8 @@ object DesktopPlayerHost : PlayerHost {
 
     private val videoSupported: Boolean by lazy { MpvVideoCore.supported() }
 
-    override fun showsMusicVideoPicture(videoId: String): Boolean = videoModeVisible.value
+    override fun showsMusicVideoPicture(videoId: String): Boolean =
+        videoModeVisible.value && MpvVideoCore.pictures.value[videoId] == true
 
     override val musicVideoAspect: StateFlow<Float> = videoAspectFlow
 
@@ -191,19 +192,35 @@ object DesktopPlayerHost : PlayerHost {
         val engine = engineRef ?: return
         val core = MpvVideoCore.shared
         val playback by engine.state.collectAsState()
-        var frame by remember(videoId) { mutableStateOf<ImageBitmap?>(null) }
-        var announced by remember(videoId) { mutableStateOf(false) }
+        // Keyless on purpose: a reload of the same video keeps its last frame up
+        // until the new rendition's first one replaces it, rather than falling
+        // back to bare artwork for the length of a resolve. A different video,
+        // or a load that fails, clears it.
+        var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+        var frameFor by remember { mutableStateOf<String?>(null) }
+        var announced by remember { mutableStateOf(false) }
 
         LaunchedEffect(videoId) {
-            announced = false
-            onRenderedChanged(false)
-            frame = null
+            val reloadingSame = frameFor == videoId && frame != null
+            if (!reloadingSame) {
+                announced = false
+                onRenderedChanged(false)
+                frame = null
+                frameFor = null
+            }
             val local = engine.state.value.currentTrack
                 ?.takeIf { it.videoId == videoId }
                 ?.localPath
             if (core.load(videoId, local)) {
                 core.setPaused(!engine.state.value.isPlaying)
                 core.seekToSeconds(engine.state.value.positionMs / 1000.0)
+            } else {
+                // The reload whose picture never came: drop the kept frame too,
+                // rather than freeze an old still over a song that has none.
+                announced = false
+                onRenderedChanged(false)
+                frame = null
+                frameFor = null
             }
         }
 
@@ -211,19 +228,41 @@ object DesktopPlayerHost : PlayerHost {
             core.setPaused(!playback.isPlaying)
         }
 
-        // Drift guard: audio owns the clock; re-sync the picture when it
-        // wanders (Android does the same dance). Only while playing, and
-        // generously: every seek pauses rendering briefly to let mpv settle.
+        // The clock: audio owns it, the picture is held to it. Every tick the
+        // offset is measured and VideoSyncPolicy says what to do about it —
+        // nothing when the two agree, a rate nudge when they are close, a seek
+        // when they are not, and never a second seek while one is landing.
+        // Paused, the picture is put on the exact frame so a scrub shows where
+        // it lands. Lyrics read the same audio clock, so a tightly held picture
+        // is what keeps the words and the video in step.
         LaunchedEffect(videoId) {
+            var lastSeekAt = 0L
             while (true) {
-                if (engine.state.value.isPlaying && core.renderedFrame) {
-                    val audioPos = engine.state.value.positionMs / 1000.0
-                    val videoPos = core.positionSeconds()
-                    if (kotlin.math.abs(audioPos - videoPos) > 0.5) {
-                        core.seekToSeconds(audioPos)
+                val state = engine.state.value
+                if (core.renderedFrame) {
+                    val audio = state.positionMs / 1000.0
+                    val drift = core.positionSeconds() - audio
+                    val now = System.currentTimeMillis()
+                    if (!state.isPlaying) {
+                        core.setSpeed(1f)
+                        core.setPaused(true)
+                        if (VideoSyncPolicy.shouldLandOnFrame(drift, now - lastSeekAt)) {
+                            core.seekToSeconds(audio)
+                            lastSeekAt = now
+                        }
+                    } else {
+                        core.setPaused(false)
+                        when (VideoSyncPolicy.playingAction(drift, now - lastSeekAt, core.buffering())) {
+                            VideoSyncPolicy.Action.SEEK -> {
+                                core.seekToSeconds(VideoSyncPolicy.seekTarget(audio))
+                                lastSeekAt = now
+                            }
+                            VideoSyncPolicy.Action.NUDGE -> core.setSpeed(VideoSyncPolicy.speedFor(drift))
+                            VideoSyncPolicy.Action.HOLD -> core.setSpeed(1f)
+                        }
                     }
                 }
-                kotlinx.coroutines.delay(500)
+                kotlinx.coroutines.delay(VideoSyncPolicy.TICK_MS)
             }
         }
 
@@ -237,6 +276,7 @@ object DesktopPlayerHost : PlayerHost {
             LaunchedEffect(latest) {
                 if (latest != null) {
                     frame = latest
+                    frameFor = videoId
                     if (core.streamAspect > 0f) videoAspectFlow.value = core.streamAspect
                     if (!announced) {
                         announced = true

@@ -374,6 +374,9 @@ app.whenReady().then(async () => {
   ipcMain.on('window:close', (event) => {
     if (fromPage(event)) mainWindow?.close();
   });
+  ipcMain.on('bitchord-desktop:open-external', (event, url: unknown) => {
+    if (fromPage(event) && typeof url === 'string') openExternally(url);
+  });
 
   createMainWindow();
   app.on('activate', showMainWindow);

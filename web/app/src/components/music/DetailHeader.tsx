@@ -11,6 +11,7 @@ import type { AppleMotion } from '@/data/apple/motionArt';
 import type { HeaderInfo } from '@/data/music/types';
 import { HIGHEST_SQUARE_SIZE } from '@/lib/artwork';
 import { Artwork } from './Artwork';
+import { DescriptionText } from './DescriptionText';
 import { ExplicitBadge } from './ExplicitBadge';
 import { MotionArtwork } from './MotionArtwork';
 import { isQueueSourceCurrent } from './nowPlayingMatch';
@@ -110,8 +111,8 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion, 
         </div>
         {info.description && (
           <div className="mt-[38px] flex max-w-[440px] items-end type-body-tall text-secondary [grid-area:description] max-md:mt-5">
-            <p className={expanded ? 'min-w-0' : 'min-w-0 line-clamp-3'}>
-              {info.description}
+            <p className={expanded ? 'min-w-0 whitespace-pre-line' : 'min-w-0 line-clamp-3'}>
+              <DescriptionText text={info.description} />
             </p>
             {!expanded && info.description.length > 180 && (
               <button className="shrink-0 ps-[5px] type-subhead-emphasized text-primary" onClick={() => setExpanded(true)}>

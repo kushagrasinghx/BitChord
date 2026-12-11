@@ -515,7 +515,11 @@ object AppSettings {
     /** Once a song has been suggested or played this session, AutoPlay won't offer it again. */
     val dontRepeatSuggestions = MutableStateFlow(false)
 
-    /** Music videos play as their audio version — see [com.music.bitchord.playback.MusicOnlyPlayback]. */
+    /**
+     * Music videos are replaced by their audio track, from an installed addon
+     * when one has it and YouTube Music's own audio version otherwise — see
+     * [com.music.bitchord.playback.MusicOnlyPlayback].
+     */
     val preferMusicOnly = MutableStateFlow(false)
 
     /** Home's Recents shelf. */

@@ -27,8 +27,43 @@ type AnyNode = { type: string } & Record<string, unknown>;
 type Thumb = { url: string; width: number; height: number };
 type TextLike = { text?: string; runs?: { text: string; bold?: boolean }[] } | undefined | null;
 
+type DescriptionRun = { text: string; endpoint?: { payload?: { url?: string } } };
+
 const text = (value: TextLike | string | undefined): string =>
   typeof value === 'string' ? value : (value?.text ?? '').trim();
+
+function unwrapDescriptionUrl(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    if (/(^|\.)youtube\.com$/i.test(parsed.hostname) && parsed.pathname === '/redirect') {
+      const q = parsed.searchParams.get('q');
+      if (q && /^https?:\/\//i.test(q)) return q;
+    }
+  } catch {
+    // Keep original URL string if unparseable.
+  }
+  return raw;
+}
+
+/**
+ * Joins description runs while restoring full `urlEndpoint` URLs whenever
+ * YouTube truncates the visible link text with `...`.
+ */
+function descriptionText(value: TextLike | string | undefined): string {
+  if (typeof value === 'string') return value;
+  const runs = value?.runs as DescriptionRun[] | undefined;
+  if (!runs?.length) return (value?.text ?? '').trim();
+  return runs
+    .map((run) => {
+      const url = run.endpoint?.payload?.url;
+      if (url && /^https?:\/\//i.test(url) && /^(https?:\/\/|www\.)/i.test(run.text.trim())) {
+        return unwrapDescriptionUrl(url);
+      }
+      return run.text;
+    })
+    .join('')
+    .trim();
+}
 
 function largest(thumbs: Thumb[] | undefined | null): string | null {
   if (!thumbs?.length) return null;
@@ -279,7 +314,7 @@ function headerInfo(header: YTNodes.MusicResponsiveHeader | null | undefined): H
     title: text(header?.title),
     subtitle: text(header?.subtitle),
     meta: text(header?.second_subtitle),
-    description: text(header?.description?.description as TextLike) || null,
+    description: descriptionText(header?.description?.description as TextLike) || null,
     thumbnail: thumbnailOf(header ?? {}),
     artists,
     explicit: explicitOf(header?.subtitle_badge),
@@ -322,7 +357,7 @@ export function mapArtist(id: string, artist: Pick<YTMusic.Artist, 'header' | 's
   return {
     id,
     name: text(header?.title),
-    description: header && 'description' in header ? text(header.description) || null : null,
+    description: header && 'description' in header ? descriptionText(header.description) || null : null,
     heroImage: thumbnailOf(header ?? {}),
     audience: text(subscribe?.subscriber_count) || null,
     topSongs: (topShelf?.contents ?? []).map(mapTrack).filter((t): t is Track => !!t),

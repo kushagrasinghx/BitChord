@@ -72,6 +72,7 @@ interface DesktopApi {
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;
+  openExternal?(url: string): void;
 }
 
 export const desktop: DesktopApi | null =

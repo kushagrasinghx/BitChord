@@ -72,6 +72,7 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       return () => ipcRenderer.removeListener('bitchord-desktop:window-state', handler);
     },
   },
+  openExternal: (url: string) => ipcRenderer.send('bitchord-desktop:open-external', url),
 });
 
 window.addEventListener('message', (event: MessageEvent) => {

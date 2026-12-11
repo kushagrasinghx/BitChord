@@ -5,6 +5,7 @@ import { PrefetchLink } from '@/components/PrefetchLink';
 import { BackButton } from '@/components/BackButton';
 import { PlayIcon } from '@/components/icons/Transport';
 import { Artwork } from '@/components/music/Artwork';
+import { DescriptionText } from '@/components/music/DescriptionText';
 import { ExplicitBadge } from '@/components/music/ExplicitBadge';
 import { TrackLockup } from '@/components/music/Lockups';
 import { MotionArtwork } from '@/components/music/MotionArtwork';
@@ -626,7 +627,9 @@ export default function ArtistPage() {
           <div className="min-w-0 md:max-w-[720px] md:flex-1">
             <h2 className="type-title-2-emphasized">About {data.name}</h2>
             {data.description && (
-              <p className="mt-2 max-w-[720px] type-body-tall whitespace-pre-line text-secondary">{data.description}</p>
+              <p className="mt-2 max-w-[720px] type-body-tall whitespace-pre-line text-secondary">
+                <DescriptionText text={data.description} />
+              </p>
             )}
           </div>
           {aboutSignature && <AboutSignature signature={aboutSignature} name={data.name} darkSurface={darkSurface} />}

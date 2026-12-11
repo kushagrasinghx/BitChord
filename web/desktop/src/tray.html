@@ -39,9 +39,9 @@
         overflow: hidden;
         isolation: isolate;
         transform: translateZ(0);
-        background: rgba(24, 24, 28, 0.96);
+        background: #18181c;
         border: 1px solid rgba(255, 255, 255, 0.14);
-        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.24);
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
       }
 
       .glow {
@@ -381,13 +381,27 @@
         color: rgba(255, 255, 255, 0.5);
       }
 
-      .menu-item.muted-on .badge,
-      .menu-item.liked-on .badge {
+      .menu-item.muted-on .badge {
         color: #fa586a;
       }
 
       .menu-item.liked-on svg {
         color: #fa586a;
+        filter: drop-shadow(0 0 6px rgba(250, 88, 106, 0.65));
+      }
+
+      .menu-item.liked-on:hover svg {
+        color: #ff6e7e;
+        filter: drop-shadow(0 0 7px rgba(255, 110, 126, 0.75));
+      }
+
+      .menu-item.radio-active {
+        color: #ffffff;
+      }
+
+      .menu-item.radio-active svg {
+        color: #fa586a;
+        filter: drop-shadow(0 0 6px rgba(250, 88, 106, 0.65));
       }
 
       .menu-item:disabled {
@@ -588,7 +602,6 @@
                   <path d="M13.559 60.051c1.102.86 2.5.565 4.166-.645l14.218-10.455L46.19 59.406c1.666 1.21 3.037 1.505 4.166.645 1.102-.833 1.344-2.204.672-4.166l-5.618-16.718 14.353-10.32c1.666-1.183 2.338-2.42 1.908-3.764-.43-1.29-1.693-1.935-3.763-1.908l-17.605.108-5.348-16.8C34.308 4.496 33.34 3.5 31.944 3.5c-1.372 0-2.34.995-2.984 2.984L23.61 23.283l-17.605-.108c-2.07-.027-3.333.618-3.763 1.908-.457 1.344.242 2.58 1.909 3.763l14.352 10.321-5.617 16.718c-.672 1.962-.43 3.333.672 4.166Z" />
                 </svg>
                 <span id="like-label">Like</span>
-                <span class="badge" id="like-badge" hidden>Liked</span>
               </button>
 
               <button class="menu-item" id="btn-playlists" type="button">
@@ -606,14 +619,18 @@
               </button>
 
               <button class="menu-item" id="btn-radio" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg id="icon-radio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
                   <path d="M8.75 8.75a4.6 4.6 0 0 0 0 6.5" />
                   <path d="M15.25 8.75a4.6 4.6 0 0 1 0 6.5" />
                   <path d="M6.1 6.1a8.35 8.35 0 0 0 0 11.8" />
                   <path d="M17.9 6.1a8.35 8.35 0 0 1 0 11.8" />
                 </svg>
-                <span>Start Radio</span>
+                <svg id="icon-radio-active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="m8.75 12.25 2.15 2.15 4.6-4.8" />
+                </svg>
+                <span id="radio-label">Start Radio</span>
               </button>
 
               <button class="menu-item" id="btn-mute" type="button">
@@ -703,9 +720,11 @@
       const iconLike = document.getElementById('icon-like');
       const iconLiked = document.getElementById('icon-liked');
       const likeLabel = document.getElementById('like-label');
-      const likeBadge = document.getElementById('like-badge');
       const btnPlaylists = document.getElementById('btn-playlists');
       const btnRadio = document.getElementById('btn-radio');
+      const iconRadio = document.getElementById('icon-radio');
+      const iconRadioActive = document.getElementById('icon-radio-active');
+      const radioLabel = document.getElementById('radio-label');
       const btnMute = document.getElementById('btn-mute');
       const iconVol = document.getElementById('icon-vol');
       const iconMuted = document.getElementById('icon-muted');
@@ -717,6 +736,7 @@
 
       let lastArt = null;
       let inPlaylistsView = false;
+      let radioDismissTimer = null;
 
       function setHidden(el, hide) {
         if (hide) el.setAttribute('hidden', '');
@@ -728,8 +748,20 @@
         api.resize(Math.ceil(rect.height));
       }
 
+      function resetRadioButton() {
+        if (radioDismissTimer !== null) {
+          clearTimeout(radioDismissTimer);
+          radioDismissTimer = null;
+        }
+        btnRadio.classList.remove('radio-active');
+        setHidden(iconRadio, false);
+        setHidden(iconRadioActive, true);
+        radioLabel.textContent = 'Start Radio';
+      }
+
       function showMainView() {
         inPlaylistsView = false;
+        resetRadioButton();
         setHidden(viewMain, false);
         setHidden(viewPlaylists, true);
         syncHeight();
@@ -874,8 +906,7 @@
         btnLike.classList.toggle('liked-on', canRate && liked);
         setHidden(iconLike, canRate && liked);
         setHidden(iconLiked, !(canRate && liked));
-        likeLabel.textContent = canRate && liked ? 'Liked' : 'Like';
-        setHidden(likeBadge, !(canRate && liked));
+        likeLabel.textContent = canRate && liked ? 'Unlike' : 'Like';
 
         btnPlaylists.disabled = !canRate;
         btnRadio.disabled = !canRadio;
@@ -907,7 +938,18 @@
       btnRepeat.addEventListener('click', () => api.sendAction('cycleRepeat'));
       btnLike.addEventListener('click', () => api.sendAction('toggleLike'));
       btnPlaylists.addEventListener('click', () => void openPlaylistsView());
-      btnRadio.addEventListener('click', () => api.sendAction('startRadio'));
+      btnRadio.addEventListener('click', () => {
+        if (btnRadio.disabled || radioDismissTimer !== null) return;
+        btnRadio.classList.add('radio-active');
+        setHidden(iconRadio, true);
+        setHidden(iconRadioActive, false);
+        radioLabel.textContent = 'Starting Radio…';
+        api.sendAction('startRadio');
+        radioDismissTimer = window.setTimeout(() => {
+          radioDismissTimer = null;
+          api.dismiss();
+        }, 260);
+      });
       btnPlBack.addEventListener('click', showMainView);
       btnMute.addEventListener('click', () => api.sendAction('toggleMute'));
       btnShow.addEventListener('click', () => api.sendAction('show'));

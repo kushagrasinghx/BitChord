@@ -1,0 +1,2866 @@
+diff --git a/desktop/build.gradle.kts b/desktop/build.gradle.kts
+index 29acb012..cc8ee87c 100644
+--- a/desktop/build.gradle.kts
++++ b/desktop/build.gradle.kts
+@@ -24,6 +24,18 @@ val javafxPlatform = when {
+     else -> "linux"
+ }
+ 
++// fix11 primary audio backend: FFmpeg decoding in-process via bytedeco bindings
++// (ported from BitChord-Desktop-Revived, GPL-3.0). No external mpv process, no IPC
++// pipe. The platform classifier follows the build host, same scheme as
++// compose.desktop.currentOs; the Windows jar carries ~26 MB of natives.
++val javacppVersion = "1.5.12"
++val ffmpegVersion = "7.1.1-1.5.12"
++val ffmpegPlatform = when {
++    isWindows -> "windows-x86_64"
++    System.getProperty("os.name").contains("Mac", ignoreCase = true) -> "macosx-arm64"
++    else -> "linux-x86_64"
++}
++
+ kotlin {
+     compilerOptions {
+         jvmTarget.set(JvmTarget.JVM_17)
+@@ -89,6 +101,11 @@ dependencies {
+     implementation("org.openjfx:javafx-graphics:$javafxVersion:$javafxPlatform")
+     implementation("org.openjfx:javafx-media:$javafxVersion:$javafxPlatform")
+ 
++    // fix11: FFmpeg in-process decode for the primary audio backend (FfmpegAudioEngine)
++    implementation("org.bytedeco:javacpp:$javacppVersion")
++    implementation("org.bytedeco:ffmpeg:$ffmpegVersion")
++    implementation("org.bytedeco:ffmpeg:$ffmpegVersion:$ffmpegPlatform")
++
+     // NewPipeExtractor runtime (declared compileOnly in :shared)
+     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
+     implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/AudioSpeed.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/AudioSpeed.kt
+new file mode 100644
+index 00000000..2028433a
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/AudioSpeed.kt
+@@ -0,0 +1,307 @@
++package com.music.wavr.desktop.audio
++
++import kotlin.math.PI
++import kotlin.math.cos
++import kotlin.math.min
++import kotlin.math.pow
++import kotlin.math.sqrt
++
++/**
++ * Wavr's desktop playback speed, pitch preserved. Speed here is a playback-rate control,
++ * not a musical tool, so WSOLA — drop or duplicate short windows, crossfaded where the
++ * join falls — which a pop song tolerates inaudibly. Carried over from
++ * BitChord-Desktop-Revived (GPL-3.0), DesktopAudioSpeed.kt: chunk-based lookahead, a
++ * 128-sample overlap, a 4 ms search, state that rides out a tempo change mid-block, and
++ * per-channel position maps so a stereo pair never tears.
++ */
++internal class AudioSpeed {
++
++    @Volatile
++    private var tempo = 1.0
++
++    fun setTempo(value: Float) {
++        tempo = value.toDouble().coerceIn(0.25, 4.0)
++    }
++
++    private var channels = 0
++    private var sampleRate = 0
++
++    /** Decoded input not yet emitted. */
++    private var input = FloatArray(0)
++
++    /** Stretched output not yet handed out. */
++    private var output = FloatArray(0)
++
++    private var inputOffset = 0
++    private var outputOffset = 0
++    private var inputLength = 0
++    private var outputLength = 0
++
++    /** The tempo whose window the last block ended mid-carry for. */
++    private var carryTempo = 1.0
++
++    /** `nextIn[ch]` = where channel ch's stretcher continues, in samples of its own map. */
++    private var nextIn = IntArray(0)
++
++    /** `windowEnd[ch]` = output-sample end of the last window placed, in the output map. */
++    private var windowEnd = IntArray(0)
++
++    /** Buffered source position of inputOffset, in full-rate source samples. */
++    private var sourcePosition = 0L
++
++    /** Buffered full-rate output position of outputOffset. */
++    private var outputPosition = 0L
++
++    fun setLayout(channels: Int, sampleRate: Int) {
++        if (channels == this.channels && sampleRate == this.sampleRate) return
++        this.channels = channels.coerceAtLeast(1)
++        this.sampleRate = sampleRate
++        nextIn = IntArray(this.channels)
++        windowEnd = IntArray(this.channels)
++        reset()
++    }
++
++    /** Forgets every buffered position and half-finished window, for a seek or a fresh source. */
++    fun reset() {
++        inputOffset = 0
++        inputLength = 0
++        outputOffset = 0
++        outputLength = 0
++        carryTempo = 1.0
++        sourcePosition = 0L
++        outputPosition = 0L
++        nextIn.fill(0)
++        windowEnd.fill(0)
++    }
++
++    /** Takes [count] samples into the stretcher, or feeds a wire when tempo is 1. */
++    fun process(block: FloatArray, count: Int) {
++        if (count <= 0) return
++        if (tempo != carryTempo) finishCarry()
++        if (tempo == 1.0) {
++            if (inputLength > 0 || outputLength > 0) reset()
++            return
++        }
++        val needed = inputOffset + inputLength + count
++        if (input.size < needed) input = input.copyOf(needed * 2)
++        System.arraycopy(block, 0, input, inputOffset + inputLength, count)
++        inputLength += count
++
++        while (true) {
++            val first = nextIn.min()
++            val extra = neededForExtra()
++            if (inputLength < first + extra) break
++            val placed = stretch(extra)
++            if (placed <= 0) break
++        }
++    }
++
++    /** Drains stretched audio into [target]. Returns the samples written, 0 when dry. */
++    fun drain(target: FloatArray, capacity: Int): Int {
++        if (outputLength <= 0 || capacity <= 0) return 0
++        if (target.size < capacity) {
++            throw IllegalArgumentException("Audio speed target has ${target.size} samples, needs $capacity")
++        }
++        val take = min(capacity, outputLength)
++        System.arraycopy(output, outputOffset, target, 0, take)
++        outputOffset += take
++        outputLength -= take
++        outputPosition += take
++        if (outputLength == 0) outputOffset = 0
++        return take
++    }
++
++    /** Stretched samples waiting to be heard. */
++    fun pending(): Int = outputLength
++
++    /** Buffered source position of outputOffset, in source-time microseconds. */
++    fun positionUs(): Long {
++        val sr = sampleRate
++        if (sr <= 0 || channels <= 0) return 0L
++        val fullRate = outputPosition + outputOffset
++        return fullRate * 1_000_000L / (sr * channels)
++    }
++
++    // ---- Stretching --------------------------------------------------------
++
++    /**
++     * A tempo change mid-window would carry a window whose own overlap is wrong, so the
++     * state for the old tempo is given the input it needs and its carry finished at the
++     * old tempo. The audio output glides; only the state boundaries differ.
++     */
++    private fun finishCarry() {
++        if (tempo == 1.0 || carryTempo == 1.0 || inputLength == 0) return
++        val switchTo = tempo
++        tempo = carryTempo
++        while (true) {
++            val first = nextIn.min()
++            val extra = neededForExtra()
++            val available = inputLength - first
++            if (available >= extra) {
++                if (stretch(extra) <= 0) break
++            } else if (available > 0) {
++                if (stretch(available) <= 0) break
++            } else {
++                break
++            }
++        }
++        tempo = switchTo
++        carryTempo = switchTo
++    }
++
++    private fun neededForExtra(): Int = (channels * sampleRate * WAVE_CHUNK_S * carryTempo).toInt()
++
++    /** Per-channel position maps: input starts at 0, output at `nextIn[ch] / tempo`. */
++    private fun outputOffsetOf(channel: Int): Int = (nextIn[channel] / carryTempo).toInt()
++
++    /** Places one input chunk per channel, stretched by the current tempo. */
++    private fun stretch(extra: Int): Int {
++        val sr = sampleRate
++        val ch = channels
++        if (sr <= 0 || ch <= 0 || extra <= 0) return 0
++        val currentTempo = carryTempo
++
++        // Position maps are per channel: at 1.12× the channels land on different source
++        // frames, and borrowing one map for both would shear a stereo pair every chunk.
++        var maxOutEnd = 0
++        for (channel in 0 until ch) {
++            val outputOffset = outputOffsetOf(channel)
++            if (nextIn[channel] == 0 && outputOffset >= inputLength) {
++                windowEnd[channel] = 0
++                continue
++            }
++            windowEnd[channel] = maxOf(outputOffset, windowEnd[channel])
++            maxOutEnd = maxOf(maxOutEnd, windowEnd[channel] + (extra / currentTempo).toInt())
++        }
++        if (maxOutEnd <= 0) return 0
++
++        val needed = outputOffset + outputLength + maxOutEnd
++        if (output.size < needed) output = output.copyOf(needed * 2)
++        val waveStart = outputOffset + outputLength
++
++        val overlap = (128 / currentTempo).toInt().coerceAtLeast(1)
++        val range = (sr * WAVE_SEARCH_S).toInt().coerceAtLeast(1)
++        val wave = FloatArray(extra / ch)
++        val ramp = FloatArray(overlap / ch) { 1f - 0.5f * (1f + cos(PI * it * ch / overlap)).toFloat() }
++
++        for (channel in 0 until ch) {
++            val outputOffset = outputOffsetOf(channel)
++            var inStart = 0
++            var writeAt = waveStart + outputOffset
++            while (windowEnd[channel] > 0) {
++                inStart = nextIn[channel]
++                // Extra is the lookahead the loop above already proved is buffered.
++                val copyCount = min(extra, inputLength - inStart)
++                if (copyCount <= 0) break
++
++                var distance = 0
++                if (inStart > 0) {
++                    distance = bestDistance(inStart - inputOffset, channel, copyCount, range)
++                }
++                if (copyCount < extra && inStart + copyCount == inputLength) {
++                    copyChunk(inStart, copyCount, channel, distance, overlap, wave, output, writeAt, ramp)
++                } else {
++                    copyChunk(inStart, extra, channel, distance, overlap, wave, output, writeAt, ramp)
++                }
++
++                val outEnd = waveStart + ((inStart + copyCount) / currentTempo).toInt()
++                windowEnd[channel] = outEnd
++                nextIn[channel] = inStart + ((copyCount - overlap) / currentTempo).toInt()
++                writeAt = waveStart + ((nextIn[channel] + overlap) / currentTempo).toInt()
++                if (writeAt >= waveStart + maxOutEnd) break
++            }
++        }
++
++        inputOffset += nextIn.min()
++        inputLength -= nextIn.min()
++        sourcePosition += nextIn.min().toLong()
++        outputLength += maxOutEnd
++        nextIn = IntArray(nextIn.size) { nextIn[it] - nextIn.min() }
++        windowEnd = IntArray(windowEnd.size) { maxOf(windowEnd[it] - maxOutEnd, 0) }
++        return maxOutEnd
++    }
++
++    /**
++     * Places [chunk] samples for one channel: [distance] without overlap, then the
++     * overlap crossfaded against what is already there, then the rest verbatim.
++     */
++    private fun copyChunk(
++        start: Int,
++        count: Int,
++        channel: Int,
++        distance: Int,
++        overlap: Int,
++        wave: FloatArray,
++        target: FloatArray,
++        targetOffset: Int,
++        ramp: FloatArray,
++    ) {
++        val ch = channels
++        var step = count + distance
++        if (step > inputLength - (inputOffset + start)) step = inputLength - (inputOffset + start)
++        val overlapEnd = step - overlap
++        var to = targetOffset
++        val from = inputOffset + start
++
++        for (i in 0 until overlapEnd step ch) {
++            target[to] = input[from + i + channel]
++            to += ch
++        }
++        for (i in overlapEnd until step step ch) {
++            wave[i - overlapEnd] = input[from + i + channel]
++        }
++        if (overlapEnd >= 0) {
++            val factor = 1f / (1f + overlap / ch)
++            var rampAt = 0
++            for (i in overlapEnd until step step ch) {
++                val incoming = input[from + i - overlap + channel]
++                target[to] = target[to] * (factor + ramp[rampAt]) + incoming * (factor + 1f - ramp[rampAt])
++                to += ch
++                rampAt++
++            }
++        }
++        for (i in 0 until count - step step ch) {
++            target[to] = wave[i]
++            to += ch
++        }
++    }
++
++    /**
++     * Where in the last few milliseconds the new window's start best matches the audio
++     * already written — plain sum of squared differences. The search window is 4 ms,
++     * enough for pop's lowest periodicity; the hop is whole frames so the pair stays locked.
++     */
++    private fun bestDistance(start: Int, channel: Int, count: Int, range: Int): Int {
++        val ch = channels
++        var best = 0
++        var bestCost = Double.MAX_VALUE
++        var i = start - range
++        val last = start - min(count, range)
++        while (i >= last && i >= 0) {
++            var sum = 0.0
++            var cursor = 0
++            val base = inputOffset + start + channel
++            val against = inputOffset + i + channel
++            while (cursor < count) {
++                val d = (input[base + cursor] - input[against + cursor]).toDouble()
++                sum += d * d
++                cursor += ch
++            }
++            val cost = sqrt(sum)
++            if (cost < bestCost) {
++                best = i - start
++                bestCost = cost
++            }
++            i -= ch
++        }
++        return best
++    }
++
++    private companion object {
++        /** 200 ms of input per stretch, scaled by tempo. */
++        private const val WAVE_CHUNK_S = 0.2
++
++        /** How far back a window looks for its best match. */
++        private const val WAVE_SEARCH_S = 0.004
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/DecodeAhead.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/DecodeAhead.kt
+new file mode 100644
+index 00000000..76ae0255
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/DecodeAhead.kt
+@@ -0,0 +1,240 @@
++package com.music.wavr.desktop.audio
++
++import com.music.wavr.desktop.CrashLog
++import java.util.concurrent.TimeUnit
++import java.util.concurrent.locks.ReentrantLock
++import kotlin.concurrent.withLock
++
++/** What [DecodeAhead] reads from: a decoder, or a stand-in for one in tests. */
++internal interface SampleSource {
++    /** The next block as interleaved floats, or null at the end. The array may be reused. */
++    fun readSamples(): FloatArray?
++
++    /** How much of the array [readSamples] returned is actually this block. */
++    val sampleCount: Int
++
++    fun seek(micros: Long): Boolean
++
++    fun close()
++}
++
++/** Lifecycle of the worker behind [DecodeAhead]. */
++internal enum class DecodeState {
++    RUNNING,
++    EOF,
++    FAILED,
++    CLOSED,
++}
++
++/**
++ * Decodes a track a few seconds ahead of the speakers, on a thread of its own.
++ * Ported from BitChord-Desktop-Revived (GPL-3.0), DesktopDecodeAhead.kt.
++ *
++ * The decoder reads straight from the network: a YouTube stream stops for a whole
++ * 512 KiB range request every half-minute or so. Here those waits land on this thread
++ * while the audio thread plays what was decoded earlier.
++ *
++ * Only this thread touches [source] once constructed — seeks and the close are handed
++ * to it — so the native decoder never sees two threads.
++ */
++internal class DecodeAhead(
++    private val source: SampleSource,
++    val outputFormat: PcmFormat,
++    val durationUs: Long?,
++    val measuredFormat: StreamFormatInfo?,
++    /** How far ahead to decode, in samples across all channels. */
++    private var aheadSamples: Int = outputFormat.sampleRate * outputFormat.channels * AHEAD_SECONDS,
++    name: String = "wavr-decode",
++) {
++
++    private val lock = ReentrantLock()
++    /** Signalled when there is something for the audio thread to take. */
++    private val ready = lock.newCondition()
++    /** Signalled when the worker has room, a seek, or a close to act on. */
++    private val wake = lock.newCondition()
++
++    private val queue = ArrayDeque<FloatArray>()
++    private var queuedSamples = 0
++    private var lifecycle = DecodeState.RUNNING
++    private var failure: Throwable? = null
++    private var underrunSinceNanos = 0L
++    private var pendingSeekUs: Long? = null
++    /** Bumped by every seek, so a block decoded before it is never played after it. */
++    private var generation = 0
++    /** Whether a block has been handed out since the last seek; a wait before the first is a load. */
++    private var started = false
++
++    /** How much of the array [readSamples] returned is actually this block. */
++    var sampleCount: Int = 0
++        private set
++
++    private val worker = Thread(::decodeLoop, name).apply {
++        isDaemon = true
++        priority = Thread.NORM_PRIORITY + 1
++        start()
++    }
++
++    /** Expand a speculative opening to the normal underrun-recovery budget when selected. */
++    fun prepareForPlayback() = lock.withLock {
++        aheadSamples = maxOf(aheadSamples, outputFormat.sampleRate * outputFormat.channels * AHEAD_SECONDS)
++        wake.signalAll()
++    }
++
++    /** The next decoded block, waiting for the decoder only if it has fallen behind. */
++    fun readSamples(): FloatArray? = readSamples(Long.MAX_VALUE)
++
++    /**
++     * The next decoded block, but gives the caller back control after [maxWaitMillis].
++     *
++     * A live decoder can be blocked in FFmpeg/network I/O for seconds, so the pump thread
++     * must never wait for that decoder indefinitely. A null result is either a real end
++     * (see [state]) or a temporary underrun.
++     */
++    fun readSamples(maxWaitMillis: Long): FloatArray? = lock.withLock {
++        if (queue.isEmpty() && lifecycle == DecodeState.RUNNING) {
++            if (maxWaitMillis == Long.MAX_VALUE) {
++                while (queue.isEmpty() && lifecycle == DecodeState.RUNNING) ready.await()
++            } else {
++                var remaining = TimeUnit.MILLISECONDS.toNanos(maxWaitMillis.coerceAtLeast(0L))
++                while (queue.isEmpty() && lifecycle == DecodeState.RUNNING && remaining > 0L) {
++                    remaining = ready.awaitNanos(remaining)
++                }
++            }
++        }
++        val block = queue.removeFirstOrNull()
++        if (block == null) {
++            sampleCount = 0
++            if (lifecycle == DecodeState.RUNNING) {
++                if (underrunSinceNanos == 0L) underrunSinceNanos = System.nanoTime()
++            } else {
++                underrunSinceNanos = 0L
++            }
++            return null
++        }
++        underrunSinceNanos = 0L
++        queuedSamples -= block.size
++        started = true
++        wake.signal()
++        sampleCount = block.size
++        block
++    }
++
++    /** The worker's actual lifecycle, so a dead worker cannot masquerade as buffering forever. */
++    val state: DecodeState
++        get() = lock.withLock { lifecycle }
++
++    /** Why [state] became [DecodeState.FAILED], when there is one. */
++    val failureCause: Throwable?
++        get() = lock.withLock { failure }
++
++    /** Moves to [micros]; whatever was decoded ahead of the old position is thrown away. */
++    fun seek(micros: Long): Boolean {
++        lock.withLock {
++            if (lifecycle == DecodeState.CLOSED || lifecycle == DecodeState.FAILED) return false
++            generation++
++            queue.clear()
++            queuedSamples = 0
++            lifecycle = DecodeState.RUNNING
++            failure = null
++            underrunSinceNanos = 0L
++            started = false
++            pendingSeekUs = micros
++            wake.signalAll()
++            ready.signalAll()
++        }
++        return true
++    }
++
++    /** Stops decoding and wakes/interrupts the worker so parked reads cannot leak a thread. */
++    fun close() {
++        lock.withLock {
++            if (lifecycle == DecodeState.CLOSED) return
++            lifecycle = DecodeState.CLOSED
++            queue.clear()
++            queuedSamples = 0
++            underrunSinceNanos = 0L
++            wake.signalAll()
++            ready.signalAll()
++        }
++        worker.interrupt()
++    }
++
++    private fun decodeLoop() {
++        var terminalFailure: Throwable? = null
++        try {
++            while (true) {
++                var seekTo: Long? = null
++                val decodingFor = lock.withLock {
++                    while (
++                        lifecycle != DecodeState.CLOSED &&
++                        lifecycle != DecodeState.FAILED &&
++                        pendingSeekUs == null &&
++                        (lifecycle == DecodeState.EOF || queuedSamples >= aheadSamples)
++                    ) {
++                        wake.await()
++                    }
++                    if (lifecycle == DecodeState.CLOSED || lifecycle == DecodeState.FAILED) return
++                    seekTo = pendingSeekUs
++                    pendingSeekUs = null
++                    generation
++                }
++
++                val micros = seekTo
++                if (micros != null) {
++                    if (!source.seek(micros)) {
++                        error("decode-ahead: seek to ${micros / 1_000}ms failed")
++                    }
++                    continue
++                }
++
++                // Do not translate decoder exceptions into EOF. EOF is a valid end-of-song state;
++                // a thrown decoder/network/native failure needs a different state so the engine can
++                // surface it instead of either skipping the song or waiting forever.
++                val decoded = source.readSamples()?.copyOf(source.sampleCount)
++                lock.withLock {
++                    // A seek came in while this block was being read; it belongs to the old position.
++                    if (decodingFor != generation) return@withLock
++                    if (lifecycle == DecodeState.CLOSED || lifecycle == DecodeState.FAILED) {
++                        return@withLock
++                    }
++                    if (decoded == null) {
++                        lifecycle = DecodeState.EOF
++                        underrunSinceNanos = 0L
++                    } else if (decoded.isNotEmpty()) {
++                        queue.addLast(decoded)
++                        queuedSamples += decoded.size
++                    }
++                    ready.signalAll()
++                }
++            }
++        } catch (interrupted: InterruptedException) {
++            val expected = lock.withLock { lifecycle == DecodeState.CLOSED }
++            if (!expected) terminalFailure = interrupted
++        } catch (failed: Throwable) {
++            terminalFailure = failed
++        } finally {
++            val closeFailure = runCatching { source.close() }.exceptionOrNull()
++            val unexpected = terminalFailure ?: closeFailure
++            var report: Throwable? = null
++            lock.withLock {
++                if (lifecycle != DecodeState.CLOSED) {
++                    report = unexpected ?: IllegalStateException("decode worker stopped unexpectedly")
++                    failure = report
++                    lifecycle = DecodeState.FAILED
++                    underrunSinceNanos = 0L
++                }
++                ready.signalAll()
++                wake.signalAll()
++            }
++            report?.let { failed ->
++                val message = failed.message?.takeIf { it.isNotBlank() } ?: failed.javaClass.simpleName
++                CrashLog.log("ffmpeg decode-ahead worker failed: $message")
++            }
++        }
++    }
++
++    private companion object {
++        /** Long enough to ride out a slow range request or a reconnect. */
++        const val AHEAD_SECONDS = 8
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/FfmpegAudioCache.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/FfmpegAudioCache.kt
+new file mode 100644
+index 00000000..e5dd0a7c
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/FfmpegAudioCache.kt
+@@ -0,0 +1,92 @@
++package com.music.wavr.desktop.audio
++
++import com.music.wavr.desktop.storage.DesktopPaths
++import java.io.DataInputStream
++import java.io.DataOutputStream
++import java.nio.file.Files
++import java.nio.file.Path
++import java.nio.file.StandardCopyOption
++import java.security.MessageDigest
++
++/**
++ * Disposable, checksummed range spans. No URLs, headers, or account identifiers on disk.
++ * Ported from BitChord-Desktop-Revived (GPL-3.0), DesktopAudioCache.kt; the shared instance
++ * lives under wavr's own cache dir instead of a bitchord one.
++ */
++internal class FfmpegAudioCache(
++    private val directory: Path,
++    private val limitBytes: Long = 256L * 1024 * 1024,
++    private val now: () -> Long = System::currentTimeMillis,
++) {
++    data class Span(val bytes: ByteArray, val total: Long)
++    init { runCatching { if (Files.isDirectory(directory)) trim() } }
++
++    @Synchronized fun read(key: String, start: Long): Span? = runCatching {
++        val file = path(key, start)
++        if (!Files.isRegularFile(file) || Files.size(file) !in 57L..(MAX_SPAN + 56L)) return null
++        val span = DataInputStream(Files.newInputStream(file)).use { input ->
++            check(input.readInt() == MAGIC)
++            check(input.readLong() > now())
++            val total = input.readLong(); val size = input.readInt()
++            check(size in 1..MAX_SPAN && total >= start + size)
++            val hash = ByteArray(32).also(input::readFully)
++            val bytes = ByteArray(size).also(input::readFully)
++            check(input.read() == -1 && MessageDigest.isEqual(hash, sha(bytes)))
++            Span(bytes, total)
++        }
++        Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(now()))
++        span
++    }.getOrElse { runCatching { Files.deleteIfExists(path(key, start)) }; null }
++
++    @Synchronized fun write(key: String, start: Long, bytes: ByteArray, total: Long, expiresAt: Long) {
++        if (bytes.isEmpty() || bytes.size > MAX_SPAN || total < start + bytes.size || expiresAt <= now()) return
++        runCatching {
++            Files.createDirectories(directory)
++            val temporary = Files.createTempFile(directory, ".span-", ".tmp")
++            try {
++                DataOutputStream(Files.newOutputStream(temporary)).use { out ->
++                    out.writeInt(MAGIC); out.writeLong(expiresAt); out.writeLong(total); out.writeInt(bytes.size)
++                    out.write(sha(bytes)); out.write(bytes)
++                }
++                try {
++                    Files.move(temporary, path(key, start), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
++                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
++                    Files.move(temporary, path(key, start), StandardCopyOption.REPLACE_EXISTING)
++                }
++            } finally { Files.deleteIfExists(temporary) }
++            Files.setLastModifiedTime(path(key, start), java.nio.file.attribute.FileTime.fromMillis(now()))
++            trim()
++        } // A full/read-only cache never prevents playback.
++    }
++
++    @Synchronized fun clear() {
++        runCatching { Files.list(directory).use { files -> files.forEach { Files.deleteIfExists(it) } } }
++    }
++
++    private fun trim() {
++        val files = Files.list(directory).use { entries -> entries.filter {
++            val name = it.fileName.toString()
++            name.endsWith(".span") || (name.startsWith(".span-") && name.endsWith(".tmp"))
++        }.toList() }
++        var total = files.sumOf { runCatching { Files.size(it) }.getOrDefault(0L) }
++        var count = files.size
++        for (file in files.sortedBy { runCatching { Files.getLastModifiedTime(it).toMillis() }.getOrDefault(0L) }) {
++            if (total <= limitBytes && count <= 1024) break
++            val size = runCatching { Files.size(file) }.getOrDefault(0L)
++            if (runCatching { Files.deleteIfExists(file) }.getOrDefault(false)) { total -= size; count-- }
++        }
++    }
++
++    private fun path(key: String, start: Long): Path {
++        require(key.matches(Regex("[a-f0-9]{64}")) && start >= 0)
++        return directory.resolve("$key-$start.span")
++    }
++
++    companion object {
++        const val MAX_SPAN = 512 * 1024
++        private const val MAGIC = 0x42434131
++        fun identity(value: String): String = sha(value.toByteArray()).joinToString("") { "%02x".format(it) }
++        private fun sha(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
++        val shared by lazy { FfmpegAudioCache(DesktopPaths.cacheDir.toPath().resolve("audio-ranges-v1")) }
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/FfmpegDecoder.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/FfmpegDecoder.kt
+new file mode 100644
+index 00000000..aa361028
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/FfmpegDecoder.kt
+@@ -0,0 +1,459 @@
++package com.music.wavr.desktop.audio
++
++import org.bytedeco.ffmpeg.avcodec.AVCodecContext
++import org.bytedeco.ffmpeg.avcodec.AVPacket
++import org.bytedeco.ffmpeg.avformat.AVFormatContext
++import org.bytedeco.ffmpeg.avformat.AVIOInterruptCB
++import org.bytedeco.ffmpeg.global.avutil.av_dict_free
++import org.bytedeco.ffmpeg.avutil.AVChannelLayout
++import org.bytedeco.ffmpeg.avutil.AVDictionary
++import org.bytedeco.ffmpeg.avutil.AVFrame
++import org.bytedeco.ffmpeg.global.avcodec.av_packet_alloc
++import org.bytedeco.ffmpeg.global.avcodec.av_packet_free
++import org.bytedeco.ffmpeg.global.avcodec.av_packet_unref
++import org.bytedeco.ffmpeg.global.avcodec.avcodec_alloc_context3
++import org.bytedeco.ffmpeg.global.avcodec.AVDISCARD_ALL
++import org.bytedeco.ffmpeg.global.avcodec.avcodec_find_decoder
++import org.bytedeco.ffmpeg.global.avcodec.avcodec_get_name
++import org.bytedeco.ffmpeg.global.avcodec.avcodec_flush_buffers
++import org.bytedeco.ffmpeg.global.avcodec.avcodec_free_context
++import org.bytedeco.ffmpeg.global.avcodec.avcodec_open2
++import org.bytedeco.ffmpeg.global.avcodec.avcodec_parameters_to_context
++import org.bytedeco.ffmpeg.global.avcodec.avcodec_receive_frame
++import org.bytedeco.ffmpeg.global.avcodec.avcodec_send_packet
++import org.bytedeco.ffmpeg.global.avformat.AVSEEK_FLAG_BACKWARD
++import org.bytedeco.ffmpeg.global.avformat.av_find_best_stream
++import org.bytedeco.ffmpeg.global.avformat.av_read_frame
++import org.bytedeco.ffmpeg.global.avformat.av_seek_frame
++import org.bytedeco.ffmpeg.global.avformat.avformat_close_input
++import org.bytedeco.ffmpeg.global.avformat.avformat_find_stream_info
++import org.bytedeco.ffmpeg.global.avformat.avformat_network_init
++import org.bytedeco.ffmpeg.global.avformat.avformat_open_input
++import org.bytedeco.ffmpeg.global.avutil.AVERROR_EOF
++import org.bytedeco.ffmpeg.global.avutil.AVMEDIA_TYPE_AUDIO
++import org.bytedeco.ffmpeg.global.avutil.AV_LOG_ERROR
++import org.bytedeco.ffmpeg.global.avutil.AV_NOPTS_VALUE
++import org.bytedeco.ffmpeg.global.avutil.AV_SAMPLE_FMT_FLT
++import org.bytedeco.ffmpeg.global.avutil.AV_SAMPLE_FMT_S16
++import org.bytedeco.ffmpeg.global.avutil.AV_SAMPLE_FMT_S32
++import org.bytedeco.ffmpeg.global.avutil.av_channel_layout_default
++import org.bytedeco.ffmpeg.global.avutil.av_dict_get
++import org.bytedeco.ffmpeg.global.avutil.av_dict_set
++import org.bytedeco.ffmpeg.global.avutil.av_frame_alloc
++import org.bytedeco.ffmpeg.global.avutil.av_get_bytes_per_sample
++import org.bytedeco.ffmpeg.global.avutil.av_strerror
++import org.bytedeco.ffmpeg.global.avutil.av_frame_free
++import org.bytedeco.ffmpeg.global.avutil.av_log_set_level
++import org.bytedeco.ffmpeg.global.swresample.swr_alloc_set_opts2
++import org.bytedeco.ffmpeg.global.swresample.swr_convert
++import org.bytedeco.ffmpeg.global.swresample.swr_free
++import org.bytedeco.ffmpeg.global.swresample.swr_get_out_samples
++import org.bytedeco.ffmpeg.global.swresample.swr_init
++import org.bytedeco.ffmpeg.swresample.SwrContext
++import org.bytedeco.javacpp.BytePointer
++import org.bytedeco.javacpp.Pointer
++import org.bytedeco.javacpp.PointerPointer
++
++/**
++ * Audio decoding, by way of FFmpeg, in-process: no external player, no IPC pipe, so the
++ * whole class of "cannot connect to the player" failures does not exist here.
++ *
++ * Ported from BitChord-Desktop-Revived (GPL-3.0), DesktopAudioDecoder.kt, trimmed to
++ * wavr's sources (YouTube via windowed range reads, or a local file) and wired to
++ * wavr's CrashLog. Seek lands on the index point before the target and then drops
++ * audio before the target, the same thing Media3 does on the phone.
++ */
++internal class FfmpegDecoder : SampleSource {
++
++    private var interrupt: AVIOInterruptCB.Callback_Pointer? = null
++    private var format: AVFormatContext? = null
++    private var codec: AVCodecContext? = null
++    private var resampler: SwrContext? = null
++    private var packet: AVPacket? = null
++    private var frame: AVFrame? = null
++
++    private var streamIndex = -1
++    private var streamTimeBase = 1.0
++    private var outputBuffer: BytePointer? = null
++    private var outputBufferSamples = 0
++    private var outputPlanes: PointerPointer<BytePointer>? = null
++    private var scratch = ByteArray(0)
++    private var samples = FloatArray(0)
++
++    /** Set once the container is exhausted, so the drain runs exactly once. */
++    private var drained = false
++
++    /** Live only while this decoder reads through windowed HTTP; see [open]. */
++    private var windowedAvio: WindowedAvio? = null
++    private val rangeSource: RangeStream? get() = windowedAvio?.source
++
++    /** The format samples arrive in, once [open] has succeeded. */
++    var outputFormat: PcmFormat = PcmFormat(44_100, 2, 4, isFloat = true)
++        private set
++
++    /** Total length, or null when the source will not say. */
++    var durationUs: Long? = null
++        private set
++
++    /** Where the last decoded frame sat, for position reporting after a seek. */
++    var positionUs: Long = 0L
++        private set
++
++    /** The stream's first timestamp: song position 0, which an HLS or MPEG-TS stream puts well past 0. */
++    private var streamStartUs = 0L
++
++    /** After a seek, decoded audio before this song position is dropped; see [seek]. */
++    private var trimBeforeUs: Long? = null
++
++    /** What is actually being decoded, once [open] has succeeded. */
++    var measuredFormat: StreamFormatInfo? = null
++        private set
++
++    /**
++     * Opens [url] (http(s) or a local file path) and prepares to decode it.
++     * [windowed] reads the network a 512 KiB range at a time — required for googlevideo,
++     * which 403s a whole-file request. A local file never uses it.
++     */
++    fun open(
++        url: String,
++        headers: Map<String, String> = emptyMap(),
++        requested: PcmFormat,
++        windowed: Boolean = false,
++        cacheIdentity: String = "",
++        cancelled: () -> Boolean = { false },
++    ): Result<Unit> = runCatching {
++        av_log_set_level(AV_LOG_ERROR)
++        ensureNetwork()
++
++        val options = AVDictionary(null)
++        if (headers.isNotEmpty()) {
++            // FFmpeg wants one blob with CRLF between fields, not a dictionary.
++            val block = headers.entries.joinToString("") { (name, value) -> "$name: $value\r\n" }
++            av_dict_set(options, "headers", block, 0)
++            headers["User-Agent"]?.let { av_dict_set(options, "user_agent", it, 0) }
++        }
++        // A stream that stalls mid-track should be retried rather than ending the song.
++        av_dict_set(options, "reconnect", "1", 0)
++        av_dict_set(options, "reconnect_streamed", "1", 0)
++        av_dict_set(options, "reconnect_on_network_error", "1", 0)
++        av_dict_set(options, "reconnect_delay_max", "5", 0)
++        av_dict_set(options, "rw_timeout", "15000000", 0)
++
++        val opened = if (windowed) WindowedAvio(url, headers, cacheIdentity = cacheIdentity, cancelled = cancelled).also { windowedAvio = it }.formatContext
++        else org.bytedeco.ffmpeg.global.avformat.avformat_alloc_context()
++        // Bound FFmpeg's initial probe for single audio containers (Opus/WebM, M4A).
++        opened.probesize(131_072L)
++        opened.max_analyze_duration(500_000L)
++        format = opened
++        interrupt = object : AVIOInterruptCB.Callback_Pointer() {
++            override fun call(opaque: Pointer?): Int = if (Thread.currentThread().isInterrupted || cancelled()) 1 else 0
++        }
++        opened.interrupt_callback().callback(interrupt)
++        val status = try {
++            avformat_open_input(opened, if (windowed) null as String? else url, null, options)
++        } finally { av_dict_free(options) }
++        if (status < 0) rangeSource?.failure?.let { throw it }
++        check(status >= 0) { "could not open stream (${describe(status)})" }
++        val infoStatus = avformat_find_stream_info(opened, null as AVDictionary?)
++        rangeSource?.failure?.let { throw it }
++        check(infoStatus >= 0) { "no stream info" }
++
++        streamIndex = bestRendition(opened)
++            ?: av_find_best_stream(opened, AVMEDIA_TYPE_AUDIO, -1, -1, null as org.bytedeco.ffmpeg.avcodec.AVCodec?, 0)
++        check(streamIndex >= 0) { "no audio stream" }
++        // The rest of a manifest's renditions are not fetched.
++        for (i in 0 until opened.nb_streams()) {
++            if (i != streamIndex) opened.streams(i).discard(AVDISCARD_ALL)
++        }
++
++        val stream = opened.streams(streamIndex)
++        val timeBase = stream.time_base()
++        streamTimeBase = timeBase.num().toDouble() / timeBase.den().toDouble()
++        streamStartUs = stream.start_time()
++            .takeIf { it != AV_NOPTS_VALUE }
++            ?.let { (it * streamTimeBase * 1_000_000L).toLong() }
++            ?: 0L
++
++        val parameters = stream.codecpar()
++        val decoder = avcodec_find_decoder(parameters.codec_id()) ?: error("no decoder for stream")
++        val context = avcodec_alloc_context3(decoder)
++        codec = context
++        check(avcodec_parameters_to_context(context, parameters) >= 0) { "bad codec parameters" }
++        // Lets the decoder keep frame timestamps right when it trims priming samples.
++        context.pkt_timebase(timeBase)
++        check(avcodec_open2(context, decoder, null as AVDictionary?) >= 0) { "decoder refused to open" }
++
++        durationUs = when {
++            opened.duration() != AV_NOPTS_VALUE && opened.duration() > 0 -> opened.duration()
++            stream.duration() > 0 -> (stream.duration() * streamTimeBase * 1_000_000L).toLong()
++            else -> null
++        }
++
++        outputFormat = requested.copy(sampleRate = context.sample_rate())
++        measuredFormat = measure(decoder.name()?.string, context, opened)
++        resampler = buildResampler(context, outputFormat)
++        packet = av_packet_alloc()
++        frame = av_frame_alloc()
++        drained = false
++    }.recoverCatching { failure ->
++        val nativeFallback = windowed && rangeSource?.unsupportedRange == true
++        close()
++        if (nativeFallback && !cancelled() && !Thread.currentThread().isInterrupted) {
++            // A large server response ignoring Range must stream through native HTTP.
++            open(url, headers, requested, windowed = false, cacheIdentity = cacheIdentity, cancelled = cancelled).getOrThrow()
++        } else throw failure
++    }
++
++    /**
++     * The rendition to play when a container offers more than one audio stream — lossless first,
++     * then the highest bitrate — or null when there is nothing to choose between.
++     */
++    private fun bestRendition(container: AVFormatContext): Int? {
++        val audio = (0 until container.nb_streams()).filter { i ->
++            val parameters = container.streams(i).codecpar()
++            parameters.codec_type() == AVMEDIA_TYPE_AUDIO && avcodec_find_decoder(parameters.codec_id()) != null
++        }
++        if (audio.size < 2) return null
++        return audio.maxWithOrNull(
++            compareBy<Int> { i ->
++                val name = avcodec_get_name(container.streams(i).codecpar().codec_id())?.string
++                StreamFormatInfo(codec = name).isLossless
++            }.thenBy { i -> renditionBitrate(container, i) },
++        )
++    }
++
++    private fun renditionBitrate(container: AVFormatContext, index: Int): Long {
++        val stream = container.streams(index)
++        stream.codecpar().bit_rate().takeIf { it > 0 }?.let { return it }
++        return av_dict_get(stream.metadata(), "variant_bitrate", null, 0)
++            ?.value()?.string?.toLongOrNull() ?: 0L
++    }
++
++    /** The decoded stream's own figures. */
++    private fun measure(
++        codecName: String?,
++        context: AVCodecContext,
++        container: AVFormatContext,
++    ): StreamFormatInfo {
++        val channels = context.ch_layout().nb_channels().takeIf { it > 0 }
++        val lossless = StreamFormatInfo(codec = codecName).isLossless
++        val depth = context.bits_per_raw_sample()
++            .takeIf { it > 0 }
++            ?: av_get_bytes_per_sample(context.sample_fmt()).takeIf { it > 0 }?.times(8)
++        val bits = context.bit_rate().takeIf { it > 0 } ?: container.bit_rate().takeIf { it > 0 }
++        return StreamFormatInfo(
++            codec = codecName,
++            kbps = bits?.let { (it / 1_000).toInt() }?.takeIf { it > 0 },
++            sampleRateHz = context.sample_rate().takeIf { it > 0 },
++            bitDepth = depth?.takeIf { lossless },
++            channels = channels,
++        )
++    }
++
++    /** FFmpeg's own words for an AVERROR, so a failure says what it was. */
++    private fun describe(status: Int): String {
++        val text = ByteArray(256)
++        av_strerror(status, text, text.size.toLong())
++        val message = String(text, Charsets.UTF_8).substringBefore('\u0000').trim()
++        return message.ifBlank { "error $status" }
++    }
++
++    private fun buildResampler(context: AVCodecContext, target: PcmFormat): SwrContext {
++        val outLayout = AVChannelLayout()
++        av_channel_layout_default(outLayout, target.channels)
++        val swr = SwrContext(null)
++        val status = swr_alloc_set_opts2(
++            swr,
++            outLayout,
++            target.sampleFormat(),
++            target.sampleRate,
++            context.ch_layout(),
++            context.sample_fmt(),
++            context.sample_rate(),
++            0,
++            null,
++        )
++        check(status >= 0) { "could not configure resampler" }
++        check(swr_init(swr) >= 0) { "resampler refused these formats" }
++        return swr
++    }
++
++    /** The next block of PCM, or null at the end of the stream. */
++    fun read(): ByteArray? {
++        val context = codec ?: return null
++        val container = format ?: return null
++        val pkt = packet ?: return null
++        val decoded = frame ?: return null
++
++        while (true) {
++            // Whatever the decoder is already holding, before asking for more.
++            val received = avcodec_receive_frame(context, decoded)
++            if (received == 0) {
++                val block = convert(decoded) ?: return null
++                // Empty when the whole frame fell before a seek target; on to the next one.
++                if (block.isNotEmpty()) return block
++                continue
++            }
++            if (received == AVERROR_EOF) return null
++            // Every other negative means "not enough input yet".
++            if (!pump(container, pkt, context)) return null
++        }
++    }
++
++    /** The next block as interleaved floats, or null at the end of the stream. */
++    override fun readSamples(): FloatArray? {
++        val block = read() ?: return null
++        val count = block.size / 4
++        if (samples.size < count) samples = FloatArray(count)
++        for (index in 0 until count) {
++            val at = index * 4
++            samples[index] = Float.fromBits(
++                (block[at].toInt() and 0xFF) or
++                    ((block[at + 1].toInt() and 0xFF) shl 8) or
++                    ((block[at + 2].toInt() and 0xFF) shl 16) or
++                    (block[at + 3].toInt() shl 24),
++            )
++        }
++        sampleCount = count
++        return samples
++    }
++
++    /** How much of the array [readSamples] returned is actually this block. */
++    override var sampleCount: Int = 0
++        private set
++
++    /** Feeds the decoder one more packet. */
++    private fun pump(container: AVFormatContext, pkt: AVPacket, context: AVCodecContext): Boolean {
++        if (drained) return false
++        val read = av_read_frame(container, pkt)
++        if (read < 0) {
++            rangeSource?.failure?.let { throw it }
++            if (read != AVERROR_EOF) throw java.io.IOException("Could not read audio: ${describe(read)}")
++            avcodec_send_packet(context, null as AVPacket?)
++            drained = true
++            return true
++        }
++        if (pkt.stream_index() == streamIndex) avcodec_send_packet(context, pkt)
++        av_packet_unref(pkt)
++        return true
++    }
++
++    private fun convert(decoded: AVFrame): ByteArray? {
++        val swr = resampler ?: return null
++        val target = outputFormat
++        val capacity = swr_get_out_samples(swr, decoded.nb_samples()).coerceAtLeast(decoded.nb_samples())
++        ensureOutputCapacity(capacity, target)
++        val planes = outputPlanes ?: return null
++
++        val produced = swr_convert(swr, planes, capacity, decoded.data(), decoded.nb_samples())
++        if (produced <= 0) return ByteArray(0)
++
++        val stamp = decoded.best_effort_timestamp().takeIf { it != AV_NOPTS_VALUE } ?: decoded.pts()
++        val frameUs = if (stamp != AV_NOPTS_VALUE) {
++            (stamp * streamTimeBase * 1_000_000L).toLong() - streamStartUs
++        } else {
++            null
++        }
++        if (frameUs != null) positionUs = frameUs
++
++        // Frames before a seek target: the demuxer landed on the index point before it.
++        var skip = 0
++        val trimTo = trimBeforeUs
++        if (trimTo != null) {
++            if (frameUs == null || trimTo - frameUs > MAX_SEEK_TRIM_US) {
++                trimBeforeUs = null
++            } else {
++                skip = ((trimTo - frameUs) * target.sampleRate / 1_000_000L)
++                    .coerceIn(0L, produced.toLong())
++                    .toInt()
++                if (skip < produced) trimBeforeUs = null
++            }
++        }
++        if (skip >= produced) return ByteArray(0)
++
++        val bytes = (produced - skip) * target.frameBytes
++        if (scratch.size < bytes) scratch = ByteArray(bytes)
++        val buffer = outputBuffer ?: return null
++        buffer.position(skip.toLong() * target.frameBytes)
++        buffer.limit(produced.toLong() * target.frameBytes)
++        buffer.get(scratch, 0, bytes)
++        return scratch.copyOf(bytes)
++    }
++
++    private fun ensureOutputCapacity(samples: Int, target: PcmFormat) {
++        if (outputBuffer != null && samples <= outputBufferSamples) return
++        outputBuffer?.deallocate()
++        val bytes = samples.toLong() * target.frameBytes
++        val buffer = BytePointer(bytes)
++        outputBuffer = buffer
++        outputBufferSamples = samples
++        outputPlanes?.deallocate()
++        outputPlanes = PointerPointer<BytePointer>(1L).apply { put(0L, buffer) }
++    }
++
++    /**
++     * Jumps to exactly [micros], leaving the decoder with nothing stale in it.
++     *
++     * A backward seek lands on the index point at or before the target, routinely seconds
++     * early. Decoding from the landing point and dropping everything before the target is
++     * what Media3 does on the phone; playing from it would leave position and lyrics that
++     * far ahead of the audio for the rest of the track.
++     */
++    override fun seek(micros: Long): Boolean {
++        val container = format ?: return false
++        val context = codec ?: return false
++        val target = ((micros + streamStartUs) / 1_000_000.0 / streamTimeBase).toLong()
++        if (av_seek_frame(container, streamIndex, target, AVSEEK_FLAG_BACKWARD) < 0) return false
++        avcodec_flush_buffers(context)
++        drained = false
++        positionUs = micros
++        trimBeforeUs = micros.takeIf { it > 0 }
++        return true
++    }
++
++    override fun close() {
++        frame?.let { av_frame_free(it) }
++        packet?.let { av_packet_free(it) }
++        resampler?.let { swr_free(it) }
++        codec?.let { avcodec_free_context(it) }
++        format?.let { avformat_close_input(it) }
++        outputBuffer?.deallocate()
++        frame = null
++        packet = null
++        resampler = null
++        codec = null
++        format = null
++        interrupt?.deallocate()
++        interrupt = null
++        outputBuffer = null
++        outputPlanes = null
++        outputBufferSamples = 0
++        measuredFormat = null
++        // Custom I/O is not freed by avformat_close_input.
++        windowedAvio?.close()
++        windowedAvio = null
++    }
++
++    internal companion object {
++        /** Shared with any other decoder user, which needs the same one-time init. */
++        fun ensureNetworkReady() = ensureNetwork()
++
++        /** Further apart than any index point, cue or segment lands before its target. */
++        const val MAX_SEEK_TRIM_US = 30_000_000L
++
++        private var networkReady = false
++
++        @Synchronized fun ensureNetwork() {
++            if (networkReady) return
++            avformat_network_init()
++            networkReady = true
++        }
++    }
++}
++
++/** How this format is spelled in FFmpeg's own vocabulary. */
++internal fun PcmFormat.sampleFormat(): Int = when {
++    isFloat -> AV_SAMPLE_FMT_FLT
++    bytesPerSample >= 4 -> AV_SAMPLE_FMT_S32
++    else -> AV_SAMPLE_FMT_S16
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt
+new file mode 100644
+index 00000000..5edeace6
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt
+@@ -0,0 +1,127 @@
++package com.music.wavr.desktop.audio
++
++import com.music.wavr.desktop.CrashLog
++import javax.sound.sampled.AudioSystem
++import javax.sound.sampled.DataLine
++import javax.sound.sampled.SourceDataLine
++
++/**
++ * The speakers, via Java Sound's SourceDataLine on the system default device.
++ * Reduced from BitChord-Desktop-Revived (GPL-3.0), DesktopAudioSink.kt: the native
++ * WASAPI/PulseAudio paths and device picker are not ported (they need a JNI library
++ * wavr does not build); the format-negotiation ladder is kept, so an endpoint that
++ * refuses float or the source rate still gets a working line.
++ *
++ * Known limitation, from the original: Java Sound's DirectSound bridge can claim a
++ * USB endpoint accepts ordinary PCM and then render silence when the Windows mix
++ * format is unusually high (384 kHz / 32-bit float). Rare; logged if writes stall.
++ */
++internal class JavaSoundSink {
++
++    private var line: SourceDataLine? = null
++
++    /** Reused conversion buffer; only the playback thread touches it. */
++    private var staging = ByteArray(0)
++
++    /** Playback gain, applied to the samples rather than to a mixer control. This is the crossfade ramp point. */
++    @Volatile
++    var gain: Float = 1f
++
++    /** The format the line accepted, valid once [open] has succeeded. */
++    var format: PcmFormat = PcmFormat(44_100, 2, 4, isFloat = true)
++        private set
++
++    val isOpen: Boolean get() = line != null
++
++    val deviceName: String?
++        get() = runCatching { AudioSystem.getMixer(null).mixerInfo?.name?.takeIf(String::isNotBlank) }.getOrNull()
++
++    /** Opens the best line the default mixer will give for [requested]. */
++    fun open(requested: PcmFormat): Result<PcmFormat> = runCatching {
++        // Only formats at the source's own rate: the decoder always emits the stream's
++        // native sample rate and there is no rate converter in this backend, so an
++        // accepted-but-different rate would play back at the wrong speed and pitch.
++        // A machine that refuses the rate outright fails here and the mpv path takes over.
++        val ladder = buildList {
++            add(requested)
++            if (requested.isFloat) add(requested.copy(bytesPerSample = 2, isFloat = false))
++            if (requested.channels != 2) add(requested.copy(channels = 2, bytesPerSample = 2, isFloat = false))
++        }
++        val accepted = ladder.firstOrNull { AudioSystem.isLineSupported(infoFor(it)) }
++            ?: error("no audio line for any supported format")
++        val opened = AudioSystem.getLine(infoFor(accepted)) as SourceDataLine
++        try {
++            // Roughly a fifth of a second in the device's hands.
++            opened.open(accepted.toAudioFormat(), accepted.byteRate / 5)
++            opened.start()
++        } catch (failure: Throwable) {
++            runCatching { opened.close() }
++            throw failure
++        }
++        val previous = line
++        line = opened
++        format = accepted
++        closeLine(previous)
++        CrashLog.log(
++            "ffmpeg output opened: ${deviceName ?: "system default"} · " +
++                "${accepted.sampleRate} Hz · ${accepted.channels} ch · " +
++                (if (accepted.isFloat) "32-bit float" else "${accepted.bytesPerSample * 8}-bit PCM"),
++        )
++        accepted
++    }
++
++    /** Writes [count] interleaved samples, blocking until the device takes them. */
++    fun write(samples: FloatArray, count: Int): Int {
++        val target = line ?: return 0
++        if (count <= 0) return 0
++        val wanted = count * format.bytesPerSample
++        return target.write(convert(samples, count), 0, wanted)
++    }
++
++    /** Floats to whatever the device accepted, scaled by [gain]. */
++    private fun convert(samples: FloatArray, count: Int): ByteArray {
++        val current = format
++        val bytes = count * current.bytesPerSample
++        if (staging.size < bytes) staging = ByteArray(bytes)
++        packPcm(samples, count, gain, current, staging)
++        return staging
++    }
++
++    /** Frames the device has actually rendered — the honest playback position. */
++    fun framesPlayed(): Long = line?.longFramePosition ?: 0L
++
++    fun pause() {
++        line?.stop()
++    }
++
++    fun resume() {
++        line?.start()
++    }
++
++    /** Throws away what is queued, so a seek is heard at once. */
++    fun flush() {
++        line?.flush()
++    }
++
++    /** Waits for the queue to finish, so the end of a track is not clipped. */
++    fun drain() {
++        runCatching { line?.drain() }
++    }
++
++    fun close() {
++        val target = line ?: return
++        line = null
++        closeLine(target)
++    }
++
++    private fun closeLine(target: SourceDataLine?) {
++        runCatching {
++            target?.stop()
++            target?.flush()
++            target?.close()
++        }
++    }
++
++    private fun infoFor(candidate: PcmFormat) =
++        DataLine.Info(SourceDataLine::class.java, candidate.toAudioFormat())
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/Pcm.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/Pcm.kt
+new file mode 100644
+index 00000000..86c509b5
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/Pcm.kt
+@@ -0,0 +1,57 @@
++package com.music.wavr.desktop.audio
++
++import javax.sound.sampled.AudioFormat
++
++/**
++ * What a buffer of decoded audio looks like on its way to the speakers.
++ * Ported from BitChord-Desktop-Revived (GPL-3.0), DesktopAudioDecoder.kt's DesktopPcmFormat.
++ */
++internal data class PcmFormat(
++    val sampleRate: Int,
++    val channels: Int,
++    val bytesPerSample: Int,
++    val isFloat: Boolean = false,
++) {
++    val frameBytes: Int get() = channels * bytesPerSample
++
++    /** Bytes per second, which is what turns a buffer length into a duration. */
++    val byteRate: Int get() = sampleRate * frameBytes
++}
++
++/** PCM conversion for the Java Sound sink, gain applied at pack time (the crossfade's volume point). */
++internal fun packPcm(samples: FloatArray, count: Int, volume: Float, format: PcmFormat, out: ByteArray) {
++    when {
++        format.isFloat -> for (index in 0 until count) {
++            writeIntLe(out, index * 4, (samples[index] * volume).toRawBits())
++        }
++        format.bytesPerSample == 4 -> for (index in 0 until count) {
++            val scaled = (samples[index] * volume).coerceIn(-1f, 1f)
++            writeIntLe(out, index * 4, (scaled * Int.MAX_VALUE).toInt())
++        }
++        else -> for (index in 0 until count) {
++            val scaled = (samples[index] * volume).coerceIn(-1f, 1f)
++            val value = (scaled * 32_767f).toInt()
++            val at = index * 2
++            out[at] = value.toByte()
++            out[at + 1] = (value shr 8).toByte()
++        }
++    }
++}
++
++private fun writeIntLe(out: ByteArray, at: Int, value: Int) {
++    out[at] = value.toByte()
++    out[at + 1] = (value shr 8).toByte()
++    out[at + 2] = (value shr 16).toByte()
++    out[at + 3] = (value shr 24).toByte()
++}
++
++/** The same format in JavaSound's vocabulary. */
++internal fun PcmFormat.toAudioFormat(): AudioFormat = AudioFormat(
++    if (isFloat) AudioFormat.Encoding.PCM_FLOAT else AudioFormat.Encoding.PCM_SIGNED,
++    sampleRate.toFloat(),
++    bytesPerSample * 8,
++    channels,
++    frameBytes,
++    sampleRate.toFloat(),
++    false,
++)
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/StreamFormatInfo.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/StreamFormatInfo.kt
+new file mode 100644
+index 00000000..e77551fd
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/StreamFormatInfo.kt
+@@ -0,0 +1,79 @@
++package com.music.wavr.desktop.audio
++
++/**
++ * What is actually being decoded, for the quality line ("FLAC · 24-bit · 96 kHz").
++ * Ported from BitChord-Desktop-Revived (GPL-3.0), DesktopPlaybackState.kt's DesktopStreamFormat.
++ */
++internal data class StreamFormatInfo(
++    val codec: String? = null,
++    val kbps: Int? = null,
++    val sampleRateHz: Int? = null,
++    val bitDepth: Int? = null,
++    /** How many channels the decoder is being fed; null before anything measured one. */
++    val channels: Int? = null,
++) {
++    /** The codec's short name, whether it arrived bare or inside a MIME type. */
++    private val codecName: String?
++        get() = codec?.substringAfterLast('/')?.substringBefore(';')?.trim()?.lowercase()
++
++    val isLossless: Boolean
++        get() = codecName != null && (
++            codecName in LOSSLESS_CODECS ||
++                codecName.orEmpty().startsWith("pcm_") ||
++                codecName == "raw"
++            )
++
++    /** Dolby Atmos decoded as E-AC-3 JOC; deliberately distinct from lossless. */
++    val isDolbyAtmos: Boolean
++        get() = codecName == "eac3" || codecName == "eac3-joc" || codecName == "ec-3"
++
++    /** Better than CD: past 16-bit or past 48kHz, not merely lossless. */
++    val isHiRes: Boolean
++        get() = isLossless && ((bitDepth ?: 0) > 16 || (sampleRateHz ?: 0) > 48_000)
++
++    /** Lossy, but the top of what lossy gets. */
++    val isHiQuality: Boolean
++        get() = !isLossless && (kbps ?: 0) >= HI_QUALITY_KBPS
++
++    private val statedKbps: Int?
++        get() = when {
++            !isLossless -> kbps
++            bitDepth != null && sampleRateHz != null && channels != null ->
++                bitDepth * sampleRateHz * channels / 1_000
++            else -> null
++        }
++
++    internal val codecLabel: String?
++        get() = when (val name = codecName) {
++            null -> null
++            "opus" -> "Opus"
++            "aac", "mp4a-latm", "mp4a", "mp4", "m4a" -> "AAC"
++            "vorbis" -> "Vorbis"
++            "mp3", "mpeg", "mpeg-4" -> "MP3"
++            "flac" -> "FLAC"
++            "alac" -> "ALAC"
++            "eac3", "ec-3", "eac3-joc" -> "E-AC-3"
++            "ac3" -> "AC-3"
++            else -> if (name.startsWith("pcm_")) "PCM" else name.uppercase()
++        }
++
++    /** "FLAC · 24-bit · 96.0 kHz · 4608 kbps · Stereo" — whichever of those is actually known. */
++    val summary: String
++        get() = listOfNotNull(
++            codecLabel,
++            bitDepth?.let { "$it-bit" },
++            sampleRateHz?.let { "${it / 1000f} kHz".replace(".0 ", " ") },
++            statedKbps?.let { "$it kbps" },
++            when (channels) {
++                null -> null
++                1 -> "Mono"
++                2 -> "Stereo"
++                else -> "$channels channels"
++            },
++        ).joinToString(" · ").ifBlank { "Unknown format" }
++
++    private companion object {
++        val LOSSLESS_CODECS = setOf("flac", "alac", "wav", "aiff", "ape", "wv", "wavpack", "dsf", "dff", "tta")
++        const val HI_QUALITY_KBPS = 256
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/SvfEqualizer.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/SvfEqualizer.kt
+new file mode 100644
+index 00000000..3abf3cc2
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/SvfEqualizer.kt
+@@ -0,0 +1,235 @@
++package com.music.wavr.desktop.audio
++
++import kotlin.math.PI
++import kotlin.math.abs
++import kotlin.math.exp
++import kotlin.math.ln
++import kotlin.math.min
++import kotlin.math.pow
++import kotlin.math.tan
++
++/**
++ * wavr's own equaliser over the decoded stream: ten peaking sections at [AudioFx.BANDS],
++ * the same ten sliders the Audio settings move, so the EQ keeps working when the
++ * in-process FFmpeg backend is playing (mpv's lavfi chain only exists on the mpv path).
++ *
++ * The filter itself is ported from BitChord-Desktop-Revived (GPL-3.0), DesktopEqualizer.kt:
++ * the topology-preserving state-variable filter with Cytomic's output mixes, in float all
++ * the way to the sink, with gains/Q/preamp gliding across 64-frame sub-blocks so dragging
++ * a slider never clicks. wavr change: the slot layout is wavr's own ten bell bands
++ * (AudioFx.BANDS, Q = 1.0) instead of that repo's 7+3 shelf layout, matching the mpv
++ * equalizer=w=1 shape the settings were tuned against.
++ */
++internal class SvfEqualizer {
++
++    private data class Tuning(val gainsDb: FloatArray, val preampDb: Float) {
++        companion object {
++            val OFF = Tuning(FloatArray(SLOTS), 0f)
++        }
++    }
++
++    @Volatile
++    private var target: Tuning = Tuning.OFF
++
++    private var channels = 0
++    private var sampleRate = 0
++
++    private val currentGainDb = FloatArray(SLOTS)
++    private var currentPreampDb = 0f
++
++    private val coeffA1 = FloatArray(SLOTS)
++    private val coeffA2 = FloatArray(SLOTS)
++    private val coeffA3 = FloatArray(SLOTS)
++    private val mixBand = FloatArray(SLOTS)
++
++    private val activeSlots = IntArray(SLOTS)
++    private val running = BooleanArray(SLOTS)
++
++    /** Two integrator states per section, per channel. */
++    private var state = FloatArray(0)
++
++    /** Make-up attenuation (preamp) as a linear gain. */
++    private var channelGain = 1f
++
++    /**
++     * Aims the equaliser. [gainsDb] is wavr's ten-band slider array; [preampDb] the
++     * anti-clip attenuation (AudioFx uses -maxBoost). OFF is a flat curve rather than a
++     * bypass flag, so switching off glides down instead of cutting mid-note.
++     */
++    fun setTuning(enabled: Boolean, gainsDb: FloatArray, preampDb: Float) {
++        target = if (enabled && gainsDb.size == SLOTS) Tuning(gainsDb.copyOf(), preampDb) else Tuning.OFF
++    }
++
++    /** Sizes the state for a stream. Snaps rather than glides: there is nothing to be continuous with. */
++    fun configure(channels: Int, sampleRate: Int) {
++        if (channels == this.channels && sampleRate == this.sampleRate) return
++        this.channels = channels.coerceAtLeast(1)
++        this.sampleRate = sampleRate
++        state = FloatArray(this.channels * SLOTS * 2)
++        running.fill(false)
++        snapToTarget()
++    }
++
++    /** Forgets what the filters were ringing with, for a seek or a fresh source. */
++    fun reset() {
++        state.fill(0f)
++        running.fill(false)
++        snapToTarget()
++    }
++
++    /** Equalises [count] interleaved samples of [block], in place. */
++    fun process(block: FloatArray, count: Int) {
++        if (count == 0 || channels == 0 || sampleRate == 0) return
++        val tuning = target
++        if (isFlat(tuning) && isSettled(tuning)) return
++
++        var index = 0
++        while (index < count) {
++            val remaining = count - index
++            val sub = min(remaining, GLIDE_FRAMES * channels)
++            glideTowards(tuning)
++            val active = prepareSections()
++            prepareChannelGains()
++
++            var at = index
++            val end = index + sub
++            while (at < end) {
++                for (channel in 0 until channels) {
++                    if (at >= end) break
++                    var sample = block[at]
++                    for (slot in 0 until active) {
++                        sample = section(activeSlots[slot], channel, sample)
++                    }
++                    block[at] = sample * channelGain
++                    at++
++                }
++            }
++            flushDenormals(active)
++            index = end
++        }
++    }
++
++    // ---- Gliding -----------------------------------------------------------
++
++    private fun snapToTarget() {
++        val tuning = target
++        tuning.gainsDb.copyInto(currentGainDb)
++        currentPreampDb = tuning.preampDb
++    }
++
++    private fun glideTowards(tuning: Tuning) {
++        for (slot in 0 until SLOTS) {
++            // Decibels, not linear gain: it is the perceptual unit, and it puts the resting
++            // point at zero so a band crossing from cut to boost passes through flat.
++            currentGainDb[slot] += (tuning.gainsDb[slot] - currentGainDb[slot]) * GLIDE_RATE
++        }
++        currentPreampDb += (tuning.preampDb - currentPreampDb) * GLIDE_RATE
++    }
++
++    private fun isFlat(tuning: Tuning): Boolean =
++        abs(tuning.preampDb) < SETTLED_DB && tuning.gainsDb.all { abs(it) < SETTLED_DB }
++
++    private fun isSettled(tuning: Tuning): Boolean {
++        if (abs(currentPreampDb - tuning.preampDb) >= SETTLED_DB) return false
++        for (slot in 0 until SLOTS) {
++            if (abs(currentGainDb[slot] - tuning.gainsDb[slot]) >= SETTLED_DB) return false
++        }
++        return true
++    }
++
++    // ---- Coefficients ------------------------------------------------------
++
++    /** A section at 0 dB is arithmetically a wire, so skipping it saves the whole cascade. */
++    private fun prepareSections(): Int {
++        var active = 0
++        for (slot in 0 until SLOTS) {
++            if (abs(currentGainDb[slot]) >= SETTLED_DB) {
++                updateCoefficients(slot)
++                activeSlots[active++] = slot
++                running[slot] = true
++            } else if (running[slot]) {
++                clearState(slot)
++                running[slot] = false
++            }
++        }
++        return active
++    }
++
++    private fun updateCoefficients(slot: Int) {
++        val a = 10f.pow(currentGainDb[slot] / 40f)
++        val q = BAND_Q
++        val g = tan(PI * usableFrequency(AudioFx.BANDS[slot].toFloat()) / sampleRate).toFloat()
++        // BELL (peaking) section, Cytomic mixes for a state-variable filter.
++        val k = 1f / (q * a)
++        mixBand[slot] = k * (a * a - 1f)
++        val d = 1f / (1f + g * (g + k))
++        coeffA1[slot] = d
++        coeffA2[slot] = g * d
++        coeffA3[slot] = g * (g * d)
++    }
++
++    /** Highest centre the bilinear transform can still place without warping to infinity. */
++    private fun usableFrequency(hz: Float): Float =
++        hz.coerceIn(MIN_HZ, sampleRate * MAX_FREQUENCY_FRACTION)
++
++    private fun prepareChannelGains() {
++        channelGain = 10f.pow(currentPreampDb / 20f)
++    }
++
++    // ---- Filter ------------------------------------------------------------
++
++    private fun section(slot: Int, channel: Int, input: Float): Float {
++        val i = (channel * SLOTS + slot) * 2
++        val ic1 = state[i]
++        val ic2 = state[i + 1]
++        val v3 = input - ic2
++        val v1 = coeffA1[slot] * ic1 + coeffA2[slot] * v3
++        val v2 = ic2 + coeffA2[slot] * ic1 + coeffA3[slot] * v3
++        state[i] = 2f * v1 - ic1
++        state[i + 1] = 2f * v2 - ic2
++        return input + mixBand[slot] * v1
++    }
++
++    private fun clearState(slot: Int) {
++        for (channel in 0 until channels) {
++            val i = (channel * SLOTS + slot) * 2
++            state[i] = 0f
++            state[i + 1] = 0f
++        }
++    }
++
++    /** Zeroes integrator states decayed to nothing: denormal arithmetic on an audio thread is a dropout. */
++    private fun flushDenormals(active: Int) {
++        for (index in 0 until active) {
++            val slot = activeSlots[index]
++            for (channel in 0 until channels) {
++                val i = (channel * SLOTS + slot) * 2
++                if (abs(state[i]) < DENORMAL_FLOOR) state[i] = 0f
++                if (abs(state[i + 1]) < DENORMAL_FLOOR) state[i + 1] = 0f
++            }
++        }
++    }
++
++    internal companion object {
++        const val SLOTS = 10
++
++        /** Matches the mpv equalizer=w=1 shape the sliders were tuned against. */
++        private const val BAND_Q = 1.0f
++
++        /** Frames between coefficient updates. ~1.5 ms at 44.1 kHz. */
++        const val GLIDE_FRAMES = 64
++
++        /** Per-sub-block glide fraction. ~18 ms time constant — a fast drag still tracks. */
++        private const val GLIDE_RATE = 0.08f
++
++        /** Below this a band is doing nothing anyone can hear, so it counts as flat. */
++        private const val SETTLED_DB = 0.01f
++
++        private const val MIN_HZ = 10f
++
++        /** Keeps `tan` away from its pole at Nyquist. */
++        private const val MAX_FREQUENCY_FRACTION = 0.45f
++
++        private const val DENORMAL_FLOOR = 1e-12f
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/WindowedAvio.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/WindowedAvio.kt
+new file mode 100644
+index 00000000..90253541
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/WindowedAvio.kt
+@@ -0,0 +1,348 @@
++package com.music.wavr.desktop.audio
++
++import com.music.bitchord.data.Http
++import com.music.bitchord.data.innertube.StreamResolver
++import okhttp3.Call
++import okhttp3.Callback
++import okhttp3.OkHttpClient
++import okhttp3.Request
++import okhttp3.Response
++import org.bytedeco.ffmpeg.avformat.AVFormatContext
++import org.bytedeco.ffmpeg.avformat.AVIOContext
++import org.bytedeco.ffmpeg.avformat.Read_packet_Pointer_BytePointer_int
++import org.bytedeco.ffmpeg.avformat.Seek_Pointer_long_int
++import org.bytedeco.ffmpeg.global.avformat.AVSEEK_SIZE
++import org.bytedeco.ffmpeg.global.avformat.avformat_alloc_context
++import org.bytedeco.ffmpeg.global.avformat.avio_alloc_context
++import org.bytedeco.ffmpeg.global.avformat.avio_context_free
++import org.bytedeco.ffmpeg.global.avutil.AVERROR_EOF
++import org.bytedeco.ffmpeg.global.avutil.av_free
++import org.bytedeco.ffmpeg.global.avutil.av_malloc
++import org.bytedeco.javacpp.BytePointer
++import org.bytedeco.javacpp.Pointer
++import java.io.ByteArrayOutputStream
++import java.io.IOException
++import java.net.SocketTimeoutException
++import java.net.URI
++import java.util.concurrent.CompletableFuture
++import java.util.concurrent.ExecutionException
++import java.util.concurrent.TimeUnit
++import java.util.concurrent.TimeoutException
++
++/**
++ * Reads/caches bounded HTTP windows. Ported from BitChord-Desktop-Revived (GPL-3.0),
++ * DesktopRangeStream.kt. This indirection is load-bearing for YouTube: Google's media
++ * servers answer 403 to a request for a whole file and 206 to one for a window of it,
++ * and FFmpeg's own HTTP client asks for the whole thing.
++ */
++internal class RangeStream(
++    private val url: String,
++    private val headers: Map<String, String> = emptyMap(),
++    private val windowBytes: Int = DEFAULT_WINDOW,
++    cacheIdentity: String = "",
++    private val cache: FfmpegAudioCache? = FfmpegAudioCache.shared,
++    private val cancelled: () -> Boolean = { false },
++    private val requestTimeoutMs: Long = 6_000,
++    private val prefetchNext: Boolean = false,
++) {
++    init { require(windowBytes >= 1 && (cache == null || windowBytes <= FfmpegAudioCache.MAX_SPAN)) }
++    @Volatile var unsupportedRange: Boolean = false
++        private set
++    var failure: IOException? = null
++        private set
++    var length: Long = -1L
++        private set
++    private var position = 0L
++    private var window = ByteArray(0)
++    private var windowStart = -1L
++    private var prefetchedStart = -1L
++    private var prefetchFuture: CompletableFuture<RangeResponse?>? = null
++    private val rangeClient: OkHttpClient by lazy {
++        Http.client.newBuilder()
++            .callTimeout(requestTimeoutMs, TimeUnit.MILLISECONDS)
++            .build()
++    }
++    private val uri = URI.create(url)
++    private val expiresAt = minOf(System.currentTimeMillis() + 24 * 60 * 60 * 1000L,
++        Regex("(?:^|&)expire=(\\d+)(?:&|$)").find(uri.rawQuery.orEmpty())?.groupValues?.get(1)
++            ?.toLongOrNull()?.takeIf { it in 1..Long.MAX_VALUE / 1000 }?.times(1000) ?: Long.MAX_VALUE)
++    private val cacheKey = if (uri.userInfo != null || headers.keys.any { it.equals("Authorization", true) || it.equals("Cookie", true) }) null
++        else FfmpegAudioCache.identity("$cacheIdentity|$url|$windowBytes|" + headers.toSortedMap(String.CASE_INSENSITIVE_ORDER).entries.joinToString())
++
++    fun position(): Long = position
++    fun seek(offset: Long) { position = offset.coerceAtLeast(0) }
++
++    fun read(into: ByteArray, count: Int): Int {
++        if (cancelled() || Thread.currentThread().isInterrupted) return -1
++        if (count <= 0) return 0
++        if (length >= 0 && position >= length) return -1
++        if (!holds(position) && !fetchWindowFor(position)) return -1
++        val offset = (position - windowStart).toInt()
++        val taken = minOf(count, into.size, window.size - offset)
++        if (taken <= 0) return -1
++        System.arraycopy(window, offset, into, 0, taken)
++        position += taken
++        return taken
++    }
++
++    private fun holds(at: Long): Boolean = windowStart >= 0 && at >= windowStart && at < windowStart + window.size
++
++    private fun fetchWindowFor(at: Long): Boolean {
++        val start = at - (at % windowBytes)
++        val key = if (cache == null) null else cacheKey?.takeIf { expiresAt > System.currentTimeMillis() }
++        key?.let { cache?.read(it, start) }?.let {
++            windowStart = start; length = it.total; window = it.bytes
++            return holds(at)
++        }
++        val end = start + windowBytes - 1
++        if (cancelled() || Thread.currentThread().isInterrupted) return false
++        val response = consumePrefetchOrFetch(start, end) ?: return false
++        val status = response.statusCode
++        if (status == 416) {
++            val total = response.contentRange.orEmpty()
++                .removePrefix("bytes */").toLongOrNull()
++            if (total != null && at >= total) {
++                length = total
++                return false
++            }
++        }
++        if (status != 200 && status != 206) {
++            StreamResolver.onPlaybackRefused(url, status)
++            failure = IOException("Audio range request returned HTTP $status")
++            return false
++        }
++        val body = response.body
++        val stated = response.contentRange.orEmpty()
++        val range = Regex("bytes (\\d+)-(\\d+)/(\\d+)").matchEntire(stated)
++        if (status == 206) {
++            val from = range?.groupValues?.get(1)?.toLongOrNull()
++            val to = range?.groupValues?.get(2)?.toLongOrNull()
++            val total = range?.groupValues?.get(3)?.toLongOrNull()
++            if (from != start || to != start + body.size - 1 || total == null || total < start + body.size) {
++                failure = IOException("Audio server returned an invalid byte range")
++                return false
++            }
++            windowStart = start
++            length = total
++        } else {
++            windowStart = 0; length = body.size.toLong()
++        }
++        window = body
++        val policy = response.cacheControl.orEmpty().lowercase()
++        val maxAge = Regex("(?:^|[, ])max-age=(\\d+)").find(policy)?.groupValues?.get(1)?.toLongOrNull()
++        val immutableSource = uri.host.orEmpty().endsWith(".googlevideo.com") &&
++            listOf("itag", "lmt", "clen", "expire").all { name -> Regex("(?:^|&)$name=[^&]+").containsMatchIn(uri.rawQuery.orEmpty()) }
++        if (cache != null && key != null && (immutableSource || (maxAge ?: 0) > 0) && "no-store" !in policy && "private" !in policy && !response.hasSetCookie) {
++            val expiry = minOf(expiresAt, System.currentTimeMillis() + (maxAge ?: 86400L).coerceIn(0, 86400) * 1000)
++            cache.write(key, windowStart, body, length, expiry)
++        }
++        if (prefetchNext && status == 206 && length > windowStart + window.size) {
++            schedulePrefetch(windowStart + windowBytes)
++        }
++        return holds(at)
++    }
++
++    private fun buildRangeRequest(start: Long, end: Long): Request {
++        val builder = Request.Builder().url(url)
++        headers.forEach { (name, value) -> runCatching { builder.header(name, value) } }
++        return builder.header("Range", "bytes=$start-$end")
++            .header("Accept-Encoding", "identity")
++            .get()
++            .build()
++    }
++
++    private fun consumePrefetchOrFetch(start: Long, end: Long): RangeResponse? {
++        val inFlight = if (prefetchedStart == start) prefetchFuture else {
++            prefetchFuture?.cancel(true)
++            null
++        }
++        prefetchedStart = -1L
++        prefetchFuture = null
++        if (inFlight != null) {
++            val prefetched = runCatching { inFlight.get(requestTimeoutMs, TimeUnit.MILLISECONDS) }.getOrNull()
++            if (prefetched != null && prefetched.statusCode in listOf(200, 206)) return prefetched
++        }
++        return fetchRange(buildRangeRequest(start, end))
++    }
++
++    private fun schedulePrefetch(nextStart: Long) {
++        if (cancelled() || prefetchedStart == nextStart) return
++        prefetchFuture?.cancel(true)
++        val nextEnd = minOf(nextStart + windowBytes - 1, length - 1)
++        if (nextEnd < nextStart) return
++        val request = buildRangeRequest(nextStart, nextEnd)
++        prefetchedStart = nextStart
++        prefetchFuture = enqueueRange(request)
++            .handle { response, _ -> response }
++    }
++
++    fun close() {
++        prefetchFuture?.cancel(true)
++        prefetchFuture = null
++        prefetchedStart = -1L
++    }
++
++    private fun fetchRange(request: Request): RangeResponse? {
++        repeat(2) { attempt ->
++            if (cancelled() || Thread.currentThread().isInterrupted) return null
++            val callFuture = enqueueRange(request)
++            try {
++                val response = callFuture.get(requestTimeoutMs, TimeUnit.MILLISECONDS)
++                if (attempt == 1 || response.statusCode !in 502..504) return response
++            } catch (_: InterruptedException) {
++                callFuture.cancel(true)
++                Thread.currentThread().interrupt()
++                return null
++            } catch (_: TimeoutException) {
++                callFuture.cancel(true)
++                if (attempt == 1) failure = SocketTimeoutException("Audio range body timed out")
++            } catch (e: ExecutionException) {
++                if (unsupportedRange) return null
++                if (attempt == 1) failure = IOException("Audio range request failed", e.cause)
++            }
++        }
++        return null
++    }
++
++    private fun enqueueRange(request: Request): CompletableFuture<RangeResponse> {
++        val future = CompletableFuture<RangeResponse>()
++        val call = rangeClient.newCall(request)
++        future.whenComplete { _, _ -> if (future.isCancelled) call.cancel() }
++        call.enqueue(object : Callback {
++            override fun onFailure(call: Call, e: IOException) {
++                future.completeExceptionally(e)
++            }
++
++            override fun onResponse(call: Call, response: Response) {
++                try {
++                    response.use { res ->
++                        val bodyBytes = readBoundedBytes(res, windowBytes) { unsupportedRange = true }
++                        future.complete(
++                            RangeResponse(
++                                statusCode = res.code,
++                                body = bodyBytes,
++                                contentRange = res.header("Content-Range"),
++                                cacheControl = res.header("Cache-Control"),
++                                hasSetCookie = res.header("Set-Cookie") != null,
++                            ),
++                        )
++                    }
++                } catch (e: Throwable) {
++                    future.completeExceptionally(e)
++                }
++            }
++        })
++        return future
++    }
++
++    private class RangeResponse(
++        val statusCode: Int,
++        val body: ByteArray,
++        val contentRange: String?,
++        val cacheControl: String?,
++        val hasSetCookie: Boolean,
++    )
++
++    companion object {
++        const val DEFAULT_WINDOW = 512 * 1024
++
++        /** Cancels oversized/ignored range responses before they can allocate a whole track. */
++        private fun readBoundedBytes(response: Response, limit: Int, onOversize: () -> Unit): ByteArray {
++            val stream = response.body?.byteStream() ?: return ByteArray(0)
++            val buffer = ByteArrayOutputStream()
++            val chunk = ByteArray(16 * 1024)
++            stream.use { input ->
++                while (true) {
++                    val read = input.read(chunk)
++                    if (read <= 0) break
++                    if (buffer.size() + read > limit) {
++                        if (response.code == 200) onOversize()
++                        throw IOException("range response exceeded window")
++                    }
++                    buffer.write(chunk, 0, read)
++                }
++            }
++            return buffer.toByteArray()
++        }
++    }
++}
++
++/**
++ * Attaches a [RangeStream] to an FFmpeg [AVFormatContext] via a custom [AVIOContext].
++ * Ported from BitChord-Desktop-Revived (GPL-3.0), DesktopWindowedAvio.
++ */
++internal class WindowedAvio(
++    url: String,
++    headers: Map<String, String>,
++    windowBytes: Int = RangeStream.DEFAULT_WINDOW,
++    cacheIdentity: String = "",
++    cache: FfmpegAudioCache? = FfmpegAudioCache.shared,
++    cancelled: () -> Boolean = { false },
++    prefetchNext: Boolean = false,
++) : AutoCloseable {
++    val source = RangeStream(
++        url = url,
++        headers = headers,
++        windowBytes = windowBytes,
++        cacheIdentity = cacheIdentity,
++        cache = cache,
++        cancelled = cancelled,
++        prefetchNext = prefetchNext,
++    )
++    private var readPacket: Read_packet_Pointer_BytePointer_int?
++    private var seekPacket: Seek_Pointer_long_int?
++    private var avio: AVIOContext?
++    val formatContext: AVFormatContext = avformat_alloc_context()
++
++    init {
++        val scratch = ByteArray(IO_BUFFER_BYTES)
++        val read = object : Read_packet_Pointer_BytePointer_int() {
++            override fun call(opaque: Pointer?, buffer: BytePointer?, size: Int): Int {
++                if (buffer == null) return AVERROR_EOF
++                val taken = source.read(scratch, minOf(size, scratch.size))
++                if (taken <= 0) return if (source.failure != null) AVERROR_IO else AVERROR_EOF
++                buffer.put(scratch, 0, taken)
++                return taken
++            }
++        }
++        val seek = object : Seek_Pointer_long_int() {
++            override fun call(opaque: Pointer?, offset: Long, whence: Int): Long {
++                if (whence == AVSEEK_SIZE) return source.length
++                val target = when (whence) {
++                    SEEK_CUR -> source.position() + offset
++                    SEEK_END -> source.length + offset
++                    else -> offset
++                }
++                source.seek(target)
++                return target
++            }
++        }
++        val buffer = BytePointer(av_malloc(IO_BUFFER_BYTES.toLong()))
++        val io = avio_alloc_context(buffer, IO_BUFFER_BYTES, 0, null, read, null, seek)
++        formatContext.pb(io)
++        readPacket = read
++        seekPacket = seek
++        avio = io
++    }
++
++    override fun close() {
++        source.close()
++        avio?.let {
++            av_free(it.buffer())
++            it.buffer(null as BytePointer?)
++            avio_context_free(it)
++        }
++        avio = null
++        readPacket?.deallocate()
++        seekPacket?.deallocate()
++        readPacket = null
++        seekPacket = null
++    }
++
++    companion object {
++        const val IO_BUFFER_BYTES = 64 * 1024
++        private const val AVERROR_IO = -5
++        private const val SEEK_CUR = 1
++        private const val SEEK_END = 2
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
+new file mode 100644
+index 00000000..b89c3b74
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
+@@ -0,0 +1,544 @@
++package com.music.wavr.desktop.player
++
++import com.music.bitchord.data.model.Song
++import com.music.bitchord.data.model.durationMillis
++import com.music.bitchord.playback.PlaybackPosition
++import com.music.wavr.desktop.CrashLog
++import com.music.wavr.desktop.audio.AudioFx
++import com.music.wavr.desktop.audio.AudioSpeed
++import com.music.wavr.desktop.audio.DecodeAhead
++import com.music.wavr.desktop.audio.DecodeState
++import com.music.wavr.desktop.audio.FfmpegDecoder
++import com.music.wavr.desktop.audio.JavaSoundSink
++import com.music.wavr.desktop.audio.PcmFormat
++import com.music.wavr.desktop.audio.SvfEqualizer
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.isActive
++import kotlinx.coroutines.launch
++import java.io.Closeable
++import kotlin.math.cos
++import kotlin.math.sin
++
++/**
++ * Wavr's primary desktop audio backend: FFmpeg decoding inside the app process
++ * (bytedeco bindings), played through Java Sound. No external player, no IPC pipe,
++ * so the whole "could not connect to mpv IPC socket" failure class does not exist.
++ * Architecture ported from BitChord-Desktop-Revived (GPL-3.0); see the audio package
++ * for the per-file provenance.
++ *
++ * What it plays that mpv struggled with:
++ *  - YouTube streams via 512 KiB range-window reads with the minting client's headers
++ *    (googlevideo 403s a whole-file request, 206s a window — the layer that makes
++ *    in-process FFmpeg viable at all).
++ *  - Lossless and hi-res local files: FLAC, ALAC, WAV, AIFF, and also opus/webm
++ *    downloads, which the JavaFX fallback could not decode. When a container offers
++ *    several audio renditions the decoder picks lossless first, then highest bitrate.
++ *
++ * Kept at feature parity: play / pause / seek / volume / mute, the opt-in 10-band EQ
++ * (as a float state-variable filter on the decoded stream), pitch-preserving speed
++ * (WSOLA), and the Automix two-deck equal-power crossfade with the 50% handoff.
++ *
++ * Honest v1 limits under this backend:
++ *  - Normalize (dynaudnorm) and Skip-silence are mpv filters; they are not applied
++ *    here yet (flagged to the user rather than silently dropped).
++ *  - Mono downmix is not applied yet.
++ *  - The Windows WASAPI native output from the source repo is not ported (it needs a
++ *    C library wavr does not build); output is Java Sound on the system default device.
++ * UNTESTED on a real Windows machine (compile-verified only).
++ */
++class FfmpegAudioEngine(
++    private val scope: CoroutineScope,
++) : Closeable {
++
++    /** What to play: the resolved URL or local path, the headers the CDN expects, and whether it is a local file. */
++    data class Playable(val url: String, val headers: Map<String, String> = emptyMap(), val isLocal: Boolean = false)
++
++    // --- Delegates, supplied by MpvPlayerEngine when this backend engages -----------
++
++    /** Next queue entry to fade into, mirroring the engine's peekNextIndex. Null = plain EOF advance. */
++    var peekNext: () -> Pair<Int, Song>? = { null }
++
++    /** Best-quality stream (or local file) for a track; null when unresolvable. */
++    var resolvePlayable: suspend (Song) -> Playable? = { null }
++
++    /** Pushes a state mutation into the engine's playback StateFlow. */
++    var onState: ((DesktopPlaybackState) -> DesktopPlaybackState) -> Unit = {}
++
++    /** Session handoff at the crossfade midpoint: lyrics clock + scrobble hooks. */
++    var onHandoff: (Int, Song) -> Unit = { _, _ -> }
++
++    /** Natural end of a track that was not crossfaded: advance the queue. */
++    var onEnded: () -> Unit = {}
++
++    /** Mirrors into the engine's `mixing` flow (the "Mixing" UI pill). */
++    var onMixing: (Boolean) -> Unit = {}
++
++    /** Shared playhead for the synced-lyrics panel. */
++    var position: PlaybackPosition? = null
++
++    // --- Settings mirrored from the engine -------------------------------------------
++
++    @Volatile private var volumeFrac: Float = 0.85f
++    @Volatile private var muted: Boolean = false
++    @Volatile private var tempo: Double = 1.0
++    @Volatile private var automix: Boolean = false
++    @Volatile private var fadeSeconds: Int = 10
++
++    /** The EQ curve the Audio settings last sent, replayed onto every deck that opens. */
++    @Volatile private var eqEnabled: Boolean = false
++    private var eqGains: FloatArray = FloatArray(AudioFx.BANDS.size)
++    @Volatile private var eqPreampDb: Float = 0f
++
++    /** Reported once per session, not per track, so the log is honest without spamming it. */
++    @Volatile private var unsupportedFxLogged: Boolean = false
++
++    /** False when the FFmpeg natives cannot load on this machine; the caller falls through to mpv. */
++    val isAvailable: Boolean by lazy {
++        val loaded = runCatching {
++            org.bytedeco.javacpp.Loader.load(org.bytedeco.ffmpeg.global.avutil::class.java)
++            org.bytedeco.javacpp.Loader.load(org.bytedeco.ffmpeg.global.avcodec::class.java)
++            org.bytedeco.javacpp.Loader.load(org.bytedeco.ffmpeg.global.avformat::class.java)
++            org.bytedeco.javacpp.Loader.load(org.bytedeco.ffmpeg.global.swresample::class.java)
++        }
++        if (loaded.isFailure) {
++            CrashLog.log("ffmpeg: natives unavailable: ${loaded.exceptionOrNull()?.javaClass?.simpleName}: ${loaded.exceptionOrNull()?.message}")
++        }
++        loaded.isSuccess
++    }
++
++    // --- Decks ------------------------------------------------------------------------
++
++    private inner class Deck(val song: Song, val queueIndex: Int) {
++        val decoder = FfmpegDecoder()
++        var ahead: DecodeAhead? = null
++        val sink = JavaSoundSink()
++        val eq = SvfEqualizer()
++        val speedFx = AudioSpeed()
++        var pump: Thread? = null
++
++        @Volatile var playingNow = false
++        @Volatile var stopRequested = false
++        @Volatile var fadeGain = 1f
++        @Volatile var baseUs = 0L
++        @Volatile var ended = false
++        @Volatile var failed: String? = null
++
++        private val seekLock = Any()
++        private var pendingSeekUs: Long? = null
++
++        fun requestSeek(us: Long) = synchronized(seekLock) { pendingSeekUs = us }
++
++        fun takePendingSeek(): Long? = synchronized(seekLock) {
++            val value = pendingSeekUs
++            pendingSeekUs = null
++            value
++        }
++
++        @Volatile var durationMs: Long = 0L
++        var sampleRate: Int = 0
++
++        /** Rendered playhead: base plus what the device has actually played, tempo-adjusted. */
++        fun positionMs(): Long {
++            val rate = sampleRate.takeIf { it > 0 } ?: return baseUs / 1_000L
++            val renderedUs = sink.framesPlayed() * 1_000_000L / rate
++            return baseUs / 1_000L + (renderedUs * tempo).toLong()
++        }
++
++        fun discard() {
++            stopRequested = true
++            runCatching { ahead?.close() }
++            runCatching { sink.close() }
++            runCatching { pump?.join(1_500) }
++        }
++    }
++
++    private var deckA: Deck? = null
++    private var deckB: Deck? = null
++    private var pollJob: Job? = null
++    private var fadeJob: Job? = null
++
++    @Volatile private var fading: Boolean = false
++    @Volatile private var playingNow: Boolean = false
++
++    // --- Engine-facing controls ---------------------------------------------------------
++
++    fun setAutomix(enabled: Boolean, fadeSecs: Int) {
++        automix = enabled
++        fadeSeconds = fadeSecs.coerceIn(3, 30)
++        if (!enabled) cancelCrossfade()
++    }
++
++    fun setVolume(volume0100: Int) {
++        volumeFrac = volume0100.coerceIn(0, 100) / 100f
++        updateGains(deckA)
++        updateGains(deckB)
++    }
++
++    fun setMuted(m: Boolean) {
++        muted = m
++        updateGains(deckA)
++        updateGains(deckB)
++    }
++
++    fun setTempo(value: Double) {
++        tempo = value.coerceIn(0.25, 4.0)
++        deckA?.speedFx?.setTempo(tempo.toFloat())
++        deckB?.speedFx?.setTempo(tempo.toFloat())
++    }
++
++    /**
++     * Parses the deterministic lavfi chain [AudioFx.filterChain] builds for mpv and applies
++     * what this backend can: the 10-band EQ (with its anti-clip preamp) onto the SVF
++     * equaliser, and speed onto the WSOLA processor. Normalize, skip-silence and mono are
++     * mpv-only filters; their presence is logged once, not silently dropped.
++     */
++    fun setMpvAfChain(chain: String, speed: Double) {
++        setTempo(speed)
++        val gains = FloatArray(AudioFx.BANDS.size)
++        var preamp = 0f
++        var sawEq = false
++        var sawUnsupported = false
++        if (chain.startsWith("lavfi=[") && chain.endsWith("]")) {
++            for (filter in chain.removePrefix("lavfi=[").removeSuffix("]").split(',')) {
++                when {
++                    filter.startsWith("volume=") && filter.endsWith("dB") ->
++                        preamp = filter.removePrefix("volume=").removeSuffix("dB").toFloatOrNull() ?: 0f
++                    filter.startsWith("equalizer=") -> {
++                        val freq = Regex("f=([0-9.]+)").find(filter)?.groupValues?.get(1)?.toDoubleOrNull()
++                        val gain = Regex("g=(-?[0-9.]+)").find(filter)?.groupValues?.get(1)?.toFloatOrNull()
++                        val index = AudioFx.BANDS.indexOfFirst { freq != null && kotlin.math.abs(it - freq) < 0.01 }
++                        if (index >= 0 && gain != null) {
++                            gains[index] = gain
++                            sawEq = true
++                        }
++                    }
++                    filter.startsWith("pan=mono") || filter.startsWith("dynaudnorm") || filter.startsWith("silenceremove") ->
++                        sawUnsupported = true
++                }
++            }
++        }
++        if (sawUnsupported && !unsupportedFxLogged) {
++            unsupportedFxLogged = true
++            CrashLog.log("ffmpeg: normalize / skip-silence / mono are mpv-only filters, not applied by this backend (v1)")
++        }
++        eqEnabled = sawEq && gains.any { it != 0f }
++        eqGains = gains
++        eqPreampDb = preamp
++        applyEq(deckA)
++        applyEq(deckB)
++    }
++
++    private fun applyEq(deck: Deck?) {
++        deck?.eq?.setTuning(eqEnabled, eqGains, eqPreampDb)
++    }
++
++    /** The crossfade ramp and the master volume meet at the sink's sample-time gain. */
++    private fun updateGains(deck: Deck?) {
++        deck?.sink?.gain = deck.fadeGain * volumeFrac * (if (muted) 0f else 1f)
++    }
++
++    fun play(song: Song, queueIndex: Int, playable: Playable) {
++        stopDecks()
++        playingNow = false
++        onState { it.copy(isBuffering = true, isPlaying = false, statusMessage = "Starting FFmpeg player…", errorMessage = null) }
++        val deck = openDeck(song, queueIndex, playable)
++        if (deck == null) {
++            onState { it.copy(isBuffering = false, errorMessage = "FFmpeg player cannot open this stream") }
++            return
++        }
++        deckA = deck
++        deck.playingNow = true
++        playingNow = true
++        updateGains(deck)
++        startPolling()
++        CrashLog.log("ffmpeg: playing ${song.videoId} (${deck.decoder.measuredFormat?.summary ?: "unknown format"})")
++    }
++
++    /** Opens a deck fully (decoder, sink, processors, pump thread). Null when the stream will not open. */
++    private fun openDeck(song: Song, queueIndex: Int, playable: Playable, startGain: Float = 1f): Deck? {
++        val deck = Deck(song, queueIndex)
++        deck.fadeGain = startGain
++        val opened = runCatching {
++            deck.decoder.open(
++                url = playable.url,
++                headers = playable.headers,
++                requested = PcmFormat(48_000, 2, 4, isFloat = true),
++                windowed = !playable.isLocal,
++                cacheIdentity = song.videoId,
++            ).getOrThrow()
++            deck.sink.open(deck.decoder.outputFormat).getOrThrow()
++        }.onFailure {
++            CrashLog.log("ffmpeg: cannot open ${song.videoId}: ${it.javaClass.simpleName}: ${it.message}")
++            deck.discard()
++        }
++        if (opened.isFailure) return null
++
++        val format = deck.decoder.outputFormat
++        deck.sampleRate = format.sampleRate
++        deck.durationMs = deck.decoder.durationUs?.let { it / 1_000L } ?: song.durationMillis()
++        deck.eq.configure(format.channels, format.sampleRate)
++        applyEq(deck)
++        deck.speedFx.setLayout(format.channels, format.sampleRate)
++        deck.speedFx.setTempo(tempo.toFloat())
++        val ahead = DecodeAhead(
++            source = deck.decoder,
++            outputFormat = format,
++            durationUs = deck.decoder.durationUs,
++            measuredFormat = deck.decoder.measuredFormat,
++            name = "wavr-decode-${song.videoId}",
++        )
++        deck.ahead = ahead
++        deck.pump = Thread({ pumpLoop(deck) }, "wavr-pcm-${song.videoId}").apply {
++            isDaemon = true
++            priority = Thread.MAX_PRIORITY - 1
++            start()
++        }
++        updateGains(deck)
++        return deck
++    }
++
++    fun togglePlayPause() {
++        val deck = deckA ?: return
++        playingNow = !playingNow
++        deck.playingNow = playingNow
++        if (playingNow) deck.sink.resume() else deck.sink.pause()
++        onState { it.copy(isPlaying = playingNow) }
++        position?.report(deck.positionMs(), System.nanoTime(), playingNow)
++    }
++
++    fun seekTo(positionMs: Long) {
++        val deck = deckA ?: return
++        deck.requestSeek(positionMs * 1_000L)
++        deck.baseUs = positionMs * 1_000L
++        deck.ended = false
++        onState { it.copy(positionMs = positionMs) }
++        position?.report(positionMs, System.nanoTime(), playingNow)
++    }
++
++    fun stopPlayback() {
++        cancelCrossfade()
++        playingNow = false
++        stopDecks()
++    }
++
++    /** Another backend took over: drop every deck so the next entry here starts clean. */
++    fun releaseDecks() {
++        cancelCrossfade()
++        playingNow = false
++        stopDecks()
++        pollJob?.cancel()
++        pollJob = null
++    }
++
++    fun cancelCrossfade() {
++        fadeJob?.cancel()
++        fadeJob = null
++        if (fading) {
++            val b = deckB
++            deckB = null
++            b?.discard()
++            deckA?.let { it.fadeGain = 1f; updateGains(it) }
++        }
++        fading = false
++        onMixing(false)
++    }
++
++    private fun stopDecks() {
++        val a = deckA
++        val b = deckB
++        deckA = null
++        deckB = null
++        a?.discard()
++        b?.discard()
++    }
++
++    // --- Pump: decode -> EQ -> speed -> speakers -------------------------------------------
++
++    private fun pumpLoop(deck: Deck) {
++        val scratch = FloatArray(32_768)
++        try {
++            while (!deck.stopRequested) {
++                val seek = deck.takePendingSeek()
++                if (seek != null) {
++                    deck.ahead?.seek(seek)
++                    deck.sink.flush()
++                    deck.eq.reset()
++                    deck.speedFx.reset()
++                    continue
++                }
++                val ahead = deck.ahead ?: break
++                val block = ahead.readSamples(250L)
++                if (block == null) {
++                    when (ahead.state) {
++                        DecodeState.EOF -> {
++                            drainSpeed(deck, scratch)
++                            if (deck.playingNow) deck.sink.drain()
++                            deck.ended = true
++                            return
++                        }
++                        DecodeState.FAILED -> {
++                            deck.failed = ahead.failureCause?.message ?: "decoder failed"
++                            return
++                        }
++                        else -> drainSpeed(deck, scratch)
++                    }
++                    continue
++                }
++                val count = ahead.sampleCount
++                deck.eq.process(block, count)
++                if (tempo == 1.0) {
++                    deck.sink.write(block, count)
++                } else {
++                    deck.speedFx.process(block, count)
++                    drainSpeed(deck, scratch)
++                }
++            }
++        } catch (t: Throwable) {
++            if (!deck.stopRequested) {
++                deck.failed = t.message ?: t.javaClass.simpleName
++                CrashLog.log("ffmpeg: pump failed for ${deck.song.videoId}: ${deck.failed}")
++            }
++        }
++    }
++
++    private fun drainSpeed(deck: Deck, scratch: FloatArray) {
++        while (deck.speedFx.pending() > 0) {
++            val wrote = deck.speedFx.drain(scratch, minOf(scratch.size, deck.speedFx.pending()))
++            if (wrote <= 0) return
++            deck.sink.write(scratch, wrote)
++        }
++    }
++
++    // --- Clock + Automix -------------------------------------------------------------------
++
++    private fun startPolling() {
++        pollJob?.cancel()
++        pollJob = scope.launch {
++            while (isActive) {
++                delay(200)
++                val deck = deckA ?: continue
++                val err = deck.failed
++                if (err != null) {
++                    CrashLog.log("ffmpeg: deck failed: $err")
++                    playingNow = false
++                    onState {
++                        it.copy(
++                            isBuffering = false,
++                            isPlaying = false,
++                            statusMessage = null,
++                            errorMessage = "FFmpeg player: $err",
++                        )
++                    }
++                    continue
++                }
++                if (deck.durationMs > 0) {
++                    val positionMs = deck.positionMs()
++                    onState {
++                        if (it.isBuffering || it.durationMs <= 0L) {
++                            it.copy(
++                                isBuffering = false,
++                                isPlaying = playingNow,
++                                positionMs = positionMs,
++                                durationMs = deck.durationMs,
++                                statusMessage = "Streaming via FFmpeg (in-process)",
++                                errorMessage = null,
++                            )
++                        } else {
++                            it.copy(positionMs = positionMs)
++                        }
++                    }
++                    position?.advancing = playingNow
++                    position?.report(positionMs, System.nanoTime(), playingNow)
++                    maybeStartCrossfade(deck)
++                }
++                if (deck.ended && !fading) {
++                    playingNow = false
++                    onEnded()
++                }
++            }
++        }
++    }
++
++    /** Same arming rule as the mpv engine: resolve ahead of the window, ramp inside it. */
++    private fun maybeStartCrossfade(deck: Deck) {
++        if (!automix || fading || fadeJob != null || !playingNow || deckB != null) return
++        val duration = deck.durationMs
++        val fadeMs = fadeSeconds * 1000L
++        if (duration <= 0 || duration < fadeMs * 3) return
++        if (deck.positionMs() < duration - fadeMs - 4_000L) return
++        val (nextIdx, nextSong) = peekNext() ?: return
++        fadeJob = scope.launch { runCrossfade(nextIdx, nextSong, fadeMs) }
++    }
++
++    /**
++     * Two-deck blend mirroring the mpv path: the standby decodes at gain 0, waits for the
++     * fade window, then both decks ramp on the equal-power law (sin/cos, so constant power
++     * with no dip) and the session flips to the incoming track at 50%, Android's HANDOFF_AT.
++     */
++    private suspend fun runCrossfade(nextIdx: Int, nextSong: Song, fadeMs: Long) {
++        fading = true
++        onMixing(true)
++        try {
++            val playable = resolvePlayable(nextSong) ?: return
++            val standby = openDeck(nextSong, nextIdx, playable, startGain = 0f) ?: return
++            standby.playingNow = true
++            deckB = standby
++
++            // Hold for the fade window; bail if playback was interrupted.
++            while (true) {
++                val a = deckA ?: return
++                if (!playingNow) return
++                val dur = a.durationMs
++                if (dur <= 0 || a.positionMs() >= dur - fadeMs) break
++                delay(100)
++            }
++
++            val steps = (fadeMs / 100L).toInt().coerceAtLeast(10)
++            var handedOff = false
++            for (i in 1..steps) {
++                val t = i.toFloat() / steps
++                deckA?.let {
++                    it.fadeGain = cos(t * Math.PI / 2).toFloat().coerceIn(0f, 1f)
++                    updateGains(it)
++                }
++                standby.fadeGain = sin(t * Math.PI / 2).toFloat().coerceIn(0f, 1f)
++                updateGains(standby)
++                if (!handedOff && t >= 0.5f) {
++                    handedOff = true
++                    val old = deckA
++                    deckA = standby
++                    deckB = old
++                    onState {
++                        it.copy(
++                            currentTrack = nextSong,
++                            queueIndex = nextIdx,
++                            isPlaying = true,
++                            isBuffering = false,
++                            positionMs = 0L,
++                            durationMs = standby.durationMs,
++                            statusMessage = "Streaming via FFmpeg (in-process)",
++                            errorMessage = null,
++                        )
++                    }
++                    onHandoff(nextIdx, nextSong)
++                }
++                delay(fadeMs / steps)
++            }
++            // Fade done: the outgoing deck (now deckB) falls silent and is discarded.
++            val out = deckB
++            deckB = null
++            out?.discard()
++            deckA?.let { it.fadeGain = 1f; updateGains(it) }
++        } finally {
++            fading = false
++            onMixing(false)
++            fadeJob = null
++        }
++    }
++
++    override fun close() {
++        releaseDecks()
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
+index 43af9634..5dd658e2 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
+@@ -147,6 +147,71 @@ class MpvPlayerEngine(
+         return true
+     }
+ 
++    // --- fix11: in-process FFmpeg backend (primary) --------------------------
++    // FFmpeg decodes inside this process and plays through Java Sound: no mpv
++    // process, no IPC pipe, so the build-28 failure class cannot occur. Tier
++    // order per play: FFmpeg -> mpv -> JavaFX. A failure blacklists that backend
++    // for 10 minutes in either direction, so a broken machine does not pay a
++    // timeout on every track.
++    private var ffmpegEngine: FfmpegAudioEngine? = null
++    @Volatile private var ffmpegActive: Boolean = false
++    @Volatile private var ffmpegFailedAt: Long = 0L
++
++    private fun ffmpegRecentlyFailed(): Boolean =
++        !ffmpegActive && ffmpegFailedAt > 0L && System.currentTimeMillis() - ffmpegFailedAt < 10 * 60_000L
++
++    /** Best-quality source for [song]: any decodable local file, else the full-quality online resolve. */
++    private suspend fun resolveFfmpegPlayable(song: Song): FfmpegAudioEngine.Playable? {
++        val local = (song.localPath ?: localPathFor(song.videoId))?.takeIf { File(it).isFile }
++        if (local != null) return FfmpegAudioEngine.Playable(local, isLocal = true)
++        return runCatching {
++            val url = StreamResolver.resolve(song.videoId)
++            FfmpegAudioEngine.Playable(url, StreamResolver.mediaHeadersFor(url))
++        }.onFailure { CrashLog.log("ffmpeg: resolve for ${song.videoId} failed: ${it.message}") }
++            .getOrNull()
++    }
++
++    /**
++     * Hands playback of [song] to the in-process FFmpeg backend. True when the handoff
++     * ran; false keeps the caller's mpv path (nothing got worse by trying).
++     */
++    private suspend fun engageFfmpeg(song: Song, queueIndex: Int, resolvedUrl: String, localFile: String?): Boolean {
++        val engine = ffmpegEngine ?: FfmpegAudioEngine(scope).also { fe ->
++            fe.peekNext = { peekNextIndex()?.let { i -> _state.value.queue.getOrNull(i)?.let { s -> i to s } } }
++            fe.resolvePlayable = { s -> resolveFfmpegPlayable(s) }
++            fe.onState = { block -> _state.update { st -> block(st) } }
++            fe.onHandoff = { _, s ->
++                playbackPosition.seeks += 1
++                playbackPosition.report(0L, System.nanoTime(), true)
++                onTrackStarted(s)
++            }
++            fe.onEnded = { scope.launch { delay(120); next() } }
++            fe.onMixing = { _mixing.value = it }
++            fe.position = playbackPosition
++            ffmpegEngine = fe
++        }
++        if (!engine.isAvailable) return false
++        val playable = if (localFile != null) {
++            FfmpegAudioEngine.Playable(localFile, isLocal = true)
++        } else {
++            FfmpegAudioEngine.Playable(resolvedUrl, StreamResolver.mediaHeadersFor(resolvedUrl))
++        }
++        engine.setAutomix(automixEnabled, automixFadeSeconds)
++        engine.setVolume(_state.value.volume)
++        engine.setMuted(_state.value.isMuted)
++        if (fxChain.isNotEmpty() || fxSpeed != 1.0) engine.setMpvAfChain(fxChain, fxSpeed)
++        engine.play(song, queueIndex, playable)
++        // The handoff only counts if the deck actually opened; play() reports the error state otherwise.
++        if (_state.value.errorMessage == "FFmpeg player cannot open this stream") {
++            ffmpegFailedAt = System.currentTimeMillis()
++            CrashLog.log("play: ffmpeg backend could not open ${song.videoId}, falling through to mpv")
++            return false
++        }
++        ffmpegActive = true
++        CrashLog.log("play: ffmpeg backend engaged for ${song.videoId}")
++        return true
++    }
++
+     /** Mirrored into :sharedUi ("Mixing" label) via DesktopPlayerHost. */
+     private val _mixing = MutableStateFlow(false)
+     val mixing: StateFlow<Boolean> = _mixing.asStateFlow()
+@@ -195,6 +260,7 @@ class MpvPlayerEngine(
+     fun setAutomixFade(seconds: Int) {
+         automixFadeSeconds = seconds.coerceIn(3, 30)
+         fallback?.setAutomix(automixEnabled, automixFadeSeconds)
++        ffmpegEngine?.setAutomix(automixEnabled, automixFadeSeconds)
+     }
+ 
+     private var fxChain: String = ""
+@@ -208,6 +274,8 @@ class MpvPlayerEngine(
+         applyFx(standbyIpc)
+         // The fallback backend has no filter API; speed maps to MediaPlayer.rate.
+         fallback?.setRate(fxSpeed)
++        // The FFmpeg backend parses the same deterministic chain itself (EQ + speed).
++        ffmpegEngine?.setMpvAfChain(chain, fxSpeed)
+     }
+ 
+     private fun applyFx(c: MpvIpcClient?) {
+@@ -224,6 +292,7 @@ class MpvPlayerEngine(
+         automixEnabled = enabled
+         if (!enabled) cancelCrossfade()
+         fallback?.setAutomix(enabled, automixFadeSeconds)
++        ffmpegEngine?.setAutomix(enabled, automixFadeSeconds)
+     }
+ 
+     fun playTracks(tracks: List<Song>, startIndex: Int = 0) {
+@@ -334,6 +403,10 @@ class MpvPlayerEngine(
+             loadIndex(s.queueIndex.coerceAtLeast(0))
+             return
+         }
++        if (ffmpegActive) {
++            ffmpegEngine?.togglePlayPause()
++            return
++        }
+         if (fallbackActive) {
+             fallback?.togglePlayPause()
+             return
+@@ -396,6 +469,10 @@ class MpvPlayerEngine(
+         playbackPosition.advancing = false
+         playbackPosition.report(clamped, System.nanoTime(), _state.value.isPlaying)
+         _state.update { it.copy(positionMs = clamped) }
++        if (ffmpegActive) {
++            ffmpegEngine?.seekTo(clamped)
++            return
++        }
+         if (fallbackActive) {
+             fallback?.seekTo(clamped)
+             return
+@@ -414,6 +491,7 @@ class MpvPlayerEngine(
+         ipc?.sendCommand("set_property", "volume", clamped)
+         ipc?.sendCommand("set_property", "mute", clamped == 0)
+         fallback?.setVolume(clamped)
++        ffmpegEngine?.setVolume(clamped)
+     }
+ 
+     fun toggleMute() {
+@@ -421,6 +499,7 @@ class MpvPlayerEngine(
+         _state.update { it.copy(isMuted = nextMuted) }
+         ipc?.sendCommand("set_property", "mute", nextMuted)
+         fallback?.setMuted(nextMuted)
++        ffmpegEngine?.setMuted(nextMuted)
+     }
+ 
+     fun toggleShuffle() {
+@@ -450,6 +529,7 @@ class MpvPlayerEngine(
+         cancelCrossfade()
+         loadJob?.cancel()
+         fallback?.stopPlayback()
++        ffmpegEngine?.stopPlayback()
+         ipc?.sendCommand("stop")
+         _state.update {
+             it.copy(
+@@ -540,6 +620,26 @@ class MpvPlayerEngine(
+             }
+ 
+             currentStreamUrl = resolvedUrl
++            prewarmVideo(song)
++            prefetchNextStream(index)
++            // fix11: FFmpeg (in-process, no IPC) is the primary backend.
++            if (!ffmpegRecentlyFailed()) {
++                if (engageFfmpeg(song, index, resolvedUrl, localFile)) {
++                    if (fallbackActive) {
++                        fallbackActive = false
++                        fallback?.releaseDecks()
++                    }
++                    return@launch
++                }
++            } else {
++                com.music.wavr.desktop.CrashLog.log("play: ffmpeg blacklisted after a recent failure, using mpv")
++            }
++            if (ffmpegActive) {
++                // mpv is taking over: hand playback off and drop the ffmpeg decks.
++                ffmpegActive = false
++                ffmpegEngine?.releaseDecks()
++                com.music.wavr.desktop.CrashLog.log("play: ffmpeg released, mpv taking over")
++            }
+             com.music.wavr.desktop.CrashLog.log("play: stream resolved, starting mpv")
+             if (mpvRecentlyFailed() || !ensureMpvRunning()) {
+                 com.music.wavr.desktop.CrashLog.log("play: mpv unavailable, trying fallback backend")
+@@ -601,6 +701,51 @@ class MpvPlayerEngine(
+         }
+     }
+ 
++    /**
++     * fix11: resolves the next queued track's stream URL in the background so
++     * pressing Next (or an Automix advance) starts decoding at once instead of
++     * after a resolve round-trip. StreamResolver caches the minted URL, so the
++     * real play reuses it. Never blocks playback; failures are logged only.
++     */
++    private var streamPrefetchJob: Job? = null
++
++    private fun prefetchNextStream(index: Int) {
++        streamPrefetchJob?.cancel()
++        val next = _state.value.queue.getOrNull(index + 1) ?: return
++        if ((next.localPath ?: localPathFor(next.videoId))?.let { File(it).isFile } == true) return
++        streamPrefetchJob = scope.launch {
++            runCatching { StreamResolver.resolve(next.videoId) }
++                .onSuccess { com.music.wavr.desktop.CrashLog.log("play: prefetched stream for next track ${next.videoId}") }
++                .onFailure { com.music.wavr.desktop.CrashLog.log("play: stream prefetch failed for ${next.videoId}: ${it.message}") }
++        }
++    }
++
++    /**
++     * fix11: pre-warms the muted video surface for a music-video track, so the
++     * Audio -> Video toggle is near-instant (the resolve + loadfile happen at
++     * track start; the toggle pays only a seek and a frame). Skipped when the
++     * video is already on screen (the UI loads it visibly itself) or already warm.
++     */
++    private var videoPrewarmJob: Job? = null
++
++    private fun prewarmVideo(song: Song) {
++        videoPrewarmJob?.cancel()
++        if (!song.isVideo || _state.value.videoMode) return
++        videoPrewarmJob = scope.launch {
++            runCatching {
++                val core = MpvVideoCore.shared
++                if (!MpvVideoCore.supported() || core.isLoaded(song.videoId)) return@launch
++                val local = (song.localPath ?: localPathFor(song.videoId))?.takeIf { File(it).isFile }
++                if (core.load(song.videoId, local)) {
++                    core.setPaused(true)
++                    com.music.wavr.desktop.CrashLog.log("video: prewarmed ${song.videoId} for instant toggle")
++                }
++            }.onFailure {
++                com.music.wavr.desktop.CrashLog.log("video: prewarm failed for ${song.videoId}: ${it.message}")
++            }
++        }
++    }
++
+     private fun prefetchRadio(seed: Song) {
+         radioJob?.cancel()
+         radioJob = scope.launch {
+@@ -1021,6 +1166,7 @@ class MpvPlayerEngine(
+         loadJob?.cancel()
+         radioJob?.cancel()
+         runCatching { fallback?.close() }
++        runCatching { ffmpegEngine?.close() }
+         restartMpvProcess()
+         scope.cancel()
+     }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
+index 2f0e1ef3..663940a5 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
+@@ -93,7 +93,16 @@ class MpvVideoCore {
+ 
+     /** The loaded stream's own aspect (w/h), or 0 while unknown. */
+     @Volatile var streamAspect: Float = 0f
+-        private set
++
++    /**
++     * The video currently loaded into the player, when there is one. Drives the
++     * instant-toggle path: a second [load] for the same id skips the resolve and
++     * the loadfile, so switching Audio -> Video only pays a seek and a frame.
++     */
++    @Volatile private var loadedVideoId: String? = null
++
++    /** True when [videoId] is already loaded and decoded frames are flowing. */
++    fun isLoaded(videoId: String): Boolean = loadedVideoId == videoId && mpv != null
+ 
+     /** Set once the first real frame has been rendered for the current load. */
+     @Volatile var renderedFrame: Boolean = false
+@@ -186,6 +195,10 @@ class MpvVideoCore {
+     suspend fun load(videoId: String, localPath: String?, capHeight: Int = 720): Boolean =
+         withContext(Dispatchers.IO) {
+             if (!init()) return@withContext false
++            // Instant toggle: this video was pre-warmed (or is already showing),
++            // so the resolve and the loadfile both already happened. The caller's
++            // own seek puts the picture on the audio clock.
++            if (loadedVideoId == videoId) return@withContext true
+             renderedFrame = false
+             streamAspect = 0f
+             val local = localPath?.takeIf { File(it).isFile }
+@@ -222,6 +235,7 @@ class MpvVideoCore {
+                 rc >= 0
+             }
+             if (!ok) return@withContext false
++            loadedVideoId = videoId
+             true
+         }
+ 
+@@ -235,6 +249,7 @@ class MpvVideoCore {
+         if (!init()) return@withContext false
+         renderedFrame = false
+         streamAspect = 0f
++        loadedVideoId = null
+         val l = lib ?: return@withContext false
+         val h = mpv ?: return@withContext false
+         // Rule 2: serialized against the render loop.

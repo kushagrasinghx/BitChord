@@ -1,0 +1,800 @@
+diff --git a/desktop/build.gradle.kts b/desktop/build.gradle.kts
+index d4f01272..aab5b1bf 100644
+--- a/desktop/build.gradle.kts
++++ b/desktop/build.gradle.kts
+@@ -36,6 +36,38 @@ val ffmpegPlatform = when {
+     else -> "linux-x86_64"
+ }
+ 
++// fix12c: ONNX Runtime for Automix analysis. Desktop installers only need the target
++// platform's natives, so the official jar is re-zipped without the other platforms
++// (same scheme as BitChord-Desktop-Revived's targetOnnxRuntime task, GPL-3.0).
++val ortVersion = "1.20.0"
++val ortArtifact = "com.microsoft.onnxruntime:onnxruntime:$ortVersion"
++val ortPlatform = when {
++    isWindows -> "win-x64"
++    System.getProperty("os.name").contains("Mac", ignoreCase = true) -> "osx-arm64"
++    else -> "linux-x64"
++}
++val ortDistribution by configurations.creating {
++    isCanBeConsumed = false
++    isTransitive = false
++}
++val targetOnnxRuntime by tasks.registering(Zip::class) {
++    description = "Copies the official ONNX Runtime Java API and native binaries for $ortPlatform."
++    archiveFileName.set("onnxruntime-$ortVersion-$ortPlatform.jar")
++    destinationDirectory.set(layout.buildDirectory.dir("onnxruntime"))
++    inputs.files(ortDistribution)
++    from({ zipTree(ortDistribution.singleFile) })
++    includeEmptyDirs = false
++    isPreserveFileTimestamps = false
++    isReproducibleFileOrder = true
++    eachFile {
++        if (path.startsWith("ai/onnxruntime/native/") &&
++            !path.startsWith("ai/onnxruntime/native/$ortPlatform/")
++        ) {
++            exclude()
++        }
++    }
++}
++
+ kotlin {
+     compilerOptions {
+         jvmTarget.set(JvmTarget.JVM_17)
+@@ -101,8 +133,17 @@ dependencies {
+     implementation("org.openjfx:javafx-graphics:$javafxVersion:$javafxPlatform")
+     implementation("org.openjfx:javafx-media:$javafxVersion:$javafxPlatform")
+ 
+-    // fix12: ONNX runtime for Automix track analysis (declared compileOnly in :shared)
+-    implementation("com.microsoft.onnxruntime:onnxruntime:1.20.0")
++    // fix12: ONNX runtime for Automix track analysis (declared compileOnly in :shared).
++    // Compile against the official jar; ship only the host platform's natives (fix12c).
++    // -Pwavr.ort.fullJar=true keeps the full multi-platform jar instead.
++    add(ortDistribution.name, ortArtifact)
++    if (providers.gradleProperty("wavr.ort.fullJar").orNull == "true") {
++        implementation(ortArtifact)
++    } else {
++        compileOnly(ortArtifact)
++        testCompileOnly(ortArtifact)
++        runtimeOnly(files(targetOnnxRuntime))
++    }
+ 
+     // fix11: FFmpeg in-process decode for the primary audio backend (FfmpegAudioEngine)
+     implementation("org.bytedeco:javacpp:$javacppVersion")
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/TransitionEcho.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/TransitionEcho.kt
+new file mode 100644
+index 00000000..40de0f89
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/TransitionEcho.kt
+@@ -0,0 +1,35 @@
++package com.music.wavr.desktop.automix
++
++// Ported verbatim from BitChord-Desktop-Revived (GPL-3.0), TransitionEcho.kt.
++
++/** Small allocation-free stereo delay used only during a planned Automix echo-out. */
++internal class TransitionEcho(private val sampleRate: Int, channels: Int) {
++    private val channelCount = channels.coerceAtLeast(1)
++    private val ring = FloatArray(
++        ((sampleRate * MAX_DELAY_SECONDS).toInt() + 1).times(channelCount).coerceAtLeast(channelCount * 2),
++    )
++    private var cursor = 0
++    private var delaySamples = channelCount
++
++    fun configure(seconds: Double) {
++        delaySamples = (seconds * sampleRate * channelCount).toInt()
++            .coerceIn(channelCount, ring.size - channelCount)
++        java.util.Arrays.fill(ring, 0f)
++        cursor = 0
++    }
++
++    fun process(sample: Float, send: Float, dry: Float): Float {
++        val read = cursor - delaySamples
++        val delayed = ring[if (read < 0) read + ring.size else read]
++        ring[cursor] = sample * send + delayed * FEEDBACK
++        cursor++
++        if (cursor == ring.size) cursor = 0
++        return sample * dry + delayed * WET
++    }
++
++    companion object {
++        private const val MAX_DELAY_SECONDS = 1.0
++        private const val WET = 0.5f
++        private const val FEEDBACK = 0.4f
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/TransitionRide.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/TransitionRide.kt
+new file mode 100644
+index 00000000..9c5b02d9
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/TransitionRide.kt
+@@ -0,0 +1,365 @@
++package com.music.wavr.desktop.automix
++
++// Ported verbatim from BitChord-Desktop-Revived (GPL-3.0), TransitionRide.kt.
++
++import com.music.bitchord.playback.TransitionFilter
++import com.music.bitchord.playback.smart.FilterTransitionVariant
++import com.music.bitchord.playback.smart.TransitionPlan
++import com.music.bitchord.playback.smart.TransitionStyle
++import kotlin.math.pow
++
++/** Aims the two transition filters as a mix runs, ported from Android's `CrossfadeController`. */
++internal object TransitionRide {
++
++    /** Points [outgoing] and [incoming] where [plan] wants them at [progress]. */
++    fun aim(
++        plan: TransitionPlan,
++        progress: Float,
++        outgoing: TransitionFilter,
++        incoming: TransitionFilter,
++    ) {
++        when (plan.transitionStyle) {
++            TransitionStyle.DJ_FILTER -> when (plan.filterVariant) {
++                FilterTransitionVariant.BASS_HANDOFF -> fallbackBassHandoff(plan, progress, outgoing, incoming)
++                FilterTransitionVariant.SWEEP,
++                FilterTransitionVariant.ECHO_RIDE,
++                -> filterSweep(plan, progress, outgoing, incoming)
++            }
++            TransitionStyle.DJ_BLEND ->
++                if (plan.bassSwap) {
++                    bassSwap(plan, progress, outgoing, incoming)
++                } else {
++                    vocalSeparation(plan, progress, outgoing, incoming)
++                }
++            // GAPLESS is an album played through, where any filtering would be an edit the record
++            // did not ask for.
++            TransitionStyle.GAPLESS -> {
++                outgoing.open()
++                incoming.open()
++            }
++            // EQUAL_POWER is reached when the *tempo* evidence was too weak for anything more
++            // opinionated.
++            else -> vocalSeparation(plan, progress, outgoing, incoming)
++        }
++        if (plan.echoSeconds > 0.0) {
++            val at = echoAt(plan).toDouble()
++            val width = swapWidth(plan)
++            val handover = ((progress - (at - width)) / width).coerceIn(0.0, 1.0)
++            outgoing.setCutoffs(TransitionFilter.OPEN_HZ, bassCutoff(handover))
++        }
++    }
++
++    fun echoAt(plan: TransitionPlan): Float = onBar(plan, FILTER_ECHO_AT).toFloat()
++
++    fun handoffAt(plan: TransitionPlan): Float =
++        if (plan.transitionStyle == TransitionStyle.DJ_BLEND && plan.bassSwap) {
++            onBeat(plan, plan.bassSwapFraction.coerceIn(0.05, 0.95)).toFloat()
++        } else if (plan.transitionStyle == TransitionStyle.DJ_FILTER && plan.filterVariant == FilterTransitionVariant.BASS_HANDOFF) {
++            filterSwapAt(plan).toFloat()
++        } else {
++            0.5f
++        }
++
++    fun echoFrom(plan: TransitionPlan): Float =
++        (echoAt(plan) - if (gridBeats(plan) > 0) (1.0 / gridBeats(plan)).toFloat() else 0f).coerceAtLeast(0f)
++
++    fun echoKill(plan: TransitionPlan): Float =
++        (if (gridBeats(plan) > 0) ECHO_KILL_BEATS / gridBeats(plan) else 0.01).toFloat()
++
++    /** Approximate loudness of the dry outgoing deck or its repeats, for mix headroom. */
++    fun echoLevel(plan: TransitionPlan, progress: Float): Float {
++        if (plan.echoSeconds <= 0.0) return 0f
++        val at = echoAt(plan)
++        val dry = (1f - ((progress - at) / echoKill(plan)).coerceIn(0f, 1f))
++        val elapsedSeconds = (progress - at) * plan.fadeSeconds.toFloat()
++        val repeats = if (elapsedSeconds > 0f) elapsedSeconds / plan.echoSeconds.toFloat() else 0f
++        val wet = if (elapsedSeconds > 0f) ECHO_LEVEL * ECHO_DECAY.pow(repeats) else 0f
++        return maxOf(dry, wet)
++    }
++
++    /** The fader shapes paired with [aim], matching the phone's advanced Automix renderer. */
++    fun gains(plan: TransitionPlan, progress: Float, result: FloatArray) {
++        require(result.size >= 2)
++        val p = progress.coerceIn(0f, 1f)
++        val plainIn = rise(p)
++        val plainOut = fall(p)
++        var styledOut = plainOut
++        var styledIn = plainIn
++        val clashAmount = plan.vocalOverlap.toFloat().coerceIn(0f, 1f)
++        val hold = 1f - clashAmount
++        when (plan.transitionStyle) {
++            TransitionStyle.DJ_BLEND -> if (plan.bassSwap) {
++                val swap = onBeat(plan, plan.bassSwapFraction.coerceIn(0.05, 0.95)).toFloat()
++                val grid = gridBeats(plan)
++                val from = minOf(swap, 0.5f, if (grid > 0) (1.0 - 4.0 / grid).toFloat() else 0.5f)
++                    .coerceAtLeast(0f)
++                val djIn = rise(p / swap)
++                val djOut = if (p <= from) 1f else fall((p - from) / (1f - from))
++                styledIn = plainIn + (djIn - plainIn) * hold
++                styledOut = plainOut + (djOut - plainOut) * hold
++            }
++            // Upstream uses the same smooth faders for all filter gestures; the
++            // filters, rather than variant-specific volume holds, distinguish them.
++            TransitionStyle.DJ_FILTER -> {
++                styledOut = fall(p.pow(FILTER_FALL_SHAPE))
++                styledIn = rise(p.pow(FILTER_RISE_SHAPE))
++            }
++            else -> Unit
++        }
++        if (plan.echoSeconds > 0 && gridBeats(plan) > 0) {
++            result[0] = 1f
++            result[1] = styledIn + (rise(p.pow(VOCAL_SAFE_RISE_SHAPE)) - styledIn) * clashAmount
++            return
++        }
++        val clash = plan.vocalOverlap.toFloat().coerceIn(0f, 1f)
++        val safeOut = fall(p.pow(VOCAL_SAFE_FALL_SHAPE))
++        val safeIn = rise(p.pow(VOCAL_SAFE_RISE_SHAPE))
++        result[0] = styledOut + (safeOut - styledOut) * clash
++        result[1] = styledIn + (safeIn - styledIn) * clash
++    }
++
++    private fun fallbackBassHandoff(
++        plan: TransitionPlan,
++        progress: Float,
++        outgoing: TransitionFilter,
++        incoming: TransitionFilter,
++    ) {
++        val clash = plan.vocalOverlap.coerceIn(0.0, 1.0)
++        val swap = filterSwapAt(plan)
++        val width = swapWidth(plan)
++        val handover = ((progress - (swap - width)) / width).coerceIn(0.0, 1.0)
++        val exitAmount = ((progress - swap) / (1.0 - swap)).coerceIn(0.0, 1.0)
++        val handoffTone = glide(
++            TransitionFilter.OPEN_HZ.toDouble(),
++            FALLBACK_HANDOFF_FLOOR_HZ,
++            exitAmount.pow(FALLBACK_HANDOFF_SHAPE),
++        )
++        val vocalTone = glide(
++            TransitionFilter.OPEN_HZ.toDouble(),
++            VOCAL_SEPARATION_FLOOR_HZ,
++            clash * progress.toDouble().pow(VOCAL_SAFE_EXIT_SHAPE),
++        )
++        outgoing.setCutoffs(minOf(handoffTone, vocalTone).toFloat(), bassCutoff(handover))
++        incoming.setCutoffs(
++            TransitionFilter.OPEN_HZ,
++            maxOf(
++                bassCutoff(1.0 - handover),
++                entryHighPass(
++                    progress,
++                    1.0,
++                    glide(FALLBACK_HANDOFF_ENTRY_HZ, VOCAL_SAFE_ENTRY_HIGH_PASS_HZ, clash),
++                    vocalEntryOpenBy(plan, ENTRY_OPEN_BY, clash),
++                ),
++            ),
++        )
++    }
++
++    private fun rise(progress: Float) = kotlin.math.sin(progress.coerceIn(0f, 1f) * Math.PI.toFloat() / 2f)
++    private fun fall(progress: Float) = kotlin.math.cos(progress.coerceIn(0f, 1f) * Math.PI.toFloat() / 2f)
++
++    /**
++     * The minimum intervention: pull two colliding vocals apart, and otherwise leave the spectrum
++     * alone.
++     */
++    private fun vocalSeparation(
++        plan: TransitionPlan,
++        progress: Float,
++        outgoing: TransitionFilter,
++        incoming: TransitionFilter,
++    ) {
++        val amount = plan.vocalOverlap.coerceIn(0.0, 1.0)
++        if (amount <= 0.0) {
++            outgoing.open()
++            incoming.open()
++            return
++        }
++        val open = TransitionFilter.OPEN_HZ.toDouble()
++        // Both endpoints scaled by the collision.
++        val floor = glide(open, VOCAL_SEPARATION_FLOOR_HZ, amount)
++        outgoing.setCutoffs(
++            glide(open, floor, progress.toDouble().pow(FILTER_SWEEP_SHAPE)).toFloat(),
++            TransitionFilter.OFF_HZ,
++        )
++        incoming.setCutoffs(
++            TransitionFilter.OPEN_HZ,
++            entryHighPass(progress, amount, VOCAL_SEPARATION_HIGH_PASS_HZ, ENTRY_OPEN_BY),
++        )
++    }
++
++    /**
++     * Pulls the outgoing track behind a closing low-pass while the incoming one arrives with its
++     * body lifted out.
++     */
++    private fun filterSweep(
++        plan: TransitionPlan,
++        progress: Float,
++        outgoing: TransitionFilter,
++        incoming: TransitionFilter,
++    ) {
++        val sweep = plan.filterSweep.coerceIn(0.0, 1.0)
++        if (sweep <= 0.0) {
++            outgoing.open()
++            incoming.open()
++            return
++        }
++        val open = TransitionFilter.OPEN_HZ.toDouble()
++        // Both ends scaled by the sweep, so a partial one engages less sharply *and* stops short of
++        // the floor rather than crawling the same distance more slowly.
++        val entry = glide(open, FILTER_ENTRY_HZ, sweep)
++        val floor = glide(open, FILTER_FLOOR_HZ, sweep)
++        val cutoff = glide(entry, floor, progress.toDouble().pow(FILTER_SWEEP_SHAPE))
++        val clash = plan.vocalOverlap.coerceIn(0.0, 1.0)
++        val swap = filterSwapAt(plan)
++        val width = swapWidth(plan)
++        val handover = ((progress - (swap - width)) / width).coerceIn(0.0, 1.0)
++        outgoing.setCutoffs(cutoff.toFloat(), bassCutoff(handover))
++        incoming.setCutoffs(
++            TransitionFilter.OPEN_HZ,
++            maxOf(
++                bassCutoff(1.0 - handover),
++                entryHighPass(
++                    progress,
++                    sweep,
++                    glide(ENTRY_HIGH_PASS_HZ, VOCAL_SAFE_ENTRY_HIGH_PASS_HZ, clash),
++                    vocalEntryOpenBy(plan, ENTRY_OPEN_BY, clash),
++                ),
++            ),
++        )
++    }
++
++    /**
++     * Hands the low end from one track to the other, once, at the point in the overlap the planner
++     * chose.
++     */
++    private fun bassSwap(
++        plan: TransitionPlan,
++        progress: Float,
++        outgoing: TransitionFilter,
++        incoming: TransitionFilter,
++    ) {
++        val swapAt = onBeat(plan, plan.bassSwapFraction.coerceIn(0.05, 0.95))
++        val width = swapWidth(plan)
++        // 0 before the swap window, 1 after it: how much of the low end has changed hands.
++        val from = if (gridBeats(plan) > 0) swapAt - width else swapAt - BASS_SWAP_WIDTH
++        val handover = ((progress - from) / width).coerceIn(0.0, 1.0)
++        val clash = plan.vocalOverlap.coerceIn(0.0, 1.0)
++        // The incoming track's own low end is already held out by the swap, so whichever corner
++        // sits higher is the one doing the work.
++        val entry = maxOf(
++            bassCutoff(1.0 - handover),
++            entryHighPass(
++                progress,
++                1.0,
++                glide(BLEND_ENTRY_HIGH_PASS_HZ, BLEND_ENTRY_CLASH_HIGH_PASS_HZ, clash),
++                onBar(plan, BLEND_ENTRY_OPEN_BY + (BLEND_ENTRY_CLASH_OPEN_BY - BLEND_ENTRY_OPEN_BY) * clash),
++            ),
++        )
++        incoming.setCutoffs(TransitionFilter.OPEN_HZ, entry)
++        outgoing.setCutoffs(blendExitLowPass(plan, progress, clash), bassCutoff(handover))
++    }
++
++    /**
++     * The outgoing track's low-pass through a beat-matched blend: open until [BLEND_EXIT_FROM],
++     * then closing by the end.
++     */
++    private fun blendExitLowPass(plan: TransitionPlan, progress: Float, clash: Double): Float {
++        val from = onBar(plan, BLEND_EXIT_FROM + (BLEND_EXIT_CLASH_FROM - BLEND_EXIT_FROM) * clash)
++        val amount = ((progress - from) / (1.0 - from)).coerceIn(0.0, 1.0)
++        val floor = glide(BLEND_EXIT_LOW_PASS_HZ, BLEND_EXIT_CLASH_LOW_PASS_HZ, clash)
++        return glide(TransitionFilter.OPEN_HZ.toDouble(), floor, amount).toFloat()
++    }
++
++    /** [amount] 0 leaves the low end alone; 1 lifts it out entirely. */
++    private fun bassCutoff(amount: Double): Float =
++        glide(TransitionFilter.OFF_HZ.toDouble(), BASS_SWAP_HZ, amount).toFloat()
++
++    /** Where the incoming track's high-pass sits at [progress]; open by [openBy]. */
++    private fun entryHighPass(progress: Float, amount: Double, topHz: Double, openBy: Double): Float {
++        val remaining = (1.0 - progress / openBy).coerceIn(0.0, 1.0)
++        return glide(TransitionFilter.OFF_HZ.toDouble(), topHz, amount * remaining.pow(ENTRY_SHAPE)).toFloat()
++    }
++
++    /** Geometric interpolation between two cutoffs: [amount] 0 gives [from], 1 gives [to]. */
++    private fun glide(from: Double, to: Double, amount: Double): Double =
++        from * (to / from).pow(amount.coerceIn(0.0, 1.0))
++
++    private fun filterSwapAt(plan: TransitionPlan): Double = onBar(
++        plan,
++        when (plan.filterVariant) {
++            FilterTransitionVariant.SWEEP -> FILTER_BASS_SWAP_AT
++            FilterTransitionVariant.BASS_HANDOFF -> 0.43
++            FilterTransitionVariant.ECHO_RIDE -> 0.58
++        },
++    )
++
++    private fun swapWidth(plan: TransitionPlan): Double =
++        if (gridBeats(plan) > 0) SWAP_BEATS / gridBeats(plan) else 2 * BASS_SWAP_WIDTH
++
++    private fun vocalEntryOpenBy(plan: TransitionPlan, base: Double, clash: Double): Double {
++        val entry = onBar(plan, when (plan.filterVariant) {
++            FilterTransitionVariant.SWEEP -> base
++            FilterTransitionVariant.BASS_HANDOFF -> 0.38
++            FilterTransitionVariant.ECHO_RIDE -> 0.52
++        })
++        return onBar(plan, entry + (VOCAL_SAFE_ENTRY_OPEN_BY - entry) * clash)
++    }
++
++    // CrossfadeController.Render uses the overlap's actual duration in beats,
++    // not the planner's nominal transitionBeats before duration/cue clamping.
++    private fun gridBeats(plan: TransitionPlan): Double =
++        (if (plan.beatSeconds > 0) plan.fadeSeconds / plan.beatSeconds else 0.0).takeIf { it >= 2.0 } ?: 0.0
++
++    private fun onBeat(plan: TransitionPlan, fraction: Double): Double {
++        val beats = gridBeats(plan)
++        if (beats < 2.0) return fraction.coerceIn(0.05, 0.95)
++        return (kotlin.math.round(fraction * beats) / beats).coerceIn(1.0 / beats, 1.0 - 1.0 / beats)
++    }
++
++    private fun onBar(plan: TransitionPlan, fraction: Double): Double {
++        val beats = gridBeats(plan)
++        return if (beats >= 8.0) {
++            (kotlin.math.round(fraction * beats / 4.0) * 4.0 / beats)
++                .coerceIn(4.0 / beats, 1.0 - 4.0 / beats)
++        } else {
++            onBeat(plan, fraction)
++        }
++    }
++
++    // Android's numbers, not new ones: these decide how a transition sounds.
++    private const val FILTER_ENTRY_HZ = 7_000.0
++    private const val FILTER_FLOOR_HZ = 300.0
++    private const val FILTER_SWEEP_SHAPE = 0.75
++    private const val ENTRY_HIGH_PASS_HZ = 1_200.0
++    private const val ENTRY_OPEN_BY = 0.6
++    private const val ENTRY_SHAPE = 0.35
++    private const val VOCAL_SEPARATION_FLOOR_HZ = 1_600.0
++    private const val VOCAL_SEPARATION_HIGH_PASS_HZ = 700.0
++    private const val BASS_SWAP_HZ = 200.0
++    private const val BASS_SWAP_WIDTH = 0.10
++    private const val BLEND_ENTRY_HIGH_PASS_HZ = 520.0
++    private const val BLEND_ENTRY_OPEN_BY = 0.45
++    private const val BLEND_ENTRY_CLASH_HIGH_PASS_HZ = 950.0
++    private const val BLEND_ENTRY_CLASH_OPEN_BY = 0.7
++    private const val BLEND_EXIT_FROM = 0.3
++    private const val BLEND_EXIT_CLASH_FROM = 0.12
++    private const val BLEND_EXIT_LOW_PASS_HZ = 2_200.0
++    private const val BLEND_EXIT_CLASH_LOW_PASS_HZ = 1_100.0
++    private const val FILTER_BASS_SWAP_AT = 0.5
++    private const val FILTER_RISE_SHAPE = 0.8f
++    private const val FILTER_FALL_SHAPE = 1.6f
++    private const val FALLBACK_HANDOFF_ENTRY_HZ = 900.0
++    private const val FALLBACK_HANDOFF_FLOOR_HZ = 1_600.0
++    private const val FALLBACK_HANDOFF_SHAPE = 0.8
++    private const val VOCAL_SAFE_ENTRY_HIGH_PASS_HZ = 2_400.0
++    private const val VOCAL_SAFE_ENTRY_OPEN_BY = 0.78
++    private const val VOCAL_SAFE_EXIT_SHAPE = 0.55
++    private const val SWAP_BEATS = 0.5
++    private const val FILTER_ECHO_AT = 0.5
++    private const val ECHO_KILL_BEATS = 0.25
++    private const val ECHO_LEVEL = 0.5f
++    private const val ECHO_DECAY = 0.4f
++    private const val ECHO_RIDE_RISE_SHAPE = 0.7f
++    private const val ECHO_RIDE_FALL_SHAPE = 1.35f
++    private const val VOCAL_SAFE_RISE_SHAPE = 1.65f
++    private const val VOCAL_SAFE_FALL_SHAPE = 0.65f
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
+index 8e5932c7..736a2884 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
+@@ -2,7 +2,19 @@ package com.music.wavr.desktop.player
+ 
+ import com.music.bitchord.data.model.Song
+ import com.music.bitchord.data.model.durationMillis
++import com.music.bitchord.data.settings.AutomixPerformanceMode
+ import com.music.bitchord.playback.PlaybackPosition
++import com.music.bitchord.playback.TransitionFilter
++import com.music.bitchord.playback.smart.CrossfadeMode
++import com.music.bitchord.playback.smart.TransitionPlan
++import com.music.bitchord.playback.smart.TransitionStyle
++import com.music.bitchord.playback.smart.planTransition
++import com.music.wavr.desktop.automix.AutomixModels
++import com.music.wavr.desktop.automix.TrackAnalyzer
++import com.music.wavr.desktop.automix.TransitionEcho
++import com.music.wavr.desktop.automix.TransitionRide
++import com.music.wavr.desktop.automix.transitionInfo
++import com.music.wavr.desktop.automix.AnalyzerStream
+ import com.music.wavr.desktop.CrashLog
+ import com.music.wavr.desktop.audio.AudioFx
+ import com.music.wavr.desktop.audio.AudioSpeed
+@@ -84,6 +96,25 @@ class FfmpegAudioEngine(
+     @Volatile private var tempo: Double = 1.0
+     @Volatile private var automix: Boolean = false
+     @Volatile private var fadeSeconds: Int = 10
++    @Volatile private var perfMode: AutomixPerformanceMode = AutomixPerformanceMode.BALANCED
++
++    /** The Automix analyser, created on first use and only ever asked to work while Automix is on. */
++    private var analyzer: TrackAnalyzer? = null
++
++    private fun analyzer(): TrackAnalyzer = analyzer ?: TrackAnalyzer(
++        performance = { perfMode },
++        models = AutomixModels.manager,
++        stopped = { !automix },
++    ).also { analyzer = it }
++
++    /** The Automix performance picker's CPU budget, live from Settings. */
++    fun setAutomixPerformance(mode: String) {
++        perfMode = runCatching { AutomixPerformanceMode.valueOf(mode) }.getOrDefault(AutomixPerformanceMode.BALANCED)
++    }
++
++    /** The analyser's stream for [song]: the local file when there is one, else its YouTube copy. */
++    private fun streamFor(song: Song): AnalyzerStream? =
++        song.localPath?.takeIf { java.io.File(it).isFile }?.let { AnalyzerStream(url = it) }
+ 
+     /** The EQ curve the Audio settings last sent, replayed onto every deck that opens. */
+     @Volatile private var eqEnabled: Boolean = false
+@@ -115,6 +146,9 @@ class FfmpegAudioEngine(
+         val sink = JavaSoundSink()
+         val eq = SvfEqualizer()
+         val speedFx = AudioSpeed()
++        val transitionFilter = TransitionFilter()
++        @Volatile var echo: TransitionEcho? = null
++        @Volatile var echoSend: Float = 0f
+         var pump: Thread? = null
+ 
+         @Volatile var playingNow = false
+@@ -166,7 +200,10 @@ class FfmpegAudioEngine(
+     fun setAutomix(enabled: Boolean, fadeSecs: Int) {
+         automix = enabled
+         fadeSeconds = fadeSecs.coerceIn(3, 30)
+-        if (!enabled) cancelCrossfade()
++        if (!enabled) {
++            cancelCrossfade()
++            analyzer?.focusOn(null, null)
++        }
+     }
+ 
+     fun setVolume(volume0100: Int) {
+@@ -251,6 +288,10 @@ class FfmpegAudioEngine(
+         deck.playingNow = true
+         playingNow = true
+         updateGains(deck)
++        if (automix) {
++            analyzer().request(song, streamFor(song), deck.durationMs / 1_000.0)
++            analyzer().focusOn(song.videoId, null)
++        }
+         startPolling()
+         CrashLog.log("ffmpeg: playing ${song.videoId} (${deck.decoder.measuredFormat?.summary ?: "unknown format"})")
+     }
+@@ -282,6 +323,7 @@ class FfmpegAudioEngine(
+         applyEq(deck)
+         deck.speedFx.setLayout(format.channels, format.sampleRate)
+         deck.speedFx.setTempo(tempo.toFloat())
++        deck.transitionFilter.configure(format.channels, format.sampleRate)
+         val ahead = DecodeAhead(
+             source = deck.decoder,
+             outputFormat = format,
+@@ -335,6 +377,12 @@ class FfmpegAudioEngine(
+     fun cancelCrossfade() {
+         fadeJob?.cancel()
+         fadeJob = null
++        listOfNotNull(deckA, deckB).forEach {
++            it.echo = null
++            it.echoSend = 0f
++            it.transitionFilter.open()
++            it.transitionFilter.flush()
++        }
+         if (fading) {
+             val b = deckB
+             deckB = null
+@@ -388,6 +436,7 @@ class FfmpegAudioEngine(
+                 }
+                 val count = ahead.sampleCount
+                 deck.eq.process(block, count)
++                processTransitionFx(deck, block, count)
+                 if (tempo == 1.0) {
+                     deck.sink.write(block, count)
+                 } else {
+@@ -403,6 +452,34 @@ class FfmpegAudioEngine(
+         }
+     }
+ 
++    /**
++     * The Automix transition's per-deck tone shaping, after the EQ and before the sink's gain.
++     * The ride aims the filter from the fade coroutine; here it glides one sub-block at a time.
++     */
++    private fun processTransitionFx(deck: Deck, block: FloatArray, count: Int) {
++        val filter = deck.transitionFilter
++        val echoFx = deck.echo
++        if (!filter.active && echoFx == null) return
++        val channels = deck.sink.format.channels.coerceAtLeast(1)
++        var i = 0
++        while (i < count) {
++            filter.advance()
++            val end = minOf(i + TransitionFilter.GLIDE_FRAMES * channels, count)
++            var j = i
++            while (j < end) {
++                var ch = 0
++                while (ch < channels) {
++                    var sample = filter.filter(ch, block[j + ch])
++                    if (echoFx != null) sample = echoFx.process(sample, deck.echoSend, 1f)
++                    block[j + ch] = sample
++                    ch++
++                }
++                j += channels
++            }
++            i = end
++        }
++    }
++
+     private fun drainSpeed(deck: Deck, scratch: FloatArray) {
+         while (deck.speedFx.pending() > 0) {
+             val wrote = deck.speedFx.drain(scratch, minOf(scratch.size, deck.speedFx.pending()))
+@@ -467,9 +544,44 @@ class FfmpegAudioEngine(
+         val duration = deck.durationMs
+         val fadeMs = fadeSeconds * 1000L
+         if (duration <= 0 || duration < fadeMs * 3) return
+-        if (deck.positionMs() < duration - fadeMs - 4_000L) return
++        // Planning needs the analyses, which need minutes of runway; only look near the window.
++        if (deck.positionMs() < duration - 34_000L) return
+         val (nextIdx, nextSong) = peekNext() ?: return
+-        fadeJob = scope.launch { runCrossfade(nextIdx, nextSong, fadeMs) }
++        analyzer().request(nextSong, streamFor(nextSong), nextSong.durationMillis() / 1_000.0)
++        analyzer().focusOn(deck.song.videoId, nextSong.videoId)
++        val plan = smartPlan(deck, nextSong)
++        // An album played through asks for no edit at all.
++        if (plan?.transitionStyle == TransitionStyle.GAPLESS) return
++        val windowMs = ((plan?.fadeSeconds ?: fadeSeconds.toDouble()) * 1000).toLong()
++        if (duration < windowMs * 3) return
++        if (deck.positionMs() < duration - windowMs - 4_000L) return
++        fadeJob = scope.launch { runCrossfade(nextIdx, nextSong, windowMs, plan) }
++    }
++
++    /**
++     * The analysed transition plan for this pair, or null for the fixed equal-power fade:
++     * anything missing (models absent, either track unmeasured, a blocked plan) falls back to
++     * the same ramp the engine has always run.
++     */
++    private fun smartPlan(deck: Deck, nextSong: Song): TransitionPlan? {
++        if (!automix || tempo != 1.0) return null
++        val analysis = analyzer().playbackAnalysisFor(deck.song.videoId)
++        val nextAnalysis = analyzer().playbackAnalysisFor(nextSong.videoId)
++        if (!analysis.isUsable || !nextAnalysis.isUsable) return null
++        val plan = planTransition(
++            analysis = analysis,
++            nextAnalysis = nextAnalysis,
++            currentTrack = deck.song.transitionInfo(deck.durationMs),
++            nextTrack = nextSong.transitionInfo(nextSong.durationMillis()),
++            currentTime = deck.positionMs() / 1_000.0,
++            duration = deck.durationMs / 1_000.0,
++            fadeSeconds = fadeSeconds.toDouble(),
++            mode = CrossfadeMode.SMART,
++            advanced = true,
++        )
++        if (plan.blocked || plan.fadeSeconds <= 0) return null
++        CrashLog.log("automix: planned ${plan.transitionStyle} over ${"%.1f".format(plan.fadeSeconds)}s into '${nextSong.title}'")
++        return plan
+     }
+ 
+     /**
+@@ -477,7 +589,7 @@ class FfmpegAudioEngine(
+      * fade window, then both decks ramp on the equal-power law (sin/cos, so constant power
+      * with no dip) and the session flips to the incoming track at 50%, Android's HANDOFF_AT.
+      */
+-    private suspend fun runCrossfade(nextIdx: Int, nextSong: Song, fadeMs: Long) {
++    private suspend fun runCrossfade(nextIdx: Int, nextSong: Song, fadeMs: Long, plan: TransitionPlan? = null) {
+         fading = true
+         onMixing(true)
+         try {
+@@ -485,6 +597,15 @@ class FfmpegAudioEngine(
+             val standby = openDeck(nextSong, nextIdx, playable, startGain = 0f) ?: return
+             standby.playingNow = true
+             deckB = standby
++            if (plan != null) {
++                deckA?.transitionFilter?.flush()
++                standby.transitionFilter.flush()
++                if (plan.echoSeconds > 0.0) {
++                    val echo = TransitionEcho(standby.sink.format.sampleRate, standby.sink.format.channels)
++                    echo.configure(plan.echoSeconds)
++                    deckA?.echo = echo
++                }
++            }
+ 
+             // Hold for the fade window; bail if playback was interrupted.
+             while (true) {
+@@ -497,15 +618,26 @@ class FfmpegAudioEngine(
+ 
+             val steps = (fadeMs / 100L).toInt().coerceAtLeast(10)
+             var handedOff = false
++            val rideGains = FloatArray(2)
+             for (i in 1..steps) {
+                 val t = i.toFloat() / steps
++                if (plan != null) {
++                    val outgoing = deckA
++                    if (outgoing != null) TransitionRide.aim(plan, t, outgoing.transitionFilter, standby.transitionFilter)
++                    TransitionRide.gains(plan, t, rideGains)
++                    outgoing?.echoSend = TransitionRide.echoLevel(plan, t)
++                } else {
++                    rideGains[0] = cos(t * Math.PI / 2).toFloat().coerceIn(0f, 1f)
++                    rideGains[1] = sin(t * Math.PI / 2).toFloat().coerceIn(0f, 1f)
++                }
+                 deckA?.let {
+-                    it.fadeGain = cos(t * Math.PI / 2).toFloat().coerceIn(0f, 1f)
++                    it.fadeGain = rideGains[0]
+                     updateGains(it)
+                 }
+-                standby.fadeGain = sin(t * Math.PI / 2).toFloat().coerceIn(0f, 1f)
++                standby.fadeGain = rideGains[1]
+                 updateGains(standby)
+-                if (!handedOff && t >= 0.5f) {
++                val handoffAt = plan?.let { TransitionRide.handoffAt(it) } ?: 0.5f
++                if (!handedOff && t >= handoffAt) {
+                     handedOff = true
+                     val old = deckA
+                     deckA = standby
+@@ -530,7 +662,13 @@ class FfmpegAudioEngine(
+             val out = deckB
+             deckB = null
+             out?.discard()
+-            deckA?.let { it.fadeGain = 1f; updateGains(it) }
++            deckA?.let {
++                it.fadeGain = 1f
++                updateGains(it)
++                it.echo = null
++                // Glide the tone filter back to open rather than snapping it.
++                it.transitionFilter.open()
++            }
+         } finally {
+             fading = false
+             onMixing(false)
+@@ -540,5 +678,7 @@ class FfmpegAudioEngine(
+ 
+     override fun close() {
+         releaseDecks()
++        analyzer?.release()
++        analyzer = null
+     }
+ }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
+index 5dd658e2..87696cca 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
+@@ -80,6 +80,7 @@ class MpvPlayerEngine(
+     // decks' volumes are ramped over IPC and the standby becomes the primary.
+     private var automixEnabled: Boolean = false
+     private var automixFadeSeconds: Int = 10
++    private var automixPerformanceMode: String = "BALANCED"
+     private var standbyProcess: Process? = null
+     private var standbyIpc: MpvIpcClient? = null
+     private var standbyIpcFile: File? = null
+@@ -197,6 +198,7 @@ class MpvPlayerEngine(
+             FfmpegAudioEngine.Playable(resolvedUrl, StreamResolver.mediaHeadersFor(resolvedUrl))
+         }
+         engine.setAutomix(automixEnabled, automixFadeSeconds)
++        engine.setAutomixPerformance(automixPerformanceMode)
+         engine.setVolume(_state.value.volume)
+         engine.setMuted(_state.value.isMuted)
+         if (fxChain.isNotEmpty() || fxSpeed != 1.0) engine.setMpvAfChain(fxChain, fxSpeed)
+@@ -257,6 +259,12 @@ class MpvPlayerEngine(
+     /** Set by the app: a downloaded song's file, so it plays offline. */
+     var localPathFor: (String) -> String? = { null }
+ 
++    /** Automix's analysis CPU budget, forwarded to the in-process backend's analyser. */
++    fun setAutomixPerformance(mode: String) {
++        automixPerformanceMode = mode
++        ffmpegEngine?.setAutomixPerformance(mode)
++    }
++
+     fun setAutomixFade(seconds: Int) {
+         automixFadeSeconds = seconds.coerceIn(3, 30)
+         fallback?.setAutomix(automixEnabled, automixFadeSeconds)
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+index a9782efd..b4e3c39b 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -311,6 +311,7 @@ class WavrAppState(
+             persisted.settings.automixArtTransition,
+             persisted.settings.automixMiniArtTransition,
+         )
++        player.setAutomixPerformance(persisted.settings.automixPerformanceMode)
+         applyAudioFx()
+         applyWindowsExtras()
+         applyThemeMix()
+@@ -435,6 +436,7 @@ class WavrAppState(
+ 
+     fun setAutomixPerformanceMode(mode: String) {
+         updateSettings { it.copy(automixPerformanceMode = mode) }
++        player.setAutomixPerformance(mode)
+     }
+ 
+     fun updateExtras(transform: (com.music.wavr.desktop.storage.ExtraSettings) -> com.music.wavr.desktop.storage.ExtraSettings) {

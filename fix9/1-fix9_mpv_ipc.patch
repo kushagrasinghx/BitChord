@@ -1,0 +1,107 @@
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvIpcClient.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvIpcClient.kt
+index f4937446..ccc0c0f9 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvIpcClient.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvIpcClient.kt
+@@ -1,5 +1,6 @@
+ package com.music.wavr.desktop.player
+ 
++import com.music.wavr.desktop.CrashLog
+ import com.music.wavr.desktop.storage.DesktopOs
+ import com.music.wavr.desktop.storage.DesktopPaths
+ import kotlinx.coroutines.CoroutineScope
+@@ -52,19 +53,34 @@ class MpvIpcClient(
+     var connected: Boolean = false
+         private set
+ 
+-    suspend fun connectWithRetry(maxAttempts: Int = 40, delayMs: Long = 80L): Boolean {
+-        repeat(maxAttempts) {
+-            if (tryConnectOnce()) {
++    /**
++     * Retry budget: 150 x 100 ms = 15 s. The first-ever mpv.exe launch on a real Windows PC can be
++     * stalled several seconds by a Defender/AV scan of the bundled ~150 MB binary, so the old
++     * 3.2 s budget gave up before mpv had even created its pipe. Every failure is logged with its
++     * real reason (win32 error code or exception) so the next wavr.log is conclusive.
++     */
++    suspend fun connectWithRetry(maxAttempts: Int = 150, delayMs: Long = 100L): Boolean {
++        var lastFailure = "unknown"
++        repeat(maxAttempts) { attempt ->
++            try {
++                connectOnce()
+                 connected = true
++                if (attempt > 0) CrashLog.log("ipc: connected on attempt ${attempt + 1}")
+                 startReader()
+                 return true
++            } catch (t: Throwable) {
++                lastFailure = "${t.javaClass.simpleName}: ${t.message}"
++                if (attempt < 3 || (attempt + 1) % 20 == 0) {
++                    CrashLog.log("ipc: connect attempt ${attempt + 1} failed: $lastFailure")
++                }
+             }
+             delay(delayMs)
+         }
++        CrashLog.log("ipc: giving up after $maxAttempts attempts, last error: $lastFailure")
+         return false
+     }
+ 
+-    private fun tryConnectOnce(): Boolean = runCatching {
++    private fun connectOnce() {
+         if (DesktopPaths.os == DesktopOs.WINDOWS) {
+             winPipe = WinPipe.open(ipcPath)
+         } else {
+@@ -74,8 +90,7 @@ class MpvIpcClient(
+             unixChannel = ch
+             unixWriter = OutputStreamWriter(Channels.newOutputStream(ch), StandardCharsets.UTF_8)
+         }
+-        true
+-    }.getOrDefault(false)
++    }
+ 
+     private fun startReader() {
+         readerJob?.cancel()
+@@ -87,7 +102,10 @@ class MpvIpcClient(
+                     val buf = ByteArray(4096)
+                     while (isActive && connected) {
+                         val n = runCatching { pipe.readAvailable(buf) }.getOrDefault(-1)
+-                        if (n < 0) break
++                        if (n < 0) {
++                            CrashLog.log("ipc: pipe closed or broken, reader exiting")
++                            break
++                        }
+                         if (n == 0) {
+                             delay(10)
+                             continue
+@@ -182,7 +200,9 @@ class MpvIpcClient(
+  * UNTESTED on a real Windows machine (compile-verified only).
+  */
+ class WinPipe private constructor(private var handle: com.sun.jna.Pointer?) : Closeable {
+-    private interface K32 : com.sun.jna.Library {
++    // Public nested interface: JDK dynamic proxies (which JNA uses) handle a private nested
++    // interface inconsistently across packaged runtimes, so keep this public.
++    interface K32 : com.sun.jna.Library {
+         fun CreateFileW(name: com.sun.jna.WString, access: Int, share: Int, sec: com.sun.jna.Pointer?, disp: Int, flags: Int, tmpl: com.sun.jna.Pointer?): com.sun.jna.Pointer?
+         fun PeekNamedPipe(h: com.sun.jna.Pointer, buf: ByteArray?, size: Int, read: com.sun.jna.ptr.IntByReference?, avail: com.sun.jna.ptr.IntByReference, left: com.sun.jna.ptr.IntByReference?): Boolean
+         fun ReadFile(h: com.sun.jna.Pointer, buf: ByteArray, n: Int, read: com.sun.jna.ptr.IntByReference, ov: com.sun.jna.Pointer?): Boolean
+@@ -222,10 +242,21 @@ class WinPipe private constructor(private var handle: com.sun.jna.Pointer?) : Cl
+     companion object {
+         private val k32: K32 by lazy { com.sun.jna.Native.load("kernel32", K32::class.java) }
+ 
+-        /** Throws when the pipe does not exist yet (the connect loop retries). */
++        /** Throws with the win32 error code when the pipe is not connectable yet (the connect loop retries). */
+         fun open(path: String): WinPipe {
+             val h = k32.CreateFileW(com.sun.jna.WString(path), 0x80000000.toInt() or 0x40000000, 3, null, 3, 0, null)
+-            if (h == null || com.sun.jna.Pointer.nativeValue(h) == -1L) error("pipe not ready")
++            if (h == null || com.sun.jna.Pointer.nativeValue(h) == -1L) {
++                // Native.getLastError must run on the same thread immediately after the failed call.
++                val err = com.sun.jna.Native.getLastError()
++                val meaning = when (err) {
++                    2 -> "pipe not created yet (mpv still starting)"
++                    231 -> "all pipe instances busy"
++                    5 -> "access denied"
++                    123 -> "invalid pipe name"
++                    else -> "win32 error"
++                }
++                error("CreateFileW failed: $meaning (code $err)")
++            }
+             return WinPipe(h)
+         }
+     }

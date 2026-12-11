@@ -1,0 +1,1035 @@
+diff --git a/desktop/THIRD-PARTY-NOTICES.md b/desktop/THIRD-PARTY-NOTICES.md
+new file mode 100644
+index 0000000..fd82ae0
+--- /dev/null
++++ b/desktop/THIRD-PARTY-NOTICES.md
+@@ -0,0 +1,24 @@
++# Third-party notices — wavr Desktop bundled components
++
++wavr Desktop is GPL-3.0 (a fork of BitChord, GPL-3.0). The desktop installers
++bundle the following third-party component:
++
++## mpv (media playback engine)
++
++- Project: https://mpv.io · source: https://github.com/mpv-player/mpv
++- License: GPLv2+ as built here (LGPLv2.1+ when built with -Dgpl=false).
++  See `resources/licenses/mpv-Copyright.txt` inside the installed app.
++  GPLv2+ is compatible with wavr's GPL-3.0 for combined distribution.
++- Windows bundle: mpv-x86_64-20261207-git-afd386480c.7z from
++  https://github.com/shinchiro/mpv-winbuild-cmake (automated builds of mpv
++  master; build recipes in that repository provide the corresponding source).
++  SHA-256: 891dd25ac674a7b7c05f460ed4256f6bf5eec2fca80fc61f844b87bff80b3879
++- macOS bundle: mpv-arm64-0.40.0.tar.gz (self-contained build, Apple Silicon)
++  from https://laboratory.stolendata.net/~djinn/mpv_osx/ (linked from
++  https://mpv.io/installation/).
++  SHA-256: 3170fb709defebaba33e9755297d70dc3562220541de54fc3d494a8309ef1260
++
++The CI build downloads exactly these artifacts and verifies their SHA-256
++before bundling; a mismatch fails the build. Users who prefer their own mpv
++can ignore the bundled copy — MpvDiscovery also finds mpv on PATH or a custom
++path set in Settings.
+diff --git a/desktop/build.gradle.kts b/desktop/build.gradle.kts
+index 5d2ecbd..53b0741 100644
+--- a/desktop/build.gradle.kts
++++ b/desktop/build.gradle.kts
+@@ -20,6 +20,27 @@ kotlin {
+     }
+ }
+ 
++// Bake the app version into the binary so the updater and Settings can read
++// it at runtime (single source: rootProject's bitchordVersionName).
++val wavrVersion = (rootProject.extra["bitchordVersionName"] as? String) ?: "0.0.0"
++val wavrVersionDir = layout.buildDirectory.dir("generated/wavr-version")
++val generateWavrVersion = tasks.register("generateWavrVersion") {
++    outputs.dir(wavrVersionDir)
++    doLast {
++        val out = wavrVersionDir.get().file("com/music/wavr/desktop/Version.kt").asFile
++        out.parentFile.mkdirs()
++        out.writeText(
++            "package com.music.wavr.desktop\n\nconst val WAVR_VERSION: String = \"$wavrVersion\"\n",
++        )
++    }
++}
++kotlin.sourceSets.named("main") {
++    kotlin.srcDir(wavrVersionDir)
++}
++tasks.named("compileKotlin") {
++    dependsOn(generateWavrVersion)
++}
++
+ java {
+     sourceCompatibility = JavaVersion.VERSION_17
+     targetCompatibility = JavaVersion.VERSION_17
+diff --git a/desktop/resources/licenses/mpv-Copyright.txt b/desktop/resources/licenses/mpv-Copyright.txt
+new file mode 100644
+index 0000000..61d3a03
+--- /dev/null
++++ b/desktop/resources/licenses/mpv-Copyright.txt
+@@ -0,0 +1,78 @@
++mpv is a fork of mplayer2, which is a fork of MPlayer.
++
++mpv as a whole is licensed under the GNU General Public License GPL version 2
++or later (called GPLv2+ in this document, see LICENSE.GPL for full license
++text) by default. The mpv program is licensed the GNU Lesser General Public
++License LGPL version 2 or later (LGPLv2.1+ in this document, see LICENSE.LGPL
++for full license text) if built without using any GPL only files.
++The -Dgpl=false configure switch is provided as a convenience for excluding
++the GPL only files listed below from the build process.
++
++However, do note that the build system is provided "as is" and using the
++-Dgpl=false configure switch does not in itself create a LGPLv2.1+ license
++grant.
++
++Additionally, some non-program parts, such as the documentation and some config
++files listed below, are still built and licensed under their respective licenses
++even when -Dgpl=false is used. Please consult GPLv2+ and LGPLv2.1+ license texts
++for further details on how to distribute these files.
++
++Most source files are LGPLv2.1+ or GPLv2+, but some files are available under
++more liberal licenses, such as BSD, MIT, ISC, and possibly others. Look at the
++copyright header of each source file, and grep the sources for "Copyright" if
++you need to know details. C source files without Copyright notice are usually
++licensed as LGPLv2.1+. Also see the list of files with specific licenses below
++(not all files can have a standard license header).
++
++All new contributions must be LGPLv2.1+ licensed. Using a more liberal license
++compatible to LGPLv2.1+ is also ok.
++
++Changes done to GPL code must come with the implicit/explicit agreement that the
++project can relicense the changes to LGPLv2.1+ at a later point without asking
++the contributor. This is a safeguard for making potential relicensing of
++remaining GPL code to LGPLv2.1+ easier.
++
++See DOCS/contribute.md for binding rules wrt. licensing for contributions.
++
++For information about authors and contributors, consult the git log, which
++contains the complete SVN and CVS history as well.
++
++mpv can be built as LGPLv2.1+ without using any GPL only files. To add a
++LGPL mode to mpv, MPlayer code had to be relicensed from GPLv2+ to LGPLv2.1+ by
++asking the MPlayer authors for permission. Since permission could not be
++obtained from everyone, LGPL mode disables the following features, some of them
++quite central:
++- Linux X11 video output
++- BSD audio output via OSS
++- NVIDIA/Linux hardware decoding (vdpau, although nvdec usually works)
++- minor features: jack, DVD, CDDA, DVB, CACA, legacy direct3d VO
++Some of these will be fixed in the future. The intended use for LGPL mode is
++with libmpv, and currently it's not recommended to build mpv CLI in LGPL mode
++at all.
++
++The following files are still GPL only (-Dgpl=false disables them):
++
++    audio/out/ao_jack.c             will stay GPL
++    audio/out/ao_oss.c              will stay GPL
++    stream/dvb*                     must stay GPL
++    stream/stream_cdda.c            unknown
++    stream/stream_dvb.*             must stay GPL
++    stream/stream_dvdnav.c          unknown
++    video/out/vo_caca.c             unknown
++    video/out/vo_direct3d.c         unknown
++    video/out/vo_vaapi.c            probably impossible (some company's code)
++    video/out/vo_vdpau.c            probably impossible (nVidia's code)
++    video/out/vo_x11.c              probably impossible
++    video/out/vo_xv.c               probably impossible
++    video/out/x11_common.*          probably impossible
++    video/vdpau.c                   hard (GPL-only parts must be ifdefed)
++    video/vdpau.h                   unknown
++    video/vdpau_mixer.*             actual code must be rewritten
++    DOCS/man/                       GPLv2+
++    etc/mplayer-input.conf          unknown license, probably GPLv2+
++    etc/mpv.desktop                 unknown license, probably GPLv2+
++    etc/restore-old-bindings.conf   unknown license, probably GPLv2+
++
++None of the cases listed above affect the final binary if it's built as
++LGPL. Linked libraries still can affect the final license (for example if
++FFmpeg was built as GPL).
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+index 0e0fd8a..94649f7 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+@@ -25,6 +25,7 @@ import com.music.wavr.desktop.state.WavrAppState
+ import com.music.wavr.desktop.state.WavrTab
+ import com.music.wavr.desktop.ui.WavrDesktopApp
+ import java.io.File
++import kotlinx.coroutines.flow.first
+ 
+ fun main(args: Array<String>) {
+     com.music.wavr.desktop.player.DesktopPlayerHost.install()
+@@ -35,6 +36,22 @@ fun main(args: Array<String>) {
+         return
+     }
+ 
++    // Headless update-check smoke: runs the real GitHub release check and prints the outcome.
++    if (args.contains("--check-update")) {
++        kotlinx.coroutines.runBlocking {
++            val mgr = com.music.wavr.desktop.update.UpdateManager()
++            mgr.check(manual = true)
++            val result = kotlinx.coroutines.withTimeoutOrNull(30_000) {
++                mgr.state.first {
++                    it !is com.music.wavr.desktop.update.UpdateState.Idle &&
++                        it !is com.music.wavr.desktop.update.UpdateState.Checking
++                }
++            }
++            println("[update] running=${mgr.runningVersion} result=${result ?: "TIMEOUT"}")
++        }
++        return
++    }
++
+     // Headless preview rendering mode for visual QA & CI screenshots
+     val renderIdx = args.indexOf("--render-previews")
+     if (renderIdx >= 0) {
+@@ -137,7 +154,13 @@ fun main(args: Array<String>) {
+                 minOf(940, workArea?.width ?: 940),
+                 minOf(620, workArea?.height ?: 620),
+             )
+-            WavrDesktopApp(appState = appState)
++            WavrDesktopApp(
++                appState = appState,
++                onExitApp = {
++                    appState.close()
++                    exitApplication()
++                },
++            )
+         }
+     }
+ }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvDiscovery.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvDiscovery.kt
+index b7d132a..ca2dc62 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvDiscovery.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvDiscovery.kt
+@@ -17,15 +17,20 @@ object MpvDiscovery {
+         val candidates = buildList {
+             if (customPath.isNotBlank()) add(File(customPath.trim()))
+ 
+-            // 1. Bundled inside Compose Desktop application resources
++            // 1. Bundled inside Compose Desktop application resources.
++            // CI packages per-OS binaries under resources/<os>/, so check
++            // both the resources root and the OS subfolder.
+             DesktopPaths.bundledResourcesDir?.let { resDir ->
+-                if (DesktopPaths.os == DesktopOs.WINDOWS) {
+-                    add(File(resDir, "mpv.exe"))
+-                    add(File(resDir, "mpv/mpv.exe"))
+-                } else {
+-                    add(File(resDir, "mpv"))
+-                    add(File(resDir, "mpv/mpv"))
++                val osDir = when (DesktopPaths.os) {
++                    DesktopOs.WINDOWS -> "windows"
++                    DesktopOs.MACOS -> "macos"
++                    DesktopOs.LINUX -> "linux"
+                 }
++                val exe = if (DesktopPaths.os == DesktopOs.WINDOWS) "mpv.exe" else "mpv"
++                add(File(resDir, exe))
++                add(File(resDir, "mpv/$exe"))
++                add(File(resDir, "$osDir/$exe"))
++                add(File(resDir, "$osDir/mpv/$exe"))
+             }
+ 
+             // 2. System PATH
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+index 75186e1..1392a4b 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -34,11 +34,15 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.cancel
++import kotlinx.coroutines.delay
+ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.StateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.flow.update
+ import kotlinx.coroutines.launch
++import com.music.wavr.desktop.update.DesktopUpdate
++import com.music.wavr.desktop.update.UpdateManager
++import com.music.wavr.desktop.update.UpdateState
+ import java.io.Closeable
+ import java.util.UUID
+ 
+@@ -128,6 +132,32 @@ class WavrAppState(
+         }
+     }
+ 
++    // --- In-app updates (GitHub releases: flamex111/wavr) -------------------
++
++    val updates = UpdateManager()
++
++    private val _updateDismissed = MutableStateFlow(false)
++    val updateDismissed: StateFlow<Boolean> = _updateDismissed.asStateFlow()
++
++    fun dismissUpdatePrompt() {
++        if (updates.state.value is UpdateState.Failed) updates.reset()
++        _updateDismissed.value = true
++    }
++
++    fun checkForUpdates() {
++        _updateDismissed.value = false
++        updates.check(manual = true)
++    }
++
++    fun startUpdateDownload(update: DesktopUpdate) {
++        _updateDismissed.value = false
++        updates.download(update)
++    }
++
++    fun installUpdate(ready: UpdateState.ReadyToInstall, exitApp: () -> Unit) {
++        updates.install(ready, exitApp)
++    }
++
+ 
+     private val _ui = MutableStateFlow(WavrUiState())
+     val ui: StateFlow<WavrUiState> = _ui.asStateFlow()
+@@ -167,6 +197,12 @@ class WavrAppState(
+ 
+         if (autoLoadNetwork) {
+             refreshHome()
++            // Silent release check shortly after launch; only surfaces a
++            // prompt when a newer desktop installer is actually published.
++            scope.launch {
++                delay(8_000)
++                updates.check()
++            }
+         }
+     }
+ 
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
+index 4a3c96c..ce38f96 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
+@@ -390,6 +390,21 @@ fun WavrPlayerBar(
+                         maxLines = 1,
+                         overflow = TextOverflow.Ellipsis,
+                     )
++                    // Surface engine errors (e.g. mpv missing) and transient
++                    // status ("Resolving stream…") right in the bar; previously
++                    // they only rendered inside the Now Playing overlay, which
++                    // never opens on its own, so failures looked like a dead
++                    // play button.
++                    val barNotice = playback.errorMessage ?: playback.statusMessage
++                    if (!barNotice.isNullOrBlank()) {
++                        Text(
++                            text = barNotice,
++                            fontSize = 11.sp,
++                            color = if (playback.errorMessage != null) colors.error else colors.textSecondary,
++                            maxLines = 2,
++                            overflow = TextOverflow.Ellipsis,
++                        )
++                    }
+                 }
+                 Spacer(modifier = Modifier.width(8.dp))
+                 IconButton(
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+index 53c94e5..772ccc1 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.layout.widthIn
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.shape.CircleShape
+@@ -46,6 +47,8 @@ import com.music.wavr.desktop.theme.WavrThemeTokens
+ fun SettingsScreen(
+     settings: DesktopSettings,
+     mpvStatus: MpvStatus,
++    updateStatus: String = "",
++    onCheckUpdates: () -> Unit = {},
+     onSelectTheme: (WavrThemeMode) -> Unit,
+     onSelectQuality: (Int) -> Unit,
+     onMpvPathChange: (String) -> Unit,
+@@ -245,6 +248,40 @@ fun SettingsScreen(
+             }
+         }
+ 
++        // Software update: check GitHub releases from inside the app
++        item {
++            SettingsCard(title = "Software Update") {
++                Row(
++                    modifier = Modifier.fillMaxWidth(),
++                    verticalAlignment = Alignment.CenterVertically,
++                ) {
++                    Column(modifier = Modifier.weight(1f)) {
++                        Text(
++                            text = updateStatus.ifBlank { "Not checked yet" },
++                            fontSize = 13.sp,
++                            color = colors.textPrimary,
++                        )
++                        Text(
++                            text = "Updates come from the flamex111/wavr GitHub releases; downloads are SHA-256 verified before installing.",
++                            fontSize = 11.sp,
++                            color = colors.textSecondary,
++                        )
++                    }
++                    Spacer(Modifier.width(12.dp))
++                    Box(
++                        modifier = Modifier
++                            .clip(RoundedCornerShape(10.dp))
++                            .background(colors.accentMuted)
++                            .border(1.dp, colors.accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
++                            .clickable(onClick = onCheckUpdates)
++                            .padding(horizontal = 14.dp, vertical = 8.dp),
++                    ) {
++                        Text("Check for updates", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.accent)
++                    }
++                }
++            }
++        }
++
+         // About, GPL-3.0 & BitChord Credit
+         item {
+             SettingsCard(title = "About & License") {
+@@ -253,7 +290,7 @@ fun SettingsScreen(
+                     horizontalArrangement = Arrangement.spacedBy(12.dp),
+                 ) {
+                     WavrWordmark(fontSize = 26.sp)
+-                    Text("Desktop v1.10.1", fontSize = 13.sp, color = colors.textSecondary)
++                    Text("Desktop v${com.music.wavr.desktop.WAVR_VERSION}", fontSize = 13.sp, color = colors.textSecondary)
+                 }
+                 Spacer(Modifier.height(8.dp))
+                 Text(
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/UpdateDialog.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/UpdateDialog.kt
+new file mode 100644
+index 0000000..493f003
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/UpdateDialog.kt
+@@ -0,0 +1,243 @@
++package com.music.wavr.desktop.ui
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.compose.ui.window.Dialog
++import com.music.wavr.desktop.storage.DesktopOs
++import com.music.wavr.desktop.storage.DesktopPaths
++import com.music.wavr.desktop.theme.WavrFonts
++import com.music.wavr.desktop.theme.WavrThemeTokens
++import com.music.wavr.desktop.update.DesktopUpdate
++import com.music.wavr.desktop.update.UpdateState
++
++/** One-line status for the Settings "Software update" row. */
++fun updateStatusText(state: UpdateState, runningVersion: String): String = when (state) {
++    UpdateState.Idle -> "Not checked yet · running v$runningVersion"
++    UpdateState.Checking -> "Checking for updates…"
++    is UpdateState.UpToDate -> "wavr is up to date (v$runningVersion)"
++    is UpdateState.Available -> "Update available: v${state.update.version}"
++    is UpdateState.Downloading -> {
++        val total = state.totalBytes
++        if (total > 0) {
++            val pct = (state.receivedBytes * 100 / total).coerceIn(0, 100)
++            "Downloading update… $pct%"
++        } else {
++            "Downloading update… ${state.receivedBytes / 1_048_576} MB"
++        }
++    }
++    is UpdateState.Verifying -> "Verifying download (SHA-256)…"
++    is UpdateState.ReadyToInstall -> "v${state.update.version} downloaded and verified"
++    is UpdateState.Failed -> state.message
++}
++
++/**
++ * The update prompt family (available / downloading / verifying / ready /
++ * failed), styled as the same floating glass the bottom player bar uses:
++ * theme glass fill + hairline rim, soft 24dp corners, SF type, champagne
++ * accent on Obsidian, deep-gold accent on Bone. No stock dialog surfaces.
++ */
++@Composable
++fun UpdateDialog(
++    state: UpdateState,
++    runningVersion: String,
++    onDownload: (DesktopUpdate) -> Unit,
++    onInstall: (UpdateState.ReadyToInstall) -> Unit,
++    onDismiss: () -> Unit,
++) {
++    when (state) {
++        is UpdateState.Available -> {
++            val u = state.update
++            GlassUpdateDialog(
++                title = "Update available",
++                onDismiss = onDismiss,
++                primaryLabel = "Download & install",
++                onPrimary = { onDownload(u) },
++                secondaryLabel = "Later",
++            ) {
++                DialogBody(
++                    buildString {
++                        append("wavr Desktop v${u.version} is available (you have v$runningVersion).")
++                        if (u.prerelease) append(" This is a pre-release build.")
++                        append("\n\nDownload ${u.asset.name} and update in place? Your library and settings stay untouched.")
++                    },
++                )
++            }
++        }
++        is UpdateState.Downloading -> {
++            GlassUpdateDialog(
++                title = "Downloading update",
++                onDismiss = onDismiss,
++                secondaryLabel = "Hide",
++            ) {
++                val total = state.totalBytes
++                DialogBody(
++                    if (total > 0) {
++                        "${state.receivedBytes / 1_048_576} MB of ${total / 1_048_576} MB"
++                    } else {
++                        "${state.receivedBytes / 1_048_576} MB"
++                    },
++                )
++                Spacer(Modifier.height(12.dp))
++                val colors = WavrThemeTokens.colors
++                if (total > 0) {
++                    LinearProgressIndicator(
++                        progress = { (state.receivedBytes.toFloat() / total).coerceIn(0f, 1f) },
++                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
++                        color = colors.accent,
++                        trackColor = colors.pillBackground,
++                    )
++                } else {
++                    LinearProgressIndicator(
++                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
++                        color = colors.accent,
++                        trackColor = colors.pillBackground,
++                    )
++                }
++            }
++        }
++        is UpdateState.Verifying -> {
++            GlassUpdateDialog(title = "Verifying download", onDismiss = onDismiss) {
++                DialogBody("Checking the SHA-256 checksum against the release sidecar…")
++            }
++        }
++        is UpdateState.ReadyToInstall -> {
++            val installLabel: String
++            val note: String
++            when (DesktopPaths.os) {
++                DesktopOs.WINDOWS -> {
++                    installLabel = "Install now"
++                    note = "The verified installer will open and wavr will close so it can update."
++                }
++                DesktopOs.MACOS -> {
++                    installLabel = "Open installer"
++                    note = "The DMG will open; drag wavr into Applications to finish updating. wavr will close."
++                }
++                DesktopOs.LINUX -> {
++                    installLabel = "Open installer"
++                    note = "The downloaded .deb opens in your system's software installer; wavr keeps running."
++                }
++            }
++            GlassUpdateDialog(
++                title = "Ready to install",
++                onDismiss = onDismiss,
++                primaryLabel = installLabel,
++                onPrimary = { onInstall(state) },
++                secondaryLabel = "Later",
++            ) {
++                DialogBody("v${state.update.version} downloaded and checksum-verified. $note")
++            }
++        }
++        is UpdateState.Failed -> {
++            GlassUpdateDialog(
++                title = "Update failed",
++                onDismiss = onDismiss,
++                secondaryLabel = "Close",
++            ) {
++                DialogBody(state.message, isError = true)
++            }
++        }
++        else -> Unit
++    }
++}
++
++@Composable
++private fun DialogBody(text: String, isError: Boolean = false) {
++    val colors = WavrThemeTokens.colors
++    Text(
++        text = text,
++        fontFamily = WavrFonts.sans,
++        fontSize = 13.sp,
++        lineHeight = 19.sp,
++        color = if (isError) colors.error else colors.textSecondary,
++    )
++}
++
++@Composable
++private fun GlassUpdateDialog(
++    title: String,
++    onDismiss: () -> Unit,
++    primaryLabel: String? = null,
++    onPrimary: () -> Unit = {},
++    secondaryLabel: String? = null,
++    content: @Composable () -> Unit,
++) {
++    val colors = WavrThemeTokens.colors
++    val shape = RoundedCornerShape(24.dp)
++    Dialog(onDismissRequest = onDismiss) {
++        Column(
++            modifier = Modifier
++                .widthIn(min = 340.dp, max = 430.dp)
++                .clip(shape)
++                .background(colors.glassBackground)
++                .border(0.5.dp, colors.glassBorder, shape)
++                .padding(horizontal = 24.dp, vertical = 22.dp),
++        ) {
++            Text(
++                text = title,
++                fontFamily = WavrFonts.sans,
++                fontSize = 17.sp,
++                fontWeight = FontWeight.SemiBold,
++                color = colors.textPrimary,
++            )
++            Spacer(Modifier.height(12.dp))
++            content()
++            if (primaryLabel != null || secondaryLabel != null) {
++                Spacer(Modifier.height(20.dp))
++                Row(
++                    modifier = Modifier.fillMaxWidth(),
++                    horizontalArrangement = Arrangement.End,
++                    verticalAlignment = Alignment.CenterVertically,
++                ) {
++                    if (secondaryLabel != null) {
++                        Text(
++                            text = secondaryLabel,
++                            fontFamily = WavrFonts.sans,
++                            fontSize = 13.sp,
++                            fontWeight = FontWeight.Medium,
++                            color = colors.textSecondary,
++                            modifier = Modifier
++                                .clip(RoundedCornerShape(10.dp))
++                                .clickable(onClick = onDismiss)
++                                .padding(horizontal = 14.dp, vertical = 8.dp),
++                        )
++                    }
++                    if (primaryLabel != null) {
++                        Text(
++                            text = primaryLabel,
++                            fontFamily = WavrFonts.sans,
++                            fontSize = 13.sp,
++                            fontWeight = FontWeight.SemiBold,
++                            color = colors.accent,
++                            modifier = Modifier
++                                .padding(start = 10.dp)
++                                .clip(RoundedCornerShape(10.dp))
++                                .background(colors.accentMuted)
++                                .border(1.dp, colors.accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
++                                .clickable(onClick = onPrimary)
++                                .padding(horizontal = 14.dp, vertical = 8.dp),
++                        )
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+index 493f30b..0a8cf5f 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+@@ -42,9 +42,12 @@ import kotlinx.coroutines.delay
+ fun WavrDesktopApp(
+     appState: WavrAppState,
+     useHazeBlur: Boolean = true,
++    onExitApp: () -> Unit = {},
+ ) {
+     val ui by appState.ui.collectAsState()
+     val playback by appState.player.state.collectAsState()
++    val updateState by appState.updates.state.collectAsState()
++    val updateDismissed by appState.updateDismissed.collectAsState()
+ 
+     LaunchedEffect(ui.toastMessage) {
+         if (ui.toastMessage != null) {
+@@ -106,13 +109,30 @@ fun WavrDesktopApp(
+         onSpotifyUrlChange = appState::onSpotifyUrlChanged,
+         onStartSpotifyImport = appState::startSpotifyImport,
+         onSaveSpotifyPlaylist = appState::saveImportedSpotifyPlaylist,
+-        onSelectTheme = appState::setTheme,
+-        onSelectQuality = appState::setAudioQuality,
++        onSelectTheme = appState::setTheme,        onSelectQuality = appState::setAudioQuality,
+         onMpvPathChange = appState::setCustomMpvPath,
+         onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
+         onToggleGapless = appState::setGapless,
+         onToggleAutoplay = appState::setAutoplay,
++        updateStatus = updateStatusText(updateState, appState.updates.runningVersion),
++        onCheckUpdates = appState::checkForUpdates,
+     )
++
++    // "Update available" prompt; driven by the silent launch check and by
++    // the Settings "Check for updates" button. Wrapped in WavrTheme: a
++    // Dialog composes outside the root's theme scope and would otherwise
++    // fall back to the default (dark) tokens in Bone mode.
++    if (!updateDismissed) {
++        WavrTheme(mode = ui.settings.theme) {
++            UpdateDialog(
++                state = updateState,
++                runningVersion = appState.updates.runningVersion,
++                onDownload = appState::startUpdateDownload,
++                onInstall = { ready -> appState.installUpdate(ready, onExitApp) },
++                onDismiss = appState::dismissUpdatePrompt,
++            )
++        }
++    }
+ }
+ 
+ @Composable
+@@ -123,6 +143,8 @@ fun WavrDesktopRoot(
+     useHazeBlur: Boolean = true,
+     isLiked: (String) -> Boolean = { false },
+     isAlbumSaved: (String) -> Boolean = { false },
++    updateStatus: String = "",
++    onCheckUpdates: () -> Unit = {},
+     onBack: () -> Unit = {},
+     onToggleTheme: () -> Unit = {},
+     onSelectTab: (WavrTab) -> Unit = {},
+@@ -279,6 +301,8 @@ fun WavrDesktopRoot(
+                             WavrTab.SETTINGS -> SettingsScreen(
+                                 settings = ui.settings,
+                                 mpvStatus = playback.mpvStatus,
++                                updateStatus = updateStatus,
++                                onCheckUpdates = onCheckUpdates,
+                                 onSelectTheme = onSelectTheme,
+                                 onSelectQuality = onSelectQuality,
+                                 onMpvPathChange = onMpvPathChange,
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/update/UpdateManager.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/update/UpdateManager.kt
+new file mode 100644
+index 0000000..7471c9c
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/update/UpdateManager.kt
+@@ -0,0 +1,321 @@
++package com.music.wavr.desktop.update
++
++import com.music.wavr.desktop.WAVR_VERSION
++import com.music.wavr.desktop.storage.DesktopOs
++import com.music.wavr.desktop.storage.DesktopPaths
++import java.io.Closeable
++import java.io.File
++import java.net.URI
++import java.net.http.HttpClient
++import java.net.http.HttpRequest
++import java.net.http.HttpResponse.BodyHandlers
++import java.security.MessageDigest
++import java.time.Duration
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.cancel
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.launch
++import kotlinx.serialization.SerialName
++import kotlinx.serialization.Serializable
++import kotlinx.serialization.json.Json
++
++/** One installer asset attached to a GitHub release. */
++data class UpdateAsset(
++    val name: String,
++    val url: String,
++    val sizeBytes: Long,
++)
++
++/** The newest desktop release carrying an installer for this OS. */
++data class DesktopUpdate(
++    val tag: String,
++    val version: String,
++    val asset: UpdateAsset,
++    val prerelease: Boolean,
++    val htmlUrl: String,
++)
++
++sealed interface UpdateState {
++    data object Idle : UpdateState
++    data object Checking : UpdateState
++
++    /** The running build is the newest desktop build published. */
++    data class UpToDate(val latestVersion: String) : UpdateState
++    data class Available(val update: DesktopUpdate) : UpdateState
++    data class Downloading(val update: DesktopUpdate, val receivedBytes: Long, val totalBytes: Long) : UpdateState
++    data class Verifying(val update: DesktopUpdate) : UpdateState
++    data class ReadyToInstall(val update: DesktopUpdate, val filePath: String) : UpdateState
++    data class Failed(val message: String) : UpdateState
++}
++
++/**
++ * In-app updater for wavr Desktop. Polls the flamex111/wavr GitHub releases,
++ * picks the newest release that ships an installer for this OS (.msi/.exe,
++ * .dmg, .deb), downloads it, verifies it against the `<asset>.sha256`
++ * sidecar published next to it, then hands the file to the OS installer.
++ *
++ * Test hooks: WAVR_UPDATE_FEED_URL points the check at a staged releases
++ * JSON, WAVR_UPDATE_VERSION_OVERRIDE pretends a different running version.
++ */
++class UpdateManager(
++    private val currentVersion: String =
++        System.getenv("WAVR_UPDATE_VERSION_OVERRIDE")?.takeIf { it.isNotBlank() } ?: WAVR_VERSION,
++) : Closeable {
++
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++
++    private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
++    val state: StateFlow<UpdateState> = _state.asStateFlow()
++
++    private val json = Json { ignoreUnknownKeys = true }
++    private val client: HttpClient = HttpClient.newBuilder()
++        .connectTimeout(Duration.ofSeconds(15))
++        .followRedirects(HttpClient.Redirect.NORMAL)
++        .build()
++
++    private val feedUrl: String =
++        System.getenv("WAVR_UPDATE_FEED_URL")?.takeIf { it.isNotBlank() }
++            ?: "https://api.github.com/repos/flamex111/wavr/releases?per_page=30"
++
++    val runningVersion: String get() = currentVersion
++
++    fun check(manual: Boolean = false) {
++        if (_state.value is UpdateState.Checking) return
++        _state.value = UpdateState.Checking
++        scope.launch {
++            try {
++                val latest = fetchLatestDesktopRelease()
++                _state.value = when {
++                    latest == null -> if (manual) {
++                        UpdateState.Failed(
++                            "No ${osName()} installer found in the project's GitHub releases yet.",
++                        )
++                    } else {
++                        UpdateState.Idle
++                    }
++                    compareVersions(latest.version, currentVersion) > 0 ->
++                        UpdateState.Available(latest)
++                    else -> UpdateState.UpToDate(latest.version)
++                }
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                // The silent launch check never nags on network/server trouble;
++                // only a manual "Check for updates" surfaces the failure.
++                _state.value = if (manual) {
++                    UpdateState.Failed("Update check failed: ${e.message ?: e.javaClass.simpleName}")
++                } else {
++                    UpdateState.Idle
++                }
++            }
++        }
++    }
++
++    fun download(update: DesktopUpdate) {
++        if (_state.value is UpdateState.Downloading || _state.value is UpdateState.Verifying) return
++        scope.launch {
++            try {
++                val dir = File(DesktopPaths.cacheDir, "updates").apply { mkdirs() }
++                val out = File(dir, update.asset.name)
++                _state.value = UpdateState.Downloading(update, 0L, update.asset.sizeBytes)
++
++                val request = HttpRequest.newBuilder(URI.create(update.asset.url))
++                    .header("User-Agent", "wavr-desktop")
++                    .GET()
++                    .build()
++                val response = client.send(request, BodyHandlers.ofInputStream())
++                if (response.statusCode() !in 200..299) {
++                    error("Download failed (HTTP ${response.statusCode()}).")
++                }
++                val total = update.asset.sizeBytes.takeIf { it > 0 }
++                    ?: response.headers().firstValueAsLong("Content-Length").orElse(-1L)
++                response.body().use { input ->
++                    out.outputStream().use { fos ->
++                        val buf = ByteArray(256 * 1024)
++                        var received = 0L
++                        var lastUi = 0L
++                        while (true) {
++                            val read = input.read(buf)
++                            if (read < 0) break
++                            fos.write(buf, 0, read)
++                            received += read
++                            val now = System.currentTimeMillis()
++                            if (now - lastUi > 200) {
++                                _state.value = UpdateState.Downloading(update, received, total)
++                                lastUi = now
++                            }
++                        }
++                        _state.value = UpdateState.Downloading(update, received, total)
++                    }
++                }
++
++                // Verify against the <asset>.sha256 sidecar before touching the OS installer.
++                _state.value = UpdateState.Verifying(update)
++                val sidecar = getString(update.asset.url + ".sha256")
++                val expected = SHA256_HEX.find(sidecar)?.value?.lowercase()
++                    ?: error("The release has no readable .sha256 sidecar for ${update.asset.name}.")
++                val actual = sha256Of(out)
++                if (actual != expected) {
++                    out.delete()
++                    error("Checksum mismatch; the downloaded file was discarded.")
++                }
++                _state.value = UpdateState.ReadyToInstall(update, out.absolutePath)
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                _state.value = UpdateState.Failed(e.message ?: "Download failed.")
++            }
++        }
++    }
++
++    /**
++     * Hand the verified installer to the OS.
++     * Windows: msiexec / Start the exe, then the app exits so the installer can replace it.
++     * macOS: opens the DMG (the user drags wavr into Applications), then the app exits.
++     * Linux: opens the .deb in the system software installer; the app keeps running.
++     */
++    fun install(ready: UpdateState.ReadyToInstall, exitApp: () -> Unit) {
++        val file = File(ready.filePath)
++        try {
++            when (DesktopPaths.os) {
++                DesktopOs.WINDOWS -> {
++                    if (file.extension.equals("msi", ignoreCase = true)) {
++                        ProcessBuilder("msiexec", "/i", file.absolutePath).start()
++                    } else {
++                        ProcessBuilder(file.absolutePath).start()
++                    }
++                    exitApp()
++                }
++                DesktopOs.MACOS -> {
++                    ProcessBuilder("open", file.absolutePath).start()
++                    exitApp()
++                }
++                DesktopOs.LINUX -> {
++                    ProcessBuilder("xdg-open", file.absolutePath).start()
++                }
++            }
++        } catch (e: Exception) {
++            _state.value = UpdateState.Failed("Could not launch the installer: ${e.message ?: e.javaClass.simpleName}")
++        }
++    }
++
++    /** Back to Idle after a dismissed failure so a later manual check re-prompts. */
++    fun reset() {
++        _state.value = UpdateState.Idle
++    }
++
++    private fun fetchLatestDesktopRelease(): DesktopUpdate? {
++        val request = HttpRequest.newBuilder(URI.create(feedUrl))
++            .header("Accept", "application/vnd.github+json")
++            .header("User-Agent", "wavr-desktop")
++            .GET()
++            .build()
++        val body = getString(request)
++        val releases = json.decodeFromString<List<ReleaseDto>>(body)
++        for (release in releases) {
++            if (release.draft) continue
++            val asset = pickOsAsset(release.assets) ?: continue
++            val version = versionOf(asset.name, release.tagName) ?: continue
++            return DesktopUpdate(
++                tag = release.tagName,
++                version = version,
++                asset = UpdateAsset(asset.name, asset.downloadUrl, asset.size),
++                prerelease = release.prerelease,
++                htmlUrl = release.htmlUrl,
++            )
++        }
++        return null
++    }
++
++    private fun pickOsAsset(assets: List<AssetDto>): AssetDto? {
++        val extensions = when (DesktopPaths.os) {
++            // Prefer the MSI: per-user install, cleaner upgrades.
++            DesktopOs.WINDOWS -> listOf(".msi", ".exe")
++            DesktopOs.MACOS -> listOf(".dmg")
++            DesktopOs.LINUX -> listOf(".deb")
++        }
++        for (ext in extensions) {
++            assets.firstOrNull { it.name.endsWith(ext, ignoreCase = true) }?.let { return it }
++        }
++        return null
++    }
++
++    private fun versionOf(assetName: String, tag: String): String? {
++        ASSET_VERSION.find(assetName)?.let { return it.groupValues[1] }
++        return TAG_VERSION.find(tag)?.groupValues?.get(1)
++    }
++
++    private fun getString(url: String): String =
++        getString(HttpRequest.newBuilder(URI.create(url)).header("User-Agent", "wavr-desktop").GET().build())
++
++    private fun getString(request: HttpRequest): String {
++        val response = client.send(request, BodyHandlers.ofString())
++        if (response.statusCode() !in 200..299) {
++            error("Request failed (HTTP ${response.statusCode()}).")
++        }
++        return response.body()
++    }
++
++    private fun sha256Of(file: File): String {
++        val digest = MessageDigest.getInstance("SHA-256")
++        file.inputStream().use { input ->
++            val buf = ByteArray(256 * 1024)
++            while (true) {
++                val read = input.read(buf)
++                if (read < 0) break
++                digest.update(buf, 0, read)
++            }
++        }
++        return digest.digest().joinToString("") { "%02x".format(it) }
++    }
++
++    private fun osName(): String = when (DesktopPaths.os) {
++        DesktopOs.WINDOWS -> "Windows"
++        DesktopOs.MACOS -> "macOS"
++        DesktopOs.LINUX -> "Linux"
++    }
++
++    override fun close() {
++        scope.cancel()
++    }
++
++    @Serializable
++    private data class ReleaseDto(
++        @SerialName("tag_name") val tagName: String,
++        val draft: Boolean = false,
++        val prerelease: Boolean = false,
++        @SerialName("html_url") val htmlUrl: String = "",
++        val assets: List<AssetDto> = emptyList(),
++    )
++
++    @Serializable
++    private data class AssetDto(
++        val name: String,
++        @SerialName("browser_download_url") val downloadUrl: String,
++        val size: Long = 0L,
++    )
++
++    companion object {
++        private val SHA256_HEX = Regex("[0-9a-fA-F]{64}")
++        private val ASSET_VERSION = Regex("""wavr-([0-9]+(?:\.[0-9A-Za-z]+)*)\.(?:msi|exe|dmg|deb)$""", RegexOption.IGNORE_CASE)
++        private val TAG_VERSION = Regex("""([0-9]+(?:\.[0-9A-Za-z]+)*)$""")
++
++        /** Dot-separated numeric compare: 1.10.2 > 1.10.1, 1.10.1 == 1.10.1. */
++        fun compareVersions(a: String, b: String): Int {
++            val pa = a.split('.')
++            val pb = b.split('.')
++            val n = maxOf(pa.size, pb.size)
++            for (i in 0 until n) {
++                val xa = pa.getOrNull(i)?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
++                val xb = pb.getOrNull(i)?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
++                if (xa != xb) return xa.compareTo(xb)
++            }
++            return 0
++        }
++    }
++}

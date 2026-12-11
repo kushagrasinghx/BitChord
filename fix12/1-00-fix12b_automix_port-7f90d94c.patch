@@ -1,0 +1,1497 @@
+diff --git a/desktop/build.gradle.kts b/desktop/build.gradle.kts
+index cc8ee87c..d4f01272 100644
+--- a/desktop/build.gradle.kts
++++ b/desktop/build.gradle.kts
+@@ -101,6 +101,9 @@ dependencies {
+     implementation("org.openjfx:javafx-graphics:$javafxVersion:$javafxPlatform")
+     implementation("org.openjfx:javafx-media:$javafxVersion:$javafxPlatform")
+ 
++    // fix12: ONNX runtime for Automix track analysis (declared compileOnly in :shared)
++    implementation("com.microsoft.onnxruntime:onnxruntime:1.20.0")
++
+     // fix11: FFmpeg in-process decode for the primary audio backend (FfmpegAudioEngine)
+     implementation("org.bytedeco:javacpp:$javacppVersion")
+     implementation("org.bytedeco:ffmpeg:$ffmpegVersion")
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AnalysisRuntime.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AnalysisRuntime.kt
+new file mode 100644
+index 00000000..bed11e2c
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AnalysisRuntime.kt
+@@ -0,0 +1,113 @@
++package com.music.wavr.desktop.automix
++
++import com.music.bitchord.playback.smart.AnalysisLog
++import com.music.bitchord.playback.smart.NativeAnalysisLibrary
++import com.music.wavr.desktop.CrashLog
++import com.music.wavr.desktop.storage.DesktopOs
++import com.music.wavr.desktop.storage.DesktopPaths
++import java.nio.file.Files
++import java.nio.file.Path
++import java.nio.file.StandardCopyOption
++
++/**
++ * Unpacks what the analyser needs out of the jar, once per install.
++ * Ported from BitChord-Desktop-Revived (GPL-3.0), DesktopAnalysisRuntime.kt;
++ * the unpacked home lives under wavr's own data dir.
++ */
++internal object AnalysisRuntime {
++
++    /** Where unpacked resources live, alongside wavr's other data. */
++    private val home: Path by lazy {
++        DesktopPaths.dataDir.resolve("analysis").toPath()
++    }
++
++    fun legacyHome(): Path = home
++
++    /** Where unpacked resources and cached analyses live. */
++    fun analysisHome(): java.io.File = home.toFile().also { Files.createDirectories(home) }
++
++    /**
++     * Whether analysis can run in this build. wavr measures with the ONNX Java runtime
++     * (com.microsoft.onnxruntime), so availability means the runtime itself loads.
++     */
++    val available: Boolean by lazy {
++        ensureStarted()
++        runCatching { ai.onnxruntime.OrtEnvironment.getEnvironment() }
++            .onFailure { CrashLog.log("automix: ONNX runtime unavailable; Automix analysis will not run: ${it.message}") }
++            .isSuccess
++    }
++
++    fun ensureStarted() { installation.value }
++
++    private val installation = lazy {
++        AnalysisLog.install { message, error ->
++            CrashLog.log(if (error == null) message else "$message: ${error.message}" + hintFor(error))
++        }
++        NativeAnalysisLibrary.install {
++            // The Kotlin/ONNX analysis path (BeatTracker/VocalTracker over the ONNX
++            // Runtime Java jar) needs no native library; this load is for the optional
++            // C++ loopmix analyser, which wavr's desktop build does not ship yet.
++            // `mapLibraryName` gives `libbitchord_analysis.so` on Linux and
++            // `bitchord_analysis.dll` on Windows.
++            val fileName = System.mapLibraryName(NativeAnalysisLibrary.LIBRARY_NAME)
++            System.load(unpack("/native/$fileName", fileName).toString())
++        }
++    }
++
++    /** A sentence worth adding to a failure whose real cause is off-screen. */
++    private fun hintFor(error: Throwable): String {
++        if (DesktopPaths.os != DesktopOs.WINDOWS) return ""
++        val text = generateSequence(error, Throwable::cause).mapNotNull { it.message }.joinToString(" ")
++        val missingRuntime = "dependent libraries" in text ||
++            "OrtSession" in text ||
++            "onnxruntime" in text && "UnsatisfiedLink" in error::class.java.simpleName
++        return if (missingRuntime) {
++            " - install the Microsoft Visual C++ Redistributable (x64); ONNX Runtime is built against it"
++        } else {
++            ""
++        }
++    }
++
++    /**
++     * Unpacks and loads a native library that travels in the jar.
++     *
++     * The analyser's own load goes through [NativeAnalysisLibrary]; this is the
++     * same unpack for anything else that ships beside it, so there is one place
++     * that knows where the jar keeps them.
++     */
++    fun loadNative(name: String) {
++        val fileName = System.mapLibraryName(name)
++        System.load(unpack("/native/$fileName", fileName).toString())
++    }
++
++    /** The absolute path of a model, unpacked on first use. */
++    fun modelPath(asset: String): String = unpack("/models/$asset", asset).toString()
++
++    /**
++     * Copies a classpath resource to [name] under [home], skipping the copy when the file already
++     * there is the same size and no older than the resource.
++     *
++     * Size alone is not enough: a rebuilt library can come out byte-for-byte the same length as the
++     * one it replaces, and the stale copy was then loaded forever - a native fix that never ran.
++     */
++    private fun unpack(resource: String, name: String): Path {
++        Files.createDirectories(home)
++        val target = home.resolve(name)
++        val stream = javaClass.getResourceAsStream(resource)
++            ?: error("$resource is missing from this build")
++        stream.use { input ->
++            val connection = javaClass.getResource(resource)?.openConnection()
++            val expected = connection?.contentLengthLong ?: -1L
++            val builtAt = connection?.lastModified ?: 0L
++            if (Files.exists(target) && expected > 0 && Files.size(target) == expected &&
++                Files.getLastModifiedTime(target).toMillis() >= builtAt
++            ) {
++                return target
++            }
++            val partial = home.resolve("$name.partial")
++            Files.copy(input, partial, StandardCopyOption.REPLACE_EXISTING)
++            Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING)
++        }
++        return target
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AnalyzerStream.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AnalyzerStream.kt
+new file mode 100644
+index 00000000..8dc87a28
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AnalyzerStream.kt
+@@ -0,0 +1,19 @@
++package com.music.wavr.desktop.automix
++
++/** A stream the analyser can decode: the URL, the headers its CDN expects, and how to read it. */
++internal data class AnalyzerStream(
++    val url: String,
++    val headers: Map<String, String> = emptyMap(),
++    /** Google's media servers answer 403 to a whole-file request and 206 to a window of it. */
++    val windowedReads: Boolean = false,
++    val sourceId: String? = null,
++)
++
++/** A file on this machine - a download or a local track - rather than anything streamed. */
++internal val AnalyzerStream.isLocalFile: Boolean
++    get() = !url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)
++
++internal fun AnalyzerStream.rangeCacheIdentity(trackId: String): String = "$trackId|$sourceId"
++
++/** The PCM window an analysis pass works on. */
++internal data class LoopRegion(val left: FloatArray, val right: FloatArray, val start: Double)
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixModels.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixModels.kt
+new file mode 100644
+index 00000000..2ff772eb
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixModels.kt
+@@ -0,0 +1,257 @@
++package com.music.wavr.desktop.automix
++
++import com.music.bitchord.playback.smart.BeatTracker
++import com.music.bitchord.playback.smart.VocalTracker
++import com.music.wavr.desktop.CrashLog
++import com.music.wavr.desktop.storage.DesktopOs
++import com.music.wavr.desktop.storage.DesktopPaths
++import java.io.FileNotFoundException
++import java.io.IOException
++import java.net.HttpURLConnection
++import java.net.URI
++import java.nio.channels.FileChannel
++import java.nio.file.Files
++import java.nio.file.Path
++import java.nio.file.StandardCopyOption.ATOMIC_MOVE
++import java.nio.file.StandardCopyOption.REPLACE_EXISTING
++import java.nio.file.StandardOpenOption.APPEND
++import java.nio.file.StandardOpenOption.CREATE
++import java.nio.file.StandardOpenOption.TRUNCATE_EXISTING
++import java.nio.file.StandardOpenOption.WRITE
++import java.security.MessageDigest
++import java.util.HexFormat
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.launch
++
++/** Ported from BitChord-Desktop-Revived (GPL-3.0), DesktopAutomixModels.kt: the same
++ *  models, source, sizes and checksums; stored under wavr's own data dir. */
++internal data class AutomixModel(val name: String, val size: Long, val sha256: String)
++
++internal sealed interface AutomixModelState {
++    data object NotInstalled : AutomixModelState
++    data class Downloading(val completed: Long, val total: Long) : AutomixModelState
++    data object Ready : AutomixModelState
++    data class Failed(val reason: String) : AutomixModelState
++}
++
++internal object AutomixModels {
++    // Keep this immutable when bumping the app version. New weights get a new model directory.
++    private const val SOURCE = "https://github.com/kushagrasinghx/BitChord/releases/download/v1.10/model_"
++
++    val manifest = listOf(
++        AutomixModel(BeatTracker.MODEL_ASSET, 23_138_816,
++            "7801f9c1adfd5ff193f37ececa3320bf1fda1ddee2bf7de341cea4c25ffd0acd"),
++        AutomixModel(VocalTracker.MODEL_ASSET, 9_054_206,
++            "a2be987b55a29bc149d3a6ae99b08175d81f85ee292a8ea21f96c3a473bc94cb"),
++    )
++
++    val manager by lazy {
++        // Next to wavr's own data, under an obvious folder; models re-download when deleted.
++        AutomixModelManager(
++            DesktopPaths.dataDir.resolve("automix-models/final0-umxhq-v1").toPath(),
++            AnalysisRuntime.legacyHome(),
++            manifest,
++        ) { model -> URI.create(SOURCE + model.name) }
++    }
++}
++
++internal class AutomixModelManager(
++    private val directory: Path,
++    private val legacyDirectory: Path,
++    private val models: List<AutomixModel>,
++    private val source: (AutomixModel) -> URI,
++) {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++    private val _state = MutableStateFlow<AutomixModelState>(AutomixModelState.NotInstalled)
++    val state = _state.asStateFlow()
++    private var checked = false
++    private var working = false
++    private var downloadRequested = false
++
++    @Synchronized
++    fun inspect() {
++        if (!checked && !working) start()
++    }
++
++    @Synchronized
++    fun download() {
++        if (state.value == AutomixModelState.Ready) return
++        downloadRequested = true
++        if (!working) start()
++    }
++
++    @Synchronized
++    fun delete() {
++        if (working) return
++        working = true
++        _state.value = AutomixModelState.NotInstalled
++        scope.launch {
++            runOperation {
++                for (model in models) {
++                    Files.deleteIfExists(directory.resolve(model.name))
++                    Files.deleteIfExists(partial(model))
++                    Files.deleteIfExists(legacyDirectory.resolve(model.name))
++                }
++                AutomixModelState.NotInstalled
++            }
++        }
++    }
++
++    fun path(name: String): String {
++        val path = directory.resolve(name)
++        if (state.value != AutomixModelState.Ready || !Files.isRegularFile(path)) {
++            throw FileNotFoundException("AutoMix model is unavailable: $name")
++        }
++        return path.toAbsolutePath().toString()
++    }
++
++    private fun start() {
++        working = true
++        scope.launch {
++            runOperation {
++                val missing = models.filterNot(::installedOrMigrated)
++                val fetch = synchronized(this@AutomixModelManager) {
++                    downloadRequested.also { downloadRequested = false }
++                }
++                if (missing.isEmpty()) AutomixModelState.Ready
++                else if (fetch) {
++                    val total = models.sumOf { it.size }
++                    var completed = total - missing.sumOf { it.size }
++                    _state.value = AutomixModelState.Downloading(completed, total)
++                    for (model in missing) {
++                        fetch(model) {
++                            _state.value = AutomixModelState.Downloading(completed + it, total)
++                        }
++                        completed += model.size
++                    }
++                    AutomixModelState.Ready
++                } else AutomixModelState.NotInstalled
++            }
++        }
++    }
++
++    private fun runOperation(operation: () -> AutomixModelState) {
++        val outcome = try {
++            Files.createDirectories(directory)
++            FileChannel.open(directory.resolve(".lock"), CREATE, WRITE).use { channel ->
++                (channel.tryLock() ?: throw IOException("AutoMix models are in use by another wavr process"))
++                    .use { operation() }
++            }
++        } catch (failure: Exception) {
++            CrashLog.log("automix models: ${failure.message}")
++            AutomixModelState.Failed(failure.message ?: failure.javaClass.simpleName)
++        }
++        synchronized(this) {
++            checked = true
++            working = false
++            _state.value = outcome
++            if (downloadRequested && outcome == AutomixModelState.NotInstalled) start()
++            else downloadRequested = false
++        }
++    }
++
++    private fun installedOrMigrated(model: AutomixModel): Boolean {
++        val target = directory.resolve(model.name)
++        if (matches(target, model)) return true
++        val old = legacyDirectory.resolve(model.name)
++        if (!matches(old, model)) return false
++        val migration = Files.createTempFile(directory, "migration-", ".part")
++        try {
++            Files.copy(old, migration, REPLACE_EXISTING)
++            install(migration, model)
++            return true
++        } finally {
++            Files.deleteIfExists(migration)
++        }
++    }
++
++    private fun partial(model: AutomixModel): Path = directory.resolve("${model.name}.part")
++
++    private fun fetch(model: AutomixModel, progress: (Long) -> Unit) {
++        val part = partial(model)
++        var offset = if (Files.isRegularFile(part)) Files.size(part) else 0L
++        if (offset == model.size && matches(part, model)) {
++            install(part, model)
++            progress(model.size)
++            return
++        }
++        if (offset >= model.size) {
++            Files.deleteIfExists(part)
++            offset = 0
++        }
++        val connection = source(model).toURL().openConnection() as HttpURLConnection
++        connection.connectTimeout = 15_000
++        connection.readTimeout = 15_000
++        connection.setRequestProperty("Accept-Encoding", "identity")
++        if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
++        try {
++            val status = connection.responseCode
++            when (status) {
++                HttpURLConnection.HTTP_OK -> offset = 0
++                HttpURLConnection.HTTP_PARTIAL -> {
++                    val expected = "bytes $offset-${model.size - 1}/${model.size}"
++                    if (connection.getHeaderField("Content-Range") != expected) {
++                        Files.deleteIfExists(part)
++                        throw IOException("Invalid download range for ${model.name}")
++                    }
++                }
++                else -> throw IOException("HTTP $status downloading ${model.name}")
++            }
++            var read = offset
++            var reported = offset
++            progress(read)
++            val writeMode = if (offset > 0) APPEND else TRUNCATE_EXISTING
++            connection.inputStream.use { input ->
++                Files.newOutputStream(part, CREATE, WRITE, writeMode).use { output ->
++                    val buffer = ByteArray(64 * 1024)
++                    while (true) {
++                        val count = input.read(buffer)
++                        if (count < 0) break
++                        if (read + count > model.size) {
++                            throw InvalidModelException("${model.name} exceeds its expected size")
++                        }
++                        output.write(buffer, 0, count)
++                        read += count
++                        if (read - reported >= 256 * 1024) {
++                            reported = read
++                            progress(read)
++                        }
++                    }
++                }
++            }
++            if (read != model.size) throw IOException("Incomplete download of ${model.name}")
++            install(part, model)
++            progress(model.size)
++        } catch (failure: InvalidModelException) {
++            Files.deleteIfExists(part)
++            throw failure
++        } finally {
++            connection.disconnect()
++        }
++    }
++
++    private fun install(part: Path, model: AutomixModel) {
++        if (!matches(part, model)) throw InvalidModelException("${model.name} failed SHA-256 verification")
++        Files.move(part, directory.resolve(model.name), REPLACE_EXISTING, ATOMIC_MOVE)
++    }
++
++    private fun matches(path: Path, model: AutomixModel): Boolean {
++        if (!Files.isRegularFile(path) || Files.size(path) != model.size) return false
++        val digest = MessageDigest.getInstance("SHA-256")
++        Files.newInputStream(path).use { input ->
++            val buffer = ByteArray(64 * 1024)
++            while (true) {
++                val count = input.read(buffer)
++                if (count < 0) break
++                digest.update(buffer, 0, count)
++            }
++        }
++        return HexFormat.of().formatHex(digest.digest()) == model.sha256
++    }
++
++    private class InvalidModelException(message: String) : IOException(message)
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixWorkQueue.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixWorkQueue.kt
+new file mode 100644
+index 00000000..4708b638
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixWorkQueue.kt
+@@ -0,0 +1,41 @@
++package com.music.wavr.desktop.automix
++
++/** Bound queued work to the playing track and the next track. */
++internal class AutomixWorkQueue<T> {
++    @Volatile private var focusIds: List<String>? = null
++    private val pending = LinkedHashMap<String, T>()
++
++    @Synchronized
++    fun focus(currentId: String?, nextId: String?) {
++        val ids = listOfNotNull(
++            currentId?.takeIf { it.isNotBlank() },
++            nextId?.takeIf { it.isNotBlank() },
++        ).distinct().take(2)
++        focusIds = ids
++        pending.keys.retainAll(ids.toSet())
++    }
++
++    fun isRelevant(id: String): Boolean = focusIds?.contains(id) ?: true
++
++    @Synchronized
++    fun offer(id: String, task: T): Boolean {
++        if (!isRelevant(id) || id in pending || pending.size >= 2) return false
++        pending[id] = task
++        return true
++    }
++
++    @Synchronized
++    fun poll(): Pair<String, T>? {
++        val id = focusIds?.firstOrNull { it in pending } ?: pending.keys.firstOrNull()
++        return id?.let { key -> key to pending.remove(key)!! }
++    }
++
++    @Synchronized
++    fun pendingIds(): List<String> = pending.keys.toList()
++
++    @Synchronized
++    fun clear() {
++        pending.clear()
++        focusIds = emptyList()
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/BoundedMap.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/BoundedMap.kt
+new file mode 100644
+index 00000000..4ec1d93a
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/BoundedMap.kt
+@@ -0,0 +1,18 @@
++package com.music.wavr.desktop.automix
++
++import java.util.Collections
++import java.util.LinkedHashMap
++
++/**
++ * Synchronised access-order LRU for values shared between the audio and analysis threads.
++ * The application must not grow its heap proportionally to every song visited in a session.
++ */
++internal fun <K : Any, V : Any> synchronizedBoundedMap(maxEntries: Int): MutableMap<K, V> {
++    require(maxEntries > 0)
++    return Collections.synchronizedMap(object : LinkedHashMap<K, V>(
++        maxEntries.coerceAtMost(64), 0.75f, true,
++    ) {
++        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>): Boolean =
++            size > maxEntries
++    })
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/RegionDecode.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/RegionDecode.kt
+new file mode 100644
+index 00000000..b60c27ee
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/RegionDecode.kt
+@@ -0,0 +1,59 @@
++package com.music.wavr.desktop.automix
++
++import com.music.bitchord.playback.smart.MelSpectrogram
++import com.music.wavr.desktop.audio.FfmpegDecoder
++import com.music.wavr.desktop.audio.PcmFormat
++import java.util.concurrent.CancellationException
++
++/**
++ * Independent region decoder: never seeks or closes the engine's live decoder.
++ * Ported from BitChord-Desktop-Revived (GPL-3.0), DesktopLoopRegion.kt, onto wavr's decoder.
++ */
++internal fun analyzerLoopRegion(
++    stream: AnalyzerStream,
++    from: Double,
++    to: Double,
++    rate: Int,
++    cacheIdentity: String = "",
++    abort: () -> Boolean,
++): LoopRegion? {
++    if (to <= from || rate <= 0) return null
++    if (abort()) throw CancellationException("Loop region preparation cancelled")
++    val decoder = FfmpegDecoder()
++    try {
++        decoder.open(
++            stream.url, stream.headers,
++            requested = PcmFormat(rate, 2, 4, isFloat = true),
++            windowed = stream.windowedReads,
++            cacheIdentity = cacheIdentity, cancelled = abort,
++        ).getOrThrow()
++        val start = from.coerceAtLeast(0.0)
++        if (start > 0 && !decoder.seek((start * 1_000_000).toLong())) return null
++        val actualRate = decoder.outputFormat.sampleRate
++        val channels = decoder.outputFormat.channels
++        val wanted = ((to - start) * actualRate).toInt()
++        if (wanted <= 0 || wanted > actualRate * 180) return null
++        val left = FloatArray(wanted); val right = FloatArray(wanted)
++        var written = 0
++        while (written < wanted) {
++            if (abort()) throw CancellationException("Loop region preparation cancelled")
++            val block = decoder.readSamples() ?: break
++            val frames = minOf(decoder.sampleCount / channels, wanted - written)
++            for (i in 0 until frames) {
++                left[written + i] = block[i * channels]
++                right[written + i] = block[i * channels + if (channels > 1) 1 else 0]
++            }
++            written += frames
++        }
++        if (written == 0) return null
++        val l = if (written == wanted) left else left.copyOf(written)
++        val r = if (written == wanted) right else right.copyOf(written)
++        if (actualRate == rate) return LoopRegion(l, r, start)
++        return LoopRegion(
++            MelSpectrogram.resample(l, actualRate.toDouble(), rate.toDouble()) ?: return null,
++            MelSpectrogram.resample(r, actualRate.toDouble(), rate.toDouble()) ?: return null, start,
++        )
++    } finally {
++        decoder.close()
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/TrackAnalyzer.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/TrackAnalyzer.kt
+new file mode 100644
+index 00000000..79ce1d1a
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/TrackAnalyzer.kt
+@@ -0,0 +1,667 @@
++/*
++ * Desktop model-window orchestration adapted from BitChord b690dc14.
++ * Modeled on Orchard's own TrackAnalyzer (https://github.com/SFG5453/Orchard).
++ * Phase 1 was the DSP-only pass (native/analyzer/audio_analysis.cpp); Phase 2
++ * adds the Beat This! ONNX model (see [BeatTracker]) and Phase 3 the
++ * open-unmix vocal mask (see [VocalTracker]), both over the head and tail of
++ * the track, which is the only part a transition ever reads.
++ *
++ * Copyright (C) 2026 Kushagra Singh
++ *
++ * This program is free software: you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License as published by the
++ * Free Software Foundation, either version 3 of the License, or (at your
++ * option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
++ * Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License along
++ * with this program. If not, see <https://www.gnu.org/licenses/>.
++ */
++
++package com.music.wavr.desktop.automix
++
++import com.music.bitchord.data.model.Song
++import com.music.bitchord.data.innertube.StreamResolver
++import com.music.wavr.desktop.CrashLog
++import com.music.wavr.desktop.audio.FfmpegDecoder
++import com.music.wavr.desktop.audio.PcmFormat
++import com.music.bitchord.data.settings.AutomixPerformanceMode
++import com.music.bitchord.data.settings.TrackAnalysisState
++import com.music.bitchord.playback.smart.AnalysisStore
++import com.music.bitchord.playback.smart.BeatTracker
++import com.music.bitchord.playback.smart.MelSpectrogram
++import com.music.bitchord.playback.smart.TrackAnalysis
++import com.music.bitchord.playback.smart.TrackFeatures
++import com.music.bitchord.playback.smart.BeatSide
++import com.music.bitchord.playback.smart.CurveWindow
++import com.music.bitchord.playback.smart.VocalTracker
++import com.music.bitchord.playback.smart.VocalSpectrogram
++import com.music.bitchord.playback.smart.levelFromRms
++import com.music.bitchord.playback.smart.heuristicVocalOnModelScale
++import kotlin.math.ceil
++import kotlin.math.max
++import java.util.concurrent.CancellationException
++import java.util.concurrent.ConcurrentHashMap
++import java.util.concurrent.ExecutorService
++import java.util.concurrent.Executors
++import kotlinx.coroutines.runBlocking
++
++/**
++ * Produces the evidence Automix mixes on: tempo, beat grid, key, structure and where a track can be
++ * entered and left.
++ */
++internal class TrackAnalyzer(
++    /**
++     * How much CPU the listener has allowed background analysis, read fresh on every pass so a
++     * change takes effect on the next track rather than the next launch.
++     */
++    private val performance: () -> AutomixPerformanceMode = { AutomixPerformanceMode.BALANCED },
++    /**
++     * True while analysis has no use — in a party, where Automix is off. Checked on request, before
++     * a queued pass starts, and between and during its decodes, as Android's `TrackAnalyzer` does:
++     * a request made a moment before the party started would otherwise run a whole-track decode
++     * and a model pass for a transition that cannot happen. A stopped pass records nothing.
++     */
++    private val stopped: () -> Boolean = { false },
++    private val models: AutomixModelManager? = null,
++    private val onAnalysed: (String) -> Unit = {},
++    private val persistResult: ((String, TrackAnalysis) -> Unit)? = null,
++    /**
++     * Optional transition windows enrich the DSP result but must never invalidate it.
++     */
++    private val loopRegion: ((AnalyzerStream, Double, Double, Int, () -> Boolean) -> LoopRegion?)? = null,
++) {
++    /** One analysis at a time, on a thread of this class's own making. */
++    private val worker: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
++        Thread(null, runnable, "wavr-analysis", ANALYSIS_STACK_BYTES).apply {
++            isDaemon = true
++        }
++    }
++
++    /** Analyses kept between runs, so a track measured yesterday is not measured again today. */
++    private val store = AnalysisStore { AnalysisRuntime.analysisHome().resolve("upstream-b690dc14-v2").also { it.mkdirs() } }
++
++    // Analyses are persisted to disk. Retain only a small access-order working set in RAM;
++    // current/upcoming tracks are read most often and naturally remain hot.
++    private val results = synchronizedBoundedMap<String, TrackAnalysis>(MAX_CACHED_ANALYSES)
++    private val measurements = synchronizedBoundedMap<String, AnalysisMeasurement>(MAX_CACHED_ANALYSES)
++    private val checkedCache = synchronizedBoundedMap<String, Boolean>(MAX_CACHED_ANALYSES)
++    private val running = ConcurrentHashMap.newKeySet<String>()
++    /** Only one drain is scheduled; only current and next are eligible for queued work. */
++    private data class AnalysisJob(val song: Song, val stream: AnalyzerStream?, val seconds: Double)
++    private val pending = AutomixWorkQueue<AnalysisJob>()
++    private val schedulerLock = Any()
++    private var drainScheduled = false
++    private val activeTaskId = ThreadLocal<String?>()
++
++    /** Tracks the analyser could not measure. */
++    private val failed = java.util.Collections.newSetFromMap(
++        synchronizedBoundedMap<String, Boolean>(MAX_CACHED_FAILURES),
++    )
++
++    /** Failed IDs also have a bounded memory lifetime. Retry-after still applies to recent IDs. */
++    private val failedAt = synchronizedBoundedMap<String, Long>(MAX_CACHED_FAILURES)
++
++    /** Said once, not once a tick. */
++    private val warnedNoAnalyser = java.util.concurrent.atomic.AtomicBoolean(false)
++
++    /** Leave logical cores free for real-time playback on modest CPUs. */
++    private fun inferenceThreads(): Int = performance().inferenceThreads.coerceAtMost(
++        (Runtime.getRuntime().availableProcessors() - 2).coerceAtLeast(1),
++    )
++
++    private fun modelPath(name: String): String = models?.path(name) ?: AnalysisRuntime.modelPath(name)
++
++    private val vocals by lazy {
++        VocalTracker({ modelPath(VocalTracker.MODEL_ASSET) }, { inferenceThreads() })
++    }
++    private var vocalsUsed = false
++    private var beatsUsed = false
++    private val released = java.util.concurrent.atomic.AtomicBoolean(false)
++    private fun cancelled(): Boolean {
++        val active = activeTaskId.get()
++        return released.get() || Thread.currentThread().isInterrupted || stopped() ||
++            (active != null && !pending.isRelevant(active))
++    }
++
++    private val beats by lazy {
++        BeatTracker(
++            modelPath = { modelPath(BeatTracker.MODEL_ASSET) },
++            inferenceThreads = { inferenceThreads() },
++        )
++    }
++
++    /** Replace obsolete work as the playing pair changes. */
++    fun focusOn(currentTrackId: String?, nextTrackId: String?) {
++        pending.focus(currentTrackId, nextTrackId)
++    }
++
++    /** The playback thread reads only in-memory results. */
++    fun playbackAnalysisFor(trackId: String): TrackAnalysis =
++        results[trackId] ?: TrackAnalysis(trackId = trackId)
++
++    /** Read synchronously for callers outside the playback thread. */
++    fun analysisFor(trackId: String): TrackAnalysis =
++        results[trackId] ?: restored(trackId) ?: TrackAnalysis(trackId = trackId)
++
++    /** A stored analysis, promoted into memory on first ask. */
++    private fun restored(trackId: String): TrackAnalysis? =
++        store.load(trackId)?.let { cached ->
++            // Older analyses counted the shared portion of the head and tail twice.
++            val unique = cached.downbeats.distinct()
++            val analysis = if (unique.size == cached.downbeats.size) cached else cached.copy(downbeats = unique)
++            measurements[trackId] = AnalysisMeasurement(cacheHit = true)
++            results[trackId] = analysis
++            analysis
++        }
++
++    fun measurementFor(trackId: String): AnalysisMeasurement? = measurements[trackId]
++
++    fun isAnalysed(trackId: String): Boolean =
++        results.containsKey(trackId) || restored(trackId) != null
++
++    /** How far this track has got, for the player's Automix line. */
++    fun stateFor(trackId: String): TrackAnalysisState = when {
++        trackId.isBlank() -> TrackAnalysisState.WAITING
++        // Usable first and a pass in flight second, the order Android settled on.
++        results[trackId]?.isUsable == true ->
++            if (trackId in running) TrackAnalysisState.REFINING else TrackAnalysisState.ANALYSED
++        trackId in running -> TrackAnalysisState.ANALYSING
++        // A recorded-but-unusable result is the analyser saying it tried and got nothing, and that
++        // it will not try again.
++        warnedNoAnalyser.get() || trackId in failed || results.containsKey(trackId) -> TrackAnalysisState.FAILED
++        else -> TrackAnalysisState.WAITING
++    }
++
++    /**
++     * Asks for [song] to be analysed, if it has not been already.
++     *
++     * The local file or the unrestricted YouTube rendition can supply analysis.
++     * Other playback sources still use the canonical YouTube resolve, so analysis from
++     * a different master or a quality-limited source cannot replace existing evidence.
++     */
++    fun request(song: Song, stream: AnalyzerStream?, durationSeconds: Double) {
++        val trackId = song.videoId
++        if (trackId.isBlank() || durationSeconds <= 0 || cancelled() || !pending.isRelevant(trackId)) return
++        if (results[trackId]?.isUsable == true) return
++        if (checkedCache[trackId] == true && (warnedNoAnalyser.get() || !modelsReady())) return
++        failedAt[trackId]?.let { if (System.currentTimeMillis() - it < RETRY_AFTER_MS) return }
++        val source = stream?.takeIf { it.isLocalFile || it.sourceId == trackId || it.sourceId == null }
++        val job = AnalysisJob(song, source, durationSeconds)
++        synchronized(schedulerLock) {
++            if (trackId in running || !pending.offer(trackId, job)) return
++            if (!drainScheduled) {
++                drainScheduled = true
++                try {
++                    worker.execute(::drainRequests)
++                } catch (closed: java.util.concurrent.RejectedExecutionException) {
++                    drainScheduled = false
++                    pending.clear()
++                    if (!released.get()) throw closed
++                }
++            }
++        }
++    }
++
++    /** One executor task drains the bounded, current-song-first queue. */
++    private fun drainRequests() {
++        while (!released.get()) {
++            val picked = synchronized(schedulerLock) {
++                pending.poll().also {
++                    if (it == null) drainScheduled = false
++                    else running.add(it.first)
++                }
++            } ?: return
++            activeTaskId.set(picked.first)
++            try {
++                runAnalysis(picked.second)
++            } finally {
++                activeTaskId.remove()
++                running.remove(picked.first)
++            }
++        }
++    }
++
++    private fun runAnalysis(job: AnalysisJob) {
++        if (cancelled()) return
++        val song = job.song
++        val trackId = song.videoId
++        if (checkedCache[trackId] != true) {
++            val indexStart = System.nanoTime()
++            val cached = runCatching { restored(trackId) }
++                .onFailure { CrashLog.log("automix: cache read failed for '$trackId': ${it.message}") }
++                .getOrNull()
++            if (cached?.isUsable == true) {
++                CrashLog.log("automix: cache hit '$trackId' lookup_us=${(System.nanoTime() - indexStart) / 1_000}")
++                return
++            }
++            checkedCache[trackId] = true
++        }
++        if (!modelsReady() || cancelled()) return
++        if (!AnalysisRuntime.available) {
++            if (warnedNoAnalyser.compareAndSet(false, true)) {
++                CrashLog.log("automix: this build has no analyser, so nothing will be measured")
++            }
++            return
++        }
++        Thread.currentThread().priority =
++            if (performance().yieldsToPlayback || Runtime.getRuntime().availableProcessors() <= 4)
++                Thread.MIN_PRIORITY else Thread.NORM_PRIORITY
++        failed.remove(trackId)
++        val timings = AnalysisTimings()
++        val analysis = runCatching {
++            val source = timings.measure(AnalysisStage.RESOLVE) { job.stream ?: youTubeOpus(song) }
++                ?: return@runCatching null
++            analyse(trackId, source, job.seconds, timings)
++        }.onFailure {
++            if (!cancelled()) CrashLog.log("analysis of '${song.title}' failed: ${it.message}")
++        }.getOrNull()
++        if (cancelled() || !modelsReady()) return
++        if (analysis == null) {
++            CrashLog.log("automix: analysis did not complete for '$trackId' ${timings.summary()}")
++            failed += trackId
++            failedAt[trackId] = System.currentTimeMillis()
++            return
++        }
++        // isAnalysed() signals completion. Publish only after persistence so callers that
++        // release this analyzer and immediately reload the track cannot outrun the cache write.
++        // Keep the result in memory if the disk write fails: AutoMix can still use it.
++        runCatching {
++            if (persistResult != null) persistResult.invoke(trackId, analysis)
++            else store.save(trackId, analysis)
++        }.onFailure { CrashLog.log("automix: could not persist '$trackId': ${it.message}") }
++        if (cancelled()) return
++        measurements[trackId] = AnalysisMeasurement(cacheHit = false, durationMs = timings.elapsedMs())
++        results[trackId] = analysis
++        failedAt.remove(trackId)
++        if (analysis.isUsable) checkedCache.remove(trackId)
++        else {
++            failed += trackId
++            failedAt[trackId] = System.currentTimeMillis()
++        }
++        CrashLog.log(
++            "analysed '${song.title}': ${"%.1f".format(analysis.bpm)} bpm" +
++                ", ${analysis.downbeats.size} downbeats" +
++                ", key ${analysis.key.ifBlank { "unknown" }} ${timings.summary()}",
++        )
++        runCatching { onAnalysed(trackId) }
++            .onFailure { CrashLog.log("automix: analysis observer failed for '$trackId': ${it.message}") }
++    }
++
++    /**
++     * [song]'s YouTube Opus stream, bypassing the source race playback runs — or null when there
++     * is no YouTube copy of it to measure.
++     */
++    private fun youTubeOpus(song: Song): AnalyzerStream? = runBlocking {
++        kotlinx.coroutines.withTimeoutOrNull(20_000L) {
++            runCatching {
++                val url = StreamResolver.resolve(song.videoId)
++                AnalyzerStream(url = url, headers = StreamResolver.mediaHeadersFor(url), windowedReads = true)
++            }.onFailure { CrashLog.log("automix: analysis resolve failed for '${song.title}': ${it.message}") }
++                .getOrNull()
++        }
++    }
++
++    private fun analyse(
++        trackId: String,
++        stream: AnalyzerStream,
++        durationSeconds: Double,
++        timings: AnalysisTimings,
++    ): TrackAnalysis? {
++        val cacheIdentity = stream.rangeCacheIdentity(trackId)
++        val features = structuralFeatures(stream, durationSeconds, cacheIdentity, timings) ?: return null
++        if (cancelled()) return null
++        // Same bounded head/tail model windows, overlap stitching and mask fusion as
++        // upstream TrackAnalyzer at b690dc14. Only decoding/transport is desktop-specific.
++        val span = if (VocalSpectrogram.available) {
++            (VocalTracker.FIXED_FRAMES - 2) * VocalSpectrogram.hop / VocalSpectrogram.sampleRate
++        } else BeatTracker.WINDOW_SECONDS
++        val headEnd = minOf(durationSeconds, 2 * span - WINDOW_OVERLAP_SECONDS)
++        val tailStart = max(0.0, durationSeconds - (3 * span - 2 * WINDOW_OVERLAP_SECONDS))
++        val regions = ArrayList<Region>()
++        for ((from, to) in modelWindows(headEnd, tailStart, durationSeconds, span)) {
++            if (cancelled() || !modelsReady()) return null
++            analyseRegion(stream, from, to, features, cacheIdentity, timings)?.let(regions::add)
++        }
++        if (cancelled()) return null
++        val all = seamBeats(regions)
++        val headSide = beatSide(all, 0.0, headEnd)
++        val tailSide = beatSide(all, tailStart, durationSeconds)
++        val head = headSide?.toGrid()
++        val tail = tailSide?.toGrid()
++        val leading = tail ?: head
++        val masks = regions.mapNotNull { it.vocalMask }
++        val merged = if (features.energyCurve.isEmpty() || masks.isEmpty()) null else {
++            val values = DoubleArray(features.energyCurve.size) { NEUTRAL_VOCAL }
++            for (source in masks) for (index in values.indices) {
++                if (index < source.size && source[index] != NEUTRAL_VOCAL) values[index] = source[index]
++            }
++            values.toList()
++        }
++        return TrackAnalysis(
++            status = TrackAnalysis.STATUS_READY, trackId = trackId, duration = durationSeconds,
++            contentEndTime = features.contentEndTime.takeIf { it > 0 } ?: durationSeconds,
++            bpm = leading?.bpm ?: features.bpm,
++            beatInterval = leading?.beatInterval ?: features.beatInterval,
++            beatConfidence = leading?.beatConfidence ?: features.beatConfidence,
++            downbeats = (head?.downbeats.orEmpty() + tail?.downbeats.orEmpty())
++                .ifEmpty { features.downbeats }.distinct().sorted(),
++            firstBeat = head?.firstBeat ?: features.firstBeat,
++            phraseBoundaries = features.phraseBoundaries, key = features.key, keyConfidence = features.keyConfidence,
++            audibleStartTime = features.audibleStartTime, pickupTime = features.pickupTime,
++            introEndTime = features.introEndTime, outroStartTime = features.outroStartTime,
++            mixInTime = features.mixInTime, mixOutTime = features.mixOutTime,
++            mixInCandidates = features.mixInCandidates, mixOutCandidates = features.mixOutCandidates,
++            energyCurve = features.energyCurve, lowEnergyCurve = features.lowEnergyCurve,
++            vocalActivityMask = merged ?: features.vocalActivityMask.map(::heuristicVocalOnModelScale),
++            vocalProbability = features.vocalProbability, headBeats = headSide, tailBeats = tailSide,
++            vocalWindows = regions.mapNotNull { it.vocalWindow }, levelWindows = regions.mapNotNull { it.levelWindow },
++        )
++    }
++
++    // Returning only features releases whole-track PCM before any ONNX inference begins.
++    private fun structuralFeatures(
++        stream: AnalyzerStream, seconds: Double, cacheIdentity: String, timings: AnalysisTimings,
++    ): TrackFeatures.Features? {
++        val samples = timings.measure(AnalysisStage.STRUCTURE_DECODE) {
++            decode(stream, TrackFeatures.sampleRate, cacheIdentity, timings)
++        } ?: return null
++        return timings.measure(AnalysisStage.FEATURES) { TrackFeatures.analyze(samples, seconds) }
++    }
++
++    private class Region(val grid: BeatTracker.Grid?, val vocalMask: DoubleArray?, val seconds: Double,
++        val start: Double, val vocalWindow: CurveWindow?, val levelWindow: CurveWindow?)
++
++    private fun modelInput(region: LoopRegion): FloatArray? {
++        val mono = FloatArray(region.left.size) { (region.left[it] + region.right[it]) * 0.5f }
++        return MelSpectrogram.resample(mono, 44100.0, MelSpectrogram.sampleRate)
++    }
++
++    private fun analyseRegion(
++        stream: AnalyzerStream, from: Double, to: Double, features: TrackFeatures.Features,
++        cacheIdentity: String, timings: AnalysisTimings,
++    ): Region? {
++        val stereo = runCatching {
++            timings.measure(AnalysisStage.REGION_DECODE) {
++                val override = loopRegion
++                if (override != null) override(stream, from, to, 44100, ::cancelled)
++                else analyzerLoopRegion(stream, from, to, 44100, cacheIdentity, ::cancelled)
++            }
++        }.onFailure {
++            if (it is CancellationException) throw it
++            CrashLog.log("automix: optional region [$from, $to] failed: ${it.message}")
++        }.getOrNull() ?: return null
++        if (stereo.left.size < 44100 || stereo.left.size != stereo.right.size) return null
++        val input = timings.measure(AnalysisStage.BEAT_RESAMPLE) { modelInput(stereo) }
++        beatsUsed = true
++        val grid = runCatching {
++            timings.measure(AnalysisStage.BEAT_WINDOW) { input?.let { beats.track(it, offsetSeconds = stereo.start) } }
++        }.onFailure {
++            if (it is CancellationException) throw it
++            CrashLog.log("automix: optional beat pass failed: ${it.message}")
++        }.getOrNull()
++        if (cancelled() || !modelsReady()) throw CancellationException("AutoMix analysis cancelled")
++        val maxSamples = ((VocalTracker.FIXED_FRAMES - 2) * VocalSpectrogram.hop / VocalSpectrogram.sampleRate * 44100).toInt()
++            .coerceAtMost(stereo.left.size)
++        vocalsUsed = true
++        val vocal = runCatching {
++            timings.measure(AnalysisStage.VOCAL_WINDOW) {
++                if (!VocalSpectrogram.available || maxSamples <= 0) null else vocals.track(
++                    if (maxSamples < stereo.left.size) stereo.left.copyOf(maxSamples) else stereo.left,
++                    if (maxSamples < stereo.right.size) stereo.right.copyOf(maxSamples) else stereo.right, 44100.0,
++                )
++            }
++        }.onFailure {
++            if (it is CancellationException) throw it
++            CrashLog.log("automix: optional vocal pass failed: ${it.message}")
++        }.getOrNull()
++        val mask = vocal?.let { values -> DoubleArray(features.energyCurve.size) { index ->
++            val at = ((features.energyCurve[index].time - stereo.start) * VocalSpectrogram.frameRate).toInt()
++            if (at in values.indices) values[at].toDouble() else NEUTRAL_VOCAL
++        } }
++        val frame = 4410
++        val levels = FloatArray(stereo.left.size / frame) { index ->
++            var sum = 0.0; var n = 0
++            for (i in index * frame until (index + 1) * frame step 4) {
++                val sample = (stereo.left[i] + stereo.right[i]) * 0.5f
++                sum += sample * sample; n++
++            }
++            levelFromRms(kotlin.math.sqrt(sum / n)).toFloat()
++        }
++        return Region(grid, mask, stereo.left.size / 44100.0, stereo.start,
++            vocal?.let { CurveWindow(stereo.start, VocalSpectrogram.frameRate, it) },
++            if (levels.isEmpty()) null else CurveWindow(stereo.start, 10.0, levels))
++    }
++
++    private fun modelWindows(headEnd: Double, tailStart: Double, duration: Double, span: Double): List<Pair<Double, Double>> {
++        val spans = if (tailStart <= headEnd) {
++            listOf(0.0 to duration)
++        } else {
++            listOf(0.0 to headEnd, tailStart to duration)
++        }
++        val windows = ArrayList<Pair<Double, Double>>()
++        for ((from, to) in spans) {
++            val length = to - from
++            if (length < 1.0) continue
++            if (length <= span) {
++                windows += from to to
++                continue
++            }
++            // As few windows as cover the span with at least the overlap between
++            // neighbours, spread evenly from its start to its end.
++            val count = ceil((length - WINDOW_OVERLAP_SECONDS) / (span - WINDOW_OVERLAP_SECONDS) - 1e-6).toInt()
++            val stride = (length - span) / (count - 1)
++            for (index in 0 until count) {
++                val start = from + index * stride
++                windows += start to minOf(to, start + span)
++            }
++        }
++        return windows
++    }
++
++    /** One beat list across the windows: at each overlap, the earlier window's beats before its midpoint, the later's after. */
++    private class Beats(val beats: List<Double>, val downbeats: List<Double>, val confidence: Double)
++
++    private fun seamBeats(regions: List<Region>): Beats {
++        val graded = regions.filter { it.grid != null }.sortedBy { it.start }
++        if (graded.isEmpty()) return Beats(emptyList(), emptyList(), 0.0)
++        val beats = ArrayList<Double>()
++        val downbeats = ArrayList<Double>()
++        var weighted = 0.0
++        var count = 0
++        for ((index, region) in graded.withIndex()) {
++            val grid = region.grid!!
++            val previous = graded.getOrNull(index - 1)
++            val next = graded.getOrNull(index + 1)
++            val from = previous?.let { (it.start + it.seconds + region.start) / 2 }
++                ?.takeIf { it > region.start } ?: Double.NEGATIVE_INFINITY
++            val until = next?.let { (region.start + region.seconds + it.start) / 2 }
++                ?.takeIf { it < region.start + region.seconds } ?: Double.POSITIVE_INFINITY
++            val kept = grid.beats.filter { it >= from && it < until }
++            beats += kept
++            downbeats += grid.downbeats.filter { it >= from && it < until }
++            weighted += grid.beatConfidence * kept.size
++            count += kept.size
++        }
++        return Beats(beats.sorted(), downbeats.sorted(), if (count > 0) weighted / count else 0.0)
++    }
++
++    /** The model's grid over [from]..[to], or null where it found too few beats there. */
++    private fun beatSide(all: Beats, from: Double, to: Double): BeatSide? {
++        val beats = all.beats.filter { it >= from && it <= to }
++        val bpm = BeatTracker.tempoFromBeats(beats)
++        if (bpm <= 0) return null
++        return BeatSide(
++            beats = beats,
++            downbeats = all.downbeats.filter { it >= from && it <= to },
++            bpm = bpm,
++            confidence = all.confidence,
++        )
++    }
++
++    private fun BeatSide.toGrid() = BeatTracker.Grid(
++        beats = beats,
++        downbeats = downbeats,
++        bpm = bpm,
++        beatInterval = 60 / bpm,
++        firstBeat = beats.first(),
++        beatConfidence = confidence,
++    )
++
++    /** The whole track as mono float at [rate]. */
++    private fun decode(
++        stream: AnalyzerStream, rate: Double, cacheIdentity: String, timings: AnalysisTimings,
++    ): FloatArray? {
++        val decoder = FfmpegDecoder()
++        val opened = decoder.open(
++            url = stream.url,
++            headers = stream.headers,
++            requested = PcmFormat(rate.toInt(), channels = 1, bytesPerSample = 4, isFloat = true),
++            windowed = stream.windowedReads,
++            cacheIdentity = cacheIdentity,
++            cancelled = ::cancelled,
++        )
++        if (opened.isFailure) {
++            val failure = opened.exceptionOrNull()
++            CrashLog.log(
++                "automix: could not open ${stream.sourceId ?: "source"} stream " +
++                    ": " +
++                    (failure?.message ?: failure?.javaClass?.simpleName ?: "unknown decoder error"),
++            )
++            decoder.close()
++            return null
++        }
++        return try {
++            val out = ArrayList<FloatArray>()
++            var total = 0
++            while (true) {
++                if (cancelled()) return null
++                val block = decoder.readSamples() ?: break
++                val count = decoder.sampleCount
++                if (count <= 0) continue
++                out += block.copyOf(count)
++                total += count
++                if (total > MAX_SAMPLES) break
++            }
++            if (total == 0) {
++                CrashLog.log(
++                    "automix: decoder returned no PCM samples from ${stream.sourceId ?: "source"} " +
++                        "",
++                )
++                return null
++            }
++            val samples = FloatArray(total)
++            var at = 0
++            for (block in out) {
++                block.copyInto(samples, at)
++                at += block.size
++            }
++            if (decoder.outputFormat.sampleRate == rate.toInt()) samples else {
++                MelSpectrogram.resample(samples, decoder.outputFormat.sampleRate.toDouble(), rate).also {
++                    if (it == null || it.isEmpty()) {
++                        CrashLog.log(
++                            "automix: resampling ${stream.sourceId ?: "source"} audio to " +
++                                "${rate.toInt()} Hz returned no samples",
++                        )
++                    }
++                }
++            }
++        } finally {
++            decoder.close()
++        }
++    }
++
++    private fun modelsReady(): Boolean = models == null || models.state.value == AutomixModelState.Ready
++
++    fun release() {
++        released.set(true)
++        pending.clear()
++        worker.shutdownNow()
++        // Inference/native reads may finish after an interrupt. Close only after their owner exits.
++        Thread({
++            if (worker.awaitTermination(60, java.util.concurrent.TimeUnit.SECONDS)) {
++                if (vocalsUsed) vocals.release()
++                if (beatsUsed) beats.release()
++            }
++        }, "wavr-analysis-cleanup").apply { isDaemon = true; start() }
++        results.clear()
++        measurements.clear()
++        checkedCache.clear()
++        running.clear()
++        failed.clear()
++        failedAt.clear()
++    }
++
++    internal companion object {
++
++        /** How long a track that failed to be measured waits before it is tried again. */
++        const val RETRY_AFTER_MS = 60_000L
++        private const val MAX_CACHED_ANALYSES = 64
++        private const val MAX_CACHED_FAILURES = 256
++        private const val NEUTRAL_VOCAL = 0.2
++        private const val WINDOW_OVERLAP_SECONDS = 1.0
++
++        /**
++         * A ceiling of about twenty minutes at the analyser's rate, so a mis-tagged eight-hour
++         * upload cannot eat the heap.
++         */
++        const val MAX_SAMPLES = 20 * 60 * 11_025
++
++        /** Stack for the analysis thread. */
++        const val ANALYSIS_STACK_BYTES = 64L * 1024 * 1024
++    }
++}
++
++internal data class AnalysisMeasurement(val cacheHit: Boolean, val durationMs: Long? = null)
++
++private enum class AnalysisStage {
++    RESOLVE, NETWORK_READ, STRUCTURE_DECODE, FEATURES, REGION_DECODE, BEAT_RESAMPLE, BEAT_WINDOW, VOCAL_WINDOW,
++}
++
++private class AnalysisTimings {
++    private val start = System.nanoTime()
++    private val stageNanos = LongArray(AnalysisStage.entries.size)
++
++    inline fun <T> measure(stage: AnalysisStage, action: () -> T): T {
++        val started = System.nanoTime()
++        return try {
++            action()
++        } finally {
++            stageNanos[stage.ordinal] += System.nanoTime() - started
++        }
++    }
++
++    fun networkRead(nanos: Long) {
++        stageNanos[AnalysisStage.NETWORK_READ.ordinal] += nanos
++    }
++
++    fun elapsedMs(): Long = (System.nanoTime() - start) / 1_000_000
++
++    fun summary(): String = AnalysisStage.entries.joinToString(" ", prefix = "total_ms=${elapsedMs()} ") {
++        "${it.name.lowercase()}_ms=${stageNanos[it.ordinal] / 1_000_000}"
++    }
++}
++
++/** The queue facts the shared planner needs, from a [Song]. */
++internal fun Song.transitionInfo(durationMs: Long) = com.music.bitchord.playback.smart.TransitionTrackInfo(
++    id = videoId,
++    durationMs = durationMs,
++    title = title,
++    artist = artist,
++    album = albumName.orEmpty(),
++    albumId = albumId.orEmpty(),
++)
++
++/** "3:27" as seconds, or zero when there is nothing to read. */
++internal fun String?.durationSeconds(): Double {
++    val parts = this?.split(':')?.mapNotNull { it.trim().toIntOrNull() } ?: return 0.0
++    return when (parts.size) {
++        2 -> (parts[0] * 60 + parts[1]).toDouble()
++        3 -> (parts[0] * 3_600 + parts[1] * 60 + parts[2]).toDouble()
++        else -> 0.0
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
+index 05fd9c78..171b380f 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
+@@ -26,6 +26,7 @@ import com.music.bitchord.data.settings.PlayerTheme
+ import com.music.bitchord.data.settings.SmartAnalysis
+ import com.music.bitchord.data.settings.TransitionWindow
+ import com.music.bitchord.ui.player.AudioOutputDevice
++import com.music.bitchord.ui.player.AutoMixArtworkPreferences
+ import com.music.bitchord.ui.player.CanvasContentMode
+ import com.music.bitchord.ui.player.CanvasVideoSpec
+ import com.music.bitchord.ui.player.LyricsRomanizationResult
+@@ -55,6 +56,8 @@ object DesktopPlayerHost : PlayerHost {
+ 
+     /** Engine -> sharedUi: drives the "Mixing" label during a crossfade. */
+     private val mixingFlow = MutableStateFlow(false)
++    private val artworkPrefsFlow = MutableStateFlow(AutoMixArtworkPreferences())
++    private val automixSettingFlow = MutableStateFlow(false)
+ 
+     fun setAnimatedArtwork(on: Boolean) {
+         animatedCanvasFlow.value = on
+@@ -64,6 +67,16 @@ object DesktopPlayerHost : PlayerHost {
+         mixingFlow.value = on
+     }
+ 
++    /** The Automix master switch, for the shared artwork gates. */
++    fun setAutomixEnabled(on: Boolean) {
++        automixSettingFlow.value = on
++    }
++
++    /** The artwork transitions the listener switched on in Automix settings. */
++    fun setArtworkTransitions(art: Boolean, mini: Boolean) {
++        artworkPrefsFlow.value = artworkPrefsFlow.value.copy(artTransition = art, miniPlayerTransition = mini)
++    }
++
+     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
+         override val animatedCanvas: StateFlow<Boolean> = animatedCanvasFlow
+         override val audioQualityCellular: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
+@@ -94,7 +107,8 @@ object DesktopPlayerHost : PlayerHost {
+         override val showListenTogetherButton: StateFlow<Boolean> = MutableStateFlow(false)
+         override val smartAnalysis: StateFlow<SmartAnalysis> = MutableStateFlow(SmartAnalysis())
+         override val automixDetail: StateFlow<String?> = MutableStateFlow(null)
+-        override val smartFadeEnabled: StateFlow<Boolean> = MutableStateFlow(false)
++        override val smartFadeEnabled: StateFlow<Boolean> = automixSettingFlow
++        override val autoMixArtwork: StateFlow<AutoMixArtworkPreferences> = artworkPrefsFlow
+         override val smartMixInProgress: StateFlow<Boolean> = mixingFlow
+         override val smartMixBlend: StateFlow<MixBlend?> = MutableStateFlow(null)
+         override val smartMixView: StateFlow<MixTransitionView?> = MutableStateFlow(null)
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+index e7f865a2..a9782efd 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -306,6 +306,11 @@ class WavrAppState(
+             automixFadeSeconds = persisted.settings.automixFadeSeconds,
+         )
+         DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
++        DesktopPlayerHost.setAutomixEnabled(persisted.settings.automixEnabled)
++        DesktopPlayerHost.setArtworkTransitions(
++            persisted.settings.automixArtTransition,
++            persisted.settings.automixMiniArtTransition,
++        )
+         applyAudioFx()
+         applyWindowsExtras()
+         applyThemeMix()
+@@ -415,6 +420,21 @@ class WavrAppState(
+     fun setAutomix(enabled: Boolean) {
+         updateSettings { it.copy(automixEnabled = enabled) }
+         player.setAutomix(enabled)
++        DesktopPlayerHost.setAutomixEnabled(enabled)
++    }
++
++    fun setAutomixArtTransition(enabled: Boolean) {
++        updateSettings { it.copy(automixArtTransition = enabled) }
++        DesktopPlayerHost.setArtworkTransitions(enabled, _ui.value.settings.automixMiniArtTransition)
++    }
++
++    fun setAutomixMiniArtTransition(enabled: Boolean) {
++        updateSettings { it.copy(automixMiniArtTransition = enabled) }
++        DesktopPlayerHost.setArtworkTransitions(_ui.value.settings.automixArtTransition, enabled)
++    }
++
++    fun setAutomixPerformanceMode(mode: String) {
++        updateSettings { it.copy(automixPerformanceMode = mode) }
+     }
+ 
+     fun updateExtras(transform: (com.music.wavr.desktop.storage.ExtraSettings) -> com.music.wavr.desktop.storage.ExtraSettings) {
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
+index 36f73345..4d689a1b 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
+@@ -29,6 +29,10 @@ data class DesktopSettings(
+     val animatedArtworkEnabled: Boolean = true,
+     val automixEnabled: Boolean = true,
+     val automixFadeSeconds: Int = 10,
++    val automixArtTransition: Boolean = false,
++    val automixMiniArtTransition: Boolean = false,
++    /** [com.music.bitchord.data.settings.AutomixPerformanceMode] name; persisted as text. */
++    val automixPerformanceMode: String = "BALANCED",
+     val videoModeEnabled: Boolean = false,
+     val libraryGridColumns: Int = 5,
+     val librarySortOrder: LibrarySortOrder = LibrarySortOrder.RECENT,
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+index 89775c74..2e326005 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+@@ -38,6 +38,11 @@ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import com.music.wavr.desktop.player.MpvStatus
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import com.music.bitchord.data.settings.AutomixPerformanceMode
++import com.music.wavr.desktop.automix.AutomixModelState
++import com.music.wavr.desktop.automix.AutomixModels
+ import com.music.wavr.desktop.storage.DesktopSettings
+ import com.music.wavr.desktop.storage.WavrThemeMode
+ import com.music.wavr.desktop.theme.WavrFonts
+@@ -60,6 +65,9 @@ fun SettingsScreen(
+     onToggleAutoplay: (Boolean) -> Unit,
+     onToggleAnimatedArtwork: (Boolean) -> Unit = {},
+     onToggleAutomix: (Boolean) -> Unit = {},
++    onToggleAutomixArt: (Boolean) -> Unit = {},
++    onToggleAutomixMiniArt: (Boolean) -> Unit = {},
++    onSetAutomixPerformance: (String) -> Unit = {},
+     lyricsThemeId: String? = null,
+     onSelectLyricsTheme: (String?) -> Unit = {},
+ ) {
+@@ -259,11 +267,28 @@ fun SettingsScreen(
+                     onCheckedChange = onToggleAnimatedArtwork,
+                 )
+                 SettingsSwitchRow(
+-                    title = "Automix",
+-                    subtitle = "Crossfade into the next track over the last ${settings.automixFadeSeconds}s (two mpv decks)",
++                    title = "Automix [BETA]",
++                    subtitle = "Blend into the next track over its last ${settings.automixFadeSeconds}s; beat-matched plans arrive with analysis",
+                     checked = settings.automixEnabled,
+                     onCheckedChange = onToggleAutomix,
+                 )
++                SettingsSwitchRow(
++                    title = "Art transition",
++                    subtitle = "Crossfade the Now Playing artwork as Automix hands over",
++                    checked = settings.automixArtTransition,
++                    onCheckedChange = onToggleAutomixArt,
++                )
++                SettingsSwitchRow(
++                    title = "Mini-player art transition",
++                    subtitle = "Crossfade the mini player artwork as Automix hands over",
++                    checked = settings.automixMiniArtTransition,
++                    onCheckedChange = onToggleAutomixMiniArt,
++                )
++                AutomixModelRow()
++                AutomixPerformanceRow(
++                    mode = settings.automixPerformanceMode,
++                    onSelect = onSetAutomixPerformance,
++                )
+             }
+         }
+ 
+@@ -487,3 +512,74 @@ private fun SettingsSwitchRow(
+         )
+     }
+ }
++
++/** The Automix analysis models: download with size, progress while fetching, delete when kept. */
++@Composable
++private fun AutomixModelRow() {
++    val colors = WavrThemeTokens.colors
++    val state by AutomixModels.manager.state.collectAsState()
++    val totalMb = AutomixModels.manifest.sumOf { it.size } / (1024 * 1024)
++    val (subtitle, action) = when (val current = state) {
++        AutomixModelState.NotInstalled -> "Not downloaded ($totalMb MB)" to "Download"
++        is AutomixModelState.Downloading -> {
++            val pct = if (current.total > 0) (current.completed * 100 / current.total).toInt() else 0
++            "Downloading… $pct% of ${current.total / (1024 * 1024)} MB" to null
++        }
++        AutomixModelState.Ready -> "Downloaded ($totalMb MB) - beat and vocal analysis for Automix" to "Delete"
++        is AutomixModelState.Failed -> "Download failed: ${current.reason}" to "Retry"
++    }
++    Row(
++        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.SpaceBetween,
++    ) {
++        Column(Modifier.weight(1f)) {
++            Text("Automix model", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++            Text(subtitle, fontSize = 11.sp, color = colors.textSecondary)
++        }
++        if (action != null) {
++            Box(
++                modifier = Modifier
++                    .clip(RoundedCornerShape(8.dp))
++                    .background(colors.pillBackground)
++                    .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
++                    .clickable { if (state is AutomixModelState.Ready) AutomixModels.manager.delete() else AutomixModels.manager.download() }
++                    .padding(horizontal = 12.dp, vertical = 6.dp),
++            ) {
++                Text(action, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++            }
++        }
++    }
++}
++
++/** CPU budget for Automix's background analysis, cycling EFFICIENT / BALANCED / PERFORMANCE. */
++@Composable
++private fun AutomixPerformanceRow(mode: String, onSelect: (String) -> Unit) {
++    val colors = WavrThemeTokens.colors
++    val current = runCatching { AutomixPerformanceMode.valueOf(mode) }.getOrDefault(AutomixPerformanceMode.BALANCED)
++    val modes = AutomixPerformanceMode.entries
++    val next = modes[(modes.indexOf(current) + 1) % modes.size]
++    Row(
++        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.SpaceBetween,
++    ) {
++        Column(Modifier.weight(1f)) {
++            Text("Automix performance", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++            Text(
++                "CPU budget for background analysis - ${current.name.lowercase()} (${current.inferenceThreads} threads)",
++                fontSize = 11.sp, color = colors.textSecondary,
++            )
++        }
++        Box(
++            modifier = Modifier
++                .clip(RoundedCornerShape(8.dp))
++                .background(colors.pillBackground)
++                .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
++                .clickable { onSelect(next.name) }
++                .padding(horizontal = 12.dp, vertical = 6.dp),
++        ) {
++            Text(current.name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++        }
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+index 820cd282..89bba010 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+@@ -127,6 +127,9 @@ fun WavrDesktopApp(
+         onToggleAutoplay = appState::setAutoplay,
+         onToggleAnimatedArtwork = appState::setAnimatedArtwork,
+         onToggleAutomix = appState::setAutomix,
++        onToggleAutomixArt = appState::setAutomixArtTransition,
++        onToggleAutomixMiniArt = appState::setAutomixMiniArtTransition,
++        onSetAutomixPerformance = appState::setAutomixPerformanceMode,
+         updateStatus = updateStatusText(updateState, appState.updates.runningVersion),
+         onCheckUpdates = appState::checkForUpdates,
+         updateState = updateState,
+@@ -219,6 +222,9 @@ fun WavrDesktopRoot(
+     onToggleAutoplay: (Boolean) -> Unit = {},
+     onToggleAnimatedArtwork: (Boolean) -> Unit = {},
+     onToggleAutomix: (Boolean) -> Unit = {},
++    onToggleAutomixArt: (Boolean) -> Unit = {},
++    onToggleAutomixMiniArt: (Boolean) -> Unit = {},
++    onSetAutomixPerformance: (String) -> Unit = {},
+ ) {
+     WavrTheme(mode = ui.settings.theme) {
+         val colors = WavrThemeTokens.colors
+@@ -376,6 +382,9 @@ fun WavrDesktopRoot(
+                                 onToggleAutoplay = onToggleAutoplay,
+                                 onToggleAnimatedArtwork = onToggleAnimatedArtwork,
+                                 onToggleAutomix = onToggleAutomix,
++                                onToggleAutomixArt = onToggleAutomixArt,
++                                onToggleAutomixMiniArt = onToggleAutomixMiniArt,
++                                onSetAutomixPerformance = onSetAutomixPerformance,
+                             )
+                         }
+                     }

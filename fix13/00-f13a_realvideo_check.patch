@@ -1,0 +1,98 @@
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
+index 663940a5..4e93885c 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
+@@ -215,6 +215,13 @@ class MpvVideoCore {
+                 } ?: run {
+                     return@withContext false
+                 }
++                // A catalogue track's "video" is its cover held still: nothing
++                // to watch, so the player says so and stops offering the switch.
++                if (!isRealVideo(stream.aspect)) {
++                    noPicture += videoId
++                    publishPicture(videoId, false)
++                    return@withContext false
++                }
+                 url = stream.url
+                 headers = stream.headers
+                 streamAspect = stream.aspect
+@@ -236,6 +243,7 @@ class MpvVideoCore {
+             }
+             if (!ok) return@withContext false
+             loadedVideoId = videoId
++            publishPicture(videoId, true)
+             true
+         }
+ 
+@@ -425,6 +433,35 @@ class MpvVideoCore {
+         private const val MPV_RENDER_UPDATE_FRAME = 1L
+         private const val MAX_RENDER_WIDTH = 1280
+ 
++        /**
++         * Narrower than this is a cover held still, not a picture worth showing:
++         * the same rule the Android player uses before it offers the switch.
++         */
++        const val MIN_VIDEO_ASPECT = 1.2f
++
++        /** Tracks whose only "video" is a cover held still. */
++        private val noPicture = java.util.Collections.synchronizedSet(mutableSetOf<String>())
++
++        /** Whether a resolved stream is a real picture rather than a still cover. */
++        internal fun isRealVideo(aspect: Float): Boolean = aspect >= MIN_VIDEO_ASPECT
++
++        private val _pictures = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Boolean>>(emptyMap())
++
++        /**
++         * Every track's answered video check, filled in when its picture loads:
++         * true when a real video is behind it (the Audio/Video switch may be
++         * offered), false when its only "video" is a still cover. A missing key
++         * means the picture has not been resolved yet, and the switch is not
++         * offered on a guess.
++         */
++        val pictures: kotlinx.coroutines.flow.StateFlow<Map<String, Boolean>> = _pictures
++
++        private fun publishPicture(videoId: String, ok: Boolean) {
++            if (_pictures.value[videoId] != ok) {
++                _pictures.value = _pictures.value + (videoId to ok)
++            }
++        }
++
+         /** One core for the whole app; the surface reuses it across songs. */
+         val shared: MpvVideoCore by lazy { MpvVideoCore() }
+ 
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/AndroidNowPlaying.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/AndroidNowPlaying.kt
+index 70c81120..13edef54 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/AndroidNowPlaying.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/AndroidNowPlaying.kt
+@@ -20,6 +20,8 @@ import androidx.compose.material.icons.rounded.MusicNote
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+@@ -34,6 +36,7 @@ import com.music.bitchord.ui.player.RepeatModes
+ import com.music.wavr.desktop.player.DesktopPlaybackState
+ import com.music.wavr.desktop.player.DesktopPlayerHost
+ import com.music.wavr.desktop.player.DesktopRepeatMode
++import com.music.wavr.desktop.player.MpvVideoCore
+ import com.music.wavr.desktop.state.LyricsUiState
+ 
+ /**
+@@ -123,8 +126,12 @@ fun AndroidNowPlayingOverlay(
+             )
+         }
+         // Video / Audio choice, the Android player's own choice hosted on
+-        // desktop: only offered on music videos, only where libmpv exists.
+-        if (song.isVideo && DesktopPlayerHost.musicVideoSupported) {
++        // desktop: offered only once the track's own picture has confirmed it is
++        // a real video, so a catalogue track whose "video" is its cover held
++        // still never shows a switch that lands on a still frame. Still only
++        // where libmpv exists.
++        val pictures by MpvVideoCore.pictures.collectAsState()
++        if (song.isVideo && pictures[song.videoId] == true && DesktopPlayerHost.musicVideoSupported) {
+             Row(
+                 Modifier.align(Alignment.TopStart).padding(16.dp).height(36.dp)
+                     .clip(RoundedCornerShape(50))

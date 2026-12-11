@@ -1,0 +1,166 @@
+name: desktop-installers
+
+on:
+  push:
+    branches: [desktop-krishna]
+    paths:
+      - 'desktop/**'
+      - 'sharedUi/**'
+      - 'gradle.properties'
+      - '.github/workflows/desktop-installers.yml'
+  workflow_dispatch:
+
+# Builds the wavr desktop installers on the desktop-krishna branch and
+# publishes them to a GitHub release (not latest) (no merge to main).
+# Outputs are UNSIGNED: macOS Gatekeeper warns (right-click > Open),
+# Windows SmartScreen warns ("More info" > "Run anyway").
+# macOS job removed: the macos-14 runner config is not supported for this account. wavr needs mpv on PATH at runtime.
+
+permissions:
+  contents: read
+
+jobs:
+  android-compile-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Apply Fix 6 and compile the Android app against the moved canvas files
+        shell: bash
+        run: |
+          git apply --whitespace=nowarn fix6/fix6_wavr.patch
+          git apply --whitespace=nowarn handoff1/handoff1_wavr.patch
+          git apply --whitespace=nowarn handoff2/handoff2_wavr.patch
+          cat handoff3/n3p_02a.txt handoff3/n3p_02b.txt handoff3/n3p_02c.txt handoff3/n3p_02d.txt > handoff3/n3_02.patch
+          for f in handoff3/n3_*.patch; do git apply --whitespace=nowarn "$f"; done
+          python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
+          git apply --whitespace=nowarn fix7/fix7_crashlog_v4.patch
+          git apply --whitespace=nowarn fix8/fix8_prefetch_autoplay.patch
+          git apply --whitespace=nowarn fix9/1-fix9_mpv_ipc.patch
+          git apply --whitespace=nowarn fix10/2-fix10_rebased.patch
+          git apply --whitespace=nowarn fix11/7-fix11v2_ffmpeg.patch
+          git apply --whitespace=nowarn fix11/8-fix12_automix_filters.patch
+          git apply --whitespace=nowarn fix12/1-00-fix12b_automix_port-7f90d94c.patch
+          git apply --whitespace=nowarn fix12/2-00-fix12c_transition_ride-7f364bbf.patch
+          git apply --whitespace=nowarn fix15/fix15_ai_songs.patch
+          git apply --whitespace=nowarn fix13/00-f13a_realvideo_check.patch
+          git apply --whitespace=nowarn fix13/01-f13b_keep_last_frame.patch
+          git apply --whitespace=nowarn fix13/02-f13c_sync_and_lyrics.patch
+          base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
+          base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
+          # The K2 compile of the full app needs more heap than the default.
+          echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC" >> gradle.properties
+          ./gradlew :app:compileProdReleaseKotlin
+  windows-msi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Apply Fix 6 (libmpv in installer; includes Fix 3 + 4 + 5)
+        shell: bash
+        run: |
+          git config core.autocrlf false
+          git rm -rq --cached .
+          git reset -q --hard
+          git apply --index --whitespace=nowarn fix6/fix6_wavr.patch
+          git apply --whitespace=nowarn handoff1/handoff1_wavr.patch
+          git apply --whitespace=nowarn handoff2/handoff2_wavr.patch
+          cat handoff3/n3p_02a.txt handoff3/n3p_02b.txt handoff3/n3p_02c.txt handoff3/n3p_02d.txt > handoff3/n3_02.patch
+          for f in handoff3/n3_*.patch; do git apply --whitespace=nowarn "$f"; done
+          python3 handoff3/wavr_desktop_discord.py . || python handoff3/wavr_desktop_discord.py .
+          git apply --whitespace=nowarn fix7/fix7_crashlog_v4.patch
+          git apply --whitespace=nowarn fix8/fix8_prefetch_autoplay.patch
+          git apply --whitespace=nowarn fix9/1-fix9_mpv_ipc.patch
+          git apply --whitespace=nowarn fix10/2-fix10_rebased.patch
+          git apply --whitespace=nowarn fix11/7-fix11v2_ffmpeg.patch
+          git apply --whitespace=nowarn fix11/8-fix12_automix_filters.patch
+          git apply --whitespace=nowarn fix12/1-00-fix12b_automix_port-7f90d94c.patch
+          git apply --whitespace=nowarn fix12/2-00-fix12c_transition_ride-7f364bbf.patch
+          git apply --whitespace=nowarn fix15/fix15_ai_songs.patch
+          git apply --whitespace=nowarn fix13/00-f13a_realvideo_check.patch
+          git apply --whitespace=nowarn fix13/01-f13b_keep_last_frame.patch
+          git apply --whitespace=nowarn fix13/02-f13c_sync_and_lyrics.patch
+          base64 -d handoff4/icon_png.b64 > desktop/src/main/resources/icons/1-wavrmark.png
+          base64 -d handoff4/icon_ico.b64 > desktop/src/main/resources/icons/2-wavrmark.ico
+          sed -i 's|extra\["bitchordVersionName"\] = "1.0.0"|extra["bitchordVersionName"] = "1.0.26"|' build.gradle.kts
+          grep -n bitchordVersionName build.gradle.kts
+      # Pinned mpv: exact release asset + SHA-256. Fails loudly instead of shipping a mute player.
+      - name: Download and bundle mpv.exe (pinned + SHA-256 verified)
+        shell: pwsh
+        run: |
+          $tag = "20261207"
+          $asset = "mpv-x86_64-20261207-git-afd386480c.7z"
+          $expected = "891dd25ac674a7b7c05f460ed4256f6bf5eec2fca80fc61f844b87bff80b3879"
+          New-Item -ItemType Directory -Force -Path desktop\resources\windows | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$tag/$asset" -OutFile mpv.7z
+          $actual = (Get-FileHash mpv.7z -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { Write-Error "mpv SHA-256 mismatch: got $actual"; exit 1 }
+          7z x mpv.7z -ompv_extracted -y | Out-Null
+          Copy-Item mpv_extracted\mpv.exe desktop\resources\windows\mpv.exe -Force
+          Copy-Item mpv_extracted\*.dll desktop\resources\windows\ -Force
+          if (-not (Test-Path desktop\resources\windows\mpv.exe)) { Write-Error "mpv.exe missing"; exit 1 }
+      # libmpv-2.dll: the embedded video surface (music video + animated artwork) loads this, not mpv.exe.
+      # Same shinchiro release/commit as the pinned mpv.exe, so library and binary are version-matched.
+      - name: Download and bundle libmpv-2.dll (pinned + SHA-256 verified)
+        shell: pwsh
+        run: |
+          $tag = "20261207"
+          $asset = "mpv-dev-x86_64-20261207-git-afd386480c.7z"
+          $expected = "b3a816437948ed2bd93400f671006004f6c87c900023a18a7678f43bd8b9d1f6"
+          Invoke-WebRequest -Uri "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$tag/$asset" -OutFile mpv-dev.7z
+          $actual = (Get-FileHash mpv-dev.7z -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { Write-Error "mpv-dev SHA-256 mismatch: got $actual"; exit 1 }
+          7z x mpv-dev.7z -ompv_dev_extracted -y | Out-Null
+          New-Item -ItemType Directory -Force -Path desktop\resources\windows\mpv | Out-Null
+          Copy-Item mpv_dev_extracted\libmpv-2.dll desktop\resources\windows\mpv\libmpv-2.dll -Force
+          if (-not (Test-Path desktop\resources\windows\mpv\libmpv-2.dll)) { Write-Error "libmpv-2.dll missing"; exit 1 }
+      - name: Build MSI (unsigned), fall back to portable zip
+        shell: bash
+        run: |
+          unset ANDROID_HOME ANDROID_SDK_ROOT
+          ./gradlew :desktop:packageReleaseDistributionForCurrentOS || ./gradlew :desktop:packageMsi || {
+            ./gradlew :desktop:createDistributable
+            cd desktop/build/compose/binaries/main/app && zip -r ../../wavr-windows-portable.zip . && cd -
+          }
+      - name: Checksum
+        shell: bash
+        run: |
+          cd desktop/build/compose/binaries
+          find . \( -name '*.msi' -o -name '*.exe' -o -name 'wavr-windows-portable.zip' \) -exec sh -c 'sha256sum "$1" > "$1.sha256"' _ {} \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavr-windows-installer
+          path: |
+            desktop/build/compose/binaries/**/*.msi
+            desktop/build/compose/binaries/**/*.exe
+            desktop/build/compose/binaries/**/wavr-windows-portable.zip
+            desktop/build/compose/binaries/**/*.sha256
+
+  publish-release:
+    needs: [windows-msi, android-compile-check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Publish release with installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          find . -mindepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.zip' -o -name '*.sha256' \) -exec cp {} . \;
+          tag="desktop-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" --target "$GITHUB_SHA" --latest=false --prerelease \
+            --title "wavr desktop build ${GITHUB_RUN_NUMBER} (unsigned)" \
+            --notes-file "$GITHUB_WORKSPACE/RELEASE_NOTES.md" \
+            $(ls ./*.msi ./*.exe ./*.zip ./*.sha256 2>/dev/null)

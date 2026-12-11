@@ -1,0 +1,367 @@
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
+index 9be73400..4ea18e72 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
+@@ -314,19 +314,41 @@ object DesktopPlayerHost : PlayerHost {
+             core.setPaused(!playback.isPlaying)
+         }
+ 
+-        // Drift guard: audio owns the clock; re-sync the picture when it
+-        // wanders (Android does the same dance). Only while playing, and
+-        // generously: every seek pauses rendering briefly to let mpv settle.
++        // The clock: audio owns it, the picture is held to it. Every tick the
++        // offset is measured and VideoSyncPolicy says what to do about it —
++        // nothing when the two agree, a rate nudge when they are close, a seek
++        // when they are not, and never a second seek while one is landing.
++        // Paused, the picture is put on the exact frame so a scrub shows where
++        // it lands. Lyrics read the same audio clock, so a tightly held picture
++        // is what keeps the words and the video in step.
+         LaunchedEffect(videoId) {
++            var lastSeekAt = 0L
+             while (true) {
+-                if (engine.state.value.isPlaying && core.renderedFrame) {
+-                    val audioPos = engine.state.value.positionMs / 1000.0
+-                    val videoPos = core.positionSeconds()
+-                    if (kotlin.math.abs(audioPos - videoPos) > 0.5) {
+-                        core.seekToSeconds(audioPos)
++                val state = engine.state.value
++                if (core.renderedFrame) {
++                    val audio = state.positionMs / 1000.0
++                    val drift = core.positionSeconds() - audio
++                    val now = System.currentTimeMillis()
++                    if (!state.isPlaying) {
++                        core.setSpeed(1f)
++                        core.setPaused(true)
++                        if (VideoSyncPolicy.shouldLandOnFrame(drift, now - lastSeekAt)) {
++                            core.seekToSeconds(audio)
++                            lastSeekAt = now
++                        }
++                    } else {
++                        core.setPaused(false)
++                        when (VideoSyncPolicy.playingAction(drift, now - lastSeekAt, core.buffering())) {
++                            VideoSyncPolicy.Action.SEEK -> {
++                                core.seekToSeconds(VideoSyncPolicy.seekTarget(audio))
++                                lastSeekAt = now
++                            }
++                            VideoSyncPolicy.Action.NUDGE -> core.setSpeed(VideoSyncPolicy.speedFor(drift))
++                            VideoSyncPolicy.Action.HOLD -> core.setSpeed(1f)
++                        }
+                     }
+                 }
+-                kotlinx.coroutines.delay(500)
++                kotlinx.coroutines.delay(VideoSyncPolicy.TICK_MS)
+             }
+         }
+ 
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
+index 4e93885c..f6e415bb 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvVideoCore.kt
+@@ -287,9 +287,32 @@ class MpvVideoCore {
+         }
+     }
+ 
++    /**
++     * Playback rate, for the drift nudge: a small offset is caught up (or
++     * waited out) over about a second at a few percent rather than with a
++     * seek. The core is muted, so the rate touches only the picture.
++     */
++    fun setSpeed(speed: Float) {
++        val l = lib ?: return
++        val h = mpv ?: return
++        synchronized(mpvLock) {
++            l.mpv_set_property_string(h, "speed", "%.3f".format(java.util.Locale.US, speed))
++        }
++    }
++
++    /** True while mpv is starved on the network (its own `paused-for-cache`). */
++    fun buffering(): Boolean = getFlag("paused-for-cache")
++
+     fun positionSeconds(): Double = getDouble("time-pos")
+     fun durationSeconds(): Double = getDouble("duration")
+ 
++    private fun getFlag(name: String): Boolean {
++        val l = lib ?: return false
++        val h = mpv ?: return false
++        val mem = Memory(4)
++        return if (l.mpv_get_property(h, name, MPV_FORMAT_FLAG, mem) == 0) mem.getInt(0) != 0 else false
++    }
++
+     private fun getDouble(name: String): Double {
+         val l = lib ?: return 0.0
+         val h = mpv ?: return 0.0
+@@ -423,6 +446,7 @@ class MpvVideoCore {
+ 
+     companion object {
+         private const val MPV_FORMAT_DOUBLE = 5
++        private const val MPV_FORMAT_FLAG = 1
+         private const val MPV_RENDER_PARAM_INVALID = 0
+         private const val MPV_RENDER_PARAM_API_TYPE = 1
+         private const val MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 12
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/VideoSyncPolicy.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/VideoSyncPolicy.kt
+new file mode 100644
+index 00000000..bf5b517d
+--- /dev/null
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/VideoSyncPolicy.kt
+@@ -0,0 +1,67 @@
++package com.music.wavr.desktop.player
++
++import kotlin.math.abs
++
++/**
++ * How the music-video picture is held to the audio clock.
++ *
++ * The audio is the clock — it always was, in the Android player and here. The
++ * picture only follows: a small offset is caught up (or waited out) by nudging
++ * mpv's playback rate a few percent, a large one costs a seek, and a seek in
++ * flight is never doubled by a second one. These are the numbers the Android
++ * player uses (MusicVideoEngine: SEEK_DRIFT_MS, IGNORE_DRIFT_MS,
++ * SEEK_COOLDOWN_MS), kept here as plain functions so the rules can be read and
++ * tested without a decoder, a window or a network.
++ */
++object VideoSyncPolicy {
++
++    /** How often the picture is compared against the audio. */
++    const val TICK_MS = 250L
++
++    /** Past this the picture jumps to the audio rather than easing toward it. */
++    const val SEEK_DRIFT_SECONDS = 0.450
++
++    /** Under this the two are close enough that touching the rate is noise. */
++    const val IGNORE_DRIFT_SECONDS = 0.025
++
++    /** No second seek inside this, while the first is still landing. */
++    const val SEEK_COOLDOWN_MS = 1_500L
++
++    /** Where a seek aims: slightly ahead, so the frame arrives with the audio. */
++    const val SEEK_LEAD_SECONDS = 0.250
++
++    /** Paused, the picture is put on the exact frame, so a scrub shows where it lands. */
++    const val PAUSED_DRIFT_SECONDS = 0.040
++    const val PAUSED_SEEK_COOLDOWN_MS = 120L
++
++    /** The most the rate may be bent either way, as a fraction. */
++    const val MAX_NUDGE = 0.1f
++
++    /** What to do about a picture that is [driftSeconds] away from the audio. */
++    enum class Action { HOLD, NUDGE, SEEK }
++
++    /**
++     * While playing. Buffering is a hold: mpv's own position means nothing
++     * while it is starved, and chasing it would only stutter.
++     */
++    fun playingAction(driftSeconds: Double, msSinceSeek: Long, buffering: Boolean): Action = when {
++        buffering -> Action.HOLD
++        abs(driftSeconds) > SEEK_DRIFT_SECONDS ->
++            if (msSinceSeek >= SEEK_COOLDOWN_MS) Action.SEEK else Action.HOLD
++        abs(driftSeconds) > IGNORE_DRIFT_SECONDS -> Action.NUDGE
++        else -> Action.HOLD
++    }
++
++    /** The rate that closes [driftSeconds] over about a second; 1.0 when it is close enough. */
++    fun speedFor(driftSeconds: Double): Float {
++        if (abs(driftSeconds) <= IGNORE_DRIFT_SECONDS) return 1f
++        return 1f + (-driftSeconds).toFloat().coerceIn(-MAX_NUDGE, MAX_NUDGE)
++    }
++
++    /** Paused: whether the picture is far enough off to be put on the exact frame. */
++    fun shouldLandOnFrame(driftSeconds: Double, msSinceSeek: Long): Boolean =
++        abs(driftSeconds) > PAUSED_DRIFT_SECONDS && msSinceSeek > PAUSED_SEEK_COOLDOWN_MS
++
++    /** Where a seek aims, given the audio's position. */
++    fun seekTarget(audioSeconds: Double): Double = audioSeconds + SEEK_LEAD_SECONDS
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+index 02d5806c..c4325564 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -38,6 +38,8 @@ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.cancel
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.map
+ import kotlinx.coroutines.flow.StateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.flow.update
+@@ -167,7 +169,15 @@ class WavrAppState(
+         DesktopPlayerHost.attach(player)
+         player.localPathFor = { downloads.localPathFor(it) }
+         scope.launch {
+-            player.state.collect { DesktopPlayerHost.setVideoMode(it.videoMode) }
++            player.state
++                .map { it.videoMode }
++                .distinctUntilChanged()
++                .collect { on ->
++                    DesktopPlayerHost.setVideoMode(on)
++                    // Video mode decides which lyrics may answer, so the panel
++                    // reloads on a flip rather than keeping the audio-mode set.
++                    player.state.value.currentTrack?.let { loadLyricsFor(it) }
++                }
+         }
+         // "Mixing" label in the shared player while a crossfade runs.
+         scope.launch {
+@@ -902,7 +912,18 @@ class WavrAppState(
+                 return@launch
+             }
+             val dur = player.state.value.durationMs.takeIf { it > 0L } ?: song.durationMillis()
+-            val prefetched = lyricsPrefetch.remove(song.videoId)?.let { runCatching { it.await() }.getOrNull() }
++            // While the picture plays, only lrc.red may answer: its stamps are
++            // written against the release audio the video carries, and a line
++            // from any other provider drifts against the picture. No lrc.red
++            // entry means no lyrics, never a source that would fall out of step.
++            // A prefetched answer is skipped then too: it was fetched under the
++            // audio-mode rules, so it may have come from any provider.
++            val videoOn = player.state.value.videoMode
++            val prefetched = if (videoOn) {
++                null
++            } else {
++                lyricsPrefetch.remove(song.videoId)?.let { runCatching { it.await() }.getOrNull() }
++            }
+             val result = if (prefetched != null && prefetched.lines.isNotEmpty()) prefetched else runCatching {
+                 LyricsRepository.lyrics(
+                     videoId = song.videoId,
+@@ -910,6 +931,8 @@ class WavrAppState(
+                     artist = song.artist,
+                     durationMs = dur,
+                     album = song.albumName,
++                    sources = if (videoOn) setOf(LyricsSource.LRC_RED) else LyricsSource.entries.toSet(),
++                    order = if (videoOn) listOf(LyricsSource.LRC_RED) else LyricsSource.entries,
+                     prioritizeSyllableSync = true,
+                 )
+             }.getOrNull()
+diff --git a/desktop/src/test/kotlin/com/music/wavr/desktop/VideoPicturePolicyTest.kt b/desktop/src/test/kotlin/com/music/wavr/desktop/VideoPicturePolicyTest.kt
+new file mode 100644
+index 00000000..68d65e4e
+--- /dev/null
++++ b/desktop/src/test/kotlin/com/music/wavr/desktop/VideoPicturePolicyTest.kt
+@@ -0,0 +1,33 @@
++package com.music.wavr.desktop
++
++import com.music.wavr.desktop.player.MpvVideoCore
++import kotlin.test.Test
++import kotlin.test.assertFalse
++import kotlin.test.assertTrue
++
++/**
++ * What counts as a real music video, which is what decides whether the player
++ * offers the Audio/Video switch at all. No decoder and no network: the rule is
++ * pure, so it is pinned here.
++ */
++class VideoPicturePolicyTest {
++
++    @Test
++    fun `a widescreen stream is a picture`() {
++        assertTrue(MpvVideoCore.isRealVideo(16f / 9f))
++        assertTrue(MpvVideoCore.isRealVideo(1.5f))
++    }
++
++    @Test
++    fun `a square or portrait stream is a cover held still`() {
++        assertFalse(MpvVideoCore.isRealVideo(1f))
++        assertFalse(MpvVideoCore.isRealVideo(0.75f))
++        assertFalse(MpvVideoCore.isRealVideo(0f))
++    }
++
++    @Test
++    fun `the rule is inclusive at its boundary`() {
++        assertTrue(MpvVideoCore.isRealVideo(MpvVideoCore.MIN_VIDEO_ASPECT))
++        assertFalse(MpvVideoCore.isRealVideo(MpvVideoCore.MIN_VIDEO_ASPECT - 0.01f))
++    }
++}
+diff --git a/desktop/src/test/kotlin/com/music/wavr/desktop/VideoSyncPolicyTest.kt b/desktop/src/test/kotlin/com/music/wavr/desktop/VideoSyncPolicyTest.kt
+new file mode 100644
+index 00000000..216e1ae3
+--- /dev/null
++++ b/desktop/src/test/kotlin/com/music/wavr/desktop/VideoSyncPolicyTest.kt
+@@ -0,0 +1,90 @@
++package com.music.wavr.desktop
++
++import com.music.wavr.desktop.player.VideoSyncPolicy
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertFalse
++import kotlin.test.assertTrue
++
++/**
++ * The rules that hold the music-video picture to the audio clock. These are the
++ * numbers the Android player uses; the tests pin them so a later tweak cannot
++ * quietly turn every small offset into a seek.
++ */
++class VideoSyncPolicyTest {
++
++    @Test
++    fun `a picture within the ignore window is left alone`() {
++        assertEquals(
++            VideoSyncPolicy.Action.HOLD,
++            VideoSyncPolicy.playingAction(driftSeconds = 0.020, msSinceSeek = 5_000, buffering = false),
++        )
++        assertEquals(
++            VideoSyncPolicy.Action.HOLD,
++            VideoSyncPolicy.playingAction(driftSeconds = -0.025, msSinceSeek = 5_000, buffering = false),
++        )
++    }
++
++    @Test
++    fun `a small offset is caught up by the rate, not by a seek`() {
++        assertEquals(
++            VideoSyncPolicy.Action.NUDGE,
++            VideoSyncPolicy.playingAction(driftSeconds = 0.200, msSinceSeek = 5_000, buffering = false),
++        )
++        // Exactly on the seek threshold is still a nudge: the seek is for what is past it.
++        assertEquals(
++            VideoSyncPolicy.Action.NUDGE,
++            VideoSyncPolicy.playingAction(driftSeconds = VideoSyncPolicy.SEEK_DRIFT_SECONDS, msSinceSeek = 0, buffering = false),
++        )
++    }
++
++    @Test
++    fun `a large offset seeks, but never twice while one is landing`() {
++        assertEquals(
++            VideoSyncPolicy.Action.SEEK,
++            VideoSyncPolicy.playingAction(driftSeconds = -0.900, msSinceSeek = VideoSyncPolicy.SEEK_COOLDOWN_MS, buffering = false),
++        )
++        assertEquals(
++            VideoSyncPolicy.Action.HOLD,
++            VideoSyncPolicy.playingAction(driftSeconds = -0.900, msSinceSeek = 400, buffering = false),
++        )
++    }
++
++    @Test
++    fun `buffering holds the picture wherever it is`() {
++        assertEquals(
++            VideoSyncPolicy.Action.HOLD,
++            VideoSyncPolicy.playingAction(driftSeconds = 3.0, msSinceSeek = 10_000, buffering = true),
++        )
++    }
++
++    @Test
++    fun `the rate bends toward the audio and stops at ten percent`() {
++        assertEquals(1f, VideoSyncPolicy.speedFor(0.0), 0.0001f)
++        assertEquals(1f, VideoSyncPolicy.speedFor(0.020), 0.0001f)
++        // Picture behind the audio: play it faster.
++        assertEquals(1.1f, VideoSyncPolicy.speedFor(-0.100), 0.0001f)
++        // Picture ahead: wait for the audio.
++        assertEquals(0.9f, VideoSyncPolicy.speedFor(0.100), 0.0001f)
++        assertEquals(0.9f, VideoSyncPolicy.speedFor(2.0), 0.0001f)
++        assertEquals(1.1f, VideoSyncPolicy.speedFor(-2.0), 0.0001f)
++    }
++
++    @Test
++    fun `paused, the picture lands on the exact frame so a scrub shows where it lands`() {
++        assertTrue(VideoSyncPolicy.shouldLandOnFrame(0.200, msSinceSeek = 500))
++        assertFalse(VideoSyncPolicy.shouldLandOnFrame(0.200, msSinceSeek = 50))
++        assertFalse(VideoSyncPolicy.shouldLandOnFrame(0.030, msSinceSeek = 500))
++    }
++
++    @Test
++    fun `a seek aims slightly ahead of the audio`() {
++        assertEquals(10.25, VideoSyncPolicy.seekTarget(10.0), 0.0001)
++    }
++
++    @Test
++    fun `the picture is compared often enough to keep lyrics and video together`() {
++        assertTrue(VideoSyncPolicy.TICK_MS <= 500)
++        assertTrue(VideoSyncPolicy.SEEK_LEAD_SECONDS < VideoSyncPolicy.SEEK_DRIFT_SECONDS)
++    }
++}

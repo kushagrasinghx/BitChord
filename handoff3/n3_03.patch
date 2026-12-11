@@ -1,0 +1,1041 @@
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LandscapePlayer.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LandscapePlayer.kt
+index 36ff2076..6669251a 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LandscapePlayer.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LandscapePlayer.kt
+@@ -10,6 +10,10 @@ import androidx.compose.animation.fadeIn
+ import androidx.compose.animation.fadeOut
+ import androidx.compose.animation.togetherWith
+ import androidx.compose.animation.core.tween
++import androidx.compose.animation.core.LinearEasing
++import androidx.compose.animation.core.animateFloat
++import androidx.compose.animation.core.infiniteRepeatable
++import androidx.compose.animation.core.rememberInfiniteTransition
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.gestures.awaitEachGesture
+@@ -35,13 +39,10 @@ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.layout.widthIn
+-import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.rounded.Undo
+-import androidx.compose.material.icons.rounded.CloseFullscreen
+ import androidx.compose.material.icons.rounded.MoreHoriz
+-import androidx.compose.material.icons.rounded.OpenInFull
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+@@ -61,10 +62,15 @@ import kotlinx.coroutines.delay
+ import org.jetbrains.compose.resources.stringResource
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.draw.shadow
++import androidx.compose.ui.draw.blur
++import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.CompositingStrategy
++import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+ import androidx.compose.ui.graphics.ImageBitmap
+ import androidx.compose.ui.semantics.contentDescription
+ import androidx.compose.ui.text.font.FontWeight
+@@ -128,6 +134,22 @@ private const val LANDSCAPE_PANE_FADE_IN_MS = 220
+ private const val LANDSCAPE_PANE_FADE_IN_DELAY_MS = 90
+ private const val LANDSCAPE_PANE_FADE_OUT_MS = 140
+ 
++/** Saturates the content away: reCover's grayscale artwork backdrop. A
++ *  saveLayer with a saturation-0 paint — portable to skiko's software
++ *  rasteriser, unlike blend-mode or RenderEffect tricks. */
++private val GRAYSCALE_MATRIX = androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
++
++private fun Modifier.grayscale(): Modifier = drawWithContent {
++    val paint = androidx.compose.ui.graphics.Paint().apply {
++        colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(GRAYSCALE_MATRIX)
++    }
++    drawIntoCanvas { canvas ->
++        canvas.saveLayer(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size), paint)
++        drawContent()
++        canvas.restore()
++    }
++}
++
+ /** Which of its three things the player's content column is showing. */
+ internal enum class PlayerPane { Main, Lyrics, Queue }
+ 
+@@ -165,6 +187,12 @@ private val LANDSCAPE_HANDLE_STRIP = 24.dp
+ internal fun LandscapePlayerLayout(
+     pane: PlayerPane,
+     background: @Composable (Modifier) -> Unit,
++    /** Full-bleed artwork for a lyrics theme that takes over the backdrop
++     *  (reCover): drawn over [background], under the scrim. Never called
++     *  unless [LyricsArtStyle.FULL_BLEED_FADE] is in force. */
++    fullBleedBackdrop: @Composable (Modifier) -> Unit = {},
++    /** The full-bleed theme's corner song card (reCover); shown only then. */
++    infoChip: @Composable () -> Unit = {},
+     /** The sleeve; handed a modifier that already fixes its square size. */
+     artwork: @Composable (Modifier) -> Unit,
+     /** The row under the sleeve, emitted into its column. */
+@@ -176,14 +204,10 @@ internal fun LandscapePlayerLayout(
+     /** The sleeve slot holds a music video: it takes the video's 16:9 shape
+      *  instead of the sleeve's square, as wide as the column allows. */
+     videoActive: Boolean = false,
+-    /** Build 2: the boxed expand/collapse button on the desktop lyric card. */
+-    lyricsExpanded: Boolean = false,
+-    onExpandToggle: (() -> Unit)? = null,
+     modifier: Modifier = Modifier,
+ ) {
+     Box(modifier = modifier.fillMaxSize()) {
+         background(Modifier.fillMaxSize())
+-
+         BoxWithConstraints(
+             modifier = Modifier
+                 .fillMaxSize()
+@@ -200,6 +224,65 @@ internal fun LandscapePlayerLayout(
+             // panes switch one at a time exactly as they do on a tablet —
+             // lyrics stay hidden until the toggle asks for the sheet.
+             val stackedPanes = large && desktopStackedPlayerPanes
++            // A picked lyrics theme can take over the artwork: reCover fills
++            // the player edge to edge with the blurred sleeve and hides the
++            // separate pane. DEFAULT (and Android) draw exactly what they
++            // always did.
++            val lyricsTheme = LocalLyricsTheme.current
++            val fullBleedArt = stackedPanes && pane == PlayerPane.Lyrics &&
++                lyricsTheme.artStyle == LyricsArtStyle.FULL_BLEED_FADE
++
++            if (fullBleedArt) {
++                // reCover: the sleeve fills the player edge to edge, blurred,
++                // and fades toward the lyrics so the words stay readable.
++                // The sleeve draws square: size it to the LONGER axis and
++                // centre it, so it covers rather than letterboxes. Scaled a
++                // touch past the edges so the blur has no dark rim.
++                val coverSize = maxOf(maxWidth, maxHeight)
++                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
++                    fullBleedBackdrop(
++                        Modifier
++                            .size(coverSize)
++                            .graphicsLayer { scaleX = 1.12f; scaleY = 1.12f }
++                            // reCover's art is sharp, not blurred: the
++                            // grayscale is the treatment. wavr.noFx skips it
++                            // for capture runs whose rasteriser can't draw it.
++                            .then(
++                                if (lyricsTheme.grayscaleArt &&
++                                    System.getProperty("wavr.noFx") != "true"
++                                ) {
++                                    Modifier.grayscale()
++                                } else {
++                                    Modifier
++                                },
++                            ),
++                    )
++                }
++                // reCover barely darkens: the art stays bright on the left and
++                // the gradient only deepens where the words run.
++                Box(
++                    Modifier
++                        .fillMaxSize()
++                        .background(
++                            Brush.horizontalGradient(
++                                0.0f to Color(0x00000000),
++                                0.35f to Color(0x59000000),
++                                0.55f to Color(0xB3000000),
++                                1.0f to Color(0xF2000000),
++                            ),
++                        ),
++                )
++                if (lyricsTheme.infoChip) {
++                    // reCover's corner card: top-left, over the artwork.
++                    Box(
++                        Modifier
++                            .align(Alignment.TopStart)
++                            .padding(20.dp),
++                    ) {
++                        infoChip()
++                    }
++                }
++            }
+ 
+             Row(
+                 modifier = Modifier
+@@ -225,6 +308,12 @@ internal fun LandscapePlayerLayout(
+                     // the column's width on a big tablet, the height on
+                     // anything shorter. Measured here rather than estimated,
+                     // so the row under it can never be pushed off the bottom.
++                    // A full-bleed theme hides the sleeve: the artwork is
++                    // already the whole backdrop. The row under it keeps its
++                    // place at the bottom of the column.
++                    if (fullBleedArt) {
++                        Spacer(Modifier.weight(1f))
++                    } else {
+                     BoxWithConstraints(
+                         modifier = Modifier
+                             .weight(1f)
+@@ -257,9 +346,55 @@ internal fun LandscapePlayerLayout(
+                                 ),
+                             )
+                         } else {
++                            val artSize = minOf(maxWidth, maxHeight)
++                            if (lyricsTheme.artStyle == LyricsArtStyle.CIRCLE_SPIN) {
++                                // Spinning Record: the sleeve is the label of
++                                // a vinyl disc — black record behind, round
++                                // cover turning slowly in the middle.
++                                val spinAngle by rememberInfiniteTransition()
++                                    .animateFloat(
++                                        initialValue = 0f,
++                                        targetValue = 360f,
++                                        animationSpec = infiniteRepeatable(
++                                            tween(14000, easing = LinearEasing),
++                                        ),
++                                    )
++                                Box(
++                                    contentAlignment = Alignment.Center,
++                                ) {
++                                    Box(
++                                        Modifier
++                                            .size(artSize)
++                                            .clip(androidx.compose.foundation.shape.CircleShape)
++                                            .background(Color(0xFF141414))
++                                            .border(
++                                                0.5.dp,
++                                                rimColor,
++                                                androidx.compose.foundation.shape.CircleShape,
++                                            ),
++                                    )
++                                    artwork(
++                                        Modifier
++                                            .size(artSize * 0.64f)
++                                            .graphicsLayer { rotationZ = spinAngle }
++                                            .clip(androidx.compose.foundation.shape.CircleShape),
++                                    )
++                                    Box(
++                                        Modifier
++                                            .size(14.dp)
++                                            .clip(androidx.compose.foundation.shape.CircleShape)
++                                            .background(Color(0xFF0A0A0A))
++                                            .border(
++                                                1.dp,
++                                                rimColor,
++                                                androidx.compose.foundation.shape.CircleShape,
++                                            ),
++                                    )
++                                }
++                            } else {
+                             artwork(
+                                 Modifier
+-                                    .size(minOf(maxWidth, maxHeight))
++                                    .size(artSize)
+                                     .then(
+                                         if (stackedPanes) {
+                                             Modifier.border(
+@@ -272,21 +407,12 @@ internal fun LandscapePlayerLayout(
+                                         },
+                                     ),
+                             )
++                            }
+                         }
+                     }
++                    }
+                     Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
+                     actions()
+-                    if (stackedPanes && pane == PlayerPane.Lyrics) {
+-                        // Enlarged lyrics take the right column over: the
+-                        // controls park on the left, under the sleeve.
+-                        Spacer(Modifier.height(18.dp))
+-                        Box(
+-                            modifier = Modifier.fillMaxWidth(),
+-                            contentAlignment = Alignment.Center,
+-                        ) {
+-                            mainPane(compact, large)
+-                        }
+-                    }
+                 }
+ 
+                 val layoutPane = pane
+@@ -307,68 +433,40 @@ internal fun LandscapePlayerLayout(
+                     label = "landscapePane",
+                 ) { shown ->
+                     when {
+-                        // Build 2 default: the lyric sheet rides on top of
+-                        // the controls ("upar lyrics, niche pause stop"), not
+-                        // hidden behind a toggle like Build 1.
+-                        shown == PlayerPane.Main && stackedPanes -> Column(
+-                            modifier = Modifier
+-                                .fillMaxSize()
+-                                .padding(horizontal = gutter),
+-                        ) {
+-                            Box(
+-                                modifier = Modifier
+-                                    .weight(1f)
+-                                    .fillMaxWidth()
+-                                    .clip(RoundedCornerShape(LANDSCAPE_ART_CORNER))
+-                                    .background(chromeWhite(0.26f))
+-                                    .border(
+-                                        0.5.dp,
+-                                        chromeWhite(0.34f),
+-                                        RoundedCornerShape(LANDSCAPE_ART_CORNER),
+-                                    )
+-                                    .padding(horizontal = 18.dp, vertical = 12.dp),
+-                            ) {
+-                                lyricsPane()
+-                                if (onExpandToggle != null) {
+-                                    LyricsExpandButton(
+-                                        modifier = Modifier.align(Alignment.TopEnd),
+-                                        expanded = lyricsExpanded,
+-                                        onToggle = onExpandToggle,
+-                                    )
+-                                }
+-                            }
+-                            Spacer(Modifier.height(18.dp))
+-                            Box(
+-                                modifier = Modifier.fillMaxWidth(),
+-                                contentAlignment = Alignment.Center,
+-                            ) {
+-                                mainPane(compact, large)
+-                            }
+-                        }
+                         shown == PlayerPane.Lyrics && stackedPanes -> Box(
+                             modifier = Modifier
+                                 .fillMaxSize()
+                                 .padding(horizontal = gutter)
+-                                // Desktop glass: the lyric sheet sits on a frosted
+-                                // card over the artwork wash, the way the phone's
+-                                // sheets frost what's under them.
+-                                .clip(RoundedCornerShape(LANDSCAPE_ART_CORNER))
+-                                .background(chromeWhite(0.26f))
+-                                .border(
+-                                    0.5.dp,
+-                                    chromeWhite(0.34f),
+-                                    RoundedCornerShape(LANDSCAPE_ART_CORNER),
++                                // A full-bleed theme drops the frosted card:
++                                // its lyrics sit straight on the artwork.
++                                .then(
++                                    if (fullBleedArt) {
++                                        Modifier
++                                    } else {
++                                        // A flat-colour theme (Material 3's
++                                        // warm brown) swaps the frost for its
++                                        // own solid sheet.
++                                        val solidCard = (lyricsTheme.background as?
++                                            LyricsBackground.Solid)?.color
++                                        Modifier
++                                            // Desktop glass: the lyric sheet sits on a frosted
++                                            // card over the artwork wash, the way the phone's
++                                            // sheets frost what's under them.
++                                            .clip(RoundedCornerShape(LANDSCAPE_ART_CORNER))
++                                            .background(
++                                                solidCard?.copy(alpha = 0.94f)
++                                                    ?: chromeWhite(0.26f),
++                                            )
++                                            .border(
++                                                0.5.dp,
++                                                chromeWhite(0.34f),
++                                                RoundedCornerShape(LANDSCAPE_ART_CORNER),
++                                            )
++                                    },
+                                 )
+                                 .padding(horizontal = 18.dp, vertical = 12.dp),
+                         ) {
+                             lyricsPane()
+-                            if (onExpandToggle != null) {
+-                                LyricsExpandButton(
+-                                    modifier = Modifier.align(Alignment.TopEnd),
+-                                    expanded = lyricsExpanded,
+-                                    onToggle = onExpandToggle,
+-                                )
+-                            }
+                         }
+                         shown == PlayerPane.Main -> Box(
+                             modifier = Modifier
+@@ -807,27 +905,3 @@ internal fun LandscapeLyricsPane(
+         }
+     }
+ }
+-
+-/** The boxed expand/collapse button on the desktop lyric card (Build 2). */
+-@Composable
+-private fun LyricsExpandButton(
+-    modifier: Modifier,
+-    expanded: Boolean,
+-    onToggle: () -> Unit,
+-) {
+-    Box(
+-        modifier = modifier
+-            .clip(RoundedCornerShape(10.dp))
+-            .background(chromeWhite(0.30f))
+-            .border(0.5.dp, chromeWhite(0.40f), RoundedCornerShape(10.dp))
+-            .clickable(onClick = onToggle)
+-            .padding(6.dp),
+-    ) {
+-        Icon(
+-            imageVector = if (expanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+-            contentDescription = if (expanded) "Shrink lyrics" else "Enlarge lyrics",
+-            tint = Color.White,
+-            modifier = Modifier.size(18.dp),
+-        )
+-    }
+-}
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsTheme.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsTheme.kt
+new file mode 100644
+index 00000000..775f600f
+--- /dev/null
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsTheme.kt
+@@ -0,0 +1,83 @@
++package com.music.bitchord.ui.player
++
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.text.font.FontFamily
++
++/**
++ * A lyrics-surface look, one of the Better Lyrics community themes as ported
++ * from ytm-rs (see LyricsThemePresets.kt for credits). DEFAULT reproduces
++ * wavr's current appearance exactly, so platforms that never pick a theme
++ * (Android today) draw exactly what they drew before.
++ */
++data class LyricsThemeSpec(
++    val id: String,
++    val name: String,
++    val creators: List<String> = emptyList(),
++    val source: String = "",
++    /** Font as the preset names it; the platform resolves it to a [fontFamily]. */
++    val fontName: String? = null,
++    /** Multiplier on the lyric font size; 1.0 = wavr's current look. */
++    val fontScale: Float = 1f,
++    /** Opacity of lines not yet sung; null = wavr's current dim. */
++    val upcomingAlpha: Float? = null,
++    /** Active-line glow strength; null = wavr's current glow. */
++    val glowAlpha: Float? = null,
++    /** True when the original animates letters in a wave — approximated for now. */
++    val letterWave: Boolean = false,
++    val wobble: Boolean = false,
++    /** True when the original anchors every line to the start edge. */
++    val alignStart: Boolean = false,
++    val background: LyricsBackground = LyricsBackground.Default,
++    /** Resolved by the platform from [fontName]; null keeps the player's font. */
++    val fontFamily: FontFamily? = null,
++    /** How the player's artwork sits under this theme; DEFAULT = untouched. */
++    val artStyle: LyricsArtStyle = LyricsArtStyle.DEFAULT,
++    /** The theme's accent colour (highlights); null keeps the player's. */
++    val accent: Color? = null,
++    /** reCover: words cast a soft shadow so they read over the full-bleed art. */
++    val wordShadow: Boolean = false,
++    /** reCover: sung (past) lines blur away instead of only dimming. */
++    val sungBlur: Boolean = false,
++    /** reCover: the artwork backdrop is drawn grayscale. */
++    val grayscaleArt: Boolean = false,
++    /** reCover: a small text card for the song sits in the top corner. */
++    val infoChip: Boolean = false,
++    /** Multiplier on the blur of off lines; 1.0 = wavr's current falloff. */
++    val blurScale: Float = 1f,
++    /** Spicy: opacity of a light pill behind the line being sung; null = none. */
++    val activeBackground: Float? = null,
++) {
++    companion object {
++        val DEFAULT = LyricsThemeSpec(id = "wavr", name = "wavr (default)")
++    }
++}
++
++sealed interface LyricsBackground {
++    /** The player's usual artwork wash, untouched. */
++    data object Default : LyricsBackground
++
++    /** A flat colour behind the lyrics. */
++    data class Solid(val color: Color) : LyricsBackground
++
++    /** The artwork wash with an explicit dim strength (ytm-rs's np_dim). */
++    data class DimmedArt(val strength: Float) : LyricsBackground
++}
++
++val LocalLyricsTheme = compositionLocalOf { LyricsThemeSpec.DEFAULT }
++
++/** How a lyrics theme places the player's artwork (desktop stacked panes). */
++enum class LyricsArtStyle {
++    /** The player's own sleeve, exactly as it draws today. */
++    DEFAULT,
++    /** reCover: the artwork fills the player edge to edge, blurred, fading
++     *  toward the lyrics; the separate sleeve pane is hidden. */
++    FULL_BLEED_FADE,
++    /** Spinning Record: the sleeve is a circle that slowly rotates. */
++    CIRCLE_SPIN,
++    /** Themes that hide the sleeve outright. */
++    HIDDEN,
++}
++
++fun lyricsThemeById(id: String?): LyricsThemeSpec =
++    LYRICS_THEME_PRESETS.firstOrNull { it.id == id } ?: LyricsThemeSpec.DEFAULT
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsThemePresets.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsThemePresets.kt
+new file mode 100644
+index 00000000..c54e4f05
+--- /dev/null
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsThemePresets.kt
+@@ -0,0 +1,330 @@
++/*
++ * Lyrics theme presets, ported from ytm-rs (https://github.com/grapedjuice/ytm-rs),
++ * GPL-3.0, which rebuilt them from the Better Lyrics community themes
++ * (https://github.com/better-lyrics/themes). Each preset keeps its original
++ * creator credit in `creators`/`source`, shown in the in-app theme list.
++ * Licensed GPL-3.0 like the rest of wavr.
++ *
++ * ytm-rs drives its whole window from these; wavr applies the lyrics-surface
++ * parts (font, size, dim, glow, alignment, backdrop dimming). Presets whose
++ * signature is a full-window rebuild (spinning-record's turntable, reCover's
++ * cover-only layout) are approximations on the lyrics surface for now.
++ */
++package com.music.bitchord.ui.player
++
++import androidx.compose.ui.graphics.Color
++
++val LYRICS_THEME_PRESETS: List<LyricsThemeSpec> = listOf(
++        LyricsThemeSpec(
++            id="ad-nextgen", name="AppleTify",
++            creators=listOf("a-dogann"), source="Better Lyrics: a-dogann/-ADNEXTGEN-THEME 1.0.1",
++            fontName="SF Pro Display",
++            fontScale=0.724f,
++            upcomingAlpha=0.2f,
++            glowAlpha=0.0001f,
++            letterWave=false, wobble=false, alignStart=true,
++            background=LyricsBackground.DimmedArt(0.45f),
++        ),
++        LyricsThemeSpec(
++            id="apple-music-v3", name="Apple Music Refine",
++            creators=listOf("ankit008-mishra"), source="Better Lyrics: ankit008-mishra/apple-music-v3 1.1.8",
++            fontName="SF Pro Display",
++            fontScale=1.0f,
++            upcomingAlpha=0.2f,
++            glowAlpha=0.0001f,
++            letterWave=false, wobble=false, alignStart=true,
++            background=LyricsBackground.DimmedArt(0.57f),
++        ),
++        LyricsThemeSpec(
++            id="apple-music", name="Apple Music",
++            creators=listOf("tposejank"), source="Better Lyrics: tposejank/blyrics-am-theme 1.0.3",
++            // Krishna prefers wavr's own default lyrics look as "Apple Music":
++            // this preset deliberately carries no overrides.
++            fontName=null,
++            fontScale=1f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.Default,
++        ),
++        LyricsThemeSpec(
++            id="burn", name="Burn",
++            creators=listOf("semicolonhope"), source="Better Lyrics: ramansg/Burn-BlyricsTheme 0.3.5",
++            fontName="Google Sans Flex",
++            fontScale=0.517f,
++            upcomingAlpha=1f,
++            glowAlpha=0f,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.22f),
++        ),
++        LyricsThemeSpec(
++            id="clarity-theme", name="Clarity",
++            creators=listOf("Al Farrizi"), source="Better Lyrics: AlFarrizi-Studio/Clarity-Theme 1.0.5",
++            fontName="Figtree",
++            fontScale=0.569f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.45f),
++        ),
++        LyricsThemeSpec(
++            id="classic", name="Classic",
++            creators=listOf("ytm-rs"), source="ytm-rs",
++            fontName=null,
++            fontScale=1f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.Solid(Color(0xff0c0a0e)),
++        ),
++        LyricsThemeSpec(
++            id="colorful-vocals", name="Colorful Vocals",
++            creators=listOf("adaliea"), source="Better Lyrics: adaliea/blyrics-colorful-vocals 1.0.0",
++            fontName=null,
++            fontScale=1f,
++            upcomingAlpha=null,
++            glowAlpha=0.8f,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.26f),
++        ),
++        LyricsThemeSpec(
++            id="darky", name="Darky",
++            creators=listOf("ankit008-mishra"), source="Better Lyrics: ankit008-mishra/Darky 1.1.5",
++            fontName="SF Pro Display",
++            fontScale=0.517f,
++            upcomingAlpha=0.2f,
++            glowAlpha=0.0f,
++            letterWave=false, wobble=false, alignStart=true,
++            background=LyricsBackground.DimmedArt(0.57f),
++        ),
++        LyricsThemeSpec(
++            id="dynamic-background", name="Dynamic Background",
++            creators=listOf("chengggit"), source="Better Lyrics: chengggit/YouTube-Music-Dynamic-Theme 4.0.0",
++            fontName="Inter",
++            fontScale=0.69f,
++            upcomingAlpha=null,
++            glowAlpha=1f,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.75f),
++        ),
++        LyricsThemeSpec(
++            id="eblp", name="Even Better Lyrics Plus",
++            creators=listOf("boidushya", "noah"), source="Better Lyrics: better-lyrics/theme-eblp 1.0.7",
++            fontName="Switzer",
++            fontScale=0.517f,
++            upcomingAlpha=null,
++            glowAlpha=0.0001f,
++            letterWave=true, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.75f),
++        ),
++        LyricsThemeSpec(
++            id="expressive", name="Expressive",
++            creators=listOf("decipher3114"), source="Better Lyrics: decipher3114/better-lyrics-expressive 1.3.4",
++            fontName="Google Sans Flex",
++            fontScale=1f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.Default,
++        ),
++        LyricsThemeSpec(
++            id="fluent", name="Fluent",
++            creators=listOf("ytm-rs"), source="WinUI 3 Fluent design (Microsoft)",
++            fontName="Segoe UI Variable, Segoe UI",
++            fontScale=1f,
++            upcomingAlpha=0.35f,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.6f),
++        ),
++        LyricsThemeSpec(
++            id="glassy-blur", name="Glassy Blur",
++            creators=listOf("ankit008-mishra"), source="Better Lyrics: ankit008-mishra/Glassyblur 1.1.2",
++            fontName="SF Pro Display",
++            fontScale=0.862f,
++            upcomingAlpha=0.2f,
++            glowAlpha=0.0f,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.57f),
++        ),
++        LyricsThemeSpec(
++            id="lucid", name="Lucid",
++            creators=listOf("drago-oo"), source="Better Lyrics: drago-oo/lucid-theme 1.4.2",
++            fontName="SF Pro Display",
++            fontScale=0.517f,
++            upcomingAlpha=0.2f,
++            glowAlpha=0.0f,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.68f),
++        ),
++        LyricsThemeSpec(
++            id="lyric-glow", name="Lyric Glow",
++            creators=listOf("MatiuxXcd"), source="Better Lyrics: LMatiuxXcd/lyric-glow 1.4.1",
++            fontName="SF Pro Display",
++            fontScale=1f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.52f),
++        ),
++        LyricsThemeSpec(
++            id="material3", name="Material 3",
++            creators=listOf("adidotzip"), source="Better Lyrics: adidotzip/Material3 1.2.0",
++            fontName="Google Sans Flex",
++            fontScale=1f,
++            upcomingAlpha=0.2f,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.Solid(Color(0xff1a1110)),
++            accent=Color(0xffffb4a9),
++            blurScale=0.6f,
++        ),
++        LyricsThemeSpec(
++            id="minimal", name="Minimal",
++            creators=listOf("semicolonhope"), source="Better Lyrics: ramansg/Minimal 3.0.5",
++            fontName="Google Sans Flex",
++            fontScale=0.517f,
++            upcomingAlpha=1f,
++            glowAlpha=0f,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.22f),
++        ),
++        LyricsThemeSpec(
++            id="minimalism-music", name="Minimalism Music",
++            creators=listOf("notacoderlols"), source="Better Lyrics: notacoderlols/Minimalisic-Music 1.0.1",
++            fontName="SF Pro Display",
++            fontScale=0.517f,
++            upcomingAlpha=null,
++            glowAlpha=0.0f,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.5f),
++        ),
++        LyricsThemeSpec(
++            id="modern-player", name="ModernPlayer",
++            creators=listOf("snw-mint"), source="Better Lyrics: snw-mint/better-lyrics-modern-player 2.0.0",
++            fontName=null,
++            fontScale=1f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.3f),
++        ),
++        LyricsThemeSpec(
++            id="opacity-based-karaoke", name="Opacity Based Karaoke",
++            creators=listOf("semicolonhope"), source="Better Lyrics: ramansg/Max-Performance-BlyricsTheme 3.1.29",
++            fontName="Google Sans Flex",
++            fontScale=0.517f,
++            upcomingAlpha=0.3f,
++            glowAlpha=0f,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.22f),
++        ),
++        LyricsThemeSpec(
++            id="recover-theme", name="reCover",
++            creators=listOf("mukeenanyafiq"), source="Better Lyrics: mukeenanyafiq/recover-theme 1.3.8",
++            fontName=null,
++            fontScale=0.569f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=true,
++            background=LyricsBackground.Default,
++            artStyle=LyricsArtStyle.FULL_BLEED_FADE,
++            grayscaleArt=true,
++            infoChip=true,
++            sungBlur=true,
++        ),
++        LyricsThemeSpec(
++            id="spicy-for-ytm", name="Spicy for YouTube Music",
++            creators=listOf("olafix52"), source="Better Lyrics: olafix52/spicy-for-youtube-music 1.8.1",
++            fontName="SF Pro Display",
++            fontScale=0.655f,
++            upcomingAlpha=0.5f,
++            glowAlpha=0.35f,
++            letterWave=false, wobble=false, alignStart=true,
++            background=LyricsBackground.DimmedArt(0.65f),
++            activeBackground=0.16f,
++            blurScale=1.4f,
++        ),
++        LyricsThemeSpec(
++            id="spinning-record", name="Spinning Record",
++            creators=listOf("Xtremerspro"), source="Better Lyrics: Xtremerspro/spinning-record 1.0.0",
++            fontName=null,
++            fontScale=1f,
++            upcomingAlpha=0.2f,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.Default,
++            artStyle=LyricsArtStyle.CIRCLE_SPIN,
++        ),
++        LyricsThemeSpec(
++            id="spotifont", name="Spotifont",
++            creators=listOf("mukeenanyafiq"), source="Better Lyrics: mukeenanyafiq/spotifont-theme 1.0.0",
++            fontName="Spotify Mix UI Title",
++            fontScale=0.56f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.Default,
++        ),
++        LyricsThemeSpec(
++            id="spotlight", name="Spotlight",
++            creators=listOf("boidushya"), source="Better Lyrics: better-lyrics/theme-spotlight 1.0.0",
++            fontName=null,
++            fontScale=1f,
++            upcomingAlpha=0.2f,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.Default,
++        ),
++        LyricsThemeSpec(
++            id="sustain", name="Sustain",
++            creators=listOf("boidushya"), source="Better Lyrics: better-lyrics/theme-sustain 1.0.34",
++            fontName="DM Sans",
++            fontScale=0.517f,
++            upcomingAlpha=null,
++            glowAlpha=0f,
++            letterWave=true, wobble=true, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.75f),
++        ),
++        LyricsThemeSpec(
++            id="thejosueps-equal-tweaks-id", name="EqualTweaks",
++            creators=listOf("thejosuep"), source="Better Lyrics: TheJosuep/better-lyrics-equal-tweaks-theme 1.2.0",
++            fontName=null,
++            fontScale=1f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.45f),
++        ),
++        LyricsThemeSpec(
++            id="wolfthee-theme-bytm", name="Better-YTM",
++            creators=listOf("WolftheE"), source="Better Lyrics: WolftheE/better-ytm 5.0.0",
++            fontName=null,
++            fontScale=0.733f,
++            upcomingAlpha=null,
++            glowAlpha=0.1f,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(1.0f),
++        ),
++        LyricsThemeSpec(
++            id="youtube-tv-theme", name="YouTube TV",
++            creators=listOf("mukeenanyafiq"), source="Better Lyrics: mukeenanyafiq/youtube-tv-theme 1.1.1",
++            fontName=null,
++            fontScale=0.569f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.45f),
++        ),
++        LyricsThemeSpec(
++            id="ytm-rs", name="ytm-rs",
++            creators=listOf("ytm-rs"), source="ytm-rs",
++            fontName=null,
++            fontScale=0.85f,
++            upcomingAlpha=null,
++            glowAlpha=null,
++            letterWave=false, wobble=false, alignStart=false,
++            background=LyricsBackground.DimmedArt(0.85f),
++            blurScale=0.5f,
++        ),
++)
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
+index 4b728c83..d0df9ea9 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
+@@ -1056,6 +1056,9 @@ fun NowPlayingScreen(
+     val fullCanvasWindow = playerFillsWindow(windowWidth)
+     val fullBleedArt by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
+     val sessionCanvas = rememberCanvasArtwork(song)?.takeUnless { videoMode }
++        // wavr.noCanvas: verification-hook runs skip the canvas video — its
++        // mpv surface crashes headless software-rendered boxes.
++        ?.takeUnless { System.getProperty("wavr.noCanvas") == "true" }
+         ?.nowPlayingRendition(fullCanvasWindow)
+     val coverEntry = remember(song.videoId, song.queueEntryId, queue, queueIndex) {
+         coverOccurrence(song, queue, queueIndex)
+@@ -1188,7 +1191,12 @@ fun NowPlayingScreen(
+         if (!queueOpen || controlsLocked) queueSelection.clear()
+     }
+     var lyricsOpen by remember {
+-        mutableStateOf(restoredPlayerScreen == LastPlayerScreen.LYRICS)
++        // wavr.showLyrics is a desktop screenshot/verification hook; Android
++        // never sets it, so the restored-screen behavior is untouched there.
++        mutableStateOf(
++            restoredPlayerScreen == LastPlayerScreen.LYRICS ||
++                System.getProperty("wavr.showLyrics") == "true"
++        )
+     }
+     val queueSlide = remember { mutableFloatStateOf(0f) }
+     // Expensive, song-scoped preparation is deliberately staggered. The small
+@@ -2385,8 +2393,6 @@ fun NowPlayingScreen(
+                         queueOpen -> PlayerPane.Queue
+                         else -> PlayerPane.Main
+                     },
+-                    lyricsExpanded = lyricsOpen,
+-                    onExpandToggle = toggleLyrics,
+                     background = { backgroundModifier ->
+                         // The whole screen is the sheets' frost source: there is
+                         // no full-bleed banner here to be it instead.
+@@ -2397,6 +2403,59 @@ fun NowPlayingScreen(
+                                 .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier),
+                         )
+                     },
++                    fullBleedBackdrop = { backdropModifier ->
++                        // A full-bleed lyrics theme's backdrop (reCover): the
++                        // sleeve's own renderer edge to edge — it is the one
++                        // painter this screen already knows draws, and it
++                        // brings the motion canvas with it when there is one.
++                        LandscapeArtwork(
++                            art = art,
++                            autoMixFrames = autoMixFrames,
++                            artLoaded = coverLoaded(),
++                            canvas = canvas,
++                            canvasPair = pair,
++                            canvasRendered = canvasRendered,
++                            isPlaying = isPlaying,
++                            onCanvasRenderedChange = { canvasSurfaceRendered = it },
++                            hideCanvas = staticCanvasMix,
++                            hiddenCanvasAlpha = { if (canvasRetiring) retiringCanvasAlpha() else 0f },
++                            freezeCanvas = freezeOutgoingCanvas,
++                            transitionAlpha = dockFade,
++                            transitionStill = { still()?.image },
++                            transitionStillVisible = { dockMoving && stillTakesOver() },
++                            captureStill = dockMoving,
++                            onStillCaptured = onStillCaptured,
++                            onClipResumed = onClipResumed,
++                            pausedForTransition = dockMoving || overlayOpen.value,
++                            sleeveShape = landscapeArtShape,
++                            shadowFraction = dockT,
++                            modifier = backdropModifier,
++                        )
++                    },
++                    infoChip = {
++                        // reCover's corner card: the song, text only, floating
++                        // over the artwork's top corner.
++                        Column(
++                            Modifier
++                                .clip(RoundedCornerShape(12.dp))
++                                .background(Color(0x59000000))
++                                .padding(horizontal = 14.dp, vertical = 10.dp),
++                        ) {
++                            Text(
++                                text = song.title,
++                                fontSize = 13.sp,
++                                fontWeight = FontWeight.SemiBold,
++                                color = Color.White,
++                                maxLines = 1,
++                            )
++                            Text(
++                                text = song.artist ?: "",
++                                fontSize = 11.sp,
++                                color = Color(0xB3FFFFFF),
++                                maxLines = 1,
++                            )
++                        }
++                    },
+                     artwork = { artworkModifier ->
+                         LandscapeArtwork(
+                             art = art,
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerLyrics.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerLyrics.kt
+index cf035218..f3a65f65 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerLyrics.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerLyrics.kt
+@@ -2148,7 +2148,8 @@ internal fun LyricsPanel(
+             val blur by animateDpAsState(
+                 targetValue = when {
+                     !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
+-                    else -> LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)]
++                    else -> LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)] *
++                        LocalLyricsTheme.current.blurScale
+                 },
+                 animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+                 label = "lyricBlur",
+@@ -2252,21 +2253,41 @@ internal fun LyricsPanel(
+                 }
+             } else {
+                 val alignEnd = duet && line.alignment == LyricAlignment.End
+-                val style = if (isSynced) {
++                val lyricsTheme = LocalLyricsTheme.current
++                val baseStyle = if (isSynced) {
+                     MaterialTheme.typography.headlineLarge.copy(
+-                        fontSize = 34.sp,
+-                        lineHeight = 41.sp,
++                        fontSize = (34f * lyricsTheme.fontScale).sp,
++                        lineHeight = (41f * lyricsTheme.fontScale).sp,
+                         fontWeight = FontWeight.ExtraBold,
+                         textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                     )
+                 } else {
+                     MaterialTheme.typography.headlineMedium.copy(
+-                        fontSize = 30.sp,
+-                        lineHeight = 38.sp,
++                        fontSize = (30f * lyricsTheme.fontScale).sp,
++                        lineHeight = (38f * lyricsTheme.fontScale).sp,
+                         fontWeight = FontWeight.ExtraBold,
+                         textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                     )
+                 }
++                val style = run {
++                    // reCover: a soft shadow keeps words readable over the
++                    // full-bleed artwork; every other theme keeps the flat look.
++                    val shadowed = if (lyricsTheme.wordShadow) {
++                        baseStyle.copy(
++                            shadow = androidx.compose.ui.graphics.Shadow(
++                                color = Color(0x8C000000),
++                                blurRadius = 4f,
++                            ),
++                        )
++                    } else {
++                        baseStyle
++                    }
++                    lyricsTheme.fontFamily?.let { shadowed.copy(fontFamily = it) } ?: shadowed
++                }.let { styled ->
++                    // A theme accent tints the words (Material 3's peach on
++                    // warm brown); dimmed lines keep it at their own alpha.
++                    lyricsTheme.accent?.let { styled.copy(color = it) } ?: styled
++                }
+                 // The stack sits fractionally back and the playing line comes
+                 // forward to meet you, rather than the playing line swelling
+                 // past the others — a smaller move, and one that doesn't push
+@@ -2302,7 +2323,7 @@ internal fun LyricsPanel(
+                 // the line rather than switching, so a handover is one line's
+                 // light going down as the next one's comes up.
+                 val glow by animateFloatAsState(
+-                    targetValue = if (isActive && glowing) GLOW_ALPHA else 0f,
++                    targetValue = if (isActive && glowing) (lyricsTheme.glowAlpha ?: GLOW_ALPHA) else 0f,
+                     animationSpec = tween(durationMillis = 420),
+                     label = "lyricGlow",
+                 )
+@@ -2359,6 +2380,8 @@ internal fun LyricsPanel(
+                         when {
+                             index in picked -> Color.White.copy(alpha = 0.16f)
+                             picking -> Color.White.copy(alpha = 0.05f)
++                            isActive && lyricsTheme.activeBackground != null ->
++                                Color.White.copy(alpha = lyricsTheme.activeBackground!!)
+                             else -> Color.Transparent
+                         },
+                     )
+@@ -2603,6 +2626,7 @@ private fun PanelVoice(
+     rise: Boolean = true,
+     modifier: Modifier = Modifier,
+ ) {
++    val lyricsTheme = LocalLyricsTheme.current
+     // Vazirmatn for Persian/Arabic-script lines; Latin lines keep the player's font.
+     val arabicScript = remember(line.text) { usesArabicScript(line.text) }
+     val lyricStyle = if (arabicScript) {
+@@ -2620,7 +2644,7 @@ private fun PanelVoice(
+         // popped up to meet the rest of it in a single frame. Animating the
+         // tail instead lets a finished line close up as it dims away.
+         val tail by animateFloatAsState(
+-            targetValue = if (sung) 1f else UNSUNG_ALPHA,
++            targetValue = if (sung) 1f else (lyricsTheme.upcomingAlpha ?: UNSUNG_ALPHA),
+             label = "lyricTail",
+         )
+         SweptLyricLine(
+@@ -2636,7 +2660,7 @@ private fun PanelVoice(
+             alignEnd = alignEnd,
+             laneLocked = laneLocked,
+             translationProgress = translationProgress,
+-            color = Color.White,
++            color = LocalLyricsTheme.current.accent ?: Color.White,
+         )
+     } else if (line.isWordSynced) {
+         // Browsing: keep the sweep so sung lines stay fully lit and unsung
+@@ -2644,7 +2668,7 @@ private fun PanelVoice(
+         // browsing or picking; only the unfocused-row blur is removed there.
+         // Non-active lines get the same dim tail as when not browsing.
+         val tail by animateFloatAsState(
+-            targetValue = if (sung) 1f else UNSUNG_ALPHA,
++            targetValue = if (sung) 1f else (lyricsTheme.upcomingAlpha ?: UNSUNG_ALPHA),
+             label = "lyricTail",
+         )
+         SweptLyricLine(
+@@ -2660,7 +2684,7 @@ private fun PanelVoice(
+             alignEnd = alignEnd,
+             laneLocked = laneLocked,
+             translationProgress = translationProgress,
+-            color = Color.White,
++            color = LocalLyricsTheme.current.accent ?: Color.White,
+         )
+     } else {
+         // No word timings, so there is no sweep to light the words as they are
+@@ -2673,14 +2697,14 @@ private fun PanelVoice(
+         // yet" looks like, or changing provider changes the panel rather than
+         // the words. Lyrics with no timing at all are all "now", and stay lit.
+         val lit by animateFloatAsState(
+-            targetValue = if (!synced || sung || isActive) 1f else UNSUNG_ALPHA,
++            targetValue = if (!synced || sung || isActive) 1f else (lyricsTheme.upcomingAlpha ?: UNSUNG_ALPHA),
+             label = "lyricLit",
+         )
+         var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
+         Text(
+             text = line.text,
+             style = lyricStyle,
+-            color = Color.White.copy(alpha = lit),
++            color = (LocalLyricsTheme.current.accent ?: Color.White).copy(alpha = lit),
+             onTextLayout = { layout = it },
+             modifier = modifier.lyricParticles(layout, translationProgress, room).padding(room),
+         )

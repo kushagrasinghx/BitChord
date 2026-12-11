@@ -2379,11 +2379,14 @@ fun NowPlayingScreen(
 
             Box(modifier = Modifier.fillMaxSize().then(dockHost)) {
                 LandscapePlayerLayout(
+                    videoActive = videoMode,
                     pane = when {
                         lyricsOpen -> PlayerPane.Lyrics
                         queueOpen -> PlayerPane.Queue
                         else -> PlayerPane.Main
                     },
+                    lyricsExpanded = lyricsOpen,
+                    onExpandToggle = toggleLyrics,
                     background = { backgroundModifier ->
                         // The whole screen is the sheets' frost source: there is
                         // no full-bleed banner here to be it instead.
@@ -2524,9 +2527,10 @@ fun NowPlayingScreen(
                         }
                     },
                     actions = playerActions,
-                    mainPane = { compact ->
+                    mainPane = { compact, large ->
                         LandscapeMainPane(
                             compact = compact,
+                            large = large,
                             caption = if (hideSongStatus) null else playbackOriginText(song, playedBy),
                             onOpenCaption = openPlaybackOrigin,
                             credits = {
@@ -2542,6 +2546,7 @@ fun NowPlayingScreen(
                                     onOpenArtist = onOpenArtist,
                                     hazeState = playerHaze,
                                     overlayOpen = { overlayOpen.value },
+                                    large = large,
                                 )
                             },
                             lyricStrip = if (syncedLyricsEnabled && !hideLyricsPreview) {
@@ -2592,6 +2597,7 @@ fun NowPlayingScreen(
                                     onPlayPause = onPlayPause,
                                     onNext = onNext,
                                     compact = compact,
+                                    large = large,
                                     animationsActive = !panelOpen,
                                 )
                             },

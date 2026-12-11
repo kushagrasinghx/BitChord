@@ -1,0 +1,20 @@
+name: Release v1.1
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  rel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK from run 47669532326
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 47669532326 -R ${{ github.repository }} -n wavr-apk -D out
+          ls -la out
+          APK=$(ls out/*.apk | head -1)
+          mv "$APK" out/wavr-v1.1.apk
+          (cd out && sha256sum wavr-v1.1.apk > SHA256.txt)
+          gh release create v1.1 out/wavr-v1.1.apk out/SHA256.txt -R ${{ github.repository }} --title "wavr v1.1" --notes "Obsidian and Bone themes, serif-italic wavr icon and notification glyph, minimal player option, lyrics share credit switch. Based on BitChord (GPL-3.0)."

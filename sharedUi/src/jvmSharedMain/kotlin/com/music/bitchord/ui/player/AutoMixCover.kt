@@ -285,7 +285,7 @@ fun rememberMiniAutoMixArtwork(
     AutoMixRevealClockEffect()
 
     return { model, modifier ->
-        AutoMixCover(cover.framesFor(occurrence, gate), modifier, blur = false) { artworkModifier ->
+        AutoMixCover(cover.framesFor(occurrence, gate), modifier, blur = false, revealKey = model, reveal = true) { artworkModifier ->
             AsyncImage(
                 model = model,
                 contentDescription = null,
@@ -314,10 +314,13 @@ internal fun AutoMixCover(
     frames: AutoMixCoverFrames?,
     modifier: Modifier,
     blur: Boolean,
+    /** The artwork [fallback] draws, so a change of song outside an AutoMix blend dissolves too. */
+    revealKey: Any? = null,
+    reveal: Boolean = revealKey != null,
     fallback: @Composable (Modifier) -> Unit,
 ) {
     if (frames == null) {
-        fallback(modifier)
+        if (!reveal) fallback(modifier) else SongChangeReveal(revealKey, modifier, blur, fallback)
         return
     }
     val base = frames.base
@@ -387,13 +390,76 @@ internal fun DecodedCover(result: DecodedAutoMixCover, modifier: Modifier) {
 
 @Composable
 internal fun AutoMixPlayerCover(art: PlayerArtwork, frames: AutoMixCoverFrames?, modifier: Modifier) {
-    AutoMixCover(frames, modifier, blur = true) { artworkModifier ->
+    AutoMixCover(frames, modifier, blur = true, revealKey = art.request) { artworkModifier ->
         AsyncImage(
             model = art.request,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             onState = art::onState,
             modifier = artworkModifier,
+        )
+    }
+}
+
+private class ShownCover {
+    var key: Any? = null
+}
+
+private const val REVEAL_BLUR_STEPS = 64
+private const val SONG_CHANGE_REVEAL_MS = 2_600
+
+/**
+ * The artwork dissolve for a change of song outside an AutoMix blend (a skip, a plain next):
+ * the last cover stays underneath while the next is revealed over it, sharpening out of a blur.
+ * Ported from Laya (github.com/impin2rex/Laya, GPL-3.0). Reduce animation makes it a cut.
+ */
+@Composable
+private fun SongChangeReveal(
+    key: Any?,
+    modifier: Modifier,
+    blur: Boolean,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val reduced by PlayerSettings.reduceAnimation.collectAsState()
+    val shown = remember { ShownCover() }
+    val outgoing = remember(key) {
+        val before = shown.key
+        if (key != null && before != null && before != key && !reduced) before else null
+    }
+    SideEffect { if (key != null) shown.key = key }
+    val reveal = remember(key) { androidx.compose.animation.core.Animatable(if (outgoing == null) 1f else 0f) }
+    var done by remember(key) { mutableStateOf(outgoing == null) }
+    LaunchedEffect(key) {
+        if (outgoing == null) return@LaunchedEffect
+        reveal.animateTo(1f, androidx.compose.animation.core.tween(SONG_CHANGE_REVEAL_MS, easing = androidx.compose.animation.core.LinearEasing))
+        done = true
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val blurs = remember(density) { arrayOfNulls<androidx.compose.ui.graphics.RenderEffect>(REVEAL_BLUR_STEPS + 1) }
+    Box(modifier) {
+        if (!done && outgoing != null) {
+            AsyncImage(
+                model = outgoing,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        content(
+            if (done) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
+                val p = reveal.value
+                val eased = p * p * (3f - 2f * p)
+                val revealed = eased + (p - eased) * 0.25f
+                alpha = revealed
+                renderEffect = if (!blur || revealed >= 0.85f) null else {
+                    val left = 1f - revealed / 0.85f
+                    val step = Math.round(left * left * REVEAL_BLUR_STEPS)
+                    if (step == 0) null else blurs[step] ?: run {
+                        val radius = 20f * density * step / REVEAL_BLUR_STEPS
+                        androidx.compose.ui.graphics.BlurEffect(radius, radius, androidx.compose.ui.graphics.TileMode.Clamp).also { blurs[step] = it }
+                    }
+                }
+            },
         )
     }
 }

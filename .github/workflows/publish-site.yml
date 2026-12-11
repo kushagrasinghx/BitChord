@@ -1,0 +1,22 @@
+name: Publish site
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack site into docs
+        run: |
+          mkdir -p docs
+          cat site-pack/site-part*.txt | base64 -d | tar xJ -C docs
+          ls -la docs docs/assets | head -50
+      - name: Commit
+        run: |
+          git config user.name "wavr-bot"
+          git config user.email "wavr-bot@users.noreply.github.com"
+          git add docs
+          git commit -m "Publish wavr site" || echo "nothing to commit"
+          git push

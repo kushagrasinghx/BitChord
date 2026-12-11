@@ -1,0 +1,39 @@
+name: Discord fix
+on:
+  workflow_dispatch:
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open channels to everyone (rules gate via Member role is not assigned automatically)
+        env:
+          T: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,time,urllib.request,urllib.error
+          T=os.environ["T"];A="https://discord.com/api/v10"
+          def c(m,p,b=None):
+              for _ in range(6):
+                  r=urllib.request.Request(A+p,method=m,data=json.dumps(b).encode() if b is not None else None,headers={"Authorization":"Bot "+T,"Content-Type":"application/json","User-Agent":"DiscordBot (https://github.com/flamex111/wavr, 1.0)"})
+                  try:
+                      with urllib.request.urlopen(r) as x:
+                          d=x.read();time.sleep(.6);return json.loads(d) if d else {}
+                  except urllib.error.HTTPError as e:
+                      body=e.read().decode()
+                      if e.code==429: time.sleep(float(json.loads(body).get("retry_after",2))+.3);continue
+                      print("ERR",m,p,e.code,body[:200]);return None
+          G=c("GET","/users/@me/guilds")[0]["id"]
+          ch=c("GET",f"/guilds/{G}/channels")
+          cats={x["id"]:x for x in ch if x["type"]==4}
+          V=1<<10;H=1<<16;S=1<<11
+          for x in ch:
+              cat=x if x["type"]==4 else cats.get(x.get("parent_id"))
+              if not cat or cat["name"] in ("STAFF","START HERE"): continue
+              ro=x["name"] in ("releases","changelog","roadmap","download","github-feed") or cat["name"]=="APP"
+              ow=[{"id":G,"type":0,"allow":str(V|H|(0 if ro else S)),"deny":str(S if ro else 0)}]
+              c("PATCH",f"/channels/{x['id']}",{"permission_overwrites":ow})
+          # make announcements a News channel
+          for x in ch:
+              if x["name"]=="announcements": print("announcements",c("PATCH",f"/channels/{x['id']}",{"type":5}))
+          print("fixed")
+          PY

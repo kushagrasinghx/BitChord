@@ -22,6 +22,9 @@ internal actual fun uptimeMillis(): Long = SystemClock.uptimeMillis()
 internal actual val renderEffectBlurSupported: Boolean
     get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+// Phones and tablets keep the one-pane-at-a-time landscape switch.
+internal actual val desktopStackedPlayerPanes: Boolean = false
+
 @Composable
 internal actual fun KeepScreenOn(enabled: Boolean) {
     val view = LocalView.current

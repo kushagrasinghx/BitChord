@@ -1,0 +1,803 @@
+package com.music.wavr.desktop.state
+
+import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.innertube.InnerTubeXResolver
+import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.lyrics.LyricsRepository
+import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.model.BrowseItem
+import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.model.DetailPage
+import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.SearchFilter
+import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.UiState
+import com.music.bitchord.data.model.durationMillis
+import com.music.bitchord.data.spotify.SpotifyImportTrack
+import com.music.bitchord.data.spotify.SpotifyImporter
+import com.music.wavr.desktop.player.DesktopPlayerHost
+import com.music.wavr.desktop.player.MpvPlayerEngine
+import com.music.wavr.desktop.storage.DesktopConfigStore
+import com.music.wavr.desktop.storage.DesktopPaths
+import com.music.wavr.desktop.storage.DesktopSettings
+import com.music.wavr.desktop.storage.LibrarySortOrder
+import com.music.wavr.desktop.storage.LibraryStore
+import com.music.wavr.desktop.storage.PersistedLibrary
+import com.music.wavr.desktop.storage.SavedAlbum
+import com.music.wavr.desktop.storage.SavedPlaylist
+import com.music.wavr.desktop.storage.StoredSong
+import com.music.wavr.desktop.storage.WavrThemeMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.Closeable
+import java.util.UUID
+
+enum class WavrTab {
+    HOME,
+    LIBRARY,
+    SEARCH,
+    SPOTIFY,
+    SETTINGS,
+}
+
+enum class LibrarySegment {
+    ALBUMS,
+    PLAYLISTS,
+}
+
+data class LyricsUiState(
+    val trackId: String? = null,
+    val loading: Boolean = false,
+    val lines: List<LyricLine> = emptyList(),
+    val source: LyricsSource? = null,
+    val error: String? = null,
+)
+
+data class SpotifyImportUiState(
+    val urlInput: String = "",
+    val isImporting: Boolean = false,
+    val stageText: String = "",
+    val playlistName: String = "",
+    val completed: Int = 0,
+    val total: Int = 0,
+    val matchedSongs: List<Song> = emptyList(),
+    val unmatchedTracks: List<SpotifyImportTrack> = emptyList(),
+    val error: String? = null,
+    val savedNotice: String? = null,
+)
+
+data class WavrUiState(
+    val activeTab: WavrTab = WavrTab.HOME,
+    val librarySegment: LibrarySegment = LibrarySegment.ALBUMS,
+    val librarySearchQuery: String = "",
+    val settings: DesktopSettings = DesktopSettings(),
+    val savedAlbums: List<SavedAlbum> = emptyList(),
+    val savedPlaylists: List<SavedPlaylist> = emptyList(),
+    val likedSongs: List<Song> = emptyList(),
+    val history: List<Song> = emptyList(),
+    val homeLoading: Boolean = false,
+    val homeError: String? = null,
+    val homeShelves: List<HomeShelf> = emptyList(),
+    val coverflowAlbums: List<SavedAlbum> = emptyList(),
+    val activeCoverflowIndex: Int = 0,
+    val rankedItems: List<ShelfItem> = emptyList(),
+    val searchQuery: String = "",
+    val searchFilter: SearchFilter = SearchFilter.ALL,
+    val searchSuggestions: List<String> = emptyList(),
+    val searchLoading: Boolean = false,
+    val searchResults: List<SearchResult> = emptyList(),
+    val searchError: String? = null,
+    val detailPage: DetailPage? = null,
+    val detailLoading: Boolean = false,
+    val showNowPlaying: Boolean = false,
+    val showQueueDrawer: Boolean = false,
+    val lyrics: LyricsUiState = LyricsUiState(),
+    val spotifyImport: SpotifyImportUiState = SpotifyImportUiState(),
+    val toastMessage: String? = null,
+)
+
+class WavrAppState(
+    private val store: LibraryStore = LibraryStore(),
+    autoLoadNetwork: Boolean = true,
+) : Closeable {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val player = MpvPlayerEngine(
+        onTrackStarted = { song ->
+            recordHistory(song)
+            loadLyricsFor(song)
+        },
+    )
+
+    init {
+        // The sharedUi player surfaces (video picture, video-mode choice)
+        // read the engine through the host.
+        DesktopPlayerHost.attach(player)
+        scope.launch {
+            player.state.collect { DesktopPlayerHost.setVideoMode(it.videoMode) }
+        }
+    }
+
+
+    private val _ui = MutableStateFlow(WavrUiState())
+    val ui: StateFlow<WavrUiState> = _ui.asStateFlow()
+
+    private var lyricsJob: Job? = null
+    private var searchJob: Job? = null
+    private var suggestJob: Job? = null
+    private var detailJob: Job? = null
+    private var spotifyJob: Job? = null
+
+    init {
+        InnerTubeXResolver.init(
+            filesDir = DesktopPaths.dataDir,
+            store = DesktopConfigStore(),
+            poTokenProvider = null,
+        )
+
+        val persisted = store.load()
+        _ui.update {
+            it.copy(
+                settings = persisted.settings,
+                savedAlbums = persisted.savedAlbums,
+                savedPlaylists = persisted.savedPlaylists,
+                likedSongs = persisted.likedSongs.map(StoredSong::toSong),
+                history = persisted.history.map(StoredSong::toSong),
+                coverflowAlbums = persisted.savedAlbums,
+            )
+        }
+        player.configure(
+            customMpvPath = persisted.settings.mpvCustomPath,
+            audioQualityKbps = persisted.settings.audioQualityKbps,
+            gapless = persisted.settings.gaplessEnabled,
+            autoplay = persisted.settings.autoplayEnabled,
+            videoMode = persisted.settings.videoModeEnabled,
+            volume = persisted.settings.volume,
+        )
+
+        if (autoLoadNetwork) {
+            refreshHome()
+        }
+    }
+
+    fun selectTab(tab: WavrTab) {
+        _ui.update { it.copy(activeTab = tab, detailPage = null, showNowPlaying = false) }
+    }
+
+    fun setLibrarySegment(seg: LibrarySegment) {
+        _ui.update { it.copy(librarySegment = seg) }
+    }
+
+    fun setLibrarySearchQuery(q: String) {
+        _ui.update { it.copy(librarySearchQuery = q) }
+    }
+
+    fun cycleLibrarySort() {
+        val next = when (_ui.value.settings.librarySortOrder) {
+            LibrarySortOrder.RECENT -> LibrarySortOrder.TITLE
+            LibrarySortOrder.TITLE -> LibrarySortOrder.ARTIST
+            LibrarySortOrder.ARTIST -> LibrarySortOrder.RECENT
+        }
+        updateSettings { it.copy(librarySortOrder = next) }
+        showToast("Sorted by ${next.label}")
+    }
+
+    fun cycleLibraryGridDensity() {
+        val nextCols = when (_ui.value.settings.libraryGridColumns) {
+            4 -> 5
+            5 -> 6
+            else -> 4
+        }
+        updateSettings { it.copy(libraryGridColumns = nextCols) }
+    }
+
+    fun toggleTheme() {
+        val next = if (_ui.value.settings.theme == WavrThemeMode.OBSIDIAN) {
+            WavrThemeMode.BONE
+        } else {
+            WavrThemeMode.OBSIDIAN
+        }
+        setTheme(next)
+    }
+
+    fun setTheme(mode: WavrThemeMode) {
+        updateSettings { it.copy(theme = mode) }
+    }
+
+    fun setAudioQuality(kbps: Int) {
+        updateSettings { it.copy(audioQualityKbps = kbps) }
+        player.configure(
+            customMpvPath = _ui.value.settings.mpvCustomPath,
+            audioQualityKbps = kbps,
+            gapless = _ui.value.settings.gaplessEnabled,
+            autoplay = _ui.value.settings.autoplayEnabled,
+            videoMode = _ui.value.settings.videoModeEnabled,
+            volume = player.state.value.volume,
+        )
+    }
+
+    fun setCustomMpvPath(path: String) {
+        updateSettings { it.copy(mpvCustomPath = path) }
+        player.refreshMpvStatus(path)
+    }
+
+    fun setGapless(enabled: Boolean) {
+        updateSettings { it.copy(gaplessEnabled = enabled) }
+        player.configure(
+            customMpvPath = _ui.value.settings.mpvCustomPath,
+            audioQualityKbps = _ui.value.settings.audioQualityKbps,
+            gapless = enabled,
+            autoplay = _ui.value.settings.autoplayEnabled,
+            videoMode = _ui.value.settings.videoModeEnabled,
+            volume = player.state.value.volume,
+        )
+    }
+
+    fun setAutoplay(enabled: Boolean) {
+        updateSettings { it.copy(autoplayEnabled = enabled) }
+        player.configure(
+            customMpvPath = _ui.value.settings.mpvCustomPath,
+            audioQualityKbps = _ui.value.settings.audioQualityKbps,
+            gapless = _ui.value.settings.gaplessEnabled,
+            autoplay = enabled,
+            videoMode = _ui.value.settings.videoModeEnabled,
+            volume = player.state.value.volume,
+        )
+    }
+
+    fun setVolume(vol: Int) {
+        player.setVolume(vol)
+        updateSettings { it.copy(volume = vol.coerceIn(0, 100)) }
+    }
+
+    fun setShowNowPlaying(show: Boolean) {
+        _ui.update { it.copy(showNowPlaying = show) }
+        if (show) {
+            player.state.value.currentTrack?.let { current ->
+                if (_ui.value.lyrics.trackId != current.videoId && !_ui.value.lyrics.loading) {
+                    loadLyricsFor(current)
+                }
+            }
+        }
+    }
+
+    fun toggleQueueDrawer() {
+        _ui.update { it.copy(showQueueDrawer = !it.showQueueDrawer) }
+    }
+
+    fun setShowQueueDrawer(show: Boolean) {
+        _ui.update { it.copy(showQueueDrawer = show) }
+    }
+
+    fun selectCoverflowIndex(index: Int) {
+        val albums = _ui.value.coverflowAlbums
+        if (albums.isEmpty()) return
+        _ui.update { it.copy(activeCoverflowIndex = index.coerceIn(0, albums.lastIndex)) }
+    }
+
+    fun stepCoverflow(delta: Int) {
+        val albums = _ui.value.coverflowAlbums
+        if (albums.isEmpty()) return
+        val next = (_ui.value.activeCoverflowIndex + delta).mod(albums.size)
+        _ui.update { it.copy(activeCoverflowIndex = next) }
+    }
+
+    fun playCoverflowAlbum(album: SavedAlbum) {
+        if (album.tracks.isNotEmpty()) {
+            player.playTracks(album.tracks.map(StoredSong::toSong), 0)
+            return
+        }
+        val browseId = album.browseId
+        if (!browseId.isNullOrBlank()) {
+            scope.launch {
+                val songs = YtMusicRepository.allSongs(browseId).getOrNull().orEmpty()
+                if (songs.isNotEmpty()) {
+                    player.playTracks(songs, 0)
+                } else {
+                    openBrowse(browseId, album.title, album.artist, album.thumbnailUrl, BrowseType.ALBUM)
+                }
+            }
+        }
+    }
+
+    fun refreshHome() {
+        scope.launch {
+            _ui.update { it.copy(homeLoading = true, homeError = null) }
+            val result = YtMusicRepository.home()
+            result.onSuccess { feed ->
+                val shelves = feed.shelves
+                val albumCards = shelves.flatMap { it.items }
+                    .filter { !it.browseId.isNullOrBlank() && !it.thumbnailUrl.isNullOrBlank() }
+                    .distinctBy { it.browseId }
+                    .take(18)
+                    .mapIndexed { idx, item ->
+                        SavedAlbum(
+                            id = item.browseId ?: "yt-$idx",
+                            title = item.title,
+                            artist = item.subtitle.substringBefore("•").trim().ifBlank { "YouTube Music" },
+                            year = Regex("""\b(19|20)\d{2}\b""").find(item.subtitle)?.value ?: "",
+                            trackCount = 0,
+                            thumbnailUrl = item.thumbnailUrl,
+                            browseId = item.browseId,
+                        )
+                    }
+
+                val ranked = shelves.flatMap { it.items }
+                    .filter { !it.thumbnailUrl.isNullOrBlank() }
+                    .distinctBy { it.videoId ?: it.browseId ?: it.title }
+                    .take(8)
+
+                _ui.update { s ->
+                    val mergedCoverflow = if (s.savedAlbums.size >= 5) {
+                        s.savedAlbums
+                    } else {
+                        (s.savedAlbums + albumCards).distinctBy { it.id }.take(12)
+                    }
+                    // Also seed library grid view with live browsed albums if user has not saved any yet
+                    val gridAlbums = if (s.savedAlbums.isNotEmpty()) s.savedAlbums else albumCards
+                    s.copy(
+                        homeLoading = false,
+                        homeShelves = shelves,
+                        coverflowAlbums = mergedCoverflow,
+                        activeCoverflowIndex = (mergedCoverflow.size / 2).coerceIn(0, (mergedCoverflow.size - 1).coerceAtLeast(0)),
+                        rankedItems = ranked,
+                        savedAlbums = gridAlbums,
+                    )
+                }
+            }.onFailure { err ->
+                _ui.update {
+                    it.copy(
+                        homeLoading = false,
+                        homeError = err.message ?: "Unable to reach YouTube Music",
+                    )
+                }
+            }
+        }
+    }
+
+    fun onSearchQueryChanged(query: String) {
+        _ui.update { it.copy(searchQuery = query) }
+        suggestJob?.cancel()
+        if (query.trim().length < 2) {
+            _ui.update { it.copy(searchSuggestions = emptyList()) }
+            return
+        }
+        suggestJob = scope.launch {
+            val sug = YtMusicRepository.searchSuggestions(query.trim()).getOrNull().orEmpty()
+            _ui.update { it.copy(searchSuggestions = sug.take(6)) }
+        }
+    }
+
+    fun setSearchFilter(filter: SearchFilter) {
+        _ui.update { it.copy(searchFilter = filter) }
+        if (_ui.value.searchQuery.isNotBlank()) {
+            submitSearch(_ui.value.searchQuery, filter)
+        }
+    }
+
+    fun submitSearch(query: String = _ui.value.searchQuery, filter: SearchFilter = _ui.value.searchFilter) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        _ui.update {
+            it.copy(
+                activeTab = WavrTab.SEARCH,
+                detailPage = null,
+                searchQuery = clean,
+                searchFilter = filter,
+                searchLoading = true,
+                searchError = null,
+                searchSuggestions = emptyList(),
+            )
+        }
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            YtMusicRepository.search(clean, filter)
+                .onSuccess { results ->
+                    _ui.update { it.copy(searchLoading = false, searchResults = results) }
+                }
+                .onFailure { err ->
+                    _ui.update { it.copy(searchLoading = false, searchError = err.message ?: "Search failed") }
+                }
+        }
+    }
+
+    fun openShelfItem(item: ShelfItem) {
+        if (!item.videoId.isNullOrBlank()) {
+            val song = Song(
+                videoId = item.videoId!!,
+                title = item.title,
+                artist = item.subtitle.substringBefore("•").trim().ifBlank { "Unknown Artist" },
+                thumbnailUrl = item.thumbnailUrl,
+                isVideo = item.isVideo,
+            )
+            player.playSingle(song)
+            return
+        }
+        if (!item.browseId.isNullOrBlank()) {
+            openBrowse(
+                browseId = item.browseId!!,
+                title = item.title,
+                subtitle = item.subtitle,
+                thumbnailUrl = item.thumbnailUrl,
+                type = if (item.browseId!!.startsWith("MPRE")) BrowseType.ALBUM else BrowseType.PLAYLIST,
+            )
+        }
+    }
+
+    fun openBrowseItem(item: BrowseItem) {
+        openBrowse(item.browseId, item.title, item.subtitle, item.thumbnailUrl, item.type)
+    }
+
+    fun openSavedAlbum(album: SavedAlbum) {
+        if (album.tracks.isNotEmpty() && album.browseId.isNullOrBlank()) {
+            _ui.update {
+                it.copy(
+                    detailPage = DetailPage(
+                        browseId = album.id,
+                        title = album.title,
+                        subtitle = listOfNotNull(album.artist.takeIf { a -> a.isNotBlank() }, album.year.takeIf { y -> y.isNotBlank() }).joinToString(" · "),
+                        thumbnailUrl = album.thumbnailUrl,
+                        songs = UiState.Success(album.tracks.map(StoredSong::toSong)),
+                        type = BrowseType.ALBUM,
+                    ),
+                    detailLoading = false,
+                )
+            }
+            return
+        }
+        val bid = album.browseId ?: album.id
+        openBrowse(
+            browseId = bid,
+            title = album.title,
+            subtitle = listOfNotNull(album.artist.takeIf { it.isNotBlank() }, album.year.takeIf { it.isNotBlank() }).joinToString(" · "),
+            thumbnailUrl = album.thumbnailUrl,
+            type = BrowseType.ALBUM,
+            fallbackTracks = album.tracks.map(StoredSong::toSong),
+        )
+    }
+
+    fun openSavedPlaylist(playlist: SavedPlaylist) {
+        _ui.update {
+            it.copy(
+                detailPage = DetailPage(
+                    browseId = playlist.id,
+                    title = playlist.name,
+                    subtitle = playlist.description.ifBlank { "${playlist.tracks.size} tracks · ${playlist.source}" },
+                    thumbnailUrl = playlist.thumbnailUrl ?: playlist.tracks.firstOrNull()?.thumbnailUrl,
+                    songs = UiState.Success(playlist.tracks.map(StoredSong::toSong)),
+                    type = BrowseType.PLAYLIST,
+                ),
+                detailLoading = false,
+            )
+        }
+    }
+
+    fun openBrowse(
+        browseId: String,
+        title: String,
+        subtitle: String,
+        thumbnailUrl: String?,
+        type: BrowseType,
+        fallbackTracks: List<Song> = emptyList(),
+    ) {
+        _ui.update {
+            it.copy(
+                detailLoading = true,
+                detailPage = DetailPage(
+                    browseId = browseId,
+                    title = title,
+                    subtitle = subtitle,
+                    thumbnailUrl = thumbnailUrl,
+                    songs = if (fallbackTracks.isNotEmpty()) UiState.Success(fallbackTracks) else UiState.Loading,
+                    type = type,
+                ),
+            )
+        }
+        detailJob?.cancel()
+        detailJob = scope.launch {
+            val res = YtMusicRepository.browseSongs(browseId)
+            res.onSuccess { page ->
+                val resolvedTitle = page.header?.title?.takeIf { it.isNotBlank() } ?: title
+                val resolvedSubtitle = page.header?.subtitle?.takeIf { it.isNotBlank() } ?: subtitle
+                val resolvedThumb = page.header?.thumbnailUrl ?: thumbnailUrl
+                _ui.update {
+                    it.copy(
+                        detailLoading = false,
+                        detailPage = DetailPage(
+                            browseId = browseId,
+                            title = resolvedTitle,
+                            subtitle = resolvedSubtitle,
+                            thumbnailUrl = resolvedThumb,
+                            songs = UiState.Success(page.songs),
+                            type = type,
+                            continuation = page.continuation,
+                            description = page.description,
+                        ),
+                    )
+                }
+            }.onFailure { err ->
+                if (fallbackTracks.isEmpty()) {
+                    _ui.update { s ->
+                        s.copy(
+                            detailLoading = false,
+                            detailPage = s.detailPage?.copy(songs = UiState.Error(err.message ?: "Could not load tracks")),
+                        )
+                    }
+                } else {
+                    _ui.update { it.copy(detailLoading = false) }
+                }
+            }
+        }
+    }
+
+    fun closeDetail() {
+        _ui.update { it.copy(detailPage = null) }
+    }
+
+    /** Opens the playing track's album page, from the Now Playing album link. */
+    fun openSongAlbum(song: Song) {
+        val id = song.albumId ?: return
+        _ui.update { it.copy(showNowPlaying = false) }
+        openBrowse(
+            browseId = id,
+            title = song.albumName ?: song.title,
+            subtitle = song.artist,
+            thumbnailUrl = song.thumbnailUrl,
+            type = BrowseType.ALBUM,
+        )
+    }
+
+    /** Opens an artist page from the Now Playing credit line; untracked credits get a toast. */
+    fun openSongArtist(browseId: String?, name: String) {
+        if (browseId.isNullOrBlank()) {
+            showToast("No artist page linked for $name")
+            return
+        }
+        _ui.update { it.copy(showNowPlaying = false) }
+        openBrowse(
+            browseId = browseId,
+            title = name,
+            subtitle = "Artist",
+            thumbnailUrl = null,
+            type = BrowseType.ARTIST,
+        )
+    }
+
+    fun toggleLike(song: Song) {
+        val current = _ui.value.likedSongs
+        val exists = current.any { it.videoId == song.videoId }
+        val updated = if (exists) current.filterNot { it.videoId == song.videoId } else listOf(song) + current
+        _ui.update { it.copy(likedSongs = updated) }
+        persist()
+        showToast(if (exists) "Removed from Liked Songs" else "Added to Liked Songs")
+    }
+
+    fun isLiked(videoId: String): Boolean = _ui.value.likedSongs.any { it.videoId == videoId }
+
+    fun toggleSaveAlbum(detail: DetailPage) {
+        val existing = _ui.value.savedAlbums
+        val already = existing.any { it.id == detail.browseId || it.browseId == detail.browseId }
+        val songs = (detail.songs as? UiState.Success)?.data.orEmpty()
+        val updated = if (already) {
+            existing.filterNot { it.id == detail.browseId || it.browseId == detail.browseId }
+        } else {
+            val newAlbum = SavedAlbum(
+                id = detail.browseId,
+                title = detail.title,
+                artist = detail.subtitle.substringBefore("·").substringBefore("•").trim().ifBlank { "Artist" },
+                year = Regex("""\b(19|20)\d{2}\b""").find(detail.subtitle)?.value ?: "",
+                trackCount = songs.size,
+                thumbnailUrl = detail.thumbnailUrl,
+                browseId = detail.browseId,
+                tracks = songs.map(StoredSong::from),
+            )
+            listOf(newAlbum) + existing
+        }
+        _ui.update { it.copy(savedAlbums = updated, coverflowAlbums = if (updated.isNotEmpty()) updated else it.coverflowAlbums) }
+        persist()
+        showToast(if (already) "Removed from Library" else "Saved to Albums")
+    }
+
+    fun isAlbumSaved(browseId: String): Boolean =
+        _ui.value.savedAlbums.any { it.id == browseId || it.browseId == browseId }
+
+    fun loadLyricsFor(song: Song) {
+        lyricsJob?.cancel()
+        _ui.update {
+            it.copy(
+                lyrics = LyricsUiState(
+                    trackId = song.videoId,
+                    loading = true,
+                    lines = emptyList(),
+                    source = null,
+                    error = null,
+                ),
+            )
+        }
+        lyricsJob = scope.launch {
+            val dur = player.state.value.durationMs.takeIf { it > 0L } ?: song.durationMillis()
+            val result = runCatching {
+                LyricsRepository.lyrics(
+                    videoId = song.videoId,
+                    title = song.title,
+                    artist = song.artist,
+                    durationMs = dur,
+                    album = song.albumName,
+                    prioritizeSyllableSync = true,
+                )
+            }.getOrNull()
+
+            _ui.update {
+                it.copy(
+                    lyrics = LyricsUiState(
+                        trackId = song.videoId,
+                        loading = false,
+                        lines = result?.lines.orEmpty(),
+                        source = result?.source,
+                        error = if (result == null || result.lines.isEmpty()) "No synced lyrics found for this track." else null,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun onSpotifyUrlChanged(url: String) {
+        _ui.update { it.copy(spotifyImport = it.spotifyImport.copy(urlInput = url, error = null, savedNotice = null)) }
+    }
+
+    fun startSpotifyImport() {
+        val raw = _ui.value.spotifyImport.urlInput.trim()
+        val playlistId = SpotifyImporter.extractPlaylistId(raw)
+        if (playlistId == null) {
+            _ui.update {
+                it.copy(
+                    spotifyImport = it.spotifyImport.copy(
+                        error = "Paste a valid Spotify playlist link (https://open.spotify.com/playlist/...)",
+                    ),
+                )
+            }
+            return
+        }
+
+        spotifyJob?.cancel()
+        spotifyJob = scope.launch {
+            _ui.update {
+                it.copy(
+                    spotifyImport = it.spotifyImport.copy(
+                        isImporting = true,
+                        stageText = "Fetching Spotify playlist…",
+                        error = null,
+                        savedNotice = null,
+                        matchedSongs = emptyList(),
+                        unmatchedTracks = emptyList(),
+                        completed = 0,
+                        total = 0,
+                    ),
+                )
+            }
+            runCatching {
+                val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(playlistId)
+                _ui.update {
+                    it.copy(
+                        spotifyImport = it.spotifyImport.copy(
+                            playlistName = name,
+                            total = tracks.size,
+                            stageText = "Matching ${tracks.size} tracks on YouTube Music…",
+                        ),
+                    )
+                }
+                val (matched, unmatched) = SpotifyImporter.resolveToSongs(
+                    tracks = tracks,
+                    onProgress = { done, total ->
+                        _ui.update {
+                            it.copy(
+                                spotifyImport = it.spotifyImport.copy(
+                                    completed = done,
+                                    total = total,
+                                    stageText = "Matched $done of $total tracks…",
+                                ),
+                            )
+                        }
+                    },
+                )
+                _ui.update {
+                    it.copy(
+                        spotifyImport = it.spotifyImport.copy(
+                            isImporting = false,
+                            playlistName = name,
+                            matchedSongs = matched,
+                            unmatchedTracks = unmatched,
+                            stageText = "Ready — ${matched.size} of ${tracks.size} matched",
+                        ),
+                    )
+                }
+            }.onFailure { err ->
+                _ui.update {
+                    it.copy(
+                        spotifyImport = it.spotifyImport.copy(
+                            isImporting = false,
+                            error = err.message ?: "Spotify import failed. Make sure the playlist is public.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveImportedSpotifyPlaylist(playImmediately: Boolean) {
+        val imp = _ui.value.spotifyImport
+        if (imp.matchedSongs.isEmpty()) return
+        val newPlaylist = SavedPlaylist(
+            id = "spotify-${UUID.randomUUID().toString().take(8)}",
+            name = imp.playlistName.ifBlank { "Imported Spotify Playlist" },
+            description = "Imported from Spotify · ${imp.matchedSongs.size} tracks",
+            thumbnailUrl = imp.matchedSongs.firstOrNull()?.thumbnailUrl,
+            source = "spotify",
+            tracks = imp.matchedSongs.map(StoredSong::from),
+        )
+        _ui.update {
+            it.copy(
+                savedPlaylists = listOf(newPlaylist) + it.savedPlaylists,
+                spotifyImport = it.spotifyImport.copy(savedNotice = "Saved '${newPlaylist.name}' to Library"),
+            )
+        }
+        persist()
+        if (playImmediately) {
+            player.playTracks(imp.matchedSongs, 0)
+        }
+    }
+
+    fun showToast(message: String) {
+        _ui.update { it.copy(toastMessage = message) }
+    }
+
+    fun clearToast() {
+        _ui.update { it.copy(toastMessage = null) }
+    }
+
+    private fun recordHistory(song: Song) {
+        _ui.update { s ->
+            val updated = (listOf(song) + s.history.filterNot { it.videoId == song.videoId }).take(50)
+            s.copy(history = updated)
+        }
+        persist()
+    }
+
+    private fun updateSettings(transform: (DesktopSettings) -> DesktopSettings) {
+        _ui.update { it.copy(settings = transform(it.settings)) }
+        persist()
+    }
+
+    private fun persist() {
+        val s = _ui.value
+        store.save(
+            PersistedLibrary(
+                settings = s.settings,
+                savedAlbums = s.savedAlbums,
+                savedPlaylists = s.savedPlaylists,
+                likedSongs = s.likedSongs.map(StoredSong::from),
+                history = s.history.map(StoredSong::from),
+            ),
+        )
+    }
+
+    override fun close() {
+        lyricsJob?.cancel()
+        searchJob?.cancel()
+        suggestJob?.cancel()
+        detailJob?.cancel()
+        spotifyJob?.cancel()
+        player.close()
+        scope.cancel()
+    }
+}

@@ -1,0 +1,25 @@
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+index 94649f7..68b5232 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+@@ -77,6 +77,20 @@ fun main(args: Array<String>) {
+         DisposableEffect(Unit) {
+             onDispose { appState.close() }
+         }
++        // Screenshot/verification hooks: -Dwavr.startTab=RECEIVE opens a tab,
++        // -Dwavr.autoReceive=true starts the handoff receiver at launch.
++        LaunchedEffect(Unit) {
++            System.getProperty("wavr.startTab")?.let { name ->
++                runCatching { WavrTab.valueOf(name) }.getOrNull()?.let(appState::selectTab)
++            }
++            if (System.getProperty("wavr.theme") == "obsidian") {
++                // Bone is the default; one toggle lands on Obsidian.
++                appState.toggleTheme()
++            }
++            if (System.getProperty("wavr.autoReceive") == "true") {
++                appState.handoffReceiver.start()
++            }
++        }
+ 
+         // The usable screen area (taskbar excluded). A window taller than this puts the
+         // bottom player bar under the taskbar, so the default size is capped to it.

@@ -1,0 +1,90 @@
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+index 37170c0..02d5806 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -308,6 +308,8 @@ class WavrAppState(
+             automix = persisted.settings.automixEnabled,
+             automixFadeSeconds = persisted.settings.automixFadeSeconds,
+         )
++        com.music.bitchord.data.lyrics.LyricsTranslation.cacheDir = com.music.wavr.desktop.storage.DesktopPaths.cacheDir
++        com.music.bitchord.data.aifilter.AiSongs.hide.value = persisted.settings.hideAiSongs
+         DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
+         DesktopPlayerHost.setAutomixEnabled(persisted.settings.automixEnabled)
+         DesktopPlayerHost.setArtworkTransitions(
+@@ -404,6 +406,11 @@ class WavrAppState(
+         )
+     }
+ 
++    fun setHideAiSongs(enabled: Boolean) {
++        updateSettings { it.copy(hideAiSongs = enabled) }
++        com.music.bitchord.data.aifilter.AiSongs.hide.value = enabled
++    }
++
+     fun setAutoplay(enabled: Boolean) {
+         updateSettings { it.copy(autoplayEnabled = enabled) }
+         player.configure(
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
+index 4d689a1..6c1cc31 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
+@@ -26,6 +26,7 @@ data class DesktopSettings(
+     val mpvCustomPath: String = "",
+     val gaplessEnabled: Boolean = true,
+     val autoplayEnabled: Boolean = true,
++    val hideAiSongs: Boolean = true,
+     val animatedArtworkEnabled: Boolean = true,
+     val automixEnabled: Boolean = true,
+     val automixFadeSeconds: Int = 10,
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+index 2e32600..8f0b73c 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+@@ -63,6 +63,7 @@ fun SettingsScreen(
+     onRedetectMpv: () -> Unit,
+     onToggleGapless: (Boolean) -> Unit,
+     onToggleAutoplay: (Boolean) -> Unit,
++    onToggleHideAiSongs: (Boolean) -> Unit = {},
+     onToggleAnimatedArtwork: (Boolean) -> Unit = {},
+     onToggleAutomix: (Boolean) -> Unit = {},
+     onToggleAutomixArt: (Boolean) -> Unit = {},
+@@ -260,6 +261,12 @@ fun SettingsScreen(
+                     checked = settings.autoplayEnabled,
+                     onCheckedChange = onToggleAutoplay,
+                 )
++                SettingsSwitchRow(
++                    title = "Hide AI songs",
++                    subtitle = "Keeps songs from AI channels (AiSList) out of search, quick picks and radio, and marks the rest with an AI badge. Topic channels cannot be caught",
++                    checked = settings.hideAiSongs,
++                    onCheckedChange = onToggleHideAiSongs,
++                )
+                 SettingsSwitchRow(
+                     title = "Animated artwork",
+                     subtitle = "Looping motion art (Apple / Tidal / community canvas) behind Now Playing",
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+index 89bba01..eb8ea41 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+@@ -125,6 +125,7 @@ fun WavrDesktopApp(
+         onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
+         onToggleGapless = appState::setGapless,
+         onToggleAutoplay = appState::setAutoplay,
++        onToggleHideAiSongs = appState::setHideAiSongs,
+         onToggleAnimatedArtwork = appState::setAnimatedArtwork,
+         onToggleAutomix = appState::setAutomix,
+         onToggleAutomixArt = appState::setAutomixArtTransition,
+@@ -220,6 +221,7 @@ fun WavrDesktopRoot(
+     onRedetectMpv: () -> Unit = {},
+     onToggleGapless: (Boolean) -> Unit = {},
+     onToggleAutoplay: (Boolean) -> Unit = {},
++    onToggleHideAiSongs: (Boolean) -> Unit = {},
+     onToggleAnimatedArtwork: (Boolean) -> Unit = {},
+     onToggleAutomix: (Boolean) -> Unit = {},
+     onToggleAutomixArt: (Boolean) -> Unit = {},
+@@ -380,6 +382,7 @@ fun WavrDesktopRoot(
+                                 onRedetectMpv = onRedetectMpv,
+                                 onToggleGapless = onToggleGapless,
+                                 onToggleAutoplay = onToggleAutoplay,
++                                onToggleHideAiSongs = onToggleHideAiSongs,
+                                 onToggleAnimatedArtwork = onToggleAnimatedArtwork,
+                                 onToggleAutomix = onToggleAutomix,
+                                 onToggleAutomixArt = onToggleAutomixArt,

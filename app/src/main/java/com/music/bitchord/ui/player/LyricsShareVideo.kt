@@ -104,9 +104,11 @@ internal fun shareTimeline(lines: List<LyricsShareLine>): ShareTimeline? {
             ?: (if (line.isGap) lines.drop(index + 1).firstOrNull { !it.isGap && it.startMs != null }?.startMs else null)
             ?: return@forEachIndexed
 
-        // A story takes a minute; past that the clip is cut, never stretched.
-        // The card's character budget bounds the words, not the time: picks
-        // spread across a song each bring up to [MAX_GAP_SHARE_MS] of break.
+        // A safety stop, not a story length: every line a listener realistically
+        // picks plays in full (lines past a minute were once left out of the
+        // video while still on the card). The card's character budget bounds
+        // the words, not the time, and picks spread across a song each bring
+        // up to 20s of break, so without one a 60 fps export could run on.
         val room = MAX_SHARE_MS - cursor
         if (room <= MIN_LINE_MS) return@forEachIndexed
         val end = minOf(rawEnd, start + room)
@@ -541,8 +543,8 @@ private const val VIDEO_MIME = "video/mp4"
 /** Long enough to read five lines in a story before it loops. */
 private const val MIN_LENGTH_MS = 10_000L
 
-/** Instagram's limit for one story clip, and WhatsApp's for a status. */
-private const val MAX_SHARE_MS = 60_000L
+/** The longest a share clip runs, as a guard against a runaway export. */
+private const val MAX_SHARE_MS = 180_000L
 
 /** Shorter than this and a "line" is a stamp glitch, not something sung. */
 private const val MIN_LINE_MS = 300L

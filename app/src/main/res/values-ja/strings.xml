@@ -30,6 +30,9 @@
     <string name="downloaded_songs">ダウンロード済みの曲</string>
     <string name="local_music">ローカルの音楽</string>
     <string name="audio_files_on_device">デバイス内のオーディオファイル</string>
+    <string name="offline_library">オフラインライブラリ</string>
+    <string name="offline_mode">オフラインモード</string>
+    <string name="offline_mode_subtitle">オンラインリクエストを行わず、ダウンロード済みまたは端末内の音楽を利用します</string>
     <string name="on_device">デバイス内</string>
     <string name="playlists">プレイリスト</string>
     <string name="new_playlist">新しいプレイリスト</string>
@@ -1175,6 +1178,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">ダウンロードと一緒に歌詞を保存</string>
+    <string name="download_lyrics_subtitle">オフライン再生用に、ダウンロードした各トラックの歌詞と翻訳を保存します。翻訳はオンライン翻訳サービスにリクエストされます。</string>
 
     <string name="search_languages">Search languages</string>
 

@@ -40,6 +40,9 @@
     <string name="download_addon_not_allowed">%1$s doesn\'t allow downloads, so your songs are being saved from your other sources instead.</string>
     <string name="download_addon_needs_lossless_output">%1$s only serves music while wired, USB or LDAC-class headphones are connected. Downloads skip it until one is, so your songs are being saved from your other sources instead.</string>
     <string name="audio_files_on_device">Audio files on device</string>
+    <string name="offline_library">Offline Library</string>
+    <string name="offline_mode">Offline mode</string>
+    <string name="offline_mode_subtitle">Use downloaded and on-device music without online requests</string>
     <string name="on_device">On Device</string>
     <string name="playlists">Playlists</string>
     <string name="new_playlist">New playlist</string>
@@ -484,6 +487,8 @@
     <string name="translation_language_description">The language the translate button turns lyrics into.</string>
     <string name="translation_language_app_default">App language</string>
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">Save lyrics with downloads</string>
+    <string name="download_lyrics_subtitle">Keeps the lyrics and translation with each downloaded track for offline playback. Translations are requested from an online translation service.</string>
     <string name="search_languages">Search languages</string>
     <string name="no_languages_match">No languages match</string>
     <string name="connect_account_first">Connect an account first</string>

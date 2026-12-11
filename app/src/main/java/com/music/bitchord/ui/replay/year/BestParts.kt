@@ -3,6 +3,7 @@ package com.music.bitchord.ui.replay.year
 import android.content.Context
 import android.util.Log
 import com.music.bitchord.data.innertube.Innertube
+import com.music.bitchord.data.lyrics.DownloadedLyrics
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
@@ -112,16 +113,18 @@ object BestParts {
      *
      * The same sources and order the player uses, and nothing when synced
      * lyrics are switched off: a source somebody turned off is one this app
-     * doesn't contact, and that holds here too. A file's own embedded lyrics
-     * come first, since they cost nothing.
+     * doesn't contact, and that holds here too. A downloaded track's own saved
+     * lyrics come first, then the file's embedded lyrics, since both cost
+     * nothing and both work with the connection off.
      */
     private suspend fun syncedLines(context: Context, song: Song, durationMs: Long): List<LyricLine>? {
         if (!AppSettings.syncedLyrics.value) return null
         return withTimeoutOrNull(LYRICS_TIMEOUT_MS) {
             try {
-                song.localUri
-                    ?.let { EmbeddedLyrics.forUri(context, it) }
-                    ?.takeIf(EmbeddedLyrics::isSynced)
+                DownloadedLyrics.lyrics(song.videoId)?.takeIf(EmbeddedLyrics::isSynced)
+                    ?: song.localUri
+                        ?.let { EmbeddedLyrics.forUri(context, it) }
+                        ?.takeIf(EmbeddedLyrics::isSynced)
                     ?: if (durationMs > 0) {
                         LyricsRepository.lyrics(
                             videoId = song.videoId,

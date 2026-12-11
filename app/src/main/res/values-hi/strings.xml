@@ -31,6 +31,9 @@
     <string name="downloaded_songs">डाउनलोड किए गए गाने</string>
     <string name="local_music">लोकल संगीत</string>
     <string name="audio_files_on_device">डिवाइस पर ऑडियो फ़ाइलें</string>
+    <string name="offline_library">ऑफ़लाइन लाइब्रेरी</string>
+    <string name="offline_mode">ऑफ़लाइन मोड</string>
+    <string name="offline_mode_subtitle">ऑनलाइन अनुरोधों के बिना डाउनलोड किया गया और डिवाइस पर मौजूद संगीत चलाएँ</string>
     <string name="on_device">डिवाइस पर</string>
     <string name="playlists">प्लेलिस्ट</string>
     <string name="new_playlist">नई प्लेलिस्ट</string>
@@ -1195,6 +1198,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">डाउनलोड के साथ लिरिक्स सहेजें</string>
+    <string name="download_lyrics_subtitle">ऑफ़लाइन प्लेबैक के लिए हर डाउनलोड किए गए ट्रैक के साथ लिरिक्स और अनुवाद सहेजता है। अनुवाद ऑनलाइन अनुवाद सेवा से मांगे जाते हैं।</string>
 
     <string name="search_languages">Search languages</string>
 

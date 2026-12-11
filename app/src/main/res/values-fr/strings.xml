@@ -32,6 +32,9 @@
     <string name="downloaded_songs">Chansons téléchargées</string>
     <string name="local_music">Musique locale</string>
     <string name="audio_files_on_device">Fichiers audio sur l\'appareil</string>
+    <string name="offline_library">Bibliothèque hors ligne</string>
+    <string name="offline_mode">Mode hors ligne</string>
+    <string name="offline_mode_subtitle">Utilisez la musique téléchargée ou sur l’appareil sans requêtes en ligne</string>
     <string name="on_device">Sur l\'appareil</string>
     <string name="playlists">Playlists</string>
     <string name="new_playlist">Nouvelle playlist</string>
@@ -1196,6 +1199,8 @@
     <string name="translation_language_app_default">Langue de l\'application</string>
 
     <string name="translation_language_subtitle">Suit la langue de l\'application</string>
+    <string name="download_lyrics">Enregistrer les paroles avec les téléchargements</string>
+    <string name="download_lyrics_subtitle">Conserve les paroles et la traduction avec chaque piste téléchargée pour la lecture hors ligne. Les traductions sont demandées à un service de traduction en ligne.</string>
 
     <string name="search_languages">Rechercher des langues</string>
 

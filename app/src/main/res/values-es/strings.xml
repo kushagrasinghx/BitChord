@@ -32,6 +32,9 @@
     <string name="downloaded_songs">Canciones descargadas</string>
     <string name="local_music">Música local</string>
     <string name="audio_files_on_device">Archivos de audio del dispositivo</string>
+    <string name="offline_library">Biblioteca sin conexión</string>
+    <string name="offline_mode">Modo sin conexión</string>
+    <string name="offline_mode_subtitle">Usa música descargada y del dispositivo sin solicitudes en línea</string>
     <string name="on_device">En el dispositivo</string>
     <string name="playlists">Listas de reproducción</string>
     <string name="new_playlist">Nueva lista</string>
@@ -1167,6 +1170,8 @@
     <string name="translation_language_app_default">App language</string>
 
     <string name="translation_language_subtitle">Follows the app language</string>
+    <string name="download_lyrics">Guardar letras con las descargas</string>
+    <string name="download_lyrics_subtitle">Guarda la letra y la traducción con cada pista descargada para reproducirla sin conexión. Las traducciones se solicitan a un servicio de traducción en línea.</string>
 
     <string name="search_languages">Search languages</string>
 

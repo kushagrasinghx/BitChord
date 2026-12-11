@@ -3289,7 +3289,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // One dropped request used to end the walk for good, leaving a
                 // long playlist cut short on screen and in its menu (#1178).
                 val fetched = retryingOrNull(FILL_IN_RETRIES_MS) {
-                    YtMusicRepository.moreSongs(token).getOrNull()
+                    YtMusicRepository.moreSongs(token, browseId).getOrNull()
                 } ?: return@launch
                 // Repository calls may finish after cancellation. Do not let
                 // an in-flight UI page append after the playback service has

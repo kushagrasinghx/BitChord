@@ -1520,9 +1520,11 @@ class PlaybackService : MediaLibraryService() {
             // A codec change (LDAC 24-bit ↔ SBC) can flip float output on or off,
             // which needs a sink rebuild, not just a route refresh. Any other real
             // change — codec name, sample rate — still refreshes the route, so the
-            // readout follows it; only the update timestamp is ignored.
+            // readout follows it; only the update timestamp is ignored, and the
+            // list of codecs the headphones offer, which changes nothing that
+            // plays (the pipeline reads that from [LosslessOutput] instead).
             bluetoothTracker.telemetry
-                .map { it.copy(lastUpdatedMs = 0L) }
+                .map { it.copy(lastUpdatedMs = 0L, selectableCodecs = emptyList()) }
                 .distinctUntilChanged()
                 .collect { requestOutputReconfiguration() }
         }

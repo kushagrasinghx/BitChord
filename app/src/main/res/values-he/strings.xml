@@ -363,6 +363,10 @@
     <string name="integrate_spotify_canvas">הגדר Spotify Canvas</string>
     <string name="lastfm_login">התחברות ל-Last.fm</string>
     <string name="lastfm_login_description">היכנס עם חשבון Last.fm שלך כדי להפעיל scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">אשרו את BitChord בדף של Last.fm ואז חזרו לכאן. השאר יקרה אוטומטית.</string>
+    <string name="lastfm_continue_in_browser">המשך ל-Last.fm</string>
+    <string name="lastfm_open_again">פתח שוב את Last.fm</string>
+    <string name="lastfm_sign_in_expired">תוקף ההתחברות פג. הקישו על המשך ל-Last.fm כדי לנסות שוב.</string>
     <string name="lastfm_now_playing_subtitle">עדכן את Last.fm במה שאתה מאזין לו</string>
     <string name="lead_with_song">התחל עם השיר</string>
     <string name="lead_with_song_subtitle">שם את הכותרת בשורה המודגשת במקום את שם האמן</string>
@@ -617,7 +621,7 @@
     <string name="no_lyrics_sources_enabled">אין. מילים לא יורדו.</string>
     <string name="song_cache_large_subtitle">שומר עד %1$s של שמע שהורד בכונן. זה יכול לתפוס נתח משמעותי מהמקום הפנוי שלך.</string>
     <string name="song_cache_limit_subtitle">שומר שמע שהורד בכונן לחיפוש מיידי ולהשמעות חוזרות</string>
-    <string name="replay_genres_enabled_subtitle">מבקש מ-Last.fm את הז\'אנרים של האמן. רק שם האמן נשלח.</string>
+    <string name="replay_genres_enabled_subtitle">מבקש מ-MusicBrainz את הז\'אנרים של האמן. רק שם האמן נשלח.</string>
     <string name="replay_genres_disabled_subtitle">תרשים הז\'אנרים של Replay נשאר מוסתר כל עוד זה כבוי</string>
     <string name="swipe_plays_next">החלקה של שיר מנגנת אותו בהמשך</string>
     <string name="swipe_adds_to_queue">כאשר מושבת, החלקה מוסיפה את השיר לסוף התור</string>
@@ -1301,6 +1305,10 @@
 
     <string name="source_needs_lossless_output">דורש פלט ללא אובדן · השתמשו במכשיר שתומך באודיו ללא אובדן</string>
     <string name="source_needs_lossless_bt_codec">דורש פלט ללא אובדן · ה‑Bluetooth משתמש ב‑%1$s; השתמשו במכשיר שתומך באודיו ללא אובדן</string>
+    <string name="bt_codec_upgrade_title">מעבר ל-%1$s</string>
+    <string name="bt_codec_upgrade_detail">האוזניות שלך תומכות ב-%1$s, אבל הטלפון משתמש ב-%2$s. הקישו כדי לפתוח את אפשרויות המפתחים, ושם הגדירו את קודק האודיו של Bluetooth ל-%1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">האוזניות שלך תומכות ב-%1$s, אבל הטלפון משתמש ב-%2$s. הקישו כדי לפתוח את \'אודות הטלפון\', הקישו 7 פעמים על \'מספר Build\' כדי להפעיל את אפשרויות המפתחים, ושם הגדירו את קודק האודיו של Bluetooth ל-%1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">נדרש פלט ללא אובדן · Bluetooth פועל ב-%1$s, אבל האוזניות שלך תומכות ב-%2$s</string>
     <string name="source_needs_lossless_bt_unknown">דורש פלט ללא אובדן · לא ניתן לדעת באיזה קודק Bluetooth נעשה שימוש</string>
     <string name="source_downloads_on">הורדות מותרות</string>
     <string name="source_downloads_off">הזרמה בלבד</string>

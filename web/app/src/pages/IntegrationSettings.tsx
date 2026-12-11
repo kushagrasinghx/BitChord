@@ -1,5 +1,7 @@
 import type { DiscordPresenceOptions } from '@bitchord/shared/bridge';
-import { useAppleAccess } from '@/data/apple/artistArt';
+import { Clapperboard, Image, Sparkles } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { APPLE_ORIGINS, useAppleAccess } from '@/data/apple/artistArt';
 import { useAppleSettings } from '@/data/apple/motionArt';
 import { useHostAccess } from '@/extension/useHostAccess';
 import { LYRIC_EXTENSION_ORIGINS } from '@/lyrics/http';
@@ -20,6 +22,7 @@ import {
   type SpotifyAuthStatus,
 } from '@/extension/useSpotifyAuth';
 import { settingsUi } from './settingsStyles';
+import { LiquidSwitch } from '@/components/LiquidSwitch';
 import { Select } from '@/components/Select';
 
 /** Allowed, or an Allow button that opens the extension's permission page. */
@@ -50,12 +53,14 @@ export function AppleMusicToggles() {
       <Toggle
         label="Artist Art"
         detail="Artist pages take Apple Music’s photo, logo and colour."
+        icon={<Image size={18} />}
         checked={artistArt}
         onChange={setArtistArt}
       />
       <Toggle
         label="Animated Artwork"
         detail="Apple Music’s moving covers in the full-screen player and on album pages. Not on metered connections or with reduced motion."
+        icon={<Sparkles size={18} />}
         checked={motion}
         onChange={setMotion}
       />
@@ -64,11 +69,13 @@ export function AppleMusicToggles() {
 }
 
 /**
- * The lyric sources a page can't ask itself (KuGou, Genius…), as in the Lyrics
- * dialog.
+ * The lyric sources a page can't ask itself (KuGou, Genius…), as in the
+ * Lyrics dialog. Apple's hosts are granted under Apple Music, so they aren't
+ * asked for twice.
  */
+const LYRIC_ONLY_ORIGINS = LYRIC_EXTENSION_ORIGINS.filter((o) => !APPLE_ORIGINS.includes(o));
 export function LyricSourcesAccess() {
-  return <HostAccessValue {...useHostAccess(LYRIC_EXTENSION_ORIGINS)} />;
+  return <HostAccessValue {...useHostAccess(LYRIC_ONLY_ORIGINS)} />;
 }
 
 /** The Spotify row's words and button (SpotifyLibraryScreen's states). */
@@ -138,14 +145,33 @@ function discordText(status: DiscordStatus): string {
   return `${user.name} · on`;
 }
 
-export function Toggle({ label, detail, checked, onChange }: { label: string; detail?: string; checked: boolean; onChange: (on: boolean) => void }) {
+export function Toggle({
+  label,
+  detail,
+  icon,
+  checked,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  detail?: string;
+  icon?: ReactNode;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  disabled?: boolean;
+}) {
   return (
-    <label className={settingsUi.controlRow}>
+    <label className={`${settingsUi.controlRow} ${disabled ? 'opacity-50' : ''}`}>
+      {icon && (
+        <span className={settingsUi.rowIcon} aria-hidden="true">
+          {icon}
+        </span>
+      )}
       <span className={settingsUi.rowText}>
         <span>{label}</span>
         {detail && <span className={settingsUi.rowDetail}>{detail}</span>}
       </span>
-      <input type="checkbox" className={settingsUi.switch} checked={checked} onChange={(e) => onChange(e.currentTarget.checked)} />
+      <LiquidSwitch checked={checked} disabled={disabled} onChange={onChange} />
     </label>
   );
 }
@@ -160,6 +186,7 @@ export function CanvasToggle() {
     <Toggle
       label="Spotify Canvas"
       detail="Spotify’s looping clip behind the lyrics. Not on metered connections or with reduced motion."
+      icon={<Clapperboard size={18} />}
       checked={canvas}
       onChange={setCanvas}
     />

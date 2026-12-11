@@ -411,6 +411,10 @@
     <string name="integrate_spotify_canvas">Configurar Spotify Canvas</string>
     <string name="lastfm_login">Inicio de sesión en Last.fm</string>
     <string name="lastfm_login_description">Inicia sesión con tu cuenta de Last.fm para activar el scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Autoriza a BitChord en la página de Last.fm y vuelve aquí. Se completará solo.</string>
+    <string name="lastfm_continue_in_browser">Continuar en Last.fm</string>
+    <string name="lastfm_open_again">Abrir Last.fm de nuevo</string>
+    <string name="lastfm_sign_in_expired">El inicio de sesión ha caducado. Toca Continuar en Last.fm para intentarlo de nuevo.</string>
     <string name="lastfm_now_playing_subtitle">Actualiza Last.fm con lo que estás escuchando</string>
     <string name="lead_with_song">Mostrar primero la canción</string>
     <string name="lead_with_song_subtitle">Coloca el título en la línea destacada en vez del artista</string>
@@ -678,7 +682,7 @@
     <string name="no_lyrics_sources_enabled">Ninguna. No se buscarán letras.</string>
     <string name="song_cache_large_subtitle">Conserva hasta %1$s de audio descargado en el dispositivo. Puede ocupar una parte importante del espacio libre.</string>
     <string name="song_cache_limit_subtitle">Conserva el audio descargado para búsquedas instantáneas y nuevas reproducciones</string>
-    <string name="replay_genres_enabled_subtitle">Consulta en Last.fm los géneros de un artista. Solo se envía el nombre del artista.</string>
+    <string name="replay_genres_enabled_subtitle">Consulta en MusicBrainz los géneros de un artista. Solo se envía el nombre del artista.</string>
     <string name="replay_genres_disabled_subtitle">El gráfico de géneros de Replay permanece oculto mientras esta opción está desactivada</string>
     <string name="swipe_plays_next">Al deslizar una canción, se reproduce a continuación</string>
     <string name="swipe_adds_to_queue">Cuando está desactivado, deslizar añade la canción al final de la cola</string>
@@ -1264,6 +1268,10 @@
 
     <string name="source_needs_lossless_output">Necesita una salida sin pérdida · usa un dispositivo compatible con audio sin pérdida</string>
     <string name="source_needs_lossless_bt_codec">Necesita una salida sin pérdida · el Bluetooth usa %1$s; usa un dispositivo compatible con audio sin pérdida</string>
+    <string name="bt_codec_upgrade_title">Cambiar a %1$s</string>
+    <string name="bt_codec_upgrade_detail">Tus auriculares admiten %1$s, pero el teléfono usa %2$s. Toca para abrir Opciones de desarrollador y elige %1$s en Códec de audio Bluetooth.</string>
+    <string name="bt_codec_upgrade_detail_enable">Tus auriculares admiten %1$s, pero el teléfono usa %2$s. Toca para abrir Información del teléfono, toca 7 veces Número de compilación para activar Opciones de desarrollador y elige %1$s en Códec de audio Bluetooth.</string>
+    <string name="source_needs_lossless_bt_upgrade">Necesita una salida sin pérdida · Bluetooth usa %1$s, pero tus auriculares admiten %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Necesita una salida sin pérdida · no se puede saber qué códec Bluetooth se usa</string>
     <string name="source_downloads_on">Descargas permitidas</string>
     <string name="source_downloads_off">Solo streaming</string>

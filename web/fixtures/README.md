@@ -72,3 +72,15 @@ Captured with an anonymous web-player token (no `sp_dc`), minted the way `extens
 | `canvas-anonymous.json` | `canvas` for "Espresso": `null` anonymously. Signed in, the same query returns a `canvaz.scdn.co` mp4 |
 
 The library, Liked Songs and profile shapes were read from the user's own session in the browser and match `SpotifyLibrary.kt`'s parsers. They are not saved here, because they hold the user's data.
+
+## Addon (`addon/`)
+
+Captured by hand from a live addon (Unified, Tidal backend) for `app/src/addons/addons.test.ts`. The probe track is the same: Radiohead, "Let Down".
+
+| File | Request |
+|---|---|
+| `manifest.json` | `GET {base}/manifest.json?sources=tidal`. The user's name in `name` is replaced with `user` |
+| `search-let-down.json` | `GET {base}/search?q=Let Down Radiohead&title=Let Down&artist=Radiohead`, first six tracks and one of each other list |
+| `stream-let-down.json` | `GET {base}/stream/tidal:58990515?quality=LOSSLESS`: a DASH manifest URL, its token replaced with `REDACTED` |
+
+The base URL holds the user's private token in its path, so it is not recorded here. CORS: the addon answers `Access-Control-Allow-Origin: *` but allows only `Content-Type` in a preflight, so a page can't send addon auth's headers; Tidal's media CDN answers **403 to any request carrying an `Origin`**. The desktop app makes addon requests from its main process and fetches addon media through `bitchord-media://` for both reasons (`desktop/src/addons.ts`).

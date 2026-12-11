@@ -37,6 +37,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -3041,7 +3042,7 @@ private fun BitChordApp(
         if (launchLogoPending && !launchLogoActive) dismissLaunchLogo()
     }
 
-    Box(
+    BitChordAppLayout(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -3706,10 +3707,10 @@ private fun BitChordApp(
                                 // Keep decorative Home video/mesh motion idle during the takeoff.
                                 artworkMotion = artworkMotion && homeLaunchMotion == null,
                                 replayYear = replayYearBadge,
-                                homeLayout = homeLayout,
                                 logoModifier = if (onboardingVisible) Modifier else launchLogoTarget,
                                 replayYearModifier = homeLaunchMotion?.rise(order = 0, distance = 16.dp) ?: Modifier,
                                 feedEntranceModifier = homeLaunchMotion?.rise(order = 1) ?: Modifier,
+                                homeLayout = homeLayout,
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(
@@ -6466,6 +6467,12 @@ private fun BitChordApp(
             )
         }
     }
+}
+
+/** Keep the root render tree in a separate composable method. */
+@Composable
+private fun BitChordAppLayout(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier = modifier, content = content)
 }
 
 /**

@@ -38,6 +38,12 @@ const thumbarUpdates: Array<{
 }> = [];
 const trayUpdates: Array<Record<string, unknown>> = [];
 const trayActionListeners = new Set<(action: string) => void>();
+const trayRpcListeners = new Set<(request: { id: number; type: 'getPlaylists' } | { id: number; type: 'addToPlaylist'; playlistId: string }) => void>();
+const trayRpcResults: unknown[] = [];
+let likeStatusMock: 'LIKE' | 'DISLIKE' | 'INDIFFERENT' = 'INDIFFERENT';
+const setTrackLikedSpy = vi.fn(async () => {});
+const fetchPlaylistOptionsSpy = vi.fn(async () => [{ playlistId: 'PL1', title: 'Favorites' }]);
+const addToPlaylistSpy = vi.fn(async () => {});
 const thumbarActionListeners = new Set<
   (action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') => void
 >();
@@ -79,6 +85,17 @@ vi.mock('@/desktop', () => ({
           trayActionListeners.delete(callback);
         };
       },
+      onTrayRpc: (
+        callback: (request: { id: number; type: 'getPlaylists' } | { id: number; type: 'addToPlaylist'; playlistId: string }) => void,
+      ) => {
+        trayRpcListeners.add(callback);
+        return () => {
+          trayRpcListeners.delete(callback);
+        };
+      },
+      sendTrayRpcResult: (result: unknown) => {
+        trayRpcResults.push(result);
+      },
     },
   },
 }));
@@ -96,6 +113,10 @@ vi.mock('@/data/music/api', async (importOriginal) => {
   return {
     ...actual,
     fetchLastPlayedFromYouTube: () => ytHistoryMock(),
+    fetchLikeStatus: async () => likeStatusMock,
+    setTrackLiked: setTrackLikedSpy,
+    fetchPlaylistOptions: fetchPlaylistOptionsSpy,
+    addToPlaylist: addToPlaylistSpy,
   };
 });
 
@@ -450,6 +471,8 @@ describe('useDesktopPlaybackSync', () => {
       shuffle: true,
       repeat: 'one',
       muted: true,
+      canRate: false,
+      liked: false,
       title: 'Track 1',
       artist: 'Artist 1',
       artworkUrl: null,
@@ -464,6 +487,57 @@ describe('useDesktopPlaybackSync', () => {
 
     setRepeatSpy.mockRestore();
     muteSpy.mockRestore();
+  });
+
+  it('likes tracks and adds to playlists directly from tray actions and RPCs when signed in', async () => {
+    authStatusMock = { state: 'ready', auth: { signedIn: true, active: { id: '0:own' } } };
+    likeStatusMock = 'INDIFFERENT';
+    setTrackLikedSpy.mockClear();
+    fetchPlaylistOptionsSpy.mockClear();
+    addToPlaylistSpy.mockClear();
+    trayRpcResults.length = 0;
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+
+    await act(async () => {
+      usePlayer.setState({
+        nowPlaying: {
+          videoId: 'v-like-1',
+          title: 'Track Like',
+          artist: 'Artist Like',
+          artworkUrl: null,
+          durationSec: 180,
+          streamInfo: null,
+          stream: null,
+        },
+        status: 'playing',
+      });
+    });
+
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('toggleLike');
+    });
+
+    expect(setTrackLikedSpy).toHaveBeenCalledWith('v-like-1', true);
+    expect(trayUpdates.at(-1)).toMatchObject({ canRate: true, liked: true });
+
+    await act(async () => {
+      for (const listener of trayRpcListeners) {
+        await listener({ id: 10, type: 'getPlaylists' });
+        await listener({ id: 11, type: 'addToPlaylist', playlistId: 'PL1' });
+      }
+    });
+
+    expect(fetchPlaylistOptionsSpy).toHaveBeenCalledWith('v-like-1');
+    expect(addToPlaylistSpy).toHaveBeenCalledWith('PL1', 'v-like-1');
+    expect(trayRpcResults).toContainEqual({
+      id: 10,
+      ok: true,
+      playlists: [{ playlistId: 'PL1', title: 'Favorites' }],
+    });
+    expect(trayRpcResults).toContainEqual({ id: 11, ok: true });
   });
 
   it('skips YouTube account sync while keeping local restore when Sync Song is off, then syncs when enabled', async () => {

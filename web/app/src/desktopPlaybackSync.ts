@@ -1,6 +1,14 @@
 import type { DetectedExtension } from '@bitchord/shared/bridge';
 import { useEffect, useRef } from 'react';
-import { fetchLastPlayedFromYouTube } from '@/data/music/api';
+import {
+  addToPlaylist,
+  fetchLastPlayedFromYouTube,
+  fetchLikeStatus,
+  fetchPlaylistOptions,
+  type LikeStatus,
+  setTrackLiked,
+} from '@/data/music/api';
+import { LIKED_MUSIC_PLAYLIST } from '@/data/music/library';
 import type { Track } from '@/data/music/types';
 import { desktop, type SavedPlayback } from '@/desktop';
 import { extensionQueryKey } from '@/extension/useExtension';
@@ -340,8 +348,24 @@ export function useDesktopPlaybackSync(): void {
     const playbackApi = desktop?.playback;
     if (!playbackApi?.updateTray || !playbackApi?.onTrayAction) return;
 
+    const likeKey = (videoId: string) => ['music', 'like', videoId] as const;
+    let fetchedLikeFor: string | null = null;
+
     const pushTray = () => {
       const s = usePlayer.getState();
+      const videoId = s.nowPlaying?.videoId ?? null;
+      const canRate = Boolean(signedIn && videoId && !videoId.startsWith('src:'));
+      const likeData = canRate && videoId ? queryClient.getQueryData<LikeStatus>(likeKey(videoId)) : undefined;
+      if (canRate && videoId && likeData === undefined && fetchedLikeFor !== videoId) {
+        fetchedLikeFor = videoId;
+        void queryClient
+          .fetchQuery({
+            queryKey: likeKey(videoId),
+            queryFn: () => fetchLikeStatus(videoId),
+            staleTime: 5 * 60_000,
+          })
+          .catch(() => undefined);
+      }
       playbackApi.updateTray?.({
         hasTrack: s.nowPlaying !== null,
         playing: s.status === 'playing' || s.status === 'buffering',
@@ -349,6 +373,8 @@ export function useDesktopPlaybackSync(): void {
         shuffle: s.shuffle,
         repeat: s.repeat,
         muted: s.muted,
+        canRate,
+        liked: likeData === 'LIKE',
         title: s.nowPlaying?.title ?? null,
         artist: s.nowPlaying?.artist ?? null,
         artworkUrl: s.nowPlaying?.artworkUrl ?? null,
@@ -374,8 +400,19 @@ export function useDesktopPlaybackSync(): void {
       }
     });
 
+    const unsubCache = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated') return;
+      if (event.action.type !== 'success' && event.action.type !== 'setState') return;
+      const key = event.query.queryKey;
+      const currentVideoId = usePlayer.getState().nowPlaying?.videoId;
+      if (currentVideoId && key[0] === 'music' && key[1] === 'like' && key[2] === currentVideoId) {
+        pushTray();
+      }
+    });
+
     const unsubAction = playbackApi.onTrayAction((action) => {
-      const { togglePlay, previous, next, toggleShuffle, cycleRepeat, setRepeat, toggleMute } = usePlayer.getState();
+      const { togglePlay, previous, next, toggleShuffle, cycleRepeat, setRepeat, toggleMute, nowPlaying } =
+        usePlayer.getState();
       if (action === 'togglePlay') togglePlay();
       else if (action === 'previous') previous();
       else if (action === 'next') next();
@@ -385,13 +422,76 @@ export function useDesktopPlaybackSync(): void {
       else if (action === 'repeatAll') setRepeat('all');
       else if (action === 'repeatOne') setRepeat('one');
       else if (action === 'toggleMute') toggleMute();
+      else if (action === 'toggleLike') {
+        const videoId = nowPlaying?.videoId;
+        if (!signedIn || !videoId || videoId.startsWith('src:')) return;
+        const previousLike = queryClient.getQueryData<LikeStatus>(likeKey(videoId));
+        const nextLiked = previousLike !== 'LIKE';
+        queryClient.setQueryData<LikeStatus>(likeKey(videoId), nextLiked ? 'LIKE' : 'INDIFFERENT');
+        void setTrackLiked(videoId, nextLiked)
+          .catch(() => {
+            queryClient.setQueryData(likeKey(videoId), previousLike);
+          })
+          .finally(() => {
+            void queryClient.invalidateQueries({ queryKey: ['music', 'library', 'songs'] });
+            void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', LIKED_MUSIC_PLAYLIST] });
+            void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
+          });
+      }
+    });
+
+    const unsubRpc = playbackApi.onTrayRpc?.(async (request) => {
+      const videoId = usePlayer.getState().nowPlaying?.videoId;
+      if (!signedIn || !videoId || videoId.startsWith('src:')) {
+        playbackApi.sendTrayRpcResult?.({
+          id: request.id,
+          ok: false,
+          playlists: [],
+          error: !signedIn ? 'Sign in to add to playlists' : 'No track selected',
+        });
+        return;
+      }
+
+      if (request.type === 'getPlaylists') {
+        try {
+          const playlists = await fetchPlaylistOptions(videoId);
+          playbackApi.sendTrayRpcResult?.({ id: request.id, ok: true, playlists });
+        } catch {
+          playbackApi.sendTrayRpcResult?.({
+            id: request.id,
+            ok: false,
+            playlists: [],
+            error: 'Couldn’t load your playlists',
+          });
+        }
+        return;
+      }
+
+      if (request.type === 'addToPlaylist') {
+        try {
+          await addToPlaylist(request.playlistId, videoId);
+          void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', request.playlistId] });
+          void queryClient.invalidateQueries({
+            queryKey: ['music', 'playlist', `VL${request.playlistId.replace(/^VL/, '')}`],
+          });
+          playbackApi.sendTrayRpcResult?.({ id: request.id, ok: true });
+        } catch {
+          playbackApi.sendTrayRpcResult?.({
+            id: request.id,
+            ok: false,
+            error: 'Couldn’t add song to playlist',
+          });
+        }
+      }
     });
 
     return () => {
       unsubPlayer();
+      unsubCache();
       unsubAction();
+      unsubRpc?.();
     };
-  }, []);
+  }, [signedIn]);
 
   // Fast YouTube track sync + background audio prefetch when auth/extension is ready and Sync Song is on.
   useEffect(() => {

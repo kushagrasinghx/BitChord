@@ -7,6 +7,7 @@ export type TrayPopupAction =
   | 'toggleShuffle'
   | 'cycleRepeat'
   | 'toggleMute'
+  | 'toggleLike'
   | 'show'
   | 'hide'
   | 'quit';
@@ -18,6 +19,13 @@ contextBridge.exposeInMainWorld('bitchordTray', {
     ipcRenderer.on('bitchord-tray:state', handler);
     return () => ipcRenderer.removeListener('bitchord-tray:state', handler);
   },
+  onReset: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('bitchord-tray:reset', handler);
+    return () => ipcRenderer.removeListener('bitchord-tray:reset', handler);
+  },
+  getPlaylists: () => ipcRenderer.invoke('bitchord-tray:get-playlists'),
+  addToPlaylist: (playlistId: string) => ipcRenderer.invoke('bitchord-tray:add-to-playlist', playlistId),
   sendAction: (action: TrayPopupAction) => ipcRenderer.send('bitchord-tray:action', action),
   resize: (height: number) => ipcRenderer.send('bitchord-tray:resize', height),
   dismiss: () => ipcRenderer.send('bitchord-tray:dismiss'),

@@ -133,9 +133,11 @@ internal object QuickJsExecutor {
      * ever saw it. That loop follows them by hand instead.
      */
     private val syncHttpClient by lazy {
-        // Derived from the shared client so module fetch() follows the same
-        // proxy routing table as addon and playback requests.
-        Http.client.newBuilder()
+        // Derived from the shared transport so module fetch() follows the same
+        // proxy routing table as addon and playback requests. The transport,
+        // not [Http.client]: a module is untrusted code and must never be
+        // handed the WebDAV credential that client attaches.
+        Http.transportClient.newBuilder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .followRedirects(false)

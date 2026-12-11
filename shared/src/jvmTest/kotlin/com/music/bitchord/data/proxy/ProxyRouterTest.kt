@@ -23,6 +23,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import java.io.IOException
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -81,10 +82,24 @@ class ProxyRouterTest {
         assertDirect(ProxyRouter.proxyFor(URI("https://music.example/album")))
     }
 
+    /**
+     * Failing closed has to fail the call, not the app: OkHttp treats only an
+     * IOException from route selection as a call failure, and rethrows
+     * anything else on its dispatcher thread.
+     */
+    @Test
+    fun `an invalid proxy fails the call as an IO error`() {
+        ProxyRouter.setGlobal(global.copy(host = "bad host"))
+        val request = okhttp3.Request.Builder().url("https://music.example/album").build()
+        assertFailsWith<IOException> {
+            com.music.bitchord.data.Http.transportClient.newCall(request).execute().close()
+        }
+    }
+
     @Test
     fun `an enabled but invalid proxy fails closed`() {
         ProxyRouter.setGlobal(global.copy(host = "bad host"))
-        assertFailsWith<IllegalStateException> {
+        assertFailsWith<IOException> {
             ProxyRouter.proxyFor(URI("https://music.example/album"))
         }
     }
@@ -199,7 +214,7 @@ class ProxyRouterTest {
                 ),
             ),
         )
-        assertFailsWith<IllegalStateException> {
+        assertFailsWith<IOException> {
             ProxyRouter.proxyFor(URI("https://broken.example/"))
         }
     }
@@ -314,7 +329,7 @@ class ProxyRouterTest {
                 ),
             ),
         )
-        assertFailsWith<IllegalStateException> {
+        assertFailsWith<IOException> {
             ProxyRouter.proxyFor(URI("https://disabled.example/"))
         }
     }

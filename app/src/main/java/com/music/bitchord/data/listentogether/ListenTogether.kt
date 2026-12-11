@@ -226,7 +226,7 @@ object ListenTogether {
             // Derived from the shared client so a party follows the same proxy
             // route as the rest of the app, with the quiet-socket timeouts a
             // streaming-tuned client would otherwise impose.
-            preconfigured = Http.client.newBuilder()
+            preconfigured = Http.transportClient.newBuilder()
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .pingInterval(20, TimeUnit.SECONDS)

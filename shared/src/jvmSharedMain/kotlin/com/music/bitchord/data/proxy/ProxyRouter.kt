@@ -186,7 +186,7 @@ object ProxyRouter {
                 // endpoint is disabled or invalid, throw rather than falling
                 // back to a direct connection.
                 if (!route.config.enabled) {
-                    throw IllegalStateException("Custom proxy is disabled")
+                    throw IOException("Custom proxy is disabled")
                 }
                 route.config.proxyOrThrow()
             }
@@ -296,7 +296,11 @@ object ProxyRouter {
         if (!enabled) return Proxy.NO_PROXY
         val error = validationError(requireConfigured = true)
         if (error != null) {
-            throw IllegalStateException("Proxy is enabled but invalid: $error")
+            // An IOException, not an IllegalStateException: OkHttp reports an
+            // IOException from route selection as an ordinary failed call, but
+            // rethrows anything else on its dispatcher thread, which on an
+            // async call (ExoPlayer, Coil, Ktor) crashes the app.
+            throw IOException("Proxy is enabled but invalid: $error")
         }
         return toJavaProxy()
     }

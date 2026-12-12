@@ -28,6 +28,7 @@ import com.music.bitchord.data.model.VersionTimeMap
 import com.music.bitchord.data.model.WatchTarget
 import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -56,6 +57,15 @@ object YtMusicRepository {
     private val videoVersionCache = ConcurrentHashMap<String, Song>()
     private val videoVersionMisses = ConcurrentHashMap<String, Long>()
 
+    // Tracks whose last video resolve failed transiently (searchFailed:
+    // extractor / PO-token / network hiccup) rather than answering "no
+    // video". Callers must not settle these as missing — the official
+    // video may plainly exist (Attention) — and a later warm/tap retries.
+    private val videoResolveTransient = ConcurrentHashMap.newKeySet<String>()
+
+    /** True when [videoId]'s last video resolve failed transiently, not definitively. */
+    fun videoResolveWasTransient(videoId: String): Boolean = videoId in videoResolveTransient
+
     /**
      * A "no video" verdict expires. It used to live for the whole session:
      * the automatic prefetch a moment into the track searched once, the
@@ -65,6 +75,10 @@ object YtMusicRepository {
      * plainly exists. Ten minutes, and an explicit tap retries at once.
      */
     private const val VIDEO_MISS_TTL_MS = 10 * 60 * 1000L
+
+    /** Bounded retries when a video resolve fails transiently (searchFailed). */
+    private const val VIDEO_RESOLVE_ATTEMPTS = 3
+    private const val VIDEO_RESOLVE_BACKOFF_MS = 900L
 
     private fun videoMissFresh(videoId: String): Boolean {
         val at = videoVersionMisses[videoId] ?: return false
@@ -87,6 +101,7 @@ object YtMusicRepository {
     fun rememberVideoVersion(audioId: String, video: Song) {
         videoVersionCache[audioId] = video
         videoVersionMisses.remove(audioId)
+        videoResolveTransient.remove(audioId)
     }
 
     /**
@@ -510,7 +525,7 @@ object YtMusicRepository {
      * This is the inverse of [resolveAudio] - it finds the music video
      * for a catalogue track. Returns null when no video version is found.
      */
-    suspend fun resolveVideo(song: Song, forceRetry: Boolean = false): Song? {
+    suspend fun resolveVideo(song: Song, forceRetry: Boolean = false, attemptNo: Int = 1): Song? {
         if (song.isVideo) return null
         if (forceRetry) videoVersionMisses.remove(song.videoId)
         videoVersionCache[song.videoId]?.takeIf { it.videoId != song.videoId }?.let { return it }
@@ -556,6 +571,7 @@ object YtMusicRepository {
             it.videoId != song.videoId && TrackMatcher.isPlausibleOfficialVideo(it, target)
         }
         if (trustedPair != null) {
+            videoResolveTransient.remove(song.videoId)
             videoVersionCache[song.videoId] = trustedPair
             return trustedPair
         }
@@ -581,6 +597,7 @@ object YtMusicRepository {
             if (match != null) {
                 val video = match.copy(isVideo = true)
                 Log.d(TAG, "video switch: '${song.title}' -> '${video.title}' ($query)")
+                videoResolveTransient.remove(song.videoId)
                 videoVersionCache[song.videoId] = video
                 return video
             }
@@ -589,7 +606,27 @@ object YtMusicRepository {
         // "Nothing turned up" is only remembered when the searches actually
         // answered, as in [resolveAudio]: a failed search says nothing
         // about the song and must not grey the switch out for the session.
-        if (!searchFailed) videoVersionMisses[song.videoId] = System.currentTimeMillis()
+        if (!searchFailed) {
+            videoVersionMisses[song.videoId] = System.currentTimeMillis()
+            videoResolveTransient.remove(song.videoId)
+        } else {
+            // Never settled as no-video: no miss entry, and callers can
+            // tell this null apart from a definitive one. Bounded retry
+            // with backoff first: searchFailed says nothing about
+            // whether the official video exists (Attention).
+            videoResolveTransient += song.videoId
+            if (attemptNo < VIDEO_RESOLVE_ATTEMPTS) {
+                val backoffMs = VIDEO_RESOLVE_BACKOFF_MS * attemptNo
+                TrackLog.w(
+                    TAG,
+                    "video resolve: search failed for '${song.title}'; " +
+                        "retry ${attemptNo + 1}/$VIDEO_RESOLVE_ATTEMPTS in ${backoffMs}ms",
+                    song.videoId,
+                )
+                delay(backoffMs)
+                return resolveVideo(song, forceRetry = true, attemptNo = attemptNo + 1)
+            }
+        }
         return null
     }
 

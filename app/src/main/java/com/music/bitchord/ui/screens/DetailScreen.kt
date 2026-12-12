@@ -1707,7 +1707,9 @@ private fun ActionPill(
                 haptics.play(Haptic.Resume)
                 onClick()
             }
-            .padding(horizontal = 24.dp),
+            // 16, not 24: a local folder fits Play, Shuffle and Download on one
+            // row, and the wider padding left "Shuffle" no room on a phone (#2243).
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1723,6 +1725,7 @@ private fun ActionPill(
             style = MaterialTheme.typography.titleMedium,
             color = content,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

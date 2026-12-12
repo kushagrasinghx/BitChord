@@ -53,6 +53,9 @@ interface DesktopApi {
   paths?: {
     root(): Promise<string>;
   };
+  auth?: {
+    importYtCookies(cookieHeader: string): Promise<{ ok: boolean; count?: number; error?: string }>;
+  };
   downloads?: {
     /** Saves into Music/BitChord/downloads; the full path, or null when refused. */
     save(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;

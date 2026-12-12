@@ -1,13 +1,14 @@
-import { ArrowUpRight, ChevronsUpDown } from 'lucide-react';
+import { ArrowUpRight, ChevronsUpDown, KeyRound } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
+import { desktop } from '@/desktop';
 import { useRefreshYtAuth, useSelectChannel, useSetConnected, useYtAuth } from '@/extension/useYtAuth';
 
 const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com/';
 
-// The signed-out capsule matches Android's onboarding primary button (white bg, black text, Google G mark).
+// Dark translucent glass capsule matching macOS vibrancy while keeping the Google "G" mark crisp.
 const googlePill =
-  'inline-flex h-10 w-full max-w-full items-center justify-center gap-2.5 rounded-pill border border-black/10 bg-white px-4 type-[600_12px/16px] text-black shadow-[0_1px_4px_rgb(0_0_0/0.16)] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]';
+  'inline-flex h-9 w-full max-w-full items-center justify-center gap-2 rounded-pill border border-white/12 bg-white/[0.08] px-3.5 type-[600_12px/16px] text-primary shadow-[0_1px_4px_rgb(0_0_0/0.2)] backdrop-blur-md transition-[background-color,border-color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.14] active:scale-[0.98]';
 const pill =
   'self-start rounded-pill bg-key px-3.5 py-[5px] type-[600_13px/18px] text-white hover:brightness-[1.08] disabled:opacity-60';
 const avatar = 'inline-grid flex-none place-items-center rounded-full bg-quinary object-cover type-[600_11px/1] text-secondary';
@@ -46,6 +47,95 @@ function Avatar({ src, name, size }: { src: string | null; name: string; size: n
   );
 }
 
+function CookieImportBox({ onDone }: { onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [raw, setRaw] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!desktop?.auth) return null;
+
+  const submit = async () => {
+    if (!desktop?.auth || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await desktop.auth.importYtCookies(raw);
+      if (!res.ok) {
+        setError(res.error ?? 'Could not import cookies.');
+        return;
+      }
+      setRaw('');
+      setOpen(false);
+      onDone();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-1.5 inline-flex w-full items-center justify-center gap-1 rounded-nav py-1 type-caption text-tertiary transition-colors hover:text-secondary"
+      >
+        <KeyRound size={11} />
+        <span>Having trouble?</span>
+      </button>
+    );
+  }
+
+  const pasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) setRaw(text);
+    } catch {
+      // Clipboard read not permitted; user can paste manually.
+    }
+  };
+
+  return (
+    <div className="mt-2 flex flex-col gap-2 rounded-card border border-white/12 bg-white/[0.06] p-2.5 backdrop-blur-md">
+      <div className="flex items-center justify-between gap-2">
+        <span className="type-caption text-secondary">Paste Cookie from Safari/Chrome</span>
+        <button
+          type="button"
+          onClick={pasteFromClipboard}
+          className="rounded-pill border border-white/12 bg-white/[0.06] px-2 py-0.5 text-[11px] text-primary hover:bg-white/[0.12]"
+        >
+          Paste
+        </button>
+      </div>
+      <textarea
+        rows={3}
+        value={raw}
+        onChange={(e) => setRaw(e.target.value)}
+        placeholder="SAPISID=...; __Secure-3PAPISID=...; SID=..."
+        className="w-full resize-none rounded-nav border border-white/12 bg-black/30 px-2 py-1.5 font-mono text-[11px] leading-4 text-primary placeholder:text-tertiary focus:border-key focus:outline-none"
+      />
+      {error && <div className="type-caption text-red-400">{error}</div>}
+      <div className="flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            setError(null);
+          }}
+          className="rounded-pill px-2.5 py-1 type-caption text-secondary hover:text-primary"
+        >
+          Cancel
+        </button>
+        <button type="button" onClick={submit} disabled={busy || !raw.trim()} className={pill}>
+          {busy ? 'Importing…' : 'Connect'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The sidebar's account control: avatar and name when signed in,
  * or a white "Continue with Google" capsule when signed out.
@@ -67,10 +157,13 @@ export function AccountButton() {
 
   if (!auth.browserSignedIn) {
     return (
-      <a className={googlePill} href={SIGN_IN_URL} target="_blank" rel="noreferrer">
-        <GoogleIcon size={18} />
-        <span>Continue with Google</span>
-      </a>
+      <div className="w-full">
+        <a className={googlePill} href={SIGN_IN_URL} target="_blank" rel="noreferrer">
+          <GoogleIcon size={18} />
+          <span>Continue with Google</span>
+        </a>
+        <CookieImportBox onDone={() => refresh.mutate()} />
+      </div>
     );
   }
   if (!auth.connected) {
@@ -83,14 +176,17 @@ export function AccountButton() {
   if (!auth.active) {
     // Signed in to the browser, but the account couldn't be read (the reason is on the Extension page).
     return (
-      <button
-        className={pill}
-        title={auth.problem ?? undefined}
-        onClick={() => refresh.mutate()}
-        disabled={refresh.isPending}
-      >
-        {refresh.isPending ? 'Reading account…' : 'Retry YouTube Sign-In'}
-      </button>
+      <div className="flex w-full flex-col">
+        <button
+          className={pill}
+          title={auth.problem ?? undefined}
+          onClick={() => refresh.mutate()}
+          disabled={refresh.isPending}
+        >
+          {refresh.isPending ? 'Reading account…' : 'Retry YouTube Sign-In'}
+        </button>
+        <CookieImportBox onDone={() => refresh.mutate()} />
+      </div>
     );
   }
   const active = auth.active;

@@ -1,4 +1,4 @@
-import { ArrowUpRight, ListMusic, Settings } from 'lucide-react';
+import { ArrowUpRight, BarChart3, HardDrive, ListMusic, Settings, Users } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { useLocation, useNavigate } from 'react-router';
@@ -25,6 +25,7 @@ import { useLibraryPlaylists, useSignedIn } from '@/data/music/queries';
 import { useSpotifyPlaylists } from '@/data/spotify/queries';
 import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
 import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
+import { useFriends } from '@/friends/friendsStore';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { AccountButton } from './AccountButton';
@@ -63,7 +64,7 @@ const LIBRARY: NavItem[] = (Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
-  'group flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rounded-[11px] type-body-reduced text-primary transition-[background-color] duration-150 hover:bg-quinary aria-[current=page]:bg-[color-mix(in_srgb,var(--systemPrimary)_10%,transparent)]';
+  'group flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rounded-[10px] type-body-reduced text-primary transition-[background-color,box-shadow] duration-150 hover:bg-white/[0.06] aria-[current=page]:bg-white/[0.11] aria-[current=page]:shadow-[inset_0_0.5px_0_rgba(255,255,255,0.16)]';
 // Apple's glyphs, drawn at 24px (their 24-unit box), which the user preferred to Apple's own 28px.
 const icon =
   'inline-grid size-6 flex-none place-items-center transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))] group-aria-[current=page]:[color:var(--artist-icon,var(--keyColor))]';
@@ -218,6 +219,9 @@ export function Sidebar() {
   const update = useExtensionUpdate();
   const signedIn = useSignedIn();
   const spotifySignedIn = useSpotifySignedIn();
+  const sidePanel = useUi((s) => s.sidePanel);
+  const toggleSidePanel = useUi((s) => s.toggleSidePanel);
+  const friendsLive = useFriends((s) => s.friends.some((f) => f.isPlaying) || s.spotifyFriends.some((f) => f.isPlaying));
   const close = () => setDrawerOpen(false);
   const inSettings = isSettingsPath(location.pathname);
 
@@ -225,11 +229,11 @@ export function Sidebar() {
     <>
       {/* Below 484px the sidebar is a drawer opened from the top bar's menu button. */}
       <nav
-        className="glass-pill absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col overflow-hidden rounded-none shadow-none! [contain:layout_style] after:shadow-[inset_-1px_0_0_var(--glassMaterialInnerStroke)]! max-sm:w-[min(280px,100vw)] max-sm:-translate-x-full max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:will-change-transform max-sm:data-[open=true]:translate-none"
+        className="glass-pill absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col overflow-hidden rounded-none [contain:layout_style] sm:inset-y-2.5 sm:left-2.5 sm:w-[calc(var(--web-navigation-width)-14px)] sm:rounded-[18px] sm:border sm:border-white/[0.08] max-sm:w-[min(280px,100vw)] max-sm:-translate-x-full max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:will-change-transform max-sm:data-[open=true]:translate-none"
         data-open={drawerOpen}
         aria-label="Main"
       >
-        <div className="relative z-1 mt-1 flex h-15 items-center px-4.5">
+        <div className={`relative z-1 flex items-center px-4 ${config.desktop ? 'mt-8 h-10' : 'mt-1 h-15'}`}>
           <PrefetchLink
             to="/home"
             state={{ restoreScroll: true }}
@@ -250,6 +254,35 @@ export function Sidebar() {
         </div>
         <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
           <NavList items={PRIMARY} onNavigate={close} />
+          <SectionNavLink to="/stats" className={item} onNavigate={close}>
+            <span className={icon}>
+              <BarChart3 size={19} strokeWidth={1.9} />
+            </span>
+            <span className={navLabel}>Stats</span>
+          </SectionNavLink>
+          <SectionNavLink to="/local" className={item} onNavigate={close}>
+            <span className={icon}>
+              <HardDrive size={19} strokeWidth={1.9} />
+            </span>
+            <span className={navLabel}>Local Music</span>
+          </SectionNavLink>
+          <button
+            type="button"
+            className={`${item} w-full cursor-pointer aria-[pressed=true]:bg-white/[0.11] aria-[pressed=true]:shadow-[inset_0_0.5px_0_rgba(255,255,255,0.16)]`}
+            aria-pressed={sidePanel === 'friends'}
+            onClick={() => {
+              toggleSidePanel('friends');
+              close();
+            }}
+          >
+            <span className={`${icon} ${sidePanel === 'friends' ? '[color:var(--artist-icon,var(--keyColor))]' : ''}`}>
+              <Users size={19} strokeWidth={1.9} />
+            </span>
+            <span className={navLabel}>Friends</span>
+            {friendsLive && (
+              <span className="ml-auto size-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]" />
+            )}
+          </button>
           {signedIn && <LibraryNav onNavigate={close} />}
           {spotifySignedIn && <SpotifyNav onNavigate={close} />}
         </div>

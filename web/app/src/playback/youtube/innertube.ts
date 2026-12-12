@@ -1,4 +1,5 @@
 import type { Innertube, Types } from 'youtubei.js/web';
+import { getEffectiveStorefront } from '@/data/india/preferences';
 import { getBridge } from '@/extension/bridge';
 import { ensureYtAuth, identityOf, noteMusicIdentity } from '@/extension/useYtAuth';
 import { trackLog } from '../trackLog';
@@ -42,6 +43,11 @@ export function getSignedInnertube(): Promise<Innertube> {
     },
   );
   return signedInstance;
+}
+
+export function resetInnertubeClients() {
+  instance = null;
+  signedInstance = null;
 }
 
 /** The instance browse requests should use: signed in when the user is, anonymous otherwise. */
@@ -205,6 +211,7 @@ async function create(fetch: typeof globalThis.fetch = simpleRequestFetch): Prom
       cache: new UniversalCache(true),
       fetch,
       retrieve_player: true,
+      location: getEffectiveStorefront().toUpperCase(),
     });
     const client = yt.session.context.client;
     trackLog.i(

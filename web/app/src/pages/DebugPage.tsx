@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
+import { clearMatchCache } from '@/data/spotify/matchCache';
+import { useProviderHealth } from '@/lib/providerHealth';
 import { useTrackLog } from '@/playback/trackLog';
 import { usePlayer } from '@/state/player';
+import { toast } from '@/state/toast';
 
 /**
  * The phase 3 acceptance set (build prompt §11: old, new, regional, explicit
@@ -55,6 +58,13 @@ export default function DebugPage() {
   const clear = useTrackLog((s) => s.clear);
   const playVideo = usePlayer((s) => s.playVideo);
   const nowPlaying = usePlayer((s) => s.nowPlaying);
+  const metrics = useProviderHealth((s) => s.metrics);
+  const resetHealth = useProviderHealth((s) => s.reset);
+
+  const providerList = useMemo(
+    () => Object.values(metrics).sort((a, b) => a.provider.localeCompare(b.provider)),
+    [metrics],
+  );
 
   const shown = useMemo(
     () =>
@@ -88,6 +98,72 @@ export default function DebugPage() {
           </button>
         </form>
         {nowPlaying?.streamInfo && <p className="mt-2 type-callout text-secondary">{nowPlaying.streamInfo}</p>}
+
+        <div className="flex items-baseline justify-between">
+          <h2 className={sectionHeader}>Provider health</h2>
+          <div className="flex gap-4 type-body text-key">
+            <button
+              type="button"
+              onClick={() => {
+                void clearMatchCache().then(() => toast('Cleared Spotify match cache'));
+              }}
+            >
+              Clear match cache
+            </button>
+            <button type="button" onClick={resetHealth}>
+              Reset metrics
+            </button>
+          </div>
+        </div>
+        {providerList.length === 0 ? (
+          <p className="rounded-[10px] bg-quinary px-3.5 py-2.5 type-callout text-secondary">
+            No provider calls recorded in this session yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-[10px] bg-quinary px-3 py-2">
+            <table className="w-full text-left type-callout">
+              <thead className="text-tertiary">
+                <tr>
+                  <th className="py-1.5 pr-3 font-medium">Provider</th>
+                  <th className="py-1.5 pr-3 font-medium">Calls</th>
+                  <th className="py-1.5 pr-3 font-medium">OK / Fail</th>
+                  <th className="py-1.5 pr-3 font-medium">Avg / Last ms</th>
+                  <th className="py-1.5 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {providerList.map((m) => {
+                  const cooling = m.cooldownUntilMs > Date.now();
+                  return (
+                    <tr key={m.provider} className="border-t border-white/5">
+                      <td className="py-1.5 pr-3 font-mono text-primary">{m.provider}</td>
+                      <td className="py-1.5 pr-3">{m.calls}</td>
+                      <td className="py-1.5 pr-3">
+                        <span className="text-emerald-400">{m.successes}</span>
+                        {' / '}
+                        <span className={m.failures > 0 ? 'text-red' : 'text-secondary'}>{m.failures}</span>
+                      </td>
+                      <td className="py-1.5 pr-3 font-mono">
+                        {m.avgLatencyMs}ms / {m.lastLatencyMs}ms
+                      </td>
+                      <td className="py-1.5">
+                        {cooling ? (
+                          <span className="text-red">Cooldown</span>
+                        ) : m.lastError ? (
+                          <span className="text-[#d29a00]" title={m.lastError}>
+                            Degraded
+                          </span>
+                        ) : (
+                          <span className="text-emerald-400">Healthy</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         <h2 className={sectionHeader}>Test tracks</h2>
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-5 gap-y-0.5">

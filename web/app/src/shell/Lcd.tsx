@@ -1,4 +1,4 @@
-﻿import { Maximize2 } from 'lucide-react';
+import { Maximize2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { LogoMark } from '@/components/icons/LogoMark';
@@ -93,7 +93,7 @@ export function Credits({
 // As wide as the name, so only the name opens the album.
 const titleClass = 'min-w-0 max-w-full self-start truncate type-body-emphasized';
 
-/** The now-playing tile inside the pill (report ┬º1, "LCD"). */
+/** The now-playing tile inside the pill (report §1, "LCD"). */
 export function Lcd() {
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const status = usePlayer((s) => s.status);
@@ -200,7 +200,7 @@ const time =
   'pointer-events-none absolute bottom-[11px] type-[600_11px/13px] tabular-nums text-primary opacity-0 transition-opacity group-hover/scrub:opacity-100 group-data-dragging/scrub:opacity-100';
 
 /**
- * Elapsed time as a 2px line along the LCD's bottom (report ┬º1). Hovering
+ * Elapsed time as a 2px line along the LCD's bottom (report §1). Hovering
  * shows the times; pressing or dragging on the line seeks.
  */
 function Progress() {

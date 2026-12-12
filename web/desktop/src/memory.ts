@@ -19,6 +19,13 @@ export function releaseMemoryWhileHidden(window: BrowserWindow): void {
   const away = () => {
     window.webContents.setBackgroundThrottling(true);
     trimWorkingSets();
+    if (
+      process.platform !== 'win32' &&
+      !window.isDestroyed?.() &&
+      typeof window.webContents.executeJavaScript === 'function'
+    ) {
+      void window.webContents.executeJavaScript('typeof window.gc === "function" && window.gc()').catch(() => {});
+    }
   };
   const back = () => window.webContents.setBackgroundThrottling(false);
   window.on('minimize', away);

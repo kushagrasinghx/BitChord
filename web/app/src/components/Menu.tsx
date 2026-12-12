@@ -17,7 +17,7 @@ interface MenuProps {
   children: ReactNode;
 }
 
-const MENU_RADIUS = 16;
+const MENU_RADIUS = 18;
 
 function originFor(placement: MenuPlacement): string {
   if (placement === 'above-start') return 'bottom left';
@@ -265,7 +265,7 @@ export function Menu({
       />
       <div
         ref={panel}
-        className={`fixed z-(--z-contextual-menus) overflow-y-auto rounded-[16px] border-[0.5px] border-vibrant-divider bg-(--menuMaterialBackground) p-[6px] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.28),0_12px_40px_var(--glassMaterialShadowColor)] [backdrop-filter:saturate(2.2)_blur(32px)] [contain:layout_style] ${panelClassName} ${closing ? 'pointer-events-none' : ''}`}
+        className={`fixed z-(--z-contextual-menus) overflow-y-auto rounded-[18px] [corner-shape:squircle] border-[0.5px] border-vibrant-divider bg-(--menuMaterialBackground) p-[6px] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.28),0_12px_40px_var(--glassMaterialShadowColor)] [backdrop-filter:saturate(2.2)_blur(32px)] [contain:layout_style] ${panelClassName} ${closing ? 'pointer-events-none' : ''}`}
         style={position}
         role="menu"
         aria-label={label}
@@ -312,12 +312,19 @@ export function MenuItem({
       disabled={disabled}
       onClick={onSelect}
     >
-      {checked !== undefined && <span className="inline-grid w-3.5 flex-none place-items-center text-key">{checked && <Check size={14} strokeWidth={2.6} />}</span>}
-      {icon && <span className="inline-grid w-5 flex-none place-items-center text-secondary">{icon}</span>}
+      {checked !== undefined && !icon && (
+        <span className="inline-grid w-3.5 flex-none place-items-center text-key">{checked && <Check size={14} strokeWidth={2.6} />}</span>
+      )}
+      {icon && <span className={`inline-grid w-5 flex-none place-items-center ${checked ? 'text-key' : 'text-secondary'}`}>{icon}</span>}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">{children}</span>
         {description && <span className="truncate text-[11px] leading-[14px] text-secondary">{description}</span>}
       </span>
+      {checked && icon && (
+        <span className="flex-none text-key">
+          <Check size={14} strokeWidth={2.6} />
+        </span>
+      )}
       {trailing && <span className="flex-none text-secondary">{trailing}</span>}
     </button>
   );

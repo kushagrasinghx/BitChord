@@ -72,19 +72,15 @@ export const useAppleSettings = create<{
   ),
 );
 
-const AMP = 'https://amp-api.music.apple.com/v1/catalog';
+import { getEffectiveStorefront } from '@/data/india/preferences';
 
-/** Motion artwork is per storefront: the browser's region when it names one. */
-const storefront = (() => {
-  const region = typeof navigator === 'undefined' ? '' : (navigator.language.split('-')[1] ?? '');
-  return /^[a-z]{2}$/i.test(region) ? region.toLowerCase() : 'us';
-})();
+const AMP = 'https://amp-api.music.apple.com/v1/catalog';
 
 /** An authenticated catalogue read, through the extension (Apple sends no CORS headers). */
 async function catalog(path: string, params: Record<string, string | number>): Promise<Json | null> {
   const token = await appleWebToken();
   if (!token) throw new Error('Apple Music is out of reach');
-  const body = await lyricsGet(urlWith(`${AMP}/${storefront}/${path}`, params), {
+  const body = await lyricsGet(urlWith(`${AMP}/${getEffectiveStorefront()}/${path}`, params), {
     route: 'extension',
     headers: { Authorization: `Bearer ${token}` },
   });

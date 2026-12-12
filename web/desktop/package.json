@@ -12,6 +12,7 @@
     "start": "node scripts/build.mjs && electron .",
     "dev": "node scripts/build.mjs && electron . --dev",
     "dist": "node scripts/build.mjs --with-app && electron-builder --publish never",
+    "dist:mac:arm64": "node scripts/build.mjs --with-app && electron-builder --mac --arm64 --publish never -c.mac.target=dmg",
     "typecheck": "tsc -p .",
     "test": "vitest run --passWithNoTests",
     "icon": "node scripts/icon.mjs"

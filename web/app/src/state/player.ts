@@ -1,10 +1,20 @@
-import type { DetectedExtension } from '@bitchord/shared/bridge';
+import type { AudioHardwareStatus, DetectedExtension } from '@bitchord/shared/bridge';
 import { create } from 'zustand';
 import type { Track } from '@/data/music/types';
+import { getBridge } from '@/extension/bridge';
 import { extensionQueryKey } from '@/extension/useExtension';
 import { artworkAtPixels } from '@/lib/artwork';
 import { queryClient } from '@/lib/queryClient';
-import { extendStation } from '@/playback/queue/builder';
+import {
+  buildMoodRankedAutoplayDetailed,
+  classifyListenOutcome,
+  parsePlayCount,
+  recordMoodFeedback,
+  rerankQueuedAutoplay,
+  syncAcousticFingerprintFromAutomix,
+  type EnergyArc,
+  type MoodMode,
+} from '@/playback/mood/moodEngine';
 import {
   applyJump,
   asEntry,
@@ -24,8 +34,23 @@ import { summary } from '@/addons/format';
 import type { ResolvedAddonStream } from '@/addons/resolve';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
 import { trackLog } from '@/playback/trackLog';
+import {
+  DEFAULT_DSP_SETTINGS,
+  isDspActive,
+  isDspBypassed,
+  normalizeEqBands,
+  presetBandsFor,
+  type EqPresetId,
+} from '@/playback/dsp/audioDsp';
+import { StreamQualityMonitor, type SpectralStatus } from '@/playback/dsp/qualityCheck';
+import { computeRmsDbfs, SILENCE_SKIP_RATE, SilenceDetector } from '@/playback/dsp/silenceDetector';
 import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+import { markOutroPreserved, type AutomixOutroMode } from '@/playback/automix/analysis/outroClassifier';
+
+export function refreshAutomixOutro(videoId?: string): void {
+  graph?.dj.invalidateOutroPlan(videoId);
+}
 
 export interface NowPlaying {
   videoId: string;
@@ -56,6 +81,12 @@ export interface AudioPipelineRuntime {
   bufferedAheadSec: number | null;
   playbackRate: number | null;
   deckGain: number;
+  spectralStatus: SpectralStatus;
+  hardwareSampleRateHz: number | null;
+  hardwareDeviceName: string | null;
+  exclusiveModeActive: boolean;
+  dspBypassed: boolean;
+  bitPerfectMode: boolean;
 }
 
 export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'buffering' | 'error';
@@ -64,11 +95,38 @@ export type RepeatMode = 'off' | 'all' | 'one';
 /** Crossfade lengths offered, in seconds; 0 is off. */
 export const CROSSFADE_CHOICES = [0, 3, 6, 9, 12] as const;
 
+/** Playback speeds offered. */
+export const PLAYBACK_SPEED_CHOICES = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
+
 interface Settings {
   shuffle: boolean;
   repeat: RepeatMode;
   /** Keep playing similar music (YouTube Music radio) when the queue runs out. */
   autoplay: boolean;
+  /** Active mood target for AutoPlay & Radio ranking ('auto' adapts to session & time of day). */
+  mood: MoodMode;
+  /** Energy trajectory across AutoPlay tracks. */
+  energyArc: EnergyArc;
+  /** Exploration budget (0 = familiar, 0.2 = balanced, 0.5 = discovery). */
+  discoveryRatio: number;
+  /** Surface underrated (<250K plays) & unplayed-artist gems before mainstream hits. */
+  gemHunter: boolean;
+  /** EBU R128 loudness leveling (preserves album dynamics in album context). */
+  loudnessNormalization: boolean;
+  /** ReplayGain target: 'album' preserves album dynamics; 'track' normalizes every song equally. */
+  replayGainMode: 'track' | 'album';
+  /** Real-time 10-band parametric EQ & AutoEQ headphone curves. */
+  eqEnabled: boolean;
+  eqPreset: EqPresetId;
+  eqBands: number[];
+  /** Binaural headphone crossfeed for natural speaker-like soundstage. */
+  crossfeed: boolean;
+  /** Binaural room virtualizer for Spatial Stage soundstage. */
+  spatialStage: boolean;
+  /** Late-night dynamic range compression. */
+  nightMode: boolean;
+  /** Real-time mid-side vocal attenuation (0 to 1) for Sing / Karaoke mode. */
+  vocalReduction: number;
   volume: number;
   muted: boolean;
   crossfadeSec: number;
@@ -76,10 +134,24 @@ interface Settings {
   automix: boolean;
   /** AutoMix's blend length, in bars: a maximum, shortened for weak beat grids. */
   automixBars: number;
+  /** How AutoMix handles expressive song outros ('smart' | 'full-outros' | 'club-mix'). */
+  automixOutroMode: AutomixOutroMode;
   /** Stats for nerds: the stream's codec, bitrate and sample rate, and what Automix is doing, under the artist. */
   showNerdStats: boolean;
   /** Play a music video as its catalogue song (the phone's "Prefer music-only version"). */
   preferMusicOnly: boolean;
+  /** Playback speed multiplier (0.5x to 2.0x). */
+  playbackSpeed: number;
+  /** Fast-forward through extended silent passages. */
+  skipSilence: boolean;
+  /** Preferred audio output deviceId ('default' for OS default). */
+  outputDeviceId: string;
+  /** Bit-Perfect Direct Mode: bypasses EQ, crossfeed, spatial stage, night mode, vocal reduction, loudness leveling, and crossfade/AutoMix. */
+  bitPerfectMode: boolean;
+  /** Automatically match macOS CoreAudio hardware sample rate to the playing lossless stream. */
+  autoSampleRateSwitch: boolean;
+  /** Exclusive DAC Mode (macOS CoreAudio Hog Mode): bypasses system mixer when playing lossless audio. */
+  exclusiveAudioMode: boolean;
 }
 
 interface PlayerState extends Settings {
@@ -116,6 +188,8 @@ interface PlayerState extends Settings {
   /** Tapping a row in Up Next (QueueTimeline.computeJumpOrder). */
   jumpTo: (index: number) => void;
   removeAt: (index: number) => void;
+  /** 1-tap vibe steering on an upcoming AutoPlay row ('more' boosts & re-seeds; 'less' skips & re-ranks). */
+  steerAutoplay: (mode: 'more' | 'less', index: number) => void;
   /** Moves an upcoming row; both indices are into [queue] and after the playing one. */
   move: (from: number, to: number) => void;
   /** "Clear": the upcoming hand-queued tracks. The album or playlist and AutoPlay stay. */
@@ -127,13 +201,33 @@ interface PlayerState extends Settings {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   setAutoplay: (on: boolean) => void;
+  setMood: (mood: MoodMode) => void;
+  setEnergyArc: (arc: EnergyArc) => void;
+  setDiscoveryRatio: (ratio: number) => void;
+  setGemHunter: (on: boolean) => void;
+  setLoudnessNormalization: (on: boolean) => void;
+  setReplayGainMode: (mode: 'track' | 'album') => void;
+  setEqEnabled: (on: boolean) => void;
+  setEqPreset: (preset: EqPresetId) => void;
+  setEqBand: (index: number, gainDb: number) => void;
+  setCrossfeed: (on: boolean) => void;
+  setSpatialStage: (on: boolean) => void;
+  setNightMode: (on: boolean) => void;
+  setVocalReduction: (amount: number) => void;
   setVolume: (volume: number) => void;
   toggleMute: () => void;
   setCrossfade: (seconds: number) => void;
   setAutomix: (on: boolean) => void;
   setAutomixBars: (bars: number) => void;
+  setAutomixOutroMode: (mode: AutomixOutroMode) => void;
   setShowNerdStats: (on: boolean) => void;
   setPreferMusicOnly: (on: boolean) => void;
+  setPlaybackSpeed: (speed: number) => void;
+  setSkipSilence: (on: boolean) => void;
+  setOutputDeviceId: (deviceId: string) => Promise<void>;
+  setBitPerfectMode: (on: boolean) => void;
+  setAutoSampleRateSwitch: (on: boolean) => void;
+  setExclusiveAudioMode: (on: boolean) => void;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
@@ -143,13 +237,27 @@ const DEFAULT_SETTINGS: Settings = {
   shuffle: false,
   repeat: 'off',
   autoplay: true,
+  mood: 'auto',
+  energyArc: 'steady',
+  discoveryRatio: 0.2,
+  gemHunter: false,
+  loudnessNormalization: true,
+  replayGainMode: 'album',
+  ...DEFAULT_DSP_SETTINGS,
   volume: 1,
   muted: false,
   crossfadeSec: 0,
   automix: false,
   automixBars: 16,
+  automixOutroMode: 'smart',
   showNerdStats: false,
   preferMusicOnly: false,
+  playbackSpeed: 1,
+  skipSilence: false,
+  outputDeviceId: 'default',
+  bitPerfectMode: false,
+  autoSampleRateSwitch: true,
+  exclusiveAudioMode: false,
 };
 
 function loadSettings(): Settings {
@@ -161,10 +269,72 @@ function loadSettings(): Settings {
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly } = state;
+  const {
+    shuffle,
+    repeat,
+    autoplay,
+    mood,
+    energyArc,
+    discoveryRatio,
+    gemHunter,
+    loudnessNormalization,
+    replayGainMode,
+    eqEnabled,
+    eqPreset,
+    eqBands,
+    crossfeed,
+    spatialStage,
+    nightMode,
+    vocalReduction,
+    volume,
+    muted,
+    crossfadeSec,
+    automix,
+    automixBars,
+    automixOutroMode,
+    showNerdStats,
+    preferMusicOnly,
+    playbackSpeed,
+    skipSilence,
+    outputDeviceId,
+    bitPerfectMode,
+    autoSampleRateSwitch,
+    exclusiveAudioMode,
+  } = state;
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats, preferMusicOnly }),
+    JSON.stringify({
+      shuffle,
+      repeat,
+      autoplay,
+      mood,
+      energyArc,
+      discoveryRatio,
+      gemHunter,
+      loudnessNormalization,
+      replayGainMode,
+      eqEnabled,
+      eqPreset,
+      eqBands,
+      crossfeed,
+      spatialStage,
+      nightMode,
+      vocalReduction,
+      volume,
+      muted,
+      crossfadeSec,
+      automix,
+      automixBars,
+      automixOutroMode,
+      showNerdStats,
+      preferMusicOnly,
+      playbackSpeed,
+      skipSilence,
+      outputDeviceId,
+      bitPerfectMode,
+      autoSampleRateSwitch,
+      exclusiveAudioMode,
+    }),
   );
 }
 
@@ -230,6 +400,76 @@ export function getPlayhead(): { sec: number; paused: boolean } | null {
   return null;
 }
 
+let lastHardwareStatus: AudioHardwareStatus | null = null;
+let lastAppliedHardwareRate: { deviceId: string | number; hz: number } | null = null;
+
+function hasAudioCapability(): boolean {
+  const detected = queryClient.getQueryData<DetectedExtension | null>(extensionQueryKey);
+  return !!detected?.info.capabilities.includes('audio');
+}
+
+async function refreshHardwareAudioStatus(): Promise<AudioHardwareStatus | null> {
+  if (!hasAudioCapability()) return null;
+  const bridge = getBridge();
+  if (!bridge) return null;
+  try {
+    const status = await bridge.call('audio.status', {});
+    lastHardwareStatus = status;
+    return status;
+  } catch {
+    return null;
+  }
+}
+
+async function syncHardwareSampleRate(targetRateHz: number | null | undefined, isLossless: boolean): Promise<void> {
+  const { autoSampleRateSwitch, bitPerfectMode } = usePlayer.getState();
+  if (!hasAudioCapability()) return;
+  if (!autoSampleRateSwitch && !bitPerfectMode) return;
+  if (!isLossless || !targetRateHz || !Number.isFinite(targetRateHz) || targetRateHz <= 0) return;
+  const bridge = getBridge();
+  if (!bridge) return;
+  const activeDeviceId = lastHardwareStatus?.deviceId ?? 'default';
+  if (
+    lastAppliedHardwareRate &&
+    lastAppliedHardwareRate.deviceId === activeDeviceId &&
+    lastAppliedHardwareRate.hz === targetRateHz &&
+    lastHardwareStatus?.nominalSampleRateHz === targetRateHz
+  ) {
+    return;
+  }
+  try {
+    const res = await bridge.call('audio.setSampleRate', { sampleRateHz: targetRateHz });
+    lastHardwareStatus = res;
+    if (res.supported && res.nominalSampleRateHz > 0) {
+      lastAppliedHardwareRate = { deviceId: res.deviceId || activeDeviceId, hz: res.nominalSampleRateHz };
+    }
+    if (res.error) {
+      trackLog.w(`CoreAudio sample-rate switch: ${res.error}`);
+    } else if (res.supported) {
+      trackLog.i(`CoreAudio hardware rate -> ${res.nominalSampleRateHz} Hz (${res.deviceName})`);
+    }
+  } catch (error) {
+    trackLog.w(`CoreAudio sample-rate switch failed: ${String(error)}`);
+  }
+}
+
+async function syncExclusiveAudioMode(enabled: boolean): Promise<void> {
+  if (!hasAudioCapability()) return;
+  const bridge = getBridge();
+  if (!bridge) return;
+  try {
+    const res = await bridge.call('audio.setExclusiveMode', { enabled });
+    lastHardwareStatus = res;
+    if (res.error) {
+      trackLog.w(`CoreAudio exclusive mode: ${res.error}`);
+    } else if (res.supported) {
+      trackLog.i(`CoreAudio exclusive mode ${res.exclusiveMode ? 'enabled' : 'disabled'} on ${res.deviceName}`);
+    }
+  } catch (error) {
+    trackLog.w(`CoreAudio exclusive mode failed: ${String(error)}`);
+  }
+}
+
 /** Live runtime snapshot of the active Web Audio / HTMLAudioElement graph for the Audio Pipeline dialog. */
 export function getAudioPipelineRuntime(): AudioPipelineRuntime {
   const deck = decks?.[active] ?? null;
@@ -269,7 +509,57 @@ export function getAudioPipelineRuntime(): AudioPipelineRuntime {
     bufferedAheadSec: bufferedAheadSec !== null ? Math.round(bufferedAheadSec * 10) / 10 : null,
     playbackRate: audio && Number.isFinite(audio.playbackRate) ? audio.playbackRate : null,
     deckGain: deck?.gain ?? 1,
+    spectralStatus: qualityMonitor.status(),
+    hardwareSampleRateHz: lastHardwareStatus?.supported ? lastHardwareStatus.nominalSampleRateHz : null,
+    hardwareDeviceName: lastHardwareStatus?.supported && lastHardwareStatus.deviceName ? lastHardwareStatus.deviceName : null,
+    exclusiveModeActive: Boolean(lastHardwareStatus?.supported && lastHardwareStatus.exclusiveMode),
+    dspBypassed: isDspBypassed(currentDspSettings()),
+    bitPerfectMode: usePlayer.getState().bitPerfectMode,
   };
+}
+
+const qualityMonitor = new StreamQualityMonitor();
+let qualityMonitorTimer: number | null = null;
+let loggedUpsampleForId: string | null = null;
+let wakeListenersBound = false;
+
+function ensureQualityMonitorLoop(): void {
+  if (typeof window === 'undefined') return;
+  if (!wakeListenersBound) {
+    wakeListenersBound = true;
+    const onWake = () => {
+      const { status } = usePlayer.getState();
+      if (graph?.ctx.state === 'suspended' && (status === 'playing' || status === 'buffering')) {
+        void graph.ctx.resume();
+      }
+      if (status === 'playing' || status === 'buffering') {
+        void decks?.[active]?.engine.refreshIfStale();
+      }
+    };
+    window.addEventListener('online', onWake);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') onWake();
+    });
+  }
+  if (qualityMonitorTimer !== null) return;
+  qualityMonitorTimer = window.setInterval(() => {
+    const { status, nowPlaying } = usePlayer.getState();
+    const analyser = graph?.analyser;
+    if (!analyser || !graph || status !== 'playing' || !nowPlaying) return;
+    const result = qualityMonitor.sample(analyser, graph.ctx.sampleRate, true);
+    if (result.spectralStatus === 'upsampled' && loggedUpsampleForId !== nowPlaying.videoId) {
+      loggedUpsampleForId = nowPlaying.videoId;
+      trackLog.w('spectral check: lossless stream rolls off sharply above 16 kHz (possible lossy transcode)', nowPlaying.videoId);
+    }
+    if (result.deadAirDetected && nowPlaying.stream?.mode === 'addon') {
+      decks?.[active]?.engine.failoverDeadAir();
+    }
+  }, 1000);
+}
+
+/** Exposes the WebAudio AnalyserNode when the DSP/Automix graph is active. */
+export function getAudioAnalyser(): AnalyserNode | null {
+  return graph?.analyser ?? null;
 }
 
 /** The running Automix blend's beat (phase 0 on the beat), for the seek bar's pulse; null between blends. */
@@ -308,11 +598,99 @@ function getDecks(): Promise<Deck[]> {
       return deck;
     });
     applyVolumes();
+    applyPlaybackRate();
+    void applyOutputDevice(usePlayer.getState().outputDeviceId);
     // For browser-driven tests: the elements aren't in the DOM.
     if (import.meta.env.DEV) Object.defineProperty(window, '__bcAudio', { get: getAudio, configurable: true });
     return decks;
   })();
   return decksPromise;
+}
+
+const silenceDetector = new SilenceDetector();
+let silenceTimer: number | null = null;
+let silenceBuffer: Float32Array<ArrayBuffer> | null = null;
+let silenceSkipping = false;
+
+function clampSpeed(speed: number): number {
+  return Math.min(2, Math.max(0.5, Math.round(speed * 100) / 100));
+}
+
+function applyPlaybackRate(): void {
+  const { playbackSpeed, bitPerfectMode } = usePlayer.getState();
+  const base = bitPerfectMode ? 1 : clampSpeed(playbackSpeed);
+  const rate = !bitPerfectMode && silenceSkipping ? SILENCE_SKIP_RATE : base;
+  for (const deck of decks ?? []) {
+    if (Math.abs(deck.audio.playbackRate - rate) > 0.005) {
+      deck.audio.playbackRate = rate;
+    }
+  }
+}
+
+async function applyOutputDevice(deviceId: string): Promise<void> {
+  const sinkTarget = !deviceId || deviceId === 'default' ? '' : deviceId;
+  const ctx = graph?.ctx as (AudioContext & { setSinkId?: (id: string) => Promise<void> }) | undefined;
+  if (ctx && typeof ctx.setSinkId === 'function') {
+    try {
+      await ctx.setSinkId(sinkTarget);
+    } catch {
+      // Fallback to element-level setSinkId or default device.
+    }
+  }
+  for (const deck of decks ?? []) {
+    const audioWithSink = deck.audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+    if (typeof audioWithSink.setSinkId === 'function') {
+      try {
+        await audioWithSink.setSinkId(sinkTarget);
+      } catch {
+        // Ignore unsupported device errors.
+      }
+    }
+  }
+}
+
+function syncSkipSilence(): void {
+  if (typeof window === 'undefined') return;
+  const { skipSilence, bitPerfectMode } = usePlayer.getState();
+  if (!skipSilence || bitPerfectMode) {
+    if (silenceTimer !== null) {
+      window.clearInterval(silenceTimer);
+      silenceTimer = null;
+    }
+    if (silenceSkipping) {
+      silenceSkipping = false;
+      applyPlaybackRate();
+    }
+    silenceDetector.reset();
+    return;
+  }
+  if (!graph && decks) {
+    void ensureAutomix().then((g) => {
+      if (g) void g.ctx.resume();
+    });
+  }
+  if (silenceTimer !== null) return;
+  silenceTimer = window.setInterval(() => {
+    const { status, skipSilence: enabled, automix, bitPerfectMode: bitPerfect } = usePlayer.getState();
+    const analyser = graph?.analyser;
+    if (!enabled || bitPerfect || !analyser || status !== 'playing' || automix) {
+      if (silenceSkipping) {
+        silenceSkipping = false;
+        applyPlaybackRate();
+      }
+      silenceDetector.reset();
+      return;
+    }
+    if (!silenceBuffer || silenceBuffer.length !== analyser.fftSize) {
+      silenceBuffer = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
+    }
+    analyser.getFloatTimeDomainData(silenceBuffer);
+    const skipping = silenceDetector.update(silenceBuffer, performance.now());
+    if (skipping !== silenceSkipping) {
+      silenceSkipping = skipping;
+      applyPlaybackRate();
+    }
+  }, 100);
 }
 
 // ---- Sleep timer (playback/sleepTimer.ts drives these) -------------------------------
@@ -343,11 +721,22 @@ export function pauseForSleep(): void {
   else if (status === 'loading') usePlayer.setState({ status: 'paused' });
 }
 
+function loudnessGain(): number {
+  const { loudnessNormalization, bitPerfectMode, replayGainMode, nowPlaying, queue, index, shuffle } = usePlayer.getState();
+  if (bitPerfectMode || !loudnessNormalization) return 1;
+  // Preserve mastering dynamics when playing an unshuffled album straight through in album mode.
+  if (replayGainMode === 'album' && queue[index]?.source?.type === 'album' && !shuffle) return 1;
+  const db = nowPlaying?.loudnessDb;
+  if (typeof db !== 'number' || !Number.isFinite(db)) return 1;
+  return Math.min(1.35, Math.max(0.55, Math.pow(10, -db / 20)));
+}
+
 function applyVolumes() {
-  const { volume, muted } = usePlayer.getState();
-  const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
+  const { volume, muted, bitPerfectMode } = usePlayer.getState();
+  const effectiveVolume = bitPerfectMode ? (muted ? 0 : 1) : (muted ? 0 : Math.min(1, Math.max(0, volume)));
+  const level = effectiveVolume * sleepGain * loudnessGain();
   if (graph) {
-    // Routed through Web Audio: the elements stay at 1 and the graph carries volume and the fade.
+    // Routed through Web Audio: the elements stay at 1 and the graph carries volume, leveling, and the fade.
     const now = graph.ctx.currentTime;
     graph.master.gain.setTargetAtTime(level, now, 0.015);
     (decks ?? []).forEach((deck, n) => {
@@ -356,7 +745,7 @@ function applyVolumes() {
     });
     return;
   }
-  for (const deck of decks ?? []) deck.audio.volume = level * deck.gain;
+  for (const deck of decks ?? []) deck.audio.volume = Math.min(1, Math.max(0, level * deck.gain));
 }
 
 // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
@@ -402,13 +791,19 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
           }
           return queued(entry);
         },
+        upcoming: (limit) => {
+          if (stopAfterTrack) return [];
+          const { queue, index } = usePlayer.getState();
+          if (index < 0) return [];
+          return queue.slice(index + 1, index + 1 + limit).map(queued);
+        },
         loadBack: async (videoId) => {
           const back = all[1 - active]!;
           back.gain = 1;
           applyVolumes();
           const entry = usePlayer.getState().queue.find((e) => e.track.videoId === videoId);
           try {
-            const track = await back.engine.load(videoId, { autoplay: false, meta: entry ? metaOf(entry.track) : null, inParty: inParty() });
+            const track = await back.engine.load(videoId, { autoplay: false, meta: entry ? metaOf(entry.track) : null, inParty: inParty(), youtubeFirst: true });
             mixLoaded = { videoId, track };
             return true;
           } catch (error) {
@@ -429,9 +824,16 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
         },
       }),
       (snap) => usePlayer.setState({ automixState: snap }),
+      {
+        sampleRate:
+          lastHardwareStatus?.supported && lastHardwareStatus.nominalSampleRateHz > 0
+            ? lastHardwareStatus.nominalSampleRateHz
+            : undefined,
+      },
     );
     graph = built;
     applyVolumes();
+    void applyOutputDevice(usePlayer.getState().outputDeviceId);
     if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
     return built;
   });
@@ -439,7 +841,16 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
 }
 
 function queued(entry: QueueEntry) {
-  return { videoId: entry.track.videoId, title: entry.track.title, artist: artistNames(entry.track) };
+  return {
+    videoId: entry.track.videoId,
+    title: entry.track.title,
+    artist: artistNames(entry.track),
+    albumId: entry.track.album?.id ?? null,
+    albumName: entry.track.album?.name ?? null,
+    trackIndex: entry.track.index ?? null,
+    sourceType: entry.source?.type ?? null,
+    shuffled: usePlayer.getState().shuffle,
+  };
 }
 
 /** How long the loop mix waits for a song's lyrics before planning from the vocal mask alone. */
@@ -480,12 +891,16 @@ function automixHandoff() {
   if (!decks) return;
   const loaded = mixLoaded;
   mixLoaded = null;
+  const outgoingVideoId = usePlayer.getState().nowPlaying?.videoId ?? null;
   const plan = planNext(true);
   const entry = plan?.kind === 'index' ? plan.queue[plan.index] : undefined;
   if (!plan || plan.kind !== 'index' || !entry || !loaded || entry.track.videoId !== loaded.videoId) {
     trackLog.w('automix handoff found the queue moved; playing on', loaded?.videoId ?? null);
     graph?.dj.cancel();
     return;
+  }
+  if (outgoingVideoId) {
+    lastAutomixHandoff = { videoId: outgoingVideoId, at: Date.now() };
   }
   active = 1 - active;
   usePlayer.setState((s) => ({ queue: plan.queue, index: plan.index, deck: s.deck + 1, status: 'playing' }));
@@ -494,17 +909,50 @@ function automixHandoff() {
   intent();
 }
 
+function currentDspSettings(s = usePlayer.getState()) {
+  return {
+    eqEnabled: s.eqEnabled,
+    eqPreset: s.eqPreset,
+    eqBands: s.eqBands,
+    crossfeed: s.crossfeed,
+    spatialStage: s.spatialStage,
+    nightMode: s.nightMode,
+    vocalReduction: s.vocalReduction,
+    bitPerfect: s.bitPerfectMode,
+  };
+}
+
+/** Applies DSP settings to the WebAudio graph, building the graph if any DSP feature or Automix is active. */
+function syncAudioDsp() {
+  const state = usePlayer.getState();
+  const dsp = currentDspSettings(state);
+  if (graph) {
+    graph.dsp.apply(dsp);
+    return;
+  }
+  if (!state.bitPerfectMode && (state.automix || isDspActive(dsp))) {
+    void ensureAutomix().then((g) => {
+      if (!g) return;
+      void g.ctx.resume();
+      g.dsp.apply(currentDspSettings());
+    });
+  }
+}
+
 /** Starts or stops the mix loop to match the setting; the first start builds the graph. */
 function syncAutomix() {
-  if (!usePlayer.getState().automix) {
+  syncAudioDsp();
+  if (!usePlayer.getState().automix || usePlayer.getState().bitPerfectMode) {
     graph?.dj.stop();
     return;
   }
   void ensureAutomix().then((g) => {
-    const { automix, automixBars } = usePlayer.getState();
+    const { automix, automixBars, automixOutroMode } = usePlayer.getState();
     if (!g || !automix) return;
     void g.ctx.resume();
+    g.dsp.apply(currentDspSettings());
     g.dj.transitionBars = automixBars;
+    g.dj.outroMode = automixOutroMode;
     g.dj.start();
   });
 }
@@ -665,6 +1113,8 @@ const inParty = () => !!partyHooks?.inParty();
 let loadToken = 0;
 /** Canonical positions of the queue before shuffle, for turning it off again. */
 let canonical: Map<string, number> | null = null;
+/** Tracks the most recent AutoMix handoff so quick back-skips rescue that song's outro. */
+let lastAutomixHandoff: { videoId: string; at: number } | null = null;
 
 export const usePlayer = create<PlayerState>()((set, get) => ({
   ...loadSettings(),
@@ -722,13 +1172,20 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       const now = get();
       // Moved on while the station loaded: it's no longer wanted.
       if (now.queue[now.index]?.track.videoId !== track.videoId) return;
-      const extra = extendStation(
-        now.queue.map((e) => e.track),
-        candidates,
-        RADIO_LENGTH,
-        seedIsVideo && !musicOnlyActive(),
-      );
-      set({ queue: [...now.queue, ...extra.map((t) => asEntry(t, 'context', source))] });
+      const extra = buildMoodRankedAutoplayDetailed({
+        existing: now.queue.map((e) => e.track),
+        radioCandidates: candidates,
+        limit: RADIO_LENGTH,
+        preferVideo: seedIsVideo && !musicOnlyActive(),
+        mood: now.mood,
+        energyArc: now.energyArc,
+        discoveryRatio: now.discoveryRatio,
+        gemHunter: now.gemHunter,
+      });
+      set({
+        queue: [...now.queue, ...extra.map((item) => asEntry(item.track, 'context', source, undefined, item.reason))],
+      });
+      scheduleAutoplayPreanalysis(extra.map((item) => item.track));
       exhaustedSeeds.delete(track.videoId);
       trackLog.i(`radio: ${extra.length} tracks from ${track.title}`, track.videoId);
     } catch (error) {
@@ -777,8 +1234,36 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   removeAt(at) {
     const { queue, index } = get();
     if (at === index || at < 0 || at >= queue.length) return;
+    const removed = queue[at];
+    if (removed?.tier === 'autoplay') {
+      recordMoodFeedback(removed.track, 'skip');
+    }
     set({ queue: queue.filter((_, i) => i !== at), index: at < index ? index - 1 : index });
+    if (removed?.tier === 'autoplay') rerankAutoplayQueue();
     void refillAutoplay();
+    intent();
+  },
+
+  steerAutoplay(mode, at) {
+    const { queue, index } = get();
+    const target = queue[at];
+    if (!target || at <= index) return;
+    if (mode === 'less') {
+      recordMoodFeedback(target.track, 'skip');
+      set({ queue: queue.filter((_, i) => i !== at) });
+      rerankAutoplayQueue();
+      void refillAutoplay(true);
+      intent();
+      return;
+    }
+    recordMoodFeedback(target.track, 'favorite');
+    const nextQueue = [...queue];
+    const [picked] = nextQueue.splice(at, 1);
+    if (picked) nextQueue.splice(index + 1, 0, { ...picked, reason: 'Boosted by you' });
+    set({ queue: nextQueue });
+    autoplaySeed = null;
+    rerankAutoplayQueue();
+    void refillAutoplay(true);
     intent();
   },
 
@@ -806,9 +1291,13 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   previous() {
     set((s) => ({ prevPulse: s.prevPulse + 1 }));
-    const { index, queue, repeat } = get();
+    const { index, queue, repeat, automix } = get();
     const audio = getAudio();
     if (audio && audio.currentTime > BACK_RESTARTS_AFTER_SEC) return get().seek(0);
+    if (automix && lastAutomixHandoff && Date.now() - lastAutomixHandoff.at <= 15_000) {
+      markOutroPreserved(lastAutomixHandoff.videoId);
+      lastAutomixHandoff = null;
+    }
     if (index > 0) void startAt(index - 1);
     else if (repeat === 'all' && queue.length > 1) void startAt(queue.length - 1);
     else return get().seek(0);
@@ -837,7 +1326,11 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       void startAt(index, { startSec: audio?.currentTime ?? restoredPositionSec ?? 0 });
     } else if (audio.paused) {
       // In a party, a resume waits for the instant the server schedules for everyone.
-      if (!partyHooks?.shouldDeferPlay()) void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+      if (!partyHooks?.shouldDeferPlay()) {
+        void decks?.[active]?.engine.refreshIfStale().then((refreshed) => {
+          if (!refreshed) void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+        });
+      }
     } else {
       cancelCrossfade();
       audio.pause();
@@ -858,6 +1351,16 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       return;
     }
     cancelCrossfade();
+    if (
+      get().automix &&
+      nowPlaying &&
+      nowPlaying.durationSec > 0 &&
+      seconds < audio.currentTime &&
+      seconds >= Math.max(0, nowPlaying.durationSec - 35)
+    ) {
+      markOutroPreserved(nowPlaying.videoId);
+      graph?.dj.invalidateOutroPlan(nowPlaying.videoId);
+    }
     audio.currentTime = Math.max(0, Math.min(seconds, audio.duration || seconds));
     updatePositionState();
     intent();
@@ -903,10 +1406,122 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     }
   },
 
-  setVolume(volume) {
-    set({ volume: Math.min(1, Math.max(0, volume)), muted: false });
+  setMood(mood) {
+    set({ mood });
+    saveSettings(get());
+    const { queue, index, autoplay, repeat } = get();
+    set({ queue: queue.filter((e, i) => i <= index || e.tier !== 'autoplay') });
+    autoplaySeed = null;
+    if (autoplay && repeat === 'off' && index >= 0) {
+      void refillAutoplay(true);
+    }
+  },
+
+  setEnergyArc(energyArc) {
+    set({ energyArc });
+    saveSettings(get());
+    const { queue, index, autoplay, repeat } = get();
+    set({ queue: queue.filter((e, i) => i <= index || e.tier !== 'autoplay') });
+    autoplaySeed = null;
+    if (autoplay && repeat === 'off' && index >= 0) {
+      void refillAutoplay(true);
+    }
+  },
+
+  setDiscoveryRatio(discoveryRatio) {
+    const clamped = Math.min(0.6, Math.max(0, discoveryRatio));
+    set({ discoveryRatio: clamped });
+    saveSettings(get());
+    const { queue, index, autoplay, repeat } = get();
+    set({ queue: queue.filter((e, i) => i <= index || e.tier !== 'autoplay') });
+    autoplaySeed = null;
+    if (autoplay && repeat === 'off' && index >= 0) {
+      void refillAutoplay(true);
+    }
+  },
+
+  setGemHunter(gemHunter) {
+    set({ gemHunter });
+    saveSettings(get());
+    const { queue, index, autoplay, repeat } = get();
+    set({ queue: queue.filter((e, i) => i <= index || e.tier !== 'autoplay') });
+    autoplaySeed = null;
+    if (autoplay && repeat === 'off' && index >= 0) {
+      void refillAutoplay(true);
+    }
+  },
+
+  setLoudnessNormalization(loudnessNormalization) {
+    set({ loudnessNormalization });
     applyVolumes();
     saveSettings(get());
+  },
+
+  setReplayGainMode(replayGainMode) {
+    set({ replayGainMode });
+    applyVolumes();
+    saveSettings(get());
+  },
+
+  setEqEnabled(eqEnabled) {
+    set({ eqEnabled });
+    syncAudioDsp();
+    saveSettings(get());
+  },
+
+  setEqPreset(eqPreset) {
+    const eqBands = eqPreset === 'custom' ? normalizeEqBands(get().eqBands) : presetBandsFor(eqPreset);
+    set({ eqPreset, eqBands, eqEnabled: eqPreset === 'flat' ? get().eqEnabled : true });
+    syncAudioDsp();
+    saveSettings(get());
+  },
+
+  setEqBand(index, gainDb) {
+    if (index < 0 || index >= 10) return;
+    const next = normalizeEqBands(get().eqBands);
+    next[index] = Math.max(-12, Math.min(12, Math.round(gainDb * 2) / 2));
+    set({ eqEnabled: true, eqPreset: 'custom', eqBands: next });
+    syncAudioDsp();
+    saveSettings(get());
+  },
+
+  setCrossfeed(crossfeed) {
+    set({ crossfeed });
+    syncAudioDsp();
+    saveSettings(get());
+  },
+
+  setSpatialStage(spatialStage) {
+    set({ spatialStage });
+    syncAudioDsp();
+    saveSettings(get());
+  },
+
+  setNightMode(nightMode) {
+    set({ nightMode });
+    syncAudioDsp();
+    saveSettings(get());
+  },
+
+  setVocalReduction(vocalReduction) {
+    set({ vocalReduction: Math.max(0, Math.min(1, vocalReduction)) });
+    syncAudioDsp();
+    saveSettings(get());
+  },
+
+  setVolume(volume) {
+    const clamped = Math.min(1, Math.max(0, volume));
+    set({ volume: clamped, muted: false });
+    applyVolumes();
+    saveSettings(get());
+    if (get().bitPerfectMode && hasAudioCapability() && lastHardwareStatus?.supported && lastHardwareStatus.hardwareVolume !== null) {
+      void getBridge()
+        ?.call('audio.setHardwareVolume', { volume: clamped })
+        .then((res) => {
+          if (res) lastHardwareStatus = res;
+        })
+        .catch(() => {});
+    }
   },
 
   toggleMute() {
@@ -933,6 +1548,12 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     if (graph) graph.dj.transitionBars = automixBars;
   },
 
+  setAutomixOutroMode(automixOutroMode) {
+    set({ automixOutroMode });
+    saveSettings(get());
+    if (graph) graph.dj.outroMode = automixOutroMode;
+  },
+
 
   setShowNerdStats(showNerdStats) {
     set({ showNerdStats });
@@ -957,6 +1578,61 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       void startAt(index, { startSec, autoplay });
     });
     void convertMusicOnly(index + 1);
+  },
+
+  setPlaybackSpeed(speed) {
+    const playbackSpeed = clampSpeed(speed);
+    set({ playbackSpeed });
+    applyPlaybackRate();
+    saveSettings(get());
+  },
+
+  setSkipSilence(skipSilence) {
+    set({ skipSilence });
+    syncSkipSilence();
+    saveSettings(get());
+  },
+
+  async setOutputDeviceId(outputDeviceId) {
+    const next = outputDeviceId || 'default';
+    set({ outputDeviceId: next });
+    saveSettings(get());
+    await applyOutputDevice(next);
+  },
+
+  setBitPerfectMode(bitPerfectMode) {
+    set({ bitPerfectMode });
+    syncAudioDsp();
+    syncAutomix();
+    applyPlaybackRate();
+    syncSkipSilence();
+    applyVolumes();
+    saveSettings(get());
+    const s = get();
+    if (bitPerfectMode && s.nowPlaying?.stream) {
+      const claimedLossless = !!(s.nowPlaying.stream.bitDepth || /^(FLAC|ALAC|WAV|PCM|AIFF)$/i.test(s.nowPlaying.stream.codec ?? ''));
+      void syncHardwareSampleRate(s.nowPlaying.stream.sampleRateHz, claimedLossless);
+    } else if (!bitPerfectMode && !s.autoSampleRateSwitch && !s.exclusiveAudioMode && hasAudioCapability()) {
+      void getBridge()?.call('audio.restore', {}).then((res) => {
+        if (res) lastHardwareStatus = res;
+      }).catch(() => {});
+    }
+  },
+
+  setAutoSampleRateSwitch(autoSampleRateSwitch) {
+    set({ autoSampleRateSwitch });
+    saveSettings(get());
+    const s = get();
+    if (autoSampleRateSwitch && s.nowPlaying?.stream) {
+      const claimedLossless = !!(s.nowPlaying.stream.bitDepth || /^(FLAC|ALAC|WAV|PCM|AIFF)$/i.test(s.nowPlaying.stream.codec ?? ''));
+      void syncHardwareSampleRate(s.nowPlaying.stream.sampleRateHz, claimedLossless);
+    }
+  },
+
+  setExclusiveAudioMode(exclusiveAudioMode) {
+    set({ exclusiveAudioMode });
+    saveSettings(get());
+    void syncExclusiveAudioMode(exclusiveAudioMode);
   },
 }));
 
@@ -988,18 +1664,69 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
 
 // ---- Loading and moving through the queue -------------------------------------------
 
+/** Live engagement tracker for Spotify BaRT-style <30s skip vs >80% completion rewards. */
+let activeListen: { track: Track; maxSec: number } | null = null;
+
+function flushListenFeedback(reason?: 'ended' | 'repeat'): void {
+  if (!activeListen) return;
+  const { track, maxSec } = activeListen;
+  if (reason === 'repeat') {
+    recordMoodFeedback(track, 'repeat');
+    activeListen.maxSec = 0;
+    return;
+  }
+  activeListen = null;
+  if (reason === 'ended') {
+    recordMoodFeedback(track, 'complete');
+    return;
+  }
+  if (maxSec >= 2) {
+    const outcome = classifyListenOutcome(maxSec, track.durationSec);
+    recordMoodFeedback(track, outcome);
+    if (outcome === 'skip') rerankAutoplayQueue();
+  }
+}
+
+function rerankAutoplayQueue() {
+  const { queue, index, mood, energyArc, discoveryRatio, gemHunter } = usePlayer.getState();
+  if (index < 0 || index >= queue.length - 1) return;
+  const head = queue.slice(0, index + 1);
+  const upcoming = queue.slice(index + 1);
+  const manual = upcoming.filter((e) => e.tier !== 'autoplay');
+  const auto = upcoming.filter((e) => e.tier === 'autoplay');
+  if (auto.length <= 1) return;
+  const anchorTracks = [...head.map((e) => e.track), ...manual.map((e) => e.track)];
+  const reranked = rerankQueuedAutoplay(
+    anchorTracks,
+    auto.map((e) => e.track),
+    { mood, energyArc, discoveryRatio, gemHunter },
+  );
+  const byId = new Map(auto.map((e) => [e.track.videoId, e]));
+  const nextAuto: QueueEntry[] = [];
+  for (const item of reranked) {
+    const orig = byId.get(item.track.videoId);
+    if (orig) nextAuto.push({ ...orig, reason: item.reason });
+  }
+  if (nextAuto.length !== auto.length) return;
+  usePlayer.setState({ queue: [...head, ...manual, ...nextAuto] });
+}
+
 /** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
 async function startAt(at: number, { startSec = 0, auto = false, autoplay = true } = {}): Promise<void> {
   const state = usePlayer.getState();
   let entry = state.queue[at];
   if (!entry) return;
+  if (activeListen && activeListen.track.videoId !== entry.track.videoId) {
+    flushListenFeedback();
+  }
+  activeListen = { track: entry.track, maxSec: startSec };
   prefetching = null;
   prefetchedVideoId = null;
   restoredPositionSec = null;
   cancelCrossfade();
   const token = ++loadToken;
 
-  if (!extensionReady()) {
+  if (!extensionReady() && !entry.track.videoId.startsWith('local:') && !entry.track.videoId.startsWith('webdav:') && !entry.track.videoId.startsWith('radio:')) {
     usePlayer.setState({
       index: at,
       nowPlaying: { ...hintOf(entry.track), title: entry.track.title || 'Can’t play this here yet' },
@@ -1082,6 +1809,7 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
     return;
   }
   if (plan.kind === 'repeat-one') {
+    flushListenFeedback('repeat');
     const audio = getAudio();
     if (audio) {
       audio.currentTime = 0;
@@ -1104,16 +1832,22 @@ function afterTrackStarted() {
       index: index - [...played].filter((i) => i < index).length,
     });
   }
+  const playing = usePlayer.getState().queue[usePlayer.getState().index]?.track;
+  if (playing) void syncAcousticFingerprintFromAutomix(playing.videoId);
   void refillAutoplay();
   warmNextAddonSearch();
 }
 
-/** Asks the addons about the next track ahead of time, so it starts without waiting on their search. */
+/** Asks the addons about the next 2 tracks ahead of time, so skips and gapless transitions start without waiting on their search. */
 function warmNextAddonSearch() {
   const { queue, index } = usePlayer.getState();
-  const next = queue[index + 1]?.track;
-  if (!next || !next.title) return;
-  void import('@/addons/resolve').then(({ warmAddonSearch }) => warmAddonSearch(metaOf(next)));
+  const upcoming = [queue[index + 1]?.track, queue[index + 2]?.track].filter(
+    (t): t is Track => Boolean(t && t.title && !t.videoId.startsWith('radio:') && !t.videoId.startsWith('local:')),
+  );
+  if (!upcoming.length) return;
+  void import('@/addons/resolve').then(({ warmAddonSearch }) => {
+    for (const track of upcoming) warmAddonSearch(metaOf(track));
+  });
 }
 
 // ---- AutoPlay ---------------------------------------------------------------------
@@ -1132,6 +1866,72 @@ let refilling: Promise<void> | null = null;
 let autoplaySeed: string | null = null;
 /** Seeds that gave nothing new, so the same empty radio isn't asked for again. */
 const exhaustedSeeds = new Set<string>();
+
+/** Recent non-skipped YouTube seeds for Multi-Seed Radio Blending (2-3 track context fusion). */
+const recentSeeds: Track[] = [];
+let analyzerHooked = false;
+
+function recordRecentSeed(track: Track) {
+  if (!track.videoId || track.videoId.startsWith('src:')) return;
+  const idx = recentSeeds.findIndex((t) => t.videoId === track.videoId);
+  if (idx >= 0) recentSeeds.splice(idx, 1);
+  recentSeeds.unshift(track);
+  if (recentSeeds.length > 3) recentSeeds.length = 3;
+}
+
+function scheduleAutoplayPreanalysis(tracks: readonly Track[]) {
+  if (partyHooks?.inParty() || !tracks.length) return;
+  void import('@/playback/automix')
+    .then(({ analyzer }) => {
+      if (!analyzerHooked) {
+        analyzerHooked = true;
+        analyzer.subscribe(() => {
+          const cur = usePlayer.getState();
+          let syncedUpcoming = false;
+          for (const entry of cur.queue.slice(Math.max(0, cur.index), cur.index + 6)) {
+            if (analyzer.statusOf(entry.track.videoId) === 'done') {
+              void syncAcousticFingerprintFromAutomix(entry.track.videoId).then((fp) => {
+                if (fp && !syncedUpcoming) {
+                  syncedUpcoming = true;
+                  rerankAutoplayQueue();
+                }
+              });
+            }
+          }
+        });
+      }
+      for (const track of tracks.slice(0, 3)) {
+        if (track.videoId.startsWith('src:')) continue;
+        analyzer.request(
+          track.videoId,
+          { title: track.title, artist: artistNames(track), album: track.album?.name },
+          false,
+        );
+      }
+    })
+    .catch(() => {});
+}
+
+function pickDeepCutHop(
+  candidates: ReadonlyArray<{ track: Track }>,
+  excludeIds: Set<string>,
+): Track | null {
+  let best: Track | null = null;
+  let bestPlays = Infinity;
+  for (const c of candidates) {
+    if (excludeIds.has(c.track.videoId) || c.track.videoId.startsWith('src:') || exhaustedSeeds.has(c.track.videoId)) {
+      continue;
+    }
+    const plays = parsePlayCount(c.track.plays);
+    if (plays !== null && plays < bestPlays) {
+      bestPlays = plays;
+      best = c.track;
+    } else if (!best && plays === null) {
+      best = c.track;
+    }
+  }
+  return best;
+}
 
 /**
  * [anySeed]: when the playing track's radio has nothing new left, seed from
@@ -1159,29 +1959,86 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
   if (!playing || !seed || exhaustedSeeds.has(seed.videoId)) return Promise.resolve();
   if (!force && autoplaySeed === seed.videoId) return Promise.resolve();
   autoplaySeed = seed.videoId;
+  recordRecentSeed(seed);
+  const secondarySeed = recentSeeds.find((s) => s.videoId !== seed.videoId && !exhaustedSeeds.has(s.videoId));
+
   refilling ??= (async () => {
     try {
       const { fetchRadio } = await import('@/data/music/api');
-      const { candidates, seedIsVideo } = await fetchRadio(seed.videoId);
+      const [primaryRadio, secondaryRadio] = await Promise.all([
+        fetchRadio(seed.videoId),
+        secondarySeed ? fetchRadio(secondarySeed.videoId).catch(() => null) : Promise.resolve(null),
+      ]);
+      const currentAtFetch = usePlayer.getState();
+      let combinedCandidates = secondaryRadio
+        ? [...primaryRadio.candidates, ...secondaryRadio.candidates]
+        : [...primaryRadio.candidates];
+
+      // 2-hop deep-cut crawl when Gem Hunter or high exploration is active.
+      if (currentAtFetch.gemHunter || currentAtFetch.discoveryRatio >= 0.45) {
+        const hopSeed = pickDeepCutHop(
+          combinedCandidates,
+          new Set([seed.videoId, ...(secondarySeed ? [secondarySeed.videoId] : [])]),
+        );
+        if (hopSeed) {
+          const deepRadio = await fetchRadio(hopSeed.videoId).catch(() => null);
+          if (deepRadio?.candidates.length) {
+            combinedCandidates = [...combinedCandidates, ...deepRadio.candidates];
+          }
+        }
+      }
+
       const current = usePlayer.getState();
-      const extra = extendStation(
-        current.queue.map((e) => e.track),
-        candidates,
-        needed,
+      const existingTracks = current.queue.map((e) => e.track);
+      let extra = buildMoodRankedAutoplayDetailed({
+        existing: existingTracks,
+        radioCandidates: combinedCandidates,
+        limit: needed,
         // Music-only stations stay on catalogue cuts even when a video seeded them.
-        seedIsVideo && !musicOnlyActive(),
-      );
+        preferVideo: primaryRadio.seedIsVideo && !musicOnlyActive(),
+        mood: current.mood,
+        energyArc: current.energyArc,
+        discoveryRatio: current.discoveryRatio,
+        gemHunter: current.gemHunter,
+      });
+
+      // Fallback seed if the primary seed's radio yielded nothing new.
       if (!extra.length) {
         exhaustedSeeds.add(seed.videoId);
-        return;
+        const fallbackSeed =
+          recentSeeds.find((s) => s.videoId !== seed.videoId && !exhaustedSeeds.has(s.videoId)) ??
+          current.queue
+            .slice(0, current.index)
+            .reverse()
+            .find((e) => seedable(e.track.videoId))?.track;
+        if (fallbackSeed) {
+          const fallbackRadio = await fetchRadio(fallbackSeed.videoId).catch(() => null);
+          if (fallbackRadio?.candidates.length) {
+            extra = buildMoodRankedAutoplayDetailed({
+              existing: existingTracks,
+              radioCandidates: fallbackRadio.candidates,
+              limit: needed,
+              preferVideo: fallbackRadio.seedIsVideo && !musicOnlyActive(),
+              mood: current.mood,
+              energyArc: current.energyArc,
+              discoveryRatio: current.discoveryRatio,
+              gemHunter: current.gemHunter,
+            });
+          }
+        }
       }
+
+      if (!extra.length) return;
       const source: QueueSource = { title: `${seed.title} Radio`, type: 'radio', id: `RDAMVM${seed.videoId}` };
       // Still on the same track? One that moved on gets its own top-up.
       if (current.queue[current.index]?.track.videoId !== playing.videoId || !current.autoplay) {
         autoplaySeed = null;
         return;
       }
-      usePlayer.setState({ queue: [...current.queue, ...extra.map((t) => asEntry(t, 'autoplay', source))] });
+      usePlayer.setState({
+        queue: [...current.queue, ...extra.map((item) => asEntry(item.track, 'autoplay', source, undefined, item.reason))],
+      });
+      scheduleAutoplayPreanalysis(extra.map((item) => item.track));
       trackLog.i(`AutoPlay added ${extra.length} tracks from ${seed.title}'s radio`, seed.videoId);
     } catch (error) {
       trackLog.w(`AutoPlay couldn't load the radio: ${String(error)}`, seed.videoId);
@@ -1253,7 +2110,7 @@ function cancelCrossfade() {
 /** Called as the track in front plays: within the crossfade length of its end, start the next one underneath. */
 function maybeCrossfade() {
   const state = usePlayer.getState();
-  if (!decks || fade || stopAfterTrack || state.automix || !state.crossfadeSec || state.status !== 'playing') return;
+  if (!decks || fade || stopAfterTrack || state.automix || state.bitPerfectMode || !state.crossfadeSec || state.status !== 'playing') return;
   const front = decks[active]!;
   const remaining = front.audio.duration - front.audio.currentTime;
   if (!Number.isFinite(remaining) || remaining > state.crossfadeSec || remaining < 1) return;
@@ -1275,7 +2132,7 @@ function maybeCrossfade() {
   trackLog.i(`crossfading into the next track over ${Math.round(remaining)}s`, entry.track.videoId);
 
   back.engine
-    .load(entry.track.videoId, { autoplay: true, meta: metaOf(entry.track), inParty: inParty() })
+    .load(entry.track.videoId, { autoplay: true, meta: metaOf(entry.track), inParty: inParty(), youtubeFirst: true })
     .then((track) => {
       if (!fade || fade.token !== token || !decks) return;
       fade.pending = false;
@@ -1469,6 +2326,10 @@ async function swapSourceUpgrade(
     return 'unavailable';
   }
   const front = fromDeck;
+  const remaining = front.audio.duration - front.audio.currentTime;
+  if (Number.isFinite(remaining) && remaining < 30 && (usePlayer.getState().automix || usePlayer.getState().crossfadeSec > 0)) {
+    return 'unavailable';
+  }
   const back = decks[1 - active]!;
   const token = ++loadToken;
   fade = { token, frame: 0, pending: true };
@@ -1598,6 +2459,21 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[]) 
     loudnessDb: track.loudnessDb,
   };
   usePlayer.setState({ nowPlaying, error: null });
+  const claimedLossless = !!(track.stream.bitDepth || /^(FLAC|ALAC|WAV|PCM|AIFF)$/i.test(track.stream.codec ?? ''));
+  qualityMonitor.reset(claimedLossless);
+  loggedUpsampleForId = null;
+  ensureQualityMonitorLoop();
+  void refreshHardwareAudioStatus().then(() => {
+    void syncHardwareSampleRate(track.stream.sampleRateHz, claimedLossless);
+    if (usePlayer.getState().exclusiveAudioMode) {
+      void syncExclusiveAudioMode(true);
+    }
+  });
+  silenceDetector.reset();
+  silenceSkipping = false;
+  applyPlaybackRate();
+  syncSkipSilence();
+  applyVolumes();
   updateMediaSession(nowPlaying);
   followVideo();
 }
@@ -1633,6 +2509,7 @@ function bindElement(deck: Deck, n: number) {
   element.addEventListener('waiting', () => set('buffering'));
   element.addEventListener('ended', () => {
     if (!inFront() || holding) return;
+    flushListenFeedback('ended');
     endedListeners.forEach((listener) => listener());
     // The sleep timer's "After this song": the next one is loaded, paused.
     if (stopAfterTrack) {
@@ -1654,6 +2531,9 @@ function bindElement(deck: Deck, n: number) {
   });
   element.addEventListener('timeupdate', () => {
     if (!inFront()) return;
+    if (activeListen && Number.isFinite(element.currentTime)) {
+      activeListen.maxSec = Math.max(activeListen.maxSec, element.currentTime);
+    }
     maybeCrossfade();
     ensureAutoplay();
   });

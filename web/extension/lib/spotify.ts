@@ -1,4 +1,4 @@
-import type { SpotifyAuthState, SpotifyPage, SpotifyPlaylist, SpotifyTrack } from '@bitchord/shared/bridge';
+import type { SpotifyAuthState, SpotifyFriendActivity, SpotifyPage, SpotifyPlaylist, SpotifyTrack, SpotifyUserProfile, SpotifyUserSummary } from '@bitchord/shared/bridge';
 import { installSpotifyFetchRule } from './rules';
 
 /**
@@ -30,7 +30,7 @@ const CDN = 'https://open.spotifycdn.com/cdn/build/web-player/';
 const PATHFINDER = 'https://api-partner.spotify.com/pathfinder/v2/query';
 const CLIENT_TOKEN = 'https://clienttoken.spotify.com/v1/clienttoken';
 
-type Operation = 'libraryV3' | 'fetchPlaylist' | 'fetchLibraryTracks' | 'canvas' | 'searchTracks' | 'profileAttributes';
+type Operation = 'libraryV3' | 'fetchPlaylist' | 'fetchLibraryTracks' | 'canvas' | 'searchTracks' | 'profileAttributes' | 'searchUsers';
 
 /** The last hashes known to work (SpotifyLibrary.kt, SpotifyCanvasQuery.kt, and the bundle on 2026-10-16). */
 const KNOWN_HASHES: Record<Operation, string> = {
@@ -40,6 +40,7 @@ const KNOWN_HASHES: Record<Operation, string> = {
   canvas: '575138ab27cd5c1b3e54da54d0a7cc8d85485402de26340c2145f0f6bb5e7a9f',
   searchTracks: 'b02683192a98dde7966b5e6655a79eeb62713eab703eda9902c932818dd52751',
   profileAttributes: '08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0',
+  searchUsers: '0e6f9020a66fe15b93b3bb5c7e5486921d084b58f2f5807f342573f337597538',
 };
 const OPERATIONS = Object.keys(KNOWN_HASHES) as Operation[];
 
@@ -548,6 +549,228 @@ export async function searchTracks(query: string): Promise<SpotifyTrack[]> {
 /** A track's canvas by Spotify id. Signed in only: anonymous tokens are shown none. */
 export async function canvas(trackId: string): Promise<string | null> {
   return parseCanvas(await gql('canvas', { trackUri: `spotify:track:${trackId}` }));
+}
+
+const SPCLIENT_HOSTS = ['https://spclient.wg.spotify.com', 'https://guc-spclient.spotify.com'] as const;
+
+async function spclientJson(pathAndQuery: string, method: 'GET' | 'PUT' | 'DELETE' = 'GET', retried = false): Promise<Json> {
+  const bearer = await accessToken();
+  const clientTok = await clientToken();
+  let lastStatus = 0;
+  for (const host of SPCLIENT_HOSTS) {
+    const response = await fetch(`${host}${pathAndQuery}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${bearer.token}`,
+        Accept: 'application/json',
+        'App-Platform': 'WebPlayer',
+        ...(clientTok && { 'Client-Token': clientTok }),
+      },
+    }).catch(() => null);
+    if (!response) continue;
+    lastStatus = response.status;
+    if (response.status === 401 && !retried) {
+      invalidateTokens();
+      return spclientJson(pathAndQuery, method, true);
+    }
+    if (response.status === 204) return {};
+    if (!response.ok) continue;
+    const body = (await response.json().catch(() => null)) as Json | null;
+    if (body) return body;
+  }
+  throw new Error(`Spotify spclient ${pathAndQuery} failed (${lastStatus || 'network'})`);
+}
+
+function spotifyImageUrl(raw: unknown): string | null {
+  const value = str(raw)?.trim();
+  if (!value) return null;
+  if (value.startsWith('http://') || value.startsWith('https://')) return value;
+  if (value.startsWith('spotify:image:')) return `https://i.scdn.co/image/${value.slice('spotify:image:'.length)}`;
+  return null;
+}
+
+function idFromUri(uri: string | null): string {
+  return uri ? uri.split(':').pop() ?? '' : '';
+}
+
+/** Friends' live listening activity from Spotify's buddylist endpoint. */
+export async function friendActivity(): Promise<SpotifyFriendActivity[]> {
+  const root = await spclientJson('/presence-view/v1/buddylist');
+  const rows = arr(root.friends);
+  return rows.flatMap((entry): SpotifyFriendActivity[] => {
+    const user = obj(path(entry, 'user'));
+    const track = obj(path(entry, 'track'));
+    const userUri = str(user?.uri);
+    const userId = idFromUri(userUri);
+    const name = str(user?.name)?.trim();
+    const trackUri = str(track?.uri);
+    const trackId = idFromUri(trackUri);
+    const title = str(track?.name)?.trim();
+    if (!userId || !name || !trackId || !title) return [];
+    const context = obj(track?.context);
+    return [
+      {
+        userId,
+        name,
+        avatarUrl: spotifyImageUrl(user?.imageUrl),
+        track: {
+          id: trackId,
+          title,
+          artist: str(path(track, 'artist', 'name')) ?? '',
+          album: str(path(track, 'album', 'name')) ?? null,
+          imageUrl: spotifyImageUrl(track?.imageUrl),
+          contextName: str(context?.name) ?? null,
+          contextUri: str(context?.uri) ?? null,
+        },
+        timestampMs: num(path(entry, 'timestamp')) ?? Date.now(),
+      },
+    ];
+  });
+}
+
+function extractSpotifyUserId(query: string): string | null {
+  const trimmed = query.trim();
+  const urlMatch = trimmed.match(/open\.spotify\.com\/user\/([a-zA-Z0-9._-]+)/i);
+  if (urlMatch?.[1]) return urlMatch[1];
+  const uriMatch = trimmed.match(/^spotify:user:([a-zA-Z0-9._-]+)$/i);
+  if (uriMatch?.[1]) return uriMatch[1];
+  return null;
+}
+
+export async function userProfile(userId: string): Promise<SpotifyUserProfile> {
+  const cleanId = extractSpotifyUserId(userId) ?? userId.trim();
+  const root = await spclientJson(
+    `/user-profile-view/v3/profile/${encodeURIComponent(cleanId)}?playlist_limit=20&artist_limit=12&episode_limit=0&market=from_token`,
+  );
+  const name = str(root.name)?.trim() || cleanId;
+  const publicPlaylists = arr(root.public_playlists).flatMap((p): SpotifyPlaylist[] => {
+    const uri = str(path(p, 'uri'));
+    const pName = str(path(p, 'name'))?.trim();
+    const id = idFromUri(uri);
+    if (!id || !pName) return [];
+    return [
+      {
+        id,
+        name: pName,
+        owner: str(path(p, 'owner_name')) ?? name,
+        imageUrl: spotifyImageUrl(path(p, 'image_url')),
+      },
+    ];
+  });
+  const recentlyPlayedArtists = arr(root.recently_played_artists).flatMap((a) => {
+    const uri = str(path(a, 'uri'));
+    const aName = str(path(a, 'name'))?.trim();
+    const id = idFromUri(uri);
+    if (!id || !aName) return [];
+    return [{ id, name: aName, imageUrl: spotifyImageUrl(path(a, 'image_url')) }];
+  });
+  return {
+    id: cleanId,
+    name,
+    avatarUrl: spotifyImageUrl(root.image_url),
+    followersCount: num(root.followers_count) ?? 0,
+    followingCount: num(root.following_count) ?? 0,
+    isFollowing: root.is_following === true,
+    publicPlaylists,
+    recentlyPlayedArtists,
+  };
+}
+
+export async function userConnections(userId: string, kind: 'followers' | 'following'): Promise<SpotifyUserSummary[]> {
+  const cleanId = extractSpotifyUserId(userId) ?? userId.trim();
+  if (!cleanId) return [];
+  try {
+    const root = await spclientJson(
+      `/user-profile-view/v3/profile/${encodeURIComponent(cleanId)}/${kind}?market=from_token`,
+    );
+    const profiles = arr(root.profiles ?? root.users ?? root.items);
+    return profiles.flatMap((p): SpotifyUserSummary[] => {
+      const uri = str(path(p, 'uri'));
+      const id = idFromUri(uri) || str(path(p, 'id')) || '';
+      const name = str(path(p, 'name'))?.trim();
+      if (!id || !name) return [];
+      return [
+        {
+          id,
+          name,
+          avatarUrl: spotifyImageUrl(path(p, 'image_url') ?? path(p, 'avatar_url')),
+          followersCount: num(path(p, 'followers_count')),
+        },
+      ];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function searchUsers(query: string): Promise<SpotifyUserSummary[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const directId = extractSpotifyUserId(trimmed);
+  if (directId) {
+    const profile = await userProfile(directId);
+    return [{ id: profile.id, name: profile.name, avatarUrl: profile.avatarUrl, followersCount: profile.followersCount }];
+  }
+  const results: SpotifyUserSummary[] = [];
+  const seen = new Set<string>();
+  try {
+    const root = await gql('searchUsers', {
+      searchTerm: trimmed,
+      offset: 0,
+      limit: 12,
+      numberOfTopResults: 5,
+      includeAudiobooks: false,
+      includePreReleases: false,
+      includeAuthors: false,
+    });
+    for (const entry of arr(path(root, 'data', 'searchV2', 'users', 'items'))) {
+      const data = obj(path(entry, 'data')) ?? obj(path(entry, 'item', 'data'));
+      const uri = str(data?.uri);
+      const id = idFromUri(uri);
+      const name = (str(data?.displayName) ?? str(data?.name) ?? str(data?.username))?.trim();
+      if (!id || !name || seen.has(id)) continue;
+      seen.add(id);
+      results.push({
+        id,
+        name,
+        avatarUrl: sized(path(data, 'avatar', 'sources'), 120) ?? spotifyImageUrl(data?.imageUrl),
+        followersCount: num(data?.followersCount),
+      });
+    }
+  } catch {
+    // Fall through to direct username lookup below if Pathfinder searchUsers fails.
+  }
+  if (/^[a-zA-Z0-9._-]{2,64}$/.test(trimmed) && !seen.has(trimmed)) {
+    try {
+      const exact = await userProfile(trimmed);
+      results.unshift({
+        id: exact.id,
+        name: exact.name,
+        avatarUrl: exact.avatarUrl,
+        followersCount: exact.followersCount,
+      });
+    } catch {
+      // No exact user with that handle.
+    }
+  }
+  return results;
+}
+
+export async function setFollowUser(userId: string, follow: boolean): Promise<{ following: boolean }> {
+  const cleanId = extractSpotifyUserId(userId) ?? userId.trim();
+  const method = follow ? 'PUT' : 'DELETE';
+  try {
+    await spclientJson(`/socialgraph/v2/following?type=user&ids=${encodeURIComponent(cleanId)}`, method);
+    return { following: follow };
+  } catch {
+    const bearer = await accessToken();
+    const res = await fetch(`https://api.spotify.com/v1/me/following?type=user&ids=${encodeURIComponent(cleanId)}`, {
+      method,
+      headers: { Authorization: `Bearer ${bearer.token}` },
+    });
+    if (!res.ok) throw new Error(`Spotify follow failed (${res.status})`);
+    return { following: follow };
+  }
 }
 
 // ---- Sign-in state ---------------------------------------------------------------

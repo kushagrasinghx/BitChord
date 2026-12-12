@@ -122,6 +122,26 @@ export function createDispatcher(host: DispatchHost): (request: BridgeRequest) =
           return okResponse<'spotify.canvas'>(request.id, {
             url: await spotify.canvas((request as BridgeRequest<'spotify.canvas'>).params.trackId),
           });
+        case 'spotify.friendActivity':
+          return okResponse<'spotify.friendActivity'>(request.id, await spotify.friendActivity());
+        case 'spotify.searchUsers':
+          return okResponse<'spotify.searchUsers'>(
+            request.id,
+            await spotify.searchUsers((request as BridgeRequest<'spotify.searchUsers'>).params.query),
+          );
+        case 'spotify.userProfile':
+          return okResponse<'spotify.userProfile'>(
+            request.id,
+            await spotify.userProfile((request as BridgeRequest<'spotify.userProfile'>).params.userId),
+          );
+        case 'spotify.userConnections': {
+          const { userId, kind } = (request as BridgeRequest<'spotify.userConnections'>).params;
+          return okResponse<'spotify.userConnections'>(request.id, await spotify.userConnections(userId, kind));
+        }
+        case 'spotify.setFollowUser': {
+          const { userId, follow } = (request as BridgeRequest<'spotify.setFollowUser'>).params;
+          return okResponse<'spotify.setFollowUser'>(request.id, await spotify.setFollowUser(userId, follow));
+        }
         case 'discord.state':
           return okResponse<'discord.state'>(request.id, await discord.discordState());
         case 'discord.connect':

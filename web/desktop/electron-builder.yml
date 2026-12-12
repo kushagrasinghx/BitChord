@@ -16,6 +16,8 @@ files:
   - build/tray*.png
   - package.json
 asar: true
+asarUnpack:
+  - out/BitChordAudioHelper
 npmRebuild: false
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 

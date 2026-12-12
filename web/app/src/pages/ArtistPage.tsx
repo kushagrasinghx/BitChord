@@ -1,6 +1,9 @@
+import { Copy, ExternalLink, Heart, Upload } from 'lucide-react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router';
+import { Dialog, DialogButton, dialogField } from '@/components/Dialog';
+import { toast } from '@/state/toast';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { BackButton } from '@/components/BackButton';
 import { PlayIcon } from '@/components/icons/Transport';
@@ -395,6 +398,7 @@ export default function ArtistPage() {
   const [heroContainerSize, setHeroContainerSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [ytHeroSize, setYtHeroSize] = useState<{ url: string; width: number; height: number } | null>(null);
   const [appleHeroSize, setAppleHeroSize] = useState<{ url: string; width: number; height: number } | null>(null);
+  const [supportOpen, setSupportOpen] = useState(false);
   const allowMotion = motionEnabled && !reducedMotion && !metered();
 
   useEffect(() => {
@@ -569,25 +573,37 @@ export default function ArtistPage() {
         <div className="absolute inset-x-0 bottom-6 z-2 flex flex-col items-center gap-1.5 px-(--body-gutter) text-center">
           <ArtistName name={data.name} apple={apple} signature={signature} darkSurface={darkSurface} />
           {data.audience && <p className="type-callout-emphasized text-secondary">{data.audience}</p>}
-          <button
-            // The 56px key-colour play button.
-            className="mt-2.5 grid size-14 place-items-center rounded-full bg-(--play-fill,var(--keyColorBG)) text-(--play-glyph,#fff) shadow-[0_2px_6px_-4px_#0006,inset_0_0_2px_#ffffff1a] disabled:opacity-40 enabled:hover:scale-[1.04]"
-            // Apple's fill for the Play circle, with the triangle in the page's colour,
-            // as the phone cuts it out of the circle; white without a key colour.
-            style={
-              apple
-                ? ({
-                    '--play-fill': apple.keyColor ?? (tint?.dark ? '#ffffff' : '#111111'),
-                    '--play-glyph': apple.background,
-                  } as CSSProperties)
-                : undefined
-            }
-            aria-label={`Play ${data.name}`}
-            disabled={!data.topSongs.length}
-            onClick={() => playList(data.topSongs, 0, { source: topSongs })}
-          >
-            <PlayIcon size={26} />
-          </button>
+          <div className="mt-2.5 flex items-center gap-3">
+            <button
+              // The 56px key-colour play button.
+              className="grid size-14 place-items-center rounded-full bg-(--play-fill,var(--keyColorBG)) text-(--play-glyph,#fff) shadow-[0_2px_6px_-4px_#0006,inset_0_0_2px_#ffffff1a] disabled:opacity-40 enabled:hover:scale-[1.04]"
+              // Apple's fill for the Play circle, with the triangle in the page's colour,
+              // as the phone cuts it out of the circle; white without a key colour.
+              style={
+                apple
+                  ? ({
+                      '--play-fill': apple.keyColor ?? (tint?.dark ? '#ffffff' : '#111111'),
+                      '--play-glyph': apple.background,
+                    } as CSSProperties)
+                  : undefined
+              }
+              aria-label={`Play ${data.name}`}
+              disabled={!data.topSongs.length}
+              onClick={() => playList(data.topSongs, 0, { source: topSongs })}
+            >
+              <PlayIcon size={26} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSupportOpen(true)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-pill border border-white/16 bg-black/35 px-4 type-subhead-emphasized text-white [backdrop-filter:blur(16px)] transition-colors hover:bg-black/50"
+              title={`Support ${data.name} directly`}
+            >
+              <Heart size={15} className="text-key" />
+              <span>Support</span>
+            </button>
+          </div>
+          {supportOpen && <SupportSingerDialog artistId={data.id} artistName={data.name} onClose={() => setSupportOpen(false)} />}
           {!apple && appleUngranted.length > 0 && (
             // The lyrics panel's permission notice, as a pill over the photograph.
             <div className="mt-3 flex items-center gap-2.5 rounded-pill bg-[#0000004d] py-1.5 pr-2 pl-3.5 type-callout text-[#ffffffcc] [backdrop-filter:blur(20px)_saturate(1.6)]">
@@ -632,6 +648,8 @@ export default function ArtistPage() {
 
       <Shelves shelves={data.shelves} />
 
+      <ConcertsSection artistName={data.name} onOpenSupport={() => setSupportOpen(true)} />
+
       {(data.description || aboutSignature) && (
         <section
           className="mx-(--body-gutter) mt-3 mb-10 flex flex-col gap-6 md:flex-row md:items-center md:gap-10"
@@ -647,5 +665,191 @@ export default function ArtistPage() {
         </section>
       )}
     </>
+  );
+}
+
+interface DirectArtistConfig {
+  upiId?: string;
+  tipUrl?: string;
+  bandcampUrl?: string;
+}
+
+function SupportSingerDialog({ artistId, artistName, onClose }: { artistId: string; artistName: string; onClose: () => void }) {
+  const storageKey = `bitchord:artist-support:${artistId}`;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [config, setConfig] = useState<DirectArtistConfig>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) ?? '{}') as DirectArtistConfig;
+    } catch {
+      return {};
+    }
+  });
+  const [upiInput, setUpiInput] = useState(config.upiId ?? '');
+  const [tipInput, setTipInput] = useState(config.tipUrl ?? '');
+
+  const saveDirect = (next: DirectArtistConfig) => {
+    setConfig(next);
+    localStorage.setItem(storageKey, JSON.stringify(next));
+    toast(`Saved direct support details for ${artistName}`);
+  };
+
+  const onImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file) return;
+    try {
+      const json = JSON.parse(await file.text()) as DirectArtistConfig;
+      setUpiInput(json.upiId ?? '');
+      setTipInput(json.tipUrl ?? '');
+      saveDirect(json);
+    } catch {
+      toast('Invalid artist.json file');
+    }
+  };
+
+  const bandcampSearch = config.bandcampUrl || `https://bandcamp.com/search?q=${encodeURIComponent(artistName)}`;
+
+  return (
+    <Dialog
+      title={`Support ${artistName}`}
+      description="Pay the singer directly with 0% platform cut. Import an artist.json file or save their direct UPI / tip page."
+      onClose={onClose}
+      actions={<DialogButton onClick={onClose}>Done</DialogButton>}
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          <a href={bandcampSearch} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-pill bg-quaternary px-3 py-1.5 type-callout-emphasized text-primary hover:bg-quinary">
+            Bandcamp <ExternalLink size={12} />
+          </a>
+          {config.tipUrl && (
+            <a href={config.tipUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-pill bg-key-bg px-3 py-1.5 type-callout-emphasized text-white">
+              Direct Tip Link <ExternalLink size={12} />
+            </a>
+          )}
+          <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => void onImportJson(e)} />
+          <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-pill bg-quaternary px-3 py-1.5 type-callout-emphasized text-primary hover:bg-quinary">
+            <Upload size={12} /> Import artist.json
+          </button>
+        </div>
+        {config.upiId && (
+          <div className="flex items-center justify-between gap-2 rounded-[10px] bg-quinary px-3 py-2">
+            <span className="truncate type-callout text-primary">UPI: {config.upiId}</span>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(config.upiId!);
+                toast('Copied UPI ID');
+              }}
+              className="inline-flex items-center gap-1 rounded-pill bg-quaternary px-2.5 py-1 type-caption-1 text-primary hover:bg-white/15"
+            >
+              <Copy size={12} /> Copy
+            </button>
+          </div>
+        )}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <input className={dialogField} placeholder="Direct UPI ID (e.g. singer@upi)" value={upiInput} onChange={(e) => setUpiInput(e.target.value)} />
+          <input className={dialogField} placeholder="Direct Tip / Merch URL" value={tipInput} onChange={(e) => setTipInput(e.target.value)} />
+        </div>
+        <DialogButton tone="primary" onClick={() => saveDirect({ ...config, upiId: upiInput.trim() || undefined, tipUrl: tipInput.trim() || undefined })}>
+          Save Direct Support Info
+        </DialogButton>
+      </div>
+    </Dialog>
+  );
+}
+
+const CONCERT_CITY_KEY = 'bitchord:concert-city';
+const CONCERT_CITIES = ['Kolkata', 'Mumbai', 'Delhi NCR', 'Bengaluru', 'Hyderabad', 'Pune', 'Chennai', 'Goa', 'India'];
+const CONCERT_SOURCES: { label: string; host: string; path: string; primary?: boolean }[] = [
+  { label: 'District', host: 'www.district.in', path: '/search?q=', primary: true },
+  { label: 'BookMyShow', host: 'in.bookmyshow.com', path: '/search?q=' },
+  { label: 'Bandsintown', host: 'www.bandsintown.com', path: '/search?q=' },
+  { label: 'Songkick', host: 'www.songkick.com', path: '/search?query=' },
+  { label: 'Setlist.fm', host: 'www.setlist.fm', path: '/search?query=' },
+];
+
+function ConcertsSection({ artistName, onOpenSupport }: { artistName: string; onOpenSupport: () => void }) {
+  const [city, setCity] = useState<string>(() => {
+    try {
+      return localStorage.getItem(CONCERT_CITY_KEY) || 'Kolkata';
+    } catch {
+      return 'Kolkata';
+    }
+  });
+
+  const onCityChange = (next: string) => {
+    setCity(next);
+    try {
+      localStorage.setItem(CONCERT_CITY_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const queryWithCity = encodeURIComponent(`${artistName} ${city}`);
+  const artistQuery = encodeURIComponent(artistName);
+
+  return (
+    <section
+      className="mx-(--body-gutter) mt-3 mb-6 rounded-[14px] border border-white/10 bg-white/[0.04] p-4"
+      aria-label={`Concerts for ${artistName}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="type-title-3-emphasized text-primary">Concerts & Live Shows Near You</h2>
+          <p className="mt-0.5 type-footnote text-secondary">
+            Check upcoming {artistName} tour dates, tickets, and live sets in {city}.
+          </p>
+        </div>
+        <label className="flex items-center gap-2 type-footnote text-secondary">
+          <span>City</span>
+          <select
+            value={city}
+            onChange={(e) => onCityChange(e.target.value)}
+            className="rounded-pill border border-white/15 bg-quaternary px-3 py-1 type-callout text-primary outline-none focus:border-key"
+          >
+            {CONCERT_CITIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {CONCERT_SOURCES.map((src) => {
+          const q = src.host === 'www.district.in' || src.host === 'in.bookmyshow.com' ? queryWithCity : artistQuery;
+          const url = `https://${src.host}${src.path}${q}`;
+          return (
+            <a
+              key={src.label}
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              className={`inline-flex items-center gap-1.5 rounded-pill px-3 py-1.5 type-callout-emphasized ${
+                src.primary
+                  ? 'bg-key-bg text-white hover:opacity-90'
+                  : 'bg-quaternary text-primary hover:bg-quinary'
+              }`}
+            >
+              {src.label} <ExternalLink size={12} />
+            </a>
+          );
+        })}
+        <PrefetchLink
+          to={`/search?q=${encodeURIComponent(`${artistName} live concert`)}`}
+          className="inline-flex items-center gap-1.5 rounded-pill bg-quaternary px-3 py-1.5 type-callout-emphasized text-primary hover:bg-quinary"
+        >
+          Find Live Sets
+        </PrefetchLink>
+        <button
+          type="button"
+          onClick={onOpenSupport}
+          className="inline-flex items-center gap-1.5 rounded-pill bg-quaternary px-3 py-1.5 type-callout-emphasized text-primary hover:bg-quinary"
+        >
+          Tour & Merch Links
+        </button>
+      </div>
+    </section>
   );
 }

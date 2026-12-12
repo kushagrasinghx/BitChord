@@ -55,7 +55,7 @@ export function UnifiedNavbar() {
 
   return (
     <header
-      className={`sticky top-2 z-(--z-web-chrome) mx-(--body-gutter) mt-2 mb-1 max-sm:mx-3 ${controlsPad}`}
+      className={`sticky top-2 z-(--z-web-chrome) mx-(--body-gutter) mt-2 mb-1 rounded-[17px] bg-[color-mix(in_srgb,var(--pageBG)_48%,transparent)] backdrop-blur-[14px] backdrop-saturate-[1.5] max-sm:mx-3 ${controlsPad}`}
       onPointerDown={(e) => {
         // Frameless move: pressing the bar's own background hands the
         // gesture to the OS window move; buttons/fields stay clickable.

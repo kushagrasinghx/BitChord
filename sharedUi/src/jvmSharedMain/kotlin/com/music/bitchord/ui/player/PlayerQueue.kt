@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,6 +72,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
@@ -159,6 +161,29 @@ internal fun keepScrollInList(listState: LazyListState) = object : NestedScrollC
  * spring is still visibly settling that trade long after the track changed.
  */
 private val QUEUE_ROW_MOTION = tween<IntOffset>(durationMillis = 200, easing = FastOutSlowInEasing)
+
+/** Keep a receding deck from pulling the current scroll back towards the start. */
+@Composable
+private fun queueDeckScrollInset(listState: LazyListState, visibleInset: Dp): Dp {
+    val liveInset by rememberUpdatedState(visibleInset)
+    var retainedInset by remember(listState) { mutableStateOf(visibleInset) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to liveInset }.collectLatest { (scrolling, inset) ->
+            if (inset >= retainedInset) {
+                retainedInset = inset
+            } else if (!scrolling) {
+                // Let the list settle to its true end gradually. A new scroll or
+                // deck measurement interrupts this from its current value.
+                animate(
+                    initialValue = retainedInset.value,
+                    targetValue = inset.value,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                ) { value, _ -> retainedInset = value.dp }
+            }
+        }
+    }
+    return maxOf(visibleInset, retainedInset)
+}
 
 /** Softens the list where it meets the header and the scrubber. */
 internal fun Modifier.fadingEdges(bottomInset: Dp = 0.dp): Modifier = this
@@ -384,6 +409,7 @@ internal fun InlineQueue(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     var footerHeight by remember { mutableStateOf(0.dp) }
+    val scrollDeckInset = if (collapsePlayerOnScroll) queueDeckScrollInset(listState, playerDeckInset) else playerDeckInset
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.collect(onScrollingChange)
@@ -411,6 +437,10 @@ internal fun InlineQueue(
     val allTracks = remember(tracks) { tracks.rows }
     val latestTracks by rememberUpdatedState(tracks)
     val drag = rememberQueueDrag(listState, tracks, onMove, onDragActiveChange)
+    // Reorder still uses the visible edge, not the temporary scroll reserve.
+    drag.bottomReservePx = with(density) {
+        (footerHeight + scrollDeckInset).roundToPx() - (footerHeight + playerDeckInset).roundToPx()
+    }
     LaunchedEffect(tracks, selectionState.active) {
         selectionState.retain(allTracks)
         if (selectionState.active) drag.held?.let { drag.end(it.key) }
@@ -572,7 +602,7 @@ internal fun InlineQueue(
                     // drag on itself and slides the whole player away.
                     .nestedScroll(keepScroll)
                     .then(if (collapsePlayerOnScroll) Modifier.nestedScroll(controlsOnScroll) else Modifier),
-                contentPadding = PaddingValues(start = PLAYER_GUTTER, end = PLAYER_GUTTER, bottom = footerHeight + playerDeckInset),
+                contentPadding = PaddingValues(start = PLAYER_GUTTER, end = PLAYER_GUTTER, bottom = footerHeight + scrollDeckInset),
             ) {
                 queueHeadingItem(
                     "header-history", tracks.history.isNotEmpty(), reduceAnimation,
@@ -1148,6 +1178,7 @@ private class QueueDrag(private val listState: LazyListState) {
     /** [QUEUE_EDGE_SCROLL_ZONE] and [QUEUE_EDGE_SCROLL_SPEED], in pixels. */
     var edgeZone = 0f
     var edgeSpeed = 0f
+    var bottomReservePx = 0
 
     /** The row being moved; null at rest. */
     var held by mutableStateOf<QueueTrack?>(null)
@@ -1215,7 +1246,7 @@ private class QueueDrag(private val listState: LazyListState) {
         heldCenter = center
         val top = center - half
         val minTop = info.viewportStartOffset.toFloat()
-        val viewportEnd = info.viewportEndOffset - info.afterContentPadding
+        val viewportEnd = info.viewportEndOffset - info.afterContentPadding + bottomReservePx
         heldTop = top.coerceIn(minTop, (viewportEnd - heldSize).toFloat().coerceAtLeast(minTop))
 
         // Its slot is out of view: nothing to swap against until the list brings it back.
@@ -1253,7 +1284,7 @@ private class QueueDrag(private val listState: LazyListState) {
             top = top,
             bottom = top + heldSize,
             viewportStart = info.viewportStartOffset,
-            viewportEnd = info.viewportEndOffset - info.afterContentPadding,
+            viewportEnd = info.viewportEndOffset - info.afterContentPadding + bottomReservePx,
             zone = edgeZone,
             speed = edgeSpeed,
         )

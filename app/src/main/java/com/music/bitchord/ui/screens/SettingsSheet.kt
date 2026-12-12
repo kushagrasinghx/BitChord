@@ -316,6 +316,7 @@ fun SettingsScreen(
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
+    val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
     val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
@@ -1073,6 +1074,21 @@ fun SettingsScreen(
                     title = customizeHomeTitle,
                     subtitle = stringResource(R.string.customize_home_subtitle),
                     onClick = onCustomizeHome,
+                )
+            }
+            val speedDialTitle = stringResource(R.string.speed_dial)
+            row(speedDialTitle, "speed dial", "listen again", "most played", "grid", "home", "feed") {
+                SettingsRow(
+                    icon = SfIcons.Apps,
+                    title = speedDialTitle,
+                    subtitle = stringResource(R.string.speed_dial_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = homeSpeedDial,
+                            onCheckedChange = AppSettings::setHomeSpeedDial,
+                        )
+                    },
+                    onClick = { AppSettings.setHomeSpeedDial(!homeSpeedDial) },
                 )
             }
             val replaceVideosTitle = stringResource(R.string.prefer_music_only)

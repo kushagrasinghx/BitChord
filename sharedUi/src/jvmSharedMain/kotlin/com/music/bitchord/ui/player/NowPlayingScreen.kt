@@ -2724,6 +2724,7 @@ fun NowPlayingScreen(
                             onAddAllToPlaylist = onQueueAddAllToPlaylist,
                             playbackControls = queuePlaybackControls,
                             repeatMode = repeatMode,
+                            shuffleEnabled = shuffleEnabled,
                         )
                     },
                 )
@@ -4536,6 +4537,7 @@ fun NowPlayingScreen(
                                     modifier = Modifier.weight(1f),
                                     playbackControls = queuePlaybackControls,
                                     repeatMode = repeatMode,
+                                    shuffleEnabled = shuffleEnabled,
                                 )
                             }
                         }

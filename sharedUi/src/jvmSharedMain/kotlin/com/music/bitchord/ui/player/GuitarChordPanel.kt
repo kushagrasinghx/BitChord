@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -26,7 +28,7 @@ import java.util.Locale
 /** Searches only when requested; never adds network work to startup or audio playback. */
 @Composable
 internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, showButton: Boolean = true) {
-    val id = Locale.getDefault().language == "id"
+    val id = Locale.forLanguageTag(appLanguageTag()).language == "id"
     val uriHandler = LocalUriHandler.current
     val foreground = rememberIsForeground()
     val density = LocalDensity.current.density
@@ -178,15 +180,19 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, s
                 }
                 chart?.let { result ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { shift-- }, enabled = shift > -12) { Text("−") }
+                        TextButton(onClick = { shift-- }, enabled = shift > -12,
+                            modifier = Modifier.semantics { contentDescription = if (id) "Turunkan chord satu semitone" else "Transpose chords down one semitone" }) { Text("−") }
                         TextButton(onClick = { shift = 0 }) { Text("${if (shift > 0) "+" else ""}$shift st · Reset") }
-                        TextButton(onClick = { shift++ }, enabled = shift < 12) { Text("+") }
+                        TextButton(onClick = { shift++ }, enabled = shift < 12,
+                            modifier = Modifier.semantics { contentDescription = if (id) "Naikkan chord satu semitone" else "Transpose chords up one semitone" }) { Text("+") }
                     }
                     Text(if (id) "Transpose hanya mengubah chord, bukan audio." else "Transpose changes chords, not audio.",
                         style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { readerSize-- }, enabled = readerSize > 12) { Text("A−") }
-                        TextButton(onClick = { readerSize++ }, enabled = readerSize < 24) { Text("A+") }
+                        TextButton(onClick = { readerSize-- }, enabled = readerSize > 12,
+                            modifier = Modifier.semantics { contentDescription = if (id) "Perkecil teks chord" else "Decrease chord text size" }) { Text("A−") }
+                        TextButton(onClick = { readerSize++ }, enabled = readerSize < 24,
+                            modifier = Modifier.semantics { contentDescription = if (id) "Perbesar teks chord" else "Increase chord text size" }) { Text("A+") }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { scrollSpeed = scrollSpeed % 3 + 1 }) { Text("${scrollSpeed}×") }

@@ -73,3 +73,11 @@ CI diagnostics for run `48958027550` exposed a real existing `JamInviteTest` fai
 - GitHub Actions run `48958358231` on commit `d0e4a5b` completed successfully: both shared-data and shared-UI JVM test tasks passed. This supersedes the earlier statement that these tasks had not run. It does **not** establish Android-specific compilation, APK assembly, live provider compatibility or device performance.
 - Added a separate Android `compileProdDebugKotlin` CI job to cover the platform bridge, window lifecycle, settings and video readback changes. It uses no release signing credentials and skips watch bundling. This check has not yet completed at this documentation checkpoint.
 - Diagnostic annotations retain compiler errors even if test reports also contain failures. Added four locally executed Python unit tests for escaping, mixed compiler/test failures, bounded logs and malformed report handling. Shared Gradle checks now use `--continue` to expose independent failures in the same run.
+
+### Remaining build-environment blockers
+
+Run `48958759479` exposed a confirmed Android SDK constraint: `sdkmanager` returned `Failed to find package 'platforms;android-37'`. Crosscheck of InnerTubeX tag `v0.7.0` ([version catalog at commit 4a2d292](https://github.com/MetrolistGroup/innertubex/blob/4a2d2926145ebadc9ac0a317f54e3f5efc370378/gradle/libs.versions.toml)) confirms it declares compileSdk 37. The app already requires 37. This patch does **not** downgrade SDKs, alter dependency versions without validation, or pretend Android compilation succeeded. The compile check remains visibly blocked until a suitable SDK/dependency environment is available.
+
+The same run failed `:shared:compileKotlinJvm` after the earlier successful JVM run. Its annotation only exposed the failed task name, not the underlying cause. Expanded annotation reporting to include the Gradle failure context and final nested causes, with a fifth local Python regression test; the next run is needed to diagnose the exact cause rather than guess.
+
+Chord and audio-overlay labels now use the app's selected locale, and chord transpose/text-size controls have descriptive screen-reader labels. Device accessibility and actual Android compilation remain pending.

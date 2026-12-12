@@ -20,6 +20,16 @@ class ValidationReportTest(unittest.TestCase):
             self.assertIn('Example.check: expected 1', message)
             self.assertIn('Unresolved reference', message)
 
+    def test_preserves_gradle_cause_not_only_failed_task_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            log = root / 'build.log'
+            log.write_text('* What went wrong:\nExecution failed for task compile.\n> Kotlin daemon crashed\n' +
+                           'trace\n' * 2000 + 'Caused by: java.lang.OutOfMemoryError\n')
+            message = diagnostics(root, log)
+            self.assertIn('Kotlin daemon crashed', message)
+            self.assertIn('Caused by: java.lang.OutOfMemoryError', message)
+
     def test_log_fallback_is_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

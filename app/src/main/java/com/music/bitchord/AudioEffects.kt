@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -112,7 +113,8 @@ private fun Activity.addOverlay(fullScreen: Boolean, content: @Composable (dismi
     addContentView(overlay, ViewGroup.LayoutParams(size, size))
 }
 
-private fun indonesian() = Locale.getDefault().language == "id"
+@Composable
+private fun indonesian() = LocalConfiguration.current.locales.get(0)?.language == "id"
 
 private class SoundStyle(
     val nameId: String,

@@ -22,16 +22,26 @@ def diagnostics(root: Path, log: Path) -> str:
                     f"{problem.get('message', '')}\n{(problem.text or '')[:1200]}"
                 )
     compiler_errors = []
+    summary = []
+    causes = []
+    context_remaining = 0
     if log.is_file():
         with log.open(errors='replace') as stream:
             for line in stream:
-                if line.startswith('e:') or 'Execution failed for task' in line or '* What went wrong:' in line:
-                    compiler_errors.append(line.rstrip()[:1000])
-                    if len(compiler_errors) >= 30:
-                        break
-    messages = failures[:10] + compiler_errors
+                text = line.rstrip()
+                if '* What went wrong:' in text:
+                    context_remaining = 18
+                if context_remaining:
+                    summary.append(text[:1000])
+                    context_remaining -= 1
+                if text.startswith('e:') and len(compiler_errors) < 15:
+                    compiler_errors.append(text[:1000])
+                if 'Caused by:' in text:
+                    causes.append(text[:1000])
+                    causes = causes[-4:]
+    messages = failures[:5] + compiler_errors + summary[:22] + causes
     if messages:
-        return '\n\n'.join(messages)[:9000]
+        return '\n'.join(messages)[:9000]
     if log.is_file():
         # Build/configuration failures may have no XML reports.
         with log.open('rb') as stream:

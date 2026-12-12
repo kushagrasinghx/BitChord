@@ -1,4 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import {
+  BRIDGE_CHANNEL,
+  BRIDGE_PROTOCOL,
+  errorResponse,
+  isBridgeRequest,
+  type BridgeError,
+  type BridgeResponse,
+} from '@bitchord/shared/bridge';
 import type { Track } from '@/data/music/types';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { queryClient } from '@/lib/queryClient';
@@ -74,8 +82,132 @@ interface DesktopApi {
   window?: DesktopWindow;
 }
 
+type NativeInvoke = (command: string, payload: unknown) => Promise<unknown>;
+
+function zeroInvoke(): NativeInvoke | null {
+  if (typeof window === 'undefined') return null;
+  const zero = (window as { zero?: { invoke?: NativeInvoke } }).zero;
+  if (!zero?.invoke) return null;
+  const invoke = zero.invoke;
+  return (command, payload) => invoke(command, payload);
+}
+
+/**
+ * Calls a command on the Native SDK shell's JS bridge
+ * (`window.zero.invoke`, web/desktop-native), resolving with the
+ * unwrapped result. Null outside that shell (Electron, web, tests
+ * without the bridge) so callers can fall back.
+ */
+export function nativeBridgeInvoke<T>(command: string, payload: unknown = null): Promise<T> | null {
+  const invoke = zeroInvoke();
+  return invoke ? (invoke(command, payload) as Promise<T>) : null;
+}
+
+export interface NativeAppInfo {
+  name: string;
+  version: string;
+  id: string;
+  webEngine: string;
+  platform: string;
+}
+
+/** The Native shell's identity (`bitchord.appInfo`), or null outside it. */
+export function nativeAppInfo(): Promise<NativeAppInfo> | null {
+  return nativeBridgeInvoke<NativeAppInfo>('bitchord.appInfo');
+}
+
+interface BridgeCallResult {
+  ok: boolean;
+  result?: unknown;
+  error?: BridgeError;
+}
+
+/**
+ * The desktop app's half of the extension bridge relay (the role
+ * web/desktop's preload plays for Electron): page window messages go
+ * to the Native host over `bitchord.bridgeCall`, answers come back as
+ * window messages. The host stub answers ping/loadSources and
+ * errors everything else `unsupported` until the extension host lands.
+ */
+function installNativeBridgeRelay(invoke: NativeInvoke): void {
+  window.addEventListener('message', (event: MessageEvent) => {
+    if (event.source !== window || event.origin !== location.origin) return;
+    if (!isBridgeRequest(event.data)) return;
+    const request = event.data;
+    invoke('bitchord.bridgeCall', request)
+      .then((raw) => {
+        const inner = raw as BridgeCallResult | null;
+        const response = (
+          inner?.ok
+            ? { channel: BRIDGE_CHANNEL, protocol: BRIDGE_PROTOCOL, direction: 'to-page', id: request.id, ok: true, result: inner.result }
+            : {
+                channel: BRIDGE_CHANNEL,
+                protocol: BRIDGE_PROTOCOL,
+                direction: 'to-page',
+                id: request.id,
+                ok: false,
+                error: inner?.error ?? { code: 'internal', message: 'Native bridge unavailable' },
+              }
+        ) as BridgeResponse;
+        window.postMessage(response, location.origin);
+      })
+      .catch((error: unknown) => window.postMessage(errorResponse(request.id, 'internal', String(error)), location.origin));
+  });
+}
+
+/** Electron-style platform string, derived synchronously from the UA. */
+function nativePlatform(): string {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  if (/Macintosh|Mac OS X/.test(ua)) return 'darwin';
+  if (/Windows/.test(ua)) return 'win32';
+  return 'linux';
+}
+
+/**
+ * The DesktopApi over the Native shell's bridge (web/desktop-native).
+ * Settings/config/playback/paths are served by the host's JSON file
+ * stores; downloads refuse honestly until a chunked transfer lands
+ * (bridge messages are size-limited), and window/thumbar are omitted
+ * so the page falls back to DOM fullscreen and OS decorations.
+ */
+export function createNativeDesktopApi(invoke: NativeInvoke): DesktopApi {
+  const call = <T>(command: string, payload: unknown = null): Promise<T> => invoke(command, payload) as Promise<T>;
+  return {
+    platform: nativePlatform(),
+    settings: {
+      get: () => call<DesktopSettings>('bitchord.settings.get'),
+      set: (change) => call<DesktopSettings>('bitchord.settings.set', change),
+    },
+    paths: {
+      root: () => call<string>('bitchord.paths.root'),
+    },
+    downloads: {
+      save: async () => null,
+      reveal: async () => false,
+    },
+    config: {
+      get: () => call<Record<string, unknown>>('bitchord.config.get'),
+      set: (patch) => call<Record<string, unknown>>('bitchord.config.set', patch),
+    },
+    playback: {
+      get: () => call<SavedPlayback | null>('bitchord.playback.get'),
+      set: (state) => call<SavedPlayback | null>('bitchord.playback.set', state),
+      saveNow: (state) => {
+        void call('bitchord.playback.saveNow', state).catch(() => undefined);
+      },
+    },
+  };
+}
+
+function nativeDesktopApi(): DesktopApi | null {
+  const invoke = zeroInvoke();
+  if (!invoke) return null;
+  installNativeBridgeRelay(invoke);
+  return createNativeDesktopApi(invoke);
+}
+
 export const desktop: DesktopApi | null =
-  typeof window !== 'undefined' ? ((window as { bitchordDesktop?: DesktopApi }).bitchordDesktop ?? null) : null;
+  typeof window !== 'undefined' ? ((window as { bitchordDesktop?: DesktopApi }).bitchordDesktop ?? nativeDesktopApi()) : null;
 
 const settingsKey = ['desktop', 'settings'] as const;
 

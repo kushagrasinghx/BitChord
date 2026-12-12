@@ -35,7 +35,10 @@ function installId(): string {
 export function startLivePresence(): () => void {
   const server = config.partyServerUrl.replace(/\/+$/, '');
   if (!server) return () => {};
-  const endpoint = `${server}/api/presence`;
+  // Native shell: presence goes through its loopback proxy, which
+  // strips the page's Origin (the server takes "browser" only with one).
+  const proxy = config.nativeProxyBase;
+  const endpoint = proxy ? `${proxy}/party/${new URL(server).host}/api/presence` : `${server}/api/presence`;
   const id = installId();
   // The desktop app sends its requests without an Origin, as the phone does
   // (web/desktop/src/main.ts), and the server takes "browser" only with one.

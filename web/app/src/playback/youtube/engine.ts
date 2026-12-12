@@ -217,9 +217,11 @@ export class YouTubeEngine {
       },
     });
     await player.attach(this.audio);
-    // Addon media goes through the desktop app (addons/media.ts); YouTube's never does.
+    // Addon media goes through the desktop app (addons/media.ts proxied() —
+    // the Electron scheme, or the Native shell's loopback proxy, which also
+    // carries YouTube media in this shell); YouTube's never does on Electron.
     player.getNetworkingEngine()?.registerRequestFilter((_type, request) => {
-      if (this.proxyMedia) request.uris = request.uris.map(proxied);
+      if (this.proxyMedia || config.nativeShell) request.uris = request.uris.map(proxied);
     });
     player.addEventListener('error', (event) => this.onShakaError((event as unknown as { detail: shaka.util.Error }).detail));
     this.player = player;

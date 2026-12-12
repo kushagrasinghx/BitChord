@@ -1,6 +1,10 @@
 package com.music.azmusic.data.chords
 
 import com.music.azmusic.data.Http
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -14,7 +18,14 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Public chord pages only; no authentication, paywall bypass or generated chords. */
-data class ChordVersion(val title: String, val artist: String, val version: String, val url: String)
+enum class ChordSource(val label: String, val host: String) {
+    ULTIMATE_GUITAR("Ultimate Guitar", "tabs.ultimate-guitar.com"),
+    CHORDTELA("Chordtela", "www.chordtela.com"),
+    CHORD_INDONESIA("Chord Indonesia", "www.chordindonesia.com"),
+}
+data class ChordVersion(val title: String, val artist: String, val version: String, val url: String,
+    val source: ChordSource = ChordSource.ULTIMATE_GUITAR)
+data class ChordSearchResult(val versions: List<ChordVersion>, val unavailable: List<ChordSource>)
 data class OnlineChordChart(val version: ChordVersion, val text: String)
 
 object OnlineChords {
@@ -26,18 +37,42 @@ object OnlineChords {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, OnlineChordChart>?) = size > 16
     }
 
-    suspend fun search(title: String, artist: String): List<ChordVersion> {
+    suspend fun search(title: String, artist: String): ChordSearchResult = supervisorScope {
         require(title.isNotBlank()) { "Missing song title" }
-        val url = "https://www.ultimate-guitar.com/search.php".toHttpUrl().newBuilder()
-            .addQueryParameter("search_type", "title")
-            .addQueryParameter("value", "$artist $title".trim().take(300)).build()
-        return withContext(Dispatchers.Default) { parseChordSearch(get(url.toString())) }
+        val query = "$artist $title".trim().take(300)
+        val results = ChordSource.entries.map { provider ->
+            async {
+                try {
+                    val url = when (provider) {
+                        ChordSource.ULTIMATE_GUITAR -> "https://www.ultimate-guitar.com/search.php".toHttpUrl().newBuilder()
+                            .addQueryParameter("search_type", "title").addQueryParameter("value", query).build()
+                        ChordSource.CHORDTELA -> "https://www.chordtela.com/search".toHttpUrl().newBuilder()
+                            .addQueryParameter("q", query).build()
+                        ChordSource.CHORD_INDONESIA -> "https://www.chordindonesia.com/".toHttpUrl().newBuilder()
+                            .addQueryParameter("s", query).build()
+                    }
+                    val html = get(url.toString())
+                    val versions = withContext(Dispatchers.Default) {
+                        if (provider == ChordSource.ULTIMATE_GUITAR) parseChordSearch(html)
+                        else parseIndonesianChordSearch(html, provider)
+                    }
+                    Triple(provider, versions, false)
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { Triple(provider, emptyList<ChordVersion>(), true) }
+            }
+        }.awaitAll()
+        ChordSearchResult(results.flatMap { it.second }.distinctBy { it.url },
+            results.filter { it.third }.map { it.first })
     }
 
     suspend fun chart(version: ChordVersion): OnlineChordChart {
-        require(isChordPage(version.url)) { "Unsupported chord source" }
+        require(isChordPage(version.url, version.source)) { "Unsupported chord source" }
         synchronized(cache) { cache[version.url] }?.let { return it }
-        val text = withContext(Dispatchers.Default) { parseChordPage(get(version.url)) }
+        val html = get(version.url)
+        val text = withContext(Dispatchers.Default) {
+            if (version.source == ChordSource.ULTIMATE_GUITAR) parseChordPage(html)
+            else parseIndonesianChordPage(html, version.source)
+        }
         check(text.isNotBlank()) { "Chord content unavailable" }
         return OnlineChordChart(version, text).also { synchronized(cache) { cache[version.url] = it } }
     }
@@ -69,10 +104,70 @@ object OnlineChords {
     }
 }
 
-internal fun isChordPage(url: String): Boolean {
+internal fun isChordPage(url: String, source: ChordSource = ChordSource.ULTIMATE_GUITAR): Boolean {
     val parsed = runCatching { url.toHttpUrl() }.getOrNull() ?: return false
-    return parsed.scheme == "https" && parsed.host == "tabs.ultimate-guitar.com" && parsed.port == 443 &&
-        parsed.encodedPath.startsWith("/tab/") && parsed.username.isEmpty() && parsed.password.isEmpty()
+    val hostAllowed = when (source) {
+        ChordSource.ULTIMATE_GUITAR -> parsed.host == source.host
+        else -> parsed.host == source.host || parsed.host == source.host.removePrefix("www.")
+    }
+    return parsed.scheme == "https" && hostAllowed && parsed.port == 443 &&
+        parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.query == null &&
+        when (source) {
+            ChordSource.ULTIMATE_GUITAR -> parsed.encodedPath.startsWith("/tab/")
+            else -> parsed.encodedPath.endsWith(".html") && !parsed.encodedPath.contains("/search/")
+        }
+}
+
+/** Provider-specific article links, never arbitrary links from advertisements. */
+internal fun parseIndonesianChordSearch(html: String, source: ChordSource): List<ChordVersion> {
+    require(source != ChordSource.ULTIMATE_GUITAR)
+    val document = Jsoup.parse(html, "https://${source.host}/")
+    val selector = when (source) {
+        ChordSource.CHORDTELA -> "h2.post-title a, h3.post-title a, .post-title.entry-title a"
+        else -> "h2.entry-title a, h1.entry-title a, .post h2 a"
+    }
+    val links = document.select(selector)
+    // A known empty search is different from a challenge or changed markup.
+    check(links.isNotEmpty() || document.select(".no-results, .not-found, .status-msg-body").isNotEmpty()) {
+        "Chord search format unavailable"
+    }
+    return links.mapNotNull { link ->
+        val url = link.absUrl("href")
+        if (!isChordPage(url, source)) return@mapNotNull null
+        val heading = link.text().replace(Regex("(?i)^(?:chord(?: gitar)?|kunci gitar)\\s+"), "")
+            .replace(Regex("(?i)\\s+(?:chord(?: gitar)?|kunci gitar)(?: dasar| mudah)?$"), "").trim()
+        val parts = heading.split(" - ", " – ", limit = 2)
+        // Unknown artist stays unknown: it must not qualify for auto-selection.
+        ChordVersion(parts.last().trim(), if (parts.size == 2) parts.first().trim() else "",
+            "", url, source)
+    }.distinctBy { it.url }.take(12)
+}
+
+internal fun parseIndonesianChordPage(html: String, source: ChordSource): String {
+    require(source != ChordSource.ULTIMATE_GUITAR)
+    val document = Jsoup.parse(html)
+    val selector = when (source) {
+        ChordSource.CHORDTELA -> ".post-body pre, .post-body .chord, .post-body #chord"
+        else -> ".entry-content pre, .entry-content .chord, .entry-content #chord"
+    }
+    val content = document.selectFirst(selector) ?: error("Chord chart format unavailable")
+    content.select("script, style, iframe, ins, .adsbygoogle").remove()
+    // Preserve line breaks/spaces from preformatted guitar charts.
+    content.select("br").forEach { it.replaceWith(org.jsoup.nodes.TextNode("\n")) }
+    val text = content.wholeText().trim().take(50_000)
+    check(text.isNotBlank()) { "Empty chord chart" }
+    return bracketChordLines(text)
+}
+
+/** Convert all-chord rows while leaving mixed lyric sentences untouched. */
+internal fun bracketChordLines(text: String): String {
+    val chord = Regex("[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m|M|no|[0-9#+()°ø-])*(?:/[A-G](?:#|b)?)?")
+    return text.lineSequence().joinToString("\n") { line ->
+        val tokens = Regex("\\S+").findAll(line).toList()
+        if (tokens.isNotEmpty() && tokens.all { chord.matches(it.value) }) {
+            Regex("\\S+").replace(line) { "[${it.value}]" }
+        } else line
+    }
 }
 
 private fun store(html: String): JsonObject {

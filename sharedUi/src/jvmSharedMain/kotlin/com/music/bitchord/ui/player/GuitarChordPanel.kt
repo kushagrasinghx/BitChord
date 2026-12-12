@@ -24,6 +24,7 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
     var shift by rememberSaveable(trackKey) { mutableIntStateOf(0) }
     var retry by remember(trackKey) { mutableIntStateOf(0) }
     var versions by remember(trackKey, title, artist) { mutableStateOf<List<ChordVersion>>(emptyList()) }
+    var unavailable by remember(trackKey, title, artist) { mutableStateOf<List<ChordSource>>(emptyList()) }
     var selected by remember(trackKey, title, artist) { mutableStateOf<ChordVersion?>(null) }
     var chart by remember(trackKey, title, artist) { mutableStateOf<OnlineChordChart?>(null) }
     var searching by remember(trackKey) { mutableStateOf(false) }
@@ -36,7 +37,10 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
         searching = true
         failed = false
         try {
-            versions = OnlineChords.search(title, artist)
+            val result = OnlineChords.search(title, artist)
+            versions = result.versions
+            unavailable = result.unavailable
+            failed = result.unavailable.size == ChordSource.entries.size
             selected = bestChordMatch(versions, title, artist)
             searched = true
         } catch (e: CancellationException) { throw e }
@@ -64,8 +68,8 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Text("$title · $artist", style = MaterialTheme.typography.titleSmall)
-                Text(if (id) "Sumber: Ultimate Guitar · Versi komunitas, tidak tersinkron dengan audio."
-                    else "Source: Ultimate Guitar · Community versions, not synced to audio.",
+                Text(if (id) "Pencarian multi-sumber · Versi komunitas, tidak tersinkron dengan audio."
+                    else "Multi-source search · Community versions, not synced to audio.",
                     style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(12.dp))
                 if (searching || loading) {
@@ -74,13 +78,17 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
                 }
                 if (failed) Text(if (id) "Tidak dapat memuat chord. Periksa koneksi atau coba lagi; sumber mungkin sedang membatasi akses."
                     else "Could not load chords. Check your connection or retry; the source may be restricting access.")
-                if (searched && versions.isEmpty()) Text(if (id) "Chord belum ditemukan untuk lagu ini."
+                if (unavailable.isNotEmpty() && !searching) Text(
+                    (if (id) "Sumber tidak tersedia: " else "Unavailable sources: ") + unavailable.joinToString { it.label },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (searched && versions.isEmpty() && !failed) Text(if (id) "Chord belum ditemukan untuk lagu ini."
                     else "No chord versions found for this song.")
                 if (!searching && versions.isNotEmpty()) {
                     Text(if (id) "Pilih versi" else "Choose version", style = MaterialTheme.typography.labelLarge)
                     versions.forEach { version ->
                         TextButton(onClick = { selected = version }) {
-                            Text("${if (selected == version) "✓ " else ""}${version.artist} — ${version.title} · v${version.version}")
+                            Text("${if (selected == version) "✓ " else ""}${version.artist} — ${version.title} · ${version.source.label}${if (version.version.isNotBlank()) " · v${version.version}" else ""}")
                         }
                     }
                 }
@@ -100,7 +108,7 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
                 }
                 selected?.let { version ->
                     TextButton(onClick = { uriHandler.openUri(version.url) }) {
-                        Text(if (id) "Buka sumber asli / kredit" else "Original source / credits")
+                        Text((if (id) "Sumber / kredit: " else "Source / credits: ") + version.source.label)
                     }
                 }
             }

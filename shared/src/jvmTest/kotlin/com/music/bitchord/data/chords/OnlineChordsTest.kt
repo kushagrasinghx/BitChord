@@ -43,4 +43,32 @@ class OnlineChordsTest {
     @Test fun emptySearchIsNotAnError() {
         assertEquals(emptyList(), parseChordSearch(page("""{"results":[]}""")))
     }
+
+    @Test fun parsesChordtelaResultsWithAttribution() {
+        val html = """<h2 class="post-title"><a href="/2026/01/artist-song.html">Kunci Gitar Artist - Song</a></h2>"""
+        val result = parseIndonesianChordSearch(html, ChordSource.CHORDTELA).single()
+        assertEquals("Song", result.title)
+        assertEquals("Artist", result.artist)
+        assertEquals(ChordSource.CHORDTELA, result.source)
+        assertEquals("https://www.chordtela.com/2026/01/artist-song.html", result.url)
+    }
+    @Test fun parsesChordIndonesiaAndRejectsAdLinks() {
+        val html = """<h2 class="entry-title"><a href="https://www.chordindonesia.com/artist-song.html">Artist - Song</a></h2>
+            <h2 class="entry-title"><a href="https://evil.example/song.html">Ad</a></h2>"""
+        assertEquals(1, parseIndonesianChordSearch(html, ChordSource.CHORD_INDONESIA).size)
+    }
+    @Test fun preservesChordChartLinesAndStripsScripts() {
+        val html = """<div class="entry-content"><pre>C  Am<br>Sing a song<br>F  G/B<script>evil()</script></pre></div>"""
+        assertEquals("[C]  [Am]\nSing a song\n[F]  [G/B]", parseIndonesianChordPage(html, ChordSource.CHORD_INDONESIA))
+        assertEquals("[Verse]\n[C] [G]\nCome home", bracketChordLines("[Verse]\nC G\nCome home"))
+    }
+    @Test fun doesNotTreatChallengesAsEmptySearches() {
+        assertFails { parseIndonesianChordSearch("<html>Verify you are human</html>", ChordSource.CHORDTELA) }
+        assertEquals(emptyList(), parseIndonesianChordSearch("""<div class="no-results">Not found</div>""", ChordSource.CHORD_INDONESIA))
+    }
+    @Test fun sourceAndPageHostMustMatch() {
+        assertFalse(isChordPage("https://www.chordtela.com/song.html", ChordSource.CHORD_INDONESIA))
+        assertFalse(isChordPage("https://www.chordtela.com.evil.example/song.html", ChordSource.CHORDTELA))
+        assertFalse(isChordPage("https://www.chordtela.com/song.html?redirect=evil", ChordSource.CHORDTELA))
+    }
 }

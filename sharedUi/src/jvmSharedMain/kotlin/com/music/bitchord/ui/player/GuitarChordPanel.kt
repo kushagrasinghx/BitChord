@@ -1,6 +1,12 @@
 package com.music.azmusic.ui.player
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +42,11 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, s
     var readerSize by rememberSaveable { mutableIntStateOf(14) }
     var scrollSpeed by rememberSaveable { mutableIntStateOf(1) }
     val readerScroll = rememberScrollState()
+    val readerDragged by readerScroll.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(readerDragged, foreground) {
+        // Reading manually, or leaving the app, takes priority over auto-scroll.
+        if (readerDragged || !foreground) autoScroll = false
+    }
     val scrollingCallback by rememberUpdatedState(onScrollingChange)
     LaunchedEffect(readerScroll) {
         snapshotFlow { readerScroll.isScrollInProgress }.collect { scrollingCallback(it) }
@@ -206,7 +217,7 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, s
                                 modifier = Modifier.semantics { contentDescription = if (id) "Perbesar teks chord" else "Increase chord text size" }) { Text("A+") }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = { scrollSpeed = scrollSpeed % 3 + 1 }) { Text("${scrollSpeed}×") }
+                            TextButton(onClick = { scrollSpeed = scrollSpeed % 3 + 1 }) { Text(if (id) "Kecepatan ${scrollSpeed}×" else "Speed ${scrollSpeed}×") }
                             TextButton(onClick = { autoScroll = !autoScroll }, enabled = readerScroll.maxValue > 0) {
                                 Text(if (autoScroll) { if (id) "Jeda" else "Pause" }
                                     else { if (id) "Gulir" else "Scroll" })
@@ -214,10 +225,21 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, s
                         }
                     }
                     SelectionContainer {
-                        Text(remember(result.text, shift) { chordProAboveLyrics(transposeChordPro(result.text, shift)) },
+                        val reading = remember(result.text, shift) {
+                            buildAnnotatedString {
+                                chordProReadingLines(transposeChordPro(result.text, shift)).forEachIndexed { index, line ->
+                                    if (index > 0) append("\n")
+                                    if (line.isChord) withStyle(SpanStyle(
+                                        color = Color(0xFFFFD68A), fontWeight = FontWeight.SemiBold,
+                                    )) { append(line.text) }
+                                    else append(line.text)
+                                }
+                            }
+                        }
+                        Text(reading,
                             fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium,
                             fontSize = readerSize.sp, lineHeight = (readerSize * 1.5f).sp,
-                            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 12.dp))
+                            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 64.dp))
                     }
                 }
                 if (sourceOpenFailed) Text(if (id) "Tidak ada aplikasi yang dapat membuka tautan sumber."

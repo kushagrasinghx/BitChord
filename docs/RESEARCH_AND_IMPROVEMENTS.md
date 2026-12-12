@@ -103,3 +103,10 @@ Chord and audio-overlay labels now use the app's selected locale, and chord tran
 - Added a selected-state Ch chord control alongside Latin/translation controls in portrait, landscape and side-panel layouts; it works without timed lyrics. Latin/translation switches return to the normal lyrics reader. Chord reading keeps portrait controls available and reports scrolling so player gestures can stand down. Version/transpose/font/scroll options remain expandable inside the reader.
 - Ambient ignores incidental background taps. Back and the exit button ask for confirmation; cancelling stays in ambient. Entering ambient removes the expanded player immediately before attaching the full-screen overlay. Playback is not stopped.
 - Added three chord-layout regression tests (anchors, headings/plain text, slash/instrumental chords plus transpose). CI run 48978527954 passed shared/sharedUi JVM tests (job 150645552918, 2m2s), including all three new layout tests. Android job 150645552728 failed during SDK installation, before compilation, because platforms;android-37 remains unavailable. Five local Python diagnostic tests pass; whitespace clean. No device validation.
+
+### Chord reading polish
+
+- Chord and lyric rows now share collision-aware spacing: adjacent long chord names reserve space in the lyric row rather than silently drifting away from their following word. Tabs expand consistently to four spaces. Section labels and blank lines remain non-chord rows.
+- Chord rows use warm gold emphasis while lyrics retain the player's readable foreground. Text stays monospaced and horizontally scrollable as a single aligned sheet. Added reading clearance above floating lyric controls and descriptive speed labels.
+- Dragging the reader or leaving the foreground stops automatic scrolling; it does not fight manual reading or unexpectedly resume after returning to the app. Ambient exit has a 48dp minimum height and navigation-bar inset clearance, without weakening exit confirmation.
+- Three additional JVM tests cover chord collisions, typed reading rows/blank lines, and tabs. CI validation pending; no Android/device verification claimed.

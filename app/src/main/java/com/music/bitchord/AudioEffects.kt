@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -287,7 +289,8 @@ private fun AmbientMode(onExit: () -> Unit) {
             // Consume stray taps without exiting or activating the page underneath.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
     ) {
-        TextButton(onClick = { confirmExit = true }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp)) {
+        TextButton(onClick = { confirmExit = true }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+            .padding(bottom = 20.dp).heightIn(min = 48.dp)) {
             Text(if (indonesian()) "Keluar dari ambient" else "Exit ambient", color = Color.White.copy(alpha = 0.7f))
         }
         Text(

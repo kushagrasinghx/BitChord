@@ -1629,4 +1629,23 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="playlist_file_title">ייבוא פלייליסט מקובץ</string>
+    <string name="playlist_file_reading">קורא את הקובץ…</string>
+    <string name="playlist_file_name_hint">שם הפלייליסט</string>
+    <string name="playlist_file_unsupported">הקובץ הזה אינו נתמך. יש להשתמש ב-CSV, TSV, TXT, M3U, PLS, XSPF, JSON.</string>
+    <string name="playlist_file_empty">לא נמצאו שירים בקובץ.</string>
+    <string name="playlist_file_too_large">הקובץ גדול מדי. המגבלה היא 5 MB או 5,000 שירים.</string>
+    <string name="playlist_file_unreadable">לא ניתן לקרוא את הקובץ.</string>
+    <string name="playlist_file_none">אף אחד מהשירים לא נמצא. בדקו את החיבור ונסו שוב.</string>
+    <string name="playlist_import_partial">‘%1$s’ יובא, אך %2$d שירים לא נוספו</string>
+    <plurals name="playlist_file_found">
+        <item quantity="one">שיר %1$d בקובץ הזה</item>
+        <item quantity="two">%1$d שירים בקובץ הזה</item>
+        <item quantity="other">%1$d שירים בקובץ הזה</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="one">שיר %1$d שהורד</item>
+        <item quantity="two">%1$d שירים שהורדו</item>
+        <item quantity="other">%1$d שירים שהורדו</item>
+    </plurals>
 </resources>

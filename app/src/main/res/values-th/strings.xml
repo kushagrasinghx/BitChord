@@ -1596,4 +1596,19 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="playlist_file_title">นำเข้าเพลย์ลิสต์จากไฟล์</string>
+    <string name="playlist_file_reading">กำลังอ่านไฟล์…</string>
+    <string name="playlist_file_name_hint">ชื่อเพลย์ลิสต์</string>
+    <string name="playlist_file_unsupported">ไม่รองรับไฟล์นี้ ใช้ CSV, TSV, TXT, M3U, PLS, XSPF, JSON</string>
+    <string name="playlist_file_empty">ไม่พบเพลงในไฟล์นี้</string>
+    <string name="playlist_file_too_large">ไฟล์ใหญ่เกินไป จำกัดที่ 5 MB หรือ 5,000 เพลง</string>
+    <string name="playlist_file_unreadable">อ่านไฟล์นี้ไม่ได้</string>
+    <string name="playlist_file_none">ไม่พบเพลงเหล่านี้เลย ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
+    <string name="playlist_import_partial">นำเข้า ‘%1$s’ แล้ว แต่เพิ่มไม่ได้ %2$d เพลง</string>
+    <plurals name="playlist_file_found">
+        <item quantity="other">ไฟล์นี้มี %1$d เพลง</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="other">ดาวน์โหลดแล้ว %1$d เพลง</item>
+    </plurals>
 </resources>

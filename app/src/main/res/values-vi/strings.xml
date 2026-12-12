@@ -1530,4 +1530,19 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="playlist_file_title">Nhập danh sách phát từ tệp</string>
+    <string name="playlist_file_reading">Đang đọc tệp…</string>
+    <string name="playlist_file_name_hint">Tên danh sách phát</string>
+    <string name="playlist_file_unsupported">Tệp này không được hỗ trợ. Hãy dùng CSV, TSV, TXT, M3U, PLS, XSPF, JSON.</string>
+    <string name="playlist_file_empty">Không tìm thấy bài hát nào trong tệp.</string>
+    <string name="playlist_file_too_large">Tệp quá lớn. Giới hạn là 5 MB hoặc 5.000 bài hát.</string>
+    <string name="playlist_file_unreadable">Không thể đọc tệp đó.</string>
+    <string name="playlist_file_none">Không tìm thấy bài nào. Hãy kiểm tra kết nối rồi thử lại.</string>
+    <string name="playlist_import_partial">Đã nhập ‘%1$s’ nhưng không thêm được %2$d bài hát</string>
+    <plurals name="playlist_file_found">
+        <item quantity="other">%1$d bài hát trong tệp này</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="other">%1$d bài hát đã tải</item>
+    </plurals>
 </resources>

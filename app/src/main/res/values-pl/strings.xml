@@ -1671,4 +1671,25 @@
     <string name="replay_year_summary_minutes">Przesłuchane minuty</string>
     <string name="replay_year_mute">Wycisz historię</string>
     <string name="replay_year_unmute">Włącz dźwięk historii</string>
+    <string name="playlist_file_title">Importuj playlistę z pliku</string>
+    <string name="playlist_file_reading">Odczytywanie pliku…</string>
+    <string name="playlist_file_name_hint">Nazwa playlisty</string>
+    <string name="playlist_file_unsupported">Ten plik nie jest obsługiwany. Użyj CSV, TSV, TXT, M3U, PLS, XSPF, JSON.</string>
+    <string name="playlist_file_empty">W tym pliku nie znaleziono utworów.</string>
+    <string name="playlist_file_too_large">Plik jest za duży. Limit to 5 MB lub 5000 utworów.</string>
+    <string name="playlist_file_unreadable">Nie udało się odczytać pliku.</string>
+    <string name="playlist_file_none">Nie znaleziono żadnego z tych utworów. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="playlist_import_partial">Zaimportowano „%1$s”, ale nie dodano utworów: %2$d</string>
+    <plurals name="playlist_file_found">
+        <item quantity="one">%1$d utwór w tym pliku</item>
+        <item quantity="few">%1$d utwory w tym pliku</item>
+        <item quantity="many">%1$d utworów w tym pliku</item>
+        <item quantity="other">%1$d utworu w tym pliku</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="one">%1$d pobrany utwór</item>
+        <item quantity="few">%1$d pobrane utwory</item>
+        <item quantity="many">%1$d pobranych utworów</item>
+        <item quantity="other">%1$d pobranego utworu</item>
+    </plurals>
 </resources>

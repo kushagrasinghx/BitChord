@@ -1619,4 +1619,21 @@
     <string name="replay_year_summary_minutes">सुने गए मिनट</string>
     <string name="replay_year_mute">स्टोरी म्यूट करें</string>
     <string name="replay_year_unmute">स्टोरी अनम्यूट करें</string>
+    <string name="playlist_file_title">फ़ाइल से प्लेलिस्ट इंपोर्ट करें</string>
+    <string name="playlist_file_reading">फ़ाइल पढ़ी जा रही है…</string>
+    <string name="playlist_file_name_hint">प्लेलिस्ट का नाम</string>
+    <string name="playlist_file_unsupported">यह फ़ाइल समर्थित नहीं है। CSV, TSV, TXT, M3U, PLS, XSPF, JSON इस्तेमाल करें।</string>
+    <string name="playlist_file_empty">इस फ़ाइल में कोई गाना नहीं मिला।</string>
+    <string name="playlist_file_too_large">फ़ाइल बहुत बड़ी है। सीमा 5 MB या 5,000 गाने है।</string>
+    <string name="playlist_file_unreadable">वह फ़ाइल पढ़ी नहीं जा सकी।</string>
+    <string name="playlist_file_none">इनमें से कोई गाना नहीं मिला। अपना कनेक्शन जाँचें और फिर कोशिश करें।</string>
+    <string name="playlist_import_partial">‘%1$s’ इंपोर्ट हो गई, पर %2$d गाने जोड़े नहीं जा सके</string>
+    <plurals name="playlist_file_found">
+        <item quantity="one">इस फ़ाइल में %1$d गाना</item>
+        <item quantity="other">इस फ़ाइल में %1$d गाने</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="one">%1$d डाउनलोड किया गया गाना</item>
+        <item quantity="other">%1$d डाउनलोड किए गए गाने</item>
+    </plurals>
 </resources>

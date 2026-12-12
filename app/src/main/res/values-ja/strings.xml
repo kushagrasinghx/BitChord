@@ -1591,4 +1591,19 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="playlist_file_title">ファイルからプレイリストをインポート</string>
+    <string name="playlist_file_reading">ファイルを読み込んでいます…</string>
+    <string name="playlist_file_name_hint">プレイリスト名</string>
+    <string name="playlist_file_unsupported">このファイルには対応していません。CSV, TSV, TXT, M3U, PLS, XSPF, JSON を使用してください。</string>
+    <string name="playlist_file_empty">このファイルに曲が見つかりませんでした。</string>
+    <string name="playlist_file_too_large">ファイルが大きすぎます。上限は 5 MB または 5,000 曲です。</string>
+    <string name="playlist_file_unreadable">ファイルを読み込めませんでした。</string>
+    <string name="playlist_file_none">どの曲も見つかりませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="playlist_import_partial">「%1$s」をインポートしましたが、%2$d 曲を追加できませんでした</string>
+    <plurals name="playlist_file_found">
+        <item quantity="other">このファイルには %1$d 曲あります</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="other">ダウンロード済み %1$d 曲</item>
+    </plurals>
 </resources>

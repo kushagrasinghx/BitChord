@@ -1590,4 +1590,21 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+
+    <!-- Impor playlist dari file, dan playlist yang tersedia offline -->
+    <string name="playlist_file_title">Impor playlist dari file</string>
+    <string name="playlist_file_reading">Membaca file…</string>
+    <string name="playlist_file_name_hint">Nama playlist</string>
+    <string name="playlist_file_unsupported">File itu tidak didukung. Gunakan CSV, TSV, TXT, M3U, PLS, XSPF, atau JSON.</string>
+    <string name="playlist_file_empty">Tidak ada lagu di file itu.</string>
+    <string name="playlist_file_too_large">File terlalu besar. Batasnya 5 MB atau 5.000 lagu.</string>
+    <string name="playlist_file_unreadable">File itu tidak bisa dibaca.</string>
+    <string name="playlist_file_none">Tidak satu pun lagu ditemukan. Periksa koneksi Anda lalu coba lagi.</string>
+    <string name="playlist_import_partial">‘%1$s’ diimpor, tetapi %2$d lagu gagal ditambahkan</string>
+    <plurals name="playlist_file_found">
+        <item quantity="other">%1$d lagu di file ini</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="other">%1$d lagu terunduh</item>
+    </plurals>
 </resources>

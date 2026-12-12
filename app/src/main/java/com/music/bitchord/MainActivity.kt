@@ -145,6 +145,7 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PlaybackSourceType
+import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
@@ -175,6 +176,7 @@ import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppRoute
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.SettingsChoicePage
+import com.music.bitchord.ui.components.PlaylistFileImportAlert
 import com.music.bitchord.ui.components.SpotifyImportAlert
 import com.music.bitchord.ui.screens.WearOsScreen
 import com.music.bitchord.ui.screens.DriveBackupScreen
@@ -791,6 +793,12 @@ private fun BitChordApp(
     var offlinePlaylistTarget by remember { mutableStateOf<Song?>(null) }
     var creatingOfflinePlaylist by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
+    var playlistImportFile by remember { mutableStateOf<Uri?>(null) }
+    // Any type: file managers disagree on what a CSV or an M3U is called, and
+    // the parser says so itself when it is handed something else.
+    val playlistFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) playlistImportFile = uri
+    }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it — the shelves on
     // three tabs, the search rows, the artist page's carousels, the release
@@ -3880,6 +3888,7 @@ private fun BitChordApp(
                                 onShelfItemLongPress = onBrowseLongPress,
                                 onNewPlaylist = { creatingPlaylist = true },
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
+                                onImportPlaylistFile = { playlistFilePicker.launch(arrayOf("*/*")) },
                                 onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                 replay = {
                                     LibraryReplayEntry(
@@ -5323,31 +5332,47 @@ private fun BitChordApp(
             )
         }
 
+        // Where an import ends up, whether it came from a link or from a file.
+        val saveImportedPlaylist: (String, PlaylistPrivacy, List<Song>) -> Unit = { title, privacy, songs ->
+            viewModel.createPlaylistWithVideoIds(
+                title,
+                privacy,
+                songs.map { it.videoId },
+                songs,
+            ) { browseId, pTitle, savedLocally, notAdded ->
+                showQueueNotice(
+                    if (notAdded > 0) {
+                        context.getString(R.string.playlist_import_partial, pTitle, notAdded)
+                    } else {
+                        context.getString(
+                            if (savedLocally && signedIn) R.string.spotify_import_local_fallback
+                            else R.string.spotify_import_done,
+                            pTitle,
+                        )
+                    },
+                )
+                browseId?.let { id ->
+                    viewModel.openDetail(id, pTitle, "${songs.size - notAdded} songs", songs.firstOrNull()?.thumbnailUrl)
+                }
+            }
+        }
         if (showSpotifyImportDialog) {
             BackHandler { showSpotifyImportDialog = false }
             SpotifyImportAlert(
                 hazeState = hazeState,
                 signedIn = signedIn,
-                onImported = { title, privacy, songs ->
-                    viewModel.createPlaylistWithVideoIds(
-                        title,
-                        privacy,
-                        songs.map { it.videoId },
-                        songs,
-                    ) { browseId, pTitle, savedLocally ->
-                        showQueueNotice(
-                            context.getString(
-                                if (savedLocally && signedIn) R.string.spotify_import_local_fallback
-                                else R.string.spotify_import_done,
-                                pTitle,
-                            ),
-                        )
-                        browseId?.let { id ->
-                            viewModel.openDetail(id, pTitle, "${songs.size} songs", songs.firstOrNull()?.thumbnailUrl)
-                        }
-                    }
-                },
+                onImported = saveImportedPlaylist,
                 onDismiss = { showSpotifyImportDialog = false },
+            )
+        }
+        playlistImportFile?.let { uri ->
+            BackHandler { playlistImportFile = null }
+            PlaylistFileImportAlert(
+                uri = uri,
+                hazeState = hazeState,
+                signedIn = signedIn,
+                onImported = saveImportedPlaylist,
+                onDismiss = { playlistImportFile = null },
             )
         }
 

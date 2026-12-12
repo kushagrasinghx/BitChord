@@ -1619,4 +1619,21 @@
     <string name="replay_year_summary_minutes">Gehörte Minuten</string>
     <string name="replay_year_mute">Story stummschalten</string>
     <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <string name="playlist_file_title">Playlist aus Datei importieren</string>
+    <string name="playlist_file_reading">Datei wird gelesen…</string>
+    <string name="playlist_file_name_hint">Name der Playlist</string>
+    <string name="playlist_file_unsupported">Diese Datei wird nicht unterstützt. Verwende CSV, TSV, TXT, M3U, PLS, XSPF, JSON.</string>
+    <string name="playlist_file_empty">In dieser Datei wurden keine Songs gefunden.</string>
+    <string name="playlist_file_too_large">Die Datei ist zu groß. Das Limit sind 5 MB oder 5.000 Songs.</string>
+    <string name="playlist_file_unreadable">Die Datei konnte nicht gelesen werden.</string>
+    <string name="playlist_file_none">Keiner dieser Songs wurde gefunden. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="playlist_import_partial">„%1$s“ wurde importiert, aber %2$d Songs konnten nicht hinzugefügt werden</string>
+    <plurals name="playlist_file_found">
+        <item quantity="one">%1$d Song in dieser Datei</item>
+        <item quantity="other">%1$d Songs in dieser Datei</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="one">%1$d heruntergeladener Song</item>
+        <item quantity="other">%1$d heruntergeladene Songs</item>
+    </plurals>
 </resources>

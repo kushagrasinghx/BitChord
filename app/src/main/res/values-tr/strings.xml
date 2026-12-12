@@ -1576,4 +1576,21 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="playlist_file_title">Dosyadan çalma listesi içe aktar</string>
+    <string name="playlist_file_reading">Dosya okunuyor…</string>
+    <string name="playlist_file_name_hint">Çalma listesi adı</string>
+    <string name="playlist_file_unsupported">Bu dosya desteklenmiyor. CSV, TSV, TXT, M3U, PLS, XSPF, JSON kullanın.</string>
+    <string name="playlist_file_empty">Bu dosyada şarkı bulunamadı.</string>
+    <string name="playlist_file_too_large">Dosya çok büyük. Sınır 5 MB veya 5.000 şarkı.</string>
+    <string name="playlist_file_unreadable">Dosya okunamadı.</string>
+    <string name="playlist_file_none">Bu şarkıların hiçbiri bulunamadı. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="playlist_import_partial">‘%1$s’ içe aktarıldı ancak %2$d şarkı eklenemedi</string>
+    <plurals name="playlist_file_found">
+        <item quantity="one">Bu dosyada %1$d şarkı</item>
+        <item quantity="other">Bu dosyada %1$d şarkı</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="one">%1$d indirilen şarkı</item>
+        <item quantity="other">%1$d indirilen şarkı</item>
+    </plurals>
 </resources>

@@ -636,6 +636,11 @@ data class LibraryPage(
      * [com.music.bitchord.data.LikeState]; never stored as page state.
      */
     val likedContinuation: String? = null,
+    /**
+     * Why the playlists could not be listed, when they couldn't. An empty
+     * Playlists shelf then means "not read", not "none".
+     */
+    val playlistsFailure: Throwable? = null,
 ) {
     val isEmpty: Boolean
         get() = likedSongs.isEmpty() && librarySongs.isEmpty() && shelves.isEmpty()

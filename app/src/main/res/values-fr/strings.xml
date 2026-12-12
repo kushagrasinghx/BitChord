@@ -1625,4 +1625,21 @@
     <string name="replay_year_summary_minutes">Minutes écoutées</string>
     <string name="replay_year_mute">Couper le son de la story</string>
     <string name="replay_year_unmute">Réactiver le son de la story</string>
+    <string name="playlist_file_title">Importer une playlist depuis un fichier</string>
+    <string name="playlist_file_reading">Lecture du fichier…</string>
+    <string name="playlist_file_name_hint">Nom de la playlist</string>
+    <string name="playlist_file_unsupported">Ce fichier n\'est pas pris en charge. Utilisez CSV, TSV, TXT, M3U, PLS, XSPF, JSON.</string>
+    <string name="playlist_file_empty">Aucun titre trouvé dans ce fichier.</string>
+    <string name="playlist_file_too_large">Ce fichier est trop volumineux. La limite est de 5 Mo ou 5 000 titres.</string>
+    <string name="playlist_file_unreadable">Impossible de lire ce fichier.</string>
+    <string name="playlist_file_none">Aucun de ces titres n\'a été trouvé. Vérifiez votre connexion et réessayez.</string>
+    <string name="playlist_import_partial">« %1$s » a été importée, mais %2$d titres n\'ont pas pu être ajoutés</string>
+    <plurals name="playlist_file_found">
+        <item quantity="one">%1$d titre dans ce fichier</item>
+        <item quantity="other">%1$d titres dans ce fichier</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="one">%1$d titre téléchargé</item>
+        <item quantity="other">%1$d titres téléchargés</item>
+    </plurals>
 </resources>

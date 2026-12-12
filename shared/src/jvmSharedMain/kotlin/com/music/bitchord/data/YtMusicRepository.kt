@@ -587,10 +587,14 @@ object YtMusicRepository {
             // see [syncLikedMusic] and MainViewModel's fetchLibrary.
             val liked = async { browseSongs(LIKED_MUSIC).getOrNull() }
             val added = async { runCatching { songsPaged(LIBRARY_SONGS) }.getOrDefault(emptyList()) }
+            var playlistsFailure: Throwable? = null
             val shelves = LIBRARY_FEEDS
                 .map { (title, browseId) ->
                     async {
-                        HomeShelf(title, runCatching { libraryItemsPaged(browseId) }.getOrDefault(emptyList()))
+                        val items = runCatching { libraryItemsPaged(browseId) }
+                        // A feed that failed must not read as an empty one.
+                        if (title == PLAYLISTS_SHELF) playlistsFailure = items.exceptionOrNull()
+                        HomeShelf(title, items.getOrDefault(emptyList()))
                     }
                 }
                 .awaitAll()
@@ -608,6 +612,7 @@ object YtMusicRepository {
                 librarySongs = added.await().filterNot { it.videoId in likedIds },
                 shelves = shelves,
                 likedContinuation = likedPage?.continuation,
+                playlistsFailure = playlistsFailure,
             )
         }
     }

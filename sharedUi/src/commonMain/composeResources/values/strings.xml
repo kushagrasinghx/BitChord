@@ -291,4 +291,6 @@
     <string name="queue_download">Download</string>
     <string name="queue_selection_remove">Remove</string>
     <string name="queue_add_all_to_playlist">Add all to playlist</string>
+    <string name="import_file">Import file</string>
+    <string name="import_file_subtitle">CSV, TXT, M3U and more</string>
 </resources>

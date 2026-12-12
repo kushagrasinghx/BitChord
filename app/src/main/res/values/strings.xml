@@ -1498,4 +1498,23 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+
+    <!-- Playlist import from a file, and playlists kept for offline -->
+    <string name="playlist_file_title">Import playlist from file</string>
+    <string name="playlist_file_reading">Reading the file…</string>
+    <string name="playlist_file_name_hint">Playlist name</string>
+    <string name="playlist_file_unsupported">That file isn\'t supported. Use CSV, TSV, TXT, M3U, PLS, XSPF or JSON.</string>
+    <string name="playlist_file_empty">No songs found in that file.</string>
+    <string name="playlist_file_too_large">That file is too large. The limit is 5 MB or 5,000 songs.</string>
+    <string name="playlist_file_unreadable">Couldn\'t read that file.</string>
+    <string name="playlist_file_none">None of those songs could be found. Check your connection and try again.</string>
+    <string name="playlist_import_partial">\'%1$s\' was imported, but %2$d songs couldn\'t be added</string>
+    <plurals name="playlist_file_found">
+        <item quantity="one">%1$d song in this file</item>
+        <item quantity="other">%1$d songs in this file</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="one">%1$d downloaded song</item>
+        <item quantity="other">%1$d downloaded songs</item>
+    </plurals>
 </resources>

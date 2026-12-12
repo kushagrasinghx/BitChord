@@ -980,14 +980,18 @@ object Downloads {
      * files can belong here, so only those files need to be verified.
      */
     suspend fun getCollectionSongs(context: Context, collectionId: String): List<Song> =
+        getSongs(context, _collections.value[collectionId]?.videoIds.orEmpty())
+
+    /** The downloaded files among [videoIds], in that order, each checked on disk. */
+    suspend fun getSongs(context: Context, videoIds: List<String>): List<Song> =
         withContext(Dispatchers.IO) {
-            val record = _collections.value[collectionId] ?: return@withContext emptyList()
+            if (videoIds.isEmpty()) return@withContext emptyList()
             val metadata = _savedMetadata.value
             val saved = _saved.value
             val metadataByUri = metadata.values.associateBy { it.uri }
             val seenUris = HashSet<String>()
 
-            record.videoIds.mapNotNull { videoId ->
+            videoIds.mapNotNull { videoId ->
                 val uriString = saved[videoId] ?: metadata[videoId]?.uri ?: return@mapNotNull null
                 if (!seenUris.add(uriString)) return@mapNotNull null
                 val uri = uriString.toUri()
@@ -1023,6 +1027,9 @@ object Downloads {
                 )
             }
         }
+
+    /** The cover recorded for a downloaded track. */
+    fun thumbnailOf(videoId: String): String? = _savedMetadata.value[videoId]?.thumbnailUrl
 
     /**
      * The offline package directories the records point at.

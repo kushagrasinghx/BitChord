@@ -111,6 +111,8 @@ import com.music.bitchord.playback.StreamChoice
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
+import com.music.bitchord.data.OfflineAccountPlaylist
+import com.music.bitchord.data.OfflineAccountPlaylists
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.matchesSearch
 import java.util.Locale
@@ -1229,8 +1231,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         privacy: PlaylistPrivacy,
         videoIds: List<String>,
         songs: List<Song> = emptyList(),
-        /** [savedLocally] is true when the playlist went to this device, not YouTube Music. */
-        onResult: ((browseId: String?, title: String, savedLocally: Boolean) -> Unit)? = null,
+        /**
+         * [savedLocally] is true when the playlist went to this device, not YouTube Music.
+         * [notAdded] counts the songs YouTube Music refused after creating the playlist.
+         */
+        onResult: ((browseId: String?, title: String, savedLocally: Boolean, notAdded: Int) -> Unit)? = null,
     ) {
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
         viewModelScope.launch {
@@ -1242,9 +1247,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     videoIds = initialBatch,
                 ).fold(
                     onSuccess = { playlistId ->
+                        var notAdded = 0
                         if (videoIds.size > 50) {
                             videoIds.drop(50).chunked(50).forEach { chunk ->
-                                YtMusicRepository.addToPlaylist(playlistId, chunk)
+                                if (YtMusicRepository.addToPlaylist(playlistId, chunk).isFailure) {
+                                    notAdded += chunk.size
+                                }
                             }
                         }
                         setPlaylistOwned("VL$playlistId", true)
@@ -1252,7 +1260,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val created = UserPlaylist(
                             playlistId = playlistId,
                             title = name,
-                            subtitle = "${videoIds.size} songs",
+                            subtitle = "${videoIds.size - notAdded} songs",
                             thumbnailUrl = null,
                         )
                         _playlists.value = listOf(created) +
@@ -1268,16 +1276,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 ),
                             ) + items.filterNot { it.browseId == created.browseId }
                         }
-                        onResult?.invoke(created.browseId, created.title, false)
+                        onResult?.invoke(created.browseId, created.title, false, notAdded)
                     },
                     onFailure = {
                         val local = com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
-                        onResult?.invoke(local.browseId, local.title, true)
+                        onResult?.invoke(local.browseId, local.title, true, 0)
                     },
                 )
             } else {
                 val local = com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(name, songs)
-                onResult?.invoke(local.browseId, local.title, true)
+                onResult?.invoke(local.browseId, local.title, true, 0)
             }
         }
     }
@@ -1309,6 +1317,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
                     }
+                    noteLibraryPlaylist(browseId)
                 },
                 onFailure = {},
             )
@@ -1390,6 +1399,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ),
             )
         }
+        noteLibraryPlaylist(browseId)
     }
 
     /**
@@ -1466,6 +1476,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 onSuccess = {
                     _playlists.value = _playlists.value
                         .filterNot { it.playlistId == playlist.playlistId }
+                    OfflineAccountPlaylists.remove(offlineOwner(), playlist.browseId)
                     // The card in the library tab, which is the surface the
                     // deletion was almost certainly ordered from — and which the
                     // re-fetch that used to stand in for this left in place; see
@@ -2096,12 +2107,134 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // this ViewModel's scope, so it is cancelled with the screen and
                 // a liked track past the first page still reads as liked.
                 page.likedContinuation?.let { token -> syncLikedMusic(identity, token) }
-                if (page.isEmpty) UiState.Error(text(R.string.library_empty))
-                else UiState.Success(page.copy(likedContinuation = null))
+                val failure = page.playlistsFailure
+                if (failure != null) {
+                    offlineLibrary(page, failure)
+                } else {
+                    if (identity == listenerKey()) followLibraryPlaylists(identity, page)
+                    if (page.isEmpty) UiState.Error(text(R.string.library_empty))
+                    else UiState.Success(page.copy(likedContinuation = null))
+                }
             },
             onFailure = { UiState.Error(it.friendly()) },
         )
         if (identity == listenerKey()) _library.value = next
+    }
+
+    private fun offlineOwner(): String = listenerKey() ?: "default"
+
+    /**
+     * The Library when the playlists couldn't be listed: the ones that have
+     * downloaded songs, kept from the last time there was a connection.
+     */
+    private fun offlineLibrary(page: LibraryPage, failure: Throwable): UiState<LibraryPage> {
+        val resources = getApplication<Application>().resources
+        val items = OfflineAccountPlaylists.available(offlineOwner()).map { playlist ->
+            val count = playlist.videoIds.size
+            ShelfItem(
+                title = playlist.title,
+                subtitle = resources.getQuantityString(R.plurals.downloaded_song_count, count, count),
+                thumbnailUrl = playlist.thumbnailUrl ?: Downloads.thumbnailOf(playlist.videoIds.first()),
+                videoId = null,
+                browseId = playlist.browseId,
+            )
+        }
+        val others = page.shelves.filterNot { it.title == YtMusicRepository.PLAYLISTS_SHELF }
+        if (items.isEmpty() && others.isEmpty()) return UiState.Error(failure.friendly())
+        // Asked for again the next time the tab is opened.
+        libraryStale = true
+        val shelves = if (items.isEmpty()) {
+            others
+        } else {
+            listOf(HomeShelf(YtMusicRepository.PLAYLISTS_SHELF, items)) + others
+        }
+        return UiState.Success(page.copy(shelves = shelves, likedContinuation = null))
+    }
+
+    private fun libraryPlaylistItems(page: LibraryPage?): List<ShelfItem> =
+        page?.shelves?.firstOrNull { it.title == YtMusicRepository.PLAYLISTS_SHELF }?.items.orEmpty()
+
+    private fun ShelfItem.asOfflinePlaylist(): OfflineAccountPlaylist? = browseId?.let {
+        OfflineAccountPlaylist(browseId = it, title = title, subtitle = subtitle, thumbnailUrl = thumbnailUrl)
+    }
+
+    private var offlineIndexJob: Job? = null
+
+    /**
+     * Learns which of the account's playlists hold downloaded songs, so they
+     * are there offline without each having been opened first.
+     *
+     * Nothing is requested while nothing is downloaded. Otherwise the walk is
+     * one playlist at a time, behind the page that is loading, and is skipped
+     * until the downloads or the playlists change, or a day has passed.
+     */
+    private fun followLibraryPlaylists(identity: String?, page: LibraryPage) {
+        val owner = offlineOwner()
+        val playlists = libraryPlaylistItems(page).mapNotNull { it.asOfflinePlaylist() }
+        OfflineAccountPlaylists.syncLibrary(owner, playlists)
+        offlineIndexJob?.cancel()
+        if (Downloads.saved.value.isEmpty()) return
+        val ids = playlists.map { it.browseId }
+        if (!OfflineAccountPlaylists.indexDue(owner, ids)) return
+        offlineIndexJob = viewModelScope.launch {
+            delay(OFFLINE_INDEX_START_MS)
+            var failures = 0
+            for (playlist in playlists) {
+                if (identity != listenerKey()) return@launch
+                if (OfflineAccountPlaylists.isKnown(owner, playlist.browseId)) continue
+                if (!recordPlaylistTracks(identity, owner, playlist)) {
+                    // Two in a row is a lost connection rather than one bad playlist.
+                    if (++failures >= 2) return@launch
+                } else {
+                    failures = 0
+                }
+                delay(OFFLINE_INDEX_PAUSE_MS)
+            }
+            OfflineAccountPlaylists.markIndexed(owner, ids)
+        }
+    }
+
+    /** Reads one playlist's track ids into [OfflineAccountPlaylists]; false if it couldn't be read. */
+    private suspend fun recordPlaylistTracks(
+        identity: String?,
+        owner: String,
+        playlist: OfflineAccountPlaylist,
+    ): Boolean {
+        val first = YtMusicRepository.browseSongs(playlist.browseId).getOrNull() ?: return false
+        val ids = first.songs.mapTo(ArrayList()) { it.videoId }
+        var next = first.continuation
+        var pages = 1
+        while (next != null && pages++ < OFFLINE_INDEX_MAX_PAGES) {
+            val more = YtMusicRepository.moreSongs(next).getOrNull() ?: break
+            ids += more.songs.map { it.videoId }
+            next = more.continuation
+        }
+        if (identity != listenerKey()) return true
+        OfflineAccountPlaylists.record(owner, playlist, ids, complete = next == null)
+        return true
+    }
+
+    /** Takes what an open playlist page is showing as the latest word on that playlist. */
+    private fun noteLibraryPlaylist(browseId: String) {
+        val library = (_library.value as? UiState.Success)?.data
+        // Only playlists in the library: one merely browsed is not kept.
+        val playlist = libraryPlaylistItems(library)
+            .firstOrNull { it.browseId == browseId }?.asOfflinePlaylist() ?: return
+        if (library?.playlistsFailure != null) return
+        val page = _detailStack.value.lastOrNull { it.browseId == browseId } ?: return
+        val songs = (page.songs as? UiState.Success)?.data ?: return
+        OfflineAccountPlaylists.record(
+            offlineOwner(),
+            playlist,
+            songs.map { it.videoId },
+            complete = page.continuation == null,
+        )
+    }
+
+    /** What of [browseId] can be played with no connection, going by what was last read of it. */
+    private suspend fun offlinePlaylistSongs(browseId: String): List<Song> {
+        val playlist = OfflineAccountPlaylists.find(offlineOwner(), browseId) ?: return emptyList()
+        return Downloads.getSongs(getApplication<Application>(), playlist.videoIds)
     }
 
     /**
@@ -2930,6 +3063,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var monthlyListenerCount: String? = null
             /** Whether this artist is subscribed to — see [DetailPage.subscription]. */
             var subscription: SubscriptionState? = null
+            /** Set when the track list came off the network just now. */
+            var listed = false
             val localPlaylist = com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
             val remote = remoteLibrary(browseId)
             // A release downloaded whole and opened by its YouTube id — the
@@ -3015,13 +3150,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             if (page.songs.isEmpty()) {
                                 UiState.Error(text(R.string.no_tracks_here))
                             } else {
+                                listed = true
                                 more = page.continuation
                                 suggested = page.suggested.withArtwork(thumbnailUrl ?: artwork)
                                 library = page.library
                                 UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
                             }
                         },
-                        onFailure = { UiState.Error(it.friendly()) },
+                        onFailure = { failure ->
+                            val offline = offlinePlaylistSongs(browseId)
+                            // A downloaded copy already up stays, unless this holds more.
+                            if (offline.size > onDevice.size) {
+                                credit = getApplication<Application>().resources.getQuantityString(
+                                    R.plurals.downloaded_song_count, offline.size, offline.size,
+                                )
+                                UiState.Success(offline)
+                            } else {
+                                UiState.Error(failure.friendly())
+                            }
+                        },
                     )
                 }
             }
@@ -3050,6 +3197,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     it
                 }
             }
+            if (listed) noteLibraryPlaylist(browseId)
             // Only once the first page is on screen: [fillIn] appends to it,
             // and has nothing to append to before this.
             more?.let { fillIn(browseId, it, thumbnailUrl ?: artwork) }
@@ -3332,6 +3480,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _detailStack.value = updated
                 next = fetched.continuation
             }
+            noteLibraryPlaylist(browseId)
         }.also { job ->
             job.invokeOnCompletion {
                 if (fillInJobs[browseId] === job) fillInJobs.remove(browseId)
@@ -3446,7 +3595,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 is UiState.Success -> Result.success(local.data)
                 is UiState.Error -> Result.failure(IllegalStateException(local.message))
                 UiState.Loading -> Result.failure(IllegalStateException(text(R.string.no_tracks_here)))
-                null -> YtMusicRepository.allSongs(browseId)
+                null -> YtMusicRepository.allSongs(browseId).recoverCatching { failure ->
+                    offlinePlaylistSongs(browseId).ifEmpty { downloadedCopyOf(browseId) }
+                        .ifEmpty { throw failure }
+                }
             }
             onResult(result.map { it.withArtwork(artworkFallback) })
         }
@@ -3823,6 +3975,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun forgetListenerCache(accountId: String) {
         listenerCache.keys -= listenerCacheKeysOf(listenerCache.keys, accountId)
+        OfflineAccountPlaylists.forget("$accountId:")
     }
 
     private fun clearListenerState(restoreCached: Boolean = false) {
@@ -3876,6 +4029,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { com.music.bitchord.data.listentogether.ListenTogether.leaveParty() } }
         authStore.signOut()
         listenerCache.clear()
+        offlineIndexJob?.cancel()
+        OfflineAccountPlaylists.forget("")
         Innertube.cookie = null
         // The mirror image: verdicts reached with a session in hand say nothing
         // about what an anonymous walk will be told, and the clients stood down
@@ -3912,6 +4067,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun text(id: Int): String = getApplication<Application>().getString(id)
 }
+
+/** The library walk behind the offline playlists: when it starts, how it paces, where it stops. */
+private const val OFFLINE_INDEX_START_MS = 3_000L
+private const val OFFLINE_INDEX_PAUSE_MS = 400L
+private const val OFFLINE_INDEX_MAX_PAGES = 20
 
 /** Waits before each retry of a page's fill-in, as the service's own loader waits. */
 private val FILL_IN_RETRIES_MS = longArrayOf(2_000L, 5_000L, 15_000L)

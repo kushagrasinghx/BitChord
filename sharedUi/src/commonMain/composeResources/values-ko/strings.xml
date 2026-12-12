@@ -289,4 +289,6 @@
     <string name="queue_download">다운로드</string>
     <string name="queue_selection_remove">제거</string>
     <string name="queue_add_all_to_playlist">모두 재생목록에 추가</string>
+    <string name="import_file">파일 가져오기</string>
+    <string name="import_file_subtitle">CSV, TXT, M3U 등</string>
 </resources>

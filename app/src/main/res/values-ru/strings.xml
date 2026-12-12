@@ -1663,4 +1663,25 @@
     <string name="replay_year_summary_minutes">Минут прослушано</string>
     <string name="replay_year_mute">Выключить звук истории</string>
     <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="playlist_file_title">Импорт плейлиста из файла</string>
+    <string name="playlist_file_reading">Чтение файла…</string>
+    <string name="playlist_file_name_hint">Название плейлиста</string>
+    <string name="playlist_file_unsupported">Этот файл не поддерживается. Используйте CSV, TSV, TXT, M3U, PLS, XSPF, JSON.</string>
+    <string name="playlist_file_empty">В этом файле нет песен.</string>
+    <string name="playlist_file_too_large">Файл слишком большой. Предел — 5 МБ или 5000 песен.</string>
+    <string name="playlist_file_unreadable">Не удалось прочитать файл.</string>
+    <string name="playlist_file_none">Ни одна из этих песен не найдена. Проверьте соединение и повторите попытку.</string>
+    <string name="playlist_import_partial">Плейлист «%1$s» импортирован, но не добавлено песен: %2$d</string>
+    <plurals name="playlist_file_found">
+        <item quantity="one">%1$d песня в этом файле</item>
+        <item quantity="few">%1$d песни в этом файле</item>
+        <item quantity="many">%1$d песен в этом файле</item>
+        <item quantity="other">%1$d песни в этом файле</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="one">%1$d скачанная песня</item>
+        <item quantity="few">%1$d скачанные песни</item>
+        <item quantity="many">%1$d скачанных песен</item>
+        <item quantity="other">%1$d скачанной песни</item>
+    </plurals>
 </resources>

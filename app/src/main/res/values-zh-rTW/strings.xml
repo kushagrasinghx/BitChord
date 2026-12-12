@@ -1590,4 +1590,19 @@
     <string name="replay_year_summary_minutes">收聽分鐘數</string>
     <string name="replay_year_mute">將故事靜音</string>
     <string name="replay_year_unmute">取消故事靜音</string>
+    <string name="playlist_file_title">從檔案匯入播放清單</string>
+    <string name="playlist_file_reading">正在讀取檔案…</string>
+    <string name="playlist_file_name_hint">播放清單名稱</string>
+    <string name="playlist_file_unsupported">不支援此檔案。請使用 CSV, TSV, TXT, M3U, PLS, XSPF, JSON。</string>
+    <string name="playlist_file_empty">此檔案中找不到歌曲。</string>
+    <string name="playlist_file_too_large">檔案過大。上限為 5 MB 或 5000 首歌曲。</string>
+    <string name="playlist_file_unreadable">無法讀取該檔案。</string>
+    <string name="playlist_file_none">找不到任何歌曲。請檢查網路連線後再試一次。</string>
+    <string name="playlist_import_partial">已匯入「%1$s」，但有 %2$d 首歌曲無法加入</string>
+    <plurals name="playlist_file_found">
+        <item quantity="other">此檔案中有 %1$d 首歌曲</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="other">已下載 %1$d 首歌曲</item>
+    </plurals>
 </resources>

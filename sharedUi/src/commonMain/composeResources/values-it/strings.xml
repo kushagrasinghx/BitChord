@@ -209,4 +209,6 @@
     <string name="queue_add_all_to_playlist">Aggiungi tutto alla playlist</string>
     <string name="mixes_yours">I tuoi mix</string>
     <string name="mixes_none">Ancora nessun mix. Continua ad ascoltare e YouTube Music ne creerà alcuni per te.</string>
+    <string name="import_file">Importa file</string>
+    <string name="import_file_subtitle">CSV, TXT, M3U e altro</string>
 </resources>

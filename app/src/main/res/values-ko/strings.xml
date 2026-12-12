@@ -1466,4 +1466,21 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="playlist_file_title">파일에서 플레이리스트 가져오기</string>
+    <string name="playlist_file_reading">파일을 읽는 중…</string>
+    <string name="playlist_file_name_hint">플레이리스트 이름</string>
+    <string name="playlist_file_unsupported">지원하지 않는 파일입니다. CSV, TSV, TXT, M3U, PLS, XSPF, JSON을 사용하세요.</string>
+    <string name="playlist_file_empty">파일에서 곡을 찾을 수 없습니다.</string>
+    <string name="playlist_file_too_large">파일이 너무 큽니다. 한도는 5MB 또는 5,000곡입니다.</string>
+    <string name="playlist_file_unreadable">파일을 읽을 수 없습니다.</string>
+    <string name="playlist_file_none">곡을 하나도 찾지 못했습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="playlist_import_partial">‘%1$s’을(를) 가져왔지만 %2$d곡은 추가하지 못했습니다</string>
+    <plurals name="playlist_file_found">
+        <item quantity="one">이 파일에 %1$d곡</item>
+        <item quantity="other">이 파일에 %1$d곡</item>
+    </plurals>
+    <plurals name="downloaded_song_count">
+        <item quantity="one">다운로드한 곡 %1$d개</item>
+        <item quantity="other">다운로드한 곡 %1$d개</item>
+    </plurals>
 </resources>

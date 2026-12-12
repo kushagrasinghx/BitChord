@@ -106,6 +106,30 @@ export function qualityOptions(manifest: AddonManifest): AddonQualityOption[] {
   return distinct.length > 1 ? distinct : [];
 }
 
+/** Picks the highest-quality tier from an addon's declared `quality` options. */
+export function bestQualityOption(options: AddonQualityOption[]): string | null {
+  if (!options.length) return null;
+  const score = (o: AddonQualityOption): number => {
+    const t = `${o.value} ${o.label}`.toUpperCase();
+    if (/HI[-_ ]?RES|24[-_ ]?BIT|192\s*KHZ|96\s*KHZ|MASTER|MAX|DSD|ORIGINAL/.test(t)) return 400;
+    if (/FLAC|LOSSLESS|ALAC|WAV|AIFF|16[-_ ]?BIT|44\.1|CD/.test(t)) return 300;
+    if (/320|HIGH|MP3|AAC|M4A|OPUS|OGG/.test(t)) return 200;
+    if (/LOW|128|96KBPS|64/.test(t)) return 100;
+    return 0;
+  };
+  let best = options[0]!;
+  let bestScore = score(best);
+  for (let i = 1; i < options.length; i++) {
+    const candidate = options[i]!;
+    const s = score(candidate);
+    if (s > bestScore) {
+      best = candidate;
+      bestScore = s;
+    }
+  }
+  return best.value;
+}
+
 // ── Search ───────────────────────────────────────────────────────────────────
 
 export interface AddonTrack {
@@ -121,6 +145,7 @@ export interface AddonTrack {
   streamURL: string | null;
   isDolbyAtmos: boolean;
   isHiRes: boolean;
+  isrc: string | null;
 }
 
 /** How a row spells the hi-res tier: Tidal's `HI_RES_LOSSLESS`, `hires-96`, `24-bit`. */
@@ -147,6 +172,7 @@ export function parseSearch(raw: unknown): AddonTrack[] {
       streamURL: optStr(t.streamURL),
       isDolbyAtmos: t.atmos === true || ATMOS_HINT.test(`${audioQuality} ${modes} ${format}`),
       isHiRes: HI_RES_HINT.test(`${audioQuality} ${format}`),
+      isrc: optStr(t.isrc)?.toUpperCase() ?? null,
     };
   });
 }
@@ -170,6 +196,8 @@ export interface AddonStream {
   isDolbyAtmos: boolean;
   /** Why there's no URL, when the addon said (`{"error": "…ARL required…"}`). */
   error: string | null;
+  /** Optional custom HTTP headers returned by the addon for fetching the stream. */
+  headers?: Record<string, string> | null;
 }
 
 const KBPS_LABEL = /(\d{2,4})\s*kbps/i;
@@ -212,6 +240,16 @@ export function parseStream(raw: unknown): AddonStream {
   const labelKbps = Number(KBPS_LABEL.exec(qualityText)?.[1]);
   const modes = `${str(o.audioMode)} ${strList(o.audioModes).join(' ')}`;
 
+  let headers: Record<string, string> | null = null;
+  if (isObject(o.headers)) {
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(o.headers)) {
+      const val = str(v).trim();
+      if (k.trim() && val) clean[k.trim()] = val;
+    }
+    if (Object.keys(clean).length > 0) headers = clean;
+  }
+
   return {
     url: str(o.url),
     format,
@@ -228,5 +266,6 @@ export function parseStream(raw: unknown): AddonStream {
     kbps: bitrate && bitrate > 0 ? Math.trunc(bitrate > 3000 ? bitrate / 1000 : bitrate) : labelKbps > 0 ? labelKbps : null,
     isDolbyAtmos: ATMOS_HINT.test(`${qualityText} ${modes} ${statedCodec ?? ''}`),
     error: optStr(o.error),
+    headers,
   };
 }

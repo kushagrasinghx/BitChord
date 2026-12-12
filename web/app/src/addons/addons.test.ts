@@ -6,8 +6,9 @@ import { ranked, sharesArtist, withinSeconds } from '@/data/match/trackMatcher';
 import { endpoint, manifestUrl, normalizeBase, redact } from './client';
 import { formatOf, isBetter, isLossless, qualityTier, summary, unplayable } from './format';
 import { mimeTypeFor } from './media';
-import { asFlag, parseManifest, parseSearch, parseStream, qualityOptions } from './models';
-import { parseTrackKey, trackKey } from './resolve';
+import { bestQualityOption, asFlag, parseManifest, parseSearch, parseStream, qualityOptions } from './models';
+import { inspectPcmOrDsfHeader } from './probe';
+import { hasVersionMismatch, parseTrackKey, trackKey } from './resolve';
 
 const TOKEN = 'eyJ2Ijo3.abc-DEF_123';
 
@@ -91,9 +92,10 @@ describe('formats', () => {
     expect(isBetter(flac24, flac16)).toBe(true);
   });
 
-  it('refuses what Chromium can’t decode', () => {
+  it('refuses what Chromium can’t decode unless desktop transcoding is available', () => {
     expect(unplayable({ codec: 'eac3-joc', kbps: null, sampleRateHz: null, bitDepth: null })).not.toBeNull();
     expect(unplayable({ codec: 'alac', kbps: null, sampleRateHz: null, bitDepth: null })).not.toBeNull();
+    expect(unplayable({ codec: 'alac', kbps: null, sampleRateHz: null, bitDepth: null }, true)).toBeNull();
   });
 
   it('refuses an encrypted rendition, however the addon spells it', () => {
@@ -115,5 +117,33 @@ describe('manifest switches and keys', () => {
     const key = trackKey('cfg-1', 'tidal:58990515::x');
     expect(parseTrackKey(key)).toEqual({ configId: 'cfg-1', trackId: 'tidal:58990515::x' });
     expect(parseTrackKey('dQw4w9WgXcQ')).toBeNull();
+  });
+
+  it('guards against unrequested version-tag mismatches', () => {
+    expect(hasVersionMismatch('Let Down', 'Let Down (Acoustic)')).toBe(true);
+    expect(hasVersionMismatch('Let Down', 'Let Down (Live at Glastonbury)')).toBe(true);
+    expect(hasVersionMismatch('Let Down (Acoustic)', 'Let Down (Acoustic)')).toBe(false);
+    expect(hasVersionMismatch('Let Down', 'Let Down (Remastered)')).toBe(false);
+  });
+
+  it('picks the highest quality tier regardless of list order', () => {
+    expect(
+      bestQualityOption([
+        { value: 'MP3_320', label: 'MP3 320' },
+        { value: 'FLAC', label: 'CD Lossless' },
+        { value: 'HI_RES_LOSSLESS', label: 'Hi-Res 24-bit' },
+      ]),
+    ).toBe('HI_RES_LOSSLESS');
+  });
+
+  it('parses WAV header sample rate, bit depth, and channels', () => {
+    const wav = new Uint8Array(44);
+    wav.set([0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]);
+    wav.set([0x66, 0x6d, 0x74, 0x20, 16, 0, 0, 0], 12);
+    wav[20] = 1;
+    wav[22] = 2;
+    wav[24] = 0x00; wav[25] = 0x77; wav[26] = 0x01; wav[27] = 0x00;
+    wav[34] = 24;
+    expect(inspectPcmOrDsfHeader(wav)).toEqual({ sampleRateHz: 96000, bitDepth: 24, channels: 2 });
   });
 });

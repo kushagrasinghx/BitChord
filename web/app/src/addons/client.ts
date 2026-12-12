@@ -1,7 +1,7 @@
 import { BridgeCallError } from '@bitchord/shared/bridge';
 import { getBridge } from '@/extension/bridge';
 import { trackLog } from '@/playback/trackLog';
-import { parseManifest, parseSearch, parseStream, isPlayable, QUALITY_KEY, type AddonManifest, type AddonStream, type AddonTrack } from './models';
+import { bestQualityOption, parseManifest, parseSearch, parseStream, isPlayable, QUALITY_KEY, type AddonManifest, type AddonStream, type AddonTrack } from './models';
 
 /**
  * One addon server, and every question this app asks it (AddonClient.kt).
@@ -37,8 +37,22 @@ const BACKOFF_BASE_MS = 500;
 const BACKOFF_CAP_MS = 8000;
 /** The main process gives an addon 45 s; this waits a little longer for its answer. */
 const CALL_TIMEOUT_MS = 50_000;
+/** Circuit breaker: after 3 consecutive 5xx/timeout failures, trip a 5-minute cooldown. */
+const CIRCUIT_FAILURE_THRESHOLD = 3;
+const CIRCUIT_COOLDOWN_MS = 5 * 60_000;
+const LATENCY_WINDOW = 8;
 /** An ordinary word, so a working addon usually answers with rows (AddonClient.PROBE_QUERY). */
 const PROBE_QUERY = 'music';
+
+export type CircuitState = 'closed' | 'open' | 'half-open';
+
+export interface AddonCircuitSnapshot {
+  state: CircuitState;
+  consecutiveFailures: number;
+  cooldownUntil: number;
+  avgLatencyMs: number | null;
+  lastError: string | null;
+}
 
 /** The `atmos` hint's key, and its "off": a stereo row picked by hand must not be swapped for the Atmos one. */
 const ATMOS_KEY = 'atmos';
@@ -130,6 +144,11 @@ export class AddonClient {
   private quietUntil = 0;
   /** Learned from the manifest or a `401 WWW-Authenticate: BitChord`; until then nothing is sent. */
   private authRequired = false;
+  private consecutiveFailures = 0;
+  private cooldownUntil = 0;
+  private halfOpenInFlight = false;
+  private lastError: string | null = null;
+  private readonly latencies: number[] = [];
 
   /** [pickedQuality]: the `quality` value chosen for this addon, or null for its first option. */
   constructor(
@@ -180,8 +199,16 @@ export class AddonClient {
   }
 
   /** A playable URL for one of the addon's own ids. [stereoOnly]: a stereo row picked by hand. */
-  async stream(trackId: string, stereoOnly = false): Promise<AddonStream> {
+  async stream(
+    trackId: string,
+    stereoOnly = false,
+    context?: { isrc?: string | null; durationSec?: number | null },
+  ): Promise<AddonStream> {
     const params = await this.settingsFor(stereoOnly);
+    if (context?.isrc?.trim()) params.isrc = context.isrc.trim();
+    if (context?.durationSec != null && Number.isFinite(context.durationSec) && context.durationSec > 0) {
+      params.durationSec = String(Math.round(context.durationSec));
+    }
     return this.streams.get(keyOf(trackId, JSON.stringify(params)), async () =>
       parseStream(await this.fetchJson(endpoint(this.baseUrl, ['stream', trackId], params))),
     );
@@ -199,10 +226,11 @@ export class AddonClient {
     const declared = manifest?.settings ?? [];
     const params: Record<string, string> = {};
     for (const setting of declared) if (setting.key && setting.defaultValue !== null) params[setting.key] = setting.defaultValue;
-    const options = declared.find((s) => s.key === QUALITY_KEY)?.options.map((o) => o.value) ?? [];
+    const options = declared.find((s) => s.key === QUALITY_KEY)?.options ?? [];
+    const optionValues = options.map((o) => o.value);
     const chosen = !manifest
       ? this.pickedQuality
-      : ((this.pickedQuality && options.includes(this.pickedQuality) ? this.pickedQuality : null) ?? options[0] ?? null);
+      : ((this.pickedQuality && optionValues.includes(this.pickedQuality) ? this.pickedQuality : null) ?? bestQualityOption(options) ?? optionValues[0] ?? null);
     params[QUALITY_KEY] = chosen ?? 'LOSSLESS';
     if (stereoOnly) {
       const atmos = declared.find((s) => s.key === ATMOS_KEY);
@@ -212,42 +240,118 @@ export class AddonClient {
     return params;
   }
 
-  /** One GET through the main process, with the addon's own back-pressure honoured. */
+  /** One GET through the main process, with the addon's own back-pressure and circuit breaker honoured. */
   private async fetchJson(url: string): Promise<unknown> {
     const bridge = getBridge();
     if (!bridge) throw new AddonUnavailable('Addons need the BitChord desktop app');
+
+    const now = Date.now();
+    if (this.cooldownUntil > now) {
+      throw new AddonUnavailable(this.lastError ? `Addon in cooldown (${this.lastError})` : 'Addon in cooldown after repeated failures');
+    }
+    const isHalfOpenProbe = this.cooldownUntil > 0 && this.cooldownUntil <= now;
+    if (isHalfOpenProbe && this.halfOpenInFlight) {
+      throw new AddonUnavailable('Addon recovery probe in flight');
+    }
+    if (isHalfOpenProbe) this.halfOpenInFlight = true;
+
+    const recordSuccess = (elapsedMs: number) => {
+      this.consecutiveFailures = 0;
+      this.cooldownUntil = 0;
+      this.halfOpenInFlight = false;
+      this.lastError = null;
+      this.latencies.push(elapsedMs);
+      if (this.latencies.length > LATENCY_WINDOW) this.latencies.shift();
+    };
+
+    const recordTransientFailure = (reason: string) => {
+      this.halfOpenInFlight = false;
+      this.consecutiveFailures += 1;
+      this.lastError = reason;
+      if (isHalfOpenProbe || this.consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
+        this.cooldownUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
+        trackLog.w(`addon circuit open for 5m (${redact(this.baseUrl)}): ${reason}`);
+      }
+    };
+
     for (let attempt = 0; ; attempt++) {
       const wait = this.quietUntil - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      const started = performance.now();
       let response;
       try {
         response = await bridge.call('addon.fetch', { url, auth: this.authRequired }, { timeoutMs: CALL_TIMEOUT_MS });
       } catch (error) {
         if (error instanceof BridgeCallError) {
-          if (error.code === 'unauthenticated' || error.code === 'forbidden') throw new AddonRejected(error.message);
+          if (error.code === 'unauthenticated' || error.code === 'forbidden') {
+            this.halfOpenInFlight = false;
+            throw new AddonRejected(error.message);
+          }
+          recordTransientFailure(error.message);
           throw new AddonUnavailable(error.message);
         }
+        this.halfOpenInFlight = false;
         throw error;
       }
       if (response.authed) this.authRequired = true;
       const { status } = response;
+      const elapsedMs = Math.round(performance.now() - started);
       if (status >= 200 && status < 300) {
-        if (!response.body.trim()) throw new AddonRejected('Empty response');
+        if (!response.body.trim()) {
+          this.halfOpenInFlight = false;
+          throw new AddonRejected('Empty response');
+        }
         try {
-          return JSON.parse(response.body) as unknown;
+          const parsed = JSON.parse(response.body) as unknown;
+          recordSuccess(elapsedMs);
+          return parsed;
         } catch {
+          this.halfOpenInFlight = false;
           throw new AddonRejected('The addon didn’t answer with JSON');
         }
       }
-      if (status === 404) throw new AddonNotFound();
+      if (status === 404) {
+        recordSuccess(elapsedMs);
+        throw new AddonNotFound();
+      }
       // A 5xx is a bad minute, worth asking again next track; a 4xx won't change by retrying.
-      if (status >= 500) throw new AddonUnavailable(`HTTP ${status}`);
-      if (status !== 429) throw new AddonRejected(`HTTP ${status}`);
-      if (attempt >= MAX_RETRIES) throw new AddonUnavailable('This addon is rate limiting BitChord');
+      if (status >= 500) {
+        recordTransientFailure(`HTTP ${status}`);
+        throw new AddonUnavailable(`HTTP ${status}`);
+      }
+      if (status !== 429) {
+        this.halfOpenInFlight = false;
+        throw new AddonRejected(`HTTP ${status}`);
+      }
+      if (attempt >= MAX_RETRIES) {
+        recordTransientFailure('Rate limited (HTTP 429)');
+        throw new AddonUnavailable('This addon is rate limiting BitChord');
+      }
       const stated = Number(response.headers['retry-after']) * 1000;
       const backoff = Math.min(BACKOFF_CAP_MS, Math.max(BACKOFF_BASE_MS, Number.isFinite(stated) && stated > 0 ? stated : BACKOFF_BASE_MS << attempt));
       this.quietUntil = Date.now() + backoff;
     }
+  }
+
+  /** Current circuit breaker and rolling latency snapshot for health UI & diagnostics. */
+  getCircuitSnapshot(): AddonCircuitSnapshot {
+    const now = Date.now();
+    const state: CircuitState = this.cooldownUntil > now ? 'open' : this.cooldownUntil > 0 ? 'half-open' : 'closed';
+    const avgLatencyMs = this.latencies.length ? Math.round(this.latencies.reduce((a, b) => a + b, 0) / this.latencies.length) : null;
+    return {
+      state,
+      consecutiveFailures: this.consecutiveFailures,
+      cooldownUntil: this.cooldownUntil,
+      avgLatencyMs,
+      lastError: this.lastError,
+    };
+  }
+
+  resetCircuit(): void {
+    this.consecutiveFailures = 0;
+    this.cooldownUntil = 0;
+    this.halfOpenInFlight = false;
+    this.lastError = null;
   }
 
   /** Whether this computer can get addon auth's credentials for this addon, without asking the addon. */
@@ -274,5 +378,7 @@ export class AddonClient {
     this.streams.clear();
     this.quietUntil = 0;
     this.authRequired = false;
+    this.resetCircuit();
+    this.latencies.length = 0;
   }
 }

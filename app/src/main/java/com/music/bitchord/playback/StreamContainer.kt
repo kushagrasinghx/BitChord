@@ -167,6 +167,11 @@ object StreamContainer {
      */
     fun manifestServing(mediaId: String): String? = serving[mediaId]?.let(::manifestMimeOf)
 
+    internal fun hasManifestReopenMarker(uri: String): Boolean =
+        uri.substringBefore('#').substringAfter('?', "").splitToSequence('&').any { parameter ->
+            parameter == "$REOPEN_PARAMETER=dash" || parameter == "$REOPEN_PARAMETER=hls"
+        }
+
     private const val REOPEN_PARAMETER = "manifest_reopen"
     private const val MAX_REMEMBERED = 64
 }

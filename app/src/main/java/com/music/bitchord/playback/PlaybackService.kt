@@ -1927,7 +1927,7 @@ class PlaybackService : MediaLibraryService() {
         // well would not override that — OkHttpDataSource *appends* the
         // factory's agent after the request's, and the fetch would go out
         // carrying two contradictory User-Agent headers.
-        val resolvingFactory = ResolvingDataSource.Factory(
+        fun resolvingFactory(reopenManifests: Boolean) = ResolvingDataSource.Factory(
             // Innermost, so it chunks the real googlevideo URL the resolver
             // above has already substituted in — see [ChunkedDataSource] for
             // why an open-ended read of one is worth avoiding.
@@ -1941,11 +1941,24 @@ class PlaybackService : MediaLibraryService() {
             // track's bytes it is fetching; this is the seam where both are in
             // hand. See [StreamContainer].
             streamResolver.resolveDataSpec(dataSpec).also { resolved ->
-                mediaIdIn(dataSpec.uri)?.let { StreamContainer.served(it, resolved.uri.toString()) }
+                val resolvedUrl = resolved.uri.toString()
+                mediaIdIn(dataSpec.uri)?.let { mediaId ->
+                    StreamContainer.served(mediaId, resolvedUrl)
+                    if (reopenManifests && DirectSourceGate.isActive() &&
+                        dataSpec.uri.scheme == "bitchord" && dataSpec.uri.host == "watch" &&
+                        QualityUpgrade.cacheTag(dataSpec.uri) == null &&
+                        !StreamContainer.hasManifestReopenMarker(dataSpec.uri.toString()) &&
+                        StreamContainer.isManifest(resolvedUrl)
+                    ) {
+                        // Media3 has already chosen the source for the virtual URI.
+                        // Rebuild it with the declared MIME before opening the URL.
+                        throw ManifestSourceRequired()
+                    }
+                }
                 // The same seam tells the cache whose file it is writing, which
                 // decides whether the entry outlives the track — see
                 // [AudioCache.Origin].
-                AudioCache.recordServed(dataSpec, resolved.uri.toString())
+                AudioCache.recordServed(dataSpec, resolvedUrl)
             }
         }
         // Read-ahead resolves streams through the same chain the player does.
@@ -1953,13 +1966,16 @@ class PlaybackService : MediaLibraryService() {
         // cache and seek like HTTP); everything else flows as before, and the
         // YouTube resolver never sees a scheme it cannot answer.
         val defaultDataSourceFactory = SmbDataSource.RoutingFactory(
-            DefaultDataSource.Factory(this, resolvingFactory),
+            DefaultDataSource.Factory(this, resolvingFactory(reopenManifests = false)),
         )
         AudioCache.setUpstream(defaultDataSourceFactory)
         // DsdExtractorsFactory: the stock extractors plus DSF/DFF, which Media3
         // cannot open at all. A DSD file leaves the extractor as float PCM.
+        val playbackDataSourceFactory = SmbDataSource.RoutingFactory(
+            DefaultDataSource.Factory(this, resolvingFactory(reopenManifests = true)),
+        )
         mediaSourceFactory = DefaultMediaSourceFactory(
-            MusicOnlyPlayback.holdingFactory(AudioCache.playbackFactory(defaultDataSourceFactory)),
+            MusicOnlyPlayback.holdingFactory(AudioCache.playbackFactory(playbackDataSourceFactory)),
             DsdExtractorsFactory(),
         )
             .setLoadErrorHandlingPolicy(PermanentAwareLoadErrorPolicy())
@@ -4672,6 +4688,8 @@ class PlaybackService : MediaLibraryService() {
         upgradeJob?.cancel()
     }
 
+    private class ManifestSourceRequired : java.io.IOException("Playback requires a manifest source")
+
     /**
      * How many times each track has been picked up off the floor, so a stream
      * that fails the same way every time stops rather than loops. Reset when
@@ -4702,15 +4720,14 @@ class PlaybackService : MediaLibraryService() {
      * after the app had given up. Nothing in the log named it, because nothing
      * in the app had asked for it.
      *
-     * Only [StreamResolver.PermanentlyUnplayableException] is refused, and it is
-     * refused rather than delayed because the resolver has already established
-     * the answer cannot change — it is the type it uses to say exactly that.
-     * Everything else keeps the default behaviour, which is right: a shaped
-     * response or a dropped connection is worth another go.
+     * Permanently unplayable streams and requests to rebuild as a manifest
+     * go straight to service recovery. The policy still retries transient I/O.
      */
     private class PermanentAwareLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-            if (isPermanent(loadErrorInfo.exception)) return C.TIME_UNSET
+            if (loadErrorInfo.exception is ManifestSourceRequired || isPermanent(loadErrorInfo.exception)) {
+                return C.TIME_UNSET
+            }
             return super.getRetryDelayMsFor(loadErrorInfo)
         }
 
@@ -4794,6 +4811,9 @@ class PlaybackService : MediaLibraryService() {
         val mediaId = item.mediaId
         val uri = item.localConfiguration?.uri
         val position = player.currentPosition.coerceAtLeast(0L)
+        if (error.cause is ManifestSourceRequired &&
+            replayAsManifest(player, item, uri, position, beforeRead = true)
+        ) return
         val attempts = recoveries.getOrDefault(mediaId, 0) + 1
         recoveries[mediaId] = attempts
         TrackLog.w(
@@ -5157,6 +5177,7 @@ class PlaybackService : MediaLibraryService() {
         item: MediaItem,
         uri: Uri?,
         position: Long,
+        beforeRead: Boolean = false,
     ): Boolean {
         val mediaId = item.mediaId
         // Already declared, and still unreadable: this is a real failure and
@@ -5167,11 +5188,15 @@ class PlaybackService : MediaLibraryService() {
         val reopenedUri = StreamContainer.markedForManifestReopen(playbackUri.toString(), mime)
         if (reopenedUri == playbackUri.toString()) return false
 
-        TrackLog.w(
-            "BitChord",
-            "$mediaId was served a manifest through a progressive source; reopening it as $mime",
-            about = mediaId,
-        )
+        if (beforeRead) {
+            TrackLog.d("BitChord", "opening $mediaId as $mime before reading media", about = mediaId)
+        } else {
+            TrackLog.w(
+                "BitChord",
+                "$mediaId was served a manifest through a progressive source; reopening it as $mime",
+                about = mediaId,
+            )
+        }
         // Not claimed as [retryingMediaId], on the same reasoning as
         // [restreamMissingLocalFile]: that flag stops a retry against the same
         // stream refilling its own budget, and this is the first attempt this
@@ -6463,9 +6488,8 @@ class PlaybackService : MediaLibraryService() {
      * swap. A YouTube start is the one case handed to [QualityUpgrade], because
      * that is the swap the addons' slowness has already made necessary.
      *
-     * A manifest answer goes out as it is. It fails its first read and
-     * [replayAsManifest] re-prepares it with the type declared, which is a
-     * short cut before the first note rather than a YouTube start and a seam.
+     * The playback data source requests a typed reopen for a manifest before
+     * making the first media request.
      */
     private suspend fun resolveDirect(videoId: String, target: TrackMatcher.Target): Resolved {
         val direct = runCatching { DirectSourceGate.lookup(videoId, target) }

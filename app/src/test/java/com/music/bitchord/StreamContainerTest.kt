@@ -2,7 +2,9 @@ package com.music.bitchord
 
 import com.music.bitchord.playback.StreamContainer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StreamContainerTest {
@@ -18,6 +20,7 @@ class StreamContainerTest {
 
         assertNotEquals(original, reopened)
         assertEquals("$original&manifest_reopen=dash", reopened)
+        assertTrue(StreamContainer.hasManifestReopenMarker(reopened))
     }
 
     @Test
@@ -31,6 +34,13 @@ class StreamContainerTest {
                 "application/x-mpegURL",
             ),
         )
+    }
+
+    @Test
+    fun `reopen marker is only recognised in the query`() {
+        assertFalse(StreamContainer.hasManifestReopenMarker("bitchord://watch?v=x#?manifest_reopen=dash"))
+        assertFalse(StreamContainer.hasManifestReopenMarker("bitchord://watch?v=manifest_reopen=dash"))
+        assertTrue(StreamContainer.hasManifestReopenMarker("bitchord://watch?manifest_reopen=hls&v=x"))
     }
 
     @Test

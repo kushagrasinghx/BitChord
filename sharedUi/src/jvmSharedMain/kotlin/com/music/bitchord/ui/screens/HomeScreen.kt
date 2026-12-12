@@ -49,6 +49,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlin.random.Random
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -185,6 +189,10 @@ fun HomeScreen(
     homeLayout: HomeLayout = HomeLayout.Default,
 ) {
     val chipFeed = selectedChip != null
+    // Find Your Mood's order: shuffled anew on each launch and each pull to
+    // refresh, held still while the page is scrolled or left and come back to.
+    var moodSeed by rememberSaveable { mutableIntStateOf(Random.nextInt()) }
+    LaunchedEffect(refreshing) { if (refreshing) moodSeed = Random.nextInt() }
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
     CompositionLocalProvider(
@@ -282,6 +290,7 @@ fun HomeScreen(
                         onTopPickLongPress = onTopPickLongPress,
                         onMoodClick = onMoodClick.takeUnless { chipFeed },
                         onMoodsShowAll = onMoodsShowAll,
+                        moodSeed = moodSeed,
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,
@@ -395,6 +404,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
     onTopPickLongPress: ((TopPick) -> Unit)?,
     onMoodClick: ((TopPickMood, String) -> Unit)?,
     onMoodsShowAll: () -> Unit,
+    moodSeed: Int,
     onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
@@ -433,7 +443,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
                 topPicks == null && topPicksLoading -> topPicksSkeleton()
             }
             HomeLayout.FIND_YOUR_MOOD -> item(key = "find-your-mood") {
-                FindYourMoodShelf(onMoodClick!!, onMoodsShowAll)
+                FindYourMoodShelf(onMoodClick!!, onMoodsShowAll, moodSeed)
             }
             else -> shelfByKey[section.key]?.let { shelf ->
                 item(key = section.key) {

@@ -1657,4 +1657,8 @@
     <string name="source_proxy_test">ทดสอบพร็อกซีของแหล่งนี้</string>
     <string name="auto_play_on_bluetooth_connection">เล่นอัตโนมัติเมื่อเชื่อมต่อบลูทูธ</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">เล่นต่อเมื่อหูฟังหรือลำโพงบลูทูธเชื่อมต่อ เว้นแต่คุณหยุดชั่วคราวเอง</string>
+    <string name="set_custom_cover">ตั้งค่าภาพปกแบบกำหนดเอง</string>
+    <string name="change_custom_cover">เปลี่ยนภาพปกแบบกำหนดเอง</string>
+    <string name="remove_custom_cover">นำภาพปกแบบกำหนดเองออก</string>
+    <string name="custom_cover_failed">อัปเดตภาพปกไม่ได้</string>
 </resources>

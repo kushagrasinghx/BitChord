@@ -1690,4 +1690,8 @@
     <string name="source_proxy_test">בדוק את הפרוקסי של מקור זה</string>
     <string name="auto_play_on_bluetooth_connection">הפעלה אוטומטית בחיבור Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">ממשיך את הניגון כשאוזניות או רמקול Bluetooth מתחברים, אלא אם השהית אותו בעצמך</string>
+    <string name="set_custom_cover">הגדרת תמונת עטיפה מותאמת אישית</string>
+    <string name="change_custom_cover">החלפת תמונת העטיפה המותאמת</string>
+    <string name="remove_custom_cover">הסרת תמונת העטיפה המותאמת</string>
+    <string name="custom_cover_failed">לא ניתן היה לעדכן את תמונת העטיפה</string>
 </resources>

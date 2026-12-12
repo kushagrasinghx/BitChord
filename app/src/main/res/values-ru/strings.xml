@@ -1724,4 +1724,8 @@
     <string name="source_proxy_test">Проверить прокси этого источника</string>
     <string name="auto_play_on_bluetooth_connection">Автовоспроизведение при подключении Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Возобновляет воспроизведение при подключении Bluetooth-наушников или колонки, если вы не ставили паузу сами</string>
+    <string name="set_custom_cover">Установить свою обложку</string>
+    <string name="change_custom_cover">Заменить свою обложку</string>
+    <string name="remove_custom_cover">Убрать свою обложку</string>
+    <string name="custom_cover_failed">Не удалось обновить обложку</string>
 </resources>

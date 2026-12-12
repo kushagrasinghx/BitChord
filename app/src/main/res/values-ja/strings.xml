@@ -1652,4 +1652,8 @@
     <string name="source_proxy_test">このソースのプロキシをテスト</string>
     <string name="auto_play_on_bluetooth_connection">Bluetooth接続時に自動再生</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Bluetoothのヘッドホンやスピーカーが接続されたら再生を再開します（自分で一時停止した場合を除く）</string>
+    <string name="set_custom_cover">カスタムカバーを設定</string>
+    <string name="change_custom_cover">カスタムカバーを変更</string>
+    <string name="remove_custom_cover">カスタムカバーを削除</string>
+    <string name="custom_cover_failed">カバーを更新できませんでした</string>
 </resources>

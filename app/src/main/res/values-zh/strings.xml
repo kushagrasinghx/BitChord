@@ -1651,4 +1651,8 @@
     <string name="source_proxy_test">测试此源的代理</string>
     <string name="auto_play_on_bluetooth_connection">连接蓝牙时自动播放</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">蓝牙耳机或音箱连接时继续播放，除非是你自己暂停的</string>
+    <string name="set_custom_cover">设置自定义封面</string>
+    <string name="change_custom_cover">更换自定义封面</string>
+    <string name="remove_custom_cover">移除自定义封面</string>
+    <string name="custom_cover_failed">无法更新封面</string>
 </resources>

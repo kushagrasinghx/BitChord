@@ -384,6 +384,10 @@
     <string name="integrate_spotify_canvas">設定 Spotify Canvas</string>
     <string name="lastfm_login">Last.fm 登入</string>
     <string name="lastfm_login_description">使用你的 Last.fm 賬號登入以啟用 Scrobbling。</string>
+    <string name="lastfm_waiting_for_approval">請在 Last.fm 頁面上授權 BitChord，然後返回此處。其餘步驟會自動完成。</string>
+    <string name="lastfm_continue_in_browser">前往 Last.fm</string>
+    <string name="lastfm_open_again">重新開啟 Last.fm</string>
+    <string name="lastfm_sign_in_expired">此次登入已過期。請輕觸「前往 Last.fm」重試。</string>
     <string name="lastfm_now_playing_subtitle">將你正在收聽的內容更新到 Last.fm</string>
     <string name="lead_with_song">優先顯示歌曲</string>
     <string name="lead_with_song_subtitle">將歌曲標題顯示在粗體行，而不是藝人名</string>
@@ -646,7 +650,7 @@
     <string name="no_lyrics_sources_enabled">無。將不會獲取歌詞。</string>
     <string name="song_cache_large_subtitle">最多在磁碟上保留 %1$s 的已下載音訊，這可能會佔用較多可用空間。</string>
     <string name="song_cache_limit_subtitle">將已下載的音訊保留在磁碟上，以便即時跳轉和重播</string>
-    <string name="replay_genres_enabled_subtitle">向 Last.fm 請求藝人的流派資訊，僅會傳送藝人名稱。</string>
+    <string name="replay_genres_enabled_subtitle">向 MusicBrainz 請求藝人的流派資訊，僅會傳送藝人名稱。</string>
     <string name="replay_genres_disabled_subtitle">關閉此項時，Replay 的流派圖表將保持隱藏</string>
     <string name="swipe_plays_next">滑動歌曲後將其設為下一首播放</string>
     <string name="swipe_adds_to_queue">關閉後，滑動會將歌曲新增到播放佇列末尾</string>
@@ -1080,11 +1084,15 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">自訂主頁</string>
+    <string name="customize_home_subtitle">顯示、隱藏並重新排列區段</string>
+    <string name="home_section_top_picks">為你精選</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">智慧音訊對齊</string>
     <string name="smart_version_alignment_subtitle">分析音訊波形，精確匹配對應的播放時刻</string>
 
@@ -1254,12 +1262,6 @@
     </plurals>
     <string name="party_queue_full">佇列已滿（派對最多 %d 首歌曲）</string>
 
-    <string name="paxsenix_api_key">PaxSenix API key</string>
-
-    <string name="paxsenix_api_key_configured">PaxSenix API key — configured</string>
-
-    <string name="paxsenix_api_key_missing">PaxSenix API key — optional， not configured</string>
-
 
 
 
@@ -1272,6 +1274,10 @@
 
     <string name="source_needs_lossless_output">需要無損輸出 · 請使用支援無損的裝置</string>
     <string name="source_needs_lossless_bt_codec">需要無損輸出 · 藍芽當前為 %1$s；請使用支援無損的裝置</string>
+    <string name="bt_codec_upgrade_title">切換至 %1$s</string>
+    <string name="bt_codec_upgrade_detail">你的耳機支援 %1$s，但手機正在使用 %2$s。輕觸以開啟開發人員選項，然後將藍牙音訊編解碼器設為 %1$s。</string>
+    <string name="bt_codec_upgrade_detail_enable">你的耳機支援 %1$s，但手機正在使用 %2$s。輕觸以開啟「關於手機」，連續輕觸版本號碼 7 次開啟開發人員選項，然後將藍牙音訊編解碼器設為 %1$s。</string>
+    <string name="source_needs_lossless_bt_upgrade">需要無損輸出 · 藍牙正在使用 %1$s，但你的耳機支援 %2$s</string>
     <string name="source_needs_lossless_bt_unknown">需要無損輸出 · 無法識別正在使用的藍芽編解碼器</string>
     <string name="source_downloads_off">僅限線上播放</string>
     <string name="lossless_output_permission">檢查藍芽編解碼器</string>
@@ -1536,4 +1542,113 @@
     <string name="drive_backup_row_subtitle">在你的所有裝置間備份並同步 Replay</string>
     <string name="drive_over_cellular">使用行動數據同步</string>
     <string name="drive_over_cellular_subtitle">關閉時，自動同步會等待 Wi-Fi</string>
+    <string name="automix_art_transition">封面轉場</string>
+    <string name="automix_art_transition_subtitle">AutoMix 期間在曲目之間平順轉換封面。</string>
+    <string name="automix_mini_art_transition">迷你播放器封面轉場</string>
+    <string name="automix_mini_art_transition_subtitle">AutoMix 期間在迷你播放器中顯示封面轉場。</string>
+    <string name="show_best_part">精彩片段按鈕</string>
+    <string name="show_best_part_subtitle">封面上的按鈕，可跳到歌曲中最常被重播的部分</string>
+    <string name="replay_year_open">開啟你的 %1$s 年度回顧</string>
+    <string name="replay_year_building">正在整理你的年度回顧…</string>
+    <string name="replay_year_opener_start">你在 BitChord 的</string>
+    <string name="replay_year_opener_end">年</string>
+    <string name="replay_year_opener_detail">一起回顧你聽過的音樂吧。</string>
+    <string name="replay_year_minutes_start">今年你總共聽了</string>
+    <plurals name="replay_year_minutes_word">
+        <item quantity="other">分鐘</item>
+    </plurals>
+    <string name="replay_year_minutes_days_start">相當於</string>
+    <string name="replay_year_minutes_days_value">%1$s 天</string>
+    <string name="replay_year_minutes_hours_value">%1$s 小時</string>
+    <string name="replay_year_minutes_days_end">的音樂。</string>
+    <string name="replay_year_busiest_start">你聽歌最多的一天是</string>
+    <string name="replay_year_busiest_minutes">一天內聽了 %1$s 分鐘音樂</string>
+    <string name="replay_year_busiest_song">主要是 %1$s</string>
+    <string name="replay_year_clock_start">你最活躍的時間大約是</string>
+    <string name="replay_year_night_owl">夜貓子</string>
+    <string name="replay_year_night_owl_detail">你大部分的收聽都在晚上 10 點之後。</string>
+    <string name="replay_year_early_bird">早起的鳥兒</string>
+    <string name="replay_year_early_bird_detail">你的一天在早上 10 點前就以音樂展開。</string>
+    <string name="replay_year_golden_hour">黃金時刻</string>
+    <string name="replay_year_golden_hour_detail">每到傍晚，音樂就響起。</string>
+    <string name="replay_year_daytime">白日漫遊者</string>
+    <string name="replay_year_daytime_detail">你整天都讓音樂播個不停。</string>
+    <string name="replay_year_all_day">全天候</string>
+    <string name="replay_year_all_day_detail">無論早上、中午或晚上，總有音樂在播放。</string>
+    <string name="replay_year_genres_start">你今年的聲音</string>
+    <string name="replay_year_artist_start">你今年最常聽的藝人是…</string>
+    <string name="replay_year_minutes_together">一起度過 %1$s 分鐘</string>
+    <string name="replay_year_top_artists">你的熱門藝人</string>
+    <string name="replay_year_song_start">還有你的年度歌曲…</string>
+    <plurals name="replay_year_played_times">
+        <item quantity="other">播放 %1$s 次</item>
+    </plurals>
+    <string name="replay_year_top_songs">你的其他熱門歌曲</string>
+    <string name="replay_year_albums">你沉浸其中的專輯</string>
+    <string name="replay_year_months">你的一年，逐月回顧</string>
+    <string name="replay_year_discovery_start">今年你探索了</string>
+    <plurals name="replay_year_songs_word">
+        <item quantity="other">首歌曲</item>
+    </plurals>
+    <plurals name="replay_year_artists_word">
+        <item quantity="other">位藝人</item>
+    </plurals>
+    <plurals name="replay_year_albums_word">
+        <item quantity="other">張專輯</item>
+    </plurals>
+    <string name="replay_year_summary_title">你的 %1$s</string>
+    <string name="replay_year_summary_artists">熱門藝人</string>
+    <string name="replay_year_summary_songs">熱門歌曲</string>
+    <string name="replay_year_summary_minutes">收聽分鐘數</string>
+    <string name="replay_year_mute">將故事靜音</string>
+    <string name="replay_year_unmute">取消故事靜音</string>
+    <string name="haptic_feedback">觸覺回饋</string>
+    <string name="haptic_feedback_subtitle">在使用控制項以及播放暫停、繼續或切換曲目時，在此手機和已配對的手錶上震動。</string>
+    <string name="network">網路</string>
+    <string name="proxy">代理</string>
+    <string name="proxy_auth_failed">代理拒絕了使用者名稱或密碼。</string>
+    <string name="proxy_credentials_hint">僅在代理要求時填寫。密碼會加密儲存在此裝置上。</string>
+    <string name="proxy_enable">使用代理</string>
+    <string name="proxy_enable_subtitle">透過下方代理傳送 BitChord 的網路要求。</string>
+    <string name="proxy_host">主機</string>
+    <string name="proxy_host_hint">proxy.example.com 或 192.0.2.10</string>
+    <string name="proxy_host_required">請輸入代理主機。</string>
+    <string name="proxy_https_note">Android 無法與代理本身建立 TLS 連線。對 HTTPS 目標請使用 HTTP；它們會透過 CONNECT 通道傳輸。</string>
+    <string name="proxy_invalid_host">請輸入有效的主機名稱或 IP 位址。</string>
+    <string name="proxy_invalid_port">請輸入 1 到 65535 之間的連接埠。</string>
+    <string name="proxy_mode">模式</string>
+    <string name="proxy_not_configured">已啟用，但未設定端點</string>
+    <string name="proxy_off">關閉 - 使用直接連線</string>
+    <string name="proxy_on">開啟</string>
+    <string name="proxy_password">密碼（選填）</string>
+    <string name="proxy_port">連接埠</string>
+    <string name="proxy_port_hint">8080</string>
+    <string name="proxy_port_required">請輸入代理連接埠。</string>
+    <string name="proxy_protocol">通訊協定</string>
+    <string name="proxy_protocol_http">HTTP</string>
+    <string name="proxy_protocol_https">HTTPS</string>
+    <string name="proxy_protocol_socks5">SOCKS5</string>
+    <string name="proxy_reset">重設</string>
+    <string name="proxy_save">儲存</string>
+    <string name="proxy_subtitle">透過 HTTP、HTTPS 或 SOCKS5 代理路由 BitChord。</string>
+    <string name="proxy_test">測試連線</string>
+    <string name="proxy_test_failed">無法連線：%1$s</string>
+    <string name="proxy_test_ok">已連線。</string>
+    <string name="proxy_testing">正在測試...</string>
+    <string name="proxy_unavailable">無法連線至代理。</string>
+    <string name="proxy_username">使用者名稱（選填）</string>
+    <string name="source_proxy">代理</string>
+    <string name="source_proxy_custom">自訂代理</string>
+    <string name="source_proxy_custom_detail">僅為此來源使用不同的代理。</string>
+    <string name="source_proxy_direct">直接連線</string>
+    <string name="source_proxy_direct_detail">即使啟用了代理，也一律不使用代理連線。</string>
+    <string name="source_proxy_edit">代理設定</string>
+    <string name="source_proxy_inherit">使用應用程式代理</string>
+    <string name="source_proxy_inherit_detail">遵循應用程式整體的網路設定。</string>
+    <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+    <string name="source_proxy_summary_direct">直接連線</string>
+    <string name="source_proxy_summary_inherit">正在使用應用程式代理</string>
+    <string name="source_proxy_test">測試此來源的代理</string>
+    <string name="auto_play_on_bluetooth_connection">連接藍牙時自動播放</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">藍牙耳機或喇叭連接時繼續播放，除非是你自己暫停的</string>
 </resources>

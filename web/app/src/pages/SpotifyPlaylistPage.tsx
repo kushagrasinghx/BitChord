@@ -62,6 +62,7 @@ export default function SpotifyPlaylistPage() {
     <>
       <DetailHeader
         info={headerInfo}
+        source={context.source}
         canPlay={playable.length > 0}
         onPlay={() => playList(playable, 0, context)}
         onShuffle={() => shuffleList(playable, context)}

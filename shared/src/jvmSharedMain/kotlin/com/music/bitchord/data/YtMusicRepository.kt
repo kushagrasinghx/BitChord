@@ -59,6 +59,17 @@ object YtMusicRepository {
     fun cachedAudioVersion(videoId: String): Song? = audioVersionCache[videoId]
     fun cachedVideoVersion(videoId: String): Song? = videoVersionCache[videoId]
 
+    /**
+     * Records the audio row chosen for [videoId] by a caller that did not find
+     * it through [resolveAudio] — currently an addon match from the setting
+     * that replaces music videos with their tracks. Caching it here keeps the
+     * next queue conversion, and a manual switch back to audio, from searching
+     * again for a row that has already been picked.
+     */
+    fun rememberAudioVersion(videoId: String, audio: Song) {
+        audioVersionCache[videoId] = audio
+    }
+
     /** Switching [audioId] back to video returns to [video], the row it was converted from. */
     fun rememberVideoVersion(audioId: String, video: Song) {
         videoVersionCache[audioId] = video
@@ -80,11 +91,20 @@ object YtMusicRepository {
      * signed in, it keeps paging into mood mixes and more personalised
      * shelves the same way the official app does as you scroll; signed out
      * it's empty and there's nothing more to fetch.
+     *
+     * [chipParams] narrows it to one of the chips across the top (Energize,
+     * Workout, Relax…), as the official app does; [moreHome] pages a chip's
+     * feed the same way.
      */
-    suspend fun home(): Result<HomeFeed> = call("home") {
-        val home = Innertube.browse("FEmusic_home")
-        HomeFeed(InnertubeParser.parseHome(home), InnertubeParser.continuationToken(home))
-    }
+    suspend fun home(chipParams: String? = null): Result<HomeFeed> =
+        call(if (chipParams == null) "home" else "home:chip") {
+            val home = Innertube.browse("FEmusic_home", chipParams)
+            HomeFeed(
+                shelves = InnertubeParser.parseHome(home),
+                continuation = InnertubeParser.continuationToken(home),
+                chips = InnertubeParser.parseHomeChips(home),
+            )
+        }
 
     /** Recently played is rendered independently, at the top of the Play page. */
     suspend fun homeRecentlyPlayed(): Result<HomeShelf?> = call("home:recent") { recentlyPlayed() }
@@ -429,7 +449,7 @@ object YtMusicRepository {
      * Returns [song] unchanged when it isn't a video, or when nothing better
      * turns up — playing the video's own audio track beats guessing at a
      * substitute. It only runs when asked for: the player's switch, or the
-     * music-only setting, never otherwise as part of queueing or playback.
+     * video-to-track setting, never otherwise as part of queueing or playback.
      *
      * "Nothing turned up" is only remembered when the searches actually
      * answered. A search that failed says nothing about the song, and caching

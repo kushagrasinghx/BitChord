@@ -22,17 +22,34 @@ const escape = (text: string) =>
 
 const clock = (ms: number) => (Math.max(0, ms) / 1000).toFixed(3);
 
+const VIRAMA_END = /[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D\u0DCA\u200D]$/;
+const COMBINING_START = /^[\p{M}\u200C\u200D]/u;
+
+/** Merges any syllable split that cuts inside a combining-mark cluster or Indic conjunct. */
+function safeSyllables(word: LyricWord) {
+  const merged: { startMs: number; endMs: number; text: string }[] = [];
+  for (const s of word.syllables) {
+    const slice = word.text.slice(s.startChar, s.endChar);
+    if (!slice) continue;
+    const prev = merged.at(-1);
+    if (prev && (COMBINING_START.test(slice) || VIRAMA_END.test(prev.text))) {
+      prev.text += slice;
+      prev.endMs = Math.max(prev.endMs, s.endMs);
+    } else {
+      merged.push({ startMs: s.startMs, endMs: s.endMs, text: slice });
+    }
+  }
+  return merged;
+}
+
 function spansOf(words: LyricWord[]): string {
   return words
     .map((word) => {
       if (!word.syllables.length) {
         return `<span begin="${clock(word.startMs)}" end="${clock(word.endMs)}">${escape(word.text)}</span>`;
       }
-      return word.syllables
-        .map(
-          (s) =>
-            `<span begin="${clock(s.startMs)}" end="${clock(s.endMs)}">${escape(word.text.slice(s.startChar, s.endChar))}</span>`,
-        )
+      return safeSyllables(word)
+        .map((s) => `<span begin="${clock(s.startMs)}" end="${clock(s.endMs)}">${escape(s.text)}</span>`)
         .join('');
     })
     .join(' ');

@@ -21,7 +21,7 @@ const moveButton =
  * put them in order, and prefer syllable timing.
  */
 export function LyricsSettings({ onClose }: { onClose: () => void }) {
-  const { order, disabled, setEnabled, move, reset } = useLyricsSettings();
+  const { order, disabled, preferSyllables, autoSyncTiming, autoRerank, setEnabled, setPreferSyllables, setAutoSyncTiming, setAutoRerank, move, reset } = useLyricsSettings();
   const [granted, setGranted] = useState<string[] | null>(null);
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
@@ -175,6 +175,37 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
               );
             })}
           </ol>
+
+          <h3 className={section}>Timing</h3>
+          <div className={group}>
+            <div className={row}>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="type-body-emphasized">Prefer syllable timing</span>
+                <span className="type-callout text-secondary">
+                  Keep searching for word-by-word lyrics even when a higher provider has line-synced lyrics.
+                </span>
+              </span>
+              <LiquidSwitch checked={preferSyllables} onChange={setPreferSyllables} />
+            </div>
+            <div className={`${row} border-t-[0.5px] border-t-divider`}>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="type-body-emphasized">Smart word &amp; vocal sync</span>
+                <span className="type-callout text-secondary">
+                  Synthesize word-by-word sweeps and vocal-aligned timing when a provider only has line-synced or plain lyrics.
+                </span>
+              </span>
+              <LiquidSwitch checked={autoSyncTiming} onChange={setAutoSyncTiming} />
+            </div>
+            <div className={`${row} border-t-[0.5px] border-t-divider`}>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="type-body-emphasized">Auto re-rank providers</span>
+                <span className="type-callout text-secondary">
+                  Automatically prioritize providers with the best hit rate, word-sync quality, and speed per region.
+                </span>
+              </span>
+              <LiquidSwitch checked={autoRerank} onChange={setAutoRerank} />
+            </div>
+          </div>
 
           {/* The desktop app reaches every provider itself. */}
           {!config.desktop && (

@@ -101,4 +101,28 @@ describe('TTML writer', () => {
     expect(ttml).toContain('itunes:timing="None"');
     expect(ttml).not.toContain('begin=');
   });
+  it('merges syllable splits that cut inside Devanagari combining marks', () => {
+    const word = 'इंतज़ार';
+    const ttml = writeTtml([
+      {
+        timeMs: 1000,
+        text: word,
+        words: [
+          {
+            startMs: 1000,
+            endMs: 1800,
+            text: word,
+            syllables: [
+              { startMs: 1000, endMs: 1200, startChar: 0, endChar: 1 }, // इ
+              { startMs: 1200, endMs: 1400, startChar: 1, endChar: 3 }, // ंत (starts with combining anusvara ं)
+              { startMs: 1400, endMs: 1600, startChar: 3, endChar: 5 }, // ज़
+              { startMs: 1600, endMs: 1800, startChar: 5, endChar: 7 }, // ार (starts with combining matra ा)
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(ttml).toContain('>इंत</span>');
+    expect(ttml).toContain('>ज़ार</span>');
+  });
 });

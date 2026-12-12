@@ -1,10 +1,13 @@
 import { isInstrumentalNotice, withBackgroundVocals, type LyricLine } from './model';
 import { lyricsGet } from './http';
 import type { Parsed } from './parse';
+import { detectLyricsBucket, rankEnabledSources, recordProviderOutcome, type ProviderOutcome } from './providerRanker';
 import * as providers from './providers';
 import { enabledSources, useLyricsSettings } from './settings';
 import { artistForLyricsSearch, forLyricsSearch, sourceById, type LyricsSourceId } from './sources';
+import { alignPlainLyrics, synthesizeWordsForLines } from './syncSynthesis';
 import { writeTtml } from './ttml';
+import { getCachedVocalBounds } from './vocalAligner';
 
 /**
  * Where the player gets its lyrics: a port of LyricsRepository.kt.
@@ -29,6 +32,8 @@ export interface LyricsTrack {
   album: string | null;
 }
 
+export type LyricsSyncMode = 'provider-word' | 'provider-line' | 'synthesized-word' | 'aligned-plain' | 'plain' | 'user-tapped';
+
 export interface LyricsResult {
   source: LyricsSourceId;
   label: string;
@@ -37,10 +42,11 @@ export interface LyricsResult {
   ttml: string;
   wordSynced: boolean;
   synced: boolean;
+  syncMode?: LyricsSyncMode;
 }
 
 /** One provider's part in a lookup, for the provider picker. */
-export type SourceState = 'pending' | 'found' | 'missing';
+export type SourceState = 'pending' | 'word' | 'line' | 'plain' | 'found' | 'missing';
 
 const IDENTIFY_TIMEOUT_MS = 2500;
 const CACHE_TTL_MS = 12 * 60 * 60_000;
@@ -63,13 +69,16 @@ export function forgetLyrics() {
 
 function toResult(source: LyricsSourceId, parsed: Parsed): LyricsResult {
   const lines = withBackgroundVocals(parsed.lines);
+  const wordSynced = lines.some((l) => l.words.length);
+  const synced = lines.some((l) => l.timeMs > 0 || l.words.length);
   return {
     source,
     label: sourceById(source)?.label ?? source,
     lines,
     ttml: parsed.ttml ?? writeTtml(lines),
-    wordSynced: lines.some((l) => l.words.length),
-    synced: lines.some((l) => l.timeMs > 0 || l.words.length),
+    wordSynced,
+    synced,
+    syncMode: wordSynced ? 'provider-word' : synced ? 'provider-line' : 'plain',
   };
 }
 
@@ -84,11 +93,13 @@ export interface LookupOptions {
 }
 
 export async function lookupLyrics(track: LyricsTrack, { only, onSource }: LookupOptions = {}): Promise<LyricsResult | null> {
-  const sequence = only ? [only] : enabledSources();
-  if (!sequence.length) return null;
-  const { preferSyllables } = useLyricsSettings.getState();
-  // preferSyllables picks a different winner from the same answers, so it is part of the key.
-  const key = `${track.videoId}|${track.durationMs}|${track.title}|${track.artist}|${only ?? ''}|${sequence.join(',')}|${preferSyllables}`;
+  const rawSequence = only ? [only] : enabledSources();
+  if (!rawSequence.length) return null;
+  const { preferSyllables, autoSyncTiming, autoRerank } = useLyricsSettings.getState();
+  const bucket = detectLyricsBucket(track.title, track.artist);
+  const sequence = !only && autoRerank ? rankEnabledSources(rawSequence, bucket) : rawSequence;
+  // preferSyllables & autoSyncTiming pick/upgrade the winner, so both are part of the key.
+  const key = `${track.videoId}|${track.durationMs}|${track.title}|${track.artist}|${only ?? ''}|${sequence.join(',')}|${preferSyllables}|${autoSyncTiming}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.result;
 
@@ -144,6 +155,8 @@ export async function lookupLyrics(track: LyricsTrack, { only, onSource }: Looku
         return providers.kugou(query);
       case 'lrclib':
         return providers.lrclib(query);
+      case 'jiosaavn':
+        return providers.jiosaavn(query);
       case 'genius':
         return providers.genius(query);
     }
@@ -151,12 +164,21 @@ export async function lookupLyrics(track: LyricsTrack, { only, onSource }: Looku
 
   const run = (source: LyricsSourceId) => {
     onSource?.(source, 'pending');
+    const startedAt = performance.now();
     return fetchFrom(source)
       .catch(() => null)
       .then((parsed) => {
         // An instrumental's notice is no lyrics, from whichever source relays it (QQ through Portato, KuGou).
         const result = parsed?.lines.some((l) => l.text.trim()) && !isInstrumentalNotice(parsed.lines) ? toResult(source, parsed) : null;
-        onSource?.(source, result ? 'found' : 'missing');
+        const outcome: ProviderOutcome = !result
+          ? 'missing'
+          : result.wordSynced
+            ? 'word'
+            : result.synced
+              ? 'line'
+              : 'plain';
+        recordProviderOutcome(source, outcome, performance.now() - startedAt, bucket);
+        onSource?.(source, outcome);
         return result;
       });
   };
@@ -182,6 +204,36 @@ export async function lookupLyrics(track: LyricsTrack, { only, onSource }: Looku
     else plain ??= found;
   }
   winner ??= lineSynced ?? plain;
+  if (winner && autoSyncTiming && !winner.wordSynced) {
+    const vocalBounds = await getCachedVocalBounds(track.videoId);
+    if (winner.synced) {
+      const upgraded = synthesizeWordsForLines(winner.lines, track.durationMs, vocalBounds?.vocalOnsetsMs);
+      winner = {
+        ...winner,
+        lines: upgraded,
+        ttml: writeTtml(upgraded),
+        wordSynced: upgraded.some((l) => l.words.length > 0),
+        syncMode: 'synthesized-word',
+      };
+    } else {
+      const aligned = alignPlainLyrics(winner.lines, track.durationMs, vocalBounds);
+      if (aligned.some((l) => l.timeMs > 0 || l.words.length > 0)) {
+        winner = {
+          ...winner,
+          lines: aligned,
+          ttml: writeTtml(aligned),
+          synced: true,
+          wordSynced: aligned.some((l) => l.words.length > 0),
+          syncMode: 'aligned-plain',
+        };
+      }
+    }
+  }
   cache.set(key, { at: Date.now(), result: winner });
+  if (winner) {
+    void import('@/playback/mood/moodEngine')
+      .then((m) => m.refineMoodFromLyrics(track.videoId, winner.lines))
+      .catch(() => {});
+  }
   return winner;
 }

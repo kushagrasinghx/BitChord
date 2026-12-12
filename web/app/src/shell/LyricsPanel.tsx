@@ -1,21 +1,30 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
-import { Check, ChevronDown, Languages, Minus, Settings2, Speech } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Check, ChevronDown, Download, ImageDown, Languages, MicOff, Minus, RotateCcw, Settings2, Speech, Timer } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PillLoader } from '@/components/PillLoader';
 import { useCanvas } from '@/data/spotify/canvas';
 import { desktop } from '@/desktop';
 import { getBridge } from '@/extension/bridge';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
+import { sizedArtwork } from '@/lib/artwork';
 import { LyricClock } from '@/lyrics/clock';
 import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
-import type { LyricsResult, SourceState } from '@/lyrics/repository';
-import { enabledSources } from '@/lyrics/settings';
+import { exportLrc, useLyricsOverrides, type TappedLine } from '@/lyrics/localOverrides';
+import { isGap, type LyricLine } from '@/lyrics/model';
+import { detectLyricsBucket, rankEnabledSources } from '@/lyrics/providerRanker';
+import type { LyricsResult, LyricsSyncMode, SourceState } from '@/lyrics/repository';
+import { enabledSources, useLyricsSettings } from '@/lyrics/settings';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
+import { hasIndicScript, romanizeLines } from '@/lyrics/transliterate';
+import { mergeTranslatedLines, translateLines } from '@/lyrics/translation';
+import { writeTtml } from '@/lyrics/ttml';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { useIsDarkTheme } from '@/lib/usePageTint';
 import { getAudio, getPlayhead, usePlayer } from '@/state/player';
+import { toast } from '@/state/toast';
 import { LyricsSettings } from './LyricsSettings';
+import { NoLyricsView } from './NoLyricsView';
 
 type AmLyricsElement = HTMLElement & {
   currentTime: number;
@@ -38,7 +47,9 @@ type AmLyricsElement = HTMLElement & {
  * scroll range to the footer, and `display: none` collapsed that range to zero,
  * so the lyrics never scrolled.
  */
-const HIDE_FOOTER = '.lyrics-footer { visibility: hidden !important; pointer-events: none !important; }';
+const HIDE_FOOTER =
+  '.lyrics-footer { visibility: hidden !important; pointer-events: none !important; }' +
+  ' .lyrics-container { padding-bottom: 84px !important; }';
 
 /**
  * The side panel and the full-screen player carry the pronounce and translate
@@ -48,8 +59,9 @@ const HIDE_FOOTER = '.lyrics-footer { visibility: hidden !important; pointer-eve
 const HIDE_HEADER =
   '.lyrics-header { visibility: hidden !important; pointer-events: none !important; }';
 
-/** The phone's lyric typeface (@font-face in styles/global.css), then the app's. */
-const LYRIC_FONT = "'BitChord SF Pro Display', 'DM Sans', system-ui, sans-serif";
+/** The phone's lyric typeface (@font-face in styles/global.css), then Indic/CJK system faces. */
+const LYRIC_FONT =
+  "'BitChord SF Pro Display', 'DM Sans', 'Kohinoor Devanagari', 'Kohinoor Bangla', 'PingFang SC', 'Apple SD Gothic Neo', system-ui, sans-serif";
 
 let lyricFont: Promise<void> | null = null;
 let lyricFontLoaded = false;
@@ -159,7 +171,7 @@ const LIGHT_THEME = `
 const FULL_SIZE =
   ':host([data-full]) .lyrics-container { --lyplus-font-size-base: var(--bitchord-lyric-size, 34px);' +
   ' --am-lyrics-line-height: 1.2; --am-lyrics-line-spacing: calc(var(--bitchord-lyric-size, 34px) * 0.7);' +
-  ' --lyrics-scroll-padding-top: 30%; --am-lyrics-inline-padding: 0px; }';
+  ' --lyrics-scroll-padding-top: 24%; --am-lyrics-inline-padding: 0px; }';
 
 /**
  * am-lyrics, exactly as it is, fed our TTML and a steered clock (prompt §10.2).
@@ -168,22 +180,53 @@ const FULL_SIZE =
  * dates readings by sample time" lesson. No React state per frame: the time is
  * written straight onto the element.
  */
+function syncBadgeText(mode?: LyricsSyncMode): string | null {
+  switch (mode) {
+    case 'synthesized-word':
+      return 'Word-est.';
+    case 'aligned-plain':
+      return 'Auto-synced';
+    case 'user-tapped':
+      return 'Custom';
+    case 'plain':
+      return 'Unsynced';
+    default:
+      return null;
+  }
+}
+
 function LyricsView({
   ttml,
+  lines,
+  syncMode,
   full,
   trackId,
   paused = false,
   noBlur = false,
   hasCanvas = false,
   darkSurface = false,
+  canRomanize = false,
+  romanized = false,
+  onToggleRomanize,
+  translated = false,
+  translating = false,
+  onToggleTranslate,
 }: {
   ttml: string;
+  lines?: readonly LyricLine[];
+  syncMode?: LyricsSyncMode;
   full: boolean;
   trackId?: string;
   paused?: boolean;
   noBlur?: boolean;
   hasCanvas?: boolean;
   darkSurface?: boolean;
+  canRomanize?: boolean;
+  romanized?: boolean;
+  onToggleRomanize?: () => void;
+  translated?: boolean;
+  translating?: boolean;
+  onToggleTranslate?: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const element = useRef<AmLyricsElement | null>(null);
@@ -191,11 +234,24 @@ function LyricsView({
   const deck = usePlayer((s) => s.deck);
   const status = usePlayer((s) => s.status);
   const mixing = usePlayer((s) => s.mixing);
-  const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
+  const nowPlaying = usePlayer((s) => s.nowPlaying);
+  const liveVideoId = nowPlaying?.videoId;
+  const vocalReduction = usePlayer((s) => s.vocalReduction);
+  const setVocalReduction = usePlayer.getState().setVocalReduction;
   const videoId = trackId ?? liveVideoId;
   const [elReady, setElReady] = useState(false);
   const [romanization, setRomanization] = useState(false);
   const [translation, setTranslation] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [tapping, setTapping] = useState(false);
+  const [tapped, setTapped] = useState<TappedLine[]>([]);
+  const offsetMs = useLyricsOverrides((s) => (videoId ? (s.offsets[videoId] ?? 0) : 0));
+  const hasTapped = useLyricsOverrides((s) => Boolean(videoId && s.tapped[videoId]));
+  const nudgeOffset = useLyricsOverrides((s) => s.nudgeOffset);
+  const setOffset = useLyricsOverrides((s) => s.setOffset);
+  const saveTappedLines = useLyricsOverrides((s) => s.saveTappedLines);
+  const clearOverride = useLyricsOverrides((s) => s.clearOverride);
+  const plainLines = useMemo(() => (lines ?? []).filter((l) => !isGap(l) && l.text.trim()), [lines]);
   const isDarkTheme = useIsDarkTheme();
   // Keep light dark-text styling on the light frosted glass panel (`!isDarkTheme`) unless Canvas/fullscreen provides dark backing.
   const isLightPanel = !full && !hasCanvas && !darkSurface && !isDarkTheme;
@@ -406,6 +462,186 @@ function LyricsView({
     setTranslation(el.showTranslation);
   };
 
+  useEffect(() => {
+    setTapping(false);
+    setTapped([]);
+  }, [videoId]);
+
+  const stampNextLine = useCallback(() => {
+    if (tapped.length >= plainLines.length) return;
+    const targetLine = plainLines[tapped.length];
+    if (!targetLine) return;
+    const ms = Math.max(0, Math.round((getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) * 1000));
+    setTapped((prev) => [...prev, { timeMs: ms, text: targetLine.text }]);
+  }, [plainLines, tapped.length]);
+
+  useEffect(() => {
+    if (!tapping) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        e.stopPropagation();
+        stampNextLine();
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        setTapping(false);
+        setTapped([]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [tapping, stampNextLine]);
+
+  const handleExportLrc = useCallback(() => {
+    if (!lines?.length) {
+      toast('No lyric lines to export');
+      return;
+    }
+    const content = exportLrc(lines, { title: nowPlaying?.title, artist: nowPlaying?.artist });
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeTitle = (nowPlaying?.title ?? 'lyrics').replace(/[\\/:*?"<>|]/g, '').trim() || 'lyrics';
+    a.href = url;
+    a.download = `${safeTitle}.lrc`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('LRC file downloaded');
+  }, [lines, nowPlaying?.artist, nowPlaying?.title]);
+
+  const handleSaveLyricCard = useCallback(async () => {
+    const root = element.current?.shadowRoot;
+    const allLines = root ? Array.from(root.querySelectorAll<HTMLElement>('.lyrics-line:not(.lyrics-gap)')) : [];
+    const activeIdx = allLines.findIndex(
+      (n) => n.classList.contains('active') || n.classList.contains('lyrics-activest') || n.classList.contains('pre-active'),
+    );
+    const picked =
+      activeIdx >= 0
+        ? allLines.slice(activeIdx, activeIdx + 3)
+        : allLines.slice(0, 2);
+    const quoteLines = picked
+      .map((n) => n.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+      .filter(Boolean);
+    if (!quoteLines.length) {
+      toast('No lyric lines visible yet');
+      return;
+    }
+
+    const canvas = document.createElement('canvas');
+    const W = 1080;
+    const H = 1350;
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Rich dark background gradient
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#161822');
+    bg.addColorStop(0.55, '#1d1b29');
+    bg.addColorStop(1, '#0b0c10');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Optional blurred artwork backdrop + crisp cover thumbnail
+    let loadedArt: HTMLImageElement | null = null;
+    if (nowPlaying?.artworkUrl) {
+      loadedArt = await new Promise<HTMLImageElement | null>((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        const t = setTimeout(() => resolve(null), 1500);
+        img.onload = () => {
+          clearTimeout(t);
+          resolve(img);
+        };
+        img.onerror = () => {
+          clearTimeout(t);
+          resolve(null);
+        };
+        img.src = sizedArtwork(nowPlaying.artworkUrl!, 512);
+      });
+    }
+
+    if (loadedArt) {
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.filter = 'blur(56px) saturate(1.6)';
+      ctx.drawImage(loadedArt, -80, -80, W + 160, H + 160);
+      ctx.restore();
+
+      const scrim = ctx.createLinearGradient(0, 0, 0, H);
+      scrim.addColorStop(0, 'rgba(10,11,16,0.45)');
+      scrim.addColorStop(1, 'rgba(10,11,16,0.82)');
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    const pad = 88;
+    // Header: artwork + track/artist
+    if (loadedArt) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(pad, pad, 112, 112, 18);
+      ctx.clip();
+      ctx.drawImage(loadedArt, pad, pad, 112, 112);
+      ctx.restore();
+    }
+    const textX = loadedArt ? pad + 140 : pad;
+    ctx.fillStyle = 'rgba(255,255,255,0.96)';
+    ctx.font = '700 34px "BitChord SF Pro Display", system-ui, sans-serif';
+    ctx.fillText((nowPlaying?.title ?? 'BitChord').slice(0, 34), textX, pad + 48);
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.font = '500 26px "BitChord SF Pro Display", system-ui, sans-serif';
+    ctx.fillText((nowPlaying?.artist ?? '').slice(0, 40), textX, pad + 88);
+
+    // Quote lines wrapped nicely in the center
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 54px "BitChord SF Pro Display", system-ui, sans-serif';
+    const maxW = W - pad * 2;
+    const wrapped: string[] = [];
+    for (const line of quoteLines) {
+      const words = line.split(' ');
+      let cur = '';
+      for (const w of words) {
+        const test = cur ? `${cur} ${w}` : w;
+        if (ctx.measureText(test).width > maxW && cur) {
+          wrapped.push(cur);
+          cur = w;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur) wrapped.push(cur);
+      wrapped.push('');
+    }
+    while (wrapped.length && wrapped[wrapped.length - 1] === '') wrapped.pop();
+
+    const lineHeight = 72;
+    const blockH = wrapped.length * lineHeight;
+    let y = Math.max(pad + 220, (H - blockH) / 2 + 40);
+    for (const l of wrapped) {
+      if (l) ctx.fillText(l, pad, y);
+      y += l ? lineHeight : 28;
+    }
+
+    // Subtle watermark
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.font = '600 24px "BitChord SF Pro Display", system-ui, sans-serif';
+    ctx.fillText('BitChord', pad, H - pad);
+
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeTitle = (nowPlaying?.title ?? 'lyrics').replace(/[\\/:*?"<>|]/g, '').trim() || 'lyrics';
+      a.href = url;
+      a.download = `${safeTitle} - Lyric Card.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast('Lyric card saved');
+    }, 'image/png');
+  }, [nowPlaying]);
+
   // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
   return (
     <div className="relative flex min-h-0 flex-1">
@@ -413,16 +649,155 @@ function LyricsView({
         ref={host}
         className={
           full
-            ? 'flex min-h-0 flex-1 [mask-image:linear-gradient(180deg,transparent,#000_var(--lyrics-top-fade,0px),#000_50%,transparent)]'
-            : 'flex min-h-0 flex-1'
+            ? 'flex min-h-0 flex-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_var(--lyrics-top-fade,0px),#000_76%,transparent_100%)]'
+            : 'flex min-h-0 flex-1 [mask-image:linear-gradient(180deg,#000_0%,#000_82%,transparent_100%)]'
         }
       />
+      {/* Timing & Tap-to-Sync popover bar above the floating capsule */}
+      {syncOpen && (
+        <div className="liquid-glass absolute bottom-16 left-1/2 z-20 flex max-w-[92%] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-[16px] px-2.5 py-1.5 type-caption-1 text-primary shadow-lg">
+          {tapping ? (
+            <>
+              <span className="max-w-44 truncate px-1 text-secondary">
+                {tapped.length < plainLines.length
+                  ? `${tapped.length + 1}/${plainLines.length}: ${plainLines[tapped.length]?.text}`
+                  : `All ${plainLines.length} lines stamped`}
+              </span>
+              <button
+                type="button"
+                disabled={tapped.length >= plainLines.length}
+                className="rounded-pill bg-key px-2.5 py-1 font-semibold text-white transition-opacity disabled:opacity-40"
+                onClick={stampNextLine}
+              >
+                Tap (Space)
+              </button>
+              <button
+                type="button"
+                disabled={tapped.length === 0}
+                className="rounded-pill px-2 py-1 text-secondary hover:bg-quinary hover:text-primary disabled:opacity-40"
+                onClick={() => setTapped((prev) => prev.slice(0, -1))}
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                disabled={tapped.length === 0}
+                className="rounded-pill bg-quinary px-2.5 py-1 font-medium text-primary hover:opacity-90 disabled:opacity-40"
+                onClick={() => {
+                  if (videoId && tapped.length) {
+                    saveTappedLines(videoId, tapped);
+                    toast('Custom lyric timing saved');
+                  }
+                  setTapping(false);
+                  setTapped([]);
+                }}
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                className="rounded-pill px-2 py-1 text-secondary hover:bg-quinary hover:text-primary"
+                onClick={() => {
+                  setTapping(false);
+                  setTapped([]);
+                }}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="rounded-pill px-1.5 py-1 text-secondary hover:bg-quinary hover:text-primary"
+                title="Earlier 250ms"
+                onClick={() => videoId && nudgeOffset(videoId, -250)}
+              >
+                -250ms
+              </button>
+              <button
+                type="button"
+                className="rounded-pill px-1.5 py-1 text-secondary hover:bg-quinary hover:text-primary"
+                title="Earlier 100ms"
+                onClick={() => videoId && nudgeOffset(videoId, -100)}
+              >
+                -100ms
+              </button>
+              <button
+                type="button"
+                className="min-w-12 rounded-pill bg-quinary px-2 py-1 text-center font-medium tabular-nums text-primary"
+                title="Reset offset to 0ms"
+                onClick={() => videoId && setOffset(videoId, 0)}
+              >
+                {offsetMs > 0 ? `+${offsetMs}ms` : `${offsetMs}ms`}
+              </button>
+              <button
+                type="button"
+                className="rounded-pill px-1.5 py-1 text-secondary hover:bg-quinary hover:text-primary"
+                title="Later 100ms"
+                onClick={() => videoId && nudgeOffset(videoId, 100)}
+              >
+                +100ms
+              </button>
+              <button
+                type="button"
+                className="rounded-pill px-1.5 py-1 text-secondary hover:bg-quinary hover:text-primary"
+                title="Later 250ms"
+                onClick={() => videoId && nudgeOffset(videoId, 250)}
+              >
+                +250ms
+              </button>
+              {plainLines.length > 0 && (
+                <button
+                  type="button"
+                  className="rounded-pill bg-quinary px-2 py-1 font-medium text-primary hover:opacity-90"
+                  onClick={() => {
+                    setTapped([]);
+                    setTapping(true);
+                  }}
+                >
+                  Tap-to-Sync
+                </button>
+              )}
+              <button
+                type="button"
+                className="grid size-7 place-items-center rounded-pill text-secondary hover:bg-quinary hover:text-primary"
+                title="Download .lrc"
+                aria-label="Download .lrc"
+                onClick={handleExportLrc}
+              >
+                <Download size={14} />
+              </button>
+              {(offsetMs !== 0 || hasTapped) && (
+                <button
+                  type="button"
+                  className="grid size-7 place-items-center rounded-pill text-secondary hover:bg-quinary hover:text-primary"
+                  title="Reset custom timing"
+                  aria-label="Reset custom timing"
+                  onClick={() => {
+                    if (videoId) {
+                      clearOverride(videoId);
+                      toast('Reset to provider timing');
+                    }
+                  }}
+                >
+                  <RotateCcw size={14} />
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {/* A floating glass capsule over the lines, revealed with the provider
           picker on hover; the same control in the side panel and full screen. */}
-      <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
+      <div
+        className={`liquid-glass pointer-events-none absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-center overflow-x-auto rounded-pill p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100 ${
+          full ? 'gap-1' : 'gap-0.5'
+        }`}
+      >
         <button
           type="button"
-          className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+          className={`grid ${full ? 'size-9' : 'size-8 shrink-0'} place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
             romanization ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
           }`}
           title="Pronounce"
@@ -430,19 +805,90 @@ function LyricsView({
           aria-pressed={romanization}
           onClick={toggleRomanization}
         >
-          <Speech size={17} />
+          <Speech size={full ? 17 : 15} />
         </button>
         <button
           type="button"
-          className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
-            translation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+          className={`grid ${full ? 'size-9' : 'size-8 shrink-0'} place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+            translated ? 'bg-key/20 text-key' : translation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
           }`}
-          title="Translate"
+          title={translating ? 'Translating…' : 'Translate lyrics'}
           aria-label="Translate"
-          aria-pressed={translation}
-          onClick={toggleTranslation}
+          aria-pressed={translated || translation}
+          onClick={() => (onToggleTranslate ? onToggleTranslate() : toggleTranslation())}
         >
-          <Languages size={17} />
+          {translating ? <PillLoader size={15} /> : <Languages size={full ? 17 : 15} />}
+        </button>
+        {canRomanize && (
+          <button
+            type="button"
+            className={`inline-flex ${full ? 'h-9 px-2.5' : 'h-8 shrink-0 px-2'} items-center gap-1 rounded-pill type-caption-1 font-medium transition-[background-color,color,scale] active:scale-95 ${
+              romanized ? 'bg-key/20 text-key' : 'text-secondary hover:bg-quinary hover:text-primary'
+            }`}
+            title="Romanize Indic script lyrics"
+            aria-label="Romanize"
+            aria-pressed={romanized}
+            onClick={onToggleRomanize}
+          >
+            <Languages size={full ? 15 : 14} />
+            <span>Romanize</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className={`grid ${full ? 'size-9' : 'size-8 shrink-0'} place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+            vocalReduction > 0 ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+          }`}
+          title="Sing mode (vocal remover)"
+          aria-label="Sing mode (vocal remover)"
+          aria-pressed={vocalReduction > 0}
+          onClick={() => setVocalReduction(vocalReduction > 0 ? 0 : 0.85)}
+        >
+          <MicOff size={full ? 17 : 15} />
+        </button>
+        {vocalReduction > 0 && (
+          <input
+            type="range"
+            min={0.2}
+            max={1}
+            step={0.05}
+            value={vocalReduction}
+            aria-label="Vocal reduction strength"
+            onChange={(e) => setVocalReduction(Number(e.target.value))}
+            className="mx-1 h-1.5 w-14 shrink-0 cursor-pointer accent-key"
+          />
+        )}
+        <button
+          type="button"
+          className={`grid ${full ? 'size-9' : 'size-8 shrink-0'} place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+            syncOpen || offsetMs !== 0 || hasTapped
+              ? 'bg-quinary text-primary'
+              : 'text-secondary hover:bg-quinary hover:text-primary'
+          }`}
+          title={syncMode ? `Timing & sync (${syncBadgeText(syncMode) ?? 'Native'})` : 'Timing & sync'}
+          aria-label="Timing & sync"
+          aria-pressed={syncOpen}
+          onClick={() => setSyncOpen((v) => !v)}
+        >
+          <Timer size={full ? 17 : 15} />
+        </button>
+        <button
+          type="button"
+          className={`grid ${full ? 'size-9' : 'size-8 shrink-0'} place-items-center rounded-pill text-secondary transition-[background-color,color,scale] hover:bg-quinary hover:text-primary active:scale-95`}
+          title="Download .lrc"
+          aria-label="Download .lrc"
+          onClick={handleExportLrc}
+        >
+          <Download size={full ? 17 : 15} />
+        </button>
+        <button
+          type="button"
+          className={`grid ${full ? 'size-9' : 'size-8 shrink-0'} place-items-center rounded-pill text-secondary transition-[background-color,color,scale] hover:bg-quinary hover:text-primary active:scale-95`}
+          title="Save Lyric Card PNG"
+          aria-label="Save Lyric Card PNG"
+          onClick={() => void handleSaveLyricCard()}
+        >
+          <ImageDown size={full ? 17 : 15} />
         </button>
       </div>
     </div>
@@ -463,16 +909,21 @@ const PANEL_TOP = desktop?.windowControls && desktop.platform !== 'darwin' ? 'to
 /** The provider picker: which provider these lyrics are from, and the others' answers for this track. */
 function ProviderPicker({
   current,
+  syncMode,
   full,
   videoId: trackId,
   flushTop = false,
 }: {
   current: LyricsSourceId | null;
+  syncMode?: LyricsSyncMode;
   full: boolean;
   videoId?: string;
   flushTop?: boolean;
 }) {
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
+  const nowTitle = usePlayer((s) => s.nowPlaying?.title ?? '');
+  const nowArtist = usePlayer((s) => s.nowPlaying?.artist ?? '');
+  const autoRerank = useLyricsSettings((s) => s.autoRerank);
   const videoId = trackId ?? liveVideoId;
   const states = useLyricsUi((s) => s.states[videoId]) ?? NO_STATES;
   const picked = useLyricsUi((s) => s.picked[videoId]);
@@ -481,6 +932,11 @@ function ProviderPicker({
   const [settings, setSettings] = useState(false);
   const close = useCallback(() => setAnchor(null), []);
   const label = current ? sourceById(current)?.label : 'Lyrics';
+  const badge = syncBadgeText(syncMode);
+  const providersList = useMemo(() => {
+    const enabled = enabledSources();
+    return autoRerank ? rankEnabledSources(enabled, detectLyricsBucket(nowTitle, nowArtist)) : enabled;
+  }, [autoRerank, nowArtist, nowTitle]);
 
   return (
     // Shown on hover: in full screen it sits quietly above the lines; in the
@@ -505,6 +961,11 @@ function ProviderPicker({
           onClick={(e) => setAnchor(e.currentTarget)}
         >
           <span>{label}</span>
+          {badge && (
+            <span className="rounded-pill bg-quinary px-1.5 py-0.5 text-[10px] font-medium leading-none text-secondary">
+              {badge}
+            </span>
+          )}
           <ChevronDown size={14} />
         </button>
         <button
@@ -521,7 +982,7 @@ function ProviderPicker({
             </MenuItem>
             <MenuSeparator />
             <MenuHeader>Providers</MenuHeader>
-            {enabledSources().map((id) => {
+            {providersList.map((id) => {
               const state = states[id];
               return (
                 <MenuItem
@@ -530,6 +991,18 @@ function ProviderPicker({
                   trailing={
                     state === 'pending' ? (
                       <PillLoader size={13} />
+                    ) : state === 'word' ? (
+                      <span className="rounded-pill bg-key/18 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-key">
+                        Word
+                      </span>
+                    ) : state === 'line' ? (
+                      <span className="rounded-pill bg-quinary px-1.5 py-0.5 text-[10px] font-medium leading-none text-secondary">
+                        Line
+                      </span>
+                    ) : state === 'plain' ? (
+                      <span className="rounded-pill bg-quinary px-1.5 py-0.5 text-[10px] font-medium leading-none text-tertiary">
+                        Plain
+                      </span>
                     ) : state === 'found' ? (
                       <Check size={13} />
                     ) : state === 'missing' ? (
@@ -702,6 +1175,57 @@ export function LyricsPanel({
     : 'flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-20 text-center type-[400_12px/16px] text-secondary';
   const emptyTitle = full ? 'type-title-1-emphasized text-primary' : 'type-[600_12px/16px]';
 
+  const canRomanize = Boolean(displayResult && hasIndicScript(displayResult.lines));
+  const translationLang = useLyricsSettings((s) => s.translationLang);
+  const autoTranslate = useLyricsSettings((s) => s.autoTranslate);
+  const [romanize, setRomanize] = useState(false);
+  const [translate, setTranslate] = useState(autoTranslate);
+  const [translating, setTranslating] = useState(false);
+  const [translatedTexts, setTranslatedTexts] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    setRomanize(false);
+    setTranslatedTexts(null);
+    setTranslate(autoTranslate);
+  }, [displayVideoId, autoTranslate]);
+
+  useEffect(() => {
+    if (!translate || !displayResult?.lines.length) {
+      setTranslating(false);
+      return;
+    }
+    const ac = new AbortController();
+    setTranslating(true);
+    void translateLines(displayResult.lines, translationLang, ac.signal)
+      .then((res) => {
+        if (!ac.signal.aborted) setTranslatedTexts(res);
+      })
+      .catch((err) => {
+        if (ac.signal.aborted) return;
+        setTranslate(false);
+        toast(err instanceof Error ? err.message : 'Translation failed');
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setTranslating(false);
+      });
+    return () => ac.abort();
+  }, [translate, displayResult, translationLang]);
+
+  const effectiveLines = useMemo(() => {
+    if (!displayResult) return undefined;
+    let lines = romanize && canRomanize ? romanizeLines(displayResult.lines) : displayResult.lines;
+    if (translate && translatedTexts) {
+      lines = mergeTranslatedLines(lines, translatedTexts, 'bilingual');
+    }
+    return lines;
+  }, [canRomanize, displayResult, romanize, translate, translatedTexts]);
+
+  const effectiveTtml = useMemo(() => {
+    if (!displayResult) return '';
+    const modified = (romanize && canRomanize) || (translate && Boolean(translatedTexts));
+    return modified && effectiveLines ? writeTtml(effectiveLines) : displayResult.ttml;
+  }, [canRomanize, displayResult, effectiveLines, romanize, translate, translatedTexts]);
+
   return (
     <div
       className={full ? `${panel} ${fullSizes}` : `${panel} ${panelThemeClass}`}
@@ -709,7 +1233,13 @@ export function LyricsPanel({
       data-light-lyrics={isLightPanel ? '' : undefined}
     >
       {canvas && variant === 'panel' && !darkSurface && <CanvasBackdrop url={canvas} />}
-      <ProviderPicker current={displayResult?.source ?? null} full={full} videoId={displayVideoId} flushTop={darkSurface} />
+      <ProviderPicker
+        current={displayResult?.source ?? null}
+        syncMode={displayResult?.syncMode}
+        full={full}
+        videoId={displayVideoId}
+        flushTop={darkSurface}
+      />
       {/* Only worth raising when nothing was found: then the hosts behind the extension might have it. */}
       {!holdingPrevious && ungranted.length > 0 && !displayResult && !lyrics.isFetching && (
         <PermissionNotice origins={ungranted} />
@@ -726,27 +1256,33 @@ export function LyricsPanel({
       ) : displayResult ? (
         mountReady ? (
           <LyricsView
-            ttml={displayResult.ttml}
+            ttml={effectiveTtml}
+            lines={effectiveLines}
+            syncMode={displayResult.syncMode}
             full={full}
             trackId={displayVideoId}
             paused={paused || holdingPrevious}
             noBlur={noBlur}
             hasCanvas={Boolean(canvas)}
             darkSurface={darkSurface}
+            canRomanize={canRomanize}
+            romanized={romanize}
+            onToggleRomanize={() => setRomanize((v) => !v)}
+            translated={translate}
+            translating={translating}
+            onToggleTranslate={() => setTranslate((v) => !v)}
           />
         ) : (
           <div className="min-h-0 flex-1" />
         )
-      ) : displayPicked ? (
-        <div className={empty}>
-          <p className={emptyTitle}>Not on {sourceById(displayPicked)?.label ?? 'this provider'}</p>
-          <p>This provider hasn’t got this song. Pick another, or Best available, in the list above.</p>
-        </div>
       ) : (
-        <div className={empty}>
-          <p className={emptyTitle}>No lyrics available</p>
-          <p>None of the lyric providers has this song. Try another in the list above.</p>
-        </div>
+        <NoLyricsView
+          videoId={displayVideoId}
+          full={full}
+          picked={displayPicked}
+          light={isLightPanel}
+          paused={paused || holdingPrevious}
+        />
       )}
     </div>
   );

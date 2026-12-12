@@ -103,13 +103,14 @@ import androidx.compose.ui.composed
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.compose.resources.painterResource
@@ -833,16 +834,22 @@ internal fun PlayerActionRow(
                 RepeatModes.ONE -> BitChordIcons.QueueRepeatOne
                 else -> null
             }
-            // Blend the queue glyph and badge as one piece so the badge can
-            // cover the list strokes without blending into them.
+            // Keep the glyphs' shared artwork blend, but lay the press disc
+            // behind that layer so its translucency isn't dodged with the ink.
             val blendInParent = repeatIcon != null && LocalPlayerChrome.current
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
                     .offset { IntOffset(-(closeIn.toPx() * compactness.value).roundToInt(), 0) }
+                    .then(if (repeatIcon != null) Modifier.queueRepeatDisc(queueRepeatBadgePresence) else Modifier)
                     .then(
-                        if (queueOpen && !BOTTOM_ROW_BRIGHT) Modifier.additiveChrome(blendInParent)
-                        else Modifier.brightRowChrome(blendInParent),
+                        when {
+                            blendInParent && queueOpen && !BOTTOM_ROW_BRIGHT -> Modifier.additiveChrome(true)
+                            blendInParent -> Modifier.brightRowChrome(blendInParent)
+                            // Even in plain mode, the cut-out must erase only queue ink.
+                            repeatIcon != null -> Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            else -> Modifier
+                        },
                     ),
             ) {
                 val repeatStatus = if (queueOpen) null else when (repeatMode) {
@@ -887,27 +894,46 @@ internal fun rememberQueueRepeatBadgePresence(queueOpen: Boolean, repeatMode: In
 
 @Composable
 private fun QueueRepeatBadge(icon: ImageVector, presence: State<Float>, chrome: Boolean, modifier: Modifier) {
-    // Within the shared blend use the same disc ink as other player buttons.
-    // Flatten it here so underlying list strokes do not shine through it.
-    val disc = if (chrome) discFill(chrome = true) else chromeWhite(0.34f)
     val ink = if (chrome) brightRowInk() else chromeWhite(0.95f)
     Box(
-        modifier = modifier.absolutePadding(top = 4.dp, right = 4.dp),
+        // Knock the overlapping list stroke out before adding the repeat ink.
+        modifier = modifier.queueRepeatDisc(presence, cutout = true)
+            .absolutePadding(top = QueueRepeatBadgeInset, right = QueueRepeatBadgeInset),
         contentAlignment = AbsoluteAlignment.TopRight,
     ) {
         Box(
-            modifier = Modifier.size(17.dp)
+            modifier = Modifier.size(QueueRepeatBadgeSize)
                 .graphicsLayer {
                     val shown = presence.value
                     alpha = shown
-                    val scale = 0.8f + 0.2f * shown
+                    val scale = queueRepeatBadgeScale(shown)
                     scaleX = scale
                     scaleY = scale
-                }
-                .background(disc.compositeOver(Color.Black), CircleShape),
+                },
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(13.dp))
+        }
+    }
+}
+
+private val QueueRepeatBadgeInset = 4.dp
+private val QueueRepeatBadgeSize = 17.dp
+private fun queueRepeatBadgeScale(shown: Float) = 0.8f + 0.2f * shown
+
+private fun Modifier.queueRepeatDisc(presence: State<Float>, cutout: Boolean = false): Modifier = drawWithCache {
+    val radius = QueueRepeatBadgeSize.roundToPx() / 2f
+    val inset = QueueRepeatBadgeInset.roundToPx()
+    val center = Offset(size.width - inset - radius, inset + radius)
+    val brush = if (cutout) playerPressCircleBrush(Color.Black, center, radius, alpha = 1f)
+    else playerPressCircleBrush(Color.White, center, radius)
+    val blendMode = if (cutout) BlendMode.DstOut else BlendMode.SrcOver
+    onDrawBehind {
+        val shown = presence.value
+        if (shown > 0f) {
+            scale(queueRepeatBadgeScale(shown), pivot = center) {
+                drawCircle(brush, radius, center, alpha = shown, blendMode = blendMode)
+            }
         }
     }
 }

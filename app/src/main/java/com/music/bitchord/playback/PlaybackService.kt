@@ -12000,16 +12000,17 @@ class PlaybackService : MediaLibraryService() {
 /**
  * The stock renderers, plus FFmpeg after the MediaCodec one.
  *
- * FFmpeg comes last so it only gets a track no platform decoder takes: Dolby
- * Digital (Plus, Atmos) on phones without Dolby's own decoder. Atmos
+ * FFmpeg comes last so it only gets a track no platform decoder takes: AC-4
+ * and Dolby Digital (Plus, Atmos) on phones without Dolby's own decoder. Atmos
  * then plays as its 5.1 bed, folded down to stereo — the object layer needs
  * Dolby's decoder, which is the only thing that can read it. Same sink as the
  * MediaCodec renderer, so the DSP chain and the precision path see no
  * difference between the two.
  *
- * ALAC and AC-4 go to FFmpeg on every device, because MediaCodec is never
- * offered them ([withoutUnreliablePlatformDecoders]); the platform AC-4 decoders proved
- * unreliable, much as the ALAC ones below did. Samsung ships no ALAC codec, which is where FFmpeg
+ * ALAC goes to FFmpeg on every device, because MediaCodec is never offered
+ * it ([withoutUnreliablePlatformDecoders]). AC-4 tries the platform decoder
+ * first, Dolby's where the phone has it, and falls to FFmpeg only where none
+ * claims it. Samsung ships no ALAC codec, which is where FFmpeg
  * was proved; Qualcomm vendor images ship `c2.qti.alac.sw.decoder`, which
  * released itself on its first input buffer (realme RMX3842, Android 16) and
  * misreports position on the tracks it does play. A codec that fails mid-

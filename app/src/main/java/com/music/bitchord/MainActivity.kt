@@ -6434,7 +6434,7 @@ private fun BitChordApp(
                 logoTint = if (onboardingVisible) Color.White else MaterialTheme.colorScheme.onBackground,
                 background = if (onboardingVisible) Color.Black else MaterialTheme.colorScheme.background,
                 blurEnabled = !reduceDynamicBlur,
-                withHomeRise = homeLaunchMotion != null,
+                withHomeRise = !onboardingVisible,
                 onFinished = dismissLaunchLogo,
             )
         }

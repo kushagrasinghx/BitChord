@@ -36,6 +36,7 @@ var (
 		config.PresenceMaxEntries,
 	)
 	presenceLimiter = newIPRateLimiter(time.Minute, config.PresencePingsPerMinute, config.PresenceRateLimitMaxIPs)
+	friendStore     = presence.NewFriendStore()
 	upgrader = websocket.Upgrader{
 		// Answered only to a browser that offered it with its token (see
 		// parseSocketToken); a native client offers no subprotocol and gets none.
@@ -67,6 +68,19 @@ func main() {
 	mux.HandleFunc("POST /api/presence", handlePresence)
 	mux.HandleFunc("GET /api/stats/live", handleLiveStats)
 	mux.HandleFunc("GET /api/stats/live/badge.svg", handleLiveBadge)
+
+	// Remote provider config
+	mux.HandleFunc("GET /api/config/providers", handleProviderConfig)
+
+	// Friends & live listening profiles
+	mux.HandleFunc("POST /api/friends/register", handleFriendsRegister)
+	mux.HandleFunc("POST /api/friends/profile", handleFriendsProfile)
+	mux.HandleFunc("POST /api/friends/heartbeat", handleFriendsHeartbeat)
+	mux.HandleFunc("GET /api/friends", handleFriendsList)
+	mux.HandleFunc("POST /api/friends/add", handleFriendsAdd)
+	mux.HandleFunc("POST /api/friends/accept", handleFriendsAccept)
+	mux.HandleFunc("POST /api/friends/remove", handleFriendsRemove)
+	mux.HandleFunc("GET /ws/friends", handleFriendsWebSocket)
 
 	// Web invite endpoint
 	mux.HandleFunc("GET /invite/{code}", handleInviteLanding)
@@ -371,6 +385,365 @@ func handleLiveBadge(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate, max-age=0")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(svg))
+}
+
+// Remote Provider Config
+
+func handleProviderConfig(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	jsonResponse(w, http.StatusOK, map[string]interface{}{
+		"version": 1,
+		"friends": map[string]interface{}{
+			"pollIntervalMs":        25000,
+			"offlinePollIntervalMs": 60000,
+			"heartbeatIntervalMs":   60000,
+			"wsEnabled":             true,
+		},
+		"providers": map[string]interface{}{
+			"cooldownThreshold": 3,
+			"cooldownMs":        30000,
+			"matchCacheTtlDays": 30,
+		},
+		"serverMs": clock.NowMs(),
+	})
+}
+
+// Friends & Live Listening Profiles
+
+type friendConn struct {
+	conn    *websocket.Conn
+	writeMu sync.Mutex
+}
+
+func (fc *friendConn) writeJSON(v interface{}) error {
+	fc.writeMu.Lock()
+	defer fc.writeMu.Unlock()
+	_ = fc.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	return fc.conn.WriteJSON(v)
+}
+
+var (
+	friendSocketsMu sync.RWMutex
+	friendSockets   = make(map[string]map[*friendConn]struct{})
+)
+
+func attachFriendSocket(friendCode string, fc *friendConn) {
+	friendSocketsMu.Lock()
+	defer friendSocketsMu.Unlock()
+	if friendSockets[friendCode] == nil {
+		friendSockets[friendCode] = make(map[*friendConn]struct{})
+	}
+	friendSockets[friendCode][fc] = struct{}{}
+}
+
+func detachFriendSocket(friendCode string, fc *friendConn) {
+	friendSocketsMu.Lock()
+	defer friendSocketsMu.Unlock()
+	if conns := friendSockets[friendCode]; conns != nil {
+		delete(conns, fc)
+		if len(conns) == 0 {
+			delete(friendSockets, friendCode)
+		}
+	}
+}
+
+func notifyFriendsDirty(codes ...string) {
+	seen := make(map[string]bool, len(codes))
+	targets := make([]*friendConn, 0, len(codes))
+	friendSocketsMu.RLock()
+	for _, code := range codes {
+		if code == "" || seen[code] {
+			continue
+		}
+		seen[code] = true
+		for fc := range friendSockets[code] {
+			targets = append(targets, fc)
+		}
+	}
+	friendSocketsMu.RUnlock()
+
+	if len(targets) == 0 {
+		return
+	}
+	frame := map[string]interface{}{
+		"type":     "friends_dirty",
+		"serverMs": clock.NowMs(),
+	}
+	for _, fc := range targets {
+		_ = fc.writeJSON(frame)
+	}
+}
+
+func notifyFriendsForToken(token string, extraCodes ...string) {
+	self, friends, _ := friendStore.Snapshot(token)
+	codes := make([]string, 0, len(friends)+len(extraCodes)+1)
+	if self != nil {
+		codes = append(codes, self.FriendCode)
+	}
+	for _, f := range friends {
+		codes = append(codes, f.FriendCode)
+	}
+	codes = append(codes, extraCodes...)
+	if len(codes) > 0 {
+		go notifyFriendsDirty(codes...)
+	}
+}
+
+func handleFriendsWebSocket(w http.ResponseWriter, r *http.Request) {
+	token := parseSocketToken(r)
+	if token == "" {
+		http.Error(w, "missing token", http.StatusUnauthorized)
+		return
+	}
+	self := friendStore.Authenticate(token)
+	if self == nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		log.Printf("Friends WebSocket upgrade failed: %v", err)
+		return
+	}
+	conn.SetReadLimit(config.WebSocketMaxBytes)
+	_ = conn.SetReadDeadline(time.Now().Add(time.Duration(config.ConnectionIdleMs) * time.Millisecond))
+
+	fc := &friendConn{conn: conn}
+	attachFriendSocket(self.FriendCode, fc)
+	defer func() {
+		detachFriendSocket(self.FriendCode, fc)
+		_ = conn.Close()
+	}()
+
+	_ = fc.writeJSON(map[string]interface{}{
+		"type":       "friends_ready",
+		"friendCode": self.FriendCode,
+		"serverMs":   clock.NowMs(),
+	})
+
+	for {
+		var raw map[string]interface{}
+		if err := conn.ReadJSON(&raw); err != nil {
+			break
+		}
+		_ = conn.SetReadDeadline(time.Now().Add(time.Duration(config.ConnectionIdleMs) * time.Millisecond))
+		if kind, _ := raw["type"].(string); kind == protocol.FramePing {
+			_ = fc.writeJSON(map[string]interface{}{
+				"type":     protocol.FramePong,
+				"clientMs": raw["clientMs"],
+				"serverMs": clock.NowMs(),
+			})
+		}
+	}
+}
+
+func handleFriendsRegister(w http.ResponseWriter, r *http.Request) {
+	if !presenceLimiter.Allow(clientIP(r)) {
+		jsonError(w, http.StatusTooManyRequests, "rate_limited", "Too many requests from this address.")
+		return
+	}
+	var body struct {
+		DisplayName string  `json:"displayName"`
+		AvatarUrl   *string `json:"avatarUrl"`
+	}
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	p := friendStore.Register(body.DisplayName, body.AvatarUrl, parseBearerToken(r), clock.NowMs())
+	jsonResponse(w, http.StatusOK, map[string]interface{}{
+		"token":   p.Token,
+		"profile": p.ToSelfWire(),
+	})
+}
+
+func handleFriendsProfile(w http.ResponseWriter, r *http.Request) {
+	token := parseBearerToken(r)
+	if token == "" {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Missing bearer token.")
+		return
+	}
+	var body struct {
+		DisplayName    *string               `json:"displayName"`
+		AvatarUrl      *string               `json:"avatarUrl"`
+		Bio            *string               `json:"bio"`
+		Anthem         *presence.SharedTrack `json:"anthem"`
+		ClearAnthem    bool                  `json:"clearAnthem"`
+		TopArtists     []string              `json:"topArtists"`
+		MoodTag        *string               `json:"moodTag"`
+		ShareActivity  *bool                 `json:"shareActivity"`
+		PrivateSession *bool                 `json:"privateSession"`
+		PartyCode      *string               `json:"partyCode"`
+		ClearParty     bool                  `json:"clearParty"`
+	}
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	p := friendStore.UpdateProfile(token, presence.ProfileUpdate{
+		DisplayName:    body.DisplayName,
+		AvatarUrl:      body.AvatarUrl,
+		Bio:            body.Bio,
+		Anthem:         body.Anthem,
+		ClearAnthem:    body.ClearAnthem,
+		TopArtists:     body.TopArtists,
+		MoodTag:        body.MoodTag,
+		ShareActivity:  body.ShareActivity,
+		PrivateSession: body.PrivateSession,
+		PartyCode:      body.PartyCode,
+		ClearParty:     body.ClearParty,
+	}, clock.NowMs())
+	if p == nil {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Unknown friend profile token.")
+		return
+	}
+	notifyFriendsForToken(token)
+	jsonResponse(w, http.StatusOK, map[string]interface{}{
+		"profile": p.ToSelfWire(),
+	})
+}
+
+func handleFriendsHeartbeat(w http.ResponseWriter, r *http.Request) {
+	token := parseBearerToken(r)
+	if token == "" {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Missing bearer token.")
+		return
+	}
+	var body struct {
+		NowPlaying *presence.SharedTrack `json:"nowPlaying"`
+		IsPlaying  bool                  `json:"isPlaying"`
+		PartyCode  *string               `json:"partyCode"`
+	}
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	p := friendStore.Heartbeat(token, body.NowPlaying, body.IsPlaying, body.PartyCode, clock.NowMs())
+	if p == nil {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Unknown friend profile token.")
+		return
+	}
+	notifyFriendsForToken(token)
+	jsonResponse(w, http.StatusOK, map[string]interface{}{
+		"ok":      true,
+		"profile": p.ToSelfWire(),
+	})
+}
+
+func handleFriendsList(w http.ResponseWriter, r *http.Request) {
+	token := parseBearerToken(r)
+	if token == "" {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Missing bearer token.")
+		return
+	}
+	self, friends, incoming := friendStore.Snapshot(token)
+	if self == nil {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Unknown friend profile token.")
+		return
+	}
+	friendsWire := make([]map[string]interface{}, 0, len(friends))
+	for _, f := range friends {
+		friendsWire = append(friendsWire, f.ToFriendWire())
+	}
+	incomingWire := make([]map[string]interface{}, 0, len(incoming))
+	for _, f := range incoming {
+		incomingWire = append(incomingWire, f.ToFriendWire())
+	}
+	jsonResponse(w, http.StatusOK, map[string]interface{}{
+		"self":     self.ToSelfWire(),
+		"friends":  friendsWire,
+		"incoming": incomingWire,
+		"serverMs": clock.NowMs(),
+	})
+}
+
+func handleFriendsAdd(w http.ResponseWriter, r *http.Request) {
+	token := parseBearerToken(r)
+	if token == "" {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Missing bearer token.")
+		return
+	}
+	var body struct {
+		FriendCode string `json:"friendCode"`
+	}
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	status, target := friendStore.AddFriend(token, body.FriendCode)
+	switch status {
+	case "unauthorized":
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Unknown friend profile token.")
+		return
+	case "invalid_code":
+		jsonError(w, http.StatusUnprocessableEntity, "invalid_code", "Enter a valid BitChord friend code (e.g. BC-XXXX-XXXX).")
+		return
+	case "not_found":
+		jsonError(w, http.StatusNotFound, "not_found", "No listener found with that friend code.")
+		return
+	}
+	var friendWire interface{}
+	if target != nil {
+		friendWire = target.ToFriendWire()
+		notifyFriendsForToken(token, target.FriendCode)
+	}
+	jsonResponse(w, http.StatusOK, map[string]interface{}{
+		"status": status,
+		"friend": friendWire,
+	})
+}
+
+func handleFriendsAccept(w http.ResponseWriter, r *http.Request) {
+	token := parseBearerToken(r)
+	if token == "" {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Missing bearer token.")
+		return
+	}
+	var body struct {
+		FriendCode string `json:"friendCode"`
+	}
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	if friendStore.Authenticate(token) == nil {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Unknown friend profile token.")
+		return
+	}
+	ok, target := friendStore.AcceptFriend(token, body.FriendCode)
+	if !ok {
+		jsonError(w, http.StatusNotFound, "request_not_found", "No pending friend request for that code.")
+		return
+	}
+	var friendWire interface{}
+	if target != nil {
+		friendWire = target.ToFriendWire()
+		notifyFriendsForToken(token, target.FriendCode)
+	}
+	jsonResponse(w, http.StatusOK, map[string]interface{}{
+		"ok":     true,
+		"friend": friendWire,
+	})
+}
+
+func handleFriendsRemove(w http.ResponseWriter, r *http.Request) {
+	token := parseBearerToken(r)
+	if token == "" {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Missing bearer token.")
+		return
+	}
+	var body struct {
+		FriendCode string `json:"friendCode"`
+	}
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	if friendStore.Authenticate(token) == nil {
+		jsonError(w, http.StatusUnauthorized, "unauthorized", "Unknown friend profile token.")
+		return
+	}
+	removed := friendStore.RemoveFriend(token, body.FriendCode)
+	if removed {
+		notifyFriendsForToken(token, presence.NormaliseFriendCode(body.FriendCode))
+	}
+	jsonResponse(w, http.StatusOK, map[string]interface{}{
+		"ok": removed,
+	})
 }
 
 func handleCreateParty(w http.ResponseWriter, r *http.Request) {
@@ -1176,6 +1549,16 @@ func applyControl(p *party.Party, member *party.Member, action string, frame map
 		}
 		return true, "", ""
 
+	case protocol.ActionQueueVote:
+		vid, _ := frame["videoId"].(string)
+		if vid == "" {
+			return false, "missing_track", "queueVote requires videoId"
+		}
+		if !p.Playback.VoteUpcoming(&member.MemberId, vid) {
+			return false, "not_found", "Track is not in the upcoming queue"
+		}
+		return true, "", ""
+
 	case protocol.ActionNext:
 		if !p.Playback.Step(&member.MemberId, 1, &member.DisplayName) {
 			return false, "end_of_queue", "Already at the end of the queue."
@@ -1266,6 +1649,7 @@ func activityFrame(member *party.Member, action string, frame map[string]interfa
 	case protocol.ActionQueueRemove: detail = "Removed a track from the queue"
 	case protocol.ActionQueueClear: detail = "Cleared upcoming tracks"
 	case protocol.ActionQueueMove: detail = "Reordered the upcoming queue"
+	case protocol.ActionQueueVote: detail = "Voted on an upcoming song"
 	case protocol.ActionNext: detail = "Skipped to the next song"
 	case protocol.ActionPrevious: detail = "Went back to the previous song"
 	case protocol.ActionPlay: detail = "Started playback"

@@ -54,6 +54,7 @@ export interface PartyQueue {
   seq: number;
   index: number;
   items: PartyTrack[];
+  votes?: Record<string, string[]>;
 }
 
 export interface PartySnapshot {

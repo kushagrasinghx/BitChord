@@ -88,25 +88,27 @@ func TrackFromWire(raw map[string]interface{}) *Track {
 
 // PlaybackState tracks playhead, playback mode, anchor timestamps, and queue sequencing.
 type PlaybackState struct {
-	Track         *Track   `json:"track"`
-	Queue         []*Track `json:"-"`
-	QueueIndex    int      `json:"queueIndex"`
-	IsPlaying     bool     `json:"isPlaying"`
-	PositionMs    int64    `json:"positionMs"`
-	AnchorMs      int64    `json:"anchorMs"`
-	Seq           int      `json:"seq"`
-	QueueSeq      int      `json:"queueSeq"`
-	UpdatedBy     *string  `json:"updatedBy"`
-	UpdatedAtMs   int64    `json:"updatedAtMs"`
-	StartedBy     *string  `json:"startedBy"`
-	StartedByName *string  `json:"startedByName"`
-	AutoplayEnabled bool   `json:"autoplayEnabled"`
+	Track         *Track                     `json:"track"`
+	Queue         []*Track                   `json:"-"`
+	Votes         map[string]map[string]bool `json:"-"`
+	QueueIndex    int                        `json:"queueIndex"`
+	IsPlaying     bool                       `json:"isPlaying"`
+	PositionMs    int64                      `json:"positionMs"`
+	AnchorMs      int64                      `json:"anchorMs"`
+	Seq           int                        `json:"seq"`
+	QueueSeq      int                        `json:"queueSeq"`
+	UpdatedBy     *string                    `json:"updatedBy"`
+	UpdatedAtMs   int64                      `json:"updatedAtMs"`
+	StartedBy     *string                    `json:"startedBy"`
+	StartedByName *string                    `json:"startedByName"`
+	AutoplayEnabled bool                     `json:"autoplayEnabled"`
 }
 
 func NewPlaybackState() *PlaybackState {
 	now := clock.NowMs()
 	return &PlaybackState{
 		Queue:       make([]*Track, 0),
+		Votes:       make(map[string]map[string]bool),
 		QueueIndex:  -1,
 		AnchorMs:    now,
 		UpdatedAtMs: now,
@@ -436,6 +438,54 @@ func (p *PlaybackState) MoveUpcoming(memberId *string, fromIdx, toIdx int, video
 	return true
 }
 
+// VoteUpcoming toggles a member's upvote for an upcoming track and re-sorts
+// the upcoming queue by descending vote count while preserving relative order on ties.
+func (p *PlaybackState) VoteUpcoming(memberId *string, videoId string) bool {
+	if memberId == nil || *memberId == "" || videoId == "" {
+		return false
+	}
+	if p.Votes == nil {
+		p.Votes = make(map[string]map[string]bool)
+	}
+	upcomingStart := p.QueueIndex + 1
+	if upcomingStart < 0 {
+		upcomingStart = 0
+	}
+	found := false
+	for i := upcomingStart; i < len(p.Queue); i++ {
+		if p.Queue[i].VideoId == videoId {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return false
+	}
+
+	voters := p.Votes[videoId]
+	if voters == nil {
+		voters = make(map[string]bool)
+		p.Votes[videoId] = voters
+	}
+	if voters[*memberId] {
+		delete(voters, *memberId)
+		if len(voters) == 0 {
+			delete(p.Votes, videoId)
+		}
+	} else {
+		voters[*memberId] = true
+	}
+
+	if upcomingStart < len(p.Queue) {
+		upcoming := p.Queue[upcomingStart:]
+		sort.SliceStable(upcoming, func(i, j int) bool {
+			return len(p.Votes[upcoming[i].VideoId]) > len(p.Votes[upcoming[j].VideoId])
+		})
+	}
+	p.touchQueue(memberId)
+	return true
+}
+
 func (p *PlaybackState) Step(memberId *string, delta int, memberName *string) bool {
 	target := p.QueueIndex + delta
 	if target < 0 || target >= len(p.Queue) {
@@ -481,10 +531,23 @@ func (p *PlaybackState) SetAutoplay(memberId *string, enabled bool) {
 }
 
 func (p *PlaybackState) QueueToWire() map[string]interface{} {
+	votesWire := make(map[string][]string, len(p.Votes))
+	for vid, voters := range p.Votes {
+		if len(voters) == 0 {
+			continue
+		}
+		list := make([]string, 0, len(voters))
+		for mid := range voters {
+			list = append(list, mid)
+		}
+		sort.Strings(list)
+		votesWire[vid] = list
+	}
 	return map[string]interface{}{
 		"seq":   p.QueueSeq,
 		"index": p.QueueIndex,
 		"items": p.Queue,
+		"votes": votesWire,
 	}
 }
 

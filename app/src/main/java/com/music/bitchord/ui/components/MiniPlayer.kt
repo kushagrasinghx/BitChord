@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitDragOrCancellation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -28,12 +29,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -42,12 +43,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,13 +60,14 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.playback.MusicOnlyPlayback
-import com.music.bitchord.ui.player.PlayerDock
+import com.music.bitchord.ui.player.PlayerContainerMorph
 import com.music.bitchord.ui.player.PlayerSkipGlyph
 import com.music.bitchord.ui.player.PlayerSkipMotion
 import com.music.bitchord.ui.player.rememberPlayerSkipMotion
 import com.music.bitchord.ui.player.PlayerPlayPauseGlyph
 import com.music.bitchord.ui.player.rememberPlayerPlayPauseMotion
 import com.music.bitchord.ui.player.AndroidMusicVideo
+import com.music.bitchord.ui.player.rememberMiniMorphCapture
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.animateDpAsState
@@ -74,6 +75,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -184,12 +186,17 @@ private fun pullLift(pulled: Float, ease: Float): Float =
  *
  * Implemented by the host, which owns the player's sheet.
  */
-interface MiniPlayerPull {
-    /** The finger moved this far, in pixels — negative is upwards. */
-    fun drag(delta: Float)
+internal interface MiniPlayerPull {
+    /** Starts with the slop displacement, in pixels. Negative is upwards. */
+    fun startPull(delta: Float): Gesture?
 
-    /** The finger lifted, moving this fast in pixels a second. */
-    fun release(velocity: Float)
+    interface Gesture {
+        val isActive: Boolean
+        fun drag(delta: Float)
+
+        /** Pixels per second on release; null if the gesture was cancelled. */
+        fun finish(velocity: Float?)
+    }
 }
 
 /**
@@ -277,71 +284,62 @@ internal fun Modifier.miniPlayerGestures(
                 return@awaitEachGesture
             }
 
-            val target = currentPull ?: return@awaitEachGesture
-            settle[0]?.cancel()
-            val tracker = VelocityTracker()
-            tracker.addPointerInputChange(down)
-            tracker.addPointerInputChange(slopped)
             // The player gets all of it from the touch down, slop included, so
             // it starts out level with the finger. The bar starts from here,
             // from nothing: lifted by the slop as well, it jumped a few pixels
             // in one frame before it began to follow.
-            target.drag(slopped.position.y - down.position.y)
-            var pulled = 0f
-            val finished = drag(pointer) { change ->
-                val delta = change.positionChange().y
-                change.consume()
-                tracker.addPointerInputChange(change)
-                pulled -= delta
-                target.drag(delta)
-                lift.floatValue = pullLift(pulled, liftEase)
+            val gesture = currentPull?.startPull(slopped.position.y - down.position.y) ?: return@awaitEachGesture
+            settle[0]?.cancel()
+            var liftReleased = false
+            fun releaseLift() {
+                if (liftReleased) return
+                liftReleased = true
+                val from = lift.floatValue
+                settle[0] = scope.launch {
+                    animate(
+                        initialValue = from,
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.65f,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    ) { value, _ -> lift.floatValue = value }
+                }
             }
-            target.release(
-                if (finished) tracker.calculateVelocity().y.coerceIn(-maxVelocity, maxVelocity) else 0f,
-            )
-            // Let go, the bar springs home: under the player on its way up, or
-            // in full view if the pull fell short and the player went back.
-            val from = lift.floatValue
-            settle[0] = scope.launch {
-                animate(
-                    initialValue = from,
-                    targetValue = 0f,
-                    animationSpec = spring(
-                        dampingRatio = 0.65f,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                ) { value, _ -> lift.floatValue = value }
+            val watchOwnership = scope.launch {
+                snapshotFlow { gesture.isActive }.first { !it }
+                releaseLift()
+            }
+            var releaseVelocity: Float? = null
+            try {
+                val tracker = VelocityTracker()
+                tracker.addPointerInputChange(down)
+                tracker.addPointerInputChange(slopped)
+                var pulled = 0f
+                var activePointer = pointer
+                while (gesture.isActive) {
+                    val change = awaitDragOrCancellation(activePointer) ?: break
+                    if (!gesture.isActive) break
+                    if (change.changedToUpIgnoreConsumed()) {
+                        releaseVelocity = tracker.calculateVelocity().y.coerceIn(-maxVelocity, maxVelocity)
+                        break
+                    }
+                    val delta = change.positionChange().y
+                    change.consume()
+                    tracker.addPointerInputChange(change)
+                    pulled -= delta
+                    gesture.drag(delta)
+                    lift.floatValue = pullLift(pulled, liftEase)
+                    activePointer = change.id
+                }
+            } finally {
+                watchOwnership.cancel()
+                // Folding the glass bar can dispose this accessory before the pointer lifts.
+                gesture.finish(releaseVelocity)
+                releaseLift()
             }
         }
     }.graphicsLayer { translationY = -lift.floatValue }
-}
-
-/**
- * The mini player's cover as one end of the player opening and closing — see
- * [PlayerDock]. Shared by both mini-player materials.
- *
- * Reports where it is on being placed, and nothing more: the coordinates are
- * the same object for as long as the cover is on screen, and the player turns
- * them into a position only on the frames it is actually flying to them, so a
- * bar folding and unfolding on every scroll pays nothing for this.
- *
- * Stands aside while the player's own artwork is on its way to or from here.
- * Read at draw, off the sheet's offset — a layer property per frame of the
- * sheet's travel, never a recomposition of the bar.
- */
-@Composable
-internal fun Modifier.playerDockArt(dock: PlayerDock?, corner: Dp): Modifier {
-    if (dock == null) return this
-    val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    DisposableEffect(dock) {
-        onDispose { placed[0]?.let(dock::releaseMiniArt) }
-    }
-    return this
-        .onPlaced { coordinates ->
-            placed[0] = coordinates
-            dock.reportMiniArt(coordinates, corner)
-        }
-        .graphicsLayer { alpha = if (dock.coversMiniArt) 0f else 1f }
 }
 
 /** The mini player's cover for a music video: 16:9 at the cover's 40dp height. */
@@ -350,7 +348,7 @@ private val VIDEO_ART_WIDTH = 71.dp
 /** Frosted mini player that rides just above the floating tab bar. */
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
-fun MiniPlayer(
+internal fun MiniPlayer(
     song: Song,
     isPlaying: Boolean,
     isLoading: Boolean,
@@ -362,8 +360,7 @@ fun MiniPlayer(
     /** @see com.music.bitchord.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
     onBlockedControl: () -> Unit = {},
-    /** Where the player's artwork lands when it closes into this bar. */
-    dock: PlayerDock? = null,
+    morph: PlayerContainerMorph? = null,
     /** Dragging the bar up into the player. */
     pull: MiniPlayerPull? = null,
     /** False while the expanded player covers this bar. */
@@ -385,6 +382,7 @@ fun MiniPlayer(
     // a pill instead of a rounded rectangle. Same idiom as [FloatingBottomBar]
     // directly below it, so the two shapes are the same family.
     val shape = RoundedCornerShape(percent = 50)
+    val capture = rememberMiniMorphCapture(morph)
     Box(
         modifier = modifier
             .padding(horizontal = BAR_GUTTER)
@@ -402,6 +400,7 @@ fun MiniPlayer(
                 locked = controlsLocked,
                 onBlocked = onBlockedControl,
             )
+            .then(capture?.surfaceModifier() ?: Modifier)
             .clip(shape)
             .then(
                 if (reduceDynamicBlur) {
@@ -414,10 +413,11 @@ fun MiniPlayer(
                 },
             )
             .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
+            .then(capture?.contentModifier() ?: Modifier)
             // Deliberately silent: the whole bar is the target, so it catches
             // stray taps meant for the page behind it, and the sheet rising is
             // its own confirmation. The glyphs on it still buzz.
-            .clickable(onClick = onExpand),
+            .clickable(onClick = { if (morph?.miniOwnsInput != false) onExpand() }),
     ) {
         Row(
             modifier = Modifier
@@ -438,7 +438,6 @@ fun MiniPlayer(
             Box(
                 modifier = Modifier
                     .size(width = artWidth, height = 40.dp)
-                    .playerDockArt(dock, ART_CORNER)
                     .clip(RoundedCornerShape(ART_CORNER))
                     .thumbnailBorder(RoundedCornerShape(ART_CORNER))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -458,7 +457,7 @@ fun MiniPlayer(
                 }
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).then(capture?.titleModifier() ?: Modifier)) {
                 // The badge in the artist line's colour and a long line faded
                 // out at its end, as on the glass bar's mini player.
                 ExplicitSongTitle(

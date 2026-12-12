@@ -63,7 +63,8 @@ import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConne
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.playback.MusicOnlyPlayback
-import com.music.bitchord.ui.player.PlayerDock
+import com.music.bitchord.ui.player.PlayerContainerMorph
+import com.music.bitchord.ui.player.rememberMiniMorphCapture
 import com.music.bitchord.ui.player.rememberPlayerSkipMotion
 import com.music.bitchord.ui.player.PlayerPlayPauseGlyph
 import com.music.bitchord.ui.player.rememberPlayerPlayPauseMotion
@@ -91,7 +92,7 @@ import androidx.compose.foundation.layout.fillMaxSize
  * bar is then the tab pill and Search alone, and the collapse still works.
  */
 @Composable
-fun GlassNavBar(
+internal fun GlassNavBar(
     tabs: List<BottomTab>,
     selectedIndex: Int,
     onTabSelected: (Int) -> Unit,
@@ -106,8 +107,7 @@ fun GlassNavBar(
     /** @see com.music.bitchord.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
     onBlockedControl: () -> Unit = {},
-    /** Where the player's artwork lands when it closes into this bar. */
-    dock: PlayerDock? = null,
+    morph: PlayerContainerMorph? = null,
     /** Dragging the bar's player up into the full player. */
     pull: MiniPlayerPull? = null,
     /** False while the expanded player covers either accessory density. */
@@ -167,7 +167,7 @@ fun GlassNavBar(
                     onExpand = onExpand,
                     controlsLocked = controlsLocked,
                     onBlockedControl = onBlockedControl,
-                    dock = dock,
+                    morph = morph,
                     pull = pull,
                     modifier = accessoryModifier.then(glassSurface()),
                     autoMixArtwork = autoMixArtwork,
@@ -189,7 +189,7 @@ fun GlassNavBar(
                     onExpand = onExpand,
                     controlsLocked = controlsLocked,
                     onBlockedControl = onBlockedControl,
-                    dock = dock,
+                    morph = morph,
                     pull = pull,
                     modifier = accessoryModifier.fillMaxWidth().then(glassSurface()),
                     autoMixArtwork = autoMixArtwork,
@@ -311,7 +311,7 @@ private fun GlassNowPlaying(
     onExpand: () -> Unit,
     controlsLocked: Boolean,
     onBlockedControl: () -> Unit,
-    dock: PlayerDock?,
+    morph: PlayerContainerMorph?,
     pull: MiniPlayerPull?,
     modifier: Modifier = Modifier,
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)?,
@@ -343,6 +343,7 @@ private fun GlassNowPlaying(
     )
     val glyphSlot = if (isInline) 32.dp else 40.dp
     val glyphSize = if (isInline) 24.dp else EXPANDED_GLYPH_SIZE
+    val capture = rememberMiniMorphCapture(morph, inline = isInline)
 
     Box(
         // Inline, the accessory is stretched to the row's height by the tab bar
@@ -376,11 +377,13 @@ private fun GlassNowPlaying(
                 scaleX = pressScale
                 scaleY = pressScale
             }
+            .then(capture?.surfaceModifier() ?: Modifier)
             .then(modifier)
+            .then(capture?.contentModifier() ?: Modifier)
             .clickable(
                 interactionSource = pressSource,
                 indication = null,
-                onClick = onExpand,
+                onClick = { if (morph?.miniOwnsInput != false) onExpand() },
             ),
     ) {
         Row(
@@ -408,9 +411,6 @@ private fun GlassNowPlaying(
             Box(
                 modifier = Modifier
                     .size(width = artWidth, height = ACCESSORY_ART_SIZE)
-                    // Whichever of the two densities is on screen is the one
-                    // the player flies to: only one is composed at rest.
-                    .playerDockArt(dock, ACCESSORY_ART_CORNER)
                     .clip(RoundedCornerShape(ACCESSORY_ART_CORNER))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
@@ -430,7 +430,7 @@ private fun GlassNowPlaying(
             // small, openly spaced type (see [ACCESSORY_TITLE_SIZE]). The inline
             // row shares its width with the tab pill and the Search circle, so
             // a long line fades out at its end, as Apple's does.
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).then(capture?.titleModifier() ?: Modifier)) {
                 val secondary = contentColor.copy(alpha = 0.7f)
                 ExplicitSongTitle(
                     song = song,

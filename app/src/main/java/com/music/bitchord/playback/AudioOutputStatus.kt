@@ -239,6 +239,7 @@ object AudioOutputStatus {
             device?.type in setOf(
                 AudioDeviceInfo.TYPE_HDMI,
                 AudioDeviceInfo.TYPE_HDMI_ARC,
+                AudioDeviceInfo.TYPE_HDMI_EARC,
             ) -> AudioRouting.Kind.HDMI
             else -> AudioRouting.Kind.PHONE
         }

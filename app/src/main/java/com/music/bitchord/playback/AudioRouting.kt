@@ -143,7 +143,7 @@ object AudioRouting {
      * system's current route is a value that flickers while a Bluetooth profile
      * is negotiating.
      */
-    fun activeOf(infos: Array<AudioDeviceInfo>, chosenId: Int?): AudioDeviceInfo? {
+    fun activeOf(infos: Array<out AudioDeviceInfo>, chosenId: Int?): AudioDeviceInfo? {
         chosenId?.let { id -> infos.firstOrNull { it.id == id } }?.let { return it }
         return systemDefault(infos)
     }
@@ -160,7 +160,7 @@ object AudioRouting {
         else -> 2
     }
 
-    private fun systemDefault(infos: Array<AudioDeviceInfo>): AudioDeviceInfo? =
+    private fun systemDefault(infos: Array<out AudioDeviceInfo>): AudioDeviceInfo? =
         infos.firstOrNull { kindOf(it.type) == Kind.BLUETOOTH }
             ?: infos.firstOrNull { kindOf(it.type) == Kind.WIRED }
             ?: infos.firstOrNull { kindOf(it.type) == Kind.USB }
@@ -197,6 +197,7 @@ object AudioRouting {
         -> Kind.BLUETOOTH
         AudioDeviceInfo.TYPE_HDMI,
         AudioDeviceInfo.TYPE_HDMI_ARC,
+        AudioDeviceInfo.TYPE_HDMI_EARC,
         -> Kind.HDMI
         else -> null
     }

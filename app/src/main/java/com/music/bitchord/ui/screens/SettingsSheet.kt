@@ -167,7 +167,7 @@ import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.playback.smart.AutomixModels
 import com.music.bitchord.R
-import com.music.bitchord.data.sources.DeviceCodecs
+import com.music.bitchord.data.sources.AtmosOutput
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.settings.ThemeMode
@@ -242,10 +242,12 @@ fun SettingsScreen(
     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
     val directSourceStream by AppSettings.directSourceStream.collectAsStateWithLifecycle()
-    // A property of the hardware, so it is read once rather than remembered
-    // against a key that can never change — see [DeviceCodecs.playsDolbyAtmos],
-    // which caches the codec-list walk for the life of the process.
-    val dolbyAtmosSupported = DeviceCodecs.playsDolbyAtmos
+    // Route-dependent, so observed rather than read once. The decoder check is
+    // only half the answer; AtmosOutput also watches speakers, wired
+    // headphones, Bluetooth and HDMI, and keeps generic Spatializer support
+    // out of the Atmos verdict.
+    val atmosOutput by AtmosOutput.state.collectAsStateWithLifecycle()
+    val dolbyAtmosSupported = atmosOutput.supported
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val bestPart by AppSettings.showBestPart.collectAsStateWithLifecycle()
@@ -568,12 +570,14 @@ fun SettingsScreen(
                 // decides which version of a track gets fetched, the same question
                 // the two rows above answer, and not how one is played back.
                 //
-                // Greyed rather than hidden where the device can't decode E-AC-3.
-                // A missing row reads as a feature the app doesn't have; a disabled
-                // one with a reason under it is the difference between "BitChord
-                // has no Atmos" and "this phone has no Dolby decoder", and only the
-                // second is true. The stored preference is left untouched either
-                // way — see [AppSettings.dolbyAtmos].
+                // Greyed rather than hidden where this device and the current
+                // output path can't play Atmos. A missing row reads as a feature
+                // the app doesn't have; a disabled one with a reason under it is
+                // the difference between "BitChord has no Atmos" and "this phone
+                // can't play it here", and only the second is true right now. The
+                // stored preference is left untouched either way — see
+                // [AppSettings.dolbyAtmos]. The row follows the route because
+                // [AtmosOutput] observes output changes.
                 val dolbyAtmosTitle = stringResource(R.string.dolby_atmos)
                 row(dolbyAtmosTitle, "surround", "e-ac-3") {
                     BypassedByBitPerfect(bitPerfectReady) {
@@ -591,11 +595,15 @@ fun SettingsScreen(
                             trailing = {
                                 IosSwitch(
                                     checked = dolbyAtmos && dolbyAtmosSupported,
-                                    onCheckedChange = AppSettings::setDolbyAtmos,
+                                    onCheckedChange = { on ->
+                                        if (dolbyAtmosSupported) AppSettings.setDolbyAtmos(on)
+                                    },
                                     enabled = dolbyAtmosSupported,
                                 )
                             },
-                            onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
+                            onClick = {
+                                if (dolbyAtmosSupported) AppSettings.setDolbyAtmos(!dolbyAtmos)
+                            },
                         )
                     }
                 }

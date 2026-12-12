@@ -226,6 +226,13 @@ fun ResonanceLoginDialog(hazeState: HazeState, onClose: () -> Unit) {
                     val server = serverInput.trim()
                     val username = usernameInput.trim()
                     val apiKey = apiKeyInput.trim()
+                    // The app allows no cleartext traffic, so a plain-http
+                    // server could never be reached. Say so, rather than
+                    // reporting the credentials as rejected.
+                    if (server.startsWith("http://", ignoreCase = true)) {
+                        error = context.getString(R.string.resonance_https_required)
+                        return@launch
+                    }
                     val ok = ResonanceManager.checkCredentials(server, username, apiKey)
                     if (ok) {
                         AppSettings.setResonanceServer(server)

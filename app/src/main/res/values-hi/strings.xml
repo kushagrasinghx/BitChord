@@ -452,6 +452,7 @@
     <string name="resonance_api_key">API कुंजी</string>
     <string name="resonance_enter_details">अपना सर्वर और API कुंजी दर्ज करें</string>
     <string name="resonance_invalid">वह सर्वर, यूज़रनेम या API कुंजी अस्वीकृत हो गई। हर चीज़ जांचें और फिर से कोशिश करें।</string>
+    <string name="resonance_https_required">https:// पता इस्तेमाल करें। Android बिना एन्क्रिप्शन वाले http:// कनेक्शन रोकता है।</string>
     <string name="resonance_threshold">स्क्रॉबल सीमा</string>
     <string name="resonance_threshold_subtitle">ट्रैक का इतना हिस्सा बजते ही स्क्रॉबल करें</string>
     <string name="rich_presence_footer">अपनी Discord प्रोफ़ाइल पर दिखाएं कि आप क्या चला रहे हैं।</string>

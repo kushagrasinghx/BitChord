@@ -417,6 +417,7 @@
     <string name="resonance_api_key">מפתח API</string>
     <string name="resonance_enter_details">הזן את השרת ואת מפתח ה-API</string>
     <string name="resonance_invalid">השרת, שם המשתמש או מפתח ה-API נדחו. בדוק כל פרט ונסה שוב.</string>
+    <string name="resonance_https_required">יש להשתמש בכתובת https://. ‏Android חוסם חיבורי http:// לא מוצפנים.</string>
     <string name="resonance_threshold">סף scrobbling</string>
     <string name="resonance_threshold_subtitle">בצע scrobble לאחר השמעת חלק זה מהרצועה</string>
     <string name="rich_presence_footer">הראה במה אתה משחק בפרופיל דיסקורד שלך.</string>

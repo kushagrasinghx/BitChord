@@ -487,6 +487,7 @@
     <string name="resonance_api_key">Khóa API</string>
     <string name="resonance_enter_details">Nhập máy chủ và khóa API của bạn</string>
     <string name="resonance_invalid">Máy chủ, tên người dùng hoặc khóa API đó đã bị từ chối. Hãy kiểm tra từng mục rồi thử lại.</string>
+    <string name="resonance_https_required">Hãy dùng địa chỉ https://. Android chặn các kết nối http:// không mã hóa.</string>
     <string name="resonance_threshold">Ngưỡng scrobble</string>
     <string name="resonance_threshold_subtitle">Scrobble khi đã phát đến mức này của bài hát</string>
     <string name="rich_presence_footer">Hiển thị những gì bạn đang nghe trên hồ sơ Discord của bạn.</string>

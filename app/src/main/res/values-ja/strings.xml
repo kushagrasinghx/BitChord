@@ -438,6 +438,7 @@
     <string name="resonance_api_key">APIキー</string>
     <string name="resonance_enter_details">サーバーとAPIキーを入力</string>
     <string name="resonance_invalid">そのサーバー、ユーザー名、APIキーは拒否されました。それぞれ確認してもう一度お試しください。</string>
+    <string name="resonance_https_required">https:// のアドレスを使用してください。Android は暗号化されていない http:// 接続をブロックします。</string>
     <string name="resonance_threshold">スクロブルしきい値</string>
     <string name="resonance_threshold_subtitle">曲のここまで再生したらスクロブルする</string>
     <string name="rich_presence_footer">Discordのプロフィールに再生中の曲を表示します。</string>

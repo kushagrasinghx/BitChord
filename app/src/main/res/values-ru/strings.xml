@@ -471,6 +471,7 @@
     <string name="resonance_api_key">API-ключ</string>
     <string name="resonance_enter_details">Введите сервер и API-ключ</string>
     <string name="resonance_invalid">Этот сервер, имя пользователя или API-ключ отклонены. Проверьте всё и попробуйте снова.</string>
+    <string name="resonance_https_required">Используйте адрес https://. Android блокирует незашифрованные подключения http://.</string>
     <string name="resonance_threshold">Порог скробблинга</string>
     <string name="resonance_threshold_subtitle">Скробблить, когда проиграна такая часть трека</string>
     <string name="rich_presence_footer">Показывать, что вы слушаете, в вашем профиле Discord.</string>

@@ -438,6 +438,7 @@
     <string name="resonance_api_key">Kunci API</string>
     <string name="resonance_enter_details">Masukkan server dan kunci API Anda</string>
     <string name="resonance_invalid">Server, nama pengguna, atau kunci API tersebut ditolak. Periksa semuanya lalu coba lagi.</string>
+    <string name="resonance_https_required">Gunakan alamat https://. Android memblokir koneksi http:// yang tidak terenkripsi.</string>
     <string name="resonance_threshold">Ambang scrobble</string>
     <string name="resonance_threshold_subtitle">Scrobble setelah bagian lagu ini diputar</string>
     <string name="rich_presence_footer">Tampilkan apa yang sedang Anda putar di profil Discord Anda.</string>

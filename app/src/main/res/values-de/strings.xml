@@ -452,6 +452,7 @@
     <string name="resonance_api_key">API-Schlüssel</string>
     <string name="resonance_enter_details">Gib Server und API-Schlüssel ein</string>
     <string name="resonance_invalid">Dieser Server, Benutzername oder API-Schlüssel wurde abgelehnt. Prüfe alle Angaben und versuche es erneut.</string>
+    <string name="resonance_https_required">Verwende eine https://-Adresse. Android blockiert unverschlüsselte http://-Verbindungen.</string>
     <string name="resonance_threshold">Scrobble-Schwelle</string>
     <string name="resonance_threshold_subtitle">Scrobbeln, sobald so viel des Titels gespielt wurde</string>
     <string name="rich_presence_footer">Zeige, was du gerade hörst, auf deinem Discord-Profil.</string>

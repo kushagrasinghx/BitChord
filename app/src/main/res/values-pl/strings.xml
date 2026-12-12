@@ -414,6 +414,7 @@
     <string name="resonance_api_key">Klucz API</string>
     <string name="resonance_enter_details">Wpisz serwer i klucz API</string>
     <string name="resonance_invalid">Ten serwer, nazwa użytkownika lub klucz API zostały odrzucone. Sprawdź wszystko i spróbuj ponownie.</string>
+    <string name="resonance_https_required">Użyj adresu https://. Android blokuje nieszyfrowane połączenia http://.</string>
     <string name="resonance_threshold">Próg scrobblowania</string>
     <string name="resonance_threshold_subtitle">Scrobbluj, gdy odtworzona zostanie taka część utworu</string>
     <string name="rich_presence_footer">Pokaż w co grasz na swoim profilu na Discordzie.</string>

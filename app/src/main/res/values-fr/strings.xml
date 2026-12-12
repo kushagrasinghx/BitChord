@@ -453,6 +453,7 @@
     <string name="resonance_api_key">Clé API</string>
     <string name="resonance_enter_details">Saisissez votre serveur et votre clé API</string>
     <string name="resonance_invalid">Ce serveur, ce nom d’utilisateur ou cette clé API a été refusé. Vérifiez chaque élément et réessayez.</string>
+    <string name="resonance_https_required">Utilisez une adresse https://. Android bloque les connexions http:// non chiffrées.</string>
     <string name="resonance_threshold">Seuil de scrobble</string>
     <string name="resonance_threshold_subtitle">Scrobblez une fois cette portion du morceau jouée</string>
     <string name="rich_presence_footer">Affiche ce que vous écoutez sur votre profil Discord.</string>

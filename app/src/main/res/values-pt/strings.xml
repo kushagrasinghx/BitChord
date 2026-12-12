@@ -418,6 +418,7 @@
     <string name="resonance_api_key">Chave da API</string>
     <string name="resonance_enter_details">Informe o servidor e a chave da API</string>
     <string name="resonance_invalid">Esse servidor, nome de usuário ou chave da API foi rejeitado. Verifique cada item e tente novamente.</string>
+    <string name="resonance_https_required">Use um endereço https://. O Android bloqueia conexões http:// sem criptografia.</string>
     <string name="resonance_threshold">Limite de scrobble</string>
     <string name="resonance_threshold_subtitle">Faça scrobble quando esta parte da faixa tiver tocado</string>
     <string name="rich_presence_footer">Mostre o que você está jogando em seu perfil do Discord.</string>

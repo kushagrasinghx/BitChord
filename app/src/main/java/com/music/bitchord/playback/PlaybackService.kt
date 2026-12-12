@@ -967,13 +967,18 @@ class PlaybackService : MediaLibraryService() {
     /**
      * The percentage-threshold scrobble timer for the current track.
      *
-     * Fires [fireResonanceThreshold] once per track; [resonanceThresholdFiredId]
-     * is the video id it already fired for, so a pause/resume cycle or a
-     * repeat never scrobbles the same play twice (and the queue dedupes with
-     * the end-of-track submit either way).
+     * Fires [fireResonanceThreshold] once per play. [resonanceCountedStartMs]
+     * is the start time ([listenBrainzStartMs]) of the play it already counted,
+     * so a pause/resume cycle never counts it twice, and the end-of-track,
+     * queue-end and shutdown submits skip it. The outbox cannot dedupe those:
+     * a delivered listen leaves the queue, so a second copy would be sent too.
      */
     private var resonanceThresholdJob: Job? = null
-    private var resonanceThresholdFiredId: String? = null
+    private var resonanceCountedStartMs: Long = 0L
+
+    /** Whether the play that began at [startMs] was already counted at its threshold. */
+    private fun resonanceAlreadyCounted(startMs: Long): Boolean =
+        startMs > 0L && resonanceCountedStartMs == startMs
 
     /**
      * The gateway connection publishing what's playing to Discord, or null when
@@ -1472,7 +1477,9 @@ class PlaybackService : MediaLibraryService() {
                     val lastDuration = listenBrainzDurationMs
                         ?: exoPlayer.duration.takeIf { it > 0 }
                     submitListenBrainzFinished(lastSong, lastStart, lastDuration)
-                    submitResonanceFinished(lastSong, lastStart, lastDuration)
+                    if (!resonanceAlreadyCounted(lastStart)) {
+                        submitResonanceFinished(lastSong, lastStart, lastDuration)
+                    }
                     resonanceThresholdJob?.cancel()
                 }
                 listenBrainzSong = null
@@ -4937,13 +4944,14 @@ class PlaybackService : MediaLibraryService() {
         val prevStart = listenBrainzStartMs
         if (prevSong != null && ended && prevStart > 0L) {
             submitListenBrainzFinished(prevSong, prevStart, listenBrainzDurationMs)
-            submitResonanceFinished(prevSong, prevStart, listenBrainzDurationMs)
+            if (!resonanceAlreadyCounted(prevStart)) {
+                submitResonanceFinished(prevSong, prevStart, listenBrainzDurationMs)
+            }
         }
         listenBrainzSong = newSong
         listenBrainzStartMs = if (exoPlayer.isPlaying) System.currentTimeMillis() else 0L
         listenBrainzDurationMs = durationMs
         resonanceThresholdJob?.cancel()
-        resonanceThresholdFiredId = null
         if (newSong != null && exoPlayer.isPlaying) {
             submitListenBrainzPlayingNow(newSong, 0L, durationMs)
             submitResonancePlayingNow(newSong, 0L, durationMs)
@@ -9165,7 +9173,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun scheduleResonanceThreshold(song: Song, positionMs: Long, durationMs: Long?) {
         if (!isResonanceScrobbling()) return
-        if (resonanceThresholdFiredId == song.videoId) return
+        if (resonanceAlreadyCounted(listenBrainzStartMs)) return
         resonanceThresholdJob?.cancel()
         val thresholdMs =
             ResonanceManager.thresholdMs(
@@ -9210,9 +9218,10 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun fireResonanceThreshold(song: Song) {
-        if (resonanceThresholdFiredId == song.videoId) return
-        resonanceThresholdFiredId = song.videoId
-        submitResonanceFinished(song, listenBrainzStartMs, listenBrainzDurationMs)
+        val startMs = listenBrainzStartMs
+        if (startMs <= 0L || resonanceAlreadyCounted(startMs)) return
+        resonanceCountedStartMs = startMs
+        submitResonanceFinished(song, startMs, listenBrainzDurationMs)
     }
 
     private fun isResonanceScrobbling(): Boolean =
@@ -9321,8 +9330,15 @@ class PlaybackService : MediaLibraryService() {
                     AppSettings.resonanceServer.value,
                     AppSettings.resonanceUsername.value,
                     AppSettings.resonanceApiKey.value,
+                ) &&
+                !resonanceAlreadyCounted(listenBrainzStartMs) &&
+                (player?.currentPosition ?: 0L) >= ResonanceManager.thresholdMs(
+                    player?.duration?.takeIf { it > 0 } ?: 0L,
+                    AppSettings.resonanceThresholdPercent.value,
                 )
             ) {
+                // Only a play that reached its threshold counts, as everywhere
+                // else; one already counted there is not sent a second time.
                 val lastStart = listenBrainzStartMs
                 val lastDuration = player?.duration?.takeIf { it > 0 }
                 CoroutineScope(Dispatchers.IO).launch {

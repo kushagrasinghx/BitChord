@@ -151,6 +151,7 @@
     <string name="on_device">On Device</string>
     <string name="personalized_recommendations">Get personalized recommendations for you</string>
     <string name="pinned">Pinned</string>
+    <string name="hidden_from_library_preview">Hidden from Library preview</string>
     <string name="play_next">Play next</string>
     <string name="playlist">playlist</string>
     <string name="playlist_action">Playlist</string>

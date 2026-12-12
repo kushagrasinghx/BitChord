@@ -84,6 +84,7 @@ import com.music.bitchord.ui.haptics.rememberHaptics
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -128,6 +129,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.music.bitchord.auth.DiscordLoginScreen
@@ -908,6 +910,7 @@ private fun BitChordApp(
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
+    val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
@@ -925,6 +928,11 @@ private fun BitChordApp(
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
     val homeChips by viewModel.homeChips.collectAsStateWithLifecycle()
     val selectedHomeChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
+    // Hiding the chips mid-chip would strand Home on that category with no
+    // chip left to tap back out: back to the whole feed instead.
+    LaunchedEffect(hideHomeChips) {
+        if (hideHomeChips && viewModel.selectedHomeChip.value != null) viewModel.selectHomeChip(null)
+    }
     val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
     val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
     // A chip's feed goes through the same video filter as the whole one.
@@ -3668,7 +3676,7 @@ private fun BitChordApp(
                                 loadingMore = if (selectedHomeChip != null) homeChipLoadingMore else homeLoadingMore,
                                 chips = homeChips,
                                 selectedChip = selectedHomeChip,
-                                onChipSelect = { chip ->
+                                onChipSelect = if (hideHomeChips) null else { chip ->
                                     viewModel.selectHomeChip(chip)
                                     // The chip row is at the head of the feed; a new feed starts there.
                                     scope.launch { homeListState.scrollToItem(0) }
@@ -4238,18 +4246,10 @@ private fun BitChordApp(
                         // be mistaken for a per-page action — Home, at rest.
                         if (route == null && detail == null && selectedTab == TAB_HOME) {
                             updateNotice?.let { update ->
-                                IconButton(onClick = { showUpdateDialog = true }) {
-                                    Icon(
-                                        // An arrow rising out of a bar, not the
-                                        // little phone-with-an-arrow: at 24dp the
-                                        // handset outline is mush, and the glyph
-                                        // has to read as "newer version" rather
-                                        // than as "something about your device".
-                                        Icons.Rounded.Upgrade,
-                                        contentDescription = stringResource(R.string.update_available, update.version),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
+                                UpdateAvailableAction(
+                                    version = update.version,
+                                    onClick = { showUpdateDialog = true },
+                                )
                             }
                         }
                         // None on Settings or the pages opened from it: those are
@@ -5746,35 +5746,7 @@ private fun BitChordApp(
         // ---- Update available (once per launch; held until the welcome is done) ----
         if (showUpdateDialog && onboardingComplete) {
             updateNotice?.let { update ->
-                UpdateAvailableDialog(
-                    version = update.version,
-                    notes = update.notes,
-                    hazeState = hazeState,
-                    // A download in progress keeps running behind the closed
-                    // sheet — only the sheet itself goes away. The top bar's
-                    // update icon reopens it onto whatever state it reached.
-                    onDismiss = { showUpdateDialog = false },
-                    onDownload = {
-                        if (update.apkUrl != null) {
-                            scope.launch { AppUpdateChecker.downloadApk(context) }
-                        } else {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
-                            showUpdateDialog = false
-                        }
-                    },
-                    onCancelDownload = {
-                        AppUpdateChecker.cancelDownload()
-                    },
-                    onInstall = {
-                        val ready = AppUpdateChecker.download.value as? AppUpdateChecker.DownloadState.Ready
-                        ready?.let { AppUpdateChecker.installApk(context, it.file) }
-                    },
-                    onOpenReleasePage = {
-                        AppUpdateChecker.resetDownload()
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
-                        showUpdateDialog = false
-                    },
-                )
+                UpdateDialogHost(update, hazeState, onClose = { showUpdateDialog = false })
             }
         }
 
@@ -6927,6 +6899,94 @@ private suspend fun LazyListState.scrollToTopEased() {
 
 /** Safely converts a nullable Float to non-null, defaulting to 0f for null. */
 private fun Float?.orZero(): Float = this ?: 0f
+
+/**
+ * The update sheet and its download / install actions.
+ *
+ * Its own composable rather than inline in [BitChordApp], which sits at the
+ * JVM's 64 KB method-size limit.
+ */
+@Composable
+private fun UpdateDialogHost(
+    update: AppUpdateChecker.UpdateInfo,
+    hazeState: HazeState,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    UpdateAvailableDialog(
+        version = update.version,
+        notes = update.notes,
+        hazeState = hazeState,
+        // A download in progress keeps running behind the closed
+        // sheet — only the sheet itself goes away. The top bar's
+        // update icon reopens it onto whatever state it reached.
+        onDismiss = onClose,
+        onDownload = {
+            if (update.apkUrl != null) {
+                AppUpdateChecker.startDownload(context)
+            } else {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                onClose()
+            }
+        },
+        onCancelDownload = {
+            AppUpdateChecker.cancelDownload()
+        },
+        onInstall = {
+            val ready = AppUpdateChecker.download.value as? AppUpdateChecker.DownloadState.Ready
+            ready?.let { AppUpdateChecker.installApk(context, it.file) }
+        },
+        onOpenReleasePage = {
+            AppUpdateChecker.resetDownload()
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+            onClose()
+        },
+    )
+}
+
+/**
+ * The top bar's update button. It is its own composable so that the download's
+ * progress ticks only recompose this icon and not the whole screen: the state
+ * is read here rather than in [BitChordApp].
+ *
+ * While the APK downloads, the arrow becomes a ring that fills with the percent
+ * done.
+ */
+@Composable
+private fun UpdateAvailableAction(version: String, onClick: () -> Unit) {
+    val download by AppUpdateChecker.download.collectAsStateWithLifecycle()
+    val downloading = download as? AppUpdateChecker.DownloadState.Downloading
+    IconButton(onClick = onClick) {
+        if (downloading != null) {
+            val percent = (downloading.fraction * 100).toInt()
+            Box(contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    progress = { downloading.fraction },
+                    modifier = Modifier.size(26.dp),
+                    strokeWidth = 2.5.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                )
+                Text(
+                    text = "$percent",
+                    fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            Icon(
+                // An arrow rising out of a bar, not the
+                // little phone-with-an-arrow: at 24dp the
+                // handset outline is mush, and the glyph
+                // has to read as "newer version" rather
+                // than as "something about your device".
+                Icons.Rounded.Upgrade,
+                contentDescription = stringResource(R.string.update_available, version),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
 
 /**
  * The Last.fm sign-in alert and the web-auth flow behind it.

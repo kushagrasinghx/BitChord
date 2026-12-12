@@ -3,6 +3,7 @@ package com.music.bitchord.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -30,6 +31,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.core.net.toUri
+import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
@@ -9666,6 +9668,7 @@ class PlaybackService : MediaLibraryService() {
                     trusted = controller.isTrusted,
                     automotive = session.isAutomotiveController(controller),
                     autoCompanion = session.isAutoCompanionController(controller),
+                    mediaControlGranted = holdsMediaControlGrant(controller),
                 )
             ) {
                 return MediaSession.ConnectionResult.reject()
@@ -11110,6 +11113,27 @@ internal fun retireThenStart(oldActive: ExoPlayer, oldSpare: ExoPlayer, newActiv
     newActive.playWhenReady = playWhenReady
 }
 
+/**
+ * Whether the user or the platform has granted [controller] media control: an
+ * enabled notification listener (Dynamic Island, edge panel and game-booster
+ * apps reach the session through getActiveSessions, which requires it) or a
+ * holder of MEDIA_CONTENT_CONTROL / STATUS_BAR_SERVICE.
+ *
+ * Media3 computes the same thing for [MediaSession.ControllerInfo.isTrusted],
+ * but it first calls PackageManager.getApplicationInfo on the caller, which
+ * throws under Android 11+ package visibility (we declare no <queries>), so
+ * every third-party controller comes back untrusted. The listener list and a
+ * uid permission check need no package visibility.
+ */
+private fun Context.holdsMediaControlGrant(controller: MediaSession.ControllerInfo): Boolean {
+    if (controller.packageName in NotificationManagerCompat.getEnabledListenerPackages(this)) return true
+    // pid is not exposed on ControllerInfo; the check is uid based. Never pass our own pid.
+    return listOf(
+        "android.permission.MEDIA_CONTENT_CONTROL",
+        "android.permission.STATUS_BAR_SERVICE",
+    ).any { checkPermission(it, -1, controller.uid) == PackageManager.PERMISSION_GRANTED }
+}
+
 /** System/companion controllers that legitimately drive the media session. */
 private val TRUSTED_CONTROLLER_PACKAGES = setOf(
     "android",
@@ -11122,8 +11146,9 @@ private val TRUSTED_CONTROLLER_PACKAGES = setOf(
 )
 
 /**
- * Only this app, its system media surfaces, and the automotive/assistant
- * controllers may connect. A random installed app must not be able to browse
+ * Only this app, its system media surfaces, the automotive/assistant
+ * controllers, and apps the user granted media control (notification access)
+ * may connect. A random installed app must not be able to browse
  * the library or send transport/custom commands.
  */
 internal fun isControllerAllowed(
@@ -11132,8 +11157,10 @@ internal fun isControllerAllowed(
     trusted: Boolean,
     automotive: Boolean,
     autoCompanion: Boolean,
+    mediaControlGranted: Boolean = false,
 ): Boolean = packageName == ownPackage ||
     trusted ||
+    mediaControlGranted ||
     automotive ||
     autoCompanion ||
     packageName in TRUSTED_CONTROLLER_PACKAGES

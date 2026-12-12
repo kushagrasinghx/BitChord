@@ -209,6 +209,5 @@
     <string name="queue_add_all_to_playlist">すべてプレイリストに追加</string>
     <string name="mixes_yours">あなたのミックス</string>
     <string name="mixes_none">まだミックスはありません。聴き続けると、YouTube Music があなた向けのミックスを作成します。</string>
-    <string name="home_chip_all">すべて</string>
     <string name="home_chip_empty">今はここに何もありません。</string>
 </resources>

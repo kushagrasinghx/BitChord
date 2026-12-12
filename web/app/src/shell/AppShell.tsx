@@ -128,7 +128,7 @@ export function AppShell() {
   return (
     <div className="grid h-full grid-rows-[minmax(0,1fr)_auto]">
       {/* Frameless window drag region for the desktop app. */}
-      {config.desktop && (
+      {config.desktop && !config.nativeShell && (
         <div
           className="fixed inset-x-0 top-0 z-(--z-web-chrome) h-8"
           style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}

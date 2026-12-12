@@ -32,7 +32,8 @@ export interface SavedPlayback {
 
 interface WindowControls {
   minimize(): void;
-  maximize(): void;
+  /** Absent where the shell has no maximize verb (Native SDK 0.11.1). */
+  maximize?(): void;
   close(): void;
 }
 
@@ -181,8 +182,10 @@ function bytesToBase64(bytes: Uint8Array): string {
  * The DesktopApi over the Native shell's bridge (web/desktop-native).
  * Settings/config/playback/paths are served by the host's JSON file
  * stores; downloads stream over chunked bridge calls (begin/chunk/
- * commit, bridge messages are size-limited); window/thumbar are
- * omitted so the page falls back to DOM fullscreen and OS decorations.
+ * commit, bridge messages are size-limited); windowControls drives the
+ * frameless window's buttons (minimize/close everywhere, maximize on
+ * Linux through the host's GTK toggle); the fullscreen `window` API
+ * stays omitted, so the page falls back to DOM fullscreen.
  */
 export function createNativeDesktopApi(invoke: NativeInvoke): DesktopApi {
   const call = <T>(command: string, payload: unknown = null): Promise<T> => invoke(command, payload) as Promise<T>;
@@ -219,6 +222,22 @@ export function createNativeDesktopApi(invoke: NativeInvoke): DesktopApi {
     config: {
       get: () => call<Record<string, unknown>>('bitchord.config.get'),
       set: (patch) => call<Record<string, unknown>>('bitchord.config.set', patch),
+    },
+    windowControls: {
+      minimize: () => {
+        void call('bitchord.window.minimize').catch(() => undefined);
+      },
+      // No SDK maximize verb; the host toggles it through GTK on Linux.
+      ...(nativePlatform() === 'linux'
+        ? {
+            maximize: () => {
+              void call('bitchord.window.maximize').catch(() => undefined);
+            },
+          }
+        : {}),
+      close: () => {
+        void call('bitchord.window.close').catch(() => undefined);
+      },
     },
     playback: {
       get: () => call<SavedPlayback | null>('bitchord.playback.get'),

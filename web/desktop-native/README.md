@@ -196,12 +196,16 @@ Not ported (SDK limits, degraded honestly rather than faked):
    bridge handlers, and the ping therefore doesn't claim
    `yt.auth`/`spotify`/`discord` — the page shows those features
    unavailable and browses YouTube anonymously via the proxy.
-2. Window chrome: minimize/maximize/fullscreen/thumbar have no
-   builtin bridge verbs (list/create/focus/close only), so the
-   adapter omits `window`/`windowControls` and the page uses OS
-   decorations + DOM fullscreen. Tray is unsupported on Linux in
-   Native SDK (close = quit there; `closeToTray` is stored but not
-   honored on Linux).
+2. Window chrome: the window is frameless (`titlebar: "chromeless"`)
+   with app-drawn minimize/maximize/close buttons in the header,
+   wired to the host's real minimize/close verbs; the SDK has no
+   maximize verb, so on Linux the toggle goes through GTK directly
+   (macOS/Windows get minimize + close only). Header drag starts a
+   platform window move best-effort (the SDK's drag channel is
+   canvas-first; Alt+drag always works). Fullscreen stays DOM
+   fullscreen (the SDK has no window-fullscreen verb for the page
+   either). Tray is unsupported on Linux in Native SDK (close = quit
+   there; `closeToTray` is stored but not honored on Linux).
 3. Distribution beyond CI artifacts: installers and code signing
    are manual steps per platform (macOS signing/notarization is
    the only tooled path; Windows packages as a directory, Linux as

@@ -3,16 +3,10 @@ import { useLocation, useNavigate } from 'react-router';
 import { MdOutlineExtension } from 'react-icons/md';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
-import {
-  AllPlaylistsIcon,
-  HomeIcon,
-  NewIcon,
-  RecentlyAddedIcon,
-  SearchIcon,
-} from '@/components/icons/NavIcons';
+import { HomeIcon, SearchIcon } from '@/components/icons/NavIcons';
 import { SearchField } from '@/components/music/SearchField';
 import { config } from '@/config';
-import { desktop } from '@/desktop';
+import { desktop, nativeBridgeInvoke } from '@/desktop';
 import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
 import { useYtAuth } from '@/extension/useYtAuth';
 import { useUi } from '@/state/ui';
@@ -21,10 +15,12 @@ import { getLastNonSettingsHref, isSettingsPath, scrollPageToTop } from './navig
 
 // Wesper's unified navbar buttons: quiet bordered circles, no fill change on
 // hover beyond a step up in tone; the active quick-nav button takes the accent.
+// Bare icons only: the navbar carries no blocks, borders or backgrounds;
+// state shows through colour alone (active quick-nav takes the accent).
 const navBtn =
-  'grid size-8 flex-none place-items-center rounded-full border border-divider bg-quinary text-primary transition-[border-color,background-color,scale] duration-100 ease-in hover:bg-quaternary active:scale-95 disabled:opacity-40';
+  'grid size-11 flex-none place-items-center rounded-full text-primary transition-[color,scale] duration-100 ease-in active:scale-95 disabled:opacity-40';
 const quickBtn =
-  'grid size-[30px] flex-none place-items-center rounded-full border border-divider bg-quinary text-secondary transition-[border-color,background-color,color] duration-100 ease-in hover:bg-quaternary hover:text-primary aria-[current=page]:border-[color-mix(in_srgb,var(--keyColor)_34%,var(--labelDivider))] aria-[current=page]:bg-[color-mix(in_srgb,var(--keyColor)_14%,transparent)] aria-[current=page]:text-key';
+  'grid size-10 flex-none place-items-center rounded-full text-secondary transition-[color] duration-100 ease-in hover:text-primary aria-[current=page]:text-key';
 
 /**
  * Wesper's unified navbar (its `.main-header` + `.search-nav-controls`): one
@@ -41,8 +37,10 @@ export function UnifiedNavbar() {
   const accountReady = useYtAuth().state === 'ready';
   const query = new URLSearchParams(location.search).get('q') ?? '';
   const inSettings = isSettingsPath(location.pathname);
-  // Keep the floating bar clear of the frameless window's own controls.
-  const windowControls = Boolean(desktop?.windowControls && desktop.platform !== 'darwin');
+  // Keep the floating bar clear of the frameless window's own controls
+  // (minimize/close here; a third button where the shell can maximize).
+  const hasWindowControls = Boolean(desktop?.windowControls && desktop.platform !== 'darwin');
+  const controlsPad = hasWindowControls ? (desktop!.windowControls!.maximize ? 'pe-[136px]' : 'pe-[92px]') : '';
 
   const search = (q: string) => navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search');
   const back = () => {
@@ -57,11 +55,16 @@ export function UnifiedNavbar() {
 
   return (
     <header
-      className={`sticky top-2 z-(--z-web-chrome) mx-(--body-gutter) mt-2 mb-1 rounded-[17px] border border-divider bg-[color-mix(in_srgb,var(--glassMaterialBackground)_88%,transparent)] shadow-[0_10px_28px_rgba(0,0,0,0.26)] backdrop-blur-[8px] max-sm:mx-3 ${
-        windowControls ? 'pe-[136px]' : ''
-      }`}
+      className={`sticky top-2 z-(--z-web-chrome) mx-(--body-gutter) mt-2 mb-1 max-sm:mx-3 ${controlsPad}`}
+      onPointerDown={(e) => {
+        // Frameless move: pressing the bar's own background hands the
+        // gesture to the OS window move; buttons/fields stay clickable.
+        if (!config.nativeShell || e.button !== 0) return;
+        if ((e.target as HTMLElement).closest('button, a, input, [role="slider"]')) return;
+        void nativeBridgeInvoke('bitchord.window.startDrag')?.catch(() => undefined);
+      }}
     >
-      <div className="flex items-center gap-2 px-2 py-2">
+      <div className="flex items-center gap-2 px-2 py-3">
         <PrefetchLink
           to="/home"
           state={{ restoreScroll: true }}
@@ -74,39 +77,30 @@ export function UnifiedNavbar() {
             }
           }}
         >
-          <LogoMark size={22} className="transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))]" />
-          <span className="font-display text-[17px] leading-[22px] font-bold tracking-[-0.01em]">BitChord</span>
+          <LogoMark size={26} className="transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))]" />
+          <span className="font-display text-[21px] leading-[26px] font-bold tracking-[-0.01em]">BitChord</span>
         </PrefetchLink>
 
         <div
-          className="flex flex-none items-center gap-1 rounded-[15px] border border-divider bg-[color-mix(in_srgb,var(--glassMaterialBackground)_72%,transparent)] p-1"
+          className="flex flex-none items-center gap-1"
           aria-label="Navigation"
         >
           <button type="button" className={navBtn} aria-label="Open menu" title="Library" onClick={() => setDrawerOpen(true)}>
-            <Menu size={18} strokeWidth={2} />
+            <Menu size={23} strokeWidth={2.6} />
           </button>
           <button type="button" className={navBtn} aria-label="Back" title="Go Back" onClick={back}>
-            <ChevronLeft size={20} strokeWidth={2} />
+            <ChevronLeft size={24} strokeWidth={2.8} />
           </button>
           <button type="button" className={navBtn} aria-label="Forward" title="Go Forward" onClick={() => navigate(1)}>
-            <ChevronRight size={20} strokeWidth={2} />
+            <ChevronRight size={24} strokeWidth={2.8} />
           </button>
-          <span className="mx-1 h-6 w-px flex-none bg-divider" aria-hidden="true" />
+          <span className="mx-1 h-7 w-px flex-none bg-divider" aria-hidden="true" />
           <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <PrefetchNavLink to="/home" className={quickBtn} aria-label="Home" title="Home">
-              <HomeIcon size={16} />
+              <HomeIcon size={22} />
             </PrefetchNavLink>
             <PrefetchNavLink to="/search" className={quickBtn} aria-label="Search" title="Search">
-              <SearchIcon size={16} />
-            </PrefetchNavLink>
-            <PrefetchNavLink to="/library/recent" className={quickBtn} aria-label="Recent" title="Recent">
-              <RecentlyAddedIcon size={16} />
-            </PrefetchNavLink>
-            <PrefetchNavLink to="/new" className={quickBtn} aria-label="New" title="New">
-              <NewIcon size={16} />
-            </PrefetchNavLink>
-            <PrefetchNavLink to="/library/playlists" className={quickBtn} aria-label="Playlists" title="Playlists">
-              <AllPlaylistsIcon size={16} />
+              <SearchIcon size={22} />
             </PrefetchNavLink>
             <button
               type="button"
@@ -116,21 +110,21 @@ export function UnifiedNavbar() {
               aria-current={inSettings || undefined}
               onClick={settings}
             >
-              <Settings size={15} strokeWidth={1.9} />
+              <Settings size={20} strokeWidth={2.4} />
             </button>
           </div>
         </div>
 
         <div className="hidden min-w-0 flex-1 px-1 min-[820px]:block">
           <div className="mx-auto w-full max-w-[492px]">
-            <SearchField initial={query} onSearch={search} />
+            <SearchField initial={query} onSearch={search} bare />
           </div>
         </div>
 
         <div className="ml-auto flex flex-none items-center gap-2 min-[820px]:ml-0">
           {!config.desktop && (
             <PrefetchNavLink to="/extension" className={`${quickBtn} relative`} aria-label="BitChord Extension" title="BitChord Extension">
-              <MdOutlineExtension size={17} />
+              <MdOutlineExtension size={21} />
               {update.state === 'available' && (
                 <span className="absolute top-0.5 right-0.5 size-2 rounded-full bg-key" title={`Version ${update.latest.version} is available`} />
               )}
@@ -141,17 +135,17 @@ export function UnifiedNavbar() {
           ) : (
             <PrefetchNavLink
               to="/settings"
-              className="grid size-[34px] flex-none place-items-center rounded-full border border-divider bg-quinary text-secondary transition-[border-color,color] duration-150 hover:text-primary"
+              className="grid size-10 flex-none place-items-center rounded-full text-secondary transition-[color] duration-150 hover:text-primary"
               aria-label="Account"
               title="Account"
             >
-              <CircleUserRound size={19} strokeWidth={1.8} />
+              <CircleUserRound size={24} strokeWidth={2.2} />
             </PrefetchNavLink>
           )}
         </div>
       </div>
       <div className="px-2 pb-2 min-[820px]:hidden">
-        <SearchField initial={query} onSearch={search} />
+        <SearchField initial={query} onSearch={search} bare />
       </div>
     </header>
   );

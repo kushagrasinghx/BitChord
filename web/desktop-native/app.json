@@ -26,7 +26,11 @@
             { "name": "bitchord.downloads.chunk", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
             { "name": "bitchord.downloads.commit", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
             { "name": "bitchord.downloads.abort", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
-            { "name": "bitchord.downloads.reveal", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] }
+            { "name": "bitchord.downloads.reveal", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.window.minimize", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.window.maximize", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.window.close", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.window.startDrag", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] }
         ]
     },
     "web_engine": "system",
@@ -55,7 +59,8 @@
             "height": 820,
             "min_width": 760,
             "min_height": 560,
-            "restore_state": true
+            "restore_state": true,
+            "titlebar": "chromeless"
         }
     ]
 }

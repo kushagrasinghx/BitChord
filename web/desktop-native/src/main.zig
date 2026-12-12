@@ -5,6 +5,14 @@ const proxy = @import("proxy");
 const build_options = @import("build_options");
 const P256 = std.crypto.sign.ecdsa.EcdsaP256Sha256;
 
+// GTK toplevels for the Linux maximize toggle (linked via the SDK host).
+const GtkList = extern struct { data: ?*anyopaque, next: ?*GtkList, prev: ?*GtkList };
+extern fn gtk_window_list_toplevels() ?*GtkList;
+extern fn gtk_window_get_title(window: *anyopaque) ?[*:0]const u8;
+extern fn gtk_window_is_maximized(window: *anyopaque) c_int;
+extern fn gtk_window_maximize(window: *anyopaque) void;
+extern fn gtk_window_unmaximize(window: *anyopaque) void;
+
 pub const panic = std.debug.FullPanic(native_sdk.debug.capturePanic);
 
 // zero://inline is only ever presented by the automation harness
@@ -19,8 +27,11 @@ const App = struct {
     data_dir: []const u8 = "",
     /// Resolved frontend asset root (exe-relative; see resolveAssetsRoot).
     assets_root: []const u8 = "frontend/dist",
-    handlers: [16]native_sdk.bridge.Handler = undefined,
-    policies: [16]native_sdk.bridge.CommandPolicy = undefined,
+    handlers: [20]native_sdk.bridge.Handler = undefined,
+    policies: [20]native_sdk.bridge.CommandPolicy = undefined,
+    /// The runtime, captured at start so bridge handlers can reach the
+    /// real window verbs (minimize/close) for app-drawn controls.
+    runtime: ?*native_sdk.Runtime = null,
     ping_count: u64 = 0,
     // Addon auth session (mirrors web/desktop/src/addons.ts): held
     // token + P-256 key, persisted sealed in bitchord-addons.json.
@@ -49,7 +60,13 @@ const App = struct {
             // manifest validator requires an in-app dist path).
             .source = native_sdk.frontend.productionSource(.{ .dist = self.assets_root }),
             .source_fn = source,
+            .start_fn = startApp,
         };
+    }
+
+    fn startApp(context: *anyopaque, runtime: *native_sdk.Runtime) anyerror!void {
+        const self: *App = @ptrCast(@alignCast(context));
+        self.runtime = runtime;
     }
 
     fn source(context: *anyopaque) anyerror!native_sdk.WebViewSource {
@@ -82,6 +99,10 @@ const App = struct {
             "bitchord.downloads.commit",
             "bitchord.downloads.abort",
             "bitchord.downloads.reveal",
+            "bitchord.window.minimize",
+            "bitchord.window.maximize",
+            "bitchord.window.close",
+            "bitchord.window.startDrag",
         };
         const fns = [_]native_sdk.bridge.HandlerFn{
             ping,
@@ -100,6 +121,10 @@ const App = struct {
             downloadsCommitH,
             downloadsAbortH,
             downloadsRevealH,
+            windowMinimize,
+            windowMaximize,
+            windowClose,
+            windowStartDrag,
         };
         for (0..names.len) |i| {
             self.policies[i] = .{ .name = names[i], .origins = &dev_origins };
@@ -116,6 +141,59 @@ const App = struct {
         const self: *App = @ptrCast(@alignCast(context));
         self.ping_count += 1;
         return std.fmt.bufPrint(output, "{{\"ok\":true,\"shell\":\"native-sdk\",\"count\":{d}}}", .{self.ping_count});
+    }
+
+    // App-drawn window controls for the chromeless (frameless) window:
+    // the SDK's real minimize/close verbs. SDK 0.11.1 has no maximize
+    // verb, so on Linux the toggle goes through GTK directly (this
+    // binary already links libgtk-4 for the SDK host): find our
+    // toplevel by title and flip its maximized state.
+    fn windowMinimize(context: *anyopaque, invocation: native_sdk.bridge.Invocation, output: []u8) anyerror![]const u8 {
+        const self: *App = @ptrCast(@alignCast(context));
+        const runtime = self.runtime orelse return std.fmt.bufPrint(output, "false", .{});
+        runtime.minimizeWindow(invocation.source.window_id) catch return std.fmt.bufPrint(output, "false", .{});
+        return std.fmt.bufPrint(output, "true", .{});
+    }
+
+    fn windowMaximize(context: *anyopaque, invocation: native_sdk.bridge.Invocation, output: []u8) anyerror![]const u8 {
+        _ = context;
+        _ = invocation;
+        if (@import("builtin").target.os.tag != .linux) return std.fmt.bufPrint(output, "false", .{});
+        var node: ?*GtkList = gtk_window_list_toplevels();
+        while (node) |current| {
+            const window = current.data orelse {
+                node = current.next;
+                continue;
+            };
+            const title = gtk_window_get_title(window) orelse {
+                node = current.next;
+                continue;
+            };
+            if (std.mem.eql(u8, std.mem.span(title), "BitChord")) {
+                if (gtk_window_is_maximized(window) != 0) {
+                    gtk_window_unmaximize(window);
+                } else {
+                    gtk_window_maximize(window);
+                }
+                return std.fmt.bufPrint(output, "true", .{});
+            }
+            node = current.next;
+        }
+        return std.fmt.bufPrint(output, "false", .{});
+    }
+
+    fn windowClose(context: *anyopaque, invocation: native_sdk.bridge.Invocation, output: []u8) anyerror![]const u8 {
+        const self: *App = @ptrCast(@alignCast(context));
+        const runtime = self.runtime orelse return std.fmt.bufPrint(output, "false", .{});
+        runtime.closeWindow(invocation.source.window_id) catch return std.fmt.bufPrint(output, "false", .{});
+        return std.fmt.bufPrint(output, "true", .{});
+    }
+
+    fn windowStartDrag(context: *anyopaque, invocation: native_sdk.bridge.Invocation, output: []u8) anyerror![]const u8 {
+        const self: *App = @ptrCast(@alignCast(context));
+        const runtime = self.runtime orelse return std.fmt.bufPrint(output, "false", .{});
+        runtime.options.platform.services.startWindowDrag(invocation.source.window_id) catch return std.fmt.bufPrint(output, "false", .{});
+        return std.fmt.bufPrint(output, "true", .{});
     }
 
     fn appInfo(context: *anyopaque, invocation: native_sdk.bridge.Invocation, output: []u8) anyerror![]const u8 {

@@ -2,7 +2,6 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
-import { BackButton } from '@/components/BackButton';
 import { PlayIcon } from '@/components/icons/Transport';
 import { Artwork } from '@/components/music/Artwork';
 import { ExplicitBadge } from '@/components/music/ExplicitBadge';
@@ -484,10 +483,9 @@ export default function ArtistPage() {
     <>
       {/* The hero (report §4): full-bleed, tracks wide animation aspect when playing so it isn't stretched or clipped. */}
       <header
-        className="relative w-full min-h-[340px] max-h-[min(704px,82vh)] overflow-hidden"
+        className="relative -mt-[76px] w-full overflow-hidden min-h-[340px] max-h-[min(704px,82vh)] max-[819px]:-mt-[128px]"
         style={{ aspectRatio: String(heroAspect) }}
       >
-        <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
         <div ref={setHeroEl} className="relative size-full">
           {data.heroImage && (
             <img

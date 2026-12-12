@@ -116,7 +116,7 @@ class EqualizerProcessor : BaseAudioProcessor() {
      * playing track.
      */
     fun setTuning(enabled: Boolean, curve: EqCurve, balance: Float) {
-        target = if (enabled) Tuning(curve, balance.coerceIn(-1f, 1f)) else Tuning.OFF
+        target = if (enabled) Tuning(curve, safeEqualizerBalance(balance)) else Tuning.OFF
     }
 
     val isEnabled: Boolean

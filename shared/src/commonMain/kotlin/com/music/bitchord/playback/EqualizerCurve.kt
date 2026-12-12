@@ -118,7 +118,7 @@ fun manualCurve(bandsDb: List<Float>): EqCurve {
     val qs = FloatArray(EqLayout.SLOTS) { 0.707f }
     for (band in 0 until EqLayout.MANUAL_COUNT) {
         gains[EqLayout.MANUAL_FIRST + band] =
-            bandsDb.getOrElse(band) { 0f }.coerceIn(-EqLayout.MANUAL_RANGE_DB, EqLayout.MANUAL_RANGE_DB)
+            safeEqualizerGain(bandsDb.getOrElse(band) { 0f })
         qs[EqLayout.MANUAL_FIRST + band] = EqLayout.MANUAL_Q
     }
     return EqCurve.of(gains, qs)

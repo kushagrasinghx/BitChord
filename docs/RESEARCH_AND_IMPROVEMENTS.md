@@ -81,3 +81,10 @@ Run `48958759479` exposed a confirmed Android SDK constraint: `sdkmanager` retur
 The same run failed `:shared:compileKotlinJvm` after the earlier successful JVM run. Its annotation only exposed the failed task name, not the underlying cause. Expanded annotation reporting to include the Gradle failure context and final nested causes, with a fifth local Python regression test; the next run is needed to diagnose the exact cause rather than guess.
 
 Chord and audio-overlay labels now use the app's selected locale, and chord transpose/text-size controls have descriptive screen-reader labels. Device accessibility and actual Android compilation remain pending.
+
+### Search publication, pagination, and EQ input hardening
+
+- Clearing search or switching catalogue invalidates the active request/session; a queued obsolete request is also rejected before publishing cached rows. Typeahead rechecks submission and catalogue after network suspension.
+- Continuation failures retain visible rows and stop automatic retries until the explicit retry button is used. Loading state is released in `finally`; repeated/cyclic continuation tokens terminate pagination. Focus requests rerun when the search field becomes visible, and blank submit no longer dismisses input.
+- Shared EQ sanitizers neutralize nonfinite balance/gain values, clamp finite values, and preserve frequency positions when a stored CSV band is malformed. Settings loading/writing, manual curves, and processor balance use them.
+- Added five common Kotlin regression tests covering publication policy/cursors and EQ bounds, malformed storage, and finite curves. These are pending CI execution at this checkpoint; they do not constitute Android or device validation. Local Python diagnostics: 5 tests pass; `git diff --check` passes. Existing Android CI blocker remains unavailable SDK platform 37.

@@ -51,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,6 +101,8 @@ fun SearchScreen(
     results: UiState<List<SearchResult>>?,
     loadingMore: Boolean,
     onLoadMore: () -> Unit,
+    loadMoreError: String? = null,
+    onRetryLoadMore: () -> Unit = onLoadMore,
     listState: LazyListState,
     scrollResetTrigger: Int,
     focusRequested: Boolean,
@@ -175,7 +178,7 @@ fun SearchScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     // Tapping the search tab from the nav bar sets focusRequested;
     // respond by focusing the field and opening the keyboard.
-    LaunchedEffect(focusRequested) {
+    LaunchedEffect(focusRequested, showField) {
         if (focusRequested && showField) {
             focusRequester.requestFocus()
             keyboardController?.show()
@@ -198,8 +201,8 @@ fun SearchScreen(
     // appear as a dropdown beneath the text completions rather than floating
     // after the search has committed.
     val showTypeahead = typeaheadResults.isNotEmpty() && suggesting
-    LaunchedEffect(listState, results, loadingMore, searchingLibrary, searchingAddons) {
-        if (results !is UiState.Success || searchingLibrary || searchingAddons) return@LaunchedEffect
+    LaunchedEffect(listState, results, loadingMore, loadMoreError, searchingLibrary, searchingAddons) {
+        if (results !is UiState.Success || searchingLibrary || searchingAddons || loadMoreError != null) return@LaunchedEffect
         snapshotFlow {
             val layout = listState.layoutInfo
             (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
@@ -397,6 +400,15 @@ fun SearchScreen(
                                     thickness = 0.5.dp,
                                     color = MaterialTheme.colorScheme.outline,
                                 )
+                            }
+                        }
+                    }
+                    if (loadMoreError != null) {
+                        item(key = "search:more:error") {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(loadMoreError, style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                TextButton(onClick = onRetryLoadMore) { Text(stringResource(Res.string.retry)) }
                             }
                         }
                     }

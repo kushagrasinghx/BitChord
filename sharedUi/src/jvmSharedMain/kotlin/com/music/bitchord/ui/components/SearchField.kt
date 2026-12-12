@@ -82,8 +82,11 @@ fun SearchField(
     // Both ways of saying "search this" do the same two things, so they're
     // written once here rather than twice.
     val submit = {
-        onSubmit()
-        focusManager.clearFocus()
+        if (query.isNotBlank()) {
+            onSubmit()
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }
     }
     Row(
         modifier = modifier

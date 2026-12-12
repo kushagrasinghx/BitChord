@@ -16,6 +16,9 @@ import com.music.azmusic.data.innertube.StreamResolver
 import com.music.azmusic.data.lyrics.LyricsSource
 import com.music.azmusic.data.sources.SourceKind
 import com.music.azmusic.playback.AutoMixVisualFeed
+import com.music.azmusic.playback.safeEqualizerBalance
+import com.music.azmusic.playback.safeEqualizerBands
+import com.music.azmusic.playback.parseEqualizerBands
 import com.music.azmusic.playback.EqLayout
 import com.music.azmusic.playback.EqualizerPreset
 import com.music.azmusic.ui.player.AutoMixArtworkPreferences
@@ -1125,7 +1128,7 @@ object AppSettings {
         equalizerToneX.value = prefs.getInt(KEY_EQ_TONE_X, 0).coerceIn(-EqLayout.TONE_STEPS, EqLayout.TONE_STEPS)
         equalizerToneY.value = prefs.getInt(KEY_EQ_TONE_Y, 0).coerceIn(-EqLayout.TONE_STEPS, EqLayout.TONE_STEPS)
         equalizerFocused.value = prefs.getBoolean(KEY_EQ_FOCUSED, false)
-        equalizerBalance.value = prefs.getFloat(KEY_EQ_BALANCE, 0f).coerceIn(-1f, 1f)
+        equalizerBalance.value = safeEqualizerBalance(prefs.getFloat(KEY_EQ_BALANCE, 0f))
         equalizerBands.value = readEqualizerBands()
         equalizerPreset.value = EqualizerPreset.matching(equalizerBands.value)
         playbackSpeed.value = safePlaybackMultiplier(runCatching { prefs.getFloat(KEY_SPEED, 1.0f) }.getOrDefault(1f))
@@ -1525,7 +1528,7 @@ object AppSettings {
     }
 
     fun setEqualizerBalance(value: Float) {
-        val clamped = value.coerceIn(-1f, 1f)
+        val clamped = safeEqualizerBalance(value)
         equalizerBalance.value = clamped
         prefs.edit().putFloat(KEY_EQ_BALANCE, clamped).apply()
     }
@@ -1538,9 +1541,7 @@ object AppSettings {
      * one string is one thing to keep in step rather than seven.
      */
     fun setEqualizerBands(values: List<Float>) {
-        val clamped = List(EqLayout.MANUAL_COUNT) {
-            values.getOrElse(it) { 0f }.coerceIn(-EqLayout.MANUAL_RANGE_DB, EqLayout.MANUAL_RANGE_DB)
-        }
+        val clamped = safeEqualizerBands(values)
         equalizerBands.value = clamped
         equalizerPreset.value = EqualizerPreset.matching(clamped)
         prefs.edit().putString(KEY_EQ_BANDS, clamped.joinToString(",")).apply()
@@ -1552,17 +1553,8 @@ object AppSettings {
         setEqualizerBands(preset.bands)
     }
 
-    private fun readEqualizerBands(): List<Float> {
-        val stored = prefs.getString(KEY_EQ_BANDS, null)
-            ?.split(",")
-            ?.mapNotNull { it.trim().toFloatOrNull() }
-            .orEmpty()
-        // Padded rather than rejected: a backup written by a build with a
-        // different number of bands should restore the ones it does have.
-        return List(EqLayout.MANUAL_COUNT) {
-            stored.getOrElse(it) { 0f }.coerceIn(-EqLayout.MANUAL_RANGE_DB, EqLayout.MANUAL_RANGE_DB)
-        }
-    }
+    private fun readEqualizerBands(): List<Float> =
+        parseEqualizerBands(prefs.getString(KEY_EQ_BANDS, null))
 
     fun setPlaybackPitch(value: Float) {
         val safe = safePlaybackMultiplier(value)

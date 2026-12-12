@@ -38,6 +38,8 @@ import com.music.azmusic.data.lyrics.EmbeddedLyrics
 import com.music.azmusic.data.lyrics.LyricLine
 import com.music.azmusic.data.lyrics.LyricsRepository
 import com.music.azmusic.data.lyrics.LyricsSource
+import com.music.azmusic.data.search.acceptsSearchTypeahead
+import com.music.azmusic.data.search.nextSearchContinuation
 import com.music.azmusic.data.settings.AppSettings
 import com.music.azmusic.ui.navigation.AppNavigator
 import com.music.azmusic.data.innertube.Innertube
@@ -197,6 +199,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _searchLoadingMore = MutableStateFlow(false)
     val searchLoadingMore: StateFlow<Boolean> = _searchLoadingMore.asStateFlow()
+    private val _searchLoadMoreError = MutableStateFlow<String?>(null)
+    val searchLoadMoreError: StateFlow<String?> = _searchLoadMoreError.asStateFlow()
 
     /** Increments once per first-page request so the UI can reset its list. */
     private val _searchScrollReset = MutableStateFlow(0)
@@ -323,6 +327,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val requestId: Long,
         val filter: SearchFilter,
         val continuation: String?,
+        val consumedTokens: Set<String> = emptySet(),
     )
 
     private val searchCache = LruCache<String, SearchCacheEntry>(SEARCH_CACHE_ENTRIES)
@@ -2279,6 +2284,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onQueryChange(newValue: String) {
         _query.value = newValue
         if (newValue.isBlank()) {
+            invalidateSearchRequest()
             searchSubmitted = false
             _suggestions.value = emptyList()
             _typeaheadResults.value = emptyList()
@@ -2355,6 +2361,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun invalidateSearchRequest() {
+        newestRequestId.incrementAndGet()
+        searchSession = null
+        _searchLoadingMore.value = false
+        _searchLoadMoreError.value = null
+    }
+
     /**
      * Points the Search tab at YouTube Music or at the Local Music folder.
      *
@@ -2364,6 +2377,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun setSearchSource(source: SearchSource) {
         if (_searchSource.value == source) return
+        invalidateSearchRequest()
         _searchSource.value = source
         _suggestions.value = emptyList()
         _typeaheadResults.value = emptyList()
@@ -2445,9 +2459,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (query.isBlank()) {
             // Nothing in flight can still be waiting to overwrite this: the
             // id it would be checked against has already moved past it.
-            newestRequestId.incrementAndGet()
-            searchSession = null
-            _searchLoadingMore.value = false
+            invalidateSearchRequest()
             _results.value = null
             return
         }
@@ -2455,6 +2467,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _searchScrollReset.value += 1
         searchSession = null
         _searchLoadingMore.value = false
+        _searchLoadMoreError.value = null
         searchRequests.tryEmit(SearchRequest(query, _filter.value, id, refresh))
     }
 
@@ -2480,6 +2493,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun startSearchPipeline() = viewModelScope.launch {
         searchRequests
             .collectLatest { request ->
+                if (request.requestId != newestRequestId.get()) return@collectLatest
                 val key = cacheKey(request.query, request.filter)
                 // Something to look at immediately: the exact answer if this
                 // query has been run before, otherwise the closest earlier
@@ -2531,22 +2545,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadMoreSearchResults() {
         val session = searchSession ?: return
         val token = session.continuation ?: return
-        if (_searchLoadingMore.value) return
+        if (_searchLoadingMore.value || _searchLoadMoreError.value != null) return
         _searchLoadingMore.value = true
         viewModelScope.launch {
-            val next = YtMusicRepository.searchContinuation(token, session.filter)
-            val stillCurrent = searchSession == session && session.requestId == newestRequestId.get()
-            if (stillCurrent) {
-                next.onSuccess { page ->
-                    val current = (_results.value as? UiState.Success)?.data.orEmpty()
-                    val merged = (current + page.rows).distinctBy(::searchResultKey)
-                    searchCache.put(session.key, SearchCacheEntry(merged, page.continuation))
-                    searchSession = session.copy(continuation = page.continuation)
-                    _results.value = UiState.Success(merged)
-                }
-                _searchLoadingMore.value = false
-            }
+            fun current() = searchSession?.requestId == session.requestId && session.requestId == newestRequestId.get()
+            try {
+                val next = YtMusicRepository.searchContinuation(token, session.filter)
+                if (!current()) return@launch
+                next.fold(
+                    onSuccess = { page ->
+                        val rows = (_results.value as? UiState.Success)?.data.orEmpty()
+                        val merged = (rows + page.rows).distinctBy(::searchResultKey)
+                        val consumed = session.consumedTokens + token
+                        val continuation = nextSearchContinuation(page.continuation, consumed)
+                        searchCache.put(session.key, SearchCacheEntry(merged, continuation))
+                        searchSession = session.copy(continuation = continuation, consumedTokens = consumed)
+                        _results.value = UiState.Success(merged)
+                    },
+                    onFailure = { _searchLoadMoreError.value = it.friendly() },
+                )
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (current()) _searchLoadMoreError.value = e.friendly() }
+            finally { if (current()) _searchLoadingMore.value = false }
         }
+    }
+
+    fun retryMoreSearchResults() {
+        if (_searchLoadingMore.value) return
+        _searchLoadMoreError.value = null
+        loadMoreSearchResults()
     }
 
     /**
@@ -2573,7 +2600,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // moved on: typed further, or searched — which empties [_suggestions],
         // and a late answer writing to it would reopen the suggestions over
         // the results the user is by then reading.
-        fun stillWanted(input: String) = _query.value == input && !searchSubmitted
+        fun stillWanted(input: String) = acceptsSearchTypeahead(
+            input, _query.value, searchSubmitted, _searchSource.value == SearchSource.YOUTUBE,
+        )
 
         suggestRequests
             .debounce(SUGGEST_DEBOUNCE_MS)
@@ -2613,8 +2642,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val result = YtMusicRepository.searchTypeahead(input).getOrNull()
                 // If the field moved on, drop the result silently.
-                if (_query.value != input) {
-                    _typeaheadResults.value = emptyList()
+                if (!acceptsSearchTypeahead(input, _query.value, searchSubmitted, _searchSource.value == SearchSource.YOUTUBE)) {
                     return@collectLatest
                 }
                 // Cap results so the dropdown doesn't grow unbounded.

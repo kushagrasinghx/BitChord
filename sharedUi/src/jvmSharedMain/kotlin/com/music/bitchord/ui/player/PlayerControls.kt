@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Spacer
@@ -91,9 +92,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -106,6 +109,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.compose.resources.painterResource
@@ -772,6 +776,8 @@ internal fun VolumeRow(
 internal fun PlayerActionRow(
     lyricsOpen: Boolean,
     queueOpen: Boolean,
+    repeatMode: Int,
+    queueRepeatBadgePresence: State<Float>,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onOpenOutput: () -> Unit,
@@ -827,6 +833,11 @@ internal fun PlayerActionRow(
                     .align(Alignment.CenterEnd)
                     .offset { IntOffset(-(closeIn.toPx() * compactness.value).roundToInt(), 0) },
             ) {
+                val repeatStatus = if (queueOpen) null else when (repeatMode) {
+                    RepeatModes.ALL -> stringResource(Res.string.repeat_all)
+                    RepeatModes.ONE -> stringResource(Res.string.repeat_one)
+                    else -> null
+                }
                 BottomGlyph(
                     icon = BitChordIcons.Queue,
                     contentDescription = stringResource(Res.string.up_next),
@@ -834,8 +845,59 @@ internal fun PlayerActionRow(
                     highlighted = queueOpen,
                     haptic = if (queueOpen) Haptic.Tap else Haptic.Expand,
                     vibrant = true,
+                    statusDescription = repeatStatus,
                 )
+                val repeatIcon = when (repeatMode) {
+                    RepeatModes.ALL -> BitChordIcons.QueueRepeat
+                    RepeatModes.ONE -> BitChordIcons.QueueRepeatOne
+                    else -> null
+                }
+                if (repeatIcon != null) {
+                    // Draw above the selected cut-out, not into it. This overlay
+                    // measures only after the unchanged button fixes the size.
+                    QueueRepeatBadge(repeatIcon, queueRepeatBadgePresence, Modifier.matchParentSize())
+                }
             }
+        }
+    }
+}
+
+@Composable
+internal fun rememberQueueRepeatBadgePresence(queueOpen: Boolean, repeatMode: Int): State<Float> {
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val showBadge = !queueOpen && (repeatMode == RepeatModes.ALL || repeatMode == RepeatModes.ONE)
+    // Follow selection rather than deck visibility. Keep the animation above the
+    // deck so it can be in flight when the deck reappears on Back from the queue.
+    val target = if (showBadge) 1f else 0f
+    if (reduceAnimation) return rememberUpdatedState(target)
+    return animateFloatAsState(
+        targetValue = target,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "queueRepeatBadge",
+    )
+}
+
+@Composable
+private fun QueueRepeatBadge(icon: ImageVector, presence: State<Float>, modifier: Modifier) {
+    Box(
+        modifier = modifier.absolutePadding(top = 4.dp, right = 4.dp),
+        contentAlignment = AbsoluteAlignment.TopRight,
+    ) {
+        Box(
+            modifier = Modifier.size(17.dp)
+                .graphicsLayer {
+                    val shown = presence.value
+                    alpha = shown
+                    val scale = 0.8f + 0.2f * shown
+                    scaleX = scale
+                    scaleY = scale
+                }
+                // Cover the overlapping list strokes rather than showing them
+                // through the badge; use the player's neutral chrome strengths.
+                .background(chromeWhite(0.34f).compositeOver(Color.Black), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = chromeWhite(0.95f), modifier = Modifier.size(13.dp))
         }
     }
 }
@@ -1752,6 +1814,7 @@ private fun BottomGlyph(
     tapWindowMs: Long = 0L,
     /** Dodged rather than added, for the bottom row's glyphs — see [vibrantChrome]. */
     vibrant: Boolean = false,
+    statusDescription: String? = null,
 ) {
     val haptics = rememberHaptics()
     // Read only from the click handler, never during composition, so writing it
@@ -1809,7 +1872,10 @@ private fun BottomGlyph(
                     onClick()
                 }
             }
-            .semantics { this.contentDescription = contentDescription },
+            .semantics {
+                this.contentDescription = contentDescription
+                if (statusDescription != null) stateDescription = statusDescription
+            },
         contentAlignment = Alignment.Center,
     ) {
         // Not while lit: the tile's cut-out needs the glyph drawn plainly in the

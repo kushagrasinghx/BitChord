@@ -4,6 +4,7 @@ import android.app.SearchManager
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
+import com.music.bitchord.playback.voice.VoiceSearchRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,16 @@ sealed interface LinkRequest {
      * show you.
      */
     data class Search(val query: String, val play: Boolean) : LinkRequest
+
+    /**
+     * "Play <something> on BitChord", with the assistant's structured reading
+     * of the sentence — focus, title, artist, album or playlist.
+     *
+     * Kept apart from [Search] because a named album or playlist has to be
+     * opened as a collection, not searched for as words. See
+     * [com.music.bitchord.playback.VoicePlayback].
+     */
+    data class Voice(val request: VoiceSearchRequest) : LinkRequest
 
     /** "Play music", with nothing said about what. */
     data object Resume : LinkRequest
@@ -85,7 +96,14 @@ object MusicLink {
             // useful answer is to carry on with what was already on.
             MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
                 val query = intent.getStringExtra(SearchManager.QUERY).orEmpty().trim()
-                if (query.isEmpty()) LinkRequest.Resume else LinkRequest.Search(query, play = true)
+                // The assistant sends both the utterance and the extras it
+                // derived from it. The extras are what say whether "After
+                // Hours" is a song, an album or a playlist.
+                val extras = intent.extras
+                    ?.let { bundle -> bundle.keySet().associateWith { bundle.getString(it) } }
+                    .orEmpty()
+                val voice = VoiceSearchRequest.from(extras, query)
+                if (voice.isEmpty) LinkRequest.Resume else LinkRequest.Voice(voice)
             }
             else -> null
         } ?: return false

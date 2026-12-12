@@ -163,6 +163,7 @@ import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.smart.AutomixAnalysisSource
 import com.music.bitchord.playback.smart.VersionAudioAligner
+import com.music.bitchord.playback.voice.VoiceSearchRequest
 import com.music.bitchord.ui.player.KaraokeStatus
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.hapticsFor
@@ -11093,7 +11094,9 @@ class PlaybackService : MediaLibraryService() {
                         }
                     }
                     !searchQuery.isNullOrBlank() -> {
-                        resolved.addAll(voiceSongs(searchQuery).map { it.toMediaItem() })
+                        // Media3 carries the legacy caller's focus extras alongside the query.
+                        val voice = VoicePlayback.request(item.requestMetadata.extras, searchQuery)
+                        resolved.addAll(voiceSongs(voice).map { it.toMediaItem() })
                     }
                     id.startsWith("playlist:") -> {
                         val playlistId = id.removePrefix("playlist:")
@@ -11374,10 +11377,12 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * A voice request's queue. "Play <artist|album|playlist>" plays that top hit's
-     * songs; anything else, a song search; with no signal, matching offline songs.
+     * A voice request's queue. Structured focus selects the requested kind from the
+     * ranked results; without focus, a top collection hit still plays its songs.
+     * Fall back to song search, then matching offline songs.
      */
-    private suspend fun voiceSongs(query: String): List<Song> = coroutineScope {
+    private suspend fun voiceSongs(request: VoiceSearchRequest): List<Song> = coroutineScope {
+        val query = request.searchQuery
         val songSearch = async {
             withTimeoutOrNull(3000L) {
                 runCatching { YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull() }.getOrNull()
@@ -11385,10 +11390,18 @@ class PlaybackService : MediaLibraryService() {
             }.orEmpty()
         }
         val ranked = searchRanked[query] ?: searchAll(query).also { storeSearchResults(query, it) }
-        val topHit = (ranked.firstOrNull() as? SearchResult.Browse)?.item
-        val fromTopHit = topHit?.let { browsePage(it.browseId).first?.songs }.orEmpty()
-        if (fromTopHit.isNotEmpty()) songSearch.cancel()
-        fromTopHit.ifEmpty { songSearch.await() }
+        val unstructured = request.focus == VoiceSearchRequest.Focus.ANY
+        val collection = if (unstructured) (ranked.firstOrNull() as? SearchResult.Browse)?.item
+            else request.pickBrowse(ranked)
+        val fromCollection = collection?.let {
+            val id = it.browseId
+            val browseId = if (request.focus == VoiceSearchRequest.Focus.PLAYLIST && !id.startsWith("VL")) "VL$id" else id
+            browsePage(id, browseId).first?.songs
+        }.orEmpty()
+        // Explicit song requests and unresolved collections can use the ranked tracks.
+        val fromRanked = fromCollection.ifEmpty { if (unstructured) emptyList() else ranked.mapNotNull { it.song } }
+        if (fromRanked.isNotEmpty()) songSearch.cancel()
+        fromRanked.ifEmpty { songSearch.await() }
             .ifEmpty { offlineMatches(query) }
             .onEach { songCache[it.videoId] = it }
     }

@@ -31,9 +31,9 @@ class VoiceSearchRequestTest {
     fun `song focus joins title and artist`() {
         val request = VoiceSearchRequest.from(
             mapOf(
-                VoiceSearchRequest.EXTRA_MEDIA_FOCUS to "vnd.android.cursor.item/audio",
-                VoiceSearchRequest.EXTRA_MEDIA_TITLE to "Blinding Lights",
-                VoiceSearchRequest.EXTRA_MEDIA_ARTIST to "The Weeknd",
+                "android.intent.extra.focus" to "vnd.android.cursor.item/audio",
+                "android.intent.extra.title" to "Blinding Lights",
+                "android.intent.extra.artist" to "The Weeknd",
             ),
             query = "blinding lights",
         )
@@ -45,8 +45,8 @@ class VoiceSearchRequestTest {
     fun `artist focus uses only the artist name`() {
         val request = VoiceSearchRequest.from(
             mapOf(
-                VoiceSearchRequest.EXTRA_MEDIA_FOCUS to "vnd.android.cursor.item/artist",
-                VoiceSearchRequest.EXTRA_MEDIA_ARTIST to "Radiohead",
+                "android.intent.extra.focus" to "vnd.android.cursor.item/artist",
+                "android.intent.extra.artist" to "Radiohead",
             ),
         )
         assertEquals(VoiceSearchRequest.Focus.ARTIST, request.focus)
@@ -57,9 +57,9 @@ class VoiceSearchRequestTest {
     fun `album focus keeps album and artist`() {
         val request = VoiceSearchRequest.from(
             mapOf(
-                VoiceSearchRequest.EXTRA_MEDIA_FOCUS to "vnd.android.cursor.item/album",
-                VoiceSearchRequest.EXTRA_MEDIA_ALBUM to "After Hours",
-                VoiceSearchRequest.EXTRA_MEDIA_ARTIST to "The Weeknd",
+                "android.intent.extra.focus" to "vnd.android.cursor.item/album",
+                "android.intent.extra.album" to "After Hours",
+                "android.intent.extra.artist" to "The Weeknd",
             ),
         )
         assertEquals(VoiceSearchRequest.Focus.ALBUM, request.focus)
@@ -70,8 +70,8 @@ class VoiceSearchRequestTest {
     fun `playlist focus uses the playlist name`() {
         val request = VoiceSearchRequest.from(
             mapOf(
-                VoiceSearchRequest.EXTRA_MEDIA_FOCUS to "vnd.android.cursor.item/playlist",
-                VoiceSearchRequest.EXTRA_MEDIA_PLAYLIST to "Late Night Drive",
+                "android.intent.extra.focus" to "vnd.android.cursor.item/playlist",
+                "android.intent.extra.playlist" to "Late Night Drive",
             ),
         )
         assertEquals(VoiceSearchRequest.Focus.PLAYLIST, request.focus)
@@ -79,15 +79,67 @@ class VoiceSearchRequestTest {
     }
 
     @Test
+    fun `recognized focus with no matching name falls back to the query`() {
+        val request = VoiceSearchRequest.from(
+            mapOf("android.intent.extra.focus" to "vnd.android.cursor.item/album"),
+            query = "After Hours",
+        )
+        assertEquals(VoiceSearchRequest.Focus.ALBUM, request.focus)
+        assertEquals("After Hours", request.searchQuery)
+    }
+
+    @Test
+    fun `unsupported focus falls back to unstructured search`() {
+        val request = VoiceSearchRequest.from(
+            mapOf(
+                "android.intent.extra.focus" to "vnd.android.cursor.item/genre",
+                "android.intent.extra.artist" to "Radiohead",
+            ),
+            query = "alternative rock",
+        )
+        assertEquals(VoiceSearchRequest.Focus.ANY, request.focus)
+        assertEquals("alternative rock", request.searchQuery)
+    }
+
+    @Test
+    fun `legacy keys and short focus values still work`() {
+        val request = VoiceSearchRequest.from(
+            mapOf(
+                "android.intent.extra.media.focus" to "song",
+                "android.intent.extra.media.title" to "Blinding Lights",
+                "android.intent.extra.media.artist" to "The Weeknd",
+            ),
+        )
+        assertEquals(VoiceSearchRequest.Focus.SONG, request.focus)
+        assertEquals("Blinding Lights The Weeknd", request.searchQuery)
+    }
+
+    @Test
+    fun `standard values take precedence and blank values allow a legacy fallback`() {
+        val request = VoiceSearchRequest.from(
+            mapOf(
+                "android.intent.extra.focus" to "vnd.android.cursor.item/album",
+                "android.intent.extra.media.focus" to "playlist",
+                "android.intent.extra.album" to "After Hours",
+                "android.intent.extra.media.album" to "Dawn FM",
+                "android.intent.extra.artist" to "  ",
+                "android.intent.extra.media.artist" to "The Weeknd",
+            ),
+        )
+        assertEquals(VoiceSearchRequest.Focus.ALBUM, request.focus)
+        assertEquals("After Hours The Weeknd", request.searchQuery)
+    }
+
+    @Test
     fun `query is read out of extras when no argument is passed`() {
-        val request = VoiceSearchRequest.from(mapOf(VoiceSearchRequest.EXTRA_QUERY to "  daft punk  "))
+        val request = VoiceSearchRequest.from(mapOf("query" to "  daft punk  "))
         assertEquals("daft punk", request.searchQuery)
     }
 
     @Test
     fun `nothing said is empty`() {
         assertTrue(VoiceSearchRequest.from(emptyMap(), "   ").isEmpty)
-        assertTrue(VoiceSearchRequest.from(mapOf(VoiceSearchRequest.EXTRA_MEDIA_ARTIST to "  ")).isEmpty)
+        assertTrue(VoiceSearchRequest.from(mapOf("android.intent.extra.artist" to "  ")).isEmpty)
     }
 
     @Test

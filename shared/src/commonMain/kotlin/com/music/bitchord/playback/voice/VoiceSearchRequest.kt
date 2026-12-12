@@ -83,19 +83,19 @@ data class VoiceSearchRequest(
 
     companion object {
         /** `MediaStore.EXTRA_MEDIA_FOCUS`. */
-        const val EXTRA_MEDIA_FOCUS = "android.intent.extra.media.focus"
+        const val EXTRA_MEDIA_FOCUS = "android.intent.extra.focus"
 
         /** `MediaStore.EXTRA_MEDIA_TITLE`. */
-        const val EXTRA_MEDIA_TITLE = "android.intent.extra.media.title"
+        const val EXTRA_MEDIA_TITLE = "android.intent.extra.title"
 
         /** `MediaStore.EXTRA_MEDIA_ARTIST`. */
-        const val EXTRA_MEDIA_ARTIST = "android.intent.extra.media.artist"
+        const val EXTRA_MEDIA_ARTIST = "android.intent.extra.artist"
 
         /** `MediaStore.EXTRA_MEDIA_ALBUM`. */
-        const val EXTRA_MEDIA_ALBUM = "android.intent.extra.media.album"
+        const val EXTRA_MEDIA_ALBUM = "android.intent.extra.album"
 
         /** `MediaStore.EXTRA_MEDIA_PLAYLIST`. */
-        const val EXTRA_MEDIA_PLAYLIST = "android.intent.extra.media.playlist"
+        const val EXTRA_MEDIA_PLAYLIST = "android.intent.extra.playlist"
 
         /** `SearchManager.QUERY`. */
         const val EXTRA_QUERY = "query"
@@ -108,12 +108,15 @@ data class VoiceSearchRequest(
          * testable off-device; the callers unwrap theirs into it.
          */
         fun from(extras: Map<String, String?>, query: String? = null): VoiceSearchRequest {
-            fun extra(key: String): String? = extras[key]?.trim()?.takeIf { it.isNotEmpty() }
+            fun nonBlankExtra(key: String): String? = extras[key]?.trim()?.takeIf { it.isNotEmpty() }
+            // Accept the old keys as aliases, but prefer Android's actual keys.
+            fun mediaExtra(key: String): String? = nonBlankExtra(key)
+                ?: nonBlankExtra("android.intent.extra.media.${key.substringAfterLast('.')}")
             val utterance = (query ?: extras[EXTRA_QUERY]).orEmpty().trim()
             // `vnd.android.cursor.item/audio` — the entry type a song request
             // carries. The rest are matched by their tail, because OEMs ship
             // spellings with and without the `vnd.android.cursor.item/` prefix.
-            val rawFocus = extra(EXTRA_MEDIA_FOCUS)?.lowercase()
+            val rawFocus = mediaExtra(EXTRA_MEDIA_FOCUS)?.lowercase()
             val focus = when {
                 rawFocus == null -> Focus.ANY
                 rawFocus.endsWith("/artist") || rawFocus == "artist" -> Focus.ARTIST
@@ -125,10 +128,10 @@ data class VoiceSearchRequest(
             return VoiceSearchRequest(
                 query = utterance,
                 focus = focus,
-                title = extra(EXTRA_MEDIA_TITLE),
-                artist = extra(EXTRA_MEDIA_ARTIST),
-                album = extra(EXTRA_MEDIA_ALBUM),
-                playlist = extra(EXTRA_MEDIA_PLAYLIST),
+                title = mediaExtra(EXTRA_MEDIA_TITLE),
+                artist = mediaExtra(EXTRA_MEDIA_ARTIST),
+                album = mediaExtra(EXTRA_MEDIA_ALBUM),
+                playlist = mediaExtra(EXTRA_MEDIA_PLAYLIST),
             )
         }
 

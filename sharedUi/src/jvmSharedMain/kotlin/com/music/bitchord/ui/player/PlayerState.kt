@@ -67,8 +67,6 @@ object CanvasMenuStatus {
  * the player's menu. Defined in tree (was injected by tools/wavr_ui56.py in
  * CI; that patch now sees this and skips, so there is exactly one copy).
  */
-/** Laya's settle before searching without an album name. */
-private const val ALBUM_SETTLE_MS = 700L
 
 object WavrCanvasStatus {
     val hasClip = MutableStateFlow(false)

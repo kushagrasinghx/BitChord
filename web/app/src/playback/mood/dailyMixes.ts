@@ -3,6 +3,7 @@ import type { Track } from '@/data/music/types';
 import type { FriendProfile } from '@/friends/types';
 import type { PlayEvent } from '@/playback/listeningStats';
 import { useListeningStats } from '@/playback/listeningStats';
+import { buildMoodRankedAutoplayDetailed, loadMoodProfile } from './moodEngine';
 
 export type TimeBucket = 'morning' | 'afternoon' | 'evening' | 'night';
 
@@ -73,6 +74,39 @@ function dedupeTracks(tracks: Track[]): Track[] {
   return out;
 }
 
+const HALF_LIFE_MS = 21 * 24 * 60 * 60 * 1000;
+
+function recencyWeight(startedAt: number, nowMs: number): number {
+  if (!startedAt || startedAt >= nowMs) return 1;
+  return Math.pow(0.5, (nowMs - startedAt) / HALF_LIFE_MS);
+}
+
+function eventUtility(e: PlayEvent, nowMs: number): number {
+  const decay = recencyWeight(e.startedAt, nowMs);
+  if (e.listenedSec < 30) return -18 * decay;
+  const completionBonus = e.listenedSec >= 120 ? 1.35 : 1.0;
+  return e.listenedSec * completionBonus * decay;
+}
+
+/** Spaces tracks so the same primary artist doesn't appear back-to-back when alternatives exist. */
+function spaceArtists(tracks: Track[], limit: number): Track[] {
+  const remaining = [...tracks];
+  const out: Track[] = [];
+  let lastArtist = '';
+
+  while (out.length < limit && remaining.length > 0) {
+    let idx = remaining.findIndex((t) => {
+      const primary = (t.artists[0]?.name ?? '').trim().toLowerCase();
+      return !primary || primary !== lastArtist;
+    });
+    if (idx === -1) idx = 0;
+    const chosen = remaining.splice(idx, 1)[0]!;
+    out.push(chosen);
+    lastArtist = (chosen.artists[0]?.name ?? '').trim().toLowerCase();
+  }
+  return out;
+}
+
 export function buildDailyMixes(
   events: PlayEvent[],
   fallbackTracks: Track[],
@@ -81,40 +115,67 @@ export function buildDailyMixes(
   const bucket = getTimeBucket(now.getHours());
   const meta = BUCKET_META[bucket];
   const fallback = dedupeTracks(fallbackTracks);
+  const nowMs = now.getTime();
+  const moodProfile = loadMoodProfile();
 
-  // 1. Time-of-Day Mix: prioritize tracks played in this time bucket, topped up with fallback.
+  // 1. Time-of-Day & On-Repeat scores with 21-day recency decay, completion bonus, and <30s skip penalty.
   const bucketScores = new Map<string, { event: PlayEvent; score: number }>();
   const overallScores = new Map<string, { event: PlayEvent; score: number }>();
 
   for (const e of events) {
+    const util = eventUtility(e, nowMs);
     const prevOverall = overallScores.get(e.videoId);
-    overallScores.set(e.videoId, { event: e, score: (prevOverall?.score ?? 0) + e.listenedSec });
+    overallScores.set(e.videoId, { event: e, score: (prevOverall?.score ?? 0) + util });
 
     if (getTimeBucket(e.hour) === bucket) {
       const prevBucket = bucketScores.get(e.videoId);
-      bucketScores.set(e.videoId, { event: e, score: (prevBucket?.score ?? 0) + e.listenedSec });
+      bucketScores.set(e.videoId, { event: e, score: (prevBucket?.score ?? 0) + util });
     }
   }
 
+  const applyRewardBoost = (item: { event: PlayEvent; score: number }) => {
+    const r = moodProfile.rewards[item.event.videoId];
+    if (!r) return item.score;
+    const bayes = r.alpha / (r.alpha + r.beta);
+    return item.score * (0.65 + bayes * 0.7);
+  };
+
   const bucketTracks = [...bucketScores.values()]
-    .sort((a, b) => b.score - a.score)
+    .filter((x) => x.score > 0)
+    .sort((a, b) => applyRewardBoost(b) - applyRewardBoost(a))
     .map((x) => eventToTrack(x.event));
-  const timeMixTracks = dedupeTracks([...bucketTracks, ...fallback]).slice(0, 20);
+  const timeMixTracks = spaceArtists(dedupeTracks([...bucketTracks, ...fallback]), 20);
 
-  // 2. On Repeat Mix: most listened overall.
+  // 2. On Repeat Mix: most listened with recency + completion weighting.
   const repeatTracks = [...overallScores.values()]
-    .sort((a, b) => b.score - a.score)
+    .filter((x) => x.score > 0)
+    .sort((a, b) => applyRewardBoost(b) - applyRewardBoost(a))
     .map((x) => eventToTrack(x.event));
-  const onRepeatMixTracks = dedupeTracks([...repeatTracks, ...fallback]).slice(0, 20);
+  const onRepeatMixTracks = spaceArtists(dedupeTracks([...repeatTracks, ...fallback]), 20);
 
-  // 3. Fresh Discovery Mix: tracks from fallback not in top 5 repeats, rotated by day-of-year.
+  // 3. Fresh Rotation Mix: Wundt-curve ~25% familiar anchors + ~75% Thompson-Sampling/mood-ranked discovery.
   const topIds = new Set(repeatTracks.slice(0, 5).map((t) => t.videoId));
+  const anchorTracks = repeatTracks.slice(0, 5);
   const freshPool = fallback.filter((t) => !topIds.has(t.videoId));
-  const daySeed = Math.floor(now.getTime() / (24 * 60 * 60 * 1000));
-  const rotated =
+  const daySeed = Math.floor(nowMs / (24 * 60 * 60 * 1000));
+  const rotatedPool =
     freshPool.length > 0
       ? [...freshPool.slice(daySeed % freshPool.length), ...freshPool.slice(0, daySeed % freshPool.length)]
       : fallback;
+
+  const rankedDiscovery = buildMoodRankedAutoplayDetailed({
+    existing: anchorTracks.slice(0, 2),
+    radioCandidates: rotatedPool.map((track) => ({ track, isVideo: false })),
+    limit: 16,
+    discoveryRatio: 0.45,
+    energyArc: 'build',
+    now,
+  }).map((r) => r.track);
+
+  const freshMixTracks = spaceArtists(
+    dedupeTracks([...rankedDiscovery.slice(0, 15), ...anchorTracks, ...rotatedPool]),
+    20,
+  );
 
   return [
     {
@@ -134,9 +195,9 @@ export function buildDailyMixes(
     {
       id: 'daily:discovery',
       title: 'Fresh Rotation',
-      subtitle: 'Rediscovered picks & recent gems',
+      subtitle: 'Adjacent discoveries & rediscovered gems',
       gradient: 'from-purple-500/30 via-pink-500/15 to-transparent',
-      tracks: rotated.slice(0, 20),
+      tracks: freshMixTracks,
     },
   ].filter((m) => m.tracks.length > 0);
 }

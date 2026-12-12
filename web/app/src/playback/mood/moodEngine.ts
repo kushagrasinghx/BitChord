@@ -105,6 +105,7 @@ const MOOD_TARGETS: Record<Exclude<MoodMode, 'auto'>, MoodTarget> = {
 // Session-only cooldowns so <30s skips immediately steer the current session away.
 const sessionSkippedTracks = new Set<string>();
 const sessionSkippedArtists = new Map<string, number>();
+let sessionConsecutiveSkips = 0;
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -199,6 +200,7 @@ export function saveMoodProfile(state: MoodProfileState): void {
 export function resetMoodSessionForTests(): void {
   sessionSkippedTracks.clear();
   sessionSkippedArtists.clear();
+  sessionConsecutiveSkips = 0;
 }
 
 /**
@@ -349,6 +351,7 @@ export function recordMoodFeedback(
       betaDelta = 1.1;
       artistDelta = -0.45;
       existing.skips += 1;
+      sessionConsecutiveSkips += 1;
       sessionSkippedTracks.add(track.videoId);
       for (const artist of artistSet(artistLine(track))) {
         sessionSkippedArtists.set(artist, (sessionSkippedArtists.get(artist) ?? 0) + 1);
@@ -358,20 +361,24 @@ export function recordMoodFeedback(
       alphaDelta = 0.35;
       artistDelta = 0.1;
       existing.plays += 1;
+      sessionConsecutiveSkips = 0;
       break;
     case 'complete':
       alphaDelta = 0.9;
       artistDelta = 0.3;
       existing.plays += 1;
+      sessionConsecutiveSkips = 0;
       break;
     case 'repeat':
       alphaDelta = 1.1;
       artistDelta = 0.4;
       existing.plays += 1;
+      sessionConsecutiveSkips = 0;
       break;
     case 'favorite':
       alphaDelta = 1.4;
       artistDelta = 0.55;
+      sessionConsecutiveSkips = 0;
       break;
     case 'unfavorite':
       betaDelta = 0.6;
@@ -405,11 +412,12 @@ export function recordMoodFeedback(
 
   const trackBpm = fp.bpm ?? base.bpm;
   if (outcome === 'skip') {
-    // Nudge away from the skipped track's energy & valence.
+    // Nudge away from the skipped track's energy & valence; pivot faster on 2+ consecutive skips.
+    const pivotRate = sessionConsecutiveSkips >= 2 ? 0.34 : 0.18;
     state.session = {
-      energy: clamp01(base.energy + (base.energy - fp.energy) * 0.18),
-      valence: clamp01(base.valence + (base.valence - fp.valence) * 0.18),
-      bpm: clamp(base.bpm + (base.bpm - trackBpm) * 0.12, 65, 165),
+      energy: clamp01(base.energy + (base.energy - fp.energy) * pivotRate),
+      valence: clamp01(base.valence + (base.valence - fp.valence) * pivotRate),
+      bpm: clamp(base.bpm + (base.bpm - trackBpm) * (pivotRate * 0.7), 65, 165),
       sampleCount: base.sampleCount + 1,
       updatedAt: now.getTime(),
     };
@@ -453,11 +461,11 @@ export function sampleBeta(alpha: number, beta: number, rng: () => number = Math
   return x + y > 0 ? x / (x + y) : 0.5;
 }
 
-function activeTarget(mood: MoodMode, state: MoodProfileState, bucket: TimeOfDayBucket): MoodTarget {
+function activeTarget(mood: MoodMode, state: MoodProfileState, bucket: TimeOfDayBucket, nowMs: number): MoodTarget {
   if (mood !== 'auto') return MOOD_TARGETS[mood];
   const prior = TIME_PRIORS[bucket];
   const session = state.session;
-  if (!session || Date.now() - session.updatedAt > 4 * 60 * 60 * 1000) {
+  if (!session || nowMs - session.updatedAt > 4 * 60 * 60 * 1000) {
     return prior;
   }
   // Blend live session EMA (72%) with time-of-day prior (28%).
@@ -703,8 +711,12 @@ export function buildMoodRankedAutoplayDetailed({
   const state = loadMoodProfile();
   const nowMs = now.getTime();
   const bucket = getTimeOfDayBucket(now);
-  const baseTarget = activeTarget(mood, state, bucket);
-  const exploreWeight = clamp(gemHunter ? Math.max(discoveryRatio, 0.45) : discoveryRatio, 0, 0.65);
+  const baseTarget = activeTarget(mood, state, bucket, nowMs);
+  const coldStartBoost =
+    mood === 'auto' && energyArc === 'steady' && !gemHunter && (!state.session || state.session.sampleCount < 3) ? 0.06 : 0;
+  const skipPivotBoost = sessionConsecutiveSkips >= 2 ? 0.18 : 0;
+  const baseExplore = gemHunter ? Math.max(discoveryRatio, 0.45) : discoveryRatio + coldStartBoost + skipPivotBoost;
+  const exploreWeight = clamp(baseExplore, 0, 0.65);
   const exploitWeight = 1 - exploreWeight;
 
   // Pool 1: YouTube Music radio candidates filtered by audio/video preference.

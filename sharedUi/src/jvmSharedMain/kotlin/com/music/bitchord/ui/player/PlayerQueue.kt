@@ -405,6 +405,7 @@ internal fun InlineQueue(
     modifier: Modifier = Modifier,
     /** Android player only; standalone queues keep their current header. */
     playbackControls: (@Composable () -> Unit)? = null,
+    repeatMode: Int = RepeatModes.OFF,
 ) {
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -734,8 +735,13 @@ internal fun InlineQueue(
                         QueueSourceHeading(source = stringResource(Res.string.queue_is_empty), primary = true)
                     } else if (useSourceHeaders) {
                         QueueSourceHeading(
-                            source = stringResource(Res.string.queue_from_autoplay),
+                            source = stringResource(when (repeatMode) {
+                                RepeatModes.ALL -> Res.string.queue_from_autoplay_repeat_all
+                                RepeatModes.ONE -> Res.string.queue_from_autoplay_repeat_one
+                                else -> Res.string.queue_from_autoplay
+                            }),
                             primary = primarySection == QueueSection.AUTOPLAY,
+                            subtitleMaxLines = Int.MAX_VALUE,
                             trailing = actions,
                         )
                     } else {
@@ -932,6 +938,7 @@ private fun QueueSourceHeading(
     source: String,
     primary: Boolean,
     clearAtEnd: Boolean = false,
+    subtitleMaxLines: Int = 2,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
@@ -953,7 +960,7 @@ private fun QueueSourceHeading(
                 text = source,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.62f),
-                maxLines = 2,
+                maxLines = subtitleMaxLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }

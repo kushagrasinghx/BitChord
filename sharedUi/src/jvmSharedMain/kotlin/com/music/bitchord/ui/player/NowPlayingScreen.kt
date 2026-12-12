@@ -2723,6 +2723,7 @@ fun NowPlayingScreen(
                             modifier = Modifier.fillMaxSize(),
                             onAddAllToPlaylist = onQueueAddAllToPlaylist,
                             playbackControls = queuePlaybackControls,
+                            repeatMode = repeatMode,
                         )
                     },
                 )
@@ -4534,6 +4535,7 @@ fun NowPlayingScreen(
                                     onHidePlayer = { queueControlsOpen = false },
                                     modifier = Modifier.weight(1f),
                                     playbackControls = queuePlaybackControls,
+                                    repeatMode = repeatMode,
                                 )
                             }
                         }

@@ -550,6 +550,11 @@ export default function ArtistPage() {
             />
           )}
         </div>
+        {/* A scrim under the unified navbar so its white icons stay legible over any photograph. */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 z-1 h-[46%] bg-[linear-gradient(180deg,rgba(0,0,0,0.45),transparent)]"
+          aria-hidden="true"
+        />
         {/* The image melts into the page at the bottom (Apple's masked blur frame), into Apple's colour when the page is tinted with it. */}
         <div
           className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(180deg,transparent_45%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_70%,transparent)_80%,var(--page-tint,var(--pageBG))_100%)]"

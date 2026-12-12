@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, CircleUserRound, Menu, Settings } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
 import { MdOutlineExtension } from 'react-icons/md';
@@ -36,6 +37,26 @@ export function UnifiedNavbar() {
   const update = useExtensionUpdate();
   const accountReady = useYtAuth().state === 'ready';
   const query = new URLSearchParams(location.search).get('q') ?? '';
+  // Over an artist hero the bar floats transparent with white icons (the
+  // hero's top scrim keeps them legible); once the page scrolls, it takes
+  // the page tint's own colours on a subtle glass pill.
+  const overHero = location.pathname.startsWith('/artist/');
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const el = document.getElementById('scrollable-page');
+    if (!el) return;
+    const onScroll = () => setScrolled(el.scrollTop > 8);
+    onScroll();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+  const heroTokens =
+    overHero && !scrolled
+      ? '[--systemPrimary:#ffffffeb] [--systemSecondary:#ffffffa8] [--systemTertiary:#ffffff8c] [--labelDivider:#ffffff33] [--keyColor:#ffffff] [--keyColor-rgb:245,245,245] [--onKeyColor:#0a0a0a]'
+      : '';
+  const scrolledGlass = scrolled
+    ? 'rounded-[17px] bg-[color-mix(in_srgb,var(--pageBG)_55%,transparent)] shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-[14px] backdrop-saturate-[1.5]'
+    : '';
   const inSettings = isSettingsPath(location.pathname);
   // Keep the floating bar clear of the frameless window's own controls
   // (minimize/close here; a third button where the shell can maximize).
@@ -55,7 +76,7 @@ export function UnifiedNavbar() {
 
   return (
     <header
-      className={`sticky top-2 z-(--z-web-chrome) mx-(--body-gutter) mt-2 mb-1 rounded-[17px] bg-[color-mix(in_srgb,var(--pageBG)_48%,transparent)] backdrop-blur-[14px] backdrop-saturate-[1.5] max-sm:mx-3 ${controlsPad}`}
+      className={`sticky top-2 z-(--z-web-chrome) mx-(--body-gutter) mt-2 mb-1 max-sm:mx-3 ${controlsPad} ${heroTokens} ${scrolledGlass}`}
       onPointerDown={(e) => {
         // Frameless move: pressing the bar's own background hands the
         // gesture to the OS window move; buttons/fields stay clickable.

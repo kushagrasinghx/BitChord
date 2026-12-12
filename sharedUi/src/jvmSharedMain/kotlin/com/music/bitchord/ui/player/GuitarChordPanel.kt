@@ -1,6 +1,8 @@
 package com.music.azmusic.ui.player
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -11,8 +13,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import com.music.azmusic.ui.rememberIsForeground
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import com.music.azmusic.data.chords.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
 import java.util.Locale
 
 /** Searches only when requested; never adds network work to startup or audio playback. */
@@ -20,8 +28,23 @@ import java.util.Locale
 internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
     val id = Locale.getDefault().language == "id"
     val uriHandler = LocalUriHandler.current
+    val foreground = rememberIsForeground()
+    val density = LocalDensity.current.density
+    var autoScroll by remember(trackKey) { mutableStateOf(false) }
+    var readerSize by rememberSaveable { mutableIntStateOf(14) }
+    var scrollSpeed by rememberSaveable { mutableIntStateOf(1) }
+    val readerScroll = rememberScrollState()
     var open by rememberSaveable(trackKey) { mutableStateOf(false) }
     var shift by rememberSaveable(trackKey) { mutableIntStateOf(0) }
+    var queryTitle by rememberSaveable(trackKey, title, artist) { mutableStateOf(title) }
+    var queryArtist by rememberSaveable(trackKey, title, artist) { mutableStateOf(artist) }
+    var activeTitle by rememberSaveable(trackKey, title, artist) { mutableStateOf(title) }
+    var activeArtist by rememberSaveable(trackKey, title, artist) { mutableStateOf(artist) }
+    var editQuery by rememberSaveable(trackKey) { mutableStateOf(false) }
+    var sourceFilter by remember(trackKey) { mutableStateOf<ChordSource?>(null) }
+    var showVersions by remember(trackKey) { mutableStateOf(false) }
+    var pending by remember(trackKey) { mutableStateOf<List<ChordSource>>(emptyList()) }
+    var searchFailed by remember(trackKey) { mutableStateOf(false) }
     var retry by remember(trackKey) { mutableIntStateOf(0) }
     var versions by remember(trackKey, title, artist) { mutableStateOf<List<ChordVersion>>(emptyList()) }
     var unavailable by remember(trackKey, title, artist) { mutableStateOf<List<ChordSource>>(emptyList()) }
@@ -32,25 +55,32 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
     var failed by remember(trackKey) { mutableStateOf(false) }
     var searched by remember(trackKey, title, artist) { mutableStateOf(false) }
 
-    LaunchedEffect(open, trackKey, title, artist, retry) {
+    LaunchedEffect(open, trackKey, activeTitle, activeArtist, retry) {
         if (!open || searched) return@LaunchedEffect
         searching = true
-        failed = false
+        searchFailed = false
+        versions = emptyList()
+        unavailable = emptyList()
         try {
-            val result = OnlineChords.search(title, artist)
-            versions = result.versions
-            unavailable = result.unavailable
-            failed = result.unavailable.size == ChordSource.entries.size
-            selected = bestChordMatch(versions, title, artist)
-            searched = true
+            OnlineChords.searchUpdates(activeTitle, activeArtist).collect { progress ->
+                versions = progress.versions
+                unavailable = progress.unavailable
+                pending = progress.pending
+                if (selected == null) selected = bestChordMatch(versions, activeTitle, activeArtist)
+                searched = progress.pending.isEmpty()
+                searchFailed = searched && progress.unavailable.size == ChordSource.entries.size
+            }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { failed = true }
+        catch (_: Exception) { searchFailed = true }
         finally { searching = false }
     }
+
     LaunchedEffect(open, selected, retry) {
         val version = selected ?: return@LaunchedEffect
         if (!open || chart?.version == version) return@LaunchedEffect
+        readerScroll.scrollTo(0)
         loading = true
+        autoScroll = false
         failed = false
         chart = null
         shift = 0
@@ -59,11 +89,23 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
         catch (_: Exception) { failed = true }
         finally { loading = false }
     }
+    LaunchedEffect(open, autoScroll, foreground, chart?.version?.url, scrollSpeed, density) {
+        if (!open || !autoScroll || !foreground || chart == null) return@LaunchedEffect
+        while (isActive) {
+            delay(50)
+            if (readerScroll.value >= readerScroll.maxValue) {
+                autoScroll = false
+                break
+            }
+            // Gentle, density-independent reading speed; not tied to audio timestamps.
+            readerScroll.scrollBy(density * scrollSpeed * 0.6f)
+        }
+    }
     TextButton(onClick = { open = true }) {
         Text(if (id) "Chord gitar · Cari online" else "Guitar chords · Find online")
     }
     if (open) AlertDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = { open = false; autoScroll = false },
         title = { Text(if (id) "Chord gitar" else "Guitar chords") },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -71,24 +113,51 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
                 Text(if (id) "Pencarian multi-sumber · Versi komunitas, tidak tersinkron dengan audio."
                     else "Multi-source search · Community versions, not synced to audio.",
                     style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { editQuery = !editQuery }) {
+                    Text(if (id) "Koreksi judul / artis" else "Correct title / artist")
+                }
+                if (editQuery) {
+                    OutlinedTextField(value = queryTitle, onValueChange = { queryTitle = it.take(200) },
+                        label = { Text(if (id) "Judul" else "Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = queryArtist, onValueChange = { queryArtist = it.take(100) },
+                        label = { Text(if (id) "Artis" else "Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = {
+                        activeTitle = queryTitle.trim(); activeArtist = queryArtist.trim()
+                        searched = false; selected = null; chart = null; failed = false
+                        sourceFilter = null; shift = 0; retry++; editQuery = false
+                    }, enabled = queryTitle.isNotBlank()) { Text(if (id) "Cari" else "Search") }
+                }
                 Spacer(Modifier.height(12.dp))
                 if (searching || loading) {
                     CircularProgressIndicator(Modifier.size(24.dp))
-                    Text(if (id) "Mencari chord…" else "Finding chords…")
+                    Text(if (loading) { if (id) "Memuat versi chord…" else "Loading chord version…" }
+                        else (if (id) "Mencari: " else "Searching: ") + pending.joinToString { it.label })
                 }
-                if (failed) Text(if (id) "Tidak dapat memuat chord. Periksa koneksi atau coba lagi; sumber mungkin sedang membatasi akses."
+                if (failed || searchFailed) Text(if (id) "Tidak dapat memuat chord. Periksa koneksi atau coba lagi; sumber mungkin sedang membatasi akses."
                     else "Could not load chords. Check your connection or retry; the source may be restricting access.")
-                if (unavailable.isNotEmpty() && !searching) Text(
+                if (unavailable.isNotEmpty()) Text(
                     (if (id) "Sumber tidak tersedia: " else "Unavailable sources: ") + unavailable.joinToString { it.label },
                     style = MaterialTheme.typography.bodySmall,
                 )
-                if (searched && versions.isEmpty() && !failed) Text(if (id) "Chord belum ditemukan untuk lagu ini."
+                if (searched && versions.isEmpty() && !searchFailed) Text(if (id) "Chord belum ditemukan untuk lagu ini."
                     else "No chord versions found for this song.")
-                if (!searching && versions.isNotEmpty()) {
-                    Text(if (id) "Pilih versi" else "Choose version", style = MaterialTheme.typography.labelLarge)
-                    versions.forEach { version ->
-                        TextButton(onClick = { selected = version }) {
-                            Text("${if (selected == version) "✓ " else ""}${version.artist} — ${version.title} · ${version.source.label}${if (version.version.isNotBlank()) " · v${version.version}" else ""}")
+                if (versions.isNotEmpty()) {
+                    TextButton(onClick = { showVersions = !showVersions }) {
+                        Text((if (id) "Versi tersedia" else "Available versions") + " (${versions.size})")
+                    }
+                    if (showVersions || chart == null) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(selected = sourceFilter == null, onClick = { sourceFilter = null },
+                                label = { Text(if (id) "Semua" else "All") })
+                            ChordSource.entries.forEach { source ->
+                                FilterChip(selected = sourceFilter == source, onClick = { sourceFilter = source },
+                                    label = { Text("${source.label} (${versions.count { it.source == source }})") })
+                            }
+                        }
+                        versions.filter { sourceFilter == null || it.source == sourceFilter }.forEach { version ->
+                            TextButton(onClick = { selected = version; showVersions = false }) {
+                                Text("${if (selected == version) "✓ " else ""}${version.artist} — ${version.title} · ${version.source.label}${if (version.version.isNotBlank()) " · v${version.version}" else ""}")
+                            }
                         }
                     }
                 }
@@ -100,10 +169,23 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
                     }
                     Text(if (id) "Transpose hanya mengubah chord, bukan audio." else "Transpose changes chords, not audio.",
                         style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { readerSize-- }, enabled = readerSize > 12) { Text("A−") }
+                        TextButton(onClick = { readerSize++ }, enabled = readerSize < 24) { Text("A+") }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { scrollSpeed = scrollSpeed % 3 + 1 }) { Text("${scrollSpeed}×") }
+                        TextButton(onClick = { autoScroll = !autoScroll }, enabled = readerScroll.maxValue > 0) {
+                            Text(if (autoScroll) { if (id) "Jeda" else "Pause" }
+                                else { if (id) "Gulir" else "Scroll" })
+                        }
+                    }
                     SelectionContainer {
                         Text(remember(result.text, shift) { transposeChordPro(result.text, shift) },
                             fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(vertical = 12.dp))
+                            fontSize = readerSize.sp, lineHeight = (readerSize * 1.5f).sp,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)
+                                .verticalScroll(readerScroll).padding(vertical = 12.dp))
                     }
                 }
                 selected?.let { version ->
@@ -119,6 +201,6 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
                 else { searched = false; selected = null; chart = null; retry++ }
             }, enabled = !searching && !loading) { Text(if (id) "Coba lagi" else "Retry") }
         },
-        confirmButton = { TextButton(onClick = { open = false }) { Text(if (id) "Selesai" else "Done") } },
+        confirmButton = { TextButton(onClick = { open = false; autoScroll = false }) { Text(if (id) "Selesai" else "Done") } },
     )
 }

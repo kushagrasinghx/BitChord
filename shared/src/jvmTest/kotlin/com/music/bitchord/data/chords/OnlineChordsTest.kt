@@ -71,4 +71,8 @@ class OnlineChordsTest {
         assertFalse(isChordPage("https://www.chordtela.com.evil.example/song.html", ChordSource.CHORDTELA))
         assertFalse(isChordPage("https://www.chordtela.com/song.html?redirect=evil", ChordSource.CHORDTELA))
     }
+    @Test fun parsesTelaboxContainerWithoutPostBodyAncestor() {
+        val html = """<div class="telabox"><pre>C  G<br>Song lyrics</pre></div>"""
+        assertEquals("[C]  [G]\nSong lyrics", parseIndonesianChordPage(html, ChordSource.CHORDTELA))
+    }
 }

@@ -1,9 +1,11 @@
 package com.music.azmusic.data.chords
 
 import com.music.azmusic.data.Http
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,6 +30,34 @@ data class ChordVersion(val title: String, val artist: String, val version: Stri
 data class ChordSearchResult(val versions: List<ChordVersion>, val unavailable: List<ChordSource>)
 data class OnlineChordChart(val version: ChordVersion, val text: String)
 
+data class ChordSearchProgress(
+    val versions: List<ChordVersion> = emptyList(),
+    val unavailable: List<ChordSource> = emptyList(),
+    val pending: List<ChordSource> = ChordSource.entries.toList(),
+)
+
+private data class ProviderChordResult(val source: ChordSource, val versions: List<ChordVersion>, val failed: Boolean)
+
+/** The injectable boundary lets tests exercise concurrency/cancellation without live websites. */
+internal fun chordSearchFlow(fetch: suspend (ChordSource) -> List<ChordVersion>): Flow<ChordSearchProgress> =
+    channelFlow {
+        ChordSource.entries.forEach { source ->
+            launch {
+                val result = try { ProviderChordResult(source, fetch(source), false) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { ProviderChordResult(source, emptyList(), true) }
+                send(result)
+            }
+        }
+    }.runningFold(ChordSearchProgress()) { state, result ->
+        state.copy(
+            versions = (state.versions + result.versions).distinctBy { it.url }
+                .sortedWith(compareBy({ it.source.ordinal }, { it.title }, { it.version })),
+            unavailable = if (result.failed) (state.unavailable + result.source).sortedBy { it.ordinal } else state.unavailable,
+            pending = state.pending - result.source,
+        )
+    }
+
 object OnlineChords {
     private val client by lazy {
         Http.transportClient.newBuilder().callTimeout(10, TimeUnit.SECONDS)
@@ -37,32 +67,29 @@ object OnlineChords {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, OnlineChordChart>?) = size > 16
     }
 
-    suspend fun search(title: String, artist: String): ChordSearchResult = supervisorScope {
+    /** Emits immediately and after each provider, so a slow source cannot hide fast results. */
+    fun searchUpdates(title: String, artist: String): Flow<ChordSearchProgress> =
+        chordSearchFlow { provider -> searchProvider(provider, title, artist) }
+
+    suspend fun search(title: String, artist: String): ChordSearchResult =
+        searchUpdates(title, artist).last().let { ChordSearchResult(it.versions, it.unavailable) }
+
+    private suspend fun searchProvider(provider: ChordSource, title: String, artist: String): List<ChordVersion> {
         require(title.isNotBlank()) { "Missing song title" }
         val query = "$artist $title".trim().take(300)
-        val results = ChordSource.entries.map { provider ->
-            async {
-                try {
-                    val url = when (provider) {
-                        ChordSource.ULTIMATE_GUITAR -> "https://www.ultimate-guitar.com/search.php".toHttpUrl().newBuilder()
-                            .addQueryParameter("search_type", "title").addQueryParameter("value", query).build()
-                        ChordSource.CHORDTELA -> "https://www.chordtela.com/search".toHttpUrl().newBuilder()
-                            .addQueryParameter("q", query).build()
-                        ChordSource.CHORD_INDONESIA -> "https://www.chordindonesia.com/".toHttpUrl().newBuilder()
-                            .addQueryParameter("s", query).build()
-                    }
-                    val html = get(url.toString())
-                    val versions = withContext(Dispatchers.Default) {
-                        if (provider == ChordSource.ULTIMATE_GUITAR) parseChordSearch(html)
-                        else parseIndonesianChordSearch(html, provider)
-                    }
-                    Triple(provider, versions, false)
-                } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { Triple(provider, emptyList<ChordVersion>(), true) }
-            }
-        }.awaitAll()
-        ChordSearchResult(results.flatMap { it.second }.distinctBy { it.url },
-            results.filter { it.third }.map { it.first })
+        val url = when (provider) {
+            ChordSource.ULTIMATE_GUITAR -> "https://www.ultimate-guitar.com/search.php".toHttpUrl().newBuilder()
+                .addQueryParameter("search_type", "title").addQueryParameter("value", query).build()
+            ChordSource.CHORDTELA -> "https://www.chordtela.com/search".toHttpUrl().newBuilder()
+                .addQueryParameter("q", query).build()
+            ChordSource.CHORD_INDONESIA -> "https://www.chordindonesia.com/".toHttpUrl().newBuilder()
+                .addQueryParameter("s", query).build()
+        }
+        val html = get(url.toString())
+        return withContext(Dispatchers.Default) {
+            if (provider == ChordSource.ULTIMATE_GUITAR) parseChordSearch(html)
+            else parseIndonesianChordSearch(html, provider)
+        }
     }
 
     suspend fun chart(version: ChordVersion): OnlineChordChart {
@@ -147,7 +174,7 @@ internal fun parseIndonesianChordPage(html: String, source: ChordSource): String
     require(source != ChordSource.ULTIMATE_GUITAR)
     val document = Jsoup.parse(html)
     val selector = when (source) {
-        ChordSource.CHORDTELA -> ".post-body pre, .post-body .chord, .post-body #chord"
+        ChordSource.CHORDTELA -> ".telabox pre, .post-body pre, .post-body .chord, .post-body #chord"
         else -> ".entry-content pre, .entry-content .chord, .entry-content #chord"
     }
     val content = document.selectFirst(selector) ?: error("Chord chart format unavailable")

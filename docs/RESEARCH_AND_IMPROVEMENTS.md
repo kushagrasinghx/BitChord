@@ -1,0 +1,38 @@
+# Research-backed follow-up audit
+
+Date: 2026-12-12. Scope: this branch's chord search and player changes. This is a source-code review, not a claim of live provider or device validation.
+
+## Sources consulted
+
+1. AndroidX `GraphicsLayerModifier.kt` ([source](https://github.com/androidx/androidx/blob/99ddcf3cc7570a0ebb8c6597747d6bd177e40b86/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/graphics/GraphicsLayerModifier.kt)): explicitly documents reading animated state inside the layer block to update layer properties without recomposition/relayout. Crosschecked against `PlayerBackdropMotion.kt`; that approach remains. Actual GPU cost still requires profiling.
+2. Kotlin coroutines Flow merge implementation ([source](https://github.com/Kotlin/kotlinx.coroutines/blob/8de702c6c9d4767607f43e6228825c60ae1c6841/kotlinx-coroutines-core/common/src/flow/operators/Merge.kt)) and StateFlow ([source](https://github.com/Kotlin/kotlinx.coroutines/blob/8de702c6c9d4767607f43e6228825c60ae1c6841/kotlinx-coroutines-core/common/src/flow/StateFlow.kt)): informed emitting explicit progress and failure state rather than waiting for a batch of requests. Implementation uses structured `channelFlow` child jobs and a serial `runningFold`; cancellation is rethrown, not turned into a provider error.
+3. Android's Now in Android offline-first repository ([source](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/repository/OfflineFirstNewsRepository.kt)): demonstrates the separation of local reads and network synchronization. Crosscheck: our chord cache is **memory-only**, not offline-first. Persistent chord storage is deferred, not advertised as implemented.
+4. Third-party Chordtela browser extension ([source](https://github.com/odtmusisi19/ChordTelaChangeVew/blob/9689b55a1a243605279af6069d88f9e757767b6c/content.js)): references `.telabox` with nested `pre` elements. This is supporting evidence for an additional parser selector, not an authoritative provider API contract. No external code was executed or copied. Added `.telabox pre` and a regression fixture; live verification is still necessary.
+
+## Findings and changes
+
+| Finding in local source | Change |
+| --- | --- |
+| `awaitAll` delayed every search result until the slowest provider completed | Incremental search flow emits initial pending state and each provider completion independently |
+| Partial source failure had no progress until completion | Pending source labels update while usable results stay selectable; source errors remain separate from chart-load errors |
+| Large multi-source lists bury the chord reader | Source filters with counts; collapsible version list once a chart is loaded |
+| Messy song metadata cannot be corrected | Editable title/artist query with explicit submit; typing does not fire requests |
+| Chordtela parser omitted a container referenced by external implementation | Add `.telabox pre` alongside existing selectors |
+| Fixed chart text and manual scrolling are awkward while playing guitar | Adjustable 12–24sp reader; opt-in auto-scroll with three speeds, foreground gating and stop at end. This is a reading aid, **not** lyric/audio synchronization |
+| No pull-request checks were reported by `gh pr checks 1` | Add read-only PR/manual workflow for shared data/player JVM tests and report artifacts; no commits, releases or secrets in the workflow |
+
+## Verification
+
+- Added deterministic concurrency tests with deferred gates: fast provider emits before slow ones, failure isolation, cancellation of pending provider jobs.
+- Added synthetic `.telabox pre` fixture. Existing URL allowlist, markup and transpose fixtures remain.
+- `git diff --check` checked locally.
+- Local Gradle execution remains blocked by missing Java/JDK. External provider sites and Gradle/Google dependency hosts are outside this sandbox's outbound allowlist.
+- The new CI workflow is a verification path, **not** evidence that tests or builds have already passed. It requires SDK 36/37 and resolvable project dependencies. It runs JVM tests, not APK compilation or device instrumentation.
+
+## Still needs device/live-provider work
+
+- Verify all search endpoints and selectors on live provider responses; distinguish genuine empty results from changed markup/challenges.
+- Run unit tests and compile the Android APK before release.
+- Check progressive search + rapid query changes, closing/reopening mid-request, source filtering, text resizing and auto-scroll with background/resume.
+- Profile startup and frame rendering on representative devices. Do not replace init joins without tracing their dependencies: source registry, downloads, queue restoration and encrypted stores rely on startup ordering.
+- Persistent offline chord library and provider licensing/terms review before distributing long-lived downloaded charts.

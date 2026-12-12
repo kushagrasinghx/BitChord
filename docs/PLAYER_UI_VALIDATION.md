@@ -32,3 +32,7 @@ Persistent offline chord storage, additional licensed providers, live provider c
 ### Multi-source integration caveat
 
 The Chordtela and Chord Indonesia adapters use explicit search/article selectors and synthetic parser fixtures. Neither adapter has been validated against live pages in this restricted sandbox; do not interpret fixture coverage as proof of live availability. A challenge, unavailable endpoint, or changed page structure is reported as unavailable rather than producing invented chord text. Chart failure leaves the other source versions available for manual selection. Search does not bypass login, CAPTCHA, or paid content.
+
+## Research follow-up
+
+See [RESEARCH_AND_IMPROVEMENTS.md](RESEARCH_AND_IMPROVEMENTS.md) for pinned external references and the follow-up source audit. Search now emits per-provider progress instead of waiting for every source, with source filters and editable query metadata. Reader text sizing and opt-in auto-scroll are implemented but still need device checks. Auto-scroll is not synchronized to playback. The new PR workflow runs JVM tests on a configured GitHub runner; its presence does not mean checks have passed.

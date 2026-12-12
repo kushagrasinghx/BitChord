@@ -131,9 +131,14 @@ interface BridgeCallResult {
  */
 function installNativeBridgeRelay(invoke: NativeInvoke): void {
   window.addEventListener('message', (event: MessageEvent) => {
-    if (event.source !== window || event.origin !== location.origin) return;
+    // Opaque origins (zero://app) read "null" on location but "" on the event.
+    if (event.source !== window || (event.origin !== location.origin && !(event.origin === '' && location.origin === 'null'))) return;
     if (!isBridgeRequest(event.data)) return;
     const request = event.data;
+    // zero://app is an opaque origin ("null") in WebKitGTK: posts
+    // addressed to it are never delivered, so replies go to "*"
+    // (still confined to this window by the source check above).
+    const replyOrigin = location.origin === 'null' ? '*' : location.origin;
     invoke('bitchord.bridgeCall', request)
       .then((raw) => {
         const inner = raw as BridgeCallResult | null;
@@ -149,9 +154,9 @@ function installNativeBridgeRelay(invoke: NativeInvoke): void {
                 error: inner?.error ?? { code: 'internal', message: 'Native bridge unavailable' },
               }
         ) as BridgeResponse;
-        window.postMessage(response, location.origin);
+        window.postMessage(response, replyOrigin);
       })
-      .catch((error: unknown) => window.postMessage(errorResponse(request.id, 'internal', String(error)), location.origin));
+      .catch((error: unknown) => window.postMessage(errorResponse(request.id, 'internal', String(error)), replyOrigin));
   });
 }
 

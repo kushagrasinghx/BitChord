@@ -3580,7 +3580,10 @@ class PlaybackService : MediaLibraryService() {
     private fun startBoundedContext(args: Bundle) {
         val requestToken = args.getString(EXTRA_BOUNDED_CONTEXT_SONGS) ?: return
         val request = BoundedContextRequests.take(requestToken) ?: return
-        val result = prepareBoundedContext(request) ?: return
+        val result = prepareBoundedContext(request) ?: run {
+            BoundedContextRequests.discard(requestToken)
+            return
+        }
         val exoPlayer = player ?: return
         crossfade?.cancelAutoMixVisual()
         exoPlayer.setMediaItems(result.mediaItems, result.startIndex, result.startPositionMs)
@@ -3748,6 +3751,11 @@ class PlaybackService : MediaLibraryService() {
                     request,
                     ContinuationPage(songs = songs, continuationToken = page.continuation),
                 )
+                if (result.status == ContinuationResultStatus.REJECTED_NO_PROGRESS) {
+                    // A suggestions-only page has no queue rows but can still
+                    // be useful to the detail page. Let it finish the walk.
+                    boundedContextRequest?.handoffToken?.let(BoundedContextRequests::release)
+                }
                 if (result.status != ContinuationResultStatus.COMPLETED) return@launch
             }
         }
@@ -8879,6 +8887,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.cancel()
+        boundedContextRequest?.handoffToken?.let(BoundedContextRequests::release)
         QueueShuffle.isCrossfadeTransitioning = null
         crossfade?.release()
         crossfade = null

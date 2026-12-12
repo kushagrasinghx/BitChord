@@ -1017,6 +1017,7 @@ internal fun CircleGlyph(
         label = "glyphDisc",
     )
     val chrome = LocalPlayerChrome.current
+    val liquidGlass by PlayerSettings.liquidGlass.collectAsStateWithLifecycle()
     Box(
         modifier = modifier
             .size(34.dp)
@@ -1040,7 +1041,9 @@ internal fun CircleGlyph(
                 .background(discFill(chrome, discAlpha)),
         )
         // Outside the blend: the rim is light catching the edge, not ink.
-        Box(Modifier.matchParentSize().glassRim(CircleShape))
+        if (liquidGlass) {
+            Box(Modifier.matchParentSize().glassRim(CircleShape))
+        }
         Crossfade(
             targetState = icon,
             animationSpec = tween(durationMillis = 180),
@@ -1112,14 +1115,17 @@ internal fun GlassDiscPair(
     content: @Composable RowScope.() -> Unit,
 ) {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val liquidGlass by PlayerSettings.liquidGlass.collectAsStateWithLifecycle()
     val autoMixHold = rememberAutoMixFrostHold()
     Box(modifier) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .clip(DiscPairShape)
-                .glassFrost(hazeState, flat = reduceDynamicBlur || overlayOpen() || autoMixHold()),
-        )
+        if (liquidGlass) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(DiscPairShape)
+                    .glassFrost(hazeState, flat = reduceDynamicBlur || overlayOpen() || autoMixHold()),
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically, content = content)
     }
 }
@@ -1490,6 +1496,7 @@ private fun PillSegment(
     val haptics = rememberHaptics()
     val lastTap = remember { mutableLongStateOf(-tapWindowMs) }
     val chrome = LocalPlayerChrome.current
+    val liquidGlass by PlayerSettings.liquidGlass.collectAsStateWithLifecycle()
     Box(
         modifier = Modifier
             .width(width)

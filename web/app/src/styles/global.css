@@ -654,6 +654,85 @@
     animation: pill-catch 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
+  /*
+   * The full-screen player's wesper look (retrieved from the Electrobun
+   * branch): the cover bleeding in from the left under a vignette, bare
+   * icon controls, and a circular volume ring. The mesh backdrop stays
+   * underneath as the animated colour layer; these sit between it and the
+   * content (the grid is positioned, so it paints above them in DOM order).
+   */
+  [data-full-screen] .wfs-art-side {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    translate: 0 -50%;
+    width: min(100vh, 96vw);
+    aspect-ratio: 1 / 1;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    filter: saturate(1.08);
+    opacity: 0.85;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to right, #000 52%, transparent 98%);
+    mask-image: linear-gradient(to right, #000 52%, transparent 98%);
+  }
+  [data-full-screen] .wfs-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(85% 60% at 18% 108%, rgb(255 255 255 / 0.07) 0%, transparent 64%),
+      radial-gradient(82% 58% at 85% -8%, rgb(255 255 255 / 0.06) 0%, transparent 60%);
+  }
+  @media (max-width: 768px) {
+    [data-full-screen] .wfs-art-side {
+      top: 0;
+      bottom: auto;
+      left: 0;
+      right: 0;
+      translate: none;
+      width: 100%;
+      height: 44vh;
+      aspect-ratio: auto;
+      background-position: center 30%;
+      opacity: 0.5;
+      -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 98%);
+      mask-image: linear-gradient(to bottom, #000 45%, transparent 98%);
+    }
+  }
+
+  /* The seek line, wesper-style: hairline track that thickens and brightens on hover. */
+  [data-full-screen] .wfs-progress:hover .wfs-progress-fill,
+  [data-full-screen] .wfs-progress[data-dragging] .wfs-progress-fill {
+    background-color: #fff;
+  }
+
+  /* Circular volume ring: dim track, bright level arc, speaker in the middle. */
+  [data-full-screen] .wfs-ring-track {
+    fill: none;
+    stroke: rgb(255 255 255 / 0.15);
+    stroke-width: 2.5;
+  }
+  [data-full-screen] .wfs-ring-progress {
+    fill: none;
+    stroke: rgb(255 255 255 / 0.7);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+  [data-full-screen] .wfs-ring-flash {
+    animation: wfs-ring-flash 0.55s ease 3;
+  }
+  @keyframes wfs-ring-flash {
+    0%,
+    100% {
+      filter: brightness(1);
+    }
+    50% {
+      filter: brightness(1.9);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

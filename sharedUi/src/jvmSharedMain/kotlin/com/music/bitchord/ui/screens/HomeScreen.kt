@@ -90,6 +90,7 @@ import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.data.model.UiState
 import java.util.Locale
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.ui.components.LocalSkeletonShimmer
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.RowMoreButton
@@ -171,6 +172,12 @@ fun HomeScreen(
     artworkMotion: Boolean = true,
     /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
     replayYear: ReplayYearBadge? = null,
+    /** Lets Android match the measured wordmark during the cold-boot handoff. */
+    logoModifier: Modifier = Modifier,
+    replayYearModifier: Modifier = Modifier,
+    /** Applied to the feed rows, not the logo's measured landing slot. */
+    feedEntranceModifier: Modifier = Modifier,
+    animatePlaceholders: Boolean = true,
     /**
      * YouTube Music's chips across the top of Home (Energize, Workout,
      * Relax…). The row is only drawn when [onChipSelect] is set. While one is
@@ -198,6 +205,7 @@ fun HomeScreen(
     CompositionLocalProvider(
         LocalArtworkMotion provides (artworkMotion && feedReady),
         LocalArtworkImages provides feedReady,
+        LocalSkeletonShimmer provides animatePlaceholders,
     ) {
     // The loops also hold still while the feed is being scrolled — see
     // LocalArtworkScrolling for why that is asked rather than provided.
@@ -224,7 +232,7 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, replayYear) }
+                item { HomeTitle(title, replayYear, logoModifier, replayYearModifier) }
             }
             if (!signedIn && onSignIn != null) {
                 item {
@@ -232,14 +240,14 @@ fun HomeScreen(
                     // recomposes the banner alone.
                     SignInBanner(
                         onSignIn = onSignIn,
-                        modifier = Modifier.padding(bottom = 8.dp),
+                        modifier = feedEntranceModifier.padding(bottom = 8.dp),
                         motion = LocalArtworkMotion.current && !listState.isScrollInProgress,
                     )
                 }
             }
             if (onChipSelect != null && chips.isNotEmpty()) {
                 item(key = "home-chips") {
-                    HomeChipRow(chips, selectedChip, onChipSelect)
+                    HomeChipRow(chips, selectedChip, onChipSelect, feedEntranceModifier)
                 }
             }
             // Top Picks can paint before the feed lands. Once it has, every
@@ -255,27 +263,33 @@ fun HomeScreen(
                             listenerName = listenerName,
                             onClick = onTopPickClick,
                             onLongPress = onTopPickLongPress,
+                            modifier = feedEntranceModifier,
                         )
                     }
-                    topPicks == null && topPicksLoading -> topPicksSkeleton()
+                    topPicks == null && topPicksLoading -> topPicksSkeleton(feedEntranceModifier)
                 }
             }
             when (state) {
                 is UiState.Loading -> {
                     if (recentlyPlayedLoading && !chipFeed) {
-                        recentlyPlayedSkeleton()
+                        recentlyPlayedSkeleton(feedEntranceModifier)
                     }
-                    feedSkeleton()
+                    feedSkeleton(modifier = feedEntranceModifier)
                 }
                 is UiState.Error -> item {
-                    MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
+                    MessageState(
+                        state.message,
+                        modifier = feedEntranceModifier,
+                        actionLabel = stringResource(Res.string.retry),
+                        onAction = onRetry,
+                    )
                 }
                 is UiState.Success -> {
                     if (recentlyPlayedLoading && !chipFeed) {
-                        recentlyPlayedSkeleton()
+                        recentlyPlayedSkeleton(feedEntranceModifier)
                     }
                     if (chipFeed && state.data.isEmpty()) {
-                        item { MessageState(stringResource(Res.string.home_chip_empty)) }
+                        item { MessageState(stringResource(Res.string.home_chip_empty), modifier = feedEntranceModifier) }
                     }
                     // A chip's feed is YouTube's category page: the page's own
                     // rows step aside, and the listener's Home order is not
@@ -295,8 +309,9 @@ fun HomeScreen(
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,
                         isPlaying = isPlaying,
+                        modifier = feedEntranceModifier,
                     )
-                    if (loadingMore) feedMoreSkeleton()
+                    if (loadingMore) feedMoreSkeleton(feedEntranceModifier)
                 }
             }
         }
@@ -335,10 +350,11 @@ private fun HomeChipRow(
     chips: List<HomeChip>,
     selected: HomeChip?,
     onSelect: (HomeChip?) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     LazyRow(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+        modifier = modifier.fillMaxWidth().padding(bottom = 14.dp),
         contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
         horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
     ) {
@@ -409,6 +425,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val natural = buildList {
         if (onTopPickClick != null) {
@@ -438,12 +455,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
                         listenerName = listenerName,
                         onClick = onTopPickClick!!,
                         onLongPress = onTopPickLongPress,
+                        modifier = modifier,
                     )
                 }
-                topPicks == null && topPicksLoading -> topPicksSkeleton()
+                topPicks == null && topPicksLoading -> topPicksSkeleton(modifier)
             }
             HomeLayout.FIND_YOUR_MOOD -> item(key = "find-your-mood") {
-                FindYourMoodShelf(onMoodClick!!, onMoodsShowAll, moodSeed)
+                FindYourMoodShelf(onMoodClick!!, onMoodsShowAll, seed = moodSeed, modifier = modifier)
             }
             else -> shelfByKey[section.key]?.let { shelf ->
                 item(key = section.key) {
@@ -459,6 +477,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
                             onItemLongPress = onItemLongPress,
                             currentSong = currentSong,
                             isPlaying = isPlaying,
+                            modifier = modifier,
                         )
                     } else {
                         Shelf(
@@ -468,6 +487,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
                             currentSong = currentSong,
                             isPlaying = isPlaying,
                             largeHeader = true,
+                            modifier = modifier,
                         )
                     }
                 }
@@ -484,8 +504,9 @@ private fun RecentShelf(
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(modifier.padding(bottom = 26.dp)) {
         RecentSectionHeader(title = localizeShelfTitle(shelf.title), subtitle = localizeShelfSubtitle(shelf.subtitle))
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         BoxWithConstraints {
@@ -630,7 +651,9 @@ fun CompactTrackRow(
 @Composable
 private fun HomeTitle(
     title: String,
-    replayYear: ReplayYearBadge? = null,
+    replayYear: ReplayYearBadge?,
+    logoModifier: Modifier,
+    replayYearModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     val style = MaterialTheme.typography.displayLarge
@@ -649,11 +672,12 @@ private fun HomeTitle(
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier
                     .height(logoHeight)
-                    .aspectRatio(LOGO_ASPECT),
+                    .aspectRatio(LOGO_ASPECT)
+                    .then(logoModifier),
             )
             if (replayYear != null) {
                 Spacer(Modifier.width(14.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+                ReplayYearButton(replayYear, height = logoHeight * 0.68f, modifier = replayYearModifier)
             }
         }
         // "Listen now" is hidden for now; the wordmark above stays.
@@ -951,8 +975,9 @@ internal fun Shelf(
     isPlaying: Boolean = false,
     /** Home's bigger heading; Explore and Mixes keep the smaller one. */
     largeHeader: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(modifier.padding(bottom = 26.dp)) {
         SectionHeader(shelf.title, shelf.subtitle, large = largeHeader)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         ShelfRow(

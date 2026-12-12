@@ -363,7 +363,7 @@ private fun upcomingStartIndex(tracks: QueueTracks): Int {
     if (tracks.user.isNotEmpty()) return userHeading
     val contextHeading = userHeading + 1
     if (tracks.context.isNotEmpty()) return contextHeading
-    // Autoplay heading; with nothing upcoming the list clamps to its end.
+    // The last heading slot holds AutoPlay or the player's empty state.
     return contextHeading + 1
 }
 
@@ -427,7 +427,10 @@ internal fun InlineQueue(
     // A host that hands in no selection gets no Select button; this one just stays inactive.
     val selectionState = selection ?: remember { QueueSelectionState() }
     val canAddAll = onAddAllToPlaylist != null
-    val showAutoplaySection = autoplayEnabled || tracks.autoplay.isNotEmpty()
+    val useSourceHeaders = playbackControls != null
+    val showEmptyHeader = useSourceHeaders &&
+        tracks.user.isEmpty() && tracks.context.isEmpty() && tracks.autoplay.isEmpty()
+    val showAutoplaySection = !showEmptyHeader && (autoplayEnabled || tracks.autoplay.isNotEmpty())
     val primarySection = when {
         tracks.user.isNotEmpty() -> QueueSection.USER
         tracks.context.isNotEmpty() -> QueueSection.CONTEXT
@@ -492,7 +495,6 @@ internal fun InlineQueue(
     }
     val nowPlaying = tracks.nowPlaying
     val contextSong = tracks.context.firstOrNull()?.song
-    val useSourceHeaders = playbackControls != null
 
     // Start at what plays next; history stays above, reachable by scrolling up.
     // Include the entry key because trimming history can leave the index unchanged.
@@ -547,23 +549,19 @@ internal fun InlineQueue(
     val selectInHeader = useSourceHeaders && selection != null && !selectionState.active
     Column(modifier.fillMaxWidth()) {
         playbackControls?.invoke()
-        if (playbackControls == null || selectionState.active || (selectInHeader && primarySection == null)) {
+        if (!useSourceHeaders || selectionState.active) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (selectionState.active || playbackControls == null) {
-                    Text(
-                        text = if (selectionState.active) {
-                            stringResource(Res.string.queue_selected_count, selectionState.selected(allTracks).size)
-                        } else stringResource(Res.string.queue),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
+                Text(
+                    text = if (selectionState.active) {
+                        stringResource(Res.string.queue_selected_count, selectionState.selected(allTracks).size)
+                    } else stringResource(Res.string.queue),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f),
+                )
                 if (selectionState.active) {
                     TextButton(
                         onClick = { selectionState.selectAll(allTracks) },
@@ -717,7 +715,7 @@ internal fun InlineQueue(
                         swipesEnabled, reduceAnimation, canCommitSwipe, commitSwipe, selectionState)
                 }
                 queueHeadingItem(
-                    "autoplay-heading", showAutoplaySection, reduceAnimation,
+                    "autoplay-heading", showAutoplaySection || showEmptyHeader, reduceAnimation,
                     hasPreviousSection = tracks.history.isNotEmpty() || tracks.user.isNotEmpty() || tracks.context.isNotEmpty(),
                 ) {
                     val actions: @Composable () -> Unit = {
@@ -732,7 +730,9 @@ internal fun InlineQueue(
                             }
                         }
                     }
-                    if (useSourceHeaders) {
+                    if (showEmptyHeader) {
+                        QueueSourceHeading(source = stringResource(Res.string.queue_is_empty), primary = true)
+                    } else if (useSourceHeaders) {
                         QueueSourceHeading(
                             source = stringResource(Res.string.queue_from_autoplay),
                             primary = primarySection == QueueSection.AUTOPLAY,
@@ -932,7 +932,7 @@ private fun QueueSourceHeading(
     source: String,
     primary: Boolean,
     clearAtEnd: Boolean = false,
-    trailing: @Composable () -> Unit,
+    trailing: @Composable () -> Unit = {},
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = if (primary) 18.dp else 12.dp, bottom = 6.dp),

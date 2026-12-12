@@ -2620,6 +2620,7 @@ fun NowPlayingScreen(
                     },
                     lyricsPane = {
                         LandscapeLyricsPane(
+                emptyActions = { GuitarChordPanel(song.videoId, song.title, song.artist) },
                             hasLyrics = lyricsTranslation.displayedLyrics.isNotEmpty(),
                             placeholder = if (lyricsUnavailable) {
                                 stringResource(Res.string.lyrics_not_available)

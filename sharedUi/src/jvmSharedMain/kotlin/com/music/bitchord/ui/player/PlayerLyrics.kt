@@ -1829,8 +1829,9 @@ internal fun LyricsPanel(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        if (active && controlsOpen && !picking && trackTitle.isNotBlank()) {
-            GuitarChordPanel(trackKey, trackTitle, trackArtist)
+        // Keep the dialog/state mounted while lyric chrome auto-hides.
+        if (active && !picking && trackTitle.isNotBlank()) {
+            GuitarChordPanel(trackKey, trackTitle, trackArtist, showButton = controlsOpen)
         }
         LyricsPanelContent(
             lines = lines,

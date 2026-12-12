@@ -549,6 +549,8 @@ internal fun LandscapeLyricsPane(
     /** Shown in place of the sheet while there are no lines to draw. */
     placeholder: String,
     status: String,
+    /** Independent actions such as chord search must not require lyric availability. */
+    emptyActions: @Composable () -> Unit = {},
     onStatusClick: () -> Unit,
     /** Whether lines are being picked, which is what the bar stands in for. */
     picking: Boolean = false,
@@ -572,13 +574,15 @@ internal fun LandscapeLyricsPane(
                 // [LyricsUnavailableLine] or [LyricsLoadingLine]: those fade
                 // out after a few seconds, which here would leave the whole
                 // column blank for as long as the track keeps playing.
-                Text(
-                    text = placeholder,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White.copy(alpha = 0.6f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center),
-                )
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White.copy(alpha = 0.6f),
+                        textAlign = TextAlign.Center,
+                    )
+                    emptyActions()
+                }
             }
         }
         // While a pick is open the row below gives way to the bar: the two

@@ -61,4 +61,13 @@ class JamInviteTest {
     fun `a built url round-trips`() {
         assertEquals("ZZ99QQ", JamInvite.parse(JamInvite.url("zz99qq")))
     }
+    @Test
+    fun `both explicit brand origins work but lookalikes do not`() {
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.BITCHORD_ORIGIN}/invite/abc123"))
+        assertNull(JamInvite.parse("https://bitchord.kushagrasingh.in.evil.example/invite/ABC123"))
+        assertNull(JamInvite.parse("https://bitchord.kushagrasingh.in@evil.example/invite/ABC123"))
+        assertNull(JamInvite.parse("https://user@bitchord.kushagrasingh.in/invite/ABC123"))
+        assertNull(JamInvite.parse("${JamInvite.BITCHORD_ORIGIN}:444/invite/ABC123"))
+        assertNull(JamInvite.parse("${JamInvite.ORIGIN}/invite/ＡＢＣ１２３"))
+    }
 }

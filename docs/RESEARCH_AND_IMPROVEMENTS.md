@@ -58,3 +58,12 @@ Reviewed chord networking, query matching, cache policy, UI effects, ambient win
 - Playback speed and pitch are sanitized both on preference restore and setter: invalid/nonfinite/nonpositive values revert to 1x; finite values match the sound-control range 0.5–2x. This prevents corrupt settings from reaching the logarithmic pitch display or DSP. Added pure shared tests.
 - Explicit chord retries now bypass chart cache as well as search cache.
 - Follow-up CI run `48957709703` passed SDK setup, then failed the Gradle test step and produced test artifacts. Both log and artifact downloads are blocked by this sandbox's outbound allowlist, so its exact test failure was not accessible. Added bounded, escaped test/build diagnostic annotations and XML artifact uploads for the next run rather than guessing or disabling failing tests.
+
+### Invite compatibility and lyrics availability
+
+CI diagnostics for run `48958027550` exposed a real existing `JamInviteTest` failure: the test accepts the BitChord public origin while the shared parser only accepted the Azmusic origin. Crosschecking `backend/main.go` also showed `bitchord://party` landing links, but Android only registered/parsed `azmusic://party`.
+
+- Accept both explicit web origins in the shared parser, retain the existing canonical share URL, and accept/register both custom schemes on Android. This does not establish domain ownership or assetlinks verification; those are deployment responsibilities.
+- Keep host matching strict, reject userinfo/ports and non-ASCII/malformed invite codes, and add regressions rather than weakening/removing the failing test.
+- Keep the chord dialog mounted when lyric controls auto-hide. Show chord search in landscape/tablet lyric placeholders too: chord availability must not depend on a lyric provider returning words.
+- Added invite regressions in shared common tests and Android unit tests. The current PR workflow runs the shared tests; Android-specific tests and intent resolution still need an Android build/device.

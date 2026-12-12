@@ -122,6 +122,22 @@ class JamInviteLinkTest {
         assertEquals("Connection refused", (noParty as com.music.azmusic.data.listentogether.ListenTogether.SwitchPartyResult.TargetFailedNoParty).targetError)
     }
 
+    @Test
+    fun `accepts backend branded scheme and both brand domains`() {
+        assertEquals("ABC123", JamInviteLink.parse("bitchord://party/abc123"))
+        assertEquals("ABC123", JamInviteLink.parse("https://bitchord.kushagrasingh.in/invite/abc123"))
+        val invite = JamInviteLink.parseInvite("bitchord://party/ABC123?server=https%3A%2F%2Fcustom.example.com")
+        assertEquals("https://custom.example.com", invite?.serverUrl)
+    }
+
+    @Test
+    fun `rejects credentialed invites and malformed scheme codes`() {
+        assertNull(JamInviteLink.parse("bitchord://user@party/ABC123"))
+        assertNull(JamInviteLink.parse("bitchord://party:123/ABC123"))
+        assertNull(JamInviteLink.parse("bitchord://party/ABC-123"))
+        assertNull(JamInviteLink.parse("bitchord://party/ＡＢＣ１２３"))
+    }
+
     // -------------------------------------------------------------------------
     // Architectural Invariants (Listen Together Default Fallback & Server Routing)
     // -------------------------------------------------------------------------

@@ -235,6 +235,10 @@
                     android:scheme="https"
                     android:host="azmusic.kushagrasingh.in"
                     android:pathPattern="/invite/......" />
+                <data
+                    android:scheme="https"
+                    android:host="bitchord.kushagrasingh.in"
+                    android:pathPattern="/invite/......" />
             </intent-filter>
 
             <!-- Custom scheme for Listen Together invites on custom server deployments. -->
@@ -244,6 +248,9 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="azmusic"
+                    android:host="party" />
+                <data
+                    android:scheme="bitchord"
                     android:host="party" />
             </intent-filter>
 

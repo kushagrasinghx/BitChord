@@ -25,7 +25,7 @@ import java.util.Locale
 
 /** Searches only when requested; never adds network work to startup or audio playback. */
 @Composable
-internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
+internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, showButton: Boolean = true) {
     val id = Locale.getDefault().language == "id"
     val uriHandler = LocalUriHandler.current
     val foreground = rememberIsForeground()
@@ -115,8 +115,8 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
             readerScroll.scrollBy(density * scrollSpeed * 0.6f)
         }
     }
-    TextButton(onClick = { open = true }) {
-        Text(if (id) "Chord gitar · Cari online" else "Guitar chords · Find online")
+    if (showButton) TextButton(onClick = { open = true }) {
+        Text(if (id) "Chord gitar · Cari online" else "Guitar chords · Find online", color = chromeWhite(0.85f))
     }
     if (open) AlertDialog(
         onDismissRequest = { open = false; autoScroll = false },

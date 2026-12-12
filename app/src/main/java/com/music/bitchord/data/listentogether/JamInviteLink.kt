@@ -16,11 +16,10 @@ data class ParsedJamInvite(
 /** Relays a Azmusic web or scheme invite from [com.music.azmusic.MainActivity] to Compose. */
 object JamInviteLink {
 
-    const val ORIGIN = "https://azmusic.kushagrasingh.in"
+    const val ORIGIN = JamInvite.ORIGIN
 
     private const val EXTRA_CONSUMED = "azmusic.jamInviteConsumed"
-    private const val HOST = "azmusic.kushagrasingh.in"
-    private const val CUSTOM_SCHEME = "azmusic"
+    private val CUSTOM_SCHEMES = setOf("azmusic", "bitchord")
     private const val CUSTOM_HOST = "party"
 
     private val _pending = MutableStateFlow<ParsedJamInvite?>(null)
@@ -53,14 +52,15 @@ object JamInviteLink {
      * 2. https://azmusic.kushagrasingh.in/invite/<CODE>?server=<SERVER>
      */
     fun parseInvite(value: String?): ParsedJamInvite? {
-        val uri = runCatching { URI(value ?: return null) }.getOrNull() ?: return null
-        val scheme = uri.scheme?.lowercase() ?: return null
-        val host = uri.host?.lowercase() ?: return null
+        val uri = runCatching { URI(value?.trim() ?: return null) }.getOrNull() ?: return null
+        if (uri.userInfo != null || uri.port != -1) return null
+        val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return null
+        val host = uri.host?.lowercase(java.util.Locale.ROOT) ?: return null
         val query = uri.rawQuery
         val server = extractQueryParam(query, "server")?.let { sanitizeServerUrl(it) }
 
         // 1. Custom scheme: azmusic://party/<CODE> or azmusic://party?code=<CODE>
-        if (scheme == CUSTOM_SCHEME && host == CUSTOM_HOST) {
+        if (scheme in CUSTOM_SCHEMES && host == CUSTOM_HOST) {
             val pathPart = uri.path.orEmpty().trim('/').takeIf { it.isNotBlank() }
             val candidate = pathPart ?: extractQueryParam(query, "code") ?: return null
             val code = cleanCode(candidate) ?: return null
@@ -68,9 +68,8 @@ object JamInviteLink {
         }
 
         // 2. Official web domain: https://azmusic.kushagrasingh.in/invite/<CODE>
-        if (scheme == "https" && host == HOST) {
-            val match = INVITE_PATH.matchEntire(uri.path.orEmpty()) ?: return null
-            val code = match.groupValues[1].uppercase()
+        if (scheme == "https") {
+            val code = JamInvite.parse(value) ?: return null
             return ParsedJamInvite(code = code, serverUrl = server)
         }
 
@@ -98,8 +97,8 @@ object JamInviteLink {
     }
 
     private fun cleanCode(raw: String): String? {
-        val cleaned = raw.filter { it.isLetterOrDigit() }.uppercase()
-        return if (cleaned.length == ListenTogether.CODE_LENGTH) cleaned else null
+        if (raw.length != JamInvite.CODE_LENGTH || !raw.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }) return null
+        return raw.uppercase(java.util.Locale.ROOT)
     }
 
     private fun extractQueryParam(query: String?, paramName: String): String? {
@@ -124,6 +123,5 @@ object JamInviteLink {
         return withScheme
     }
 
-    private val INVITE_PATH = Regex("""/invite/([A-Za-z0-9]{${ListenTogether.CODE_LENGTH}})""")
 }
 

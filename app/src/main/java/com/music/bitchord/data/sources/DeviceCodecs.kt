@@ -54,16 +54,14 @@ import java.util.Locale
  * for specific configurations, and counting them is how you end up saying yes
  * to a decoder the renderer will not be given.
  *
- * ### What this does not cover
+ * ### Device answer versus live answer
  *
- * Passthrough. A phone with no decoder at all can still send E-AC-3 to a
- * receiver that has one, over HDMI or a capable USB interface, and Media3 will
- * do that when `AudioCapabilities` says the *current route* supports the
- * encoding. That answer changes when headphones are plugged in, so it cannot be
- * cached, and it is false on a phone's own speaker and over Bluetooth — which
- * is where this app is listened to. The cost of leaving it out is that someone
- * running a phone into an AVR sees the toggle greyed out; the cost of putting
- * it in is a capability that flickers with the audio route. Left out knowingly.
+ * This class only owns the *device* half: the decoder list, which cannot change
+ * while the process is alive. Whether Atmos can be heard right now is
+ * [AtmosOutput], which adds the active output route, passthrough encodings and
+ * the vendor's Dolby effect. [atmosWanted] reads that combined answer so the
+ * Settings row and the source resolver cannot disagree about whether the
+ * current route can carry the rendition they are asking an addon for.
  */
 object DeviceCodecs {
 
@@ -100,19 +98,34 @@ object DeviceCodecs {
         get() = forced ?: probed ?: probe().also { probed = it }
 
     /**
-     * Whether sources should be asked for Dolby Atmos at all: this phone can
-     * decode it, the listener has it on, and no bit-perfect output is ready
-     * to take the music. Bit-perfect output carries stereo PCM only and
-     * bypasses the mixer where Atmos is rendered, so an Atmos track would
-     * only fall back to normal output; the stereo lossless version plays
-     * bit-perfect instead.
+     * The combined device-and-route answer. [AtmosOutput] is initialized by the
+     * application before source resolution; until it has looked, keep the
+     * decoder-only answer rather than briefly refusing Atmos on a phone that
+     * can play it.
+     */
+    val atmosOutputSupported: Boolean
+        get() = forced ?: if (AtmosOutput.initialized) {
+            AtmosOutput.state.value.supported
+        } else {
+            playsDolbyAtmos
+        }
+
+    /**
+     * Whether sources should be asked for Dolby Atmos at all: the current
+     * device/output path can play it, the listener has it on, and no
+     * bit-perfect output is ready to take the music. Bit-perfect output
+     * carries stereo PCM only and bypasses the mixer where Atmos is rendered,
+     * so an Atmos track would only fall back to normal output; the stereo
+     * lossless version plays bit-perfect instead.
      */
     val atmosWanted: Boolean
-        get() = playsDolbyAtmos && AppSettings.dolbyAtmos.value && !BitPerfectOutput.ready.value
+        get() = atmosOutputSupported && AppSettings.dolbyAtmos.value && !BitPerfectOutput.ready.value
 
     /** Why [atmosWanted] is false, for logs. */
     fun atmosRefusal(): String = when {
-        !playsDolbyAtmos -> "which this device has no decoder for"
+        !atmosOutputSupported && !playsDolbyAtmos ->
+            "which this device has no decoder or Atmos effect for"
+        !atmosOutputSupported -> "which the current output route cannot carry"
         BitPerfectOutput.ready.value -> "which bit-perfect output cannot carry"
         else -> "which is switched off in Settings"
     }

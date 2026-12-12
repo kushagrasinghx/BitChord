@@ -896,6 +896,7 @@ private fun BitChordApp(
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
+    val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
@@ -913,6 +914,11 @@ private fun BitChordApp(
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
     val homeChips by viewModel.homeChips.collectAsStateWithLifecycle()
     val selectedHomeChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
+    // Hiding the chips mid-chip would strand Home on that category with no
+    // chip left to tap back out: back to the whole feed instead.
+    LaunchedEffect(hideHomeChips) {
+        if (hideHomeChips && viewModel.selectedHomeChip.value != null) viewModel.selectHomeChip(null)
+    }
     val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
     val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
     // A chip's feed goes through the same video filter as the whole one.
@@ -3632,7 +3638,7 @@ private fun BitChordApp(
                                 loadingMore = if (selectedHomeChip != null) homeChipLoadingMore else homeLoadingMore,
                                 chips = homeChips,
                                 selectedChip = selectedHomeChip,
-                                onChipSelect = { chip ->
+                                onChipSelect = if (hideHomeChips) null else { chip ->
                                     viewModel.selectHomeChip(chip)
                                     // The chip row is at the head of the feed; a new feed starts there.
                                     scope.launch { homeListState.scrollToItem(0) }

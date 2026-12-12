@@ -291,15 +291,17 @@ const App = struct {
         return native_sdk.bridge.writeJsonStringValue(output, self.data_dir);
     }
 
-    // Extension-bridge relay stub: the page forwards BridgeRequests
-    // (web/shared/src/bridge) here; the full extension host (addons,
-    // auth, scripting) is not ported yet, so ping/loadSources answer
-    // with empty-but-valid results (fast, honest degradation) and
-    // everything else returns an `unsupported` bridge error. The
-    // returned envelope is the inner {ok,result|error} the page relay
-    // wraps into the protocol's BridgeResponse shape.
+    // Extension-bridge relay: the page forwards BridgeRequests
+    // (web/shared/src/bridge) here. ping/loadSources answer with
+    // empty-but-valid results and yt.fetch serves anonymous requests
+    // through the same HTTP client as the proxy (the page gates all
+    // music queries on the ping's `yt` capability); signed-in auth,
+    // addon fetch with credentials, scripting and the rest of the
+    // extension host are not ported yet and return `unsupported`.
+    // The returned envelope is the inner {ok,result|error} the page
+    // relay wraps into the protocol's BridgeResponse shape.
     fn bridgeCall(context: *anyopaque, invocation: native_sdk.bridge.Invocation, output: []u8) anyerror![]const u8 {
-        _ = context;
+        const self: *App = @ptrCast(@alignCast(context));
         var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer arena.deinit();
         const alloc = arena.allocator();
@@ -313,7 +315,11 @@ const App = struct {
             break :blk m.string;
         };
         if (std.mem.eql(u8, method, "ping")) {
-            return std.fmt.bufPrint(output, "{{\"ok\":true,\"result\":{{\"version\":\"1.10.0\",\"protocol\":1,\"browser\":\"chromium\",\"capabilities\":[]}}}}", .{});
+            return std.fmt.bufPrint(output, "{{\"ok\":true,\"result\":{{\"version\":\"1.10.0\",\"protocol\":1,\"browser\":\"chromium\",\"capabilities\":[\"yt\"]}}}}", .{});
+        }
+        if (std.mem.eql(u8, method, "yt.fetch")) {
+            const params = if (value.object.get("params")) |prm| prm else .null;
+            return self.ytFetch(alloc, params, output);
         }
         if (std.mem.eql(u8, method, "addon.loadSources")) {
             // Sources are stored encrypted by the desktop host (not yet
@@ -321,6 +327,96 @@ const App = struct {
             return std.fmt.bufPrint(output, "{{\"ok\":true,\"result\":{{\"sources\":[]}}}}", .{});
         }
         return std.fmt.bufPrint(output, "{{\"ok\":false,\"error\":{{\"code\":\"unsupported\",\"message\":\"extension host not ported to the Native shell yet\"}}}}", .{});
+    }
+
+    // Anonymous yt.fetch (HttpRequest -> HttpResponse): the page only
+    // sends `auth` when signed in, which this shell never is (no
+    // yt.auth capability), so serving every request anonymously is
+    // honest until the extension host lands.
+    fn ytFetch(self: *App, alloc: std.mem.Allocator, params: std.json.Value, output: []u8) []const u8 {
+        const protocol_err = "{\"ok\":false,\"error\":{\"code\":\"protocol\",\"message\":\"malformed yt.fetch params\"}}";
+        if (params != .object) return protocol_err;
+        const url_value = params.object.get("url") orelse return protocol_err;
+        if (url_value != .string) return protocol_err;
+        const url = url_value.string;
+        _ = std.Uri.parse(url) catch return protocol_err;
+
+        var method: std.http.Method = .GET;
+        if (params.object.get("method")) |m| {
+            if (m == .string) {
+                const parsed = std.meta.stringToEnum(std.http.Method, m.string) orelse .GET;
+                if (parsed == .GET or parsed == .POST or parsed == .HEAD) method = parsed;
+            }
+        }
+
+        var headers: std.ArrayList(std.http.Header) = .empty;
+        if (params.object.get("headers")) |h| {
+            if (h == .object) {
+                var it = h.object.iterator();
+                while (it.next()) |entry| {
+                    if (entry.value_ptr.* == .string) {
+                        headers.append(alloc, .{ .name = entry.key_ptr.*, .value = entry.value_ptr.*.string }) catch return protocol_err;
+                    }
+                }
+            }
+        }
+
+        var body: []const u8 = "";
+        if (params.object.get("body")) |b| {
+            if (b == .string) {
+                const encoding = params.object.get("bodyEncoding");
+                if (encoding != null and encoding.? == .string and std.mem.eql(u8, encoding.?.string, "base64")) {
+                    const decoder = std.base64.standard.Decoder;
+                    const size = decoder.calcSizeForSlice(b.string) catch return protocol_err;
+                    const buf = alloc.alloc(u8, size) catch return protocol_err;
+                    decoder.decode(buf, b.string) catch return protocol_err;
+                    body = buf;
+                } else {
+                    body = b.string;
+                }
+            }
+        }
+
+        // Ask for identity encoding: the raw client path does not
+        // transparently decompress, and callers expect plain bodies.
+        var has_accept_encoding = false;
+        for (headers.items) |h| {
+            if (std.ascii.eqlIgnoreCase(h.name, "accept-encoding")) has_accept_encoding = true;
+        }
+        if (!has_accept_encoding) {
+            headers.append(alloc, .{ .name = "Accept-Encoding", .value = "identity" }) catch return protocol_err;
+        }
+
+        const status, const resp_headers, const resp_body = proxy.fetchRaw(self.io, alloc, method, url, body, headers.items) catch {
+            return std.fmt.bufPrint(output, "{{\"ok\":false,\"error\":{{\"code\":\"network\",\"message\":\"upstream fetch failed\"}}}}", .{}) catch protocol_err;
+        };
+
+        var header_map: std.json.ObjectMap = .{};
+        for (resp_headers) |h| {
+            if (proxy.headerIsAny(h.name, &.{ "transfer-encoding", "connection", "content-length", "content-encoding" })) continue;
+            header_map.put(alloc, h.name, .{ .string = h.value }) catch {};
+        }
+        const is_text = std.unicode.utf8ValidateSlice(resp_body);
+        const body_text: []const u8 = blk: {
+            if (is_text) break :blk resp_body;
+            const encoder = std.base64.standard.Encoder;
+            const buf = alloc.alloc(u8, encoder.calcSize(resp_body.len)) catch {
+                return std.fmt.bufPrint(output, "{{\"ok\":false,\"error\":{{\"code\":\"internal\",\"message\":\"response encode failed\"}}}}", .{}) catch protocol_err;
+            };
+            break :blk encoder.encode(buf, resp_body);
+        };
+
+        var result_map: std.json.ObjectMap = .{};
+        result_map.put(alloc, "status", .{ .integer = @intFromEnum(status) }) catch {};
+        result_map.put(alloc, "headers", .{ .object = header_map }) catch {};
+        result_map.put(alloc, "body", .{ .string = body_text }) catch {};
+        result_map.put(alloc, "bodyEncoding", .{ .string = if (is_text) "text" else "base64" }) catch {};
+        result_map.put(alloc, "url", .{ .string = url }) catch {};
+
+        var outer_map: std.json.ObjectMap = .{};
+        outer_map.put(alloc, "ok", .{ .bool = true }) catch {};
+        outer_map.put(alloc, "result", .{ .object = result_map }) catch {};
+        return stringifyInto(.{ .object = outer_map }, output);
     }
 };
 

@@ -87,7 +87,7 @@ fn eqlIgnoreCase(a: []const u8, b: []const u8) bool {
     return std.ascii.eqlIgnoreCase(a, b);
 }
 
-fn headerIsAny(name: []const u8, names: []const []const u8) bool {
+pub fn headerIsAny(name: []const u8, names: []const []const u8) bool {
     for (names) |n| {
         if (eqlIgnoreCase(name, n)) return true;
     }
@@ -191,10 +191,13 @@ fn handle(client: *std.http.Client, alloc: Allocator, request: *std.http.Server.
     var fwd: std.ArrayList(Header) = .empty;
     try buildForwardHeaders(alloc, route, method, target, host, path, req_headers, &fwd);
 
-    const status, const resp_headers, const resp_body = fetchUpstream(client, alloc, method, upstream_url, body, fwd.items) catch {
+    const status, const resp_headers, const resp_body = fetchUpstream(client, alloc, method, upstream_url, body, fwd.items) catch |err| {
+        std.debug.print("proxy {s} {s} -> upstream error {any}\n", .{ @tagName(route), host, err });
         try request.respond("", .{ .status = .bad_gateway, .extra_headers = &.{cors_header} });
         return;
     };
+    const bare_path = std.mem.sliceTo(path, '?');
+    std.debug.print("proxy {s} {s}{s} -> {d}\n", .{ @tagName(route), host, bare_path, @intFromEnum(status) });
 
     var out_headers: std.ArrayList(Header) = .empty;
     for (resp_headers) |h| {
@@ -290,6 +293,22 @@ fn hasQueryValue(target: []const u8, key: []const u8, value: []const u8) bool {
     return false;
 }
 
+/// One-off fetch on a fresh client (bridge `yt.fetch`): redirects
+/// followed for bodiless methods, passed through otherwise — the
+/// same policy the proxy routes use.
+pub fn fetchRaw(
+    io: Io,
+    alloc: Allocator,
+    method: std.http.Method,
+    url: []const u8,
+    body: []const u8,
+    headers: []const Header,
+) !struct { std.http.Status, []Header, []u8 } {
+    var client = std.http.Client{ .allocator = alloc, .io = io };
+    defer client.deinit();
+    return fetchUpstream(&client, alloc, method, url, body, headers);
+}
+
 fn fetchUpstream(
     client: *std.http.Client,
     alloc: Allocator,
@@ -301,6 +320,11 @@ fn fetchUpstream(
     const uri = try std.Uri.parse(url);
     var req = try client.request(method, uri, .{
         .extra_headers = headers,
+        // The proxy sends its own single `Accept-Encoding: identity`
+        // (see buildForwardHeaders / ytFetch); the client's default
+        // gzip/deflate offer alongside it made upstreams pick gzip,
+        // which the raw body reader then forwarded compressed.
+        .headers = .{ .accept_encoding = .omit },
         .redirect_behavior = if (method == .GET or method == .HEAD) @enumFromInt(3) else .unhandled,
     });
     defer req.deinit();
@@ -316,7 +340,7 @@ fn fetchUpstream(
     }
 
     var redirect_buf: [8192]u8 = undefined;
-    const resp = try req.receiveHead(&redirect_buf);
+    var resp = try req.receiveHead(&redirect_buf);
     const status = resp.head.status;
 
     // Copy response headers before the body reader reuses buffers.
@@ -326,7 +350,18 @@ fn fetchUpstream(
         try resp_headers.append(alloc, .{ .name = try alloc.dupe(u8, h.name), .value = try alloc.dupe(u8, h.value) });
     }
 
-    var body_reader = req.reader.bodyReader(&.{}, resp.head.transfer_encoding, resp.head.content_length);
-    const resp_body = try body_reader.allocRemaining(alloc, .limited(max_response_body));
+    // Decompress transparently if the upstream ignored our identity
+    // request (the fetch() pattern): raw bodyReader would forward
+    // gzip bytes labeled as identity and corrupt text formats.
+    const decompress_buffer: []u8 = switch (resp.head.content_encoding) {
+        .identity => &.{},
+        .zstd => try alloc.alloc(u8, std.compress.zstd.default_window_len),
+        .deflate, .gzip => try alloc.alloc(u8, std.compress.flate.max_window_len),
+        .compress => return error.UnsupportedCompressionMethod,
+    };
+    var transfer_buffer: [64]u8 = undefined;
+    var decompress: std.http.Decompress = undefined;
+    const reader = resp.readerDecompressing(&transfer_buffer, &decompress, decompress_buffer);
+    const resp_body = try reader.allocRemaining(alloc, .limited(max_response_body));
     return .{ status, resp_headers.items, resp_body };
 }

@@ -132,7 +132,15 @@ if you prefer it locally, but it doesn't change the build.
   `/__bitchord-ping`, OPTIONS preflight, `/media/` passthrough with
   Range (206 + `Content-Range` preserved), `/yt/` passthrough,
   `/party/` POST forwarding. Oversized-host and unknown routes are
-  refused (400/404).
+  refused (400/404). Upstream responses are decompressed
+  transparently and requested as identity: forwarding gzip bytes
+  labeled identity corrupted text formats (youtubei.js could not
+  extract the player id from a gzipped `iframe_api`, leaving Home
+  on skeleton loaders forever).
+- `yt.fetch` (bridge): anonymous fetch served host-side; the ping
+  result claims the `yt` capability (the page gates every music
+  query on it). Signed-in auth (`yt.auth`) remains unsupported
+  until the extension host lands, so requests browse anonymously.
 - Dev loop: `node scripts/native.mjs dev` serves Vite on
   `http://127.0.0.1:5173/` and the shell loads it
   (`source kind=url`, automation `ready=true`).

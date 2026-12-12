@@ -288,6 +288,7 @@ interface PlayerSettingsSource {
     val prioritizeSpotifyCanvas: StateFlow<Boolean>
     val reduceAnimation: StateFlow<Boolean>
     val reduceDynamicBlur: StateFlow<Boolean>
+    val liquidGlass: StateFlow<Boolean> get() = defaultLiquidGlass
     /** Turns [LocalPlayerChrome] off: glyphs and text over the artwork in plain white. */
     val disableBlendEffects: StateFlow<Boolean>
     val showNerdStats: StateFlow<Boolean>
@@ -331,6 +332,7 @@ internal val PlayerSettings: PlayerSettingsSource
     get() = PlayerPlatform.host.settings
 
 private val defaultAutoMixArtwork: StateFlow<AutoMixArtworkPreferences> = MutableStateFlow(AutoMixArtworkPreferences())
+private val defaultLiquidGlass: StateFlow<Boolean> = MutableStateFlow(false)
 
 /** The lyric offset sheet's range, in milliseconds either way. */
 const val MIN_LYRICS_OFFSET_MS = -5_000

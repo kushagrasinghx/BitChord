@@ -167,7 +167,13 @@ fun Modifier.lightweightLiquidGlass(
                 Modifier
             },
         )
-        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+        .then(
+            if (useGlass) {
+                Modifier.border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+            } else {
+                Modifier
+            },
+        )
 }
 
 /**

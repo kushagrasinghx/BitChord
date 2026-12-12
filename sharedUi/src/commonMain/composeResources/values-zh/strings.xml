@@ -209,6 +209,5 @@
     <string name="queue_add_all_to_playlist">全部添加到播放列表</string>
     <string name="mixes_yours">你的混音</string>
     <string name="mixes_none">暂无混音。继续收听，YouTube Music 会为你生成混音。</string>
-    <string name="home_chip_all">全部</string>
     <string name="home_chip_empty">这里暂时没有内容。</string>
 </resources>

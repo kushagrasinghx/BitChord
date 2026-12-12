@@ -275,6 +275,7 @@
     <string name="hide_home_videos_subtitle">동영상으로만 구성된 섹션도 숨깁니다. 검색, 아티스트 및 재생목록에서는 계속 표시됩니다</string>
     <string name="hide_top_picks">회원님을 위한 추천 숨기기</string>
     <string name="hide_home_moods">분위기 찾기 숨기기</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="customize_home">홈 맞춤설정</string>
     <string name="customize_home_subtitle">섹션 표시, 숨기기 및 순서 변경</string>
     <string name="home_section_top_picks">내 추천</string>

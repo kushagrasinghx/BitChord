@@ -209,6 +209,5 @@
     <string name="queue_add_all_to_playlist">Добавить все в плейлист</string>
     <string name="mixes_yours">Ваши миксы</string>
     <string name="mixes_none">Миксов пока нет. Продолжайте слушать, и YouTube Music создаст их для вас.</string>
-    <string name="home_chip_all">Все</string>
     <string name="home_chip_empty">Здесь пока ничего нет.</string>
 </resources>

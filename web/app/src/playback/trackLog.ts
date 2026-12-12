@@ -57,3 +57,47 @@ export async function timed<T>(label: string, about: string | null, block: () =>
     trackLog.d(`TIMING ${label}: ${Math.round(performance.now() - start)}ms`, about);
   }
 }
+
+export interface DiagnosticsContext {
+  title?: string | null;
+  artist?: string | null;
+  streamInfo?: string | null;
+  spectralStatus?: string | null;
+  platform?: string | null;
+  limit?: number;
+}
+
+const SENSITIVE_URL_RE = /https?:\/\/[^\s"'<>]+/gi;
+
+export function redactDiagnosticsText(text: string): string {
+  return text.replace(SENSITIVE_URL_RE, (raw) => {
+    try {
+      const url = new URL(raw);
+      return `${url.origin}/***`;
+    } catch {
+      return '[redacted-url]';
+    }
+  });
+}
+
+/** Builds a shareable, URL/token-redacted diagnostics report from the ring buffer. */
+export function formatDiagnosticsReport(context: DiagnosticsContext = {}): string {
+  const { lines } = useTrackLog.getState();
+  const recent = lines.slice(-(context.limit ?? 150));
+  const header = [
+    `BitChord Diagnostics (${new Date().toISOString()})`,
+    context.platform ? `Platform: ${context.platform}` : null,
+    context.title ? `Track: ${context.title}${context.artist ? ` — ${context.artist}` : ''}` : null,
+    context.streamInfo ? `Stream: ${context.streamInfo}` : null,
+    context.spectralStatus && context.spectralStatus !== 'unknown' ? `Spectral: ${context.spectralStatus}` : null,
+    `Log entries: ${recent.length}/${lines.length}`,
+  ].filter(Boolean);
+
+  const body = recent.map((l) => {
+    const sec = (l.t / 1000).toFixed(2).padStart(7, ' ');
+    const tag = l.about ? ` [${l.about}]` : '';
+    return `${sec}s ${l.level.toUpperCase().padEnd(5, ' ')}${tag} ${redactDiagnosticsText(l.message)}`;
+  });
+
+  return [...header, '', ...body].join('\n');
+}

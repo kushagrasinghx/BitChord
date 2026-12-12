@@ -7109,7 +7109,11 @@ class PlaybackService : MediaLibraryService() {
             ?: LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
             ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
             ?: false
-        val reported: Player = mediaSession?.player ?: exoPlayer
+        // The deck behind the session's facade, not the facade: this runs from
+        // inside the player's own callbacks, where the facade still answers
+        // with the state before the change — every pause was saved as playing
+        // and every play as paused (#2257). See [StableSessionPlayer.current].
+        val reported: Player = sessionFacade?.current ?: mediaSession?.player ?: exoPlayer
         val snapshot = MediaWidgetSnapshot(
             mediaId = song.videoId,
             title = song.title,

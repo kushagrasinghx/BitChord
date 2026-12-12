@@ -163,12 +163,21 @@ function nativePlatform(): string {
   return 'linux';
 }
 
+const DOWNLOAD_CHUNK_BYTES = 256 * 1024;
+
+/** Base64 of [bytes] in slices, so a whole download never hits the call stack. */
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
 /**
  * The DesktopApi over the Native shell's bridge (web/desktop-native).
  * Settings/config/playback/paths are served by the host's JSON file
- * stores; downloads refuse honestly until a chunked transfer lands
- * (bridge messages are size-limited), and window/thumbar are omitted
- * so the page falls back to DOM fullscreen and OS decorations.
+ * stores; downloads stream over chunked bridge calls (begin/chunk/
+ * commit, bridge messages are size-limited); window/thumbar are
+ * omitted so the page falls back to DOM fullscreen and OS decorations.
  */
 export function createNativeDesktopApi(invoke: NativeInvoke): DesktopApi {
   const call = <T>(command: string, payload: unknown = null): Promise<T> => invoke(command, payload) as Promise<T>;
@@ -182,8 +191,25 @@ export function createNativeDesktopApi(invoke: NativeInvoke): DesktopApi {
       root: () => call<string>('bitchord.paths.root'),
     },
     downloads: {
-      save: async () => null,
-      reveal: async () => false,
+      save: async (name, extension, bytes) => {
+        const begun = await call<{ id: string } | null>('bitchord.downloads.begin', { name, extension });
+        if (!begun?.id) return null;
+        try {
+          for (let offset = 0; offset < bytes.byteLength; offset += DOWNLOAD_CHUNK_BYTES) {
+            const chunk = bytes.subarray(offset, Math.min(offset + DOWNLOAD_CHUNK_BYTES, bytes.byteLength));
+            const ack = await call<{ ok: boolean }>('bitchord.downloads.chunk', {
+              id: begun.id,
+              dataBase64: bytesToBase64(chunk),
+            });
+            if (!ack?.ok) throw new Error('download chunk refused');
+          }
+          return await call<string | null>('bitchord.downloads.commit', { id: begun.id });
+        } catch {
+          await call('bitchord.downloads.abort', { id: begun.id }).catch(() => undefined);
+          return null;
+        }
+      },
+      reveal: (path) => call<boolean>('bitchord.downloads.reveal', { path }),
     },
     config: {
       get: () => call<Record<string, unknown>>('bitchord.config.get'),

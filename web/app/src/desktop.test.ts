@@ -79,10 +79,44 @@ describe('createNativeDesktopApi', () => {
     expect(invoke).toHaveBeenCalledWith('bitchord.playback.saveNow', state);
   });
 
-  it('refuses downloads honestly until chunked transfer lands', async () => {
-    const api = createNativeDesktopApi(() => Promise.reject(new Error('must not be called')));
-    await expect(api.downloads!.save('track', 'mp3', new Uint8Array([1, 2]))).resolves.toBeNull();
-    await expect(api.downloads!.reveal('/somewhere/track.mp3')).resolves.toBe(false);
+  it('streams downloads over begin/chunk/commit and returns the saved path', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const invoke = vi.fn(async (command: string, payload: unknown) => {
+      calls.push([command, payload]);
+      switch (command) {
+        case 'bitchord.downloads.begin':
+          return { id: 'dl1' };
+        case 'bitchord.downloads.chunk':
+          return { ok: true };
+        case 'bitchord.downloads.commit':
+          return '/home/u/Music/BitChord/downloads/My Song.mp3';
+        case 'bitchord.downloads.reveal':
+          return true;
+        default:
+          return { ok: true };
+      }
+    });
+    const api = createNativeDesktopApi(invoke);
+    const bytes = new TextEncoder().encode('hello world');
+    await expect(api.downloads!.save('My Song', 'mp3', bytes)).resolves.toBe('/home/u/Music/BitChord/downloads/My Song.mp3');
+    expect(calls.map(([c]) => c)).toEqual(['bitchord.downloads.begin', 'bitchord.downloads.chunk', 'bitchord.downloads.commit']);
+    const chunkPayload = calls[1]![1] as { id: string; dataBase64: string };
+    expect(chunkPayload.id).toBe('dl1');
+    expect(atob(chunkPayload.dataBase64)).toBe('hello world');
+    await expect(api.downloads!.reveal('/home/u/Music/BitChord/downloads/My Song.mp3')).resolves.toBe(true);
+  });
+
+  it('aborts and refuses when a chunk is refused', async () => {
+    const commands: string[] = [];
+    const invoke = vi.fn(async (command: string) => {
+      commands.push(command);
+      if (command === 'bitchord.downloads.begin') return { id: 'dl2' };
+      if (command === 'bitchord.downloads.chunk') return { ok: false };
+      return { ok: true };
+    });
+    const api = createNativeDesktopApi(invoke);
+    await expect(api.downloads!.save('My Song', 'mp3', new Uint8Array([1]))).resolves.toBeNull();
+    expect(commands).toEqual(['bitchord.downloads.begin', 'bitchord.downloads.chunk', 'bitchord.downloads.abort']);
   });
 });
 

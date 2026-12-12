@@ -9,7 +9,6 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.MediaStore
 import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.settings.AppSettings
 import androidx.annotation.RequiresApi
 import com.music.bitchord.data.model.Song
 import java.io.File
@@ -19,12 +18,9 @@ import java.util.Locale
 /**
  * Where a downloaded track goes, and how it gets there.
  *
- * The destination is the device's own Music folder, in a `BitChord`
- * subfolder — somewhere the file manager lists, other players can open, and a
- * user can back up or delete without going through this app. That choice is
- * what makes this class necessary at all: an app-private directory would be
- * four lines of [File], but a shared one crosses the scoped-storage line and
- * the two sides of that line have nothing in common.
+ * Private downloads live in the app's files on the selected volume.
+ * Exported downloads go to Music/BitChord on that volume so file managers
+ * and other music players can find them.
  *
  * It goes through the audio collection rather than Downloads because that is
  * where audio belongs and where every other player on the device looks. What
@@ -47,10 +43,7 @@ import java.util.Locale
  *    media scanner is told afterwards or the file stays invisible to everything
  *    that reads the index rather than the disk.
  *
- * Neither side writes tags — this class only ever copies the bytes the server
- * on the other end sent. [MediaTagger] rewrites the finished file afterwards to
- * add them; the filename below is what every downloaded track carries
- * regardless of whether that rewrite finds a layout it recognises.
+ * [MediaTagger] can update the pending file before it is published.
  */
 object DownloadStore {
 
@@ -79,9 +72,6 @@ object DownloadStore {
     private val nameLock = Any()
     private val reservedNames = HashSet<String>()
 
-    /** First `Name (n).ext` not already present in the download folder. */
-    fun nextAvailableName(context: Context, name: String): String = nextAvailableName(name) { existing(context, it) != null }
-
     /**
      * Reserve a destination name and begin writing it, atomically.
      *
@@ -90,18 +80,23 @@ object DownloadStore {
      * the other. The reservation closes the gap between choosing and writing,
      * and is released by [Pending.commit] or [Pending.abort].
      */
-    fun reserveAndBegin(context: Context, baseName: String, mimeType: String): Pending = synchronized(nameLock) {
+    internal fun reserveAndBegin(
+        context: Context,
+        destination: DownloadDestination,
+        baseName: String,
+        mimeType: String,
+    ): Pending = synchronized(nameLock) {
         val dot = baseName.lastIndexOf('.')
         val stem = if (dot > 0) baseName.substring(0, dot) else baseName
         val extension = if (dot > 0) baseName.substring(dot) else ""
         var candidate = baseName
         var suffix = 2
-        while (candidate in reservedNames || existing(context, candidate) != null) {
+        while (candidate in reservedNames || existing(context, destination, candidate) != null) {
             candidate = "$stem (${suffix++})$extension"
         }
         reservedNames += candidate
         try {
-            begin(context, candidate, mimeType).also { pending ->
+            begin(context, destination, candidate, mimeType).also { pending ->
                 pending.releaseReservation = { synchronized(nameLock) { reservedNames.remove(candidate) } }
             }
         } catch (t: Throwable) {
@@ -146,8 +141,10 @@ object DownloadStore {
         return availableBytes >= remaining + TRANSFER_HEADROOM_BYTES
     }
 
-    /** Free space on the volume downloads are currently being written to. */
-    fun availableBytes(context: Context): Long = StatFs(freeSpacePath(context)).availableBytes
+    private fun availableBytes(context: Context, destination: DownloadDestination): Long {
+        destination.requireWritable(context)
+        return StatFs(destination.spacePath.path).availableBytes
+    }
 
     /**
      * Fail a transfer that cannot finish, before it writes the bytes it would
@@ -158,8 +155,8 @@ object DownloadStore {
      * This is the same question asked again mid-flight, which is the only way a
      * download that is *already* doomed stops early enough to say why.
      */
-    fun requireTransferSpace(context: Context, remainingBytes: Long?) {
-        val available = availableBytes(context)
+    internal fun requireTransferSpace(context: Context, destination: DownloadDestination, remainingBytes: Long?) {
+        val available = availableBytes(context, destination)
         if (transferFits(available, remainingBytes)) return
         val needed = ((remainingBytes ?: 0L).coerceAtLeast(0L) + TRANSFER_HEADROOM_BYTES) / (1024 * 1024)
         throw InsufficientSpaceException(
@@ -263,19 +260,20 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
      * taps download twice gets two copies rather than being told they already
      * have one.
      */
-    fun existing(context: Context, name: String): Uri? =
-        if (!AppSettings.exportDownloads.value) {
-            privateFile(context, name).takeIf { it.exists() }?.let(Uri::fromFile)
+    internal fun existing(context: Context, destination: DownloadDestination, name: String): Uri? =
+        if (!destination.export) {
+            privateFile(destination, name).takeIf { it.exists() }?.let(Uri::fromFile)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            mediaStoreEntry(context, name)
+            mediaStoreEntry(context, destination.mediaVolume, name)
         } else {
             legacyFile(name).takeIf { it.exists() }?.let(Uri::fromFile)
         }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun mediaStoreEntry(context: Context, name: String): Uri? = runCatching {
+    private fun mediaStoreEntry(context: Context, volume: String?, name: String): Uri? = runCatching {
+        val collection = MediaStore.Audio.Media.getContentUri(volume ?: MediaStore.VOLUME_EXTERNAL_PRIMARY)
         context.contentResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            collection,
             arrayOf(MediaStore.MediaColumns._ID),
             "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND " +
                 "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
@@ -283,7 +281,7 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
             null,
         )?.use { cursor ->
             if (!cursor.moveToFirst()) return@use null
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI.buildUpon()
+            (if (volume == null) MediaStore.Audio.Media.EXTERNAL_CONTENT_URI else collection).buildUpon()
                 .appendPath(cursor.getLong(0).toString())
                 .build()
         }
@@ -329,10 +327,11 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
         private val context: Context,
         val uri: Uri,
         val name: String,
-        /** Set on the legacy path only: the `.part` file being written. */
+        /** Set for filesystem downloads: the `.part` file being written. */
         private val part: File?,
-        /** Set on the legacy path only: what [part] is renamed to. */
+        /** Set for filesystem downloads: what [part] is renamed to. */
         private val target: File?,
+        private val scanOnCommit: Boolean = false,
     ) {
         internal var releaseReservation: (() -> Unit)? = null
         private var reservationReleased = false
@@ -352,33 +351,23 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
                 ?: error("Could not open $name for writing")
 
         /** @return the uri the finished file can be reached at. */
-        fun commit(): Uri {
-            try {
-                return commitNow()
-            } finally {
-                releaseOnce()
-            }
-        }
+        fun commit(): Uri = commitNow().also { releaseOnce() }
 
         private fun commitNow(): Uri {
             if (part != null && target != null) {
                 if (!part.renameTo(target)) error("Could not finish writing $name")
                 // Nothing indexes a file that simply appeared; without this it
                 // is on disk and invisible to every app that lists media.
-                MediaScannerConnection.scanFile(
-                    context,
-                    arrayOf(target.absolutePath),
-                    null,
-                    null,
-                )
+                if (scanOnCommit) MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null)
                 return Uri.fromFile(target)
             }
-            context.contentResolver.update(
+            val updated = context.contentResolver.update(
                 uri,
                 ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
                 null,
                 null,
             )
+            check(updated > 0) { "Could not finish writing $name" }
             return uri
         }
 
@@ -399,12 +388,12 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
      *   made — a failure worth surfacing, since every one of them means the
      *   download cannot start rather than that it might not finish.
      */
-    fun begin(context: Context, name: String, mimeType: String): Pending {
-        requireFreeSpace(StatFs(freeSpacePath(context)).availableBytes, MIN_FREE_BYTES)
-        if (!AppSettings.exportDownloads.value) {
-            val target = privateFile(context, name)
+    private fun begin(context: Context, destination: DownloadDestination, name: String, mimeType: String): Pending {
+        requireFreeSpace(availableBytes(context, destination), MIN_FREE_BYTES)
+        if (!destination.export) {
+            val target = privateFile(destination, name)
             val folder = target.parentFile ?: error("No download folder")
-            if (!folder.exists() && !folder.mkdirs()) error("Could not create ${folder.path}")
+            if (!folder.mkdirs() && !folder.isDirectory) error("Could not create ${folder.path}")
             val part = File(folder, ".$name.part")
             part.delete()
             return Pending(context, Uri.fromFile(target), name, part = part, target = target)
@@ -424,7 +413,9 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
             // means one of those two is wrong about this device — worth saying
             // in those words the first time it happens again.
             val uri = runCatching {
-                context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                val collection = destination.mediaVolume?.let { MediaStore.Audio.Media.getContentUri(it) }
+                    ?: MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                context.contentResolver.insert(collection, values)
             }.getOrElse { cause ->
                 Log.w(TAG, "the media store refused $mimeType for $name: ${cause.message}")
                 error("Android won't store ${name.substringAfterLast('.', mimeType)} files in Music")
@@ -437,7 +428,7 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
         if (!folder.exists() && !folder.mkdirs()) error("Could not create ${folder.path}")
         val part = File(folder, "$name.part")
         part.delete()
-        return Pending(context, Uri.fromFile(target), name, part = part, target = target)
+        return Pending(context, Uri.fromFile(target), name, part = part, target = target, scanOnCommit = true)
     }
 
     @Suppress("DEPRECATION")
@@ -445,19 +436,6 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
         File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), FOLDER),
         name,
     )
-
-    /**
-     * The volume a download is about to be written to.
-     *
-     * Not always [Context.getFilesDir]. An exported download lands in the shared
-     * Music folder, which on many phones is a different volume — and the only
-     * one a full card affects — so measuring internal storage there answered the
-     * wrong question: a device with no room left in Music passed the check and
-     * then failed during the transfer. The copy that never leaves app storage
-     * does live under filesDir, and that is what is measured for it.
-     */
-    /** Where offline HLS and DASH packages live — one directory each. */
-    private fun packageRoot(context: Context): File = File(context.filesDir, "offline-hls")
 
     /**
      * A package directory younger than this is assumed to be a download that is
@@ -524,20 +502,13 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
         nowMillis: Long = System.currentTimeMillis(),
         minAgeMillis: Long = ORPHAN_MIN_AGE_MS,
     ): Int {
-        val orphans = orphanedPackages(packageRoot(context), referenced, nowMillis, minAgeMillis)
-        val removed = removePackages(orphans)
+        val removed = DownloadDestination.writablePackageRoots(context).sumOf { root ->
+            removePackages(orphanedPackages(root, referenced, nowMillis, minAgeMillis))
+        }
         if (removed > 0) Log.d(TAG, "reclaimed $removed orphaned offline packages")
         return removed
     }
 
-    private fun freeSpacePath(context: Context): String =
-        if (AppSettings.exportDownloads.value) {
-            @Suppress("DEPRECATION")
-            Environment.getExternalStorageDirectory().path
-        } else {
-            context.filesDir.path
-        }
-
-    private fun privateFile(context: Context, name: String) =
-        File(File(context.filesDir, "downloads"), name)
+    private fun privateFile(destination: DownloadDestination, name: String) =
+        File(File(destination.privateRoot, "downloads"), name)
 }

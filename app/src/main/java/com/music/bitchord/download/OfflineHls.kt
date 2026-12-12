@@ -21,6 +21,7 @@ import java.security.MessageDigest
 internal object OfflineHls {
     suspend fun save(
         context: Context,
+        destination: DownloadDestination,
         id: String,
         url: String,
         headers: Map<String, String>,
@@ -28,7 +29,8 @@ internal object OfflineHls {
         lyrics: LyricsTag.Embeddable?,
         artwork: MediaTagger.Artwork?,
     ): Uri = withContext(Dispatchers.IO) {
-        val root = File(File(context.filesDir, "offline-hls"), offlinePackageDirName(id))
+        DownloadStore.requireTransferSpace(context, destination, null)
+        val root = File(destination.packageRoot, offlinePackageDirName(id))
         root.deleteRecursively()
         if (!root.mkdirs()) error("Could not create offline HLS package")
         try {
@@ -66,7 +68,7 @@ internal object OfflineHls {
                 // Segment lengths are not known ahead of the fetch, so this can
                 // only ask for the headroom — but a package that has filled the
                 // device should stop here rather than after the last segment.
-                DownloadStore.requireTransferSpace(context, null)
+                DownloadStore.requireTransferSpace(context, destination, null)
             }
             val localPlaylist = playlist
                 .replace(Regex("""(URI=\")([^\"]+)(\")""")) { match ->

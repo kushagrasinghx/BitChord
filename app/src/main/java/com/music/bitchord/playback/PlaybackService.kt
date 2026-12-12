@@ -5020,12 +5020,13 @@ class PlaybackService : MediaLibraryService() {
         uri: Uri?,
         position: Long,
     ): Boolean {
-        val scheme = uri?.scheme
+        val scheme = uri?.scheme ?: return false
         if (scheme != "file" && scheme != "content") return false
         val mediaId = item.mediaId
 
-        Downloads.forgetMissing(mediaId)
-        val restreamed = item.toSong().copy(localUri = null, localPath = null).toMediaItem()
+        Downloads.forgetMissing(mediaId, uri)
+        val restreamed = item.toSong().copy(localUri = null, localPath = null)
+            .toMediaItem(excludedDownloadUri = uri.toString())
         if (restreamed.localConfiguration?.uri == uri) {
             TrackLog.w(
                 "BitChord",

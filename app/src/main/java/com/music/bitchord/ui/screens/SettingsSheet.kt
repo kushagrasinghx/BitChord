@@ -3,8 +3,10 @@ package com.music.bitchord.ui.screens
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.wear.WatchInstaller
 import android.content.Context
+import android.content.BroadcastReceiver
 import androidx.annotation.StringRes
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioFormat
 import android.media.audiofx.AudioEffect
 import android.net.Uri
@@ -101,6 +103,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -144,6 +147,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.ContextCompat
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import com.music.bitchord.ui.components.PillSegmentedControl
@@ -174,9 +178,13 @@ import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.data.settings.AppFont
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.stats.Backup
+import com.music.bitchord.download.DownloadDestination
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.ui.player.fullBleedArtworkAvailable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import java.util.Locale
 
@@ -291,6 +299,7 @@ fun SettingsScreen(
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
+    val downloadToSdCard by AppSettings.downloadToSdCard.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
@@ -641,13 +650,28 @@ fun SettingsScreen(
                     badge = stringResource(R.string.blocking).takeIf { wifiOnlyDownloads && metered == true },
                 )
             }
+            val downloadLocationTitle = stringResource(R.string.download_location)
+            row(downloadLocationTitle, "sd card", "storage", "memory card") {
+                SettingsRow(
+                    icon = SfIcons.Download,
+                    title = downloadLocationTitle,
+                    value = stringResource(if (downloadToSdCard) R.string.download_location_sd_card else R.string.download_location_device),
+                    onClick = { onOpenChoice(SettingsChoiceKind.DOWNLOAD_LOCATION) },
+                )
+            }
+            val canExport = DownloadDestination.supportsExport(downloadToSdCard)
             val exportDownloadsTitle = stringResource(R.string.export_compatible_downloads)
             row(exportDownloadsTitle, "music folder") {
                 SettingsSubRow(
                     title = exportDownloadsTitle,
-                    checked = exportDownloads,
+                    checked = exportDownloads && canExport,
                     onCheckedChange = AppSettings::setExportDownloads,
-                    subtitle = "Music/BitChord".takeIf { exportDownloads },
+                    enabled = canExport,
+                    subtitle = when {
+                        !canExport -> stringResource(R.string.download_sd_card_export_requirement)
+                        exportDownloads -> "Music/BitChord"
+                        else -> null
+                    },
                 )
             }
             val syncPlaylistsTitle = stringResource(R.string.sync_downloaded_playlists)
@@ -3087,6 +3111,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUDIO_QUALITY_WIFI(R.string.on_wifi),
     AUDIO_QUALITY_CELLULAR(R.string.on_mobile_data),
     DOWNLOAD_QUALITY(R.string.download_quality),
+    DOWNLOAD_LOCATION(R.string.download_location),
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
@@ -3170,6 +3195,8 @@ fun SettingsChoicePage(
                 }
             }
 
+            SettingsChoiceKind.DOWNLOAD_LOCATION -> DownloadLocationChoices(onChosen)
+
             SettingsChoiceKind.AUTOMIX_PERFORMANCE -> {
                 val selected by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
                 ChoiceGroup(
@@ -3224,6 +3251,55 @@ fun SettingsChoicePage(
             }
         }
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun DownloadLocationChoices(onChosen: () -> Unit) {
+    val context = LocalContext.current
+    val selected by AppSettings.downloadToSdCard.collectAsStateWithLifecycle()
+    val cardAvailable by produceState<Boolean?>(null, context) {
+        val changes = Channel<Unit>(Channel.CONFLATED)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                changes.trySend(Unit)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(Intent.ACTION_MEDIA_EJECT)
+            addAction(Intent.ACTION_MEDIA_REMOVED)
+            addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addDataScheme("file")
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        try {
+            changes.trySend(Unit)
+            for (change in changes) {
+                value = withContext(Dispatchers.IO) { DownloadDestination.writableCard(context) != null }
+            }
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
+    }
+    ChoiceGroup(
+        options = listOf(false, true),
+        selected = selected,
+        label = { stringResource(if (it) R.string.download_location_sd_card else R.string.download_location_device) },
+        enabled = { useCard -> !useCard || cardAvailable == true },
+        footer = stringResource(R.string.download_location_new_downloads),
+    ) { useCard ->
+        AppSettings.setDownloadToSdCard(useCard)
+        onChosen()
+    }
+    if (cardAvailable == false) {
+        Text(
+            text = stringResource(R.string.download_sd_card_unavailable),
+            modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

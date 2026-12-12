@@ -341,6 +341,7 @@ internal fun InlineQueue(
     queue: List<Song>,
     currentIndex: Int,
     autoplayEnabled: Boolean,
+    repeatMode: Int = RepeatModes.OFF,
     /**
      * Read-only: the party's running order is the host's while this is set, so
      * the queue is here to be looked at and scrolled, not worked.
@@ -635,7 +636,7 @@ internal fun InlineQueue(
                     "autoplay-heading", autoplayEnabled || tracks.autoplay.isNotEmpty(), reduceAnimation,
                     hasPreviousSection = tracks.history.isNotEmpty() || tracks.user.isNotEmpty() || tracks.context.isNotEmpty(),
                 ) {
-                    AutoplayHeading(hasTracks = tracks.autoplay.isNotEmpty()) {
+                    AutoplayHeading(hasTracks = tracks.autoplay.isNotEmpty(), repeatMode = repeatMode) {
                         if (canAddAll && !selectionState.active && tracks.autoplay.isNotEmpty()) {
                             QueueAddAllButton(controlsLocked) { addAll(tracks.autoplay) }
                         }
@@ -871,6 +872,7 @@ private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> U
 @Composable
 private fun AutoplayHeading(
     hasTracks: Boolean,
+    repeatMode: Int,
     modifier: Modifier = Modifier,
     trailing: @Composable () -> Unit = {},
 ) {
@@ -895,7 +897,12 @@ private fun AutoplayHeading(
             )
             Text(
                 text = stringResource(
-                    if (hasTracks) Res.string.autoplay_queue_description else Res.string.autoplay_empty_description,
+                    when {
+                        repeatMode == RepeatModes.ONE -> Res.string.autoplay_repeat_one_description
+                        repeatMode != RepeatModes.OFF -> Res.string.autoplay_repeat_description
+                        hasTracks -> Res.string.autoplay_queue_description
+                        else -> Res.string.autoplay_empty_description
+                    },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.55f),

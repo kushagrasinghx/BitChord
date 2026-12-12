@@ -828,10 +828,22 @@ internal fun PlayerActionRow(
                 onParty = onListenTogether,
                 onOpenMembers = onOpenListenTogetherMembers,
             )
+            val repeatIcon = when (repeatMode) {
+                RepeatModes.ALL -> BitChordIcons.QueueRepeat
+                RepeatModes.ONE -> BitChordIcons.QueueRepeatOne
+                else -> null
+            }
+            // Blend the queue glyph and badge as one piece so the badge can
+            // cover the list strokes without blending into them.
+            val blendInParent = repeatIcon != null && LocalPlayerChrome.current
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .offset { IntOffset(-(closeIn.toPx() * compactness.value).roundToInt(), 0) },
+                    .offset { IntOffset(-(closeIn.toPx() * compactness.value).roundToInt(), 0) }
+                    .then(
+                        if (queueOpen && !BOTTOM_ROW_BRIGHT) Modifier.additiveChrome(blendInParent)
+                        else Modifier.brightRowChrome(blendInParent),
+                    ),
             ) {
                 val repeatStatus = if (queueOpen) null else when (repeatMode) {
                     RepeatModes.ALL -> stringResource(Res.string.repeat_all)
@@ -846,16 +858,12 @@ internal fun PlayerActionRow(
                     haptic = if (queueOpen) Haptic.Tap else Haptic.Expand,
                     vibrant = true,
                     statusDescription = repeatStatus,
+                    blendInParent = blendInParent,
                 )
-                val repeatIcon = when (repeatMode) {
-                    RepeatModes.ALL -> BitChordIcons.QueueRepeat
-                    RepeatModes.ONE -> BitChordIcons.QueueRepeatOne
-                    else -> null
-                }
                 if (repeatIcon != null) {
                     // Draw above the selected cut-out, not into it. This overlay
                     // measures only after the unchanged button fixes the size.
-                    QueueRepeatBadge(repeatIcon, queueRepeatBadgePresence, Modifier.matchParentSize())
+                    QueueRepeatBadge(repeatIcon, queueRepeatBadgePresence, blendInParent, Modifier.matchParentSize())
                 }
             }
         }
@@ -878,7 +886,11 @@ internal fun rememberQueueRepeatBadgePresence(queueOpen: Boolean, repeatMode: In
 }
 
 @Composable
-private fun QueueRepeatBadge(icon: ImageVector, presence: State<Float>, modifier: Modifier) {
+private fun QueueRepeatBadge(icon: ImageVector, presence: State<Float>, chrome: Boolean, modifier: Modifier) {
+    // Within the shared blend use the same disc ink as other player buttons.
+    // Flatten it here so underlying list strokes do not shine through it.
+    val disc = if (chrome) discFill(chrome = true) else chromeWhite(0.34f)
+    val ink = if (chrome) brightRowInk() else chromeWhite(0.95f)
     Box(
         modifier = modifier.absolutePadding(top = 4.dp, right = 4.dp),
         contentAlignment = AbsoluteAlignment.TopRight,
@@ -892,12 +904,10 @@ private fun QueueRepeatBadge(icon: ImageVector, presence: State<Float>, modifier
                     scaleX = scale
                     scaleY = scale
                 }
-                // Cover the overlapping list strokes rather than showing them
-                // through the badge; use the player's neutral chrome strengths.
-                .background(chromeWhite(0.34f).compositeOver(Color.Black), CircleShape),
+                .background(disc.compositeOver(Color.Black), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = chromeWhite(0.95f), modifier = Modifier.size(13.dp))
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(13.dp))
         }
     }
 }
@@ -1815,6 +1825,7 @@ private fun BottomGlyph(
     /** Dodged rather than added, for the bottom row's glyphs — see [vibrantChrome]. */
     vibrant: Boolean = false,
     statusDescription: String? = null,
+    blendInParent: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     // Read only from the click handler, never during composition, so writing it
@@ -1833,16 +1844,15 @@ private fun BottomGlyph(
             // artwork showing through. The glyph is drawn first and the tile over
             // it with SrcOut, which keeps the tile only where the glyph is not.
             // Offscreen only while lit, so an unlit glyph costs no extra layer.
-            // The blend's own layer serves as that offscreen when it is on.
+            // A local blend isolates the tile; a shared blend needs a separate
+            // cut-out layer so SrcOut never sees the repeat badge.
             .then(
                 if (highlighted) {
                     (
-                        if (tileDodged) {
-                            Modifier.vibrantChrome(true)
-                        } else if (tileChrome) {
-                            Modifier.additiveChrome(true)
-                        } else {
-                            Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        when {
+                            !blendInParent && tileDodged -> Modifier.vibrantChrome(true)
+                            !blendInParent && tileChrome -> Modifier.additiveChrome(true)
+                            else -> Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         }
                     )
                         .drawWithContent {
@@ -1886,7 +1896,11 @@ private fun BottomGlyph(
             highlighted -> Color.White
             else -> chromeWhite(0.75f)
         }
-        val glyphChrome = if (vibrant) Modifier.vibrantChrome(chrome) else Modifier.additiveChrome(chrome)
+        val glyphChrome = when {
+            blendInParent -> Modifier
+            vibrant -> Modifier.vibrantChrome(chrome)
+            else -> Modifier.additiveChrome(chrome)
+        }
         if (icon != null) {
             Icon(
                 imageVector = icon,

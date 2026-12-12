@@ -70,6 +70,7 @@
         <item quantity="other">%1$d альбома</item>
     </plurals>
     <string name="songs">Песни</string>
+    <string name="episodes">Выпуски</string>
     <string name="artists">Исполнители</string>
     <string name="albums">Альбомы</string>
     <string name="no_album_metadata">Ни один из этих треков не указывает свой альбом.</string>
@@ -462,6 +463,17 @@
     <string name="playlist_reordered">Порядок плейлиста сохранён</string>
     <string name="save_order">Сохранить</string>
     <string name="reset_to_default">Сбросить по умолчанию</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Введите свой сервер Resonance, имя пользователя и API-ключ, чтобы включить скробблинг. Ничего не заполнено заранее — сначала создайте API-ключ на своём сервере, а затем введите всё.</string>
+    <string name="resonance_server">Сервер</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API-ключ</string>
+    <string name="resonance_enter_details">Введите сервер и API-ключ</string>
+    <string name="resonance_invalid">Этот сервер, имя пользователя или API-ключ отклонены. Проверьте всё и попробуйте снова.</string>
+    <string name="resonance_https_required">Используйте адрес https://. Android блокирует незашифрованные подключения http://.</string>
+    <string name="resonance_threshold">Порог скробблинга</string>
+    <string name="resonance_threshold_subtitle">Скробблить, когда проиграна такая часть трека</string>
     <string name="rich_presence_footer">Показывать, что вы слушаете, в вашем профиле Discord.</string>
     <string name="save_name">Сохранить название</string>
     <string name="saved_to_downloads">Сохранено в Загрузки</string>
@@ -471,7 +483,7 @@
     <string name="scrobble_timing">Время скробблинга</string>
     <string name="scrobble_tracks">Скробблить треки</string>
     <string name="scrobble_tracks_subtitle">Записывать прослушивания в вашу ленту Last.fm</string>
-    <string name="scrobbling_footer">Отправляйте свои прослушивания в Last.fm и ListenBrainz.</string>
+    <string name="scrobbling_footer">Отправляйте свои прослушивания в Last.fm, ListenBrainz и Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm и ListenBrainz приостановлены для этого релиза и вернутся позже. Существующие подключения остаются сохранёнными.</string>
     <string name="search_this_folder">Искать в этой папке</string>
     <string name="search_this_list">Искать в этом списке</string>
@@ -794,6 +806,10 @@
     <string name="listen_together_host_only_subtitle">Остальные слушают вместе и могут ставить паузу на своём устройстве</string>
     <string name="listen_together_host_only_notice">Только хозяин может управлять музыкой</string>
     <string name="listen_together_leave">Покинуть вечеринку</string>
+    <string name="auto_party_leave_confirm">Нажмите ещё раз, чтобы выйти</string>
+    <string name="auto_local_permission_title">Разрешите доступ к музыке на телефоне</string>
+    <string name="auto_local_permission_subtitle">Откройте BitChord на телефоне, чтобы разрешить</string>
+    <string name="auto_party_ended">Вечеринка закончилась</string>
     <string name="listen_together_leave_subtitle">Остальные продолжат слушать</string>
     <string name="listen_together_reconnecting">Переподключение…</string>
     <string name="listen_together_syncing_clock">Сверяем часы…</string>
@@ -1089,39 +1105,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">Понравившиеся треки</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Войдите в YouTube на телефоне</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Откройте BitChord на телефоне, чтобы войти</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">Нет недавних треков</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">Здесь появятся треки, которые вы слушаете</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">Нет доступных плейлистов</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">Проверьте подключение и повторите попытку</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">Нет понравившихся треков</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Здесь появятся треки, которые вам понравились</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">Нет офлайн-треков</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">Скачайте треки на телефоне, чтобы слушать их здесь</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">Контент недоступен</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Откройте папку снова и повторите попытку</string>
 
     <string name="settings_search_hint">Search settings</string>
 

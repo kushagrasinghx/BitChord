@@ -27,6 +27,7 @@ export interface MatchTarget {
   durationSec?: number | null;
   album?: string | null;
   isExplicit?: boolean | null;
+  isrc?: string | null;
   /** Music-video timing includes visual intros/outros that catalogue audio omits. */
   isVideo?: boolean;
 }

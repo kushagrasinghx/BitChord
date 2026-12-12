@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { requestHostAccess, useHostAccess } from '@/extension/useHostAccess';
+import { getEffectiveStorefront } from '@/data/india/preferences';
 import { lyricsGet, onGranted, onUngrantedChange, ungrantedOrigins, urlWith } from '@/lyrics/http';
 import { queryClient } from '@/lib/queryClient';
 import { normalized, num, obj, parse, parseArtistPage, parseCatalogArtist, str, type AppleArtistArt, type Json } from './artistPage';
@@ -8,11 +9,6 @@ import { useAppleSettings } from './motionArt';
 import { appleWebToken } from './webToken';
 
 export type { AppleArtistArt };
-
-const storefront = (() => {
-  const region = typeof navigator === 'undefined' ? '' : (navigator.language.split('-')[1] ?? '');
-  return /^[a-z]{2}$/i.test(region) ? region.toLowerCase() : 'us';
-})();
 
 /**
  * The artist's music.apple.com page (and id), found by exact name.
@@ -27,14 +23,14 @@ async function artistRef(name: string): Promise<{ pageUrl: string; artistId: str
     const id = num(hit.artistId) ? String(num(hit.artistId)) : null;
     // The link carries the artist's slug; the bare id answers with a redirect to it.
     const link = str(hit.artistLinkUrl).split('?')[0];
-    const pageUrl = link || (id ? `https://music.apple.com/${storefront}/artist/${id}` : null);
+    const pageUrl = link || (id ? `https://music.apple.com/${getEffectiveStorefront()}/artist/${id}` : null);
     return pageUrl ? { pageUrl, artistId: id } : null;
   }
 
   const token = await appleWebToken();
   if (!token) throw new Error('Apple Music is out of reach');
   const search = await lyricsGet(
-    urlWith(`https://amp-api.music.apple.com/v1/catalog/${storefront}/search`, { term: name, types: 'artists', limit: 5, l: 'en-US' }),
+    urlWith(`https://amp-api.music.apple.com/v1/catalog/${getEffectiveStorefront()}/search`, { term: name, types: 'artists', limit: 5, l: 'en-US' }),
     { route: 'extension', headers: { Authorization: `Bearer ${token}` } },
   );
   if (!search) throw new Error('Apple Music search failed');
@@ -49,7 +45,7 @@ async function fetchCatalogArtistArt(artistId: string): Promise<AppleArtistArt |
   const token = await appleWebToken().catch(() => null);
   if (!token) return null;
   const body = await lyricsGet(
-    urlWith(`https://amp-api.music.apple.com/v1/catalog/${storefront}/artists/${artistId}`, {
+    urlWith(`https://amp-api.music.apple.com/v1/catalog/${getEffectiveStorefront()}/artists/${artistId}`, {
       extend: 'editorialArtwork,editorialVideo',
     }),
     { route: 'extension', headers: { Authorization: `Bearer ${token}` } },

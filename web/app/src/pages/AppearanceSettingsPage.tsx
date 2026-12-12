@@ -1,7 +1,8 @@
-﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
+import { Select } from '@/components/Select';
 import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
 import {
   checkSignatureHealth,
@@ -12,6 +13,7 @@ import {
 import { useExtension } from '@/extension/useExtension';
 import { queryClient } from '@/lib/queryClient';
 import { useLyricsSettings } from '@/lyrics/settings';
+import { TRANSLATION_LANGUAGES } from '@/lyrics/translation';
 import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
@@ -192,7 +194,8 @@ export default function AppearanceSettingsPage() {
   const motion = useAppleSettings((s) => s.motion);
   const motionQuality = useAppleSettings((s) => s.motionQuality);
   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
-  const { preferSyllables, setPreferSyllables } = useLyricsSettings();
+  const { preferSyllables, setPreferSyllables, translationLang, setTranslationLang, autoTranslate, setAutoTranslate } =
+    useLyricsSettings();
 
   return (
     <div className={settingsUi.centered}>
@@ -268,6 +271,28 @@ export default function AppearanceSettingsPage() {
             icon={<AudioLines size={18} />}
             checked={preferSyllables}
             onChange={setPreferSyllables}
+          />
+          <label className={settingsUi.controlRow}>
+            <span className={settingsUi.rowIcon} aria-hidden="true">
+              <Languages size={18} />
+            </span>
+            <span className={settingsUi.rowText}>
+              <span>Translation Language</span>
+              <span className={settingsUi.rowDetail}>Target language when translating lyrics in the player.</span>
+            </span>
+            <Select<string>
+              label="Translation Language"
+              value={translationLang}
+              options={TRANSLATION_LANGUAGES.map((l) => ({ value: l.code, label: l.label }))}
+              onChange={setTranslationLang}
+            />
+          </label>
+          <Toggle
+            label="Auto-translate lyrics"
+            detail="Automatically show bilingual translations under each lyric line."
+            icon={<Languages size={18} />}
+            checked={autoTranslate}
+            onChange={setAutoTranslate}
           />
         </section>
       </div>

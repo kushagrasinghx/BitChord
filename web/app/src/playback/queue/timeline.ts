@@ -33,6 +33,8 @@ export interface QueueEntry {
   aliasVideoIds?: string[];
   tier: QueueTier;
   source: QueueSource | null;
+  /** Optional 1-line explanation for AutoPlay picks (e.g. "94 BPM · 8A harmonic"). */
+  reason?: string;
 }
 
 /** Past this point in a track, back restarts it instead of going to the previous one (QueueSections.kt). */
@@ -41,8 +43,8 @@ export const BACK_RESTARTS_AFTER_SEC = 10;
 let counter = 0;
 const newEntryId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
-export function asEntry(track: Track, tier: QueueTier, source: QueueSource | null, entryId?: string): QueueEntry {
-  return { entryId: entryId ?? newEntryId(), track, tier, source };
+export function asEntry(track: Track, tier: QueueTier, source: QueueSource | null, entryId?: string, reason?: string): QueueEntry {
+  return reason ? { entryId: entryId ?? newEntryId(), track, tier, source, reason } : { entryId: entryId ?? newEntryId(), track, tier, source };
 }
 
 function upcomingUserQueue(timeline: readonly QueueEntry[], currentIndex: number): QueueEntry[] {

@@ -4,9 +4,24 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { formatDuration } from '@/components/music/links';
 import type { Track } from '@/data/music/types';
-import { usePlayer } from '@/state/player';
+import { getAudioPipelineRuntime, usePlayer } from '@/state/player';
 import { copyText } from '@/state/toast';
 import { describeStream } from './NerdStats';
+
+function formatSpectralLabel(status: string | undefined): string | null {
+  switch (status) {
+    case 'verified':
+      return 'Verified Lossless (>16 kHz spectrum)';
+    case 'upsampled':
+      return 'Possible Transcode (Sharp >16 kHz roll-off)';
+    case 'checking':
+      return 'Analyzing spectrum…';
+    case 'lossy':
+      return 'Lossy Stream';
+    default:
+      return null;
+  }
+}
 
 /** The phone's Song Info sheet: what's known about one track, and its stream while it plays. */
 interface SongInfoState {
@@ -56,6 +71,7 @@ export function SongInfoDialog() {
     ['Playing ID', playing && playing.videoId !== track.videoId ? playing.videoId : null, true],
     ['Stream', playing ? describeStream(playing) : null],
     ['Format', playing?.format ?? null],
+    ['Spectral', playing ? formatSpectralLabel(getAudioPipelineRuntime().spectralStatus) : null],
     ['Loudness', playing?.loudnessDb != null ? `${playing.loudnessDb.toFixed(1)} dB` : null],
   ];
 

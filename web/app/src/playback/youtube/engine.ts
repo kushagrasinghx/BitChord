@@ -3,9 +3,19 @@ import { SabrStreamingAdapter } from 'googlevideo/sabr-streaming-adapter';
 import { buildSabrFormat } from 'googlevideo/utils';
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { Constants, Utils, YT, type Innertube } from 'youtubei.js/web';
+import { getOfflineTrackBlobUrl, type OfflineTrackMeta } from '../offlineCache';
+import {
+  getLocalTrackBlobUrl,
+  getWebDavStreamUrl,
+  isLocalVideoId,
+  isWebDavVideoId,
+  type LocalTrackRecord,
+  type WebDavTrackRecord,
+} from '../localLibrary';
 import { timed, trackLog } from '../trackLog';
 import { botguard } from './botguard';
 import { config } from '@/config';
+import { getBridge } from '@/extension/bridge';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import { isLossless, summary } from '@/addons/format';
 import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
@@ -33,8 +43,10 @@ import {
   usesWebPo,
   excludeClient,
   playerRequest,
+  resolveInvidiousAudio,
   resolvePlayer,
   UnplayableError,
+  type InvidiousAudioResult,
   type PlayerClientName,
   type ResolvedPlayer,
 } from './resolver';
@@ -100,6 +112,8 @@ export interface LoadOptions {
   youtubeOnly?: boolean;
   /** A music video, heard for its own audio: no addon stands in for it, then or later. */
   isVideo?: boolean;
+  /** Start YouTube immediately (used for AutoMix/Crossfade back-deck preloads so slow addons never stall transitions). */
+  youtubeFirst?: boolean;
 }
 
 /** One track's addon lookup, shared between the start of playback and its second look. */
@@ -163,11 +177,16 @@ export class YouTubeEngine {
   private proxyMedia = false;
   /** The addon stream playing, for recovering from its failure. */
   private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
+  /** Live radio or WebDAV stream playing directly on <audio>, for bounded mid-playback recovery. */
+  private directStream: { videoId: string; meta: TrackMeta | null; retried: boolean } | null = null;
   /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
   private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
   /** Stops the loaded track's addon lookup and second look; a new load, a stop, or a revert ends them. */
   private trackAbort: AbortController | null = null;
   private preferredCodecs: string[];
+  private stallTimer: number | null = null;
+  private stallEscalationTimer: number | null = null;
+  private lastPausedAt: number | null = null;
 
   /** Raised when a track can't be played at all, after every fallback. */
   onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
@@ -182,6 +201,27 @@ export class YouTubeEngine {
     // otherwise, which is Safari: unsupported, but it must not crash.
     const opus = typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/webm; codecs="opus"');
     this.preferredCodecs = opus ? ['opus', 'mp4a'] : ['mp4a'];
+    audio.addEventListener('waiting', () => this.armStallWatchdog());
+    audio.addEventListener('playing', () => {
+      this.clearStallWatchdog();
+      this.lastPausedAt = null;
+    });
+    audio.addEventListener('canplay', () => this.clearStallWatchdog());
+    audio.addEventListener('pause', () => {
+      this.clearStallWatchdog();
+      this.lastPausedAt = Date.now();
+    });
+    audio.addEventListener('error', () => {
+      if (this.loading) return;
+      const msg = audio.error?.message || `MediaError ${audio.error?.code ?? 'unknown'}`;
+      if (this.addonPlaying) {
+        this.recoverAddon(
+          new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.MEDIA, shaka.util.Error.Code.MEDIA_SOURCE_OPERATION_FAILED, msg),
+        );
+      } else if (this.directStream) {
+        this.recoverDirectStream(msg);
+      }
+    });
   }
 
   private async ensurePlayer(): Promise<shaka.Player> {
@@ -219,7 +259,7 @@ export class YouTubeEngine {
     await player.attach(this.audio);
     // Addon media goes through the desktop app (addons/media.ts); YouTube's never does.
     player.getNetworkingEngine()?.registerRequestFilter((_type, request) => {
-      if (this.proxyMedia) request.uris = request.uris.map(proxied);
+      if (this.proxyMedia) request.uris = request.uris.map((u) => proxied(u));
     });
     player.addEventListener('error', (event) => this.onShakaError((event as unknown as { detail: shaka.util.Error }).detail));
     this.player = player;
@@ -239,7 +279,7 @@ export class YouTubeEngine {
    */
   async load(
     videoId: string,
-    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false }: LoadOptions = {},
+    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false, youtubeFirst = false }: LoadOptions = {},
   ): Promise<LoadedTrack> {
     const generation = ++this.generation;
     this.loading = true;
@@ -247,6 +287,29 @@ export class YouTubeEngine {
     const started = performance.now();
     trackLog.i(`loading at ${startSec.toFixed(1)}s`, videoId);
     try {
+      if (isLocalVideoId(videoId)) {
+        const local = await getLocalTrackBlobUrl(videoId);
+        this.checkCurrent(generation);
+        if (!local) throw new UnplayableError('Local audio file not found');
+        return await this.startLocalStream(local.url, local.meta, startSec, autoplay, generation);
+      }
+      if (isWebDavVideoId(videoId)) {
+        const dav = getWebDavStreamUrl(videoId);
+        this.checkCurrent(generation);
+        if (!dav) throw new UnplayableError('WebDAV track not found');
+        return await this.startWebDavStream(dav.url, dav.meta, startSec, autoplay, generation);
+      }
+      if (videoId.startsWith('radio:')) {
+        const rawRadio = decodeURIComponent(videoId.slice('radio:'.length));
+        const urlMatch = /(https?:\/\/.+)$/i.exec(rawRadio);
+        const streamUrl = urlMatch ? urlMatch[1]! : rawRadio;
+        return await this.startRadioStream(videoId, streamUrl, meta, startSec, autoplay, generation);
+      }
+      const offline = await getOfflineTrackBlobUrl(videoId);
+      this.checkCurrent(generation);
+      if (offline && typeof navigator !== 'undefined' && !navigator.onLine) {
+        return await this.startOfflineStream(offline.url, offline.meta, startSec, autoplay, generation);
+      }
       const player = await this.ensurePlayer();
       // An addon row the listener picked: its own stream, nothing else to fall back to.
       if (isAddonKey(videoId)) {
@@ -257,8 +320,8 @@ export class YouTubeEngine {
       }
       // A YouTube Music track: its addon copy is looked for from the start
       // (SourceResolver). A track put back on YouTube's own copy isn't.
-      const lookup = meta && config.desktop && !youtubeOnly && !isVideo && !isPinned(videoId) ? this.lookUp(meta) : null;
-      const direct = useAddons.getState().directSourceStream && !inParty;
+      const lookup = meta && config.desktop && !youtubeOnly && !isVideo && !isPinned(videoId) ? this.lookUp(meta, youtubeFirst ? 4_000 : undefined) : null;
+      const direct = !youtubeFirst && useAddons.getState().directSourceStream && !inParty;
       let addonFailed = false;
       if (lookup && meta && direct) {
         // Direct Source Stream: the addons are waited for, and YouTube is the fallback.
@@ -334,7 +397,7 @@ export class YouTubeEngine {
           if (meta && config.desktop && !isVideo) {
             this.onYouTube = { videoId, meta, kbps: track.stream.bitrateKbps };
             // Started on less than an addon may have: the second look, with the lookup still running handed over.
-            if (lookup && !addonFailed) void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
+            if (lookup && !addonFailed && !youtubeFirst) void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
           }
           return track;
         } catch (error) {
@@ -348,9 +411,46 @@ export class YouTubeEngine {
           }
         }
       }
+      const invidious = await resolveInvidiousAudio(videoId).catch(() => null);
+      this.checkCurrent(generation);
+      if (invidious) {
+        return await this.startInvidiousStream(videoId, invidious, startSec, autoplay, generation);
+      }
+      if (config.desktop) {
+        const ytDlp = await getBridge()
+          ?.call('yt.resolveFallback', { videoId }, { timeoutMs: 16_000 })
+          .catch(() => null);
+        this.checkCurrent(generation);
+        if (ytDlp?.url) {
+          trackLog.i('playing via yt-dlp desktop fallback', videoId);
+          return await this.startInvidiousStream(
+            videoId,
+            {
+              url: ytDlp.url,
+              title: ytDlp.title || meta?.title || '',
+              author: ytDlp.author || meta?.artist || '',
+              durationSec: ytDlp.durationSec || meta?.durationSec || 0,
+              codec: ytDlp.codec,
+              bitrateKbps: ytDlp.bitrateKbps,
+              instance: 'yt-dlp',
+            },
+            startSec,
+            autoplay,
+            generation,
+          );
+        }
+      }
+      if (offline) {
+        trackLog.w('network playback failed; falling back to offline cache', videoId);
+        return await this.startOfflineStream(offline.url, offline.meta, startSec, autoplay, generation);
+      }
       throw lastError instanceof Error ? lastError : new Error('No YouTube client could stream this track');
     } catch (error) {
       if (!(error instanceof SupersededError)) {
+        const offline = await getOfflineTrackBlobUrl(videoId).catch(() => null);
+        if (offline && generation === this.generation) {
+          return await this.startOfflineStream(offline.url, offline.meta, startSec, autoplay, generation);
+        }
         trackLog.e(`load failed: ${describe(error)}`, videoId);
       }
       throw error;
@@ -359,16 +459,264 @@ export class YouTubeEngine {
     }
   }
 
+  private async startRadioStream(
+    videoId: string,
+    streamUrl: string,
+    meta: TrackMeta | null,
+    _startSec: number,
+    autoplay: boolean,
+    generation: number,
+  ): Promise<LoadedTrack> {
+    await this.player?.unload();
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.current = null;
+    this.direct = null;
+    this.proxyMedia = false;
+    this.addonPlaying = null;
+    this.onYouTube = null;
+    this.directStream = { videoId, meta, retried: this.directStream?.videoId === videoId ? this.directStream.retried : false };
+
+    this.audio.src = config.desktop && streamUrl.startsWith('https://') ? proxied(streamUrl) : streamUrl;
+    if (autoplay) {
+      await this.audio.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          trackLog.w('autoplay was blocked by the browser; waiting for a tap', videoId);
+        } else throw error;
+      });
+    }
+    await this.firstAudio(generation);
+    trackLog.i(`playing live radio stream (${meta?.title ?? streamUrl})`, videoId);
+    return {
+      videoId,
+      title: meta?.title ?? 'Live Radio',
+      author: meta?.artist ?? '24/7 Station',
+      durationSec: 0,
+      thumbnails: meta?.artworkUrl ? [{ url: meta.artworkUrl, width: 0, height: 0 }] : [],
+      client: 'Live Radio',
+      addon: null,
+      format: 'Live Stream',
+      stream: {
+        codec: 'MP3/AAC',
+        itag: null,
+        bitrateKbps: 320,
+        sampleRateHz: 44100,
+        channels: 2,
+        mode: 'direct',
+      },
+      loudnessDb: null,
+    };
+  }
+
+  private async startWebDavStream(
+    streamUrl: string,
+    meta: WebDavTrackRecord,
+    startSec: number,
+    autoplay: boolean,
+    generation: number,
+  ): Promise<LoadedTrack> {
+    await this.player?.unload();
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.current = null;
+    this.direct = null;
+    this.proxyMedia = false;
+    this.addonPlaying = null;
+    this.onYouTube = null;
+    this.directStream = {
+      videoId: meta.videoId,
+      meta: { title: meta.title, artist: meta.artist, album: null, durationSec: null, artworkUrl: null },
+      retried: this.directStream?.videoId === meta.videoId ? this.directStream.retried : false,
+    };
+
+    this.audio.src = streamUrl;
+    if (startSec > 0) this.audio.currentTime = startSec;
+    if (autoplay) {
+      await this.audio.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          trackLog.w('autoplay was blocked by the browser; waiting for a tap', meta.videoId);
+        } else throw error;
+      });
+    }
+    await this.firstAudio(generation);
+    trackLog.i(`playing WebDAV/NAS file (${meta.fileName})`, meta.videoId);
+    return {
+      videoId: meta.videoId,
+      title: meta.title,
+      author: meta.artist,
+      durationSec: Number.isFinite(this.audio.duration) ? Math.round(this.audio.duration) : 0,
+      thumbnails: [],
+      client: `NAS (${meta.serverName})`,
+      addon: null,
+      format: meta.mime.split('/')[1]?.toUpperCase() || 'NAS Audio',
+      stream: {
+        codec: meta.mime.split('/')[1]?.toUpperCase() ?? null,
+        itag: null,
+        bitrateKbps: null,
+        sampleRateHz: null,
+        channels: null,
+        mode: 'direct',
+      },
+      loudnessDb: null,
+    };
+  }
+
+  private async startInvidiousStream(
+    videoId: string,
+    inv: InvidiousAudioResult,
+    startSec: number,
+    autoplay: boolean,
+    generation: number,
+  ): Promise<LoadedTrack> {
+    await this.player?.unload();
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.current = null;
+    this.direct = null;
+    this.proxyMedia = false;
+    this.addonPlaying = null;
+    this.onYouTube = null;
+    this.directStream = null;
+
+    this.audio.src = inv.url;
+    if (startSec > 0) this.audio.currentTime = startSec;
+    if (autoplay) {
+      await this.audio.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          trackLog.w('autoplay was blocked by the browser; waiting for a tap', videoId);
+        } else throw error;
+      });
+    }
+    await this.firstAudio(generation);
+    return {
+      videoId,
+      title: inv.title,
+      author: inv.author,
+      durationSec: inv.durationSec || (Number.isFinite(this.audio.duration) ? Math.round(this.audio.duration) : 0),
+      thumbnails: [],
+      client: `Invidious (${inv.instance})`,
+      addon: null,
+      format: `${inv.codec ?? 'Audio'} ${inv.bitrateKbps ?? ''}kbps`.trim(),
+      stream: {
+        codec: inv.codec,
+        itag: null,
+        bitrateKbps: inv.bitrateKbps,
+        sampleRateHz: null,
+        channels: null,
+        mode: 'direct',
+      },
+      loudnessDb: null,
+    };
+  }
+
+  private async startLocalStream(
+    blobUrl: string,
+    meta: LocalTrackRecord,
+    startSec: number,
+    autoplay: boolean,
+    generation: number,
+  ): Promise<LoadedTrack> {
+    await this.player?.unload();
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.current = null;
+    this.direct = null;
+    this.proxyMedia = false;
+    this.addonPlaying = null;
+    this.onYouTube = null;
+    this.directStream = null;
+
+    this.audio.src = blobUrl;
+    if (startSec > 0) this.audio.currentTime = startSec;
+    if (autoplay) {
+      await this.audio.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          trackLog.w('autoplay was blocked by the browser; waiting for a tap', meta.videoId);
+        } else throw error;
+      });
+    }
+    await this.firstAudio(generation);
+    trackLog.i(`playing local file (${meta.fileName})`, meta.videoId);
+    return {
+      videoId: meta.videoId,
+      title: meta.title,
+      author: meta.artist,
+      durationSec: meta.durationSec ?? (Number.isFinite(this.audio.duration) ? Math.round(this.audio.duration) : 0),
+      thumbnails: [],
+      client: 'Local File',
+      addon: null,
+      format: meta.mime.split('/')[1]?.toUpperCase() || 'Local Audio',
+      stream: {
+        codec: meta.mime.split('/')[1]?.toUpperCase() ?? null,
+        itag: null,
+        bitrateKbps: null,
+        sampleRateHz: null,
+        channels: null,
+        mode: 'direct',
+      },
+      loudnessDb: null,
+    };
+  }
+
+  private async startOfflineStream(
+    blobUrl: string,
+    meta: OfflineTrackMeta,
+    startSec: number,
+    autoplay: boolean,
+    generation: number,
+  ): Promise<LoadedTrack> {
+    await this.player?.unload();
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.current = null;
+    this.direct = null;
+    this.proxyMedia = false;
+    this.addonPlaying = null;
+    this.onYouTube = null;
+    this.directStream = null;
+
+    this.audio.src = blobUrl;
+    if (startSec > 0) this.audio.currentTime = startSec;
+    if (autoplay) {
+      await this.audio.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          trackLog.w('autoplay was blocked by the browser; waiting for a tap', meta.videoId);
+        } else throw error;
+      });
+    }
+    await this.firstAudio(generation);
+    trackLog.i(`playing from offline cache (${meta.mime})`, meta.videoId);
+    return {
+      videoId: meta.videoId,
+      title: meta.title,
+      author: meta.artist,
+      durationSec: meta.durationSec ?? (Number.isFinite(this.audio.duration) ? Math.round(this.audio.duration) : 0),
+      thumbnails: meta.artworkUrl ? [{ url: meta.artworkUrl, width: 0, height: 0 }] : [],
+      client: 'Offline Cache',
+      addon: null,
+      format: 'Offline Cached',
+      stream: {
+        codec: meta.mime.split('/')[1]?.toUpperCase() ?? null,
+        itag: null,
+        bitrateKbps: null,
+        sampleRateHz: null,
+        channels: null,
+        mode: 'direct',
+      },
+      loudnessDb: null,
+    };
+  }
+
   private checkCurrent(generation: number) {
     if (generation !== this.generation) throw new SupersededError('Replaced by a newer load');
   }
 
   /** Starts the track's addon lookup. It runs to an answer, whether or not playback waits for it. */
-  private lookUp(meta: TrackMeta): Lookup {
+  private lookUp(meta: TrackMeta, timeoutMs?: number): Lookup {
     const abort = new AbortController();
     this.trackAbort = abort;
     const lookup: Lookup = { promise: Promise.resolve(null), settled: false, value: null };
-    lookup.promise = addonStreamFor(targetOf(meta), abort.signal)
+    lookup.promise = addonStreamFor(targetOf(meta), abort.signal, { timeoutMs })
       .catch((error: unknown) => {
         trackLog.w(`addon lookup failed: ${describe(error)}`);
         return null;
@@ -444,6 +792,8 @@ export class YouTubeEngine {
       for (let pass = 0; pass < 2; pass++) {
         const found = await this.findBetter(videoId, meta, floor, pass === 0 ? inFlight : null, abort.signal);
         if (!found || abort.signal.aborted || generation !== this.generation) return swapped;
+        const remaining = this.audio.duration - this.audio.currentTime;
+        if (!byHand && Number.isFinite(remaining) && remaining < 35) return swapped;
         const result = await this.swapIn(videoId, meta, found);
         if (result === 'stopped') return swapped;
         swapped = true;
@@ -626,34 +976,90 @@ export class YouTubeEngine {
     }
     this.proxyMedia = true;
     this.onYouTube = null;
+    this.directStream = null;
     this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
 
-    await timed(`${resolved.sourceName} load`, key, () =>
-      player.load(proxied(resolved.url), startSec, mimeTypeFor(resolved.transport, resolved.format.codec)),
-    );
+    const isManifest = resolved.transport === 'dash' || resolved.transport === 'hls';
+    const needsDesktopTranscode =
+      !isManifest &&
+      config.desktop &&
+      ['alac', 'dsf', 'dff', 'ape', 'wv'].includes(resolved.format.codec ?? '');
+    const loadDirectAudio = async (srcUrl: string) => {
+      await timed(`${resolved.sourceName} load`, key, async () => {
+        this.audio.src = srcUrl;
+        if (startSec > 0) {
+          await new Promise<void>((resolve) => {
+            const onMeta = () => {
+              this.audio.removeEventListener('loadedmetadata', onMeta);
+              if (Number.isFinite(this.audio.duration) && startSec < this.audio.duration) {
+                this.audio.currentTime = startSec;
+              }
+              resolve();
+            };
+            if (this.audio.readyState >= HTMLMediaElement.HAVE_METADATA) onMeta();
+            else this.audio.addEventListener('loadedmetadata', onMeta, { once: true });
+          });
+        }
+      });
+    };
+
+    if (isManifest) {
+      await timed(`${resolved.sourceName} load`, key, () =>
+        player.load(
+          proxied(resolved.url, resolved.headers),
+          startSec,
+          mimeTypeFor(resolved.transport, resolved.format.codec),
+        ),
+      );
+    } else {
+      const baseProxy = proxied(resolved.url, resolved.headers);
+      const initialUrl =
+        needsDesktopTranscode && !baseProxy.includes('_bc_transcode=')
+          ? `${baseProxy}${baseProxy.includes('?') ? '&' : '?'}_bc_transcode=flac`
+          : baseProxy;
+      await loadDirectAudio(initialUrl);
+    }
     this.checkCurrent(generation);
 
-    const length = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : player.seekRange().end;
-    const expected = meta?.durationSec ?? resolved.durationSec;
-    if (expected && length > 0 && length < expected - lengthSlackSec()) {
-      await player.unload();
-      throw new Error(`the stream is ${Math.round(length)}s, too short for a ${expected}s recording (a preview?)`);
-    }
-
     // A manifest offering several renditions: the richest one.
-    const variants = player.getVariantTracks();
+    const variants = isManifest ? player.getVariantTracks() : [];
     const best = [...variants].sort((a, b) => (b.audioBandwidth ?? b.bandwidth) - (a.audioBandwidth ?? a.bandwidth))[0];
     if (best && !best.active) player.selectVariantTrack(best, true);
     const variant = best ?? variants.find((t) => t.active) ?? null;
 
-    if (autoplay) {
-      await this.audio.play().catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'NotAllowedError') {
-          trackLog.w('autoplay was blocked by the browser; waiting for a tap', key);
-        } else throw error;
-      });
+    const playAndWait = async () => {
+      if (autoplay) {
+        await this.audio.play().catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === 'NotAllowedError') {
+            trackLog.w('autoplay was blocked by the browser; waiting for a tap', key);
+          } else throw error;
+        });
+      }
+      await this.firstAudio(generation);
+    };
+
+    try {
+      await playAndWait();
+    } catch (err) {
+      if (!isManifest && config.desktop && !resolved.url.includes('_bc_transcode=')) {
+        const baseProxy = proxied(resolved.url, resolved.headers);
+        const transcodedUrl = `${baseProxy}${baseProxy.includes('?') ? '&' : '?'}_bc_transcode=flac`;
+        trackLog.w(`${resolved.sourceName} direct decode failed; retrying via FFmpeg FLAC transcode`, key);
+        await loadDirectAudio(transcodedUrl);
+        this.checkCurrent(generation);
+        await playAndWait();
+      } else {
+        throw err;
+      }
     }
-    await this.firstAudio(generation);
+
+    const length = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : isManifest ? player.seekRange().end : 0;
+    const expected = meta?.durationSec ?? resolved.durationSec;
+    if (expected && length > 0 && length < expected - lengthSlackSec()) {
+      await player.unload();
+      if (!isManifest) this.audio.removeAttribute('src');
+      throw new Error(`the stream is ${Math.round(length)}s, too short for a ${expected}s recording (a preview?)`);
+    }
 
     const { format } = resolved;
     return {
@@ -670,7 +1076,7 @@ export class YouTubeEngine {
         itag: null,
         bitrateKbps: format.kbps ?? (variant ? Math.round((variant.audioBandwidth ?? variant.bandwidth) / 1000) || null : null),
         sampleRateHz: format.sampleRateHz ?? variant?.audioSamplingRate ?? null,
-        channels: variant?.channelsCount ?? null,
+        channels: resolved.channels ?? variant?.channelsCount ?? null,
         bitDepth: format.bitDepth,
         mode: 'addon',
       },
@@ -715,6 +1121,30 @@ export class YouTubeEngine {
       });
   }
 
+  /** Recovers a live radio or WebDAV stream once if <audio> drops mid-playback. */
+  private recoverDirectStream(msg: string) {
+    const ds = this.directStream;
+    if (!ds || this.loading) return;
+    trackLog.w(`direct stream failed (${msg}); ${ds.retried ? 'giving up' : 'reconnecting'}`, ds.videoId);
+    if (ds.retried) {
+      this.directStream = null;
+      void this.stop();
+      this.onFatal(ds.videoId, msg, false);
+      return;
+    }
+    const resumeAt = ds.videoId.startsWith('radio:') ? 0 : this.audio.currentTime;
+    const wasPlaying = !this.audio.paused;
+    this.directStream = { ...ds, retried: true };
+    this.load(ds.videoId, { startSec: resumeAt, autoplay: wasPlaying, meta: ds.meta })
+      .then((track) => this.onRecovered(track))
+      .catch((failure: unknown) => {
+        if (failure instanceof SupersededError) return;
+        this.directStream = null;
+        void this.stop();
+        this.onFatal(ds.videoId, describe(failure), failure instanceof UnplayableError);
+      });
+  }
+
   private async startStream(
     player: shaka.Player,
     resolved: ResolvedPlayer,
@@ -730,6 +1160,7 @@ export class YouTubeEngine {
     this.direct = null;
     this.proxyMedia = false;
     this.addonPlaying = null;
+    this.directStream = null;
 
     const direct = hasDirectAudio(info);
     const manifest = direct ? await this.directManifest(resolved) : await this.sabrManifest(player, resolved);
@@ -972,12 +1403,108 @@ export class YouTubeEngine {
       });
   }
 
+  private armStallWatchdog() {
+    this.clearStallWatchdog();
+    if (this.loading || this.audio.paused || this.audio.ended || (!this.current && !this.addonPlaying)) return;
+    this.stallTimer = window.setTimeout(() => {
+      this.stallTimer = null;
+      if (this.loading || this.audio.paused || this.audio.ended) return;
+      if (this.audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return;
+      const id = this.addonPlaying?.key ?? this.current?.videoId ?? null;
+      trackLog.w('mid-playback stall >8s; retrying stream', id);
+      this.player?.retryStreaming(0.5);
+      this.stallEscalationTimer = window.setTimeout(() => {
+        this.stallEscalationTimer = null;
+        this.recoverFromStall();
+      }, 5_000);
+    }, 8_000);
+  }
+
+  private clearStallWatchdog() {
+    if (this.stallTimer !== null) {
+      window.clearTimeout(this.stallTimer);
+      this.stallTimer = null;
+    }
+    if (this.stallEscalationTimer !== null) {
+      window.clearTimeout(this.stallEscalationTimer);
+      this.stallEscalationTimer = null;
+    }
+  }
+
+  private recoverFromStall() {
+    if (this.loading || this.audio.paused || this.audio.ended) return;
+    if (this.audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return;
+    if (this.addonPlaying) {
+      trackLog.w('addon stream still stalled after retry; failing over', this.addonPlaying.key);
+      this.recoverAddon(
+        new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK, shaka.util.Error.Code.HTTP_ERROR, 'Stall timeout'),
+      );
+      return;
+    }
+    const current = this.current;
+    if (!current) return;
+    trackLog.w('YouTube stream still stalled after retry; switching client', current.videoId);
+    this.current = null;
+    excludeClient(current.videoId, current.client, 'mid-playback stall', current.signed);
+    const resumeAt = this.audio.currentTime;
+    const wasPlaying = !this.audio.paused;
+    this.load(current.videoId, { startSec: resumeAt, autoplay: wasPlaying })
+      .then((track) => this.onRecovered(track))
+      .catch((failure: unknown) => {
+        if (failure instanceof SupersededError) return;
+        void this.stop();
+        this.onFatal(current.videoId, describe(failure), failure instanceof UnplayableError);
+      });
+  }
+
+  /** Called by StreamQualityMonitor when >4s of -85 dBFS dead air is detected on an addon stream. */
+  failoverDeadAir(): void {
+    const playing = this.addonPlaying;
+    if (!playing || this.loading) return;
+    trackLog.w('dead-air silence detected on addon stream; failing over', playing.key);
+    this.recoverAddon(
+      new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.MEDIA, shaka.util.Error.Code.MEDIA_SOURCE_OPERATION_FAILED, 'Dead-air silence'),
+    );
+  }
+
+  /** Refreshes a stale addon or signed stream after a long pause (>4 min) or sleep/wake if needed. */
+  async refreshIfStale(): Promise<boolean> {
+    if (this.loading) return false;
+    const pausedMs = this.lastPausedAt ? Date.now() - this.lastPausedAt : 0;
+    const stalePause = pausedMs > 4 * 60_000;
+    if (!stalePause && !this.audio.error) return false;
+    if (this.addonPlaying && (this.audio.error || (stalePause && this.audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA))) {
+      trackLog.i('refreshing stale addon stream after pause/wake', this.addonPlaying.key);
+      this.recoverAddon(
+        new shaka.util.Error(shaka.util.Error.Severity.CRITICAL, shaka.util.Error.Category.NETWORK, shaka.util.Error.Code.HTTP_ERROR, 'Stale stream refresh'),
+      );
+      return true;
+    }
+    if (this.current && this.audio.error) {
+      const current = this.current;
+      this.current = null;
+      const resumeAt = this.audio.currentTime;
+      const wasPlaying = !this.audio.paused;
+      this.load(current.videoId, { startSec: resumeAt, autoplay: wasPlaying })
+        .then((track) => this.onRecovered(track))
+        .catch(() => {});
+      return true;
+    }
+    if (this.directStream && (this.audio.error || (stalePause && this.directStream.videoId.startsWith('radio:')))) {
+      this.recoverDirectStream('Stale stream refresh');
+      return true;
+    }
+    return false;
+  }
+
   async stop(): Promise<void> {
     this.generation++;
+    this.clearStallWatchdog();
     this.abandonTrack();
     this.current = null;
     this.direct = null;
     this.addonPlaying = null;
+    this.directStream = null;
     await this.player?.unload();
     this.adapter?.dispose();
     this.adapter = null;

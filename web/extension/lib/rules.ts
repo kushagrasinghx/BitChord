@@ -120,10 +120,16 @@ export async function installExtensionFetchRule(): Promise<void> {
  * client-token and Pathfinder hosts carry open.spotify.com's Origin and
  * Referer, as the player's do. Non-tab requests only (tabId -1).
  */
-const SPOTIFY_RULE_IDS = [300, 301, 302];
+const SPOTIFY_RULE_IDS = [300, 301, 302, 304, 305];
 
 export async function installSpotifyFetchRule(): Promise<void> {
-  const hosts = ['open.spotify.com', 'api-partner.spotify.com', 'clienttoken.spotify.com'];
+  const hosts = [
+    'open.spotify.com',
+    'api-partner.spotify.com',
+    'clienttoken.spotify.com',
+    'spclient.wg.spotify.com',
+    'guc-spclient.spotify.com',
+  ];
   await browser.declarativeNetRequest.updateSessionRules({
     removeRuleIds: SPOTIFY_RULE_IDS,
     addRules: hosts.map((host, i) => ({

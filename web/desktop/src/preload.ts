@@ -31,6 +31,9 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
   paths: {
     root: () => ipcRenderer.invoke('bitchord-app:get-root'),
   },
+  auth: {
+    importYtCookies: (cookieHeader: string) => ipcRenderer.invoke('bitchord-auth:import-yt-cookies', cookieHeader),
+  },
   downloads: {
     save: (name: string, extension: string, bytes: Uint8Array) =>
       ipcRenderer.invoke('bitchord-downloads:save', name, extension, bytes),
@@ -90,3 +93,5 @@ ipcRenderer.on('bitchord-bridge:event', (_event, payload: BridgeEvent) => {
   const message: BridgeEventMessage = { channel: BRIDGE_CHANNEL, direction: 'event', payload };
   window.postMessage(message, location.origin);
 });
+
+// macOS traffic lights remain always visible (managed by mainWindow in main.ts).

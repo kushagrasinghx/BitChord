@@ -254,3 +254,108 @@ export async function resolvePlayer(
   }
   throw new Error(lastReason);
 }
+
+// ---- Health-Checked Invidious Fallback Pool ------------------------------------
+
+export const INVIDIOUS_FALLBACK_KEY = 'bitchord:playback:invidiousFallback';
+
+export function isInvidiousFallbackEnabled(): boolean {
+  try {
+    return localStorage.getItem(INVIDIOUS_FALLBACK_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function setInvidiousFallbackEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(INVIDIOUS_FALLBACK_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+export interface InvidiousAudioResult {
+  url: string;
+  instance: string;
+  title: string;
+  author: string;
+  durationSec: number;
+  codec: string | null;
+  bitrateKbps: number | null;
+}
+
+const INVIDIOUS_POOL = [
+  'https://inv.nadeko.net',
+  'https://invidious.nerdvpn.de',
+  'https://yewtu.be',
+  'https://invidious.privacyredirect.com',
+  'https://iv.datura.network',
+] as const;
+
+const instanceLatency = new Map<string, number>();
+
+export async function resolveInvidiousAudio(videoId: string): Promise<InvidiousAudioResult | null> {
+  if (!isInvidiousFallbackEnabled()) return null;
+
+  const ordered = [...INVIDIOUS_POOL].sort((a, b) => {
+    const la = instanceLatency.get(a) ?? 500;
+    const lb = instanceLatency.get(b) ?? 500;
+    return la - lb;
+  });
+
+  for (const base of ordered) {
+    const started = performance.now();
+    try {
+      const res = await fetch(`${base}/api/v1/videos/${encodeURIComponent(videoId)}`, {
+        signal: AbortSignal.timeout(4500),
+      });
+      if (!res.ok) {
+        instanceLatency.set(base, 9_999);
+        continue;
+      }
+      const data = (await res.json()) as {
+        title?: string;
+        author?: string;
+        lengthSeconds?: number;
+        adaptiveFormats?: Array<{
+          url?: string;
+          type?: string;
+          bitrate?: string | number;
+          encoding?: string;
+        }>;
+      };
+      const audioFormats = (data.adaptiveFormats ?? [])
+        .filter((f) => f.url && f.type?.startsWith('audio/'))
+        .sort((a, b) => {
+          const aOpus = a.type?.includes('opus') ? 1 : 0;
+          const bOpus = b.type?.includes('opus') ? 1 : 0;
+          if (aOpus !== bOpus) return bOpus - aOpus;
+          return Number(b.bitrate ?? 0) - Number(a.bitrate ?? 0);
+        });
+      const best = audioFormats[0];
+      if (!best?.url) {
+        instanceLatency.set(base, 8_000);
+        continue;
+      }
+      const ms = Math.round(performance.now() - started);
+      instanceLatency.set(base, ms);
+      const host = new URL(base).hostname;
+      const kbps = best.bitrate ? Math.round(Number(best.bitrate) / 1000) || null : null;
+      const codec = best.type?.includes('opus') ? 'Opus' : best.type?.includes('mp4') ? 'AAC' : best.encoding ?? null;
+      trackLog.i(`Invidious (${host}) resolved audio in ${ms}ms`, videoId);
+      return {
+        url: best.url,
+        instance: host,
+        title: data.title ?? '',
+        author: data.author ?? '',
+        durationSec: Number(data.lengthSeconds) || 0,
+        codec,
+        bitrateKbps: kbps,
+      };
+    } catch {
+      instanceLatency.set(base, 10_000);
+    }
+  }
+  return null;
+}

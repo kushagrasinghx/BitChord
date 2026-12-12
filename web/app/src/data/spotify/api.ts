@@ -3,6 +3,8 @@ import { best, type MatchCandidate } from '@/data/match/trackMatcher';
 import { searchSongs } from '@/data/music/api';
 import type { Track } from '@/data/music/types';
 import { getBridge } from '@/extension/bridge';
+import { isProviderCoolingDown, trackedProviderCall } from '@/lib/providerHealth';
+import { getCachedMatch, putCachedMatch } from './matchCache';
 
 /**
  * Spotify through the extension (prompt §7.1): the library, a playlist's
@@ -82,8 +84,14 @@ const matched = new Map<string, Track | null>();
  */
 export async function matchToYouTube(track: SpotifyTrack): Promise<Track | null> {
   if (matched.has(track.id)) return matched.get(track.id)!;
+  const cached = await getCachedMatch(track.id);
+  if (cached.hit) {
+    matched.set(track.id, cached.track);
+    return cached.track;
+  }
+  if (isProviderCoolingDown('spotify:yt-match')) return null;
   const query = [track.title, track.artist].filter((s) => s.trim()).join(' ');
-  const candidates = await searchSongs(query);
+  const candidates = await trackedProviderCall('spotify:yt-match', () => searchSongs(query));
   const target = {
     title: track.title,
     artist: track.artist,
@@ -94,6 +102,7 @@ export async function matchToYouTube(track: SpotifyTrack): Promise<Track | null>
   const found = scored?.track ?? candidates[0] ?? null;
   const result = found && { ...found, thumbnail: found.thumbnail ?? track.imageUrl };
   matched.set(track.id, result);
+  void putCachedMatch(track.id, result);
   return result;
 }
 
@@ -123,4 +132,96 @@ export async function fetchCanvas(track: { videoId: string; title: string; artis
   canvases.set(track.videoId, url);
   if (canvases.size > 200) canvases.delete(canvases.keys().next().value!);
   return url;
+}
+
+export type SpotifyFriendActivityStatus =
+  | 'ready'
+  | 'no_extension'
+  | 'signed_out'
+  | 'disconnected'
+  | 'unsupported'
+  | 'error';
+
+export interface SpotifyFriendActivityResult {
+  friends: import('@bitchord/shared/bridge').SpotifyFriendActivity[];
+  status: SpotifyFriendActivityStatus;
+  problem: string | null;
+}
+
+let lastFriendActivityCache: {
+  friends: import('@bitchord/shared/bridge').SpotifyFriendActivity[];
+  fetchedAt: number;
+} | null = null;
+
+/**
+ * Live Spotify Friend Activity via the browser extension / desktop bridge.
+ */
+export async function fetchSpotifyFriendActivity(): Promise<SpotifyFriendActivityResult> {
+  const b = getBridge();
+  if (!b) return { friends: [], status: 'no_extension', problem: null };
+  if (isProviderCoolingDown('spotify:buddylist')) {
+    if (lastFriendActivityCache && Date.now() - lastFriendActivityCache.fetchedAt < 5 * 60_000) {
+      return { friends: lastFriendActivityCache.friends, status: 'ready', problem: null };
+    }
+    return {
+      friends: [],
+      status: 'error',
+      problem: 'Spotify friend activity is temporarily cooling down after repeated errors.',
+    };
+  }
+  try {
+    const friends = await trackedProviderCall('spotify:buddylist', () =>
+      b.call('spotify.friendActivity', {}, { timeoutMs: 12_000 }),
+    );
+    lastFriendActivityCache = { friends, fetchedAt: Date.now() };
+    return { friends, status: 'ready', problem: null };
+  } catch (err) {
+    const code = (err as { code?: string } | null)?.code;
+    const message = err instanceof Error ? err.message : String(err);
+    if (/429|rate.?limit/i.test(message) && lastFriendActivityCache && Date.now() - lastFriendActivityCache.fetchedAt < 5 * 60_000) {
+      return { friends: lastFriendActivityCache.friends, status: 'ready', problem: null };
+    }
+    if (code === 'unsupported') return { friends: [], status: 'unsupported', problem: message };
+    if (code === 'unauthenticated') {
+      if (/disconnected/i.test(message)) return { friends: [], status: 'disconnected', problem: message };
+      return { friends: [], status: 'signed_out', problem: message };
+    }
+    return { friends: [], status: 'error', problem: message };
+  }
+}
+
+export async function searchSpotifyUsers(query: string) {
+  return trackedProviderCall('spotify:search-users', () =>
+    bridge().call('spotify.searchUsers', { query }, { timeoutMs: 20_000 }),
+  );
+}
+
+export async function fetchSpotifyUserProfile(userId: string) {
+  return trackedProviderCall('spotify:user-profile', () =>
+    bridge().call('spotify.userProfile', { userId }, { timeoutMs: 20_000 }),
+  );
+}
+
+export async function fetchSpotifyUserConnections(userId: string, kind: 'followers' | 'following') {
+  return trackedProviderCall(`spotify:user-${kind}`, () =>
+    bridge().call('spotify.userConnections', { userId, kind }, { timeoutMs: 20_000 }),
+  );
+}
+
+export async function setSpotifyFollowUser(userId: string, follow: boolean) {
+  try {
+    return await trackedProviderCall('spotify:follow-user', () =>
+      bridge().call('spotify.setFollowUser', { userId, follow }, { timeoutMs: 15_000 }),
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/429|rate.?limit/i.test(msg)) {
+      throw new Error('Spotify is rate-limiting follow requests — wait a moment and try again.');
+    }
+    throw err;
+  }
+}
+
+export function openInSpotifyUrl(kind: 'track' | 'user' | 'playlist', id: string): string {
+  return `https://open.spotify.com/${kind}/${encodeURIComponent(id)}`;
 }

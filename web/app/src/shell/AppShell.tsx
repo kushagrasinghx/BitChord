@@ -1,8 +1,12 @@
-﻿import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Dialog, DialogButton } from '@/components/Dialog';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
+import { startListeningStats } from '@/playback/listeningStats';
+import { startScrobbling } from '@/playback/scrobbling';
+import { startFriendsSync } from '@/friends/friendsStore';
 import { startLivePresence } from '@/playback/livePresence';
 import { Outlet } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
@@ -20,6 +24,8 @@ import { SidePanel } from './SidePanel';
 import { Sidebar } from './Sidebar';
 import { WindowControls } from './WindowControls';
 import { AudioPipelineDialog } from './AudioPipelineDialog';
+import { CommandPalette } from './CommandPalette';
+import { FriendProfileDialog } from './FriendProfileDialog';
 import { SongInfoDialog } from './SongInfoDialog';
 import { Toaster } from '@/components/Toaster';
 import { FullScreenPlayer } from './fullScreenLoader';
@@ -51,8 +57,14 @@ export function AppShell() {
   }, []);
   // Plays into the account's YouTube Music history (Settings › Share Listening Activity).
   useEffect(() => startHistoryReporting(), []);
+  // Local listening stats & Mini Wrapped.
+  useEffect(() => startListeningStats(), []);
+  // Last.fm & ListenBrainz scrobbling.
+  useEffect(() => startScrobbling(), []);
   // Counts this tab in the "listening now" figure beside the phone and PC apps.
   useEffect(() => startLivePresence(), []);
+  // Friends Listening: syncs profile, live activity, and Spotify friend activity.
+  useEffect(() => startFriendsSync(), []);
   // Desktop app: mirror settings into the user's Music folder config file.
   useEffect(() => startConfigSync(), []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
@@ -126,7 +138,32 @@ export function AppShell() {
   }
 
   return (
-    <div className="grid h-full grid-rows-[minmax(0,1fr)_auto]">
+    <div
+      className="grid h-full grid-rows-[minmax(0,1fr)_auto]"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        const files = e.dataTransfer?.files;
+        if (!files || !files.length) return;
+        e.preventDefault();
+        void Promise.all([
+          import('@/playback/localLibrary'),
+          import('@/state/player'),
+        ]).then(async ([lib, { usePlayer }]) => {
+          const audioFiles = Array.from(files).filter((f) => lib.isSupportedAudioFile(f.name, f.type));
+          if (!audioFiles.length) return;
+          const added = await lib.importLocalFiles(audioFiles);
+          if (added.length > 0) {
+            usePlayer.getState().playTracks(
+              added.map(lib.localRecordToTrack),
+              0,
+              { title: 'Local Music', type: 'other' },
+            );
+          }
+        });
+      }}
+    >
       {/* Frameless window drag region for the desktop app. */}
       {config.desktop && (
         <div
@@ -169,9 +206,53 @@ export function AppShell() {
       {banner}
 <FullScreenHost />
       <AudioPipelineDialog />
+      <CommandPalette />
+      <FriendProfileDialog />
       <SongInfoDialog />
+      <KeyboardShortcutsDialog />
       <Toaster />
     </div>
+  );
+}
+
+const SHORTCUTS: Array<{ keys: string; desc: string }> = [
+  { keys: 'Space', desc: 'Play / Pause' },
+  { keys: 'F', desc: 'Toggle Full-Screen Player' },
+  { keys: 'L', desc: 'Toggle Lyrics' },
+  { keys: 'M', desc: 'Mute / Unmute' },
+  { keys: 'Z', desc: 'Clean Full-Screen / Studio Stats' },
+  { keys: '/', desc: 'Focus Search' },
+  { keys: '⌘K / Ctrl+K', desc: 'Command Palette' },
+  { keys: '↑ / ↓', desc: 'Volume Up / Down' },
+  { keys: '⌘← / ⌘→', desc: 'Previous / Next Track' },
+  { keys: 'Esc', desc: 'Close Full-Screen or Panel' },
+  { keys: '?', desc: 'Show Keyboard Shortcuts' },
+];
+
+function KeyboardShortcutsDialog() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onToggle = () => setOpen((v) => !v);
+    window.addEventListener('bitchord:toggle-shortcuts', onToggle);
+    return () => window.removeEventListener('bitchord:toggle-shortcuts', onToggle);
+  }, []);
+  if (!open) return null;
+  return (
+    <Dialog
+      title="Keyboard Shortcuts"
+      description="Quick controls across BitChord."
+      onClose={() => setOpen(false)}
+      actions={<DialogButton tone="primary" onClick={() => setOpen(false)}>Close</DialogButton>}
+    >
+      <div className="grid gap-2 sm:grid-cols-2">
+        {SHORTCUTS.map((s) => (
+          <div key={s.keys} className="flex items-center justify-between gap-2 rounded-[10px] bg-quinary px-3 py-2">
+            <span className="type-callout text-secondary">{s.desc}</span>
+            <kbd className="rounded-[6px] bg-quaternary px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">{s.keys}</kbd>
+          </div>
+        ))}
+      </div>
+    </Dialog>
   );
 }
 

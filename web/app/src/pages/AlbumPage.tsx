@@ -1,5 +1,8 @@
+import { Download } from 'lucide-react';
 import { useParams } from 'react-router';
 import { DetailHeader } from '@/components/music/DetailHeader';
+import { OfflineSyncButton } from '@/components/music/OfflineSyncButton';
+import { downloadTracksBatch } from '@/playback/download';
 import { playList, shuffleList } from '@/components/music/play';
 import { Shelves } from '@/components/music/ShelfView';
 import { LoadError, NeedsExtension } from '@/components/music/States';
@@ -41,6 +44,28 @@ export default function AlbumPage() {
         motion={motion}
         onPlay={() => playList(tracks, 0, context)}
         onShuffle={() => shuffleList(tracks, context)}
+        extra={
+          <div className="flex items-center gap-2">
+            <OfflineSyncButton
+              collectionId={`album:${data.id}`}
+              kind="album"
+              title={data.title}
+              artworkUrl={data.thumbnail}
+              tracks={tracks}
+            />
+            {tracks.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void downloadTracksBatch(tracks, data.title)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-pill border border-white/12 bg-white/[0.06] px-3.5 type-subhead-emphasized text-primary transition-colors hover:bg-white/[0.12]"
+                title="Download album in lossless FLAC (when available from addons)"
+              >
+                <Download size={15} />
+                <span>Download FLAC</span>
+              </button>
+            )}
+          </div>
+        }
       />
       <TrackList
         tracks={tracks}

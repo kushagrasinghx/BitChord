@@ -14,7 +14,7 @@ import { TrackMenu } from './TrackMenu';
 
 type Variant = 'album' | 'playlist';
 
-const ROW_HEIGHT: Record<Variant, number> = { album: 46, playlist: 54 };
+const ROW_HEIGHT: Record<Variant, number> = { album: 44, playlist: 48 };
 /** Below this, plain rows: an album or a short playlist gains nothing from virtualizing. */
 const VIRTUALIZE_FROM = 80;
 
@@ -48,15 +48,15 @@ const link = 'text-inherit hover:underline group-data-current/row:text-primary';
  * a fill on hover, a stronger one for the playing row.
  */
 const row = [
-  'group/row relative grid items-center bg-transparent [contain:layout_style] hover:bg-tracklist-hover data-unavailable:cursor-default',
+  'group/row relative grid items-center bg-transparent [contain:layout_style] hover:bg-white/[0.06] data-unavailable:cursor-default',
   'data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)]',
-  'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider',
+  'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider/60',
   'hover:before:border-t-transparent data-current:before:border-t-transparent [&:hover+&]:before:border-t-transparent [&[data-current]+&]:before:border-t-transparent',
 ].join(' ');
 
 const rowVariant: Record<Variant, string> = {
-  album: 'h-[46px] grid-cols-[minmax(0,1fr)_auto] rounded-row [content-visibility:auto] [contain-intrinsic-size:auto_46px]',
-  playlist: `h-[54px] ${playlistColumns} rounded-[12px] [content-visibility:auto] [contain-intrinsic-size:auto_54px] max-md:grid-cols-[minmax(0,1fr)_auto]`,
+  album: 'h-[44px] grid-cols-[minmax(0,1fr)_auto] rounded-[10px] [content-visibility:auto] [contain-intrinsic-size:auto_44px]',
+  playlist: `h-[48px] ${playlistColumns} rounded-[10px] [content-visibility:auto] [contain-intrinsic-size:auto_48px] max-md:grid-cols-[minmax(0,1fr)_auto]`,
 };
 
 function Artists({ artists }: { artists: ArtistRef[] }) {
@@ -204,7 +204,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
 
 function Header() {
   return (
-    <div className={`grid h-8 items-center ${playlistColumns} type-callout-emphasized text-secondary max-md:hidden`} aria-hidden="true">
+    <div className={`mb-0.5 grid h-8 items-center border-b-[0.5px] border-b-divider/70 ${playlistColumns} type-callout-emphasized text-secondary max-md:hidden`} aria-hidden="true">
       <div className={`${cell} gap-3 ps-[7px]`}>Song</div>
       <div className={secondary}>Artist</div>
       <div className={tertiary}>Album</div>

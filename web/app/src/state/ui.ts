@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
-export type SidePanel = 'up-next' | 'lyrics' | null;
-export type FullScreenPanel = 'lyrics' | 'queue' | null;
+export type SidePanel = 'up-next' | 'lyrics' | 'friends' | null;
+export type FullScreenPanel = 'lyrics' | 'queue' | 'friends' | null;
 export type FullScreenTheme = 'simple' | 'glassy';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type FullScreenPhase = 'closed' | 'opening' | 'open' | 'closing';
@@ -17,6 +17,10 @@ interface UiState {
   /** Full-screen backdrop style: 'simple' (colored mesh) or 'glassy' (frosted refractive glass). */
   fullScreenTheme: FullScreenTheme;
   setFullScreenTheme: (theme: FullScreenTheme) => void;
+  /** Clean fullscreen mode hides telemetry, dims idle chrome, and reveals action pills on hover. */
+  cleanFullScreen: boolean;
+  setCleanFullScreen: (clean: boolean) => void;
+  toggleCleanFullScreen: () => void;
   /** Remembered right-hand column in the full-screen player; closed by default. */
   fullScreenPanel: FullScreenPanel;
   setFullScreenPanel: (panel: FullScreenPanel) => void;
@@ -39,6 +43,9 @@ interface UiState {
   /** Audio Pipeline telemetry sheet opened from QualityBadge (miniplayer or full-screen). */
   audioPipelineOpen: boolean;
   setAudioPipelineOpen: (open: boolean) => void;
+  /** Global Cmd+K / Ctrl+K command palette. */
+  commandPaletteOpen: boolean;
+  setCommandPaletteOpen: (open: boolean) => void;
   /** Monotonic token bumped by keyboard volume/mute shortcuts to briefly slide out the VolumeControl. */
   volumeRevealToken: number;
   revealVolume: () => void;
@@ -48,10 +55,11 @@ const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const THEME_KEY = 'bitchord:theme';
 const FS_PANEL_KEY = 'bitchord:fs-panel';
 const FS_THEME_KEY = 'bitchord:fs-theme';
+const FS_CLEAN_KEY = 'bitchord:fs-clean';
 
 function readInitialFsPanel(): FullScreenPanel {
   const saved = localStorage.getItem(FS_PANEL_KEY);
-  return saved === 'lyrics' || saved === 'queue' ? saved : null;
+  return saved === 'lyrics' || saved === 'queue' || saved === 'friends' ? saved : null;
 }
 
 function readInitialFsTheme(): FullScreenTheme {
@@ -96,6 +104,17 @@ export const useUi = create<UiState>()((set) => ({
     localStorage.setItem(FS_THEME_KEY, fullScreenTheme);
     set({ fullScreenTheme });
   },
+  cleanFullScreen: localStorage.getItem(FS_CLEAN_KEY) !== '0',
+  setCleanFullScreen: (cleanFullScreen) => {
+    localStorage.setItem(FS_CLEAN_KEY, cleanFullScreen ? '1' : '0');
+    set({ cleanFullScreen });
+  },
+  toggleCleanFullScreen: () =>
+    set((s) => {
+      const next = !s.cleanFullScreen;
+      localStorage.setItem(FS_CLEAN_KEY, next ? '1' : '0');
+      return { cleanFullScreen: next };
+    }),
   fullScreenPanel: readInitialFsPanel(),
   setFullScreenPanel: (fullScreenPanel) => {
     if (fullScreenPanel) localStorage.setItem(FS_PANEL_KEY, fullScreenPanel);
@@ -132,6 +151,8 @@ export const useUi = create<UiState>()((set) => ({
   popModalDepth: () => set((s) => ({ modalDepth: Math.max(0, s.modalDepth - 1) })),
   audioPipelineOpen: false,
   setAudioPipelineOpen: (audioPipelineOpen) => set({ audioPipelineOpen }),
+  commandPaletteOpen: false,
+  setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   volumeRevealToken: 0,
   revealVolume: () => set((s) => ({ volumeRevealToken: s.volumeRevealToken + 1 })),
 }));

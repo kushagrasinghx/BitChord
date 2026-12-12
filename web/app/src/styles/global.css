@@ -376,11 +376,13 @@
   backdrop-filter: var(--glassMaterialBackdropFilter);
 }
 
-/* The player pill and floating sidebar glass with 0.5px inner stroke. */
+/* The player pill and floating sidebar glass with specular rim and 0.5px inner stroke. */
 @utility glass-pill {
   background-color: var(--glassMaterialBackground);
-  backdrop-filter: saturate(2.2) blur(16px);
-  box-shadow: 0 10px 40px var(--glassMaterialShadowColor);
+  backdrop-filter: saturate(2.15) blur(22px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent),
+    0 12px 40px var(--glassMaterialShadowColor);
 
   &::after {
     content: '';

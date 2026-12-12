@@ -52,10 +52,16 @@ export function useKeyboardShortcuts() {
       const command = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
 
+      if (command && key === 'k') {
+        event.preventDefault();
+        const ui = useUi.getState();
+        return ui.setCommandPaletteOpen(!ui.commandPaletteOpen);
+      }
       if (command && key === 'f') {
         event.preventDefault();
         return focusSearch(navigate);
       }
+      if (useUi.getState().commandPaletteOpen) return;
       if (typing(event.target)) return;
 
       if ((event.key === ' ' || event.code === 'Space') && !command && !event.shiftKey) {
@@ -66,6 +72,12 @@ export function useKeyboardShortcuts() {
       if (event.key === '/' && !command) {
         event.preventDefault();
         return focusSearch(navigate);
+      }
+      if (event.key === '?' && !command) {
+        if (closestMatch(event.target, '[role="menu"], [role="alertdialog"]')) return;
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent('bitchord:toggle-shortcuts'));
+        return;
       }
       if (event.key === 'Escape') {
         const ui = useUi.getState();

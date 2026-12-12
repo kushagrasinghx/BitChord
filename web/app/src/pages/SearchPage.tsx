@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { Mic } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { toast } from '@/state/toast';
 import { searchAddons } from '@/addons/resolve';
 import { addonName, ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { TrackList } from '@/components/music/TrackList';
@@ -236,10 +238,135 @@ function ScopePicker({ scope, onChange }: { scope: 'music' | 'addons'; onChange:
 export default function SearchPage() {
   const { missing } = useYouTubeReady();
   const [params, setParams] = useSearchParams();
+  const [listening, setListening] = useState(false);
   const query = params.get('q') ?? '';
   const scope = config.desktop && params.get('in') === 'addons' ? 'addons' : 'music';
   const setSearch = (q: string, nextScope = scope) =>
     setParams({ ...(q ? { q } : {}), ...(nextScope === 'addons' ? { in: 'addons' } : {}) });
+
+  const identifySong = async () => {
+    if (listening) return;
+    let auddToken = '';
+    try {
+      auddToken = localStorage.getItem('bitchord:audd-token')?.trim() ?? '';
+    } catch {
+      auddToken = '';
+    }
+
+    // 1. Acoustic audio fingerprinting via MediaRecorder + AudD when token is configured
+    if (auddToken && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
+      let stream: MediaStream | null = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch {
+        toast('Microphone access denied — allow BitChord in System Settings → Privacy & Security → Microphone');
+        return;
+      }
+      setListening(true);
+      toast('Listening to audio clip (5s)...');
+      try {
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/mp4')
+            ? 'audio/mp4'
+            : '';
+        const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        const chunks: BlobPart[] = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data.size > 0) chunks.push(e.data);
+        };
+        const recorded = new Promise<Blob>((resolve) => {
+          recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+        });
+        recorder.start();
+        await new Promise((r) => setTimeout(r, 5000));
+        if (recorder.state !== 'inactive') recorder.stop();
+        const blob = await recorded;
+        for (const track of stream.getTracks()) track.stop();
+        stream = null;
+
+        const form = new FormData();
+        form.append('api_token', auddToken);
+        form.append('file', blob, 'clip.webm');
+        const res = await fetch('https://api.audd.io/', { method: 'POST', body: form });
+        if (res.ok) {
+          const json = (await res.json()) as { result?: { title?: string; artist?: string } | null };
+          const hit = json.result;
+          if (hit?.title) {
+            const q = hit.artist ? `${hit.title} ${hit.artist}` : hit.title;
+            setSearch(q);
+            toast(`Identified: ${hit.title}${hit.artist ? ` — ${hit.artist}` : ''}`);
+            setListening(false);
+            return;
+          }
+        }
+      } catch {
+        // Fall through to voice/lyric recognition on network or recorder error.
+      } finally {
+        if (stream) {
+          for (const track of stream.getTracks()) track.stop();
+        }
+        setListening(false);
+      }
+    }
+
+    // 2. Voice / lyric SpeechRecognition fallback
+    const SpeechRec =
+      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown }).SpeechRecognition ??
+      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      toast('Type a lyric line or hummed title in search to identify a song');
+      return;
+    }
+    if (navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        for (const track of stream.getTracks()) track.stop();
+      } catch {
+        toast('Microphone access denied — allow BitChord in System Settings → Privacy & Security → Microphone');
+        return;
+      }
+    }
+    const rec = new SpeechRec() as {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+      onerror: (ev?: { error?: string }) => void;
+      onend: () => void;
+      start: () => void;
+    };
+    rec.lang = 'en-IN';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    setListening(true);
+    toast('Listening for lyrics or song title...');
+    rec.onresult = (ev) => {
+      const transcript = ev.results?.[0]?.[0]?.transcript?.trim();
+      if (transcript) {
+        setSearch(transcript);
+        toast(`Searching for "${transcript}"`);
+      }
+    };
+    rec.onerror = (ev) => {
+      setListening(false);
+      const code = ev?.error ?? '';
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        toast('Microphone blocked — allow BitChord in System Settings → Microphone');
+      } else if (code === 'no-speech') {
+        toast('No speech heard — try singing or speaking closer to the mic');
+      } else {
+        toast('Could not capture audio — check microphone permission');
+      }
+    };
+    rec.onend = () => setListening(false);
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      toast('Could not start voice recognition');
+    }
+  };
 
   return (
     <>
@@ -248,8 +375,22 @@ export default function SearchPage() {
         a layer behind it, not on the bar: an element with a backdrop-filter is a backdrop root, so
         the suggestions inside it could only blur the bar itself and showed the page underneath unblurred.
       */}
-      <div className="sticky top-0 z-[calc(var(--z-default)+5)] flex justify-center px-(--body-gutter) py-3 before:absolute before:inset-0 before:-z-1 before:bg-header-material before:[backdrop-filter:saturate(180%)_blur(20px)]">
+      <div className="sticky top-0 z-[calc(var(--z-default)+5)] flex items-center justify-center gap-2 px-(--body-gutter) py-3 before:absolute before:inset-0 before:-z-1 before:bg-header-material before:[backdrop-filter:saturate(180%)_blur(20px)]">
         <SearchField initial={query} onSearch={(q) => setSearch(q)} />
+        <button
+          type="button"
+          onClick={() => void identifySong()}
+          title="Identify song by lyrics or voice"
+          aria-label="Identify song"
+          className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-pill border px-3 type-callout-emphasized transition-colors ${
+            listening
+              ? 'border-red-500/60 bg-red-500/20 text-red-400'
+              : 'border-white/12 bg-white/[0.06] text-secondary hover:bg-white/[0.12] hover:text-primary'
+          }`}
+        >
+          <Mic size={15} />
+          <span className="max-sm:hidden">{listening ? 'Listening…' : 'Identify'}</span>
+        </button>
       </div>
       <ScopePicker scope={scope} onChange={(next) => setSearch(query, next)} />
       {scope === 'addons' ? (

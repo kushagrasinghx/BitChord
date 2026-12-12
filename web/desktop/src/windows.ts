@@ -102,12 +102,22 @@ export function openBrowserWindow(url: string, parent?: BrowserWindow | null): B
 
   const finish = FINISHED.find((f) => f.start.test(url));
   if (finish) {
-    win.webContents.on('did-navigate', async (_event, landedOn) => {
-      if (!finish.landed.test(landedOn)) return;
-      const [cookie] = await session.defaultSession.cookies.get(finish.cookie).catch(() => []);
-      if (cookie && !win.isDestroyed()) win.close();
-    });
+    const checkFinish = async (landedOn: string) => {
+      if (!finish.landed.test(landedOn) || win.isDestroyed()) return;
+      const [primary] = await session.defaultSession.cookies.get(finish.cookie).catch(() => []);
+      const [fallback] = primary
+        ? [primary]
+        : await session.defaultSession.cookies.get({ url: finish.cookie.url, name: '__Secure-3PAPISID' }).catch(() => []);
+      if (fallback && !win.isDestroyed()) win.close();
+    };
+    win.webContents.on('did-navigate', (_event, landedOn) => void checkFinish(landedOn));
+    win.webContents.on('did-navigate-in-page', (_event, landedOn) => void checkFinish(landedOn));
+    win.webContents.on('did-finish-load', () => void checkFinish(win.webContents.getURL()));
   }
+
+  win.on('closed', () => {
+    if (parent && !parent.isDestroyed()) parent.focus();
+  });
 
   void win.loadURL(url);
   return win;

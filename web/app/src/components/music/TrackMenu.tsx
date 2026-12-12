@@ -70,7 +70,10 @@ import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
 import { describeStream } from '@/shell/NerdStats';
 import { albumPageFor, artistPageFor } from '@/shell/nowPlayingLinks';
 import { openSongInfo } from '@/shell/SongInfoDialog';
-import { convertVersion, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
+import { useFriends } from '@/friends/friendsStore';
+import { clearOutroPreserved, isOutroPreserved, markOutroPreserved } from '@/playback/automix/analysis/outroClassifier';
+import { AMBIENCE_SOUNDS, useFocusAmbience } from '@/playback/ambience';
+import { convertVersion, PLAYBACK_SPEED_CHOICES, refreshAutomixOutro, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
 import { copyText, toast } from '@/state/toast';
 import { useUi } from '@/state/ui';
 
@@ -381,6 +384,61 @@ function copyLog(track: Track) {
   void copyText(text.join('\n'), `Copied ${lines.length} log line${lines.length === 1 ? '' : 's'}`);
 }
 
+function SpeedChoices({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
+  const playbackSpeed = usePlayer((s) => s.playbackSpeed);
+  const { setPlaybackSpeed } = usePlayer.getState();
+  return (
+    <>
+      <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
+        Back
+      </MenuItem>
+      <MenuSeparator />
+      <MenuHeader>Playback speed · {playbackSpeed}×</MenuHeader>
+      {PLAYBACK_SPEED_CHOICES.map((speed) => (
+        <MenuItem
+          key={speed}
+          checked={Math.abs(playbackSpeed - speed) < 0.01}
+          onSelect={() => {
+            setPlaybackSpeed(speed);
+            toast(`Speed set to ${speed}×`);
+            onDone();
+          }}
+        >
+          {speed === 1 ? '1× (Normal)' : `${speed}×`}
+        </MenuItem>
+      ))}
+    </>
+  );
+}
+
+function AmbienceChoices({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
+  const sound = useFocusAmbience((s) => s.sound);
+  const setSound = useFocusAmbience.getState().setSound;
+  return (
+    <>
+      <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
+        Back
+      </MenuItem>
+      <MenuSeparator />
+      <MenuHeader>Ambient soundscape</MenuHeader>
+      {AMBIENCE_SOUNDS.map((item) => (
+        <MenuItem
+          key={item.id}
+          checked={sound === item.id}
+          description={item.description}
+          onSelect={() => {
+            setSound(item.id);
+            toast(item.id === 'off' ? 'Ambient layer off' : `Ambient: ${item.label}`);
+            onDone();
+          }}
+        >
+          {item.label}
+        </MenuItem>
+      ))}
+    </>
+  );
+}
+
 function TrackMenuItems({
   track,
   variant,
@@ -392,9 +450,11 @@ function TrackMenuItems({
   source?: QueueSource | null;
   onClose: () => void;
 }) {
-  const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer'>('main');
+  const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer' | 'speed' | 'ambience'>('main');
   const signedIn = useSignedIn();
   const automix = usePlayer((s) => s.automix);
+  const playbackSpeed = usePlayer((s) => s.playbackSpeed);
+  const ambienceSound = useFocusAmbience((s) => s.sound);
   const sleepEndsAt = useSleepTimer((s) => s.endsAt);
   const sleepAfterTrack = useSleepTimer((s) => s.afterTrack);
   const downloading = useDownloads((s) => s.active[track.videoId]);
@@ -407,6 +467,12 @@ function TrackMenuItems({
   }
   if (view === 'sleep-timer') {
     return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
+  }
+  if (view === 'speed') {
+    return <SpeedChoices onBack={() => setView('main')} onDone={onClose} />;
+  }
+  if (view === 'ambience') {
+    return <AmbienceChoices onBack={() => setView('main')} onDone={onClose} />;
   }
 
   const { playNext, addToQueue, startRadio } = usePlayer.getState();
@@ -532,6 +598,17 @@ function TrackMenuItems({
           Open artist
         </MenuItem>
       )}
+      <MenuItem
+        icon={<MusicNoteIcon size={17} />}
+        checked={useFriends.getState().self?.anthem?.videoId === track.videoId}
+        onSelect={() => {
+          const isCurrentAnthem = useFriends.getState().self?.anthem?.videoId === track.videoId;
+          onClose();
+          void useFriends.getState().setAnthem(isCurrentAnthem ? null : track);
+        }}
+      >
+        {useFriends.getState().self?.anthem?.videoId === track.videoId ? 'Unpin Anthem' : 'Pin as my Anthem'}
+      </MenuItem>
       <MenuItem icon={<InfoIcon size={17} />} onSelect={() => (onClose(), openSongInfo(track))}>
         Song Info
       </MenuItem>
@@ -547,10 +624,43 @@ function TrackMenuItems({
           >
             Sleep timer
           </MenuItem>
+          <MenuItem
+            icon={<AutomixIcon size={17} />}
+            description={playbackSpeed !== 1 ? `${playbackSpeed}×` : null}
+            trailing={<ChevronRight size={14} />}
+            onSelect={() => setView('speed')}
+          >
+            Playback speed
+          </MenuItem>
+          <MenuItem
+            icon={<SleepTimerIcon size={17} />}
+            description={ambienceSound !== 'off' ? AMBIENCE_SOUNDS.find((a) => a.id === ambienceSound)?.label ?? null : null}
+            trailing={<ChevronRight size={14} />}
+            onSelect={() => setView('ambience')}
+          >
+            Ambient soundscape
+          </MenuItem>
           {automix && (
-            <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAudioPipelineOpen(true))}>
-              Automix overview
-            </MenuItem>
+            <>
+              <MenuItem
+                icon={<AutomixIcon size={17} />}
+                checked={isOutroPreserved(track.videoId)}
+                description="Keeps AutoMix from cutting off this ending"
+                onSelect={() => {
+                  const next = !isOutroPreserved(track.videoId);
+                  if (next) markOutroPreserved(track.videoId);
+                  else clearOutroPreserved(track.videoId);
+                  refreshAutomixOutro(track.videoId);
+                  toast(next ? 'Outro protected for this song' : 'Outro protection cleared');
+                  onClose();
+                }}
+              >
+                Protect song outro
+              </MenuItem>
+              <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAudioPipelineOpen(true))}>
+                Automix overview
+              </MenuItem>
+            </>
           )}
           <MenuItem icon={<CopyLogIcon size={17} />} onSelect={() => (onClose(), copyLog(track))}>
             Copy log

@@ -5,7 +5,9 @@
 //   node scripts/build.mjs              main + preload only
 //   node scripts/build.mjs --with-app   the site too (needs VITE_PARTY_SERVER_URL, as web/app's build does)
 
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
@@ -67,6 +69,28 @@ await build({
   target: 'chrome130',
   format: 'cjs',
 });
+
+const sha256Of = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+const sumLines = [
+  `${sha256Of(`${root}out/main.cjs`)}  out/main.cjs`,
+  `${sha256Of(`${root}out/preload.cjs`)}  out/preload.cjs`,
+];
+
+if (process.platform === 'darwin') {
+  const swiftSrc = `${root}native/BitChordAudioHelper.swift`;
+  const helperOut = `${root}out/BitChordAudioHelper`;
+  if (existsSync(swiftSrc)) {
+    mkdirSync(`${root}out`, { recursive: true });
+    execFileSync('swiftc', ['-O', swiftSrc, '-o', helperOut, '-framework', 'CoreAudio', '-framework', 'Foundation'], {
+      stdio: 'inherit',
+    });
+    sumLines.push(`${sha256Of(helperOut)}  out/BitChordAudioHelper`);
+    console.log('out/BitChordAudioHelper built');
+  }
+}
+
+writeFileSync(`${root}out/SHA256SUMS.txt`, `${sumLines.join('\n')}\n`, 'utf8');
+console.log('out/SHA256SUMS.txt written');
 
 if (!existsSync(`${root}renderer/index.html`)) {
   console.warn('\nrenderer/ is empty: run with --with-app to build the site into it, or use `pnpm dev` against the Vite server.');

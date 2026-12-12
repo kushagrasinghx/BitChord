@@ -32,9 +32,9 @@ interface DetailHeaderProps {
 
 /** Shuffle (circle) · Play (pill), report §14; also the Spotify playlist's Import button. */
 export const detailButton = {
-  pill: 'inline-flex h-9 min-w-[150px] items-center justify-center gap-1.5 rounded-pill bg-pill-bg px-3 type-title-3-emphasized text-pill disabled:opacity-40 enabled:hover:opacity-90',
+  pill: 'inline-flex h-9 min-w-[150px] items-center justify-center gap-1.5 rounded-pill bg-pill-bg px-3.5 type-title-3-emphasized text-pill shadow-[inset_0_0.5px_0_rgba(255,255,255,0.22),0_4px_14px_rgba(0,0,0,0.22)] transition-all duration-150 disabled:opacity-40 enabled:hover:brightness-105 enabled:active:scale-[0.97]',
   circle:
-    'grid size-9 place-items-center rounded-full border-[0.75px] border-quaternary bg-quinary text-primary disabled:opacity-40 enabled:hover:bg-quaternary',
+    'grid size-9 place-items-center rounded-full border border-white/14 bg-white/[0.08] text-primary shadow-[inset_0_0.5px_0_rgba(255,255,255,0.18)] backdrop-blur-md transition-all duration-150 disabled:opacity-40 enabled:hover:bg-white/[0.14] enabled:active:scale-[0.96]',
 };
 
 /**

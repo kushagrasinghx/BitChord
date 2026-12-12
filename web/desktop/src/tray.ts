@@ -1,7 +1,13 @@
-import { app, Menu, nativeImage, powerMonitor, Tray, type BrowserWindow } from 'electron';
+import { app, Menu, nativeImage, powerMonitor, Tray, type BrowserWindow, type MenuItemConstructorOptions } from 'electron';
 import { join } from 'node:path';
 import { FileStorage } from './storage';
 import { configSet } from './configStore';
+import {
+  normalizeThumbarState,
+  sameThumbarState,
+  type ThumbarAction,
+  type ThumbarPlaybackState,
+} from './thumbar';
 
 /**
  * Closing the window can keep BitChord running in the system tray (the menu
@@ -34,10 +40,19 @@ export function flushDesktopSettings(): void {
   store?.flush();
 }
 
-// ---- The tray icon -----------------------------------------------------------
+// ---- The tray icon & macOS Dock playback menu --------------------------------
 
 let tray: Tray | null = null;
 let quitting = false;
+let playbackState: ThumbarPlaybackState = {
+  hasTrack: false,
+  playing: false,
+  hasNext: false,
+  shuffle: false,
+  repeat: 'off',
+};
+let activeGetWindow: (() => BrowserWindow | null) | null = null;
+let activeCreateWindow: (() => void) | null = null;
 
 /** Set once the app is really quitting, so the close handler lets the window go. */
 export const isQuitting = () => quitting;
@@ -59,16 +74,63 @@ function showWindow(window: BrowserWindow | null, create: () => void): void {
   window.focus();
 }
 
+function sendPlaybackAction(getWindow: () => BrowserWindow | null, action: ThumbarAction): void {
+  const win = getWindow();
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send('bitchord-playback:thumbar-action', action);
+}
+
+function playbackMenuItems(getWindow: () => BrowserWindow | null): MenuItemConstructorOptions[] {
+  const repeatLabel =
+    playbackState.repeat === 'one' ? 'Repeat: One' : playbackState.repeat === 'all' ? 'Repeat: All' : 'Repeat: Off';
+  return [
+    {
+      label: playbackState.playing ? 'Pause' : 'Play',
+      enabled: playbackState.hasTrack,
+      click: () => sendPlaybackAction(getWindow, 'togglePlay'),
+    },
+    {
+      label: 'Previous',
+      enabled: playbackState.hasTrack,
+      click: () => sendPlaybackAction(getWindow, 'previous'),
+    },
+    {
+      label: 'Next',
+      enabled: playbackState.hasNext,
+      click: () => sendPlaybackAction(getWindow, 'next'),
+    },
+    { type: 'separator' },
+    {
+      label: playbackState.shuffle ? 'Shuffle: On' : 'Shuffle: Off',
+      click: () => sendPlaybackAction(getWindow, 'toggleShuffle'),
+    },
+    {
+      label: repeatLabel,
+      click: () => sendPlaybackAction(getWindow, 'cycleRepeat'),
+    },
+  ];
+}
+
+function buildTrayMenu(getWindow: () => BrowserWindow | null, create: () => void): Menu {
+  return Menu.buildFromTemplate([
+    { label: 'Show BitChord', click: () => showWindow(getWindow(), create) },
+    ...(process.platform === 'darwin'
+      ? [{ type: 'separator' as const }, ...playbackMenuItems(getWindow)]
+      : []),
+    { type: 'separator' },
+    { label: 'Quit BitChord', click: () => app.quit() },
+  ]);
+}
+
+function syncMacDockMenu(getWindow: () => BrowserWindow | null): void {
+  if (process.platform !== 'darwin' || !app.dock) return;
+  app.dock.setMenu(Menu.buildFromTemplate(playbackMenuItems(getWindow)));
+}
+
 function buildTray(getWindow: () => BrowserWindow | null, create: () => void): Tray {
   const icon = new Tray(trayImage());
   icon.setToolTip('BitChord');
-  icon.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: 'Show BitChord', click: () => showWindow(getWindow(), create) },
-      { type: 'separator' },
-      { label: 'Quit BitChord', click: () => app.quit() },
-    ]),
-  );
+  icon.setContextMenu(buildTrayMenu(getWindow, create));
   // Windows and most Linux trays: a click brings the window back. (macOS opens the menu.)
   icon.on('click', () => showWindow(getWindow(), create));
   return icon;
@@ -82,6 +144,18 @@ function syncTray(getWindow: () => BrowserWindow | null, create: () => void): vo
   }
 }
 
+export function updateTrayPlayback(raw: unknown): void {
+  if (process.platform !== 'darwin') return;
+  const next = normalizeThumbarState(raw);
+  if (!next || sameThumbarState(playbackState, next)) return;
+  playbackState = next;
+  if (tray && activeGetWindow && activeCreateWindow) {
+    tray.setToolTip(next.playing ? 'BitChord — Playing' : next.hasTrack ? 'BitChord — Paused' : 'BitChord');
+    tray.setContextMenu(buildTrayMenu(activeGetWindow, activeCreateWindow));
+  }
+  if (activeGetWindow) syncMacDockMenu(activeGetWindow);
+}
+
 /**
  * Reads the settings, puts up the tray icon if they ask for it, and returns
  * the setter the page's Settings toggle calls.
@@ -90,8 +164,11 @@ export async function setUpTray(
   getWindow: () => BrowserWindow | null,
   create: () => void,
 ): Promise<(change: Partial<DesktopSettings>) => Promise<DesktopSettings>> {
+  activeGetWindow = getWindow;
+  activeCreateWindow = create;
   current = await desktopSettings();
   syncTray(getWindow, create);
+  syncMacDockMenu(getWindow);
   return async (change) => {
     current = { ...current, ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }) };
     await settingsStore().set({ settings: current });

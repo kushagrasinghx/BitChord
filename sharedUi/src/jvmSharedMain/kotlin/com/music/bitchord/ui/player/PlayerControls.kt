@@ -867,7 +867,7 @@ internal fun QueuePlaybackControls(
                 tapWindowMs = SHUFFLE_TAP_WINDOW_MS,
             )
             QueuePlaybackPill(
-                icon = if (repeatMode == RepeatModes.ONE) BitChordIcons.QueueRepeatOne else BitChordIcons.Repeat,
+                icon = if (repeatMode == RepeatModes.ONE) BitChordIcons.QueueRepeatOne else BitChordIcons.QueueRepeat,
                 label = stringResource(Res.string.queue_repeat),
                 state = when (repeatMode) {
                     RepeatModes.ONE -> stringResource(Res.string.repeat_one)

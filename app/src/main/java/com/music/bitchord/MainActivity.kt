@@ -3041,6 +3041,7 @@ private fun BitChordApp(
     val launchLogoBounds = remember { mutableStateOf<Rect?>(null) }
     val launchMotion = if (launchLogoActive) remember { ColdBootMotion() } else null
     val homeLaunchMotion = launchMotion.takeUnless { onboardingVisible }
+    val animateHomePlaceholders = homeLaunchMotion == null
     val launchLogoTarget = if (launchMotion != null) {
         Modifier.coldBootLogoTarget(launchLogoBounds, launchMotion)
     } else {
@@ -3718,6 +3719,7 @@ private fun BitChordApp(
                                 logoModifier = if (onboardingVisible) Modifier else launchLogoTarget,
                                 replayYearModifier = homeLaunchMotion?.rise(order = 0, distance = 16.dp) ?: Modifier,
                                 feedEntranceModifier = homeLaunchMotion?.rise(order = 1) ?: Modifier,
+                                animatePlaceholders = animateHomePlaceholders,
                                 homeLayout = homeLayout,
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->

@@ -90,6 +90,7 @@ import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.data.model.UiState
 import java.util.Locale
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.ui.components.LocalSkeletonShimmer
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.RowMoreButton
@@ -176,6 +177,7 @@ fun HomeScreen(
     replayYearModifier: Modifier = Modifier,
     /** Applied to the feed rows, not the logo's measured landing slot. */
     feedEntranceModifier: Modifier = Modifier,
+    animatePlaceholders: Boolean = true,
     /**
      * YouTube Music's chips across the top of Home (Energize, Workout,
      * Relax…). The row is only drawn when [onChipSelect] is set. While one is
@@ -203,6 +205,7 @@ fun HomeScreen(
     CompositionLocalProvider(
         LocalArtworkMotion provides (artworkMotion && feedReady),
         LocalArtworkImages provides feedReady,
+        LocalSkeletonShimmer provides animatePlaceholders,
     ) {
     // The loops also hold still while the feed is being scrolled — see
     // LocalArtworkScrolling for why that is asked rather than provided.

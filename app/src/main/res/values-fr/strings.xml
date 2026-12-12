@@ -63,6 +63,7 @@
         <item quantity="other">%1$d albums</item>
     </plurals>
     <string name="songs">Chansons</string>
+    <string name="episodes">Épisodes</string>
     <string name="artists">Artistes</string>
     <string name="albums">Albums</string>
     <string name="no_album_metadata">Aucun de ces titres n\'indique son album.</string>
@@ -444,6 +445,17 @@
     <string name="playlist_reordered">Ordre de la playlist enregistré</string>
     <string name="save_order">Enregistrer</string>
     <string name="reset_to_default">Réinitialiser par défaut</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Saisissez votre serveur Resonance, votre nom d’utilisateur et votre clé API pour activer le scrobbling. Rien n’est pré-rempli — créez d’abord la clé API sur votre serveur, puis saisissez chaque élément.</string>
+    <string name="resonance_server">Serveur</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">Clé API</string>
+    <string name="resonance_enter_details">Saisissez votre serveur et votre clé API</string>
+    <string name="resonance_invalid">Ce serveur, ce nom d’utilisateur ou cette clé API a été refusé. Vérifiez chaque élément et réessayez.</string>
+    <string name="resonance_https_required">Utilisez une adresse https://. Android bloque les connexions http:// non chiffrées.</string>
+    <string name="resonance_threshold">Seuil de scrobble</string>
+    <string name="resonance_threshold_subtitle">Scrobblez une fois cette portion du morceau jouée</string>
     <string name="rich_presence_footer">Affiche ce que vous écoutez sur votre profil Discord.</string>
     <string name="save_name">Enregistrer le nom</string>
     <string name="saved_to_downloads">Enregistrée dans Téléchargements</string>
@@ -453,7 +465,7 @@
     <string name="scrobble_timing">Moment du scrobbling</string>
     <string name="scrobble_tracks">Scrobbler les titres</string>
     <string name="scrobble_tracks_subtitle">Enregistre les écoutes sur votre chronologie Last.fm</string>
-    <string name="scrobbling_footer">Scrobblez vos écoutes sur Last.fm et ListenBrainz.</string>
+    <string name="scrobbling_footer">Scrobblez vos écoutes sur Last.fm, ListenBrainz et Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm et ListenBrainz sont en pause pour cette version et reviendront plus tard. Les connexions existantes restent enregistrées.</string>
     <string name="search_this_folder">Rechercher dans ce dossier</string>
     <string name="search_this_list">Rechercher dans cette liste</string>
@@ -769,6 +781,10 @@
     <string name="listen_together_host_only_subtitle">Les autres écoutent avec vous et peuvent mettre en pause sur leur propre appareil</string>
     <string name="listen_together_host_only_notice">Seul l\'hôte peut contrôler la musique</string>
     <string name="listen_together_leave">Quitter la session</string>
+    <string name="auto_party_leave_confirm">Appuyez à nouveau pour quitter</string>
+    <string name="auto_local_permission_title">Autorisez l’accès à la musique de votre téléphone</string>
+    <string name="auto_local_permission_subtitle">Ouvrez BitChord sur votre téléphone pour l’autoriser</string>
+    <string name="auto_party_ended">La session est terminée</string>
     <string name="listen_together_leave_subtitle">Les autres continuent d\'écouter</string>
     <string name="listen_together_reconnecting">Reconnexion…</string>
     <string name="listen_together_syncing_clock">Mesure de l\'horloge…</string>
@@ -1062,9 +1078,7 @@
 
 
 
-    <string name="auto_quick_picks">Sélection rapide</string>
 
-    <string name="auto_recents">Récents</string>
 
     <string name="auto_liked">Chansons aimées</string>
 
@@ -1076,9 +1090,7 @@
 
     <string name="auto_empty_recents_subtitle">Les chansons que vous écoutez apparaîtront ici</string>
 
-    <string name="auto_empty_quick_picks_title">Aucune suggestion</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Vérifiez votre connexion et réessayez</string>
 
     <string name="auto_empty_playlists_title">Aucune playlist disponible</string>
 
@@ -1086,7 +1098,7 @@
 
     <string name="auto_empty_liked_title">Aucune chanson aimée</string>
 
-    <string name="auto_empty_liked_subtitle">Appuyez sur le cœur d\'une chanson pour l\'enregistrer ici</string>
+    <string name="auto_empty_liked_subtitle">Les chansons que vous aimez apparaîtront ici</string>
 
     <string name="auto_empty_offline_title">Aucune chanson hors ligne</string>
 
@@ -1106,6 +1118,7 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Personnaliser l\'accueil</string>
     <string name="customize_home_subtitle">Afficher, masquer et réorganiser les sections</string>

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Account
+import com.music.bitchord.data.scrobbling.ResonanceManager
 import com.music.bitchord.data.settings.AppSettings
 import kotlin.math.roundToInt
 
@@ -45,6 +46,7 @@ fun AccountAndScrobblingScreen(
     onSignOut: () -> Unit,
     onOpenListenBrainzLogin: () -> Unit,
     onOpenLastfmLogin: () -> Unit,
+    onOpenResonanceLogin: () -> Unit,
     onOpenDiscord: () -> Unit,
     onOpenSpotify: () -> Unit,
     contentPadding: PaddingValues,
@@ -62,6 +64,13 @@ fun AccountAndScrobblingScreen(
     val listenBrainzEnabled by AppSettings.listenBrainzEnabled.collectAsStateWithLifecycle()
     val listenBrainzToken by AppSettings.listenBrainzToken.collectAsStateWithLifecycle()
     val listenBrainzPrimaryArtistOnly by AppSettings.listenBrainzPrimaryArtistOnly.collectAsStateWithLifecycle()
+    val resonanceEnabled by AppSettings.resonanceEnabled.collectAsStateWithLifecycle()
+    val resonanceServer by AppSettings.resonanceServer.collectAsStateWithLifecycle()
+    val resonanceUsername by AppSettings.resonanceUsername.collectAsStateWithLifecycle()
+    val resonanceApiKey by AppSettings.resonanceApiKey.collectAsStateWithLifecycle()
+    val resonancePrimaryArtistOnly by AppSettings.resonancePrimaryArtistOnly.collectAsStateWithLifecycle()
+    val resonanceThresholdPercent by AppSettings.resonanceThresholdPercent.collectAsStateWithLifecycle()
+    val resonanceConfigured = ResonanceManager.isConfigured(resonanceServer, resonanceUsername, resonanceApiKey)
     val discordToken by AppSettings.discordToken.collectAsStateWithLifecycle()
     val discordUsername by AppSettings.discordUsername.collectAsStateWithLifecycle()
     val discordRpcEnabled by AppSettings.discordRpcEnabled.collectAsStateWithLifecycle()
@@ -274,6 +283,61 @@ fun AccountAndScrobblingScreen(
                         onClick = { AppSettings.setLastfmNowPlaying(!lastfmNowPlayingEnabled) },
                     )
                 }
+                RowDivider()
+                SettingsRow(
+                    icon = SfIcons.Cloud,
+                    title = stringResource(R.string.resonance),
+                    subtitle = if (resonanceConfigured) {
+                        stringResource(R.string.signed_in_as, resonanceUsername)
+                    } else {
+                        stringResource(R.string.resonance_enter_details)
+                    },
+                    trailing = {
+                        IosSwitch(
+                            checked = resonanceEnabled,
+                            onCheckedChange = { checked ->
+                                if (checked && !resonanceConfigured) {
+                                    onOpenResonanceLogin()
+                                } else {
+                                    AppSettings.setResonanceEnabled(checked)
+                                }
+                            },
+                        )
+                    },
+                    onClick = {
+                        if (resonanceConfigured) {
+                            AppSettings.clearResonance()
+                        } else {
+                            onOpenResonanceLogin()
+                        }
+                    },
+                )
+                if (resonanceEnabled && resonanceConfigured) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.GraphicEq,
+                        title = stringResource(R.string.scrobble_primary_artist_only),
+                        subtitle = stringResource(R.string.scrobble_primary_artist_only_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = resonancePrimaryArtistOnly,
+                                onCheckedChange = AppSettings::setResonancePrimaryArtistOnly,
+                            )
+                        },
+                        onClick = { AppSettings.setResonancePrimaryArtistOnly(!resonancePrimaryArtistOnly) },
+                    )
+                    RowDivider()
+                    SliderRow(
+                        icon = SfIcons.Tune,
+                        title = stringResource(R.string.resonance_threshold),
+                        subtitle = stringResource(R.string.resonance_threshold_subtitle),
+                        value = "$resonanceThresholdPercent%",
+                        sliderValue = resonanceThresholdPercent.toFloat(),
+                        onSliderValue = { AppSettings.setResonanceThresholdPercent(it.roundToInt()) },
+                        valueRange = 10f..100f,
+                        steps = 17,
+                    )
+                }
             }
 
             if (lastfmEnabled && lastfmSessionKey.isNotBlank()) {
@@ -330,6 +394,13 @@ fun AccountAndScrobblingScreen(
                 SettingsRow(
                     icon = SfIcons.History,
                     title = "Last.fm",
+                    subtitle = stringResource(R.string.back_in_future_version),
+                    enabled = false,
+                )
+                RowDivider()
+                SettingsRow(
+                    icon = SfIcons.Cloud,
+                    title = stringResource(R.string.resonance),
                     subtitle = stringResource(R.string.back_in_future_version),
                     enabled = false,
                 )

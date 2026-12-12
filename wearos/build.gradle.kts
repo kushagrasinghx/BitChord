@@ -154,8 +154,8 @@ dependencies {
 
     // The watch as the speaker: a player reading from the phone, in a session
     // so it plays on with the screen off. Same Media3 as the phone app.
-    implementation("androidx.media3:media3-exoplayer:1.11.0")
-    implementation("androidx.media3:media3-session:1.11.0")
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-session:1.11.1")
 
     // The Data Layer: state from the phone, commands to it.
     implementation("com.google.android.gms:play-services-wearable:20.0.1")

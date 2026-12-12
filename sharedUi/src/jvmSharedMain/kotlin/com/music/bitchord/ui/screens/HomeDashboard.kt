@@ -1,6 +1,11 @@
 package com.music.azmusic.ui.screens
 
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
+import com.music.azmusic.sharedui.resources.*
+import com.music.azmusic.ui.player.appLanguageTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -31,6 +36,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -86,8 +94,10 @@ private val HOME_MOODS = listOf(
     TopPickMood.FEELING_BLUE,
 )
 
-private fun isIndonesian(): Boolean = Locale.getDefault().language == "id"
+@Composable
+private fun isIndonesian(): Boolean = Locale.forLanguageTag(appLanguageTag()).language == "id"
 
+@Composable
 private fun tr(id: String, en: String): String = if (isIndonesian()) id else en
 
 /** The shelf of what the listener played, falling back to a track-row shelf. */
@@ -115,7 +125,7 @@ private val GENERIC_KEYS = listOf(
 )
 
 private fun HomeShelf.relevance(): Int {
-    val t = title.lowercase()
+    val t = title.lowercase(Locale.ROOT)
     return when {
         PERSONAL_KEYS.any { t.contains(it) } -> 0
         GENERIC_KEYS.any { t.contains(it) } -> 2
@@ -123,24 +133,46 @@ private fun HomeShelf.relevance(): Int {
     }
 }
 
-internal fun List<HomeShelf>.recommendationShelves(): List<HomeShelf> {
+/** Known artists are a tie-breaker, not a reason to remove discovery shelves. */
+internal fun List<HomeShelf>.recommendationShelves(
+    favouriteArtists: List<String> = emptyList(),
+): List<HomeShelf> {
     val played = playedShelf()
-    val seen = HashSet<String>()
-    played?.items?.forEach { item ->
-        val id = item.videoId ?: item.browseId
-        if (id != null) seen.add(id)
-    }
-    return filter { it !== played && it.layout != ShelfLayout.VIDEO && it.items.size >= 3 }
-        .sortedWith(compareBy<HomeShelf> { it.relevance() }.thenByDescending { HomeAffinity.score(it.kindKey()) })
-        .mapNotNull { shelf ->
-            val fresh = shelf.items.filter { item ->
-                if (item.hidden()) return@filter false
-                val id = item.videoId ?: item.browseId
-                id == null || seen.add(id)
-            }
-            if (fresh.size >= 3) shelf.copy(items = fresh) else null
+    val artists = favouriteArtists.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.toSet()
+    fun HomeShelf.artistMatches(): Int = items.count { item ->
+        item.subtitle.lowercase(Locale.ROOT).split(" • ", " · ", ", ", " & ").any { it.trim() in artists }
+    }.coerceAtMost(3)
+    fun ShelfItem.identity(): String? = videoId?.let { "v:$it" } ?: browseId?.let { "b:$it" }
+    val seen = played?.items?.mapNotNull { it.identity() }?.toMutableSet() ?: mutableSetOf()
+    val selected = mutableListOf<HomeShelf>()
+    val kinds = mutableMapOf<String, Int>()
+    val candidates = filter { it !== played && it.layout != ShelfLayout.VIDEO }
+        .sortedWith(compareBy<HomeShelf> { it.relevance() }
+            .thenByDescending { it.artistMatches() }
+            .thenByDescending { HomeAffinity.score(it.kindKey()) })
+    // Prefer breadth, then fill remaining slots if the catalogue has only one kind.
+    fun add(shelf: HomeShelf): Boolean {
+        val local = HashSet<String>()
+        val fresh = shelf.items.filter { item ->
+            val id = item.identity()
+            !item.hidden() && id != null && id !in seen && local.add(id)
         }
-        .take(RECOMMENDATION_SHELVES)
+        if (fresh.size < 3) return false
+        seen.addAll(fresh.mapNotNull { it.identity() })
+        selected.add(shelf.copy(items = fresh))
+        kinds[shelf.kindKey()] = (kinds[shelf.kindKey()] ?: 0) + 1
+        return true
+    }
+    val deferred = mutableListOf<HomeShelf>()
+    for (shelf in candidates) {
+        if (selected.size == RECOMMENDATION_SHELVES) break
+        if ((kinds[shelf.kindKey()] ?: 0) >= 2) deferred.add(shelf) else add(shelf)
+    }
+    for (shelf in deferred) {
+        if (selected.size == RECOMMENDATION_SHELVES) break
+        add(shelf)
+    }
+    return selected
 }
 
 internal fun LazyListScope.homeDashboardItems(
@@ -170,7 +202,7 @@ internal fun LazyListScope.homeDashboardItems(
 
     val played = shelves.playedShelf()?.playableItems().orEmpty().filterNot { it.hidden() }
     // A listener with history gets their own things first; a new one gets people to try first.
-    val returning = played.size >= 3
+    val returning = recentSongs.size >= 3 || played.size >= 3
     val creatorItems = buildCreators(creators, shelves)
     val orderedMoods = moodsForNow()
     fun creatorsRow() {
@@ -200,7 +232,10 @@ internal fun LazyListScope.homeDashboardItems(
             }
         }
     }
-    val quick = played.take(QUICK_TILES)
+    val quick = (recentSongs.filter { it.videoId != null } + played)
+        .filterNot { it.hidden() }
+        .distinctBy { it.videoId ?: it.browseId }
+        .take(QUICK_TILES)
     if (quick.size >= 2) {
         item(key = "home-quick", contentType = "home-quick") {
             Column(
@@ -232,30 +267,36 @@ internal fun LazyListScope.homeDashboardItems(
 
     if (onMoodClick != null) {
         item(key = "home-moods", contentType = "home-moods") {
-            ShelfRow(
-                contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(bottom = 22.dp),
-            ) {
-                items(orderedMoods) { mood ->
-                    val title = stringResource(mood.titleRes())
-                    val surface = LocalHomeSurface.current
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .then(surface(Modifier, RoundedCornerShape(50)))
-                            .longPressMenuClickable(
-                                onClick = {
-                                    HomeAffinity.hit("mood:" + mood.name)
-                                    onMoodClick(mood, title)
-                                },
-                                onLongClick = null,
-                            )
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                    )
+            Column {
+                HomeSectionLabel(tr("Suasana hari ini", "Set the mood"),
+                    tr("Pilih suasana, temukan lagu berikutnya.", "Pick a feeling. Find your next favourite."))
+                ShelfRow(
+                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(bottom = 22.dp),
+                ) {
+                    items(orderedMoods) { mood ->
+                        val title = stringResource(mood.titleRes())
+                        val surface = LocalHomeSurface.current
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .semantics { role = Role.Button }
+                                .then(surface(Modifier, RoundedCornerShape(16.dp)))
+                                .longPressMenuClickable(
+                                    onClick = {
+                                        HomeAffinity.hit("mood:" + mood.name)
+                                        onMoodClick(mood, title)
+                                    },
+                                    onLongClick = null,
+                                )
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                        )
+                    }
                 }
             }
         }
@@ -284,6 +325,17 @@ internal fun LazyListScope.homeDashboardItems(
                 isPlaying = isPlaying,
             )
         }
+    }
+}
+
+@Composable
+private fun HomeSectionLabel(title: String, subtitle: String) {
+    Column(Modifier.padding(horizontal = PAGE_GUTTER).padding(bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -327,10 +379,10 @@ private fun QuickTile(
     onLongPress: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
-            .height(56.dp)
+            .heightIn(min = 68.dp)
             .then(LocalHomeSurface.current(Modifier, shape))
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
@@ -340,7 +392,7 @@ private fun QuickTile(
             model = item.thumbnailUrl.artworkAt(ROW_ART_PX),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(56.dp).thumbnailBorder(shape),
+            modifier = Modifier.padding(start = 6.dp).size(52.dp).thumbnailBorder(RoundedCornerShape(11.dp)),
         )
         Text(
             text = item.title,
@@ -433,9 +485,11 @@ private fun ResumeCard(song: Song, isPlaying: Boolean, progress: () -> Float, on
             .padding(bottom = 16.dp)
             .fillMaxWidth()
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .longPressMenuClickable(onClick = onClick, onLongClick = null)
-            .padding(12.dp),
+            .background(Brush.linearGradient(listOf(
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.surfaceVariant,
+            )))
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(
@@ -446,7 +500,7 @@ private fun ResumeCard(song: Song, isPlaying: Boolean, progress: () -> Float, on
         )
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(
-                text = tr("Lanjutkan", "Continue"),
+                text = if (isPlaying) tr("SEDANG DIPUTAR", "NOW PLAYING") else tr("LANJUTKAN MUSIKMU", "BACK TO YOUR MUSIC"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -467,13 +521,20 @@ private fun ResumeCard(song: Song, isPlaying: Boolean, progress: () -> Float, on
             Spacer(Modifier.height(8.dp))
             ResumeProgress(progress)
         }
-        Icon(
-            imageVector = if (isPlaying) androidx.compose.material.icons.Icons.Rounded.Pause
-            else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(32.dp),
-        )
+        FilledIconButton(
+            onClick = onClick,
+            modifier = Modifier.size(52.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+        ) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
+                modifier = Modifier.size(28.dp),
+            )
+        }
     }
 }
 
@@ -515,7 +576,9 @@ object HomeAffinity {
         loaded = true
         read()?.lineSequence()?.forEach { line ->
             val parts = line.split('\t')
-            if (parts.size == 2) parts[1].toFloatOrNull()?.let { counts[parts[0]] = it }
+            if (parts.size == 2) parts[1].toFloatOrNull()
+                ?.takeIf { it.isFinite() && it >= 0f }
+                ?.let { counts[parts[0]] = it.coerceAtMost(1000f) }
         }
     }
 

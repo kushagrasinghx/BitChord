@@ -5,7 +5,6 @@ import androidx.compose.material.icons.rounded.Mic
 import com.music.azmusic.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -23,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,7 +43,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 /**
  * True where a search field sits on a surface its host draws — the top bar's
  * pill — so the field draws no fill of its own and takes that surface's height
- * rather than its own 46dp.
+ * rather than its own 52dp.
  */
 val LocalSearchFieldOnSurface = staticCompositionLocalOf { false }
 
@@ -97,30 +96,26 @@ fun SearchField(
                 } else {
                     // Fixed height prevents the row from growing when text is entered
                     Modifier
-                        .height(46.dp)
-                        .then(LocalSearchSurface.current(Modifier, RoundedCornerShape(11.dp)))
+                        .height(52.dp)
+                        .then(LocalSearchSurface.current(Modifier, RoundedCornerShape(18.dp)))
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch
             // target, so it's given the room by pulling the field's own start
             // padding in rather than by pushing the glyph and the text along.
-            .padding(start = 8.dp, end = 12.dp),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The search button. It reads as one — a magnifier at the head of a
         // text field is the search affordance on every platform — and now that
         // pressing it is the only thing that runs a search, leaving it
         // decorative would mean the keyboard's own key was the single way in.
-        Icon(
-            Icons.Rounded.Search,
-            contentDescription = stringResource(Res.string.search),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .clickable(enabled = query.isNotBlank(), onClick = submit)
-                .padding(6.dp),
-        )
+        IconButton(onClick = submit, enabled = query.isNotBlank(), modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Rounded.Search,
+                contentDescription = stringResource(Res.string.search),
+                tint = if (query.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp))
+        }
         Spacer(Modifier.width(4.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) {
@@ -150,13 +145,10 @@ fun SearchField(
             )
         }
         if (query.isEmpty() && onVoice != null) {
-            Box(
-                modifier = Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onVoice),
-                contentAlignment = Alignment.Center,
-            ) {
+            IconButton(onClick = onVoice, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Rounded.Mic,
-                    contentDescription = "Voice search",
+                    contentDescription = stringResource(Res.string.voice_search),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
@@ -165,18 +157,13 @@ fun SearchField(
         // Emptying the field is also how the recent searches are got back to,
         // so it needs to be one tap rather than a held backspace.
         if (query.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        onQueryChange("")
-                        // Clearing is an edit, not a dismissal: leave the user
-                        // ready to immediately type their next search.
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
-                    },
-                contentAlignment = Alignment.Center,
+            IconButton(
+                modifier = Modifier.size(48.dp),
+                onClick = {
+                    onQueryChange("")
+                    focusRequester.requestFocus()
+                    keyboardController?.show()
+                },
             ) {
                 Icon(
                     Icons.Rounded.Close,

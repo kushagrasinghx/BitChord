@@ -238,7 +238,7 @@ fun HomeScreen(
                     isPlaying = isPlaying,
                 )
             }
-            if (!SIMPLE_HOME && onTopPickClick != null) {
+            if (onTopPickClick != null) {
                 when {
                     !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
                         TopPicksShelf(
@@ -266,7 +266,7 @@ fun HomeScreen(
                         recentlyPlayedSkeleton()
                     }
                     itemsIndexedShelves(
-                        shelves = if (SIMPLE_HOME) state.data.recommendationShelves() else state.data,
+                        shelves = if (SIMPLE_HOME) state.data.recommendationShelves(creators.map { it.title }) else state.data,
                         onMoodClick = if (SIMPLE_HOME) null else onMoodClick,
                         onMoodsShowAll = onMoodsShowAll,
                         onItemClick = onItemClick,

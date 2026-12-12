@@ -291,4 +291,5 @@
       <string name="mix_view_seconds">%1$d dtk</string>
       <string name="mix_view_bpm">%1$d bpm</string>
       <string name="automix_overview_unavailable">Tidak ada transisi Automix berikutnya</string>
+    <string name="voice_search">Pencarian suara</string>
 </resources>

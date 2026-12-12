@@ -787,10 +787,6 @@ private fun BitChordApp(
     // is still in flight — read by the long-press sheet so it can show a
     // loading row instead of the two just being absent while it waits.
     var linksLoading by remember { mutableStateOf(false) }
-    // Which track the playlist picker is adding, or null when it's closed.
-    // Separate from [songActions] so the menu can close behind it — the picker
-    // is the next step, not a second sheet stacked on the first.
-    var playlistTarget by remember { mutableStateOf<Song?>(null) }
     // Which credited artist of a collaboration to open, or null when the picker
     // is closed. Separate from [songActions] for the same reason as
     // [playlistTarget]: the menu closes behind the picker it hands over to.
@@ -1001,6 +997,12 @@ private fun BitChordApp(
     val googleAccounts by viewModel.googleAccounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
     val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
+    // Keep a pending playlist operation with the listener who started it.
+    var playlistTarget by remember(activeAccountId, activeProfileId) { mutableStateOf<Song?>(null) }
+    var pendingPlaylistUpload by remember(activeAccountId, activeProfileId) {
+        mutableStateOf<Pair<Song, (Song) -> Unit>?>(null)
+    }
+    var playlistDestinationTarget by remember(activeAccountId, activeProfileId) { mutableStateOf<Song?>(null) }
     val historyState by viewModel.history.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
@@ -3953,7 +3955,7 @@ private fun BitChordApp(
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
                                 pullState = libraryPull,
                                 contentPadding = listPadding,
-                                links = libraryLinks(),
+                                links = libraryLinks(signedIn),
                                 deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
                             )
                         }
@@ -4783,11 +4785,13 @@ private fun BitChordApp(
                 },
                 onAddToPlaylist = {
                     songActions = null
-                    if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
-                        offlinePlaylistTarget = song
-                    } else {
-                        viewModel.loadPlaylists()
-                        playlistTarget = song
+                    when {
+                        song.isDevicePlaylistTrack() && signedIn -> playlistDestinationTarget = song
+                        song.isDevicePlaylistTrack() -> offlinePlaylistTarget = song
+                        else -> {
+                            viewModel.loadPlaylists()
+                            playlistTarget = song
+                        }
                     }
                 },
                 onRemoveFromPlaylist = editable?.let {
@@ -5295,46 +5299,109 @@ private fun BitChordApp(
             )
         }
 
-        // ---- Add to playlist / new playlist ----
-        // One sheet for both, because they are one decision: the list of
-        // playlists with a way to make another. `creatingPlaylist` opens it
-        // straight onto the form, which is what the Library tile means.
-        if (playlistTarget != null || creatingPlaylist) {
-            val target = playlistTarget
-            val dismiss = {
-                playlistTarget = null
-                creatingPlaylist = false
-            }
-            PlaylistPickerSheet(
-                playlists = playlists,
-                loading = playlistsLoading,
-                song = target,
-                startCreating = target == null,
-                onDismiss = dismiss,
-                onAdd = { picked ->
-                    target?.let { song ->
-                        viewModel.addToPlaylists(picked, song) { added, alreadyThere, failed ->
-                            // One line for the whole batch, saying the outcome
-                            // that matters most: what went in, else that it was
-                            // all there already, else that it didn't work.
-                            showQueueNotice(
-                                when {
-                                    added > 1 -> context.resources.getQuantityString(
-                                        R.plurals.added_to_playlists_notice, added, added,
-                                    )
-                                    added == 1 -> context.getString(R.string.song_added_to_playlist)
-                                    alreadyThere > 0 && failed == 0 ->
-                                        context.getString(R.string.song_already_in_playlist)
-                                    else -> context.getString(R.string.failed)
-                                },
-                            )
+        Isolated {
+            playlistDestinationTarget?.let { song ->
+                val dismiss = { playlistDestinationTarget = null }
+                BackHandler(onBack = dismiss)
+                ChoiceAlert<Boolean?>(
+                    hazeState = hazeState,
+                    title = stringResource(R.string.add_to_playlist),
+                    message = null,
+                    options = listOf(false, true),
+                    selected = null,
+                    label = { online ->
+                        context.getString(if (online == true) R.string.upload_playlist_youtube else R.string.upload_playlist_device)
+                    },
+                    onSelect = { online ->
+                        dismiss()
+                        if (online == true) {
+                            viewModel.loadPlaylists()
+                            playlistTarget = song
+                        } else {
+                            offlinePlaylistTarget = song
                         }
-                    }
-                },
-                onCreate = { title, privacy ->
-                    viewModel.createPlaylist(title, privacy, target)
-                },
-            )
+                    },
+                    onDismiss = dismiss,
+                )
+            }
+            // ---- Add to playlist / new playlist ----
+            // One sheet for both, because they are one decision: the list of
+            // playlists with a way to make another. `creatingPlaylist` opens it
+            // straight onto the form, which is what the Library tile means.
+            if (playlistTarget != null || creatingPlaylist) {
+                val target = playlistTarget
+                val dismiss = {
+                    playlistTarget = null
+                    creatingPlaylist = false
+                }
+                PlaylistPickerSheet(
+                    playlists = playlists,
+                    loading = playlistsLoading,
+                    song = target,
+                    startCreating = target == null,
+                    onDismiss = dismiss,
+                    onAdd = { picked ->
+                        target?.let { song ->
+                            val add: (Song) -> Unit = { remoteSong ->
+                                viewModel.addToPlaylists(picked, remoteSong) { added, alreadyThere, failed ->
+                                    showQueueNotice(
+                                        when {
+                                            song.isDevicePlaylistTrack() && failed > 0 ->
+                                                context.getString(R.string.upload_playlist_add_failed)
+                                            added > 1 -> context.resources.getQuantityString(
+                                                R.plurals.added_to_playlists_notice, added, added,
+                                            )
+                                            added == 1 -> context.getString(R.string.song_added_to_playlist)
+                                            alreadyThere > 0 && failed == 0 ->
+                                                context.getString(R.string.song_already_in_playlist)
+                                            else -> context.getString(R.string.failed)
+                                        },
+                                    )
+                                }
+                            }
+                            if (song.isDevicePlaylistTrack()) pendingPlaylistUpload = song to add else add(song)
+                        }
+                    },
+                    onCreate = { title, privacy ->
+                        if (target != null && target.isDevicePlaylistTrack()) {
+                            pendingPlaylistUpload = target to { uploaded ->
+                                viewModel.createPlaylist(title, privacy, uploaded) { created ->
+                                    showQueueNotice(context.getString(
+                                        if (created) R.string.song_added_to_playlist else R.string.upload_playlist_create_failed,
+                                    ))
+                                }
+                            }
+                        } else {
+                            viewModel.createPlaylist(title, privacy, target)
+                        }
+                    },
+                )
+            } else {
+                pendingPlaylistUpload?.let { (song, finish) ->
+                    val uploadAccountId = activeAccountId
+                    val uploadProfileId = activeProfileId
+                    PlaylistPickerSheet(
+                        playlists = emptyList(),
+                        loading = false,
+                        song = song,
+                        onDismiss = { pendingPlaylistUpload = null },
+                        uploadListenerKey = if (uploadAccountId != null && uploadProfileId != null) {
+                            "$uploadAccountId:$uploadProfileId"
+                        } else null,
+                        onPickUploadedSong = { uploaded ->
+                            pendingPlaylistUpload = null
+                            if (viewModel.activeAccountId.value == uploadAccountId &&
+                                viewModel.activeProfileId.value == uploadProfileId
+                            ) {
+                                finish(uploaded)
+                            }
+                        },
+                        onAdd = {},
+                        onCreate = { _, _ -> },
+                    )
+                }
+            }
+
         }
 
         albumPlaylistTarget?.let { target ->
@@ -5397,6 +5464,7 @@ private fun BitChordApp(
                 song = target,
                 startCreating = target == null,
                 offline = true,
+
                 onDismiss = dismiss,
                 onAdd = { picked ->
                     target?.let { song ->
@@ -6945,3 +7013,6 @@ private fun homeSectionsFor(
         add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
     }
 }.distinctBy { it.key }
+
+private fun Song.isDevicePlaylistTrack(): Boolean = localUri != null &&
+    (videoId.startsWith("content://") || videoId.startsWith("file://"))

@@ -7,6 +7,7 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
@@ -17,11 +18,18 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
+import io.ktor.http.formUrlEncode
+import io.ktor.http.withCharset
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.util.cio.readChannel
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PlaylistMove
 import com.music.bitchord.data.model.PlaylistPrivacy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,6 +49,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
@@ -950,6 +959,113 @@ object Innertube {
     // the session cookie [postMusic] already signs with. None of it needs a
     // new credential or a different client — the same WEB_REMIX identity that
     // reads the library is the one allowed to edit it.
+
+    private val uploadClient by lazy { client.config { followRedirects = false } }
+
+    class PrivateUploadSession internal constructor(
+        internal val credentials: String,
+        internal val channel: ChannelSelection?,
+    ) {
+        fun isCurrent(): Boolean = credentials == cookie && channel === channelOverride
+    }
+
+    fun privateUploadSession(): PrivateUploadSession? = cookie?.let { PrivateUploadSession(it, channelOverride) }
+
+    suspend fun uploadPrivateTrack(file: File, filename: String, listener: PrivateUploadSession) {
+        if (!listener.isCurrent()) throw NotSignedInException()
+        ensureSessionScope()
+        if (!listener.isCurrent()) throw NotSignedInException()
+        val credentials = listener.credentials
+        val session = scope
+        val authUser = listener.channel?.authUser ?: session?.authUser ?: "0"
+        val pageId = if (listener.channel != null) listener.channel.pageId else session?.pageId
+        val authorization = sapisidFrom(credentials)?.let { sapisidHash(it) }
+            ?: throw NotSignedInException()
+        val size = file.length()
+        require(size in 1L until 314_572_800L)
+        val authHeaders: HttpRequestBuilder.() -> Unit = {
+            header("User-Agent", WEB_USER_AGENT)
+            header("X-Goog-Upload-Protocol", "resumable")
+            header("Cookie", credentials)
+            header("Authorization", authorization)
+            header("Origin", MUSIC_ORIGIN)
+            header("X-Origin", MUSIC_ORIGIN)
+            header("Referer", "$MUSIC_ORIGIN/")
+            header("X-Goog-AuthUser", authUser)
+            pageId?.let { header("X-Goog-PageId", it) }
+        }
+        val uploadContentType = ContentType.Application.FormUrlEncoded.withCharset(Charsets.UTF_8)
+        val start = uploadClient.post("https://upload.youtube.com/upload/usermusic/http") {
+            parameter("authuser", authUser)
+            authHeaders()
+            header("X-Goog-Upload-Command", "start")
+            header("X-Goog-Upload-Header-Content-Length", size)
+            contentType(uploadContentType)
+            setBody(listOf("filename" to filename).formUrlEncode().encodeToByteArray())
+        }
+        val sessionUrl = Url(checkNotNull(start.headers["X-Goog-Upload-URL"]))
+        check(sessionUrl.protocol.name == "https" && sessionUrl.host == "upload.youtube.com")
+        fun requireSameAccount() {
+            if (!listener.isCurrent() || authUserFor(scope) != authUser || pageIdFor(scope) != pageId) {
+                throw NotSignedInException()
+            }
+        }
+
+        suspend fun sendRemaining(offset: Long) {
+            requireSameAccount()
+            val response = uploadClient.post(sessionUrl.toString()) {
+                authHeaders()
+                header("X-Goog-Upload-Command", if (offset == size) "finalize" else "upload, finalize")
+                header("X-Goog-Upload-Offset", offset)
+                timeout {
+                    requestTimeoutMillis = 600_000
+                    socketTimeoutMillis = 120_000
+                }
+                if (offset == size) {
+                    setBody(ByteArray(0))
+                } else {
+                    setBody(object : OutgoingContent.ReadChannelContent() {
+                        override val contentType = uploadContentType
+                        override val contentLength = size - offset
+                        override fun readFrom() = file.readChannel(start = offset)
+                    })
+                }
+            }
+            check(response.status == HttpStatusCode.OK)
+        }
+
+        try {
+            sendRemaining(offset = 0)
+        } catch (conflict: ResponseException) {
+            if (conflict.response.status != HttpStatusCode.Conflict) throw conflict
+            requireSameAccount()
+            // The server may have accepted bytes before replying with a conflict.
+            val status = try {
+                uploadClient.post(sessionUrl.toString()) {
+                    authHeaders()
+                    header("X-Goog-Upload-Command", "query")
+                    setBody(ByteArray(0))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                throw conflict
+            }
+            val received = status.headers["X-Goog-Upload-Size-Received"]?.toLongOrNull()
+            if (!resumePrivateUpload(status.headers["X-Goog-Upload-Status"], received, size, ::sendRemaining)) throw conflict
+        }
+        requireSameAccount()
+    }
+
+    const val PRIVATE_UPLOADS_BROWSE_ID = "FEmusic_library_privately_owned_tracks"
+
+    suspend fun privateUploadsPage(): JsonObject {
+        requireSession()
+        return browse(PRIVATE_UPLOADS_BROWSE_ID, params = "ggMGKgQIABAB")
+    }
+
+    suspend fun recentPrivateUploads(): List<com.music.bitchord.data.model.Song> =
+        InnertubeParser.collectSongsDeep(privateUploadsPage()).filter { UploadedTracks.contains(it.videoId) }
 
     /** A write attempted without a session; the caller has a sign-in prompt to show. */
     class NotSignedInException : IllegalStateException("Sign in to YouTube Music to do that")

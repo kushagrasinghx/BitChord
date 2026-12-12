@@ -54,6 +54,7 @@ pub fn build(b: *std.Build) void {
     const automation_enabled = b.option(bool, "automation", "Enable Native SDK automation artifacts") orelse false;
     const webview_inspection = b.option(bool, "webview-inspect", "Enable macOS system WebView inspection (default: Debug builds only)");
     const js_bridge_enabled = b.option(bool, "js-bridge", "Enable optional JavaScript bridge stubs") orelse false;
+    const addon_auth_url = b.option([]const u8, "addon-auth-url", "Addon verification service base URL (empty disables addon auth)") orelse "";
     const web_engine_override = b.option(WebEngineOption, "web-engine", "Override app.zon web engine: system, chromium");
     const web_layer_override = b.option(WebLayerOption, "web-layer", "Override app.zon webview_layer: auto, include, exclude");
     const cef_dir_override = b.option([]const u8, "cef-dir", "Override CEF root directory for Chromium builds");
@@ -110,6 +111,7 @@ pub fn build(b: *std.Build) void {
     // release binary never inherits the development binary's setting.
     options.addOption(?bool, "webview_inspection", webview_inspection);
     options.addOption(bool, "js_bridge", js_bridge_enabled);
+    options.addOption([]const u8, "addon_auth_url", addon_auth_url);
     options.addOption(bool, "web_layer", web_layer);
     const options_mod = options.createModule();
 
@@ -125,6 +127,7 @@ pub fn build(b: *std.Build) void {
     app_mod.addImport("native_sdk", native_sdk_mod);
     app_mod.addImport("runner", runner_mod);
     app_mod.addImport("proxy", localModule(b, target, optimize, "src/proxy.zig"));
+    app_mod.addImport("build_options", options_mod);
     if (app_config.sqlite_capability) addSqliteEngine(b, app_mod, native_sdk_path);
     addMacosInfoPlist(b, app_mod, target, app_config);
     const exe = b.addExecutable(.{
@@ -214,6 +217,7 @@ pub fn build(b: *std.Build) void {
         package_runner_mod.addImport("relational_migrations", package_migrations_mod);
         const package_app_mod = localModule(b, target, package_optimize, "src/main.zig");
         package_app_mod.addImport("proxy", localModule(b, target, package_optimize, "src/proxy.zig"));
+        package_app_mod.addImport("build_options", options_mod);
         // ReleaseFast leaves symbol/debug data in (measured 18 MiB
         // unstripped vs 3.8 MiB stripped for this shell): ship stripped.
         // `strip` lives on the module in Zig 0.16, not on the executable.

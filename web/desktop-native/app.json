@@ -21,7 +21,12 @@
             { "name": "bitchord.playback.set", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
             { "name": "bitchord.playback.saveNow", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
             { "name": "bitchord.paths.root", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
-            { "name": "bitchord.bridgeCall", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] }
+            { "name": "bitchord.bridgeCall", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.downloads.begin", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.downloads.chunk", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.downloads.commit", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.downloads.abort", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.downloads.reveal", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] }
         ]
     },
     "web_engine": "system",

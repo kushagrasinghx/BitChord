@@ -137,9 +137,20 @@ if you prefer it locally, but it doesn't change the build.
   labeled identity corrupted text formats (youtubei.js could not
   extract the player id from a gzipped `iframe_api`, leaving Home
   on skeleton loaders forever).
+- Addon host (automation round-trips, sandboxed data dir):
+  loadSources null → saveSources → loadSources round-trip with the
+  plaintext absent from `bitchord-addons.json` at rest (sealed,
+  verified by offline AES-GCM decrypt); checkAuth/auth-fetch refuse
+  `unauthenticated` with no verification service configured;
+  anonymous addon.fetch returns upstream status/body. Lyrics:
+  permission denied → request → granted → fetch 200 against
+  lrclib.net; unlisted origins refused `forbidden`. Downloads:
+  begin/chunk/commit writes the expected cleaned, numbered files
+  under `~/Music/BitChord/downloads`; bad extensions refuse;
+  abort removes the temp file.
 - `yt.fetch` (bridge): anonymous fetch served host-side; the ping
-  result claims the `yt` capability (the page gates every music
-  query on it). Signed-in auth (`yt.auth`) remains unsupported
+  result claims the `yt`, `addon` and `lyrics` capabilities (the page
+  gates music queries on `yt`). Signed-in auth (`yt.auth`) remains unsupported
   until the extension host lands, so requests browse anonymously.
 - Dev loop: `node scripts/native.mjs dev` serves Vite on
   `http://127.0.0.1:5173/` and the shell loads it
@@ -158,32 +169,43 @@ Done: system-WebView shell loading the real player (dev + packaged),
 JSON file stores behind the bridge (`bitchord.settings.*`,
 `bitchord.config.*`, `bitchord.playback.*`, `bitchord.paths.root`,
 `bitchord.ping`, `bitchord.appInfo`), the page-side `DesktopApi`
-adapter in `web/app/src/desktop.ts` (settings/config/playback/paths;
-downloads refuse honestly until a chunked transfer exists — bridge
-messages are size-limited), the extension-bridge relay stub
-(ping/loadSources answer empty-but-valid, everything else returns
-`unsupported` fast), and the HTTP loopback proxy (`/yt/`, `/media/`,
-`/party/`) with the page routing origin-sensitive traffic through
-it. Party **WebSockets connect directly** (the proxy is HTTP-only),
-so the party server sees a browser Origin for the socket while HTTP
-calls arrive origin-less as from a native app.
+adapter in `web/app/src/desktop.ts` (downloads stream over chunked
+begin/chunk/commit bridge calls into `~/Music/BitChord/downloads`,
+mirroring Electron's naming/validation), the extension-bridge relay
+to `bitchord.bridgeCall` serving anonymous `yt.fetch`, the addon
+host (`addon.fetch` with the 401-BitChord auth loop,
+`addon.checkAuth`, `addon.loadSources`/`saveSources` with sources
+sealed at rest, and the P-256 attestation flow against the
+build-time `-Daddon-auth-url` service — empty disables auth exactly
+like Electron builds without `BITCHORD_ADDON_AUTH_URL`), lyrics
+(`lyrics.fetch` with the known-origin allowlist and persisted
+grants, Apple amp-api header rule), and the HTTP loopback proxy
+(`/yt/`, `/media/`, `/party/`) with the page routing
+origin-sensitive traffic through it. Party **WebSockets connect
+directly** (the proxy is HTTP-only), so the party server sees a
+browser Origin for the socket while HTTP calls arrive origin-less
+as from a native app. `.github/workflows/native.yml` builds and
+uploads the Linux package in CI.
 
-Not ported yet, roughly in order:
+Not ported (SDK limits, degraded honestly rather than faked):
 
-1. Extension host: `addon.fetch`/`checkAuth` (addon auth + encrypted
-   source storage), `yt.*`/`spotify.*`/`discord.*`/`lyrics.*`
-   bridge methods, auth child windows and page scripting (the
-   Discord sign-in read has no Native equivalent yet).
-2. Downloads: chunked `bitchord.downloads.*` transfer (begin/chunk/
-   commit) replacing the current honest refusal.
-3. Window chrome: minimize/maximize/fullscreen/thumbar have no
-   builtin bridge verbs (close/focus/list exist); the page uses OS
-   decorations + DOM fullscreen meanwhile. Tray is unsupported on
-   Linux in Native SDK, so `closeToTray` is stored but closing
-   quits there.
-4. Notifications, media keys, auto-update, installers and signing
-   (macOS is the only signing path today; Windows packaging is a
-   directory artifact, Linux an install tree).
+1. Signed-in browser accounts: `yt.auth*`, `spotify.*`,
+   `discord.*`. Electron reads session cookies (SAPISID, sp_dc,
+   Discord tokens via page scripting) through its extension host;
+   the Native hosts expose no cookie-store or JS-eval seam to Zig
+   bridge handlers, and the ping therefore doesn't claim
+   `yt.auth`/`spotify`/`discord` — the page shows those features
+   unavailable and browses YouTube anonymously via the proxy.
+2. Window chrome: minimize/maximize/fullscreen/thumbar have no
+   builtin bridge verbs (list/create/focus/close only), so the
+   adapter omits `window`/`windowControls` and the page uses OS
+   decorations + DOM fullscreen. Tray is unsupported on Linux in
+   Native SDK (close = quit there; `closeToTray` is stored but not
+   honored on Linux).
+3. Distribution beyond CI artifacts: installers and code signing
+   are manual steps per platform (macOS signing/notarization is
+   the only tooled path; Windows packages as a directory, Linux as
+   an install tree), and the SDK's native update feed is macOS-only.
 
 Native SDK 0.11.x is experimental and pre-1.0; capabilities vary by
 platform — see https://native-sdk.dev/docs/platform-support before

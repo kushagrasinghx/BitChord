@@ -63,6 +63,11 @@ data class Song(
      */
     val isVideoOrigin: Boolean = isVideo,
     /**
+     * A podcast episode rather than music, by the type YouTube's own row
+     * states. Replay leaves these off its charts and counts only their minutes.
+     */
+    val isPodcast: Boolean = false,
+    /**
      * This track's identity *within one playlist*, which is not its [videoId]:
      * the same song added twice is two entries with two set-video-ids, and
      * removing one of them is only expressible in those terms. Present only on
@@ -149,8 +154,6 @@ data class Song(
      * non-history rows (e.g. search results, library).
      */
     val feedbackToken: String? = null,
-    /** A podcast episode rather than music: listened to like a song, but not one. */
-    val isEpisode: Boolean = false,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY
@@ -603,6 +606,18 @@ private fun HomeShelf.browseKeys(): Set<String> = items.mapNotNullTo(HashSet()) 
 data class HomeFeed(
     val shelves: List<HomeShelf>,
     val continuation: String?,
+    /** The mood chips across the top of YouTube Music's Home; only the first page has them. */
+    val chips: List<HomeChip> = emptyList(),
+)
+
+/**
+ * One of the chips across the top of YouTube Music's Home: Energize, Workout,
+ * Relax, Podcasts and the rest. They're the server's own, named in the
+ * listener's language. [params] asks FEmusic_home for that chip's feed.
+ */
+data class HomeChip(
+    val title: String,
+    val params: String,
 )
 
 /** One server-defined group of the buttons shown on Explore. */

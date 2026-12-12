@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -114,6 +115,10 @@ fun libraryDeviceItems(downloadedReleases: List<SavedCollection>): List<ShelfIte
             thumbnailUrl = release.thumbnailUrl,
             videoId = null,
             browseId = Downloads.pageIdFor(release.id),
+            cardSubtitle = if (release.playlist) {
+                val count = release.videoIds.size
+                pluralStringResource(R.plurals.track_count_plural, count, count)
+            } else null,
         )
     }
 }

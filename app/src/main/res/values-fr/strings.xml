@@ -63,6 +63,7 @@
         <item quantity="other">%1$d albums</item>
     </plurals>
     <string name="songs">Chansons</string>
+    <string name="episodes">Épisodes</string>
     <string name="artists">Artistes</string>
     <string name="albums">Albums</string>
     <string name="no_album_metadata">Aucun de ces titres n\'indique son album.</string>
@@ -399,6 +400,10 @@
     <string name="integrate_spotify_canvas">Configurer Spotify Canvas</string>
     <string name="lastfm_login">Connexion à Last.fm</string>
     <string name="lastfm_login_description">Connectez-vous avec votre compte Last.fm pour activer le scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Autorisez BitChord sur la page Last.fm, puis revenez ici. La suite se fait toute seule.</string>
+    <string name="lastfm_continue_in_browser">Continuer vers Last.fm</string>
+    <string name="lastfm_open_again">Rouvrir Last.fm</string>
+    <string name="lastfm_sign_in_expired">Cette connexion a expiré. Appuyez sur Continuer vers Last.fm pour réessayer.</string>
     <string name="lastfm_now_playing_subtitle">Met à jour Last.fm avec ce que vous écoutez</string>
     <string name="lead_with_song">Mettre la chanson en avant</string>
     <string name="lead_with_song_subtitle">Place le titre sur la ligne en gras au lieu de l\'artiste</string>
@@ -676,7 +681,7 @@
     <string name="no_lyrics_sources_enabled">Aucune. Les paroles ne seront pas récupérées.</string>
     <string name="song_cache_large_subtitle">Conserve jusqu\'à %1$s d\'audio téléchargé sur le disque. Cela peut occuper une part importante de votre espace libre.</string>
     <string name="song_cache_limit_subtitle">Conserve l\'audio téléchargé sur le disque pour une recherche instantanée et de nouvelles écoutes</string>
-    <string name="replay_genres_enabled_subtitle">Demande à Last.fm les genres d\'un artiste. Seul le nom de l\'artiste est envoyé.</string>
+    <string name="replay_genres_enabled_subtitle">Demande à MusicBrainz les genres d\'un artiste. Seul le nom de l\'artiste est envoyé.</string>
     <string name="replay_genres_disabled_subtitle">Le graphique des genres de Replay reste masqué tant que cette option est désactivée</string>
     <string name="swipe_plays_next">Glisser une chanson la fait jouer ensuite</string>
     <string name="swipe_adds_to_queue">Lorsque c\'est désactivé, glisser ajoute la chanson à la fin de la file d\'attente</string>
@@ -775,6 +780,10 @@
     <string name="listen_together_host_only_subtitle">Les autres écoutent avec vous et peuvent mettre en pause sur leur propre appareil</string>
     <string name="listen_together_host_only_notice">Seul l\'hôte peut contrôler la musique</string>
     <string name="listen_together_leave">Quitter la session</string>
+    <string name="auto_party_leave_confirm">Appuyez à nouveau pour quitter</string>
+    <string name="auto_local_permission_title">Autorisez l’accès à la musique de votre téléphone</string>
+    <string name="auto_local_permission_subtitle">Ouvrez BitChord sur votre téléphone pour l’autoriser</string>
+    <string name="auto_party_ended">La session est terminée</string>
     <string name="listen_together_leave_subtitle">Les autres continuent d\'écouter</string>
     <string name="listen_together_reconnecting">Reconnexion…</string>
     <string name="listen_together_syncing_clock">Mesure de l\'horloge…</string>
@@ -1068,9 +1077,7 @@
 
 
 
-    <string name="auto_quick_picks">Sélection rapide</string>
 
-    <string name="auto_recents">Récents</string>
 
     <string name="auto_liked">Chansons aimées</string>
 
@@ -1082,9 +1089,7 @@
 
     <string name="auto_empty_recents_subtitle">Les chansons que vous écoutez apparaîtront ici</string>
 
-    <string name="auto_empty_quick_picks_title">Aucune suggestion</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Vérifiez votre connexion et réessayez</string>
 
     <string name="auto_empty_playlists_title">Aucune playlist disponible</string>
 
@@ -1092,7 +1097,7 @@
 
     <string name="auto_empty_liked_title">Aucune chanson aimée</string>
 
-    <string name="auto_empty_liked_subtitle">Appuyez sur le cœur d\'une chanson pour l\'enregistrer ici</string>
+    <string name="auto_empty_liked_subtitle">Les chansons que vous aimez apparaîtront ici</string>
 
     <string name="auto_empty_offline_title">Aucune chanson hors ligne</string>
 
@@ -1112,11 +1117,15 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">Personnaliser l\'accueil</string>
+    <string name="customize_home_subtitle">Afficher, masquer et réorganiser les sections</string>
+    <string name="home_section_top_picks">Sélections du moment</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Alignement audio intelligent</string>
     <string name="smart_version_alignment_subtitle">Analyse les formes d\'onde pour retrouver le moment de lecture exactement correspondant</string>
 
@@ -1300,6 +1309,10 @@
 
     <string name="source_needs_lossless_output">Nécessite une sortie sans perte · utilisez un appareil compatible sans perte</string>
     <string name="source_needs_lossless_bt_codec">Nécessite une sortie sans perte · le Bluetooth utilise %1$s ; utilisez un appareil compatible sans perte</string>
+    <string name="bt_codec_upgrade_title">Passer en %1$s</string>
+    <string name="bt_codec_upgrade_detail">Vos écouteurs prennent en charge %1$s, mais le téléphone utilise %2$s. Touchez pour ouvrir les Options pour les développeurs, puis réglez Codec audio Bluetooth sur %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Vos écouteurs prennent en charge %1$s, mais le téléphone utilise %2$s. Touchez pour ouvrir À propos du téléphone, touchez 7 fois Numéro de build pour activer les Options pour les développeurs, puis réglez Codec audio Bluetooth sur %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Nécessite une sortie sans perte · Le Bluetooth est en %1$s, mais vos écouteurs prennent en charge %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Nécessite une sortie sans perte · impossible de savoir quel codec Bluetooth est utilisé</string>
     <string name="source_downloads_on">Téléchargements autorisés</string>
     <string name="source_downloads_off">Streaming uniquement</string>
@@ -1635,4 +1648,53 @@
     <string name="replay_year_summary_minutes">Minutes écoutées</string>
     <string name="replay_year_mute">Couper le son de la story</string>
     <string name="replay_year_unmute">Réactiver le son de la story</string>
+    <string name="haptic_feedback">Retour haptique</string>
+    <string name="haptic_feedback_subtitle">Vibre avec les commandes et lorsque la lecture est mise en pause, reprend ou change de piste, sur ce téléphone et une montre associée.</string>
+    <string name="network">Réseau</string>
+    <string name="proxy">Proxy</string>
+    <string name="proxy_auth_failed">Le proxy a refusé le nom d\'utilisateur ou le mot de passe.</string>
+    <string name="proxy_credentials_hint">Uniquement si le proxy les demande. Le mot de passe est stocké chiffré sur cet appareil.</string>
+    <string name="proxy_enable">Utiliser un proxy</string>
+    <string name="proxy_enable_subtitle">Envoyer les requêtes réseau de BitChord via le proxy ci-dessous.</string>
+    <string name="proxy_host">Hôte</string>
+    <string name="proxy_host_hint">proxy.example.com ou 192.0.2.10</string>
+    <string name="proxy_host_required">Saisissez l\'hôte du proxy.</string>
+    <string name="proxy_https_note">Android ne peut pas ouvrir de connexion TLS vers le proxy lui-même. Utilisez HTTP pour les destinations HTTPS ; elles sont tunnelisées avec CONNECT.</string>
+    <string name="proxy_invalid_host">Saisissez un nom d\'hôte ou une adresse IP valide.</string>
+    <string name="proxy_invalid_port">Saisissez un port entre 1 et 65535.</string>
+    <string name="proxy_mode">Mode</string>
+    <string name="proxy_not_configured">Activé, mais aucun point de terminaison n\'est configuré</string>
+    <string name="proxy_off">Désactivé - connexion directe</string>
+    <string name="proxy_on">Activé</string>
+    <string name="proxy_password">Mot de passe (facultatif)</string>
+    <string name="proxy_port">Port</string>
+    <string name="proxy_port_hint">8080</string>
+    <string name="proxy_port_required">Saisissez le port du proxy.</string>
+    <string name="proxy_protocol">Protocole</string>
+    <string name="proxy_protocol_http">HTTP</string>
+    <string name="proxy_protocol_https">HTTPS</string>
+    <string name="proxy_protocol_socks5">SOCKS5</string>
+    <string name="proxy_reset">Réinitialiser</string>
+    <string name="proxy_save">Enregistrer</string>
+    <string name="proxy_subtitle">Acheminez BitChord via un proxy HTTP, HTTPS ou SOCKS5.</string>
+    <string name="proxy_test">Tester la connexion</string>
+    <string name="proxy_test_failed">Connexion impossible : %1$s</string>
+    <string name="proxy_test_ok">Connecté.</string>
+    <string name="proxy_testing">Test en cours...</string>
+    <string name="proxy_unavailable">Le proxy est injoignable.</string>
+    <string name="proxy_username">Nom d\'utilisateur (facultatif)</string>
+    <string name="source_proxy">Proxy</string>
+    <string name="source_proxy_custom">Proxy personnalisé</string>
+    <string name="source_proxy_custom_detail">Utiliser un proxy différent pour cette source uniquement.</string>
+    <string name="source_proxy_direct">Connexion directe</string>
+    <string name="source_proxy_direct_detail">Toujours se connecter sans proxy, même lorsqu\'un proxy est activé.</string>
+    <string name="source_proxy_edit">Paramètres du proxy</string>
+    <string name="source_proxy_inherit">Utiliser le proxy de l\'app</string>
+    <string name="source_proxy_inherit_detail">Suivre le réglage Réseau de toute l\'application.</string>
+    <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+    <string name="source_proxy_summary_direct">Connexion directe</string>
+    <string name="source_proxy_summary_inherit">Utilisation du proxy de l\'app</string>
+    <string name="source_proxy_test">Tester le proxy de cette source</string>
+    <string name="auto_play_on_bluetooth_connection">Lecture auto à la connexion Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Reprend la lecture quand un casque ou une enceinte Bluetooth se connecte, sauf si vous l\'avez mise en pause vous-même</string>
 </resources>

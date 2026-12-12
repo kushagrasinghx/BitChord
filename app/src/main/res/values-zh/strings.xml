@@ -58,6 +58,7 @@
         <item quantity="other">%1$d 张专辑</item>
     </plurals>
     <string name="songs">歌曲</string>
+    <string name="episodes">单集</string>
     <string name="artists">艺人</string>
     <string name="albums">专辑</string>
     <string name="no_album_metadata">这些曲目均未标明所属专辑。</string>
@@ -384,6 +385,10 @@
     <string name="integrate_spotify_canvas">设置 Spotify Canvas</string>
     <string name="lastfm_login">Last.fm 登录</string>
     <string name="lastfm_login_description">使用你的 Last.fm 账号登录以启用 Scrobbling。</string>
+    <string name="lastfm_waiting_for_approval">请在 Last.fm 页面上授权 BitChord，然后返回此处。其余步骤会自动完成。</string>
+    <string name="lastfm_continue_in_browser">前往 Last.fm</string>
+    <string name="lastfm_open_again">重新打开 Last.fm</string>
+    <string name="lastfm_sign_in_expired">此次登录已过期。请点按“前往 Last.fm”重试。</string>
     <string name="lastfm_now_playing_subtitle">将你正在收听的内容更新到 Last.fm</string>
     <string name="lead_with_song">优先显示歌曲</string>
     <string name="lead_with_song_subtitle">将歌曲标题显示在粗体行，而不是艺人名</string>
@@ -656,7 +661,7 @@
     <string name="no_lyrics_sources_enabled">无。将不会获取歌词。</string>
     <string name="song_cache_large_subtitle">最多在磁盘上保留 %1$s 的已下载音频，这可能会占用较多可用空间。</string>
     <string name="song_cache_limit_subtitle">将已下载的音频保留在磁盘上，以便即时跳转和重播</string>
-    <string name="replay_genres_enabled_subtitle">向 Last.fm 请求艺人的流派信息，仅会发送艺人名称。</string>
+    <string name="replay_genres_enabled_subtitle">向 MusicBrainz 请求艺人的流派信息，仅会发送艺人名称。</string>
     <string name="replay_genres_disabled_subtitle">关闭此项时，Replay 的流派图表将保持隐藏</string>
     <string name="swipe_plays_next">滑动歌曲后将其设为下一首播放</string>
     <string name="swipe_adds_to_queue">关闭后，滑动会将歌曲添加到播放队列末尾</string>
@@ -754,6 +759,10 @@
     <string name="listen_together_host_only_subtitle">其他人一起收听，并可在自己的设备上暂停</string>
     <string name="listen_together_host_only_notice">只有主持人可以控制音乐</string>
     <string name="listen_together_leave">离开派对</string>
+    <string name="auto_party_leave_confirm">再次点按即可退出</string>
+    <string name="auto_local_permission_title">允许访问手机上的音乐</string>
+    <string name="auto_local_permission_subtitle">在手机上打开 BitChord 以允许访问</string>
+    <string name="auto_party_ended">派对已结束</string>
     <string name="listen_together_leave_subtitle">其他人继续收听</string>
     <string name="listen_together_reconnecting">正在重新连接…</string>
     <string name="listen_together_syncing_clock">正在校准时钟…</string>
@@ -1046,39 +1055,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">喜欢的歌曲</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">在手机上登录 YouTube</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">在手机上打开 BitChord 以登录</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">没有最近播放的歌曲</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">你播放的歌曲将显示在这里</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">没有可用的播放列表</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">请检查网络连接后重试</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">没有喜欢的歌曲</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">你喜欢的歌曲将显示在这里</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">没有离线歌曲</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">在手机上下载歌曲，即可在这里收听</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">内容不可用</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">请重新打开文件夹后重试</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1090,11 +1095,15 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">自定义首页</string>
+    <string name="customize_home_subtitle">显示、隐藏并重新排列版块</string>
+    <string name="home_section_top_picks">为你精选</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">智能音频对齐</string>
     <string name="smart_version_alignment_subtitle">分析音频波形，精确匹配对应的播放时刻</string>
 
@@ -1276,6 +1285,10 @@
 
     <string name="source_needs_lossless_output">需要无损输出 · 请使用支持无损的设备</string>
     <string name="source_needs_lossless_bt_codec">需要无损输出 · 蓝牙当前为 %1$s；请使用支持无损的设备</string>
+    <string name="bt_codec_upgrade_title">切换到 %1$s</string>
+    <string name="bt_codec_upgrade_detail">你的耳机支持 %1$s，但手机正在使用 %2$s。点按打开开发者选项，然后将蓝牙音频编解码器设为 %1$s。</string>
+    <string name="bt_codec_upgrade_detail_enable">你的耳机支持 %1$s，但手机正在使用 %2$s。点按打开“关于手机”，连续点按版本号 7 次开启开发者选项，然后将蓝牙音频编解码器设为 %1$s。</string>
+    <string name="source_needs_lossless_bt_upgrade">需要无损输出 · 蓝牙正在使用 %1$s，但你的耳机支持 %2$s</string>
     <string name="source_needs_lossless_bt_unknown">需要无损输出 · 无法识别正在使用的蓝牙编解码器</string>
     <string name="source_downloads_on">允许下载</string>
     <string name="source_downloads_off">仅限在线播放</string>
@@ -1600,4 +1613,53 @@
     <string name="replay_year_summary_minutes">收听分钟数</string>
     <string name="replay_year_mute">将故事静音</string>
     <string name="replay_year_unmute">取消故事静音</string>
+    <string name="haptic_feedback">触感反馈</string>
+    <string name="haptic_feedback_subtitle">在使用控件以及播放暂停、继续或切换曲目时，在此手机和已配对的手表上振动。</string>
+    <string name="network">网络</string>
+    <string name="proxy">代理</string>
+    <string name="proxy_auth_failed">代理拒绝了用户名或密码。</string>
+    <string name="proxy_credentials_hint">仅在代理请求时填写。密码会加密存储在此设备上。</string>
+    <string name="proxy_enable">使用代理</string>
+    <string name="proxy_enable_subtitle">通过下方代理发送 BitChord 的网络请求。</string>
+    <string name="proxy_host">主机</string>
+    <string name="proxy_host_hint">proxy.example.com 或 192.0.2.10</string>
+    <string name="proxy_host_required">请输入代理主机。</string>
+    <string name="proxy_https_note">Android 无法与代理本身建立 TLS 连接。对 HTTPS 目标请使用 HTTP；它们会通过 CONNECT 隧道传输。</string>
+    <string name="proxy_invalid_host">请输入有效的主机名或 IP 地址。</string>
+    <string name="proxy_invalid_port">请输入 1 到 65535 之间的端口。</string>
+    <string name="proxy_mode">模式</string>
+    <string name="proxy_not_configured">已启用，但未设置端点</string>
+    <string name="proxy_off">关闭 - 使用直接连接</string>
+    <string name="proxy_on">开启</string>
+    <string name="proxy_password">密码（可选）</string>
+    <string name="proxy_port">端口</string>
+    <string name="proxy_port_hint">8080</string>
+    <string name="proxy_port_required">请输入代理端口。</string>
+    <string name="proxy_protocol">协议</string>
+    <string name="proxy_protocol_http">HTTP</string>
+    <string name="proxy_protocol_https">HTTPS</string>
+    <string name="proxy_protocol_socks5">SOCKS5</string>
+    <string name="proxy_reset">重置</string>
+    <string name="proxy_save">保存</string>
+    <string name="proxy_subtitle">通过 HTTP、HTTPS 或 SOCKS5 代理路由 BitChord。</string>
+    <string name="proxy_test">测试连接</string>
+    <string name="proxy_test_failed">无法连接：%1$s</string>
+    <string name="proxy_test_ok">已连接。</string>
+    <string name="proxy_testing">正在测试...</string>
+    <string name="proxy_unavailable">无法访问代理。</string>
+    <string name="proxy_username">用户名（可选）</string>
+    <string name="source_proxy">代理</string>
+    <string name="source_proxy_custom">自定义代理</string>
+    <string name="source_proxy_custom_detail">仅为此源使用不同的代理。</string>
+    <string name="source_proxy_direct">直接连接</string>
+    <string name="source_proxy_direct_detail">即使启用了代理，也始终不使用代理连接。</string>
+    <string name="source_proxy_edit">代理设置</string>
+    <string name="source_proxy_inherit">使用应用代理</string>
+    <string name="source_proxy_inherit_detail">遵循应用范围内的网络设置。</string>
+    <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+    <string name="source_proxy_summary_direct">直接连接</string>
+    <string name="source_proxy_summary_inherit">正在使用应用代理</string>
+    <string name="source_proxy_test">测试此源的代理</string>
+    <string name="auto_play_on_bluetooth_connection">连接蓝牙时自动播放</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">蓝牙耳机或音箱连接时继续播放，除非是你自己暂停的</string>
 </resources>

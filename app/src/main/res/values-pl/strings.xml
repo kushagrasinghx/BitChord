@@ -65,6 +65,7 @@
         <item quantity="other">%1$d albumów</item>
     </plurals>
     <string name="songs">Piosenki</string>
+    <string name="episodes">Odcinki</string>
     <string name="artists">Artyści</string>
     <string name="albums">Albumy</string>
     <string name="no_album_metadata">Żaden z tych utworów nie informuje z jakiego albumu pochodzi.</string>
@@ -360,6 +361,10 @@
     <string name="integrate_spotify_canvas">Skonfiguruj Spotify Canvas</string>
     <string name="lastfm_login">Logowanie do Last.fm</string>
     <string name="lastfm_login_description">Zaloguj się za pomocą konta Last.fm, aby włączyć scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Zezwól BitChord na stronie Last.fm, a potem wróć tutaj. Reszta zrobi się sama.</string>
+    <string name="lastfm_continue_in_browser">Przejdź do Last.fm</string>
+    <string name="lastfm_open_again">Otwórz Last.fm ponownie</string>
+    <string name="lastfm_sign_in_expired">To logowanie wygasło. Dotknij Przejdź do Last.fm, aby spróbować ponownie.</string>
     <string name="lastfm_now_playing_subtitle">Aktualizuj Last.fm tym, czego słuchasz</string>
     <string name="lead_with_song">Podkreśl piosenkę</string>
     <string name="lead_with_song_subtitle">Umieszcza tytuł na pogrubionej linii zamiast artysty</string>
@@ -626,7 +631,7 @@
     <string name="no_lyrics_sources_enabled">Brak. Teksty nie zostaną pobrane.</string>
     <string name="song_cache_large_subtitle">Zachowuje maksymalnie %1$s pobranego dźwięku na dysku. To może zająć znaczną część wolnego miejsca.</string>
     <string name="song_cache_limit_subtitle">Trzyma pobrany dźwięk na dysku do natychmiastowego przeglądania i odtwarzania</string>
-    <string name="replay_genres_enabled_subtitle">Pobiera z Last.fm gatunki artysty. Wysłane zostaje tylko imię/nazwa artysty.</string>
+    <string name="replay_genres_enabled_subtitle">Pobiera z MusicBrainz gatunki artysty. Wysłane zostaje tylko imię/nazwa artysty.</string>
     <string name="replay_genres_disabled_subtitle">Wykres gatunków Replay pozostaje ukryty z powodu wyłączonej funkcji</string>
     <string name="swipe_plays_next">Przeciągnięcie utworu doda do odtworzenia na następnym miejscu</string>
     <string name="swipe_adds_to_queue">Jeżeli jest wyłączone, przeciągnięcie powoduje dodanie go na sam koniec kolejki</string>
@@ -810,6 +815,10 @@
     <string name="listen_together_host_only_subtitle">Pozostali słuchają razem i mogą wstrzymać na własnym urządzeniu</string>
     <string name="listen_together_host_only_notice">Tylko gospodarz może sterować muzyką</string>
     <string name="listen_together_leave">Opuść imprezę</string>
+    <string name="auto_party_leave_confirm">Dotknij ponownie, aby wyjść</string>
+    <string name="auto_local_permission_title">Zezwól na dostęp do muzyki na telefonie</string>
+    <string name="auto_local_permission_subtitle">Otwórz BitChord na telefonie, aby zezwolić</string>
+    <string name="auto_party_ended">Impreza się zakończyła</string>
     <string name="listen_together_leave_subtitle">Pozostali słuchają dalej</string>
     <string name="listen_together_reconnecting">Ponowne łączenie…</string>
     <string name="listen_together_syncing_clock">Mierzenie zegara…</string>
@@ -1105,39 +1114,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">Polubione utwory</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Zaloguj się do YouTube na telefonie</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Otwórz BitChord na telefonie, aby się zalogować</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">Brak ostatnio odtwarzanych utworów</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">Tutaj pojawią się odtwarzane utwory</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">Brak playlist</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">Sprawdź połączenie i spróbuj ponownie</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">Brak polubionych utworów</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Tutaj pojawią się polubione utwory</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">Brak utworów offline</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">Pobierz utwory na telefonie, aby słuchać ich tutaj</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">Treść niedostępna</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Otwórz folder ponownie i spróbuj jeszcze raz</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1150,11 +1155,15 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">Dostosuj stronę główną</string>
+    <string name="customize_home_subtitle">Pokazuj, ukrywaj i zmieniaj kolejność sekcji</string>
+    <string name="home_section_top_picks">Najlepsze dla Ciebie</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Inteligentne dopasowanie dźwięku</string>
 
     <string name="smart_version_alignment_subtitle">Analizuje ścieżkę dźwiękową, by idealnie zgrać moment utworu (np. omijając intro w wideo)</string>
@@ -1339,6 +1348,10 @@
 
     <string name="source_needs_lossless_output">Wymaga wyjścia bezstratnego · użyj urządzenia obsługującego dźwięk bezstratny</string>
     <string name="source_needs_lossless_bt_codec">Wymaga wyjścia bezstratnego · Bluetooth używa %1$s; użyj urządzenia obsługującego dźwięk bezstratny</string>
+    <string name="bt_codec_upgrade_title">Przełącz na %1$s</string>
+    <string name="bt_codec_upgrade_detail">Twoje słuchawki obsługują %1$s, ale telefon używa %2$s. Dotknij, aby otworzyć Opcje programistyczne, i ustaw Kodek audio Bluetooth na %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Twoje słuchawki obsługują %1$s, ale telefon używa %2$s. Dotknij, aby otworzyć Informacje o telefonie, dotknij 7 razy Numer kompilacji, aby włączyć Opcje programistyczne, i ustaw Kodek audio Bluetooth na %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Wymaga wyjścia bezstratnego · Bluetooth używa %1$s, ale twoje słuchawki obsługują %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Wymaga wyjścia bezstratnego · nie można ustalić, jaki kodek Bluetooth jest używany</string>
     <string name="source_downloads_on">Pobieranie dozwolone</string>
     <string name="source_downloads_off">Tylko streaming</string>
@@ -1681,4 +1694,53 @@
     <string name="replay_year_summary_minutes">Przesłuchane minuty</string>
     <string name="replay_year_mute">Wycisz historię</string>
     <string name="replay_year_unmute">Włącz dźwięk historii</string>
+    <string name="haptic_feedback">Sprzężenie haptyczne</string>
+    <string name="haptic_feedback_subtitle">Wibruje podczas korzystania z elementów sterujących oraz gdy odtwarzanie zostaje wstrzymane, wznowione lub zmienia się utwór, na tym telefonie i połączonym zegarku.</string>
+    <string name="network">Sieć</string>
+    <string name="proxy">Proxy</string>
+    <string name="proxy_auth_failed">Proxy odrzuciło nazwę użytkownika lub hasło.</string>
+    <string name="proxy_credentials_hint">Tylko jeśli proxy o nie poprosi. Hasło jest przechowywane zaszyfrowane na tym urządzeniu.</string>
+    <string name="proxy_enable">Używaj proxy</string>
+    <string name="proxy_enable_subtitle">Wysyłaj żądania sieciowe BitChord przez poniższe proxy.</string>
+    <string name="proxy_host">Host</string>
+    <string name="proxy_host_hint">proxy.example.com lub 192.0.2.10</string>
+    <string name="proxy_host_required">Podaj host proxy.</string>
+    <string name="proxy_https_note">Android nie może otworzyć połączenia TLS z samym proxy. Użyj HTTP dla celów HTTPS; są tunelowane przez CONNECT.</string>
+    <string name="proxy_invalid_host">Podaj prawidłową nazwę hosta lub adres IP.</string>
+    <string name="proxy_invalid_port">Podaj port z zakresu od 1 do 65535.</string>
+    <string name="proxy_mode">Tryb</string>
+    <string name="proxy_not_configured">Włączone, ale nie ustawiono punktu końcowego</string>
+    <string name="proxy_off">Wyłączone - połączenie bezpośrednie</string>
+    <string name="proxy_on">Włączone</string>
+    <string name="proxy_password">Hasło (opcjonalnie)</string>
+    <string name="proxy_port">Port</string>
+    <string name="proxy_port_hint">8080</string>
+    <string name="proxy_port_required">Podaj port proxy.</string>
+    <string name="proxy_protocol">Protokół</string>
+    <string name="proxy_protocol_http">HTTP</string>
+    <string name="proxy_protocol_https">HTTPS</string>
+    <string name="proxy_protocol_socks5">SOCKS5</string>
+    <string name="proxy_reset">Resetuj</string>
+    <string name="proxy_save">Zapisz</string>
+    <string name="proxy_subtitle">Kieruj BitChord przez proxy HTTP, HTTPS lub SOCKS5.</string>
+    <string name="proxy_test">Testuj połączenie</string>
+    <string name="proxy_test_failed">Nie można połączyć: %1$s</string>
+    <string name="proxy_test_ok">Połączono.</string>
+    <string name="proxy_testing">Testowanie...</string>
+    <string name="proxy_unavailable">Nie można połączyć się z proxy.</string>
+    <string name="proxy_username">Nazwa użytkownika (opcjonalnie)</string>
+    <string name="source_proxy">Proxy</string>
+    <string name="source_proxy_custom">Niestandardowe proxy</string>
+    <string name="source_proxy_custom_detail">Używaj innego proxy tylko dla tego źródła.</string>
+    <string name="source_proxy_direct">Połączenie bezpośrednie</string>
+    <string name="source_proxy_direct_detail">Zawsze łącz bez proxy, nawet gdy jest włączone.</string>
+    <string name="source_proxy_edit">Ustawienia proxy</string>
+    <string name="source_proxy_inherit">Użyj proxy aplikacji</string>
+    <string name="source_proxy_inherit_detail">Postępuj zgodnie z ogólnym ustawieniem Sieć.</string>
+    <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+    <string name="source_proxy_summary_direct">Połączenie bezpośrednie</string>
+    <string name="source_proxy_summary_inherit">Używane jest proxy aplikacji</string>
+    <string name="source_proxy_test">Testuj proxy tego źródła</string>
+    <string name="auto_play_on_bluetooth_connection">Autoodtwarzanie po połączeniu Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Wznawia odtwarzanie po połączeniu słuchawek lub głośnika Bluetooth, chyba że sam je wstrzymałeś</string>
 </resources>

@@ -122,6 +122,13 @@ data class LyricSyllable(
 enum class LyricAlignment { Start, End }
 
 /**
+ * Whether Karaoke is offered: only lyrics timed word by word, as Apple's Sing. A translated
+ * line may lose its own words and keep the original's timing in [LyricLine.timingSource].
+ */
+val List<LyricLine>.canSing: Boolean
+    get() = any { it.isWordSynced || it.timingSource?.isWordSynced == true }
+
+/**
  * One synced line. [timeMs] is when it starts; a blank [text] is an
  * instrumental stretch — LRC files mark those with a bare timestamp.
  *
@@ -584,7 +591,7 @@ private fun Char.isBlockScript(): Boolean =
         this in '゠'..'ヿ' || this in '가'..'힯'
 
 private fun Char.isJoinedScript(): Boolean =
-    this in '֐'..'ࣿ'
+    this in '֐'..'᯿' || this in '\u1CD0'..'\u1CFF' || this in '\uA8E0'..'\uA8FF' || this in '\u200C'..'\u200D'
 
 /** Longest word worth running a wave through; past this it reads as a ripple. */
 private const val GROW_MAX_CHARS = 7

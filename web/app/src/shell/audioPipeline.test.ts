@@ -11,6 +11,12 @@ const baseRuntime = {
   bufferedAheadSec: 18.4,
   playbackRate: 1,
   deckGain: 1,
+  spectralStatus: 'unknown' as const,
+  hardwareSampleRateHz: null,
+  hardwareDeviceName: null,
+  exclusiveModeActive: false,
+  dspBypassed: true,
+  bitPerfectMode: false,
 };
 
 function makeInput(overrides: Partial<AudioPipelineInput> = {}): AudioPipelineInput {
@@ -143,5 +149,90 @@ describe('buildAudioPipeline', () => {
     const farFromNode = calculateStageActivation(260, 20, 300, midProgress, 1);
     expect(atNode).toBeGreaterThan(0.95);
     expect(farFromNode).toBe(0);
+  });
+
+  it('reports CoreAudio Exclusive Direct when bit-perfect and exclusive mode are active at matched rate', () => {
+    const model = buildAudioPipeline(
+      makeInput({
+        runtime: {
+          ...baseRuntime,
+          outputSampleRateHz: 96000,
+          hardwareSampleRateHz: 96000,
+          hardwareDeviceName: 'FiiO K7 DAC',
+          exclusiveModeActive: true,
+          dspBypassed: true,
+          bitPerfectMode: true,
+        },
+        dsp: {
+          eqEnabled: true,
+          eqPreset: 'harman',
+          crossfeed: false,
+          nightMode: false,
+          vocalReduction: 0,
+          bitPerfectMode: true,
+        },
+        platform: 'darwin',
+        nowPlaying: {
+          title: 'Master FLAC',
+          stream: {
+            codec: 'FLAC',
+            itag: null,
+            bitrateKbps: 3120,
+            sampleRateHz: 96000,
+            channels: 2,
+            bitDepth: 24,
+            mode: 'addon',
+            client: 'Qobuz',
+          },
+          format: 'FLAC 24-bit / 96kHz',
+          loudnessDb: null,
+        },
+      }),
+    );
+
+    const dsp = model.stages[3]!.rows;
+    expect(dsp.find((r) => r.label === 'Bit-exact')?.value).toBe('Yes — CoreAudio Exclusive Direct');
+    expect(dsp.find((r) => r.label === 'DSP')?.value).toBe('Bit-Perfect Bypass (Unity)');
+
+    const output = model.stages[4]!.rows;
+    expect(output.find((r) => r.label === 'Hardware DAC')?.value).toBe('FiiO K7 DAC · 96.0 kHz · Exclusive');
+  });
+
+  it('flags Web Audio SRC mismatch when AudioContext rate differs from hardware DAC rate', () => {
+    const model = buildAudioPipeline(
+      makeInput({
+        runtime: {
+          ...baseRuntime,
+          webAudioActive: true,
+          outputSampleRateHz: 48000,
+          hardwareSampleRateHz: 96000,
+          hardwareDeviceName: 'External DAC',
+          dspBypassed: true,
+          bitPerfectMode: false,
+        },
+        nowPlaying: {
+          title: 'Hi-Res Track',
+          stream: {
+            codec: 'FLAC',
+            itag: null,
+            bitrateKbps: 3120,
+            sampleRateHz: 96000,
+            channels: 2,
+            bitDepth: 24,
+            mode: 'addon',
+            client: 'Qobuz',
+          },
+          format: 'FLAC 24-bit / 96kHz',
+          loudnessDb: null,
+        },
+      }),
+    );
+
+    const resampler = model.stages[2]!.rows;
+    expect(resampler.find((r) => r.label === 'Type')?.value).toBe('Web Audio SRC');
+    expect(resampler.find((r) => r.label === 'Quality')?.value).toBe('Resampled');
+
+    const dsp = model.stages[3]!.rows;
+    expect(dsp.find((r) => r.label === 'Bit-exact')?.value).toBe('No — Web Audio SRC (48.0 kHz → 96.0 kHz)');
   });
 });

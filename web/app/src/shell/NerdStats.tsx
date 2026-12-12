@@ -100,6 +100,7 @@ function describeBlend(state: AutoDJSnapshot): string {
   if (plan.style === 'loop' && state.loop) {
     return `Automix · ${state.startsInSec !== null && state.startsInSec > 0 ? `loop mix ${when}` : 'looping'} · ${describeLoop(state)}`;
   }
+  if (plan.style === 'gapless') return `Automix · gapless ${when} · ${plan.reason ?? 'consecutive album tracks'}`;
   if (plan.style === 'crossfade') return `Automix · crossfading ${when} · ${Math.round(plan.durationSec)} s · ${plan.reason ?? 'no beat match'}`;
   const bars = state.beatSec ? Math.round(plan.durationSec / (4 * state.beatSec)) : null;
   if (plan.style === 'filter') return `Automix · filter mix ${when} · ${bars ? `${bars} bars` : `${plan.durationSec.toFixed(1)} s`} · ${plan.reason}`;
@@ -156,6 +157,8 @@ export function MixWindowHighlight() {
     <div
       className="pointer-events-none absolute inset-y-0 transition-opacity duration-500"
       style={{ left: `${left * 100}%`, width: `${(right - left) * 100}%`, opacity: visible && !blending ? 1 : 0 }}
+      data-reason={w.reason ?? undefined}
+      title={w.reason ?? undefined}
       aria-hidden="true"
     >
       <div

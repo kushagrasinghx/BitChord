@@ -63,6 +63,9 @@ import com.music.azmusic.playback.rememberMediaController
 import com.music.azmusic.playback.rememberPlayerState
 import com.music.azmusic.data.settings.AppSettings
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import com.music.azmusic.ui.rememberIsForeground
+import androidx.compose.ui.graphics.lerp
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.pow
@@ -213,9 +216,14 @@ private fun AmbientMode(onExit: () -> Unit) {
     val activity = LocalContext.current as Activity
     val controller = rememberMediaController()
     val song = rememberPlayerState(controller).song
+    val foreground = rememberIsForeground()
+    val palette = rememberArtworkPalette(song?.thumbnailUrl, dark = true, animate = false)
     BackHandler(onBack = onExit)
 
-    DisposableEffect(Unit) {
+    DisposableEffect(activity, foreground) {
+        // An overlay composition can survive onStop. Do not leave its window
+        // overrides active, or keep its clock running, while the app is hidden.
+        if (!foreground) return@DisposableEffect onDispose { }
         val window = activity.window
         val keptScreenOn = window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
         val originalBehavior = WindowCompat.getInsetsController(window, window.decorView).systemBarsBehavior
@@ -224,22 +232,34 @@ private fun AmbientMode(onExit: () -> Unit) {
         val statusVisible = insets?.isVisible(WindowInsetsCompat.Type.statusBars()) ?: true
         val navigationVisible = insets?.isVisible(WindowInsetsCompat.Type.navigationBars()) ?: true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.attributes = window.attributes.apply { screenBrightness = 0.12f }
+        val systemBrightness = android.provider.Settings.System.getInt(
+            activity.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 128,
+        ) / 255f
+        val currentBrightness = originalBrightness.takeIf { it >= 0f } ?: systemBrightness
+        // Dimming must not brighten a device already below the ambient target.
+        window.attributes = window.attributes.apply { screenBrightness = currentBrightness.coerceIn(0f, 0.12f) }
         val bars = WindowCompat.getInsetsController(window, window.decorView)
+        val lightStatusIcons = bars.isAppearanceLightStatusBars
+        val lightNavigationIcons = bars.isAppearanceLightNavigationBars
+        bars.isAppearanceLightStatusBars = false
+        bars.isAppearanceLightNavigationBars = false
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
         onDispose {
             if (!keptScreenOn) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             window.attributes = window.attributes.apply { screenBrightness = originalBrightness }
             bars.systemBarsBehavior = originalBehavior
+            bars.isAppearanceLightStatusBars = lightStatusIcons
+            bars.isAppearanceLightNavigationBars = lightNavigationIcons
             if (statusVisible) bars.show(WindowInsetsCompat.Type.statusBars()) else bars.hide(WindowInsetsCompat.Type.statusBars())
             if (navigationVisible) bars.show(WindowInsetsCompat.Type.navigationBars()) else bars.hide(WindowInsetsCompat.Type.navigationBars())
         }
     }
 
-    val clock by produceState("") {
-        val format = java.text.SimpleDateFormat("HH.mm", Locale.getDefault())
-        while (true) {
+    val clock by produceState("", foreground) {
+        if (!foreground) return@produceState
+        val format = android.text.format.DateFormat.getTimeFormat(activity)
+        while (isActive) {
             value = format.format(java.util.Date())
             delay(60_000 - System.currentTimeMillis() % 60_000)
         }
@@ -248,15 +268,14 @@ private fun AmbientMode(onExit: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0B1B24), Color(0xFF04090D))))
+            .background(Brush.verticalGradient(listOf(
+                lerp(Color(0xFF0B1018), palette.accent, 0.22f), Color(0xFF040609),
+            )))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onExit),
     ) {
-        Text(
-            text = if (indonesian()) "Ketuk untuk kembali" else "Tap to return",
-            color = Color.White.copy(alpha = 0.5f),
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp),
-        )
+        TextButton(onClick = onExit, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp)) {
+            Text(if (indonesian()) "Keluar dari ambient" else "Exit ambient", color = Color.White.copy(alpha = 0.7f))
+        }
         Text(
             text = clock,
             color = Color.White.copy(alpha = 0.75f),

@@ -1,6 +1,8 @@
 package com.music.azmusic.data.chords
 
 import com.music.azmusic.data.Http
+import com.music.azmusic.data.lyrics.forLyricsSearch
+import com.music.azmusic.data.lyrics.artistForLyricsSearch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -61,15 +63,26 @@ internal fun chordSearchFlow(fetch: suspend (ChordSource) -> List<ChordVersion>)
 object OnlineChords {
     private val client by lazy {
         Http.transportClient.newBuilder().callTimeout(10, TimeUnit.SECONDS)
-            .connectTimeout(4, TimeUnit.SECONDS).build()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .followSslRedirects(false)
+            .addNetworkInterceptor { chain ->
+                // Network interceptors see each redirect, not only the initial URL.
+                if (!isAllowedChordRequest(chain.request().url)) throw IOException("Unsupported chord redirect")
+                chain.proceed(chain.request())
+            }.build()
     }
-    private val cache = object : LinkedHashMap<String, OnlineChordChart>(16, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, OnlineChordChart>?) = size > 16
-    }
+    private val cache = ChordMemoryCache<String, OnlineChordChart>(16, 30 * 60_000L)
+    private val searchCache = ChordMemoryCache<Triple<ChordSource, String, String>, List<ChordVersion>>(48, 5 * 60_000L)
 
-    /** Emits immediately and after each provider, so a slow source cannot hide fast results. */
-    fun searchUpdates(title: String, artist: String): Flow<ChordSearchProgress> =
-        chordSearchFlow { provider -> searchProvider(provider, title, artist) }
+    /** Emits immediately and after each provider; explicit retries bypass cached results. */
+    fun searchUpdates(title: String, artist: String, forceRefresh: Boolean = false): Flow<ChordSearchProgress> =
+        chordSearchFlow { provider ->
+            val cleanTitle = title.forLyricsSearch()
+            val cleanArtist = artist.artistForLyricsSearch()
+            val key = Triple(provider, cleanTitle, cleanArtist)
+            val cached = if (forceRefresh) null else searchCache[key]
+            cached ?: searchProvider(provider, cleanTitle, cleanArtist).also { searchCache.put(key, it.toList()) }
+        }
 
     suspend fun search(title: String, artist: String): ChordSearchResult =
         searchUpdates(title, artist).last().let { ChordSearchResult(it.versions, it.unavailable) }
@@ -94,14 +107,14 @@ object OnlineChords {
 
     suspend fun chart(version: ChordVersion): OnlineChordChart {
         require(isChordPage(version.url, version.source)) { "Unsupported chord source" }
-        synchronized(cache) { cache[version.url] }?.let { return it }
+        cache[version.url]?.let { return it }
         val html = get(version.url)
         val text = withContext(Dispatchers.Default) {
             if (version.source == ChordSource.ULTIMATE_GUITAR) parseChordPage(html)
             else parseIndonesianChordPage(html, version.source)
         }
         check(text.isNotBlank()) { "Chord content unavailable" }
-        return OnlineChordChart(version, text).also { synchronized(cache) { cache[version.url] = it } }
+        return OnlineChordChart(version, text).also { cache.put(version.url, it) }
     }
 
     private suspend fun get(url: String): String = suspendCancellableCoroutine { continuation ->
@@ -130,6 +143,12 @@ object OnlineChords {
         })
     }
 }
+
+/** Search endpoints and redirect destinations must stay on known HTTPS provider hosts. */
+internal fun isAllowedChordRequest(url: HttpUrl): Boolean =
+    url.scheme == "https" && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
+        (url.host == "www.ultimate-guitar.com" || url.host == "ultimate-guitar.com" ||
+            ChordSource.entries.any { url.host == it.host || url.host == it.host.removePrefix("www.") })
 
 internal fun isChordPage(url: String, source: ChordSource = ChordSource.ULTIMATE_GUITAR): Boolean {
     val parsed = runCatching { url.toHttpUrl() }.getOrNull() ?: return false
@@ -225,6 +244,7 @@ fun bestChordMatch(versions: List<ChordVersion>, title: String, artist: String):
     fun normalized(value: String) = value.lowercase(java.util.Locale.ROOT)
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
     return versions.firstOrNull {
-        normalized(it.title) == normalized(title) && artist.isNotBlank() && normalized(it.artist) == normalized(artist)
+        normalized(it.title.forLyricsSearch()) == normalized(title.forLyricsSearch()) && artist.isNotBlank() &&
+            normalized(it.artist.artistForLyricsSearch()) == normalized(artist.artistForLyricsSearch())
     }
 }

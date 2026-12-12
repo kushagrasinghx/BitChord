@@ -36,3 +36,16 @@ Date: 2026-12-12. Scope: this branch's chord search and player changes. This is 
 - Check progressive search + rapid query changes, closing/reopening mid-request, source filtering, text resizing and auto-scroll with background/resume.
 - Profile startup and frame rendering on representative devices. Do not replace init joins without tracing their dependencies: source registry, downloads, queue restoration and encrypted stores rely on startup ordering.
 - Persistent offline chord library and provider licensing/terms review before distributing long-lived downloaded charts.
+
+## Follow-up audit: reliability and lifecycle
+
+Reviewed chord networking, query matching, cache policy, UI effects, ambient window overrides, and startup initialization dependencies. Repository inventory currently contains roughly 600 Kotlin files across the examined source roots; this is **not** a complete line-by-line review of all modules.
+
+- CI run `48957328900` failed in `android-actions/setup-android@v3`; tests were skipped. Job step metadata and annotations were available through the API, but downloading full logs failed due to sandbox networking. Replaced the extra SDK bootstrap with the Ubuntu runner's preinstalled command-line tools, installing SDK 36 for the shared modules. Updated checkout/setup-java/upload-artifact to verified newer major tags after deprecation warnings. The SDK-bootstrap root cause is not claimed to be fully diagnosed.
+- Guard every chord network redirect against known HTTPS origins and credential-bearing URLs, not just the original chart link; reject cross-scheme redirects.
+- Reuse existing lyrics-query normalization: remove upload packaging and ` - Topic`, but preserve recording variants such as Live/Acoustic. Manual query correction remains available.
+- Add bounded process-only caches: 48 provider search entries for 5 minutes, 16 charts for 30 minutes, monotonic expiration, synchronized LRU access. Failed requests are not cached; explicit retries bypass the search cache. This is not persistent offline storage.
+- Automatic chart load may try the next exact title/artist match after failure. A manually selected version is not silently replaced. Failed automatic URLs are excluded for that attempt; explicit retry can try again.
+- Handle unavailable external-link applications without crashing the chord dialog.
+- Ambient clock pauses offscreen and follows the device's 12/24-hour format. Window brightness, keep-screen-on, bar visibility and icon appearance are restored on background/exit and reapplied on resume. Dimming no longer raises an already-low brightness setting. Background tint follows the artwork accent and exit has an explicit accessible button.
+- Added cache expiration/LRU tests, redirect-origin tests and query-variant regression cases. Local Gradle tests remain blocked by the missing JDK; a fresh CI result and real device checks are still required.

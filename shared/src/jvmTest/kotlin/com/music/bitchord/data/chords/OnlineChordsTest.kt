@@ -1,5 +1,7 @@
 package com.music.azmusic.data.chords
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import kotlin.test.assertTrue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -74,5 +76,20 @@ class OnlineChordsTest {
     @Test fun parsesTelaboxContainerWithoutPostBodyAncestor() {
         val html = """<div class="telabox"><pre>C  G<br>Song lyrics</pre></div>"""
         assertEquals("[C]  [G]\nSong lyrics", parseIndonesianChordPage(html, ChordSource.CHORDTELA))
+    }
+    @Test fun redirectGuardAllowsOnlyKnownSecureProviderOrigins() {
+        assertTrue(isAllowedChordRequest("https://www.chordtela.com/search?q=song".toHttpUrl()))
+        assertTrue(isAllowedChordRequest("https://tabs.ultimate-guitar.com/tab/a/song-1".toHttpUrl()))
+        assertFalse(isAllowedChordRequest("https://evil.example/".toHttpUrl()))
+        assertFalse(isAllowedChordRequest("https://www.chordtela.com.evil.example/".toHttpUrl()))
+        assertFalse(isAllowedChordRequest("http://www.chordtela.com/".toHttpUrl()))
+        assertFalse(isAllowedChordRequest("https://www.chordtela.com:444/".toHttpUrl()))
+        assertFalse(isAllowedChordRequest("https://user:secret@www.chordtela.com/".toHttpUrl()))
+    }
+    @Test fun matchesCleanMetadataWithoutLosingRecordingVariants() {
+        val version = ChordVersion("Song", "Artist", "1", "https://tabs.ultimate-guitar.com/tab/a/song-1")
+        assertEquals(version, bestChordMatch(listOf(version), "Song (Official Video)", "Artist - Topic"))
+        assertNull(bestChordMatch(listOf(version), "Song (Acoustic)", "Artist"))
+        assertNull(bestChordMatch(listOf(version), "Song (Live)", "Artist"))
     }
 }

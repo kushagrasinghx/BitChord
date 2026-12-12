@@ -49,11 +49,14 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
     var versions by remember(trackKey, title, artist) { mutableStateOf<List<ChordVersion>>(emptyList()) }
     var unavailable by remember(trackKey, title, artist) { mutableStateOf<List<ChordSource>>(emptyList()) }
     var selected by remember(trackKey, title, artist) { mutableStateOf<ChordVersion?>(null) }
+    var automaticSelection by remember(trackKey, title, artist) { mutableStateOf(true) }
+    var attemptedVersions by remember(trackKey, title, artist) { mutableStateOf<Set<String>>(emptySet()) }
     var chart by remember(trackKey, title, artist) { mutableStateOf<OnlineChordChart?>(null) }
     var searching by remember(trackKey) { mutableStateOf(false) }
     var loading by remember(trackKey) { mutableStateOf(false) }
     var failed by remember(trackKey) { mutableStateOf(false) }
     var searched by remember(trackKey, title, artist) { mutableStateOf(false) }
+    var sourceOpenFailed by remember(trackKey) { mutableStateOf(false) }
 
     LaunchedEffect(open, trackKey, activeTitle, activeArtist, retry) {
         if (!open || searched) return@LaunchedEffect
@@ -62,11 +65,13 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
         versions = emptyList()
         unavailable = emptyList()
         try {
-            OnlineChords.searchUpdates(activeTitle, activeArtist).collect { progress ->
+            OnlineChords.searchUpdates(activeTitle, activeArtist, forceRefresh = retry > 0).collect { progress ->
                 versions = progress.versions
                 unavailable = progress.unavailable
                 pending = progress.pending
-                if (selected == null) selected = bestChordMatch(versions, activeTitle, activeArtist)
+                if (selected == null && automaticSelection) {
+                    selected = bestChordMatch(versions.filter { it.url !in attemptedVersions }, activeTitle, activeArtist)
+                }
                 searched = progress.pending.isEmpty()
                 searchFailed = searched && progress.unavailable.size == ChordSource.entries.size
             }
@@ -80,13 +85,22 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
         if (!open || chart?.version == version) return@LaunchedEffect
         readerScroll.scrollTo(0)
         loading = true
+        sourceOpenFailed = false
         autoScroll = false
         failed = false
         chart = null
         shift = 0
         try { chart = OnlineChords.chart(version) }
         catch (e: CancellationException) { throw e }
-        catch (_: Exception) { failed = true }
+        catch (_: Exception) {
+            failed = true
+            // Only exact automatic matches may fall back silently. A manually
+            // selected arrangement must never be replaced by a different one.
+            if (automaticSelection) {
+                attemptedVersions = attemptedVersions + version.url
+                selected = bestChordMatch(versions.filter { it.url !in attemptedVersions }, activeTitle, activeArtist)
+            }
+        }
         finally { loading = false }
     }
     LaunchedEffect(open, autoScroll, foreground, chart?.version?.url, scrollSpeed, density) {
@@ -125,6 +139,7 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
                         activeTitle = queryTitle.trim(); activeArtist = queryArtist.trim()
                         searched = false; selected = null; chart = null; failed = false
                         sourceFilter = null; shift = 0; retry++; editQuery = false
+                        automaticSelection = true; attemptedVersions = emptySet()
                     }, enabled = queryTitle.isNotBlank()) { Text(if (id) "Cari" else "Search") }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -155,7 +170,7 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
                             }
                         }
                         versions.filter { sourceFilter == null || it.source == sourceFilter }.forEach { version ->
-                            TextButton(onClick = { selected = version; showVersions = false }) {
+                            TextButton(onClick = { automaticSelection = false; selected = version; showVersions = false }) {
                                 Text("${if (selected == version) "✓ " else ""}${version.artist} — ${version.title} · ${version.source.label}${if (version.version.isNotBlank()) " · v${version.version}" else ""}")
                             }
                         }
@@ -188,8 +203,10 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
                                 .verticalScroll(readerScroll).padding(vertical = 12.dp))
                     }
                 }
+                if (sourceOpenFailed) Text(if (id) "Tidak ada aplikasi yang dapat membuka tautan sumber."
+                    else "No application could open the source link.", style = MaterialTheme.typography.bodySmall)
                 selected?.let { version ->
-                    TextButton(onClick = { uriHandler.openUri(version.url) }) {
+                    TextButton(onClick = { sourceOpenFailed = runCatching { uriHandler.openUri(version.url) }.isFailure }) {
                         Text((if (id) "Sumber / kredit: " else "Source / credits: ") + version.source.label)
                     }
                 }
@@ -198,7 +215,10 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
         dismissButton = {
             TextButton(onClick = {
                 if (chart == null && selected != null) { retry++ }
-                else { searched = false; selected = null; chart = null; retry++ }
+                else {
+                    searched = false; selected = null; chart = null; retry++
+                    automaticSelection = true; attemptedVersions = emptySet()
+                }
             }, enabled = !searching && !loading) { Text(if (id) "Coba lagi" else "Retry") }
         },
         confirmButton = { TextButton(onClick = { open = false; autoScroll = false }) { Text(if (id) "Selesai" else "Done") } },

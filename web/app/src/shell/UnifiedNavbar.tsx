@@ -1,0 +1,158 @@
+import { ChevronLeft, ChevronRight, CircleUserRound, Menu, Settings } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router';
+import { MdOutlineExtension } from 'react-icons/md';
+import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
+import { LogoMark } from '@/components/icons/LogoMark';
+import {
+  AllPlaylistsIcon,
+  HomeIcon,
+  NewIcon,
+  RecentlyAddedIcon,
+  SearchIcon,
+} from '@/components/icons/NavIcons';
+import { SearchField } from '@/components/music/SearchField';
+import { config } from '@/config';
+import { desktop } from '@/desktop';
+import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
+import { useYtAuth } from '@/extension/useYtAuth';
+import { useUi } from '@/state/ui';
+import { AccountButton } from './AccountButton';
+import { getLastNonSettingsHref, isSettingsPath, scrollPageToTop } from './navigationMemory';
+
+// Wesper's unified navbar buttons: quiet bordered circles, no fill change on
+// hover beyond a step up in tone; the active quick-nav button takes the accent.
+const navBtn =
+  'grid size-8 flex-none place-items-center rounded-full border border-divider bg-quinary text-primary transition-[border-color,background-color,scale] duration-100 ease-in hover:bg-quaternary active:scale-95 disabled:opacity-40';
+const quickBtn =
+  'grid size-[30px] flex-none place-items-center rounded-full border border-divider bg-quinary text-secondary transition-[border-color,background-color,color] duration-100 ease-in hover:bg-quaternary hover:text-primary aria-[current=page]:border-[color-mix(in_srgb,var(--keyColor)_34%,var(--labelDivider))] aria-[current=page]:bg-[color-mix(in_srgb,var(--keyColor)_14%,transparent)] aria-[current=page]:text-key';
+
+/**
+ * Wesper's unified navbar (its `.main-header` + `.search-nav-controls`): one
+ * sticky glass pill across the top of the content — a bordered control group
+ * (menu, back/forward, quick-nav icons) beside the search field, with the
+ * compact account button at the right. There is no sidebar any more; the
+ * menu button opens the library drawer (Sidebar.tsx).
+ */
+export function UnifiedNavbar() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const setDrawerOpen = useUi((s) => s.setDrawerOpen);
+  const update = useExtensionUpdate();
+  const accountReady = useYtAuth().state === 'ready';
+  const query = new URLSearchParams(location.search).get('q') ?? '';
+  const inSettings = isSettingsPath(location.pathname);
+  // Keep the floating bar clear of the frameless window's own controls.
+  const windowControls = Boolean(desktop?.windowControls && desktop.platform !== 'darwin');
+
+  const search = (q: string) => navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search');
+  const back = () => {
+    const index = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (index > 0) navigate(-1);
+    else navigate('/home');
+  };
+  const settings = () => {
+    if (inSettings) navigate(getLastNonSettingsHref(), { state: { restoreScroll: true } });
+    else navigate('/settings');
+  };
+
+  return (
+    <header
+      className={`sticky top-2 z-(--z-web-chrome) mx-(--body-gutter) mt-2 mb-1 rounded-[17px] border border-divider bg-[color-mix(in_srgb,var(--glassMaterialBackground)_88%,transparent)] shadow-[0_10px_28px_rgba(0,0,0,0.26)] backdrop-blur-[8px] max-sm:mx-3 ${
+        windowControls ? 'pe-[136px]' : ''
+      }`}
+    >
+      <div className="flex items-center gap-2 px-2 py-2">
+        <PrefetchLink
+          to="/home"
+          state={{ restoreScroll: true }}
+          className="hidden flex-none items-center gap-2 px-1.5 md:inline-flex"
+          aria-label="BitChord, Home"
+          onClick={(e) => {
+            if (location.pathname === '/home') {
+              e.preventDefault();
+              scrollPageToTop();
+            }
+          }}
+        >
+          <LogoMark size={22} className="transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))]" />
+          <span className="font-display text-[17px] leading-[22px] font-bold tracking-[-0.01em]">BitChord</span>
+        </PrefetchLink>
+
+        <div
+          className="flex flex-none items-center gap-1 rounded-[15px] border border-divider bg-[color-mix(in_srgb,var(--glassMaterialBackground)_72%,transparent)] p-1"
+          aria-label="Navigation"
+        >
+          <button type="button" className={navBtn} aria-label="Open menu" title="Library" onClick={() => setDrawerOpen(true)}>
+            <Menu size={18} strokeWidth={2} />
+          </button>
+          <button type="button" className={navBtn} aria-label="Back" title="Go Back" onClick={back}>
+            <ChevronLeft size={20} strokeWidth={2} />
+          </button>
+          <button type="button" className={navBtn} aria-label="Forward" title="Go Forward" onClick={() => navigate(1)}>
+            <ChevronRight size={20} strokeWidth={2} />
+          </button>
+          <span className="mx-1 h-6 w-px flex-none bg-divider" aria-hidden="true" />
+          <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <PrefetchNavLink to="/home" className={quickBtn} aria-label="Home" title="Home">
+              <HomeIcon size={16} />
+            </PrefetchNavLink>
+            <PrefetchNavLink to="/search" className={quickBtn} aria-label="Search" title="Search">
+              <SearchIcon size={16} />
+            </PrefetchNavLink>
+            <PrefetchNavLink to="/library/recent" className={quickBtn} aria-label="Recent" title="Recent">
+              <RecentlyAddedIcon size={16} />
+            </PrefetchNavLink>
+            <PrefetchNavLink to="/new" className={quickBtn} aria-label="New" title="New">
+              <NewIcon size={16} />
+            </PrefetchNavLink>
+            <PrefetchNavLink to="/library/playlists" className={quickBtn} aria-label="Playlists" title="Playlists">
+              <AllPlaylistsIcon size={16} />
+            </PrefetchNavLink>
+            <button
+              type="button"
+              className={quickBtn}
+              aria-label={inSettings ? 'Close Settings' : 'Settings'}
+              title={inSettings ? 'Back to previous page' : 'Settings'}
+              aria-current={inSettings || undefined}
+              onClick={settings}
+            >
+              <Settings size={15} strokeWidth={1.9} />
+            </button>
+          </div>
+        </div>
+
+        <div className="hidden min-w-0 flex-1 px-1 min-[820px]:block">
+          <div className="mx-auto w-full max-w-[492px]">
+            <SearchField initial={query} onSearch={search} />
+          </div>
+        </div>
+
+        <div className="ml-auto flex flex-none items-center gap-2 min-[820px]:ml-0">
+          {!config.desktop && (
+            <PrefetchNavLink to="/extension" className={`${quickBtn} relative`} aria-label="BitChord Extension" title="BitChord Extension">
+              <MdOutlineExtension size={17} />
+              {update.state === 'available' && (
+                <span className="absolute top-0.5 right-0.5 size-2 rounded-full bg-key" title={`Version ${update.latest.version} is available`} />
+              )}
+            </PrefetchNavLink>
+          )}
+          {accountReady ? (
+            <AccountButton compact />
+          ) : (
+            <PrefetchNavLink
+              to="/settings"
+              className="grid size-[34px] flex-none place-items-center rounded-full border border-divider bg-quinary text-secondary transition-[border-color,color] duration-150 hover:text-primary"
+              aria-label="Account"
+              title="Account"
+            >
+              <CircleUserRound size={19} strokeWidth={1.8} />
+            </PrefetchNavLink>
+          )}
+        </div>
+      </div>
+      <div className="px-2 pb-2 min-[820px]:hidden">
+        <SearchField initial={query} onSearch={search} />
+      </div>
+    </header>
+  );
+}

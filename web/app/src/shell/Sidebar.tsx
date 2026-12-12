@@ -209,7 +209,7 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-/** The left glass sidebar (report §1). */
+/** The library drawer: the old sidebar's lists, opened from the unified navbar's menu button. */
 export function Sidebar() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -223,9 +223,9 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Below 484px the sidebar is a drawer opened from the top bar's menu button. */}
+      {/* The drawer stands over the page at every width; the unified navbar's menu button opens it. */}
       <nav
-        className="glass-pill absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col overflow-hidden rounded-none shadow-none! [contain:layout_style] after:shadow-[inset_-1px_0_0_var(--glassMaterialInnerStroke)]! max-sm:w-[min(280px,100vw)] max-sm:-translate-x-full max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:will-change-transform max-sm:data-[open=true]:translate-none"
+        className="glass-pill absolute inset-y-0 left-0 z-[calc(var(--z-web-chrome)+2)] flex w-[min(280px,100vw)] flex-col overflow-hidden rounded-none shadow-none! transition-transform duration-(--duration-panel) ease-panel will-change-transform [contain:layout_style] after:shadow-[inset_-1px_0_0_var(--glassMaterialInnerStroke)]! -translate-x-full data-[open=true]:translate-none"
         data-open={drawerOpen}
         aria-label="Main"
       >
@@ -298,7 +298,7 @@ export function Sidebar() {
           </div>
         </div>
       </nav>
-      {drawerOpen && <div className="absolute inset-0 z-[calc(var(--z-web-chrome)-1)] hidden bg-scrim max-sm:block" onClick={close} aria-hidden="true" />}
+      {drawerOpen && <div className="absolute inset-0 z-[calc(var(--z-web-chrome)+1)] bg-scrim" onClick={close} aria-hidden="true" />}
     </>
   );
 }

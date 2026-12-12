@@ -37,7 +37,7 @@
   --mono-time: 500 12px / 16px var(--font-mono);
 
   /* ---- Layout ------------------------------------------------------------ */
-  --web-navigation-width: 228px;
+  --web-navigation-width: 0px; /* no sidebar any more: the unified navbar spans the content */
   --body-gutter: 32px;
   --player-pill-height: 72px;
   --player-bottom-offset: 16px;
@@ -153,12 +153,6 @@
 @media (min-width: 1000px) {
   :root {
     --body-gutter: 56px;
-  }
-}
-
-@media (min-width: 484px) and (max-width: 767.31px) {
-  :root {
-    --web-navigation-width: 33.8842975207vw;
   }
 }
 

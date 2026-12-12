@@ -9521,8 +9521,7 @@ class PlaybackService : MediaLibraryService() {
      * So every skip tells [CrossfadeController] to drop whatever is in flight
      * and then moves the queue plainly.
      *
-     * Command availability is deliberately untouched — mutating it through a
-     * [ForwardingPlayer] means intercepting listener callbacks too. The one
+     * Transport command availability follows the underlying player. The one
      * consequence is the first track of a queue, where ExoPlayer withholds
      * `COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM` for want of a previous item: back
      * stays inert on those surfaces, exactly as it already was. In the app it
@@ -9603,12 +9602,16 @@ class PlaybackService : MediaLibraryService() {
 
         private fun dacVolume(): Int = ((DacVolume.level.value ?: 0f) * 100).roundToInt()
 
+        // Media3 creates a fixed-volume provider for remote routes without
+        // adjustment commands, even when the player implements the setters.
+        private val hasRemoteVolume: Boolean get() = cast.active || dac
+
         override fun getAvailableCommands(): Player.Commands =
-            if (dac) super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
+            if (hasRemoteVolume) super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
             else super.getAvailableCommands()
 
         override fun isCommandAvailable(command: Int): Boolean =
-            (dac && command in DEVICE_VOLUME_COMMANDS) || super.isCommandAvailable(command)
+            (hasRemoteVolume && command in DEVICE_VOLUME_COMMANDS) || super.isCommandAvailable(command)
 
         /**
          * The DAC volume came or went ([routeChanged]), or moved. Told by the
@@ -9617,10 +9620,6 @@ class PlaybackService : MediaLibraryService() {
         fun onDacVolumeChanged(routeChanged: Boolean) {
             if (cast.active) return
             if (routeChanged) {
-                val commands = availableCommands
-                listeners.forEach { it.onAvailableCommandsChanged(commands) }
-                val events = Player.Events(FlagSet.Builder().add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED).build())
-                listeners.forEach { it.onEvents(this, events) }
                 onRemoteRouteChanged()
             } else {
                 onRemoteVolumeChanged()
@@ -9822,9 +9821,17 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onRemoteRouteChanged() {
             onQueueUndoRouteChanged()
+            // Publish capabilities before Media3 rebuilds the volume provider.
+            val commands = availableCommands
+            listeners.forEach { it.onAvailableCommandsChanged(commands) }
             val info = getDeviceInfo()
             listeners.forEach { it.onDeviceInfoChanged(info) }
-            val events = Player.Events(FlagSet.Builder().add(Player.EVENT_DEVICE_INFO_CHANGED).build())
+            val events = Player.Events(
+                FlagSet.Builder()
+                    .add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+                    .add(Player.EVENT_DEVICE_INFO_CHANGED)
+                    .build()
+            )
             listeners.forEach { it.onEvents(this, events) }
             onRemoteVolumeChanged()
         }

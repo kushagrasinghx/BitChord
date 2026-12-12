@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
 /** A stream the receiver can open by itself: a URL and what it holds. */
 class CastStream(val url: String, val mimeType: String)
@@ -162,7 +163,7 @@ class CastPlayback(
         get() = client?.streamDuration?.takeIf { it > 0 } ?: C.TIME_UNSET
 
     /** The receiver's own volume as the whole number 0..100 a [Player] device expects. */
-    override val deviceVolume: Int get() = (CastController.volume.value * 100f).toInt()
+    override val deviceVolume: Int get() = (CastController.volume.value * 100f).roundToInt()
 
     override fun setVolume(fraction: Float) = CastController.setVolume(fraction)
 

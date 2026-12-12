@@ -130,6 +130,10 @@ object AppUpdateChecker {
      * out whether a leftover file is still good.
      */
     suspend fun clearCache(context: Context) = withContext(Dispatchers.IO) {
+        // The download now outlives the activity, so this can run in a process
+        // that is still downloading, or already holds a finished APK that the
+        // dialog offers as "Install Now": leave both alone.
+        if (downloadJob?.isActive == true || _download.value is DownloadState.Ready) return@withContext
         // A half-finished `.part` file is kept on purpose: it is what lets an
         // interrupted download pick up where it stopped instead of starting over
         // (a leftover for an older version is removed by the next [downloadApk]).
@@ -197,7 +201,14 @@ object AppUpdateChecker {
     fun startDownload(context: Context) {
         if (downloadJob?.isActive == true) return
         val appContext = context.applicationContext
-        downloadJob = downloadScope.launch { downloadApk(appContext) }
+        // A cancelled download is no longer "active" but may still be winding
+        // down; let it finish first, or it would see downloadCancelled reset by
+        // this one and keep writing into the same `.part` file.
+        val previous = downloadJob
+        downloadJob = downloadScope.launch {
+            previous?.join()
+            downloadApk(appContext)
+        }
     }
 
     /**

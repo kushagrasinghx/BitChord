@@ -63,6 +63,7 @@ import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.usesDeviceLikes
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.webdav.WebDavUploads
@@ -84,9 +85,8 @@ import java.util.Locale
  * always the fallback for "I meant to do something with this song".
  *
  * Everything that writes to the account is hidden outright when [signedIn] is
- * false rather than shown and refused. A track playing from a local file or a
- * finished download (`song.localUri != null`) carries no YouTube identity to
- * rate, fetch again or share, so it gets the offline player's rows instead:
+ * false rather than shown and refused. Device files and downloaded source tracks
+ * without a YouTube identity get the offline player's rows instead:
  * Like and Add to playlist against the device's own playlists (see
  * [com.music.bitchord.data.OfflinePlaylists]), signed in or not.
  *
@@ -205,9 +205,8 @@ fun SongActionsMenu(
     val palette = neutralMenuPalette()
     val liked = likeStatus == LikeStatus.LIKE
     val disliked = likeStatus == LikeStatus.DISLIKE
-    // A local file or a finished download has no YouTube identity behind it to
-    // rate, save, queue into a playlist, fetch again, or share a link for.
-    val isOffline = song.localUri != null
+    // This is about the rating identity, not whether local bytes exist.
+    val isOffline = song.usesDeviceLikes()
 
     val rows: @Composable ColumnScope.() -> Unit = {
         // Groups are drawn as they turn out to have something in them, and the
@@ -294,7 +293,7 @@ fun SongActionsMenu(
             }
         }
 
-        // The account's rows, or for a local file or download the offline
+        // The account's rows, or for a device-like song the offline
         // player's own pair: a heart that files the track under this device's
         // Liked playlist, and the device's playlists. [likeStatus] is that
         // playlist's answer there, not YouTube's, and neither needs an account.
@@ -353,7 +352,7 @@ fun SongActionsMenu(
                 onClick = it,
             )
         }
-        WebDavUploadRow(song, palette, isOffline, onUploadToWebDav)
+        WebDavUploadRow(song, palette, song.localUri != null, onUploadToWebDav)
         onRemoveFromHistory?.let {
             ActionRow(
                 icon = SfIcons.History,

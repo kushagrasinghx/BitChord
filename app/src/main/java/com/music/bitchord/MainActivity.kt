@@ -4979,6 +4979,8 @@ private fun AzmusicApp(
                 onAmbientMode = if (fromPlayer && !fromQueue) {
                     {
                         songActions = null
+                        // Remove the player window immediately so it cannot cover ambient.
+                        showNowPlaying = false
                         (context as? android.app.Activity)?.showAmbientMode()
                     }
                 } else {

@@ -1794,6 +1794,7 @@ internal fun LyricsPanel(
      */
     subLines: List<LyricLine>? = null,
     trackKey: String,
+    showingChords: Boolean = false,
     trackTitle: String = "",
     trackArtist: String = "",
     playhead: LyricPlayhead,
@@ -1829,11 +1830,10 @@ internal fun LyricsPanel(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        // Keep the dialog/state mounted while lyric chrome auto-hides.
-        if (active && !picking && trackTitle.isNotBlank()) {
-            GuitarChordPanel(trackKey, trackTitle, trackArtist, showButton = controlsOpen)
-        }
-        LyricsPanelContent(
+        if (showingChords && active && !picking && trackTitle.isNotBlank()) {
+            GuitarChordPanel(trackKey, trackTitle, trackArtist, showButton = false, enabled = true,
+                onScrollingChange = onScrollingChange)
+        } else LyricsPanelContent(
             lines = lines,
             subLines = subLines,
             trackKey = trackKey,

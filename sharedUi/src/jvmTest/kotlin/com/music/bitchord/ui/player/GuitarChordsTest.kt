@@ -16,4 +16,14 @@ class GuitarChordsTest {
     @Test fun octavePreservesPitch() {
         assertEquals("[C] [Dm] [G7/B]", transposeChordPro("[C] [Dm] [G7/B]", 12))
     }
+    @Test fun chordAnchorsRenderAboveLyrics() {
+        assertEquals("C     Am\nHello world", chordProAboveLyrics("[C]Hello [Am]world"))
+    }
+    @Test fun sectionsAndPlainLyricsStayUnchanged() {
+        assertEquals("[Chorus]\nJust words", chordProAboveLyrics("[Chorus]\nJust words"))
+    }
+    @Test fun instrumentalAndSlashChordsRemainReadable() {
+        assertEquals("G/B Am7", chordProAboveLyrics("[G/B] [Am7]"))
+        assertEquals("D     Bm\nHello world", chordProAboveLyrics(transposeChordPro("[C]Hello [Am]world", 2)))
+    }
 }

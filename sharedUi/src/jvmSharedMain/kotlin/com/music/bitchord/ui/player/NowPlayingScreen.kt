@@ -1282,6 +1282,7 @@ fun NowPlayingScreen(
     }
     val lyricsLoadingLines = stringArrayResource(Res.array.lyrics_loading_lines)
     val lyricsLoadingText = remember(song.videoId) { lyricsLoadingLines.random() }
+    var showingChords by rememberSaveable(song.videoId) { mutableStateOf(false) }
     val lyricsTranslation = rememberLyricsTranslation(
         trackId = song.videoId,
         lyrics = lyrics,
@@ -1502,8 +1503,8 @@ fun NowPlayingScreen(
     // Never while a finger is on the scrubber or the volume bar: those are the
     // two controls that are *being used* while nothing else on screen moves,
     // and timing out underneath them would take the thing away mid-gesture.
-    LaunchedEffect(lyricsOpen, lyricsControlsOpen, scrub.scrubbing, volume.dragging) {
-        if (lyricsOpen && lyricsControlsOpen && !scrub.scrubbing && !volume.dragging) {
+    LaunchedEffect(lyricsOpen, lyricsControlsOpen, scrub.scrubbing, volume.dragging, showingChords) {
+        if (lyricsOpen && lyricsControlsOpen && !scrub.scrubbing && !volume.dragging && !showingChords) {
             delay(LYRICS_CONTROLS_IDLE_MS)
             lyricsControlsOpen = false
         }
@@ -2620,8 +2621,9 @@ fun NowPlayingScreen(
                     },
                     lyricsPane = {
                         LandscapeLyricsPane(
-                emptyActions = { GuitarChordPanel(song.videoId, song.title, song.artist) },
-                            hasLyrics = lyricsTranslation.displayedLyrics.isNotEmpty(),
+                            emptyActions = { GuitarChordToggleButton(showingChords) { showingChords = true; lyricsControlsOpen = true } },
+                            chordToggle = { GuitarChordToggleButton(showingChords) { showingChords = !showingChords; lyricsControlsOpen = true } },
+                            hasLyrics = showingChords || lyricsTranslation.displayedLyrics.isNotEmpty(),
                             placeholder = if (lyricsUnavailable) {
                                 stringResource(Res.string.lyrics_not_available)
                             } else {
@@ -2644,7 +2646,7 @@ fun NowPlayingScreen(
                                     state = lyricsTranslation.romanizationState,
                                     showingRomanization = lyricsTranslation.showingRomanization,
                                     enabled = !lyrics.isNullOrEmpty(),
-                                    onClick = lyricsTranslation.toggleRomanization,
+                                    onClick = { showingChords = false; lyricsTranslation.toggleRomanization() },
                                 )
                             },
                             translationToggle = {
@@ -2652,7 +2654,7 @@ fun NowPlayingScreen(
                                     state = lyricsTranslation.translationState,
                                     showingTranslation = lyricsTranslation.showingTranslation,
                                     enabled = !lyrics.isNullOrEmpty(),
-                                    onClick = lyricsTranslation.toggleTranslation,
+                                    onClick = { showingChords = false; lyricsTranslation.toggleTranslation() },
                                 )
                             },
                         ) { panelModifier ->
@@ -2671,6 +2673,7 @@ fun NowPlayingScreen(
                                     lines = lyrics.orEmpty(),
                                     subLines = lyricsTranslation.subLines,
                                     trackKey = song.videoId,
+                                    showingChords = showingChords,
                                     trackTitle = song.title,
                                     trackArtist = song.artist,
                                     playhead = lyricsPlayhead,
@@ -4365,6 +4368,7 @@ fun NowPlayingScreen(
                                         lines = lyrics.orEmpty(),
                                         subLines = lyricsTranslation.subLines,
                                         trackKey = song.videoId,
+                                    showingChords = showingChords,
                                     trackTitle = song.title,
                                     trackArtist = song.artist,
                                         playhead = lyricsPlayhead,
@@ -4405,6 +4409,9 @@ fun NowPlayingScreen(
                                 label = "translateFade",
                             )
                             if (translateFade > 0.01f && !lyricPicker.picking) {
+                                Box(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = translateFade }) {
+                                    GuitarChordToggleButton(showingChords) { showingChords = !showingChords; lyricsControlsOpen = true }
+                                }
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomStart)
@@ -4414,7 +4421,7 @@ fun NowPlayingScreen(
                                         state = lyricsTranslation.romanizationState,
                                         showingRomanization = lyricsTranslation.showingRomanization,
                                         enabled = translateShown && !lyrics.isNullOrEmpty(),
-                                        onClick = lyricsTranslation.toggleRomanization,
+                                        onClick = { showingChords = false; lyricsTranslation.toggleRomanization() },
                                     )
                                 }
                                 Box(
@@ -4428,7 +4435,7 @@ fun NowPlayingScreen(
                                         // Not tappable on the way out: a disc at 20%
                                         // opacity is on its way to gone, not a target.
                                         enabled = translateShown && !lyrics.isNullOrEmpty(),
-                                        onClick = lyricsTranslation.toggleTranslation,
+                                        onClick = { showingChords = false; lyricsTranslation.toggleTranslation() },
                                     )
                                 }
                             }

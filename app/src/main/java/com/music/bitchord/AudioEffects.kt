@@ -39,6 +39,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,7 +78,7 @@ import kotlin.math.roundToInt
 /** Opens the sound styles over the app. The dialog is its own window, so the host view is a speck. */
 fun Activity.showSoundEffects() = addOverlay(fullScreen = false) { SoundEffectsDialog(it) }
 
-/** Opens ambient mode: the song playing, full screen and quiet, until it is tapped. */
+/** Opens ambient mode: the song playing, full screen and quiet, until explicitly exited. */
 fun Activity.showAmbientMode() = addOverlay(fullScreen = true) { AmbientMode(it) }
 
 private fun Activity.addOverlay(fullScreen: Boolean, content: @Composable (dismiss: () -> Unit) -> Unit) {
@@ -220,7 +223,15 @@ private fun AmbientMode(onExit: () -> Unit) {
     val song = rememberPlayerState(controller).song
     val foreground = rememberIsForeground()
     val palette = rememberArtworkPalette(song?.thumbnailUrl, dark = true, animate = false)
-    BackHandler(onBack = onExit)
+    var confirmExit by remember { mutableStateOf(false) }
+    BackHandler { confirmExit = true }
+    if (confirmExit) AlertDialog(
+        onDismissRequest = { confirmExit = false },
+        title = { Text(if (indonesian()) "Keluar dari mode ambient?" else "Exit ambient mode?") },
+        text = { Text(if (indonesian()) "Musik akan tetap diputar." else "Your music will keep playing.") },
+        confirmButton = { TextButton(onClick = onExit) { Text(if (indonesian()) "Keluar" else "Exit") } },
+        dismissButton = { TextButton(onClick = { confirmExit = false }) { Text(if (indonesian()) "Tetap di sini" else "Stay here") } },
+    )
 
     DisposableEffect(activity, foreground) {
         // An overlay composition can survive onStop. Do not leave its window
@@ -273,9 +284,10 @@ private fun AmbientMode(onExit: () -> Unit) {
             .background(Brush.verticalGradient(listOf(
                 lerp(Color(0xFF0B1018), palette.accent, 0.22f), Color(0xFF040609),
             )))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onExit),
+            // Consume stray taps without exiting or activating the page underneath.
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
     ) {
-        TextButton(onClick = onExit, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp)) {
+        TextButton(onClick = { confirmExit = true }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp)) {
             Text(if (indonesian()) "Keluar dari ambient" else "Exit ambient", color = Color.White.copy(alpha = 0.7f))
         }
         Text(

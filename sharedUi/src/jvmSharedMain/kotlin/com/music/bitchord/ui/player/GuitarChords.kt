@@ -23,3 +23,21 @@ internal fun transposeChordPro(text: String, semitones: Int): String {
         "[${note(match.groupValues[1])}$suffix${if (bass.isNotEmpty()) "/${note(bass)}" else ""}]"
     }
 }
+
+/** ChordPro anchors are printed above the corresponding lyric column, never in its text. */
+internal fun chordProAboveLyrics(text: String): String = text.lines().joinToString("\n") { line ->
+    val lyrics = StringBuilder()
+    val chords = StringBuilder()
+    var end = 0
+    val token = Regex("\\[([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M|no|[0-9#+()°ø-])*(?:/[A-G](?:#|b)?)?)\\]")
+    token.findAll(line).forEach { match ->
+        lyrics.append(line.substring(end, match.range.first))
+        while (chords.length < lyrics.length) chords.append(' ')
+        if (chords.isNotEmpty() && chords.last() != ' ') chords.append(' ')
+        chords.append(match.groupValues[1])
+        end = match.range.last + 1
+    }
+    lyrics.append(line.substring(end))
+    if (chords.isEmpty()) line else chords.toString().trimEnd() +
+        (if (lyrics.isNotBlank()) "\n" + lyrics.toString() else "")
+}

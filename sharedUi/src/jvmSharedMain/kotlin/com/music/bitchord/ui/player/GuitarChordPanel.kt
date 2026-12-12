@@ -27,7 +27,7 @@ import java.util.Locale
 
 /** Searches only when requested; never adds network work to startup or audio playback. */
 @Composable
-internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, showButton: Boolean = true) {
+internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, showButton: Boolean = true, enabled: Boolean? = null, onScrollingChange: (Boolean) -> Unit = {}) {
     val id = Locale.forLanguageTag(appLanguageTag()).language == "id"
     val uriHandler = LocalUriHandler.current
     val foreground = rememberIsForeground()
@@ -36,7 +36,14 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, s
     var readerSize by rememberSaveable { mutableIntStateOf(14) }
     var scrollSpeed by rememberSaveable { mutableIntStateOf(1) }
     val readerScroll = rememberScrollState()
-    var open by rememberSaveable(trackKey) { mutableStateOf(false) }
+    val scrollingCallback by rememberUpdatedState(onScrollingChange)
+    LaunchedEffect(readerScroll) {
+        snapshotFlow { readerScroll.isScrollInProgress }.collect { scrollingCallback(it) }
+    }
+    DisposableEffect(Unit) { onDispose { scrollingCallback(false) } }
+    var showTools by remember(trackKey) { mutableStateOf(false) }
+    var localOpen by rememberSaveable(trackKey) { mutableStateOf(false) }
+    val open = enabled ?: localOpen
     var shift by rememberSaveable(trackKey) { mutableIntStateOf(0) }
     var queryTitle by rememberSaveable(trackKey, title, artist) { mutableStateOf(title) }
     var queryArtist by rememberSaveable(trackKey, title, artist) { mutableStateOf(artist) }
@@ -117,18 +124,20 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, s
             readerScroll.scrollBy(density * scrollSpeed * 0.6f)
         }
     }
-    if (showButton) TextButton(onClick = { open = true }) {
-        Text(if (id) "Chord gitar · Cari online" else "Guitar chords · Find online", color = chromeWhite(0.85f))
+    if (showButton) TextButton(onClick = { localOpen = !localOpen }) {
+        Text(if (id) "Chord gitar" else "Guitar chords", color = chromeWhite(0.85f))
     }
-    if (open) AlertDialog(
-        onDismissRequest = { open = false; autoScroll = false },
-        title = { Text(if (id) "Chord gitar" else "Guitar chords") },
-        text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    if (open) {
+        CompositionLocalProvider(LocalContentColor provides chromeWhite(0.9f)) {
+            Column(Modifier.fillMaxSize().verticalScroll(readerScroll).padding(horizontal = 16.dp)) {
                 Text("$title · $artist", style = MaterialTheme.typography.titleSmall)
                 Text(if (id) "Pencarian multi-sumber · Versi komunitas, tidak tersinkron dengan audio."
                     else "Multi-source search · Community versions, not synced to audio.",
                     style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { showTools = !showTools }) {
+                    Text(if (id) "Versi & pengaturan chord" else "Versions & chord settings")
+                }
+                if (chart == null || showTools) {
                 TextButton(onClick = { editQuery = !editQuery }) {
                     Text(if (id) "Koreksi judul / artis" else "Correct title / artist")
                 }
@@ -178,7 +187,9 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, s
                         }
                     }
                 }
+                }
                 chart?.let { result ->
+                    if (showTools) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { shift-- }, enabled = shift > -12,
                             modifier = Modifier.semantics { contentDescription = if (id) "Turunkan chord satu semitone" else "Transpose chords down one semitone" }) { Text("−") }
@@ -201,12 +212,12 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, s
                                 else { if (id) "Gulir" else "Scroll" })
                         }
                     }
+                    }
                     SelectionContainer {
-                        Text(remember(result.text, shift) { transposeChordPro(result.text, shift) },
+                        Text(remember(result.text, shift) { chordProAboveLyrics(transposeChordPro(result.text, shift)) },
                             fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium,
                             fontSize = readerSize.sp, lineHeight = (readerSize * 1.5f).sp,
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)
-                                .verticalScroll(readerScroll).padding(vertical = 12.dp))
+                            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 12.dp))
                     }
                 }
                 if (sourceOpenFailed) Text(if (id) "Tidak ada aplikasi yang dapat membuka tautan sumber."
@@ -216,17 +227,26 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String, s
                         Text((if (id) "Sumber / kredit: " else "Source / credits: ") + version.source.label)
                     }
                 }
+                TextButton(onClick = {
+                    if (chart == null && selected != null) retry++
+                    else {
+                        searched = false; selected = null; chart = null; retry++
+                        automaticSelection = true; attemptedVersions = emptySet()
+                    }
+                }, enabled = !searching && !loading) { Text(if (id) "Coba lagi" else "Retry") }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                if (chart == null && selected != null) { retry++ }
-                else {
-                    searched = false; selected = null; chart = null; retry++
-                    automaticSelection = true; attemptedVersions = emptySet()
-                }
-            }, enabled = !searching && !loading) { Text(if (id) "Coba lagi" else "Retry") }
-        },
-        confirmButton = { TextButton(onClick = { open = false; autoScroll = false }) { Text(if (id) "Selesai" else "Done") } },
-    )
+        }
+    }
+}
+
+/** Companion to the Latin/translation controls; toggles the inline lyric reader. */
+@Composable
+internal fun GuitarChordToggleButton(selected: Boolean, onClick: () -> Unit) {
+    val id = Locale.forLanguageTag(appLanguageTag()).language == "id"
+    FilledTonalIconToggleButton(checked = selected, onCheckedChange = { onClick() },
+        modifier = Modifier.size(48.dp).semantics {
+            contentDescription = if (id) "Chord gitar" else "Guitar chords"
+        }) {
+        Text("Ch", style = MaterialTheme.typography.titleLarge)
+    }
 }

@@ -47,6 +47,7 @@ fun LyricsSidePanel(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showingChords by androidx.compose.runtime.saveable.rememberSaveable(song.videoId) { mutableStateOf(false) }
     val haptics = rememberHaptics()
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     val lyricsPlayhead = rememberLyricPlayhead(position)
@@ -72,8 +73,9 @@ fun LyricsSidePanel(
     Box(modifier) {
         Box(Modifier.fillMaxSize().hazeSource(haze)) {
             LandscapeLyricsPane(
-                emptyActions = { GuitarChordPanel(song.videoId, song.title, song.artist) },
-                hasLyrics = lyricsTranslation.displayedLyrics.isNotEmpty(),
+                emptyActions = { GuitarChordToggleButton(showingChords) { showingChords = true } },
+                hasLyrics = showingChords || lyricsTranslation.displayedLyrics.isNotEmpty(),
+                chordToggle = { GuitarChordToggleButton(showingChords) { showingChords = !showingChords } },
                 placeholder = if (lyricsUnavailable) {
                     stringResource(Res.string.lyrics_not_available)
                 } else {
@@ -86,7 +88,7 @@ fun LyricsSidePanel(
                         state = lyricsTranslation.romanizationState,
                         showingRomanization = lyricsTranslation.showingRomanization,
                         enabled = !lyrics.isNullOrEmpty(),
-                        onClick = lyricsTranslation.toggleRomanization,
+                        onClick = { showingChords = false; lyricsTranslation.toggleRomanization() },
                     )
                 },
                 translationToggle = {
@@ -94,7 +96,7 @@ fun LyricsSidePanel(
                         state = lyricsTranslation.translationState,
                         showingTranslation = lyricsTranslation.showingTranslation,
                         enabled = !lyrics.isNullOrEmpty(),
-                        onClick = lyricsTranslation.toggleTranslation,
+                        onClick = { showingChords = false; lyricsTranslation.toggleTranslation() },
                     )
                 },
             ) { panelModifier ->
@@ -110,6 +112,7 @@ fun LyricsSidePanel(
                         lines = lyrics.orEmpty(),
                         subLines = lyricsTranslation.subLines,
                         trackKey = song.videoId,
+                                    showingChords = showingChords,
                                     trackTitle = song.title,
                                     trackArtist = song.artist,
                         playhead = lyricsPlayhead,

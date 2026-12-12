@@ -1,0 +1,8 @@
+.{
+    .name = .desktop_native,
+    .fingerprint = 0x3c88d8d5a707070,
+    .version = "1.10.0",
+    .minimum_zig_version = "0.16.0",
+    .dependencies = .{},
+    .paths = .{ "build.zig", "build.zig.zon", "src", "assets", "app.json", "README.md", "scripts", "package.json" },
+}

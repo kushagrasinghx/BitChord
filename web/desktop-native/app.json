@@ -1,0 +1,56 @@
+{
+    "$schema": "https://schema.native-sdk.dev/app/v1.json",
+    "id": "in.bitchord.desktop",
+    "name": "BitChord",
+    "display_name": "BitChord",
+    "description": "BitChord desktop — Native SDK system-WebView shell (experimental).",
+    "version": "1.10.0",
+    "icons": ["assets/icon.png"],
+    "platforms": ["macos", "linux", "windows"],
+    "permissions": [],
+    "capabilities": ["webview", "js_bridge"],
+    "bridge": {
+        "commands": [
+            { "name": "bitchord.ping", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.appInfo", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.settings.get", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.settings.set", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.config.get", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.config.set", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.playback.get", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.playback.set", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.playback.saveNow", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.paths.root", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] },
+            { "name": "bitchord.bridgeCall", "origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"] }
+        ]
+    },
+    "web_engine": "system",
+    "frontend": {
+        "dist": "frontend/dist",
+        "entry": "index.html",
+        "spa_fallback": true,
+        "dev": {
+            "url": "http://127.0.0.1:5173/",
+            "command": ["node", "../app/node_modules/vite/bin/vite.js", "../app", "--host", "127.0.0.1"],
+            "ready_path": "/",
+            "timeout_ms": 30000
+        }
+    },
+    "security": {
+        "navigation": {
+            "allowed_origins": ["zero://app", "zero://inline", "http://127.0.0.1:5173"],
+            "external_links": { "action": "deny" }
+        }
+    },
+    "windows": [
+        {
+            "label": "main",
+            "title": "BitChord",
+            "width": 1280,
+            "height": 820,
+            "min_width": 760,
+            "min_height": 560,
+            "restore_state": true
+        }
+    ]
+}

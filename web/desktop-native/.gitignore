@@ -1,0 +1,5 @@
+zig-out/
+.zig-cache/
+node_modules/
+frontend/dist/
+frontend/dist-large/

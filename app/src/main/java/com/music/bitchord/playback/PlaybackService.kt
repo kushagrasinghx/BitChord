@@ -342,6 +342,12 @@ class PlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibrarySession? = null
     /** Stable identity exposed to every MediaController; delegates change on handoff. */
     private var sessionFacade: StableSessionPlayer? = null
+    /**
+     * The [SessionPlayer] behind [sessionFacade]. `mediaSession.player` is the
+     * facade itself, so a cast of it to [SessionPlayer] is always null.
+     */
+    private val activeSessionPlayer: SessionPlayer?
+        get() = sessionFacade?.current as? SessionPlayer
     private val searchResults = ConcurrentHashMap<String, List<Song>>()
     private val searchBrowseResults = ConcurrentHashMap<String, List<BrowseItem>>()
     private val songCache = ConcurrentHashMap<String, Song>()
@@ -1529,7 +1535,7 @@ class PlaybackService : MediaLibraryService() {
                 .collectLatest { enabled ->
                     refreshCustomLayouts()
                     publishWidgetState()
-                    (mediaSession?.player as? SessionPlayer)?.onShuffleChanged(enabled)
+                    activeSessionPlayer?.onShuffleChanged(enabled)
                 }
         }
         // While the watch is the speaker this process serves its audio, and a
@@ -2318,7 +2324,7 @@ class PlaybackService : MediaLibraryService() {
             },
             syncedLines = ::loopMixLyrics,
             loudnessGain = ::loudnessGainFor,
-            onMixPositionJump = { wrapped -> (mediaSession?.player as? SessionPlayer)?.announceMixPosition(wrapped) },
+            onMixPositionJump = { wrapped -> activeSessionPlayer?.announceMixPosition(wrapped) },
         )
 
     /**
@@ -3400,7 +3406,7 @@ class PlaybackService : MediaLibraryService() {
         if (!settleQueueUndoEdit() || ListenTogether.state.value.controlsLocked ||
             ListenTogether.state.value.inParty || boundedEditState.contextGeneration != contextGeneration
         ) return false
-        val activePlayer = mediaSession?.player as? SessionPlayer ?: return false
+        val activePlayer = activeSessionPlayer ?: return false
         val from = (0 until activePlayer.mediaItemCount)
             .filter { activePlayer.getMediaItemAt(it) === original }.singleOrNull() ?: return false
         if (!activePlayer.replayFromHistory(from)) return false
@@ -7109,7 +7115,11 @@ class PlaybackService : MediaLibraryService() {
             ?: LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
             ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
             ?: false
-        val reported: Player = mediaSession?.player ?: exoPlayer
+        // The deck behind the session's facade, not the facade: this runs from
+        // inside the player's own callbacks, where the facade still answers
+        // with the state before the change — every pause was saved as playing
+        // and every play as paused (#2257). See [StableSessionPlayer.current].
+        val reported: Player = sessionFacade?.current ?: mediaSession?.player ?: exoPlayer
         val snapshot = MediaWidgetSnapshot(
             mediaId = song.videoId,
             title = song.title,
@@ -8229,7 +8239,7 @@ class PlaybackService : MediaLibraryService() {
             var available = false
             DacVolume.level.collect { level ->
                 val now = level != null
-                (mediaSession?.player as? SessionPlayer)?.onDacVolumeChanged(routeChanged = now != available)
+                activeSessionPlayer?.onDacVolumeChanged(routeChanged = now != available)
                 available = now
             }
         }

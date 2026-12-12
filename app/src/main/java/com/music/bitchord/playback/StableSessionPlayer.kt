@@ -45,6 +45,14 @@ internal class StableSessionPlayer(
     @Volatile private var released = false
 
     /**
+     * The deck this facade projects, read live. This facade's own getters
+     * answer from a snapshot refreshed only in [Player.Listener.onEvents], which
+     * runs after the delegate's other callbacks — so inside one of those they
+     * still give the value from before the change.
+     */
+    val current: Player get() = delegate
+
+    /**
      * Why playWhenReady last changed on the delegate. Controllers act on it
      * (audio focus loss, becoming noisy, end of item), so it is relayed rather
      * than every change being reported as a user request.

@@ -352,6 +352,7 @@ export const party = {
   queueClear: () => control('queueClear'),
   queueMove: (fromIndex: number, toIndex: number, videoId?: string) =>
     control('queueMove', { fromIndex, toIndex, ...(videoId && { videoId }) }),
+  queueVote: (videoId: string) => control('queueVote', { videoId }),
   setMaxMembers: (maxMembers: number) => control('setMaxMembers', { maxMembers }),
   kick: (memberId: string) => control('kick', { memberId }),
   setAutoplay: (enabled: boolean) => control('setAutoplay', { enabled }),

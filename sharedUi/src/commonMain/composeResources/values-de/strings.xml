@@ -209,4 +209,5 @@
     <string name="queue_add_all_to_playlist">Alle zur Playlist hinzufügen</string>
     <string name="mixes_yours">Deine Mixe</string>
     <string name="mixes_none">Noch keine Mixe. Hör weiter Musik, dann erstellt YouTube Music welche für dich.</string>
+    <string name="home_chip_empty">Hierzu gibt es gerade nichts.</string>
 </resources>

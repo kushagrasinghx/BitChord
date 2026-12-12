@@ -37,9 +37,11 @@ export function WindowControls() {
       <button className={btn} onClick={() => controls.minimize()} aria-label="Minimize">
         <Minus size={16} strokeWidth={1.5} />
       </button>
-      <button className={btn} onClick={() => controls.maximize()} aria-label="Maximize">
-        <Square size={13} strokeWidth={1.5} />
-      </button>
+      {controls.maximize && (
+        <button className={btn} onClick={() => controls.maximize!()} aria-label="Maximize">
+          <Square size={13} strokeWidth={1.5} />
+        </button>
+      )}
       <button
         className="inline-grid size-11 place-items-center text-secondary transition-colors duration-150 hover:bg-red hover:text-white"
         onClick={() => controls.close()}

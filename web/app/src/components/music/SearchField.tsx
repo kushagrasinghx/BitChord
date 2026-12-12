@@ -15,7 +15,16 @@ type Option = { kind: 'query'; text: string; typed: string; rest: string } | { k
  * a glass dropdown of completions, then artist, album and song suggestions.
  * Arrow keys move through it; Enter picks; Escape closes.
  */
-export function SearchField({ initial, onSearch }: { initial: string; onSearch: (query: string) => void }) {
+export function SearchField({
+  initial,
+  onSearch,
+  bare = false,
+}: {
+  initial: string;
+  onSearch: (query: string) => void;
+  /** Transparent field with a hairline underline (the unified navbar). */
+  bare?: boolean;
+}) {
   const [value, setValue] = useState(initial);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -70,7 +79,11 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
         <Search size={15} strokeWidth={2.4} className="pointer-events-none absolute left-2.5 text-secondary" aria-hidden="true" />
         <input
           ref={input}
-          className="h-[38px] w-full rounded-pill border border-search-border bg-page pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
+          className={
+            bare
+              ? 'h-11 w-full rounded-none border-b border-divider/70 bg-transparent pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_55%,transparent)] [&::-webkit-search-cancel-button]:hidden'
+              : 'h-11 w-full rounded-nav border border-search-border bg-quinary pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_55%,transparent)] [&::-webkit-search-cancel-button]:hidden'
+          }
           type="search"
           value={value}
           placeholder="Artists, Songs, Lyrics, and More"
@@ -140,7 +153,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
                 <>
                   <Search size={13} strokeWidth={2.4} aria-hidden="true" />
                   <span className="truncate">
-                    <span className="text-primary group-data-active/option:text-white">{option.typed}</span>
+                    <span className="text-primary group-data-active/option:text-on-key">{option.typed}</span>
                     <span>{option.rest}</span>
                   </span>
                 </>
@@ -155,13 +168,13 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
                   </div>
                   <div className="flex min-w-0 flex-col">
                     <span className="truncate type-body">{option.item.title}</span>
-                    <span className="mt-px truncate type-callout text-secondary group-data-active/option:text-white">{option.item.subtitle || kindLabel(option.item.kind)}</span>
+                    <span className="mt-px truncate type-callout text-secondary group-data-active/option:text-on-key">{option.item.subtitle || kindLabel(option.item.kind)}</span>
                   </div>
                   {playable && item && (
                     <TrackMenu
                       track={toTrack(item)}
                       onOpenChange={onMenuOpenChange}
-                      className="grid size-7 place-items-center rounded-full text-secondary opacity-0 transition-opacity duration-100 ease-in group-hover/option:opacity-100 group-data-active/option:text-white focus-visible:opacity-100 hover:bg-quinary group-data-active/option:hover:bg-white/20 data-open:opacity-100"
+                      className="grid size-7 place-items-center rounded-full text-secondary opacity-0 transition-opacity duration-100 ease-in group-hover/option:opacity-100 group-data-active/option:text-on-key focus-visible:opacity-100 hover:bg-quinary group-data-active/option:hover:bg-white/20 data-open:opacity-100"
                     />
                   )}
                 </>
@@ -176,7 +189,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
 }
 
 // A suggestion row; hover or keyboard selection paints it in the key colour, white text.
-const optionRow = 'group/option mx-1.5 cursor-default rounded-[3px] data-active:bg-key-bg data-active:text-white';
+const optionRow = 'group/option mx-1.5 cursor-default rounded-[3px] data-active:bg-key-bg data-active:text-on-key';
 const hint = `${optionRow} grid grid-cols-[16px_minmax(0,1fr)] items-center p-1 type-body text-secondary`;
 const lockup = `${optionRow} mt-1.5 grid items-center gap-x-2.5 p-1.5`;
 const lockupCols = 'grid-cols-[46px_minmax(0,1fr)]';

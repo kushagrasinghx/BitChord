@@ -48,8 +48,8 @@ const HIDE_FOOTER = '.lyrics-footer { visibility: hidden !important; pointer-eve
 const HIDE_HEADER =
   '.lyrics-header { visibility: hidden !important; pointer-events: none !important; }';
 
-/** The phone's lyric typeface (@font-face in styles/global.css), then the app's. */
-const LYRIC_FONT = "'BitChord SF Pro Display', 'DM Sans', system-ui, sans-serif";
+/** The app's typeface (@font-face in styles/global.css), Poppins, for the lyrics too. */
+const LYRIC_FONT = "'Poppins', 'Noto Sans Devanagari', system-ui, sans-serif";
 
 let lyricFont: Promise<void> | null = null;
 let lyricFontLoaded = false;

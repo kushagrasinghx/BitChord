@@ -63,13 +63,13 @@ const LIBRARY: NavItem[] = (Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
-  'group flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rounded-[11px] type-body-reduced text-primary transition-[background-color] duration-150 hover:bg-quinary aria-[current=page]:bg-[color-mix(in_srgb,var(--systemPrimary)_10%,transparent)]';
+  'group flex h-11 translate-x-0 items-center gap-3 mb-0.5 rounded-nav border border-transparent px-3 text-[15px] leading-[22px] font-medium text-secondary transition-[background-color,border-color,color,transform,box-shadow] duration-150 hover:translate-x-[2px] hover:border-[color-mix(in_srgb,var(--labelDivider)_70%,transparent)] hover:bg-quaternary hover:text-primary aria-[current=page]:border-[color-mix(in_srgb,var(--keyColor)_35%,var(--labelDivider))] aria-[current=page]:bg-[linear-gradient(135deg,color-mix(in_srgb,var(--keyColor)_18%,transparent)_0%,color-mix(in_srgb,var(--keyColor)_9%,transparent)_100%)] aria-[current=page]:text-key aria-[current=page]:shadow-[0_0_0_1px_color-mix(in_srgb,var(--keyColor)_15%,transparent)]';
 // Apple's glyphs, drawn at 24px (their 24-unit box), which the user preferred to Apple's own 28px.
 const icon =
   'inline-grid size-6 flex-none place-items-center transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))] group-aria-[current=page]:[color:var(--artist-icon,var(--keyColor))]';
 const navLabel = 'min-w-0 truncate';
 // "Library", "Playlists" (report §1: 12px/15px 600, secondary, padding 4px 8px).
-const sectionHeader = 'mt-4 px-2 py-1 type-callout-emphasized text-secondary';
+const sectionHeader = 'mt-6 mb-2 px-3 font-display text-[11px] font-semibold tracking-[0.1em] uppercase text-tertiary';
 const list = 'flex flex-col';
 
 function SectionNavLink({
@@ -118,7 +118,7 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => vo
       {items.map(({ to, label, Icon }) => (
         <li key={to}>
           <SectionNavLink to={to} className={item} onNavigate={onNavigate}>
-            <Icon size={24} className={icon} />
+            <Icon size={20} className={icon} />
             <span className={navLabel}>{label}</span>
           </SectionNavLink>
         </li>
@@ -140,7 +140,7 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
       <ul className={list}>
         <li>
           <SectionNavLink to="/library/playlists" className={item} onNavigate={onNavigate}>
-            <AllPlaylistsIcon size={24} className={icon} />
+            <AllPlaylistsIcon size={20} className={icon} />
             <span className={navLabel}>{LIBRARY_SECTIONS.playlists.title}</span>
           </SectionNavLink>
         </li>
@@ -180,7 +180,7 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
       <ul className={list}>
         <li>
           <SectionNavLink to="/spotify" end className={item} onNavigate={onNavigate}>
-            <AllPlaylistsIcon size={24} className={icon} />
+            <AllPlaylistsIcon size={20} className={icon} />
             <span className={navLabel}>All Spotify Playlists</span>
           </SectionNavLink>
         </li>
@@ -209,7 +209,7 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-/** The left glass sidebar (report §1). */
+/** The library drawer: the old sidebar's lists, opened from the unified navbar's menu button. */
 export function Sidebar() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -223,13 +223,13 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Below 484px the sidebar is a drawer opened from the top bar's menu button. */}
+      {/* The drawer stands over the page at every width; the unified navbar's menu button opens it. */}
       <nav
-        className="glass-pill absolute inset-y-0 left-0 z-(--z-web-chrome) flex w-(--web-navigation-width) flex-col overflow-hidden rounded-none shadow-none! [contain:layout_style] after:shadow-[inset_-1px_0_0_var(--glassMaterialInnerStroke)]! max-sm:w-[min(280px,100vw)] max-sm:-translate-x-full max-sm:transition-transform max-sm:duration-(--duration-panel) max-sm:ease-panel max-sm:will-change-transform max-sm:data-[open=true]:translate-none"
+        className="glass-pill absolute inset-y-0 left-0 z-[calc(var(--z-web-chrome)+2)] flex w-[min(280px,100vw)] flex-col overflow-hidden rounded-none shadow-none! transition-transform duration-(--duration-panel) ease-panel will-change-transform [contain:layout_style] after:shadow-[inset_-1px_0_0_var(--glassMaterialInnerStroke)]! -translate-x-full data-[open=true]:translate-none"
         data-open={drawerOpen}
         aria-label="Main"
       >
-        <div className="relative z-1 mt-1 flex h-15 items-center px-4.5">
+        <div className="relative z-1 mt-2 mb-1 flex h-14 items-center px-[22px]">
           <PrefetchLink
             to="/home"
             state={{ restoreScroll: true }}
@@ -245,15 +245,15 @@ export function Sidebar() {
           >
             {/* White on dark, as Apple's own wordmark; tints to the artist's colour on artist pages while leaving the text primary. */}
             <LogoMark size={22} className="transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))]" />
-            <span className="type-[700_19px/24px] tracking-[-0.01em]">BitChord</span>
+            <span className="font-display text-[20px] leading-[26px] font-bold tracking-[-0.01em]">BitChord</span>
           </PrefetchLink>
         </div>
-        <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
+        <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-[14px] py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
           <NavList items={PRIMARY} onNavigate={close} />
           {signedIn && <LibraryNav onNavigate={close} />}
           {spotifySignedIn && <SpotifyNav onNavigate={close} />}
         </div>
-        <div className="relative z-1 flex flex-col gap-2 px-3 pt-2.5 pb-4">
+        <div className="relative z-1 flex flex-col gap-2 border-t border-divider px-[14px] pt-3 pb-4">
           {!config.desktop && (
             <SectionNavLink to="/extension" className={item} onNavigate={close}>
               {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}
@@ -262,7 +262,7 @@ export function Sidebar() {
               </span>
               <span className={navLabel}>BitChord Extension</span>
               {update.state === 'available' && (
-                <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
+                <span className="ml-auto rounded-full bg-key px-[7px] py-0.5 type-subhead-emphasized text-on-key" title={`Version ${update.latest.version} is available`}>
                   Update
                 </span>
               )}
@@ -282,7 +282,7 @@ export function Sidebar() {
             )}
             <PrefetchNavLink
               to="/settings"
-              className="grid size-7 flex-none place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary"
+              className="grid size-9 flex-none place-items-center rounded-nav border border-transparent text-secondary transition-[border-color,background-color,color] duration-150 hover:border-divider hover:bg-quaternary hover:text-primary aria-[current=page]:border-divider aria-[current=page]:bg-quaternary aria-[current=page]:text-primary"
               aria-label={inSettings ? 'Close Settings' : 'Settings'}
               title={inSettings ? 'Back to previous page' : 'Settings'}
               onClick={(e) => {
@@ -298,7 +298,7 @@ export function Sidebar() {
           </div>
         </div>
       </nav>
-      {drawerOpen && <div className="absolute inset-0 z-[calc(var(--z-web-chrome)-1)] hidden bg-scrim max-sm:block" onClick={close} aria-hidden="true" />}
+      {drawerOpen && <div className="absolute inset-0 z-[calc(var(--z-web-chrome)+1)] bg-scrim" onClick={close} aria-hidden="true" />}
     </>
   );
 }

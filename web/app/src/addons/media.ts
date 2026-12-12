@@ -10,7 +10,11 @@ import { config } from '@/config';
 export const MEDIA_SCHEME = 'bitchord-media';
 
 export function proxied(url: string): string {
-  if (!config.desktop || !url.startsWith('https://')) return url;
+  if (!url.startsWith('https://')) return url;
+  // Native shell: addon media goes through its loopback proxy with no
+  // Origin, like Electron's bitchord-media:// scheme.
+  if (config.nativeProxyBase) return `${config.nativeProxyBase}/media/${url.slice('https://'.length)}`;
+  if (!config.desktop) return url;
   return `${MEDIA_SCHEME}://${url.slice('https://'.length)}`;
 }
 

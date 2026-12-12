@@ -288,6 +288,7 @@
   --color-key-rollover: var(--keyColor-rollover);
   --color-key-pressed: var(--keyColor-pressed);
   --color-key-bg: var(--keyColorBG);
+  --color-on-key: var(--onKeyColor);
 
   --color-red: var(--systemRed);
   --color-green: var(--systemGreen);
@@ -357,11 +358,16 @@
   --type-subhead-emphasized: var(--subhead-emphasized);
   --type-caption-2: var(--caption-2);
   --type-footnote: var(--footnote);
+  --type-mono-time: var(--mono-time);
+
+  --font-sans: var(--font-family);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
 }
 
 /*
  * A type token from tokens.css (`type-body`), or a one-off `weight size/leading`
- * in DM Sans (`type-[700_19px/24px]`). Either way the `font` shorthand, as the
+ * in Poppins (`type-[700_19px/24px]`). Either way the `font` shorthand, as the
  * tokens are written.
  */
 @utility type-* {
@@ -379,8 +385,8 @@
 /* The player pill and floating sidebar glass with 0.5px inner stroke. */
 @utility glass-pill {
   background-color: var(--glassMaterialBackground);
-  backdrop-filter: saturate(2.2) blur(16px);
-  box-shadow: 0 10px 40px var(--glassMaterialShadowColor);
+  backdrop-filter: saturate(1.25) blur(22px);
+  box-shadow: 0 25px 50px -12px var(--glassMaterialShadowColor);
 
   &::after {
     content: '';
@@ -407,7 +413,7 @@
     color-mix(in srgb, #fff 1%, transparent) 45%,
     transparent
   );
-  backdrop-filter: blur(4px) saturate(170%) brightness(1.04);
+  backdrop-filter: blur(12px) saturate(1.25);
   box-shadow:
     inset 0 0.5px 0 color-mix(in srgb, #fff 45%, transparent),
     inset 0 -0.5px 0 color-mix(in srgb, #000 5%, transparent),
@@ -461,26 +467,144 @@
 }
 
 /*
- * The phone's lyric typeface (SF Pro Display, app/src/main/res/font), cut to
- * Latin, Greek and Cyrillic. Other scripts fall through to DM Sans and the
- * system fonts. Its own family name, so a copy installed on a Mac can't stand in.
+ * Poppins, self-hosted from Google Fonts (latin, latin-ext and devanagari
+ * cuts; variable weight is faked from static weights 400-800). One typeface
+ * for the whole app: UI text, display type, timecodes and lyrics.
  */
+
 @font-face {
-  font-family: 'BitChord SF Pro Display';
-  src: url('../assets/fonts/sf-pro-display-regular.woff2') format('woff2');
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-400-devanagari.woff2') format('woff2');
   font-weight: 400;
-  font-display: block;
-  unicode-range: U+0000-024F, U+0259, U+02B0-036F, U+0370-03FF, U+0400-052F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF,
-    U+2100-214F, U+2190-21FF, U+2212, U+FEFF, U+FFFD;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B0A;
 }
 
 @font-face {
-  font-family: 'BitChord SF Pro Display';
-  src: url('../assets/fonts/sf-pro-display-bold.woff2') format('woff2');
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-400-latin-ext.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-400-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-500-devanagari.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B0A;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-500-latin-ext.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-500-latin.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-600-devanagari.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B0A;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-600-latin-ext.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-600-latin.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-700-devanagari.woff2') format('woff2');
   font-weight: 700;
-  font-display: block;
-  unicode-range: U+0000-024F, U+0259, U+02B0-036F, U+0370-03FF, U+0400-052F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF,
-    U+2100-214F, U+2190-21FF, U+2212, U+FEFF, U+FFFD;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B0A;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-700-latin-ext.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-700-latin.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-800-devanagari.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B0A;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-800-latin-ext.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins-800-latin.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @layer base {
@@ -646,6 +770,85 @@
 
   [data-pill-catching] {
     animation: pill-catch 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /*
+   * The full-screen player's wesper look (retrieved from the Electrobun
+   * branch): the cover bleeding in from the left under a vignette, bare
+   * icon controls, and a circular volume ring. The mesh backdrop stays
+   * underneath as the animated colour layer; these sit between it and the
+   * content (the grid is positioned, so it paints above them in DOM order).
+   */
+  [data-full-screen] .wfs-art-side {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    translate: 0 -50%;
+    width: min(100vh, 96vw);
+    aspect-ratio: 1 / 1;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    filter: saturate(1.08);
+    opacity: 0.85;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to right, #000 52%, transparent 98%);
+    mask-image: linear-gradient(to right, #000 52%, transparent 98%);
+  }
+  [data-full-screen] .wfs-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(85% 60% at 18% 108%, rgb(255 255 255 / 0.07) 0%, transparent 64%),
+      radial-gradient(82% 58% at 85% -8%, rgb(255 255 255 / 0.06) 0%, transparent 60%);
+  }
+  @media (max-width: 768px) {
+    [data-full-screen] .wfs-art-side {
+      top: 0;
+      bottom: auto;
+      left: 0;
+      right: 0;
+      translate: none;
+      width: 100%;
+      height: 44vh;
+      aspect-ratio: auto;
+      background-position: center 30%;
+      opacity: 0.5;
+      -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 98%);
+      mask-image: linear-gradient(to bottom, #000 45%, transparent 98%);
+    }
+  }
+
+  /* The seek line, wesper-style: hairline track that thickens and brightens on hover. */
+  [data-full-screen] .wfs-progress:hover .wfs-progress-fill,
+  [data-full-screen] .wfs-progress[data-dragging] .wfs-progress-fill {
+    background-color: #fff;
+  }
+
+  /* Circular volume ring: dim track, bright level arc, speaker in the middle. */
+  [data-full-screen] .wfs-ring-track {
+    fill: none;
+    stroke: rgb(255 255 255 / 0.15);
+    stroke-width: 2.5;
+  }
+  [data-full-screen] .wfs-ring-progress {
+    fill: none;
+    stroke: rgb(255 255 255 / 0.7);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+  [data-full-screen] .wfs-ring-flash {
+    animation: wfs-ring-flash 0.55s ease 3;
+  }
+  @keyframes wfs-ring-flash {
+    0%,
+    100% {
+      filter: brightness(1);
+    }
+    50% {
+      filter: brightness(1.9);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

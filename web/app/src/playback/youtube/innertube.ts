@@ -2,6 +2,7 @@ import type { Innertube, Types } from 'youtubei.js/web';
 import { getBridge } from '@/extension/bridge';
 import { ensureYtAuth, identityOf, noteMusicIdentity } from '@/extension/useYtAuth';
 import { trackLog } from '../trackLog';
+import { config } from '@/config';
 
 /**
  * The page's YouTube.js instance, created on first use (YouTube.js is large,
@@ -132,7 +133,14 @@ async function simpleRequestFetch(input: RequestInfo | URL, init?: RequestInit):
   }
   if (body != null) headers.set('Content-Type', 'text/plain;charset=UTF-8');
 
-  return fetch(url, {
+  // Native shell: the loopback proxy impersonates the web client
+  // (web/desktop-native/src/proxy.zig); elsewhere the extension's
+  // header rules (/Electron's in-flight rewrites) do this job.
+  const target = config.nativeProxyBase
+    ? `${config.nativeProxyBase}/yt/${url.hostname}${url.pathname}${url.search}`
+    : url;
+
+  return fetch(target, {
     method,
     headers,
     body: body ?? null,

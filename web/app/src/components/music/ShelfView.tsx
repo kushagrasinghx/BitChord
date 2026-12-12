@@ -125,10 +125,25 @@ export function ShelfScroller({
 }
 
 /** A shelf's title, a link with a chevron when there's a page behind it. */
-export function ShelfTitle({ title, to, className }: { title: string; to?: string | null; className?: string }) {
+export function ShelfTitle({
+  title,
+  to,
+  className,
+  eyebrow,
+}: {
+  title: string;
+  to?: string | null;
+  className?: string;
+  eyebrow?: string;
+}) {
   return (
     <div className={className ?? shelfHeader}>
-      <h2 className="type-title-2-emphasized">
+      {eyebrow && (
+        <p className="font-display text-[11px] leading-[14px] font-semibold tracking-[0.12em] uppercase text-tertiary">
+          {eyebrow}
+        </p>
+      )}
+      <h2 className="type-title-1-emphasized tracking-[-0.01em]">
         {to ? (
           <PrefetchLink to={to} className="group/title inline-flex items-center gap-0.5">
             {title}
@@ -141,6 +156,13 @@ export function ShelfTitle({ title, to, className }: { title: string; to?: strin
     </div>
   );
 }
+
+const SHELF_EYEBROWS: Record<Shelf['layout'], string> = {
+  square: 'Collection',
+  video: 'Music videos',
+  circle: 'Artists',
+  tracks: 'Songs',
+};
 
 export const trackItem = (track: Track): MusicItem => ({
   kind: 'song',
@@ -164,15 +186,17 @@ export function TrackShelf({
   to,
   tracks,
   source,
+  eyebrow,
 }: {
   title: string;
   to?: string | null;
   tracks: Track[];
   source: QueueSource;
+  eyebrow?: string;
 }) {
   return (
     <section className={shelfSection} aria-label={title}>
-      <ShelfTitle title={title} to={to} />
+      <ShelfTitle title={title} to={to} eyebrow={eyebrow} />
       <ShelfScroller key={tracks.length} kind="tracks">
         {tracks.map((track, i) => (
           <li key={track.videoId}>
@@ -188,7 +212,11 @@ export function TrackShelf({
 export function ShelfView({ shelf }: { shelf: Shelf }) {
   return (
     <section className={shelfSection} aria-label={shelf.title}>
-      <ShelfTitle title={shelf.title} to={shelf.seeAll ? browseHref(shelf.seeAll) : null} />
+      <ShelfTitle
+        title={shelf.title}
+        to={shelf.seeAll ? browseHref(shelf.seeAll) : null}
+        eyebrow={SHELF_EYEBROWS[shelf.layout]}
+      />
       <ShelfScroller key={shelf.items.length} kind={shelf.layout}>
         {shelf.items.map((item, i) => (
           <li key={`${item.id}-${i}`}>{renderItem(shelf, item)}</li>

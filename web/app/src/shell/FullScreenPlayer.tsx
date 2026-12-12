@@ -11,16 +11,15 @@ import {
   RepeatOneIcon,
   ShuffleIcon,
   UpNextIcon,
+  VolumeIcon,
 } from '@/components/icons/Transport';
 import { ExplicitBadge } from '@/components/music/ExplicitBadge';
 import { PillLoader } from '@/components/PillLoader';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { albumHref } from '@/components/music/links';
-import { MotionArtwork } from '@/components/music/MotionArtwork';
 import { VideoSurface } from '@/components/music/VideoSurface';
-import { useTrackMotion } from '@/data/apple/motionArt';
-import { highestArtwork, sizedArtwork } from '@/lib/artwork';
+import { sizedArtwork } from '@/lib/artwork';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { desktop } from '@/desktop';
@@ -35,7 +34,7 @@ import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { QualityBadge } from './QualityBadge';
 import { useScrubber } from './useScrubber';
 import { VideoQuality } from './VideoQuality';
-import { VOLUME_LEAVE_GRACE_MS, VolumeControl } from './VolumeControl';
+import { nextVolumeFromWheel } from './wheelVolume';
 
 /**
  * Full screen, backed by the OS window when running in the desktop app (so it
@@ -107,46 +106,43 @@ function useWindowFullScreen(open: boolean): { maximized: boolean; fullscreen: b
   return { maximized, fullscreen, toggle };
 }
 
-/** The seek line under the track's names: thicker on hover, with the times beneath its ends. */
+/** The seek line, wesper-style: the times flank a hairline that thickens and brightens on hover. */
 function Scrubber({ paused = false }: { paused?: boolean }) {
   const { bar, elapsed, remaining, mixLabel, dragging, handlers } = useScrubber(paused);
   return (
-    <div className="group/scrub" data-dragging={dragging || undefined}>
-      {/* A taller hit area than the line it carries. */}
-      <div className="group/hit flex h-4 cursor-pointer touch-none items-center" {...handlers}>
-        <div
-          className="relative h-1 flex-1 overflow-hidden rounded-pill bg-quaternary transition-[height] duration-120 ease-in group-hover/hit:h-2 group-data-dragging/scrub:h-2"
-          aria-hidden="true"
-        >
-          <MixWindowHighlight />
-          <div
-            ref={bar}
-            className="relative size-full origin-left [transform:scaleX(0)] bg-secondary transition-[background-color] duration-120 ease-in group-hover/hit:bg-primary group-data-dragging/scrub:bg-primary"
-          />
-        </div>
-      </div>
-      <div className="relative mt-0.5 flex justify-between type-[500_11px/14px] tabular-nums text-tertiary">
+    <div className="group/scrub relative" data-dragging={dragging || undefined}>
+      <div className="flex items-center gap-3 type-[500_12px/16px] tabular-nums text-tertiary">
         <span ref={elapsed} />
-        {/* The phone's badge between the timestamps: Lossless, Hi-Res Lossless, High quality, Upgrading quality. */}
-        <span className="pointer-events-none absolute inset-x-0 flex justify-center">
-          <QualityBadge />
-        </span>
-        <span ref={mixLabel} className="pointer-events-none absolute inset-x-0 text-center text-secondary opacity-0" aria-hidden="true">
-          Mixing
-        </span>
+        {/* A taller hit area than the line it carries. */}
+        <div className="group/hit flex h-5 flex-1 cursor-pointer touch-none items-center" {...handlers}>
+          <div
+            className="wfs-progress relative h-[6px] flex-1 rounded-pill bg-white/20 transition-[height] duration-150 ease-in group-hover/hit:h-2 group-data-dragging/scrub:h-2"
+            data-dragging={dragging || undefined}
+            aria-hidden="true"
+          >
+            <MixWindowHighlight />
+            <div
+              ref={bar}
+              className="wfs-progress-fill relative size-full origin-left bg-white/85 [transform:scaleX(0)]"
+            />
+          </div>
+        </div>
         <span ref={remaining} />
       </div>
+      <span ref={mixLabel} className="pointer-events-none absolute inset-x-0 -bottom-4 text-center text-secondary opacity-0 type-[500_11px/14px]" aria-hidden="true">
+        Mixing
+      </span>
     </div>
   );
 }
 
 const transportButton =
-  'grid place-items-center rounded-full transition-[background-color,scale] duration-100 ease-in enabled:hover:bg-quinary enabled:active:scale-90 disabled:opacity-40';
-// Shuffle and repeat, when on: full white on the mesh, where red would clash.
-const toggle = `${transportButton} size-9 text-tertiary aria-pressed:text-primary`;
-const skip = `${transportButton} size-12 text-primary`;
+  'grid place-items-center rounded-full transition-[color,scale] duration-100 ease-in enabled:active:scale-90 disabled:opacity-40';
+// Small toggles: dim until on.
+const toggle = `${transportButton} size-9 text-tertiary enabled:hover:text-primary aria-pressed:text-primary`;
+const skip = `${transportButton} size-11 text-primary enabled:hover:scale-105`;
 
-/** Shuffle, previous, play/pause, next, repeat. No volume: the pill keeps that. */
+/** Shuffle, previous, play/pause, next, repeat: wesper's filled play button in a wide-spaced row. */
 function Transport() {
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
   const playing = usePlayer((s) => s.status === 'playing');
@@ -161,14 +157,14 @@ function Transport() {
   const { togglePlay, next, previous, toggleShuffle, cycleRepeat } = usePlayer.getState();
 
   return (
-    <div className="flex h-13 w-full items-center justify-between">
+    <div className="flex h-14 w-full items-center justify-center gap-5 max-md:gap-3">
       <button
         className={toggle}
         aria-label="Shuffle"
         aria-pressed={shuffle}
         onClick={() => (setShufflePulse((n) => n + 1), toggleShuffle())}
       >
-        <ShuffleIcon size={30} pulse={shufflePulse} />
+        <ShuffleIcon size={26} pulse={shufflePulse} />
       </button>
       <button
         className={skip}
@@ -176,15 +172,15 @@ function Transport() {
         aria-label="Previous"
         onClick={previous}
       >
-        <BackwardIcon size={40} pulse={prevPulse} />
+        <BackwardIcon size={36} pulse={prevPulse} />
       </button>
       <button
-        className={`${transportButton} size-14 text-primary`}
+        className="grid size-14 flex-none place-items-center text-white transition-transform duration-100 ease-in enabled:hover:scale-105 enabled:active:scale-95 disabled:opacity-40"
         disabled={!hasTrack}
         aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'}
         onClick={togglePlay}
       >
-        {loading ? <PillLoader size={30} /> : <PlayPauseIcon playing={playing} size={48} />}
+        {loading ? <PillLoader size={28} /> : <PlayPauseIcon playing={playing} size={40} />}
       </button>
       <button
         className={skip}
@@ -192,7 +188,7 @@ function Transport() {
         aria-label="Next"
         onClick={next}
       >
-        <ForwardIcon size={40} pulse={nextPulse} />
+        <ForwardIcon size={36} pulse={nextPulse} />
       </button>
       <button
         className={toggle}
@@ -200,18 +196,125 @@ function Transport() {
         aria-pressed={repeat !== 'off'}
         onClick={() => (setRepeatPulse((n) => n + 1), cycleRepeat())}
       >
-        {repeat === 'one' ? <RepeatOneIcon size={30} pulse={repeatPulse} /> : <RepeatIcon size={30} pulse={repeatPulse} />}
+        {repeat === 'one' ? <RepeatOneIcon size={26} pulse={repeatPulse} /> : <RepeatIcon size={26} pulse={repeatPulse} />}
       </button>
     </div>
   );
 }
 
-// Close, browser full screen, the column toggles and the speaker, in the corners.
-const chromeButton =
-  'grid size-8 place-items-center rounded-full text-secondary transition-[background-color,color] duration-100 ease-in hover:bg-quinary hover:text-primary';
-const chrome = `absolute z-1 ${chromeButton}`;
-const artworkLayer = 'absolute inset-0 size-full rounded-[inherit] object-cover opacity-0 transition-opacity duration-300 ease-in';
+/** The ring's arc: a full circle at r=15.5 in a 36-unit view box. */
+const RING_CIRCUMFERENCE = 2 * Math.PI * 15.5;
 
+/**
+ * Wesper's circular volume: the level rides a ring around the speaker —
+ * dragging around the ring (or wheeling, or the arrow keys) sets it, and the
+ * icon mutes. A keyboard shortcut briefly flashes the ring so the level shows.
+ */
+function CircularVolume({ flash }: { flash: boolean }) {
+  const volume = usePlayer((s) => s.volume);
+  const muted = usePlayer((s) => s.muted);
+  const setVolume = usePlayer((s) => s.setVolume);
+  const toggleMute = usePlayer((s) => s.toggleMute);
+  const level = muted ? 0 : volume;
+  const ringRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
+
+  const volumeFromPoint = (clientX: number, clientY: number): number | null => {
+    const el = ringRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let angle = Math.atan2(clientX - cx, -(clientY - cy));
+    if (angle < 0) angle += Math.PI * 2;
+    return Math.max(0, Math.min(1, angle / (Math.PI * 2)));
+  };
+  const applyAt = (clientX: number, clientY: number) => {
+    const v = volumeFromPoint(clientX, clientY);
+    if (v !== null) setVolume(Math.round(v * 100) / 100);
+  };
+
+  useEffect(
+    () => () => {
+      draggingRef.current = false;
+    },
+    [],
+  );
+
+  return (
+    <div
+      ref={ringRef}
+      role="slider"
+      tabIndex={0}
+      aria-label="Volume"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(level * 100)}
+      title="Volume"
+      className={`relative size-10 flex-none cursor-pointer ${flash ? 'wfs-ring-flash' : ''}`}
+      onPointerDown={(e) => {
+        if ((e.target as HTMLElement).closest('button')) return;
+        draggingRef.current = true;
+        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        applyAt(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (draggingRef.current) applyAt(e.clientX, e.clientY);
+      }}
+      onPointerUp={() => {
+        draggingRef.current = false;
+      }}
+      onPointerCancel={() => {
+        draggingRef.current = false;
+      }}
+      onWheel={(e) => {
+        const { volume: v, setVolume: set } = usePlayer.getState();
+        const next = nextVolumeFromWheel(v, e.deltaY);
+        if (next !== v) set(next);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          setVolume(Math.min(1, Math.round((level + 0.05) * 100) / 100));
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setVolume(Math.max(0, Math.round((level - 0.05) * 100) / 100));
+        } else if (e.key === 'm' || e.key === 'M') {
+          e.preventDefault();
+          toggleMute();
+        }
+      }}
+    >
+      <svg viewBox="0 0 36 36" className="absolute inset-0 size-full" aria-hidden="true">
+        <circle cx="18" cy="18" r="15.5" className="wfs-ring-track" />
+        <circle
+          cx="18"
+          cy="18"
+          r="15.5"
+          className="wfs-ring-progress"
+          transform="rotate(-90 18 18)"
+          strokeDasharray={RING_CIRCUMFERENCE}
+          strokeDashoffset={RING_CIRCUMFERENCE - RING_CIRCUMFERENCE * level}
+        />
+      </svg>
+      <button
+        type="button"
+        aria-label={muted ? 'Unmute' : 'Mute'}
+        aria-pressed={muted}
+        onClick={toggleMute}
+        className="absolute inset-0 m-auto grid size-6 place-items-center rounded-full text-primary transition-transform duration-100 ease-in hover:scale-110 active:scale-95"
+      >
+        <VolumeIcon level={level} size={18} />
+      </button>
+    </div>
+  );
+}
+
+// Close, browser full screen, the column toggles and the speaker, in the corners: bare icons.
+const chromeButton =
+  'grid size-8 place-items-center rounded-full text-secondary transition-[color,scale] duration-100 ease-in hover:text-primary enabled:active:scale-90';
+const chrome = `absolute z-1 ${chromeButton}`;
 /** How long the pointer can rest before a playing music video hides its controls. */
 const IDLE_MS = 3000;
 
@@ -230,32 +333,7 @@ function getPillClipPath(): string {
 
 const OPEN_CLIP = 'inset(0px 0px 0px 0px round 0px)';
 
-/** Computes the FLIP transform placing the cover directly over the pill thumbnail. */
-function artFlipTransform(slot: HTMLElement | null, isPlaying: boolean): string | null {
-  if (!slot) return null;
-  const pillArt = document.querySelector<HTMLElement>('[data-pill-artwork]');
-  if (!pillArt) return null;
-  const from = pillArt.getBoundingClientRect();
-  const to = slot.getBoundingClientRect();
-  if (from.width === 0 || from.height === 0 || to.width === 0 || to.height === 0) return null;
-  const scale = isPlaying ? 1 : 0.92;
-  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
-  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-  const sx = from.width / (to.width * scale);
-  const sy = from.height / (to.height * scale);
-  return `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
-}
-
 const IDENTITY_TRANSFORM = 'translate3d(0px, 0px, 0px) scale(1, 1)';
-
-const cachedEasings = new Map<string, string>();
-function readEasing(varName: string, fallback: string): string {
-  let value = cachedEasings.get(varName);
-  if (value !== undefined) return value;
-  value = getComputedStyle(document.documentElement).getPropertyValue(varName).trim() || fallback;
-  cachedEasings.set(varName, value);
-  return value;
-}
 
 function runAnim(
   el: HTMLElement,
@@ -271,7 +349,7 @@ function runAnim(
   }
 }
 
-function readMorphState(root: HTMLElement, artFly: HTMLElement | null, fallbackClip: string) {
+function readMorphState(root: HTMLElement, fallbackClip: string) {
   const csRoot = getComputedStyle(root);
   const clip =
     csRoot.clipPath && csRoot.clipPath !== 'none' && csRoot.clipPath !== 'inset(0px)' ? csRoot.clipPath : fallbackClip;
@@ -279,9 +357,7 @@ function readMorphState(root: HTMLElement, artFly: HTMLElement | null, fallbackC
   const opacity = Number.isFinite(parsedOpacity) ? parsedOpacity : 1;
   const transform = csRoot.transform && csRoot.transform !== 'none' ? csRoot.transform : IDENTITY_TRANSFORM;
   const borderRadius = csRoot.borderRadius && csRoot.borderRadius !== '0px' ? csRoot.borderRadius : '0px';
-  const csArt = artFly ? getComputedStyle(artFly).transform : null;
-  const art = csArt && csArt !== 'none' ? csArt : IDENTITY_TRANSFORM;
-  return { clip, opacity, transform, borderRadius, art };
+  return { clip, opacity, transform, borderRadius };
 }
 
 function LyricsPrewarmer() {
@@ -290,29 +366,6 @@ function LyricsPrewarmer() {
     void preloadLyricFont();
   }, []);
   return null;
-}
-
-function DeferredMotionArtwork({
-  title,
-  artist,
-  album,
-  playing,
-}: {
-  title: string | undefined;
-  artist: string | undefined;
-  album: string | undefined;
-  playing: boolean;
-}) {
-  const motion = useTrackMotion(title, artist, album);
-  if (!motion) return null;
-  return (
-    <MotionArtwork
-      key={motion.url}
-      motion={motion}
-      className="absolute inset-0 size-full rounded-[inherit] object-cover opacity-0 transition-opacity duration-600 ease-in data-ready:opacity-100"
-      playing={playing}
-    />
-  );
 }
 
 /**
@@ -361,16 +414,11 @@ export function FullScreenPlayer() {
   const playerColRef = useRef<HTMLElement>(null);
   const prevPlayerLeftRef = useRef<number | null>(null);
   const settledPlayerLeftRef = useRef<number | null>(null);
-  const artSlotRef = useRef<HTMLDivElement>(null);
-  const artFlyRef = useRef<HTMLDivElement>(null);
   const animsRef = useRef<Animation[]>([]);
   const hasOpenedRef = useRef(false);
-  const playingRef = useRef(playing);
-  playingRef.current = playing;
 
   useLayoutEffect(() => {
     const root = rootRef.current;
-    const artFly = artFlyRef.current;
     if (!root) return;
 
     const cancelAnims = () => {
@@ -380,7 +428,7 @@ export function FullScreenPlayer() {
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const launchOpen = (fromClip: string, fromArt: string | null, fromOpacity = 1) => {
+    const launchOpen = (fromClip: string, fromOpacity = 1) => {
       hasOpenedRef.current = true;
       cancelAnims();
       root.style.clipPath = '';
@@ -388,7 +436,6 @@ export function FullScreenPlayer() {
       root.style.transform = '';
       root.style.borderRadius = '';
       root.style.transition = '';
-      if (artFly) artFly.style.transform = '';
       if (!reducedMotion) {
         root.style.willChange = 'clip-path, opacity';
         const nextAnims: Animation[] = [];
@@ -404,14 +451,6 @@ export function FullScreenPlayer() {
           });
           if (opacityAnim) nextAnims.push(opacityAnim);
         }
-        if (artFly && fromArt && fromArt !== IDENTITY_TRANSFORM) {
-          artFly.style.willChange = 'transform';
-          const artAnim = runAnim(artFly, [{ transform: fromArt }, { transform: IDENTITY_TRANSFORM }], {
-            duration: 520,
-            easing: readEasing('--spring-hero', 'cubic-bezier(0.22, 1, 0.36, 1)'),
-          });
-          if (artAnim) nextAnims.push(artAnim);
-        }
         animsRef.current = nextAnims;
       }
       root.dataset.fsPhase = 'open';
@@ -420,23 +459,18 @@ export function FullScreenPlayer() {
 
     if (fullScreenPhase === 'opening') {
       if (hasOpenedRef.current) {
-        const cur = readMorphState(root, artFly, getPillClipPath());
-        launchOpen(cur.clip, cur.art, cur.opacity);
+        const cur = readMorphState(root, getPillClipPath());
+        launchOpen(cur.clip, cur.opacity);
         return;
       }
 
       const pillClip = getPillClipPath();
-      const artFlip = reducedMotion ? null : artFlipTransform(artSlotRef.current, playingRef.current);
 
       root.dataset.fsPhase = 'entering';
       root.style.willChange = 'clip-path, opacity';
       root.style.clipPath = reducedMotion ? '' : pillClip;
-      if (artFly && artFlip) {
-        artFly.style.willChange = 'transform';
-        artFly.style.transform = artFlip;
-      }
 
-      const raf = requestAnimationFrame(() => launchOpen(pillClip, artFlip));
+      const raf = requestAnimationFrame(() => launchOpen(pillClip));
       return () => cancelAnimationFrame(raf);
     }
 
@@ -444,7 +478,6 @@ export function FullScreenPlayer() {
       root.dataset.fsPhase = 'open';
       const settleTimer = setTimeout(() => {
         root.style.willChange = 'auto';
-        if (artFly) artFly.style.willChange = 'auto';
         setSettled(true);
       }, reducedMotion ? 16 : 430);
       const blurTimer = setTimeout(() => {
@@ -457,16 +490,14 @@ export function FullScreenPlayer() {
     }
 
     if (fullScreenPhase === 'closing') {
-      const cur = readMorphState(root, artFly, OPEN_CLIP);
+      const cur = readMorphState(root, OPEN_CLIP);
       cancelAnims();
       root.style.clipPath = '';
       root.style.transform = '';
       root.style.borderRadius = '';
       root.style.transition = '';
-      if (artFly) artFly.style.transform = '';
 
       const pillClip = getPillClipPath();
-      const artFlip = reducedMotion ? null : artFlipTransform(artSlotRef.current, playingRef.current);
 
       root.dataset.fsPhase = 'closing';
       if (!reducedMotion) {
@@ -492,15 +523,6 @@ export function FullScreenPlayer() {
         });
         if (clipAnim) nextAnims.push(clipAnim);
         if (opacityAnim) nextAnims.push(opacityAnim);
-        if (artFly && artFlip) {
-          artFly.style.willChange = 'transform';
-          const artAnim = runAnim(artFly, [{ transform: cur.art }, { transform: artFlip }], {
-            duration: 360,
-            easing: readEasing('--spring-close', 'cubic-bezier(0.32, 0.72, 0, 1)'),
-            fill: 'forwards',
-          });
-          if (artAnim) nextAnims.push(artAnim);
-        }
         animsRef.current = nextAnims;
       }
 
@@ -753,13 +775,9 @@ export function FullScreenPlayer() {
   const theater = video && !showQueue;
   // ...and hides the controls and the pointer while it plays undisturbed.
   const hidden = theater && playing && idle ? ' pointer-events-none opacity-0' : '';
-  const glassy = fullScreenTheme === 'glassy' && !theater;
-  const chromeStyle = glassy
-    ? 'grid size-8 place-items-center rounded-full bg-white/10 text-secondary ring-1 ring-white/18 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition-[background-color,color] duration-100 ease-in hover:bg-white/18 hover:text-primary'
-    : chromeButton;
-  const actionPillStyle = glassy
-    ? 'grid size-8 flex-none place-items-center rounded-full bg-white/12 text-primary ring-1 ring-white/20 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-white/20'
-    : 'grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary';
+  const chromeStyle = chromeButton;
+  const actionPillStyle =
+    'grid size-8 flex-none place-items-center rounded-full text-primary transition-[color,scale] duration-100 ease-in enabled:active:scale-90';
   const corner = `absolute z-3 ${chromeStyle} transition-[background-color,color,opacity,right] duration-300 ease-panel${hidden}`;
   const showWindowFullScreen =
     !(windowMaximized && !windowFullScreen) && (Boolean(desktop?.window) || document.fullscreenEnabled);
@@ -778,8 +796,7 @@ export function FullScreenPlayer() {
       <div
         ref={rootRef}
         // Over everything but menus and dialogs, which portal above it. The on-dark colours come from tokens.css (data-full-screen).
-        // --art, the artwork's side: Apple's 461px at 1440px wide, and never taller than the screen leaves room for.
-        className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate overflow-hidden text-primary [contain:strict] [transform:translate3d(0,0,0)] [--art:min(32vw,calc(100dvh-330px),720px)] max-md:[--art:min(84vw,calc(100dvh-330px),420px)]${isClosing ? ' pointer-events-none' : ''}${theater && playing && idle ? ' cursor-none' : ''}`}
+        className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate overflow-hidden text-primary [contain:strict] [transform:translate3d(0,0,0)]${isClosing ? ' pointer-events-none' : ''}${theater && playing && idle ? ' cursor-none' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label="Now Playing"
@@ -796,6 +813,15 @@ export function FullScreenPlayer() {
         paused={isClosing}
         variant={fullScreenTheme}
       />
+      {/* Wesper's art bleed: the cover fades in from the left under a vignette. */}
+      {!theater && nowPlaying.artworkUrl && (
+        <div
+          aria-hidden="true"
+          className="wfs-art-side"
+          style={{ backgroundImage: `url("${sizedArtwork(nowPlaying.artworkUrl, 320)}")` }}
+        />
+      )}
+      <div aria-hidden="true" className="wfs-vignette" />
       {theater && (
         <div className="pointer-events-none absolute inset-0 animate-fade-in bg-black">
           <VideoSurface fit="contain" className="size-full" />
@@ -857,10 +883,12 @@ export function FullScreenPlayer() {
         className={
           theater
             ? `absolute inset-x-0 bottom-0 flex justify-center bg-[linear-gradient(to_top,rgb(0_0_0/0.72),rgb(0_0_0/0.35)_55%,transparent)] px-6 pt-32 pb-16 transition-[opacity,padding] duration-300 ease-panel${hidden}${videoLyricsOpen ? ' sm:pe-[364px]' : ''}`
-            : `grid h-full items-center justify-center gap-x-[clamp(48px,7vw,144px)] px-[clamp(24px,9vw,144px)] py-16 max-md:px-6 max-md:pb-18 ${
-                column
-                  ? 'grid-cols-[var(--art)_minmax(0,38vw)] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[minmax(0,1fr)_auto] max-md:items-stretch max-md:gap-y-4'
-                  : 'grid-cols-[var(--art)]'
+            : `relative grid h-full min-h-0 items-end justify-center gap-x-[clamp(48px,7vw,144px)] grid-rows-[minmax(0,1fr)] px-[clamp(24px,9vw,144px)] pt-16 pb-24 max-md:px-6 max-md:pb-18 ${
+                showQueue
+                  ? 'grid-cols-[minmax(0,1fr)_minmax(0,44vw)] max-lg:grid-cols-[minmax(0,1fr)] max-lg:grid-rows-[minmax(0,1fr)_auto] max-lg:items-stretch max-lg:gap-y-4'
+                  : column
+                    ? 'grid-cols-[minmax(0,28rem)_minmax(0,38vw)] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[minmax(0,1fr)_auto] max-md:items-stretch max-md:gap-y-4'
+                    : 'grid-cols-[minmax(0,600px)]'
               }`
         }
         data-lyrics={column || undefined}
@@ -868,72 +896,27 @@ export function FullScreenPlayer() {
         <section
           ref={playerColRef}
           className={
-            theater ? 'flex w-[min(720px,100%)] min-w-0 flex-col' : `flex w-(--art) min-w-0 flex-col${column ? ' max-md:order-2 max-md:w-full' : ''}`
+            theater
+              ? 'flex w-[min(720px,100%)] min-w-0 flex-col'
+              : showQueue
+                ? 'flex max-h-full min-h-0 w-full min-w-0 max-w-[500px] flex-col justify-self-center max-lg:order-2 max-lg:max-w-full'
+                : 'flex max-h-full min-h-0 w-full min-w-0 flex-col max-md:order-2'
           }
           aria-label="Player"
         >
-          <div ref={artSlotRef} className={`w-(--art)${column ? ' max-md:hidden' : ''}${theater ? ' hidden' : ''}`}>
-            <div ref={artFlyRef} className="origin-center">
-              {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}
-              <div
-                className={`relative w-(--art) rounded-[10px] shadow-[0_8px_32px_#00000040] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
-                  video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square'
-                }${playing ? '' : ' scale-92'}`}
-              >
-                {nowPlaying.artworkUrl && (
-                  <>
-                    {blurReady && !isClosing && !video && (
-                      <img
-                        key={`glow-${nowPlaying.artworkUrl}`}
-                        className={`${artworkLayer} -z-1 translate-y-2 scale-96 blur-[20px] saturate-200 data-loaded:opacity-40`}
-                        src={sizedArtwork(nowPlaying.artworkUrl, 60)}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        decoding="async"
-                        onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
-                      />
-                    )}
-                    {/* Cached 34px thumbnail as base layer until the 600px cover decodes. */}
-                    <img
-                      src={sizedArtwork(nowPlaying.artworkUrl, 34)}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="absolute inset-0 size-full rounded-[inherit] object-cover"
-                    />
-                    <img
-                      key={nowPlaying.artworkUrl}
-                      ref={(img) => {
-                        if (img && img.complete && img.naturalWidth > 0) img.setAttribute('data-loaded', '');
-                      }}
-                      className={`${artworkLayer} data-loaded:opacity-100`}
-                      src={highestArtwork(nowPlaying.artworkUrl)}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      decoding="async"
-                      onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
-                    />
-                  </>
-                )}
-                {blurReady && !isClosing && !video && (
-                  <DeferredMotionArtwork
-                    title={nowPlaying.title}
-                    artist={nowPlaying.artist}
-                    album={track?.album?.name}
-                    playing={playing}
-                  />
-                )}
-                {video && !theater && <VideoSurface className="absolute inset-0" />}
-              </div>
+          {/* No artwork card: beside a column, a music video plays here at 16:9. */}
+          {video && !theater && (
+            <div className="relative aspect-video w-full overflow-hidden rounded-[10px] bg-black">
+              <VideoSurface className="absolute inset-0" />
             </div>
-          </div>
+          )}
 
           <div data-fs-controls className="will-change-[transform,opacity]">
-            <div className={`flex items-center gap-3${theater ? '' : ' mt-[clamp(20px,3.2vh,32px)]'}${column ? ' max-md:mt-0' : ''}`}>
+            <div className="flex flex-col items-center text-center">
             {/* As the mini player's: the title opens the album, each credited name its artist. */}
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex min-w-0 items-center">
+              <div className="flex min-w-0 max-w-full items-center justify-center">
                 <PageLink
-                  className={`min-w-0 max-w-full self-start truncate type-[600_17px/22px] ${pageLink}`}
+                  className={`min-w-0 truncate text-[clamp(1.35rem,4.8vw,2rem)] leading-[1.16] font-bold ${pageLink}`}
                   href={albumHref(album?.id ?? null)}
                   resolve={() => albumPageFor(videoId, album, [title, artist].filter(Boolean).join(' '))}
                 >
@@ -941,7 +924,7 @@ export function FullScreenPlayer() {
                 </PageLink>
                 {track?.explicit && <ExplicitBadge size={14} />}
               </div>
-              <span className="truncate type-title-3 text-secondary">
+              <span className="mt-1 max-w-full truncate text-[clamp(1rem,3.4vw,1.25rem)] font-medium text-secondary">
                 {artist && <Credits videoId={videoId} line={artist} artists={track?.artists ?? []} className={pageLink} />}
                 {artist && album?.name && (
                   <span aria-hidden="true" className="mx-1 inline-block align-[-0.06em] text-[1.45em] font-semibold leading-none">
@@ -958,28 +941,41 @@ export function FullScreenPlayer() {
                   </PageLink>
                 )}
               </span>
+              {/* The phone's quality line under the artist: Lossless, Hi-Res Lossless, High quality, Upgrading quality. */}
+              <div className="mt-1 flex justify-center">
+                <QualityBadge />
+              </div>
               <NerdStats />
+              <div className="mt-2 flex items-center justify-center gap-2">
+                <FavoriteButton
+                  videoId={nowPlaying.videoId}
+                  className={actionPillStyle}
+                  size={18}
+                />
+              </div>
             </div>
-            <FavoriteButton
-              videoId={nowPlaying.videoId}
-              className={actionPillStyle}
-              size={18}
-            />
-            {track && (
-              <TrackMenu
-                track={track}
-                className={actionPillStyle}
-                placement="above-end"
-                variant="now-playing"
-              />
-            )}
-          </div>
 
             <div className="mt-3.5">
               <Scrubber paused={isClosing} />
             </div>
-            <div className="mx-auto mt-[clamp(8px,1.6vh,16px)] w-[min(100%,315px)]">
+            <div className="mx-auto mt-[clamp(8px,1.6vh,16px)] flex items-center justify-center gap-5 max-md:gap-3">
+              <button
+                className={toggle}
+                aria-label="Lyrics"
+                aria-pressed={showLyrics}
+                onClick={() => togglePanel('lyrics')}
+              >
+                {showLyrics ? <LyricsActiveIcon size={26} /> : <LyricsIcon size={26} />}
+              </button>
               <Transport />
+              {track && (
+                <TrackMenu
+                  track={track}
+                  className={`${transportButton} size-9 text-tertiary enabled:hover:text-primary`}
+                  placement="above-end"
+                  variant="now-playing"
+                />
+              )}
             </div>
           </div>
         </section>
@@ -995,13 +991,13 @@ export function FullScreenPlayer() {
           </section>
         )}
         {showQueue && (
-          // Up Next in the right-hand column: the side panel's list, laid out as a column.
+          // Up Next in the right-hand column: roomy rows for the big screen.
           <section
             data-fs-column
             className={`flex min-h-0 flex-col self-stretch [contain:layout_style] [mask-image:linear-gradient(180deg,#000_calc(100%-80px),transparent)]${fullScreenPhase === 'open' ? ' animate-column-in' : ''}`}
             aria-label="Up Next"
           >
-            <UpNext />
+            <UpNext roomy />
           </section>
         )}
       </div>
@@ -1017,55 +1013,14 @@ export function FullScreenPlayer() {
         </aside>
       )}
 
-      <button
-        data-fs-corner
-        className={`${corner} bottom-5 left-5 aria-pressed:text-primary`}
-        aria-label="Lyrics"
-        aria-pressed={showLyrics}
-        onClick={() => togglePanel('lyrics')}
-      >
-        {showLyrics ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
-      </button>
-      {/* Volume on the left (slider opens to its left), Up Next on the right. */}
+      {/* Wesper's circular volume, then Up Next, bottom-right. */}
       <div
         data-fs-corner
-        className={`group/actions absolute bottom-5 z-3 flex items-center gap-1 [--volume-gap:36px] transition-[opacity,right] duration-300 ease-panel${hidden}${
+        className={`absolute bottom-5 z-3 flex items-center gap-1 transition-[opacity,right] duration-300 ease-panel${hidden}${
           videoLyricsOpen ? ' right-5 sm:right-[360px]' : ' right-5'
         }`}
-        data-volume-open={volumeOpen || undefined}
-        // A moment's grace: the level sits a few pixels from the speaker, and the
-        // pointer crossing that gap (or overshooting the bar) shouldn't close it.
-        onPointerEnter={() => {
-          if (volumeHideTimer.current) {
-            clearTimeout(volumeHideTimer.current);
-            volumeHideTimer.current = null;
-          }
-        }}
-        onPointerLeave={() => {
-          if (volumeHideTimer.current) clearTimeout(volumeHideTimer.current);
-          volumeHideTimer.current = setTimeout(() => {
-            volumeHideTimer.current = null;
-            setVolumeOpen(false);
-          }, VOLUME_LEAVE_GRACE_MS);
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setVolumeOpen(false);
-        }}
       >
-        <div className="relative">
-          <VolumeControl
-            open={volumeOpen}
-            onOpen={() => {
-              if (volumeHideTimer.current) {
-                clearTimeout(volumeHideTimer.current);
-                volumeHideTimer.current = null;
-              }
-              setVolumeOpen(true);
-            }}
-            className={chromeStyle}
-            iconSize={18}
-          />
-        </div>
+        <CircularVolume flash={volumeOpen} />
         <button
           className={`${chromeStyle} aria-pressed:text-primary`}
           aria-label="Up Next"

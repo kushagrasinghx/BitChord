@@ -9,7 +9,11 @@ const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&co
 const googlePill =
   'inline-flex h-10 w-full max-w-full items-center justify-center gap-2.5 rounded-pill border border-black/10 bg-white px-4 type-[600_12px/16px] text-black shadow-[0_1px_4px_rgb(0_0_0/0.16)] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]';
 const pill =
-  'self-start rounded-pill bg-key px-3.5 py-[5px] type-[600_13px/18px] text-white hover:brightness-[1.08] disabled:opacity-60';
+  'self-start rounded-pill bg-key px-3.5 py-[5px] type-[600_13px/18px] text-on-key hover:brightness-[1.08] disabled:opacity-60';
+const pillCompact =
+  'h-10 flex-none rounded-full bg-key px-3.5 type-[600_13px/18px] text-on-key transition-[filter] duration-150 hover:brightness-[1.08] disabled:opacity-60';
+const googlePillCompact =
+  'inline-grid size-10 flex-none place-items-center rounded-full transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.98]';
 const avatar = 'inline-grid flex-none place-items-center rounded-full bg-quinary object-cover type-[600_11px/1] text-secondary';
 
 /** Four-colour Google "G" mark (matches Android sharedUi ic_google_g). */
@@ -54,7 +58,7 @@ function Avatar({ src, name, size }: { src: string | null; name: string; size: n
  * this browser already has, through the extension. "Continue with Google" opens
  * Google's own sign-in; the extension notices the new session and this updates itself.
  */
-export function AccountButton() {
+export function AccountButton({ compact = false }: { compact?: boolean } = {}) {
   const status = useYtAuth();
   const select = useSelectChannel();
   const connect = useSetConnected();
@@ -66,6 +70,13 @@ export function AccountButton() {
   const { auth } = status;
 
   if (!auth.browserSignedIn) {
+    if (compact) {
+      return (
+        <a className={googlePillCompact} href={SIGN_IN_URL} target="_blank" rel="noreferrer" aria-label="Continue with Google" title="Continue with Google">
+          <GoogleIcon size={18} />
+        </a>
+      );
+    }
     return (
       <a className={googlePill} href={SIGN_IN_URL} target="_blank" rel="noreferrer">
         <GoogleIcon size={18} />
@@ -75,7 +86,7 @@ export function AccountButton() {
   }
   if (!auth.connected) {
     return (
-      <button className={pill} onClick={() => connect.mutate(true)} disabled={connect.isPending}>
+      <button className={compact ? pillCompact : pill} onClick={() => connect.mutate(true)} disabled={connect.isPending}>
         Connect YouTube Music
       </button>
     );
@@ -84,7 +95,7 @@ export function AccountButton() {
     // Signed in to the browser, but the account couldn't be read (the reason is on the Extension page).
     return (
       <button
-        className={pill}
+        className={compact ? pillCompact : pill}
         title={auth.problem ?? undefined}
         onClick={() => refresh.mutate()}
         disabled={refresh.isPending}
@@ -100,14 +111,18 @@ export function AccountButton() {
     <>
       <button
         // Signed in: a 24px avatar and the name, opening the account menu.
-        className="flex w-full min-w-0 items-center gap-2 rounded-nav px-1 py-1.5 text-start type-body-reduced text-primary hover:bg-quinary aria-expanded:bg-quinary"
+        className={
+          compact
+            ? 'grid size-10 flex-none place-items-center overflow-hidden rounded-full text-primary'
+            : 'flex w-full min-w-0 items-center gap-3 rounded-nav border border-divider bg-[linear-gradient(145deg,color-mix(in_srgb,var(--opaqueShelfBG)_92%,transparent)_0%,color-mix(in_srgb,var(--pageBG)_96%,transparent)_100%)] px-3 py-2.5 text-start text-primary transition-[border-color,transform,box-shadow] duration-150 hover:-translate-y-px hover:border-[color-mix(in_srgb,var(--keyColor)_35%,var(--labelDivider))] hover:shadow-[0_8px_18px_rgba(0,0,0,0.16)] aria-expanded:border-[color-mix(in_srgb,var(--keyColor)_35%,var(--labelDivider))]'
+        }
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
-        <Avatar src={active.avatarUrl} name={active.name} size={24} />
-        <span className="min-w-0 flex-1 truncate">{active.name}</span>
-        {multiple && <ChevronsUpDown size={14} strokeWidth={2} className="flex-none text-secondary" />}
+        <Avatar src={active.avatarUrl} name={active.name} size={compact ? 40 : 32} />
+        {!compact && <span className="min-w-0 flex-1 truncate type-body-emphasized">{active.name}</span>}
+        {multiple && !compact && <ChevronsUpDown size={14} strokeWidth={2} className="flex-none text-secondary" />}
       </button>
       {anchor && (
         <Menu anchor={anchor} placement="above-start" onClose={close} label="Account">

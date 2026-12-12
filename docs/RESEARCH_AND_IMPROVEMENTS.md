@@ -67,3 +67,9 @@ CI diagnostics for run `48958027550` exposed a real existing `JamInviteTest` fai
 - Keep host matching strict, reject userinfo/ports and non-ASCII/malformed invite codes, and add regressions rather than weakening/removing the failing test.
 - Keep the chord dialog mounted when lyric controls auto-hide. Show chord search in landscape/tablet lyric placeholders too: chord availability must not depend on a lyric provider returning words.
 - Added invite regressions in shared common tests and Android unit tests. The current PR workflow runs the shared tests; Android-specific tests and intent resolution still need an Android build/device.
+
+### Verification checkpoint
+
+- GitHub Actions run `48958358231` on commit `d0e4a5b` completed successfully: both shared-data and shared-UI JVM test tasks passed. This supersedes the earlier statement that these tasks had not run. It does **not** establish Android-specific compilation, APK assembly, live provider compatibility or device performance.
+- Added a separate Android `compileProdDebugKotlin` CI job to cover the platform bridge, window lifecycle, settings and video readback changes. It uses no release signing credentials and skips watch bundling. This check has not yet completed at this documentation checkpoint.
+- Diagnostic annotations retain compiler errors even if test reports also contain failures. Added four locally executed Python unit tests for escaping, mixed compiler/test failures, bounded logs and malformed report handling. Shared Gradle checks now use `--continue` to expose independent failures in the same run.

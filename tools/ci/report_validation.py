@@ -21,8 +21,17 @@ def diagnostics(root: Path, log: Path) -> str:
                     f"{case.get('classname', '')}.{case.get('name', '')}: "
                     f"{problem.get('message', '')}\n{(problem.text or '')[:1200]}"
                 )
-    if failures:
-        return '\n\n'.join(failures[:10])[:9000]
+    compiler_errors = []
+    if log.is_file():
+        with log.open(errors='replace') as stream:
+            for line in stream:
+                if line.startswith('e:') or 'Execution failed for task' in line or '* What went wrong:' in line:
+                    compiler_errors.append(line.rstrip()[:1000])
+                    if len(compiler_errors) >= 30:
+                        break
+    messages = failures[:10] + compiler_errors
+    if messages:
+        return '\n\n'.join(messages)[:9000]
     if log.is_file():
         # Build/configuration failures may have no XML reports.
         with log.open('rb') as stream:

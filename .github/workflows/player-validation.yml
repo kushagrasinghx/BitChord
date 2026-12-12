@@ -6,7 +6,11 @@ on:
       - 'shared/**'
       - 'sharedUi/**'
       - 'app/src/main/java/com/music/bitchord/ui/player/**'
-      - 'app/src/main/java/com/music/bitchord/AudioEffects.kt'
+      - 'app/src/main/**'
+      - 'app/build.gradle.kts'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
       - '.github/workflows/player-validation.yml'
       - 'tools/ci/**'
   workflow_dispatch:
@@ -48,7 +52,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          ./gradlew :shared:jvmTest :sharedUi:jvmTest --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/player-tests.log"
+          ./gradlew :shared:jvmTest :sharedUi:jvmTest --continue --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/player-tests.log"
           statuses=("${PIPESTATUS[@]}")
           if [ "${statuses[0]}" -ne 0 ]; then exit "${statuses[0]}"; fi
           exit "${statuses[1]}"
@@ -66,4 +70,41 @@ jobs:
             shared/build/test-results/
             sharedUi/build/test-results/
             ${{ runner.temp }}/player-tests.log
+          if-no-files-found: ignore
+
+  android-kotlin:
+    name: Android Kotlin compilation
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android compile platforms
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'platforms;android-37'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile Android app Kotlin without release signing
+        shell: bash
+        run: |
+          set +e
+          ./gradlew :app:compileProdDebugKotlin -Pazmusic.bundleWear=false --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/player-tests.log"
+          statuses=("${PIPESTATUS[@]}")
+          if [ "${statuses[0]}" -ne 0 ]; then exit "${statuses[0]}"; fi
+          exit "${statuses[1]}"
+      - name: Annotate Android compilation failures
+        if: failure()
+        run: python3 tools/ci/report_validation.py "$RUNNER_TEMP/player-tests.log"
+      - name: Upload Android compile log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-compile-log
+          path: ${{ runner.temp }}/player-tests.log
           if-no-files-found: ignore

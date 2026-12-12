@@ -551,7 +551,10 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     val foreground = rememberIsForeground()
     LaunchedEffect(controller, state.isPlaying, foreground) {
         while (controller != null && state.isPlaying && foreground) {
-            position.report(controller.currentPosition.coerceAtLeast(0L), isPlaying = controller.isPlaying)
+            // The service's own reading when it runs here: in a car the session shows controllers
+            // a steadied position, and this estimate drifted from the song with it.
+            val live = StableSessionPlayer.running?.currentPosition ?: controller.currentPosition
+            position.report(live.coerceAtLeast(0L), isPlaying = controller.isPlaying)
             val duration = controller.duration.coerceAtLeast(0L)
             if (duration != state.durationMs) state = state.copy(durationMs = duration)
             delay(500)
@@ -571,7 +574,8 @@ fun MediaItem.toSong() = Song(
     videoId = mediaId,
     title = mediaMetadata.title?.toString().orEmpty(),
     artist = mediaMetadata.artist?.toString().orEmpty(),
-    thumbnailUrl = mediaMetadata.artworkUri?.toString(),
+    // The session shows a video still as the car's square crop; the app wants the still.
+    thumbnailUrl = mediaMetadata.artworkUri?.toString()?.let(CarArtwork::original),
     durationText = mediaMetadata.extras?.getString(EXTRA_DURATION),
     artistId = mediaMetadata.extras?.getString(EXTRA_ARTIST_ID),
     artists = mediaMetadata.extras?.artistsFromBundle() ?: emptyList(),
@@ -582,6 +586,7 @@ fun MediaItem.toSong() = Song(
     isVideo = mediaMetadata.extras?.getBoolean(EXTRA_IS_VIDEO) == true,
     isVideoOrigin = mediaMetadata.extras?.getBoolean(EXTRA_VIDEO_ORIGIN) == true ||
         mediaMetadata.extras?.getBoolean(EXTRA_IS_VIDEO) == true,
+    isPodcast = mediaMetadata.extras?.getBoolean(EXTRA_IS_PODCAST) == true,
     setVideoId = mediaMetadata.extras?.getString(EXTRA_SET_VIDEO_ID),
     sourceQuality = mediaMetadata.extras?.getString(EXTRA_SOURCE_QUALITY),
     sourceHiRes = mediaMetadata.extras?.getBoolean(EXTRA_SOURCE_HI_RES) == true,
@@ -690,7 +695,7 @@ internal const val EXTRA_LOCAL_PATH = "bitchord.localPath"
  * to the live queue and matching code.
  */
 private const val EXTRA_DURATION = "bitchord.durationText"
-private const val EXTRA_EXPLICIT = "bitchord.explicit"
+internal const val EXTRA_EXPLICIT = "bitchord.explicit"
 
 /**
  * @see Song.sourceQuality — carried so an addon row rebuilt from the queue
@@ -701,6 +706,7 @@ private const val EXTRA_SOURCE_QUALITY = "bitchord.sourceQuality"
 private const val EXTRA_SOURCE_HI_RES = "bitchord.sourceHiRes"
 private const val EXTRA_IS_VIDEO = "bitchord.isVideo"
 private const val EXTRA_VIDEO_ORIGIN = "bitchord.isVideoOrigin"
+private const val EXTRA_IS_PODCAST = "bitchord.isPodcast"
 
 /** Set only on the replacement item produced by [QualityUpgrade]. */
 const val EXTRA_QUALITY_UPGRADED = "bitchord.qualityUpgraded"
@@ -879,7 +885,7 @@ fun Song.toMediaItem(): MediaItem {
                 if (queueTier != QueueTier.CONTEXT || queueEntryId != null || fromAutoplay ||
                     offlineUri != null || durationText != null ||
                     artistId != null || albumId != null || setVideoId != null ||
-                    isExplicit != null || isVideo || isVideoOrigin || radioName != null ||
+                    isExplicit != null || isVideo || isVideoOrigin || isPodcast || radioName != null ||
                     sourceQuality != null ||
                     playbackSource != null || playbackSourceType != null || playbackSourceId != null
                 ) {
@@ -901,6 +907,7 @@ fun Song.toMediaItem(): MediaItem {
                             EXTRA_EXPLICIT to isExplicit,
                             EXTRA_IS_VIDEO to isVideo,
                             EXTRA_VIDEO_ORIGIN to isVideoOrigin,
+                            EXTRA_IS_PODCAST to isPodcast,
                             EXTRA_SOURCE_QUALITY to sourceQuality,
                             EXTRA_SOURCE_HI_RES to sourceHiRes,
                         ),

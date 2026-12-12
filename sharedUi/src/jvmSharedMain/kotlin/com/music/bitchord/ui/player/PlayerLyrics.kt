@@ -1794,6 +1794,8 @@ internal fun LyricsPanel(
      */
     subLines: List<LyricLine>? = null,
     trackKey: String,
+    trackTitle: String = "",
+    trackArtist: String = "",
     playhead: LyricPlayhead,
     /** Whether a lookup for this track is still in flight. */
     looking: Boolean,
@@ -1827,7 +1829,9 @@ internal fun LyricsPanel(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        if (active && controlsOpen && !picking) GuitarChordPanel(trackKey)
+        if (active && controlsOpen && !picking && trackTitle.isNotBlank()) {
+            GuitarChordPanel(trackKey, trackTitle, trackArtist)
+        }
         LyricsPanelContent(
             lines = lines,
             subLines = subLines,

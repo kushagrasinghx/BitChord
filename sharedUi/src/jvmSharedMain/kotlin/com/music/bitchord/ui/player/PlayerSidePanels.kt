@@ -109,6 +109,8 @@ fun LyricsSidePanel(
                         lines = lyrics.orEmpty(),
                         subLines = lyricsTranslation.subLines,
                         trackKey = song.videoId,
+                                    trackTitle = song.title,
+                                    trackArtist = song.artist,
                         playhead = lyricsPlayhead,
                         looking = !lyricsUnavailable,
                         isPlaying = isPlaying && position.advancing,

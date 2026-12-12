@@ -1826,6 +1826,75 @@ internal fun LyricsPanel(
     centerFocus: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    Column(modifier = modifier) {
+        if (active && controlsOpen && !picking) GuitarChordPanel(trackKey)
+        LyricsPanelContent(
+            lines = lines,
+            subLines = subLines,
+            trackKey = trackKey,
+            playhead = playhead,
+            looking = looking,
+            isPlaying = isPlaying,
+            active = active,
+            onSeekToLine = onSeekToLine,
+            controlsOpen = controlsOpen,
+            onRevealControls = onRevealControls,
+            onHideControls = onHideControls,
+            translationProgress = translationProgress,
+            onScrollingChange = onScrollingChange,
+            canPick = canPick,
+            picking = picking,
+            picked = picked,
+            onPickLine = onPickLine,
+            onTogglePick = onTogglePick,
+            centerFocus = centerFocus,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LyricsPanelContent(
+    lines: List<LyricLine>,
+    /**
+     * Romanized or translated copies of [lines], index for index, drawn small
+     * under each original line. Null shows the originals alone.
+     */
+    subLines: List<LyricLine>? = null,
+    trackKey: String,
+    playhead: LyricPlayhead,
+    /** Whether a lookup for this track is still in flight. */
+    looking: Boolean,
+    isPlaying: Boolean,
+    /** False while the panel is retained offscreen solely as a warm layout. */
+    active: Boolean = true,
+    onSeekToLine: (Long) -> Unit,
+    controlsOpen: Boolean,
+    onRevealControls: () -> Unit,
+    onHideControls: () -> Unit,
+    translationProgress: State<Float>? = null,
+    /** Reports whether the lyric list is mid-scroll, so the player above it
+     * can stand down its own swipe gestures for as long as it is. */
+    onScrollingChange: (Boolean) -> Unit = {},
+    /** Whether this platform can turn picked lines into a card at all. */
+    canPick: Boolean = false,
+    /** Whether the reader is choosing lines to put on a share card. */
+    picking: Boolean = false,
+    /** Which lines are chosen, as indices into [lines]. */
+    picked: Set<Int> = emptySet(),
+    /** Long-press on a line: start picking, or fold that line into the pick. */
+    onPickLine: (Int) -> Unit = {},
+    /** Tap while picking: add or drop that line. */
+    onTogglePick: (Int) -> Unit = {},
+    /**
+     * Holds the sung line in the middle of the panel rather than at its top.
+     * For the wide layouts — TV, landscape, tablet — where a column of lyrics
+     * read from its top edge leaves most of the screen below the words.
+     */
+    centerFocus: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     val panelPlaying = isPlaying && active
     val clock = rememberLyricClock(trackKey, playhead, isPlaying, active)
     val subReveal = rememberSubLyricsReveal(subLines, trackKey)

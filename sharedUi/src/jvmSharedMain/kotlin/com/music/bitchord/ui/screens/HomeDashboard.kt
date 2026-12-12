@@ -49,6 +49,7 @@ import com.music.azmusic.ui.components.ShelfRow
 import com.music.azmusic.ui.components.contextClick
 import com.music.azmusic.ui.components.longPressMenuClickable
 import com.music.azmusic.ui.components.thumbnailBorder
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import org.jetbrains.compose.resources.stringResource
 import java.util.Calendar
@@ -295,13 +296,28 @@ private fun HomeGreeting() {
         in 15..17 -> tr("Selamat sore", "Good evening")
         else -> tr("Selamat malam", "Good night")
     }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.headlineLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(horizontal = PAGE_GUTTER).padding(top = 4.dp, bottom = 16.dp),
-    )
+    Column(
+        Modifier.padding(horizontal = PAGE_GUTTER).padding(top = 8.dp, bottom = 20.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+            )))
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "BITCHORD · YOUR DAILY SOUNDTRACK",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(text = text, style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+        Text(text = tr("Temukan ritmemu hari ini.", "Find your rhythm today."),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable

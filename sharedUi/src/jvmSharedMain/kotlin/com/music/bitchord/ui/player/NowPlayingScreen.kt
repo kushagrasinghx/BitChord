@@ -343,7 +343,8 @@ private fun PlayerMeshBackdrop(
     val snapKey = rememberAmbientSnapKey(ambient.snapKey(seed != null))
     val mix = ambient.mixFor(seed != null)
     val url = imageUrl ?: ambient.incoming?.resolvedUrl
-    val frame = canvasFrame()
+    // Derive the background from the sleeve, not changing Canvas video frames.
+    val frame: ImageBitmap? = null
     val mesh = key(entry ?: trackKey, snapKey) { rememberArtworkMesh(url, frame, ART_PX, seed, canvasKey) }
     val currentSeamTarget by rememberUpdatedState(seamTarget)
     val seam = remember { Animatable(Snapshot.withoutReadObservation { seamTarget() }, Dp.VectorConverter) }
@@ -387,7 +388,8 @@ private fun LegacyMeshBackdrop(
     val requestedSnap = ambient.snapKey(settled != null)
     val snapKey = rememberAmbientSnapKey(requestedSnap)
     val seed = settled ?: cachedArtworkPalette(url).takeIf { ambient.cancelled || ambient.direct != null }
-    val frame = canvasFrame()
+    // Derive the background from the sleeve, not changing Canvas video frames.
+    val frame: ImageBitmap? = null
     val palette = key(snapKey) { rememberArtworkColors(url, frame, seed, canvasKey) }
     val mix = ambient.mixFor(settled != null)
     MeshGradientBackground(

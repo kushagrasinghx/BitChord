@@ -178,10 +178,8 @@ internal fun MeshGradientBackground(
                     animationSpec = tween(driftMillis * 4, easing = LinearEasing),
                 )
             }
-            else -> phase.animateTo(
-                targetValue = phase.value + DRIFT_RADIANS,
-                animationSpec = tween(driftMillis, easing = FastOutSlowInEasing),
-            )
+            // A still backdrop must stay still across playback recompositions.
+            else -> Unit
         }
     }
 

@@ -376,23 +376,45 @@ export async function kugou(q: LyricsQuery): Promise<Parsed | null> {
 // ---- LRCLIB (LrcLib.kt) ---------------------------------------------------------------------------
 
 const LRCLIB_NOISE = /\((?:from|feat\.?|official|lyrical|video|audio|remix)[^)]*\)|\[[^\]]*\]|\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b/gi;
-const lrclibClean = (s: string) => s.replace(LRCLIB_NOISE, ' ').split(' | ')[0]!.replace(/\s+/g, ' ').trim() || s;
+const lrclibClean = (s: string) =>
+  s
+    .replace(LRCLIB_NOISE, ' ')
+    .split(/\s+[|—–]\s+|\s+-\s+/)[0]!
+    .replace(/\s+/g, ' ')
+    .trim() || s;
 
 export async function lrclib(q: LyricsQuery): Promise<Parsed | null> {
   const title = lrclibClean(q.title);
   const artist = lrclibClean(q.artist);
   const secs = Math.floor(q.durationMs / 1000);
-  const exact = json<{ syncedLyrics?: string }>(
+  const exact = json<{ syncedLyrics?: string; plainLyrics?: string }>(
     await lyricsGet(urlWith('https://lrclib.net/api/get', { track_name: title, artist_name: artist, duration: secs })),
-  )?.syncedLyrics;
-  let synced = exact;
+  );
+  let synced = exact?.syncedLyrics;
+  let plain = exact?.plainLyrics;
   if (!synced) {
-    const hits = json<{ syncedLyrics?: string; duration?: number }[]>(await lyricsGet(urlWith('https://lrclib.net/api/search', { track_name: title, artist_name: artist })));
-    synced = (hits ?? [])
-      .filter((h) => h.syncedLyrics?.trim())
-      .sort((a, b) => Math.abs((a.duration ?? 0) - secs) - Math.abs((b.duration ?? 0) - secs))[0]?.syncedLyrics;
+    const hits = json<{ syncedLyrics?: string; plainLyrics?: string; duration?: number }[]>(
+      await lyricsGet(urlWith('https://lrclib.net/api/search', { track_name: title, artist_name: artist })),
+    );
+    const ranked = (hits ?? []).sort((a, b) => Math.abs((a.duration ?? 0) - secs) - Math.abs((b.duration ?? 0) - secs));
+    synced = ranked.find((h) => h.syncedLyrics?.trim())?.syncedLyrics;
+    plain ??= ranked.find((h) => h.plainLyrics?.trim())?.plainLyrics;
   }
-  return synced ? fromLines(parseLrc(synced)) : null;
+  if (!synced) {
+    const bareQuery = `${title} ${artist}`.trim();
+    if (bareQuery) {
+      const qHits = json<{ syncedLyrics?: string; plainLyrics?: string; duration?: number }[]>(
+        await lyricsGet(urlWith('https://lrclib.net/api/search', { q: bareQuery })),
+      );
+      const filtered = (qHits ?? [])
+        .filter((h) => secs <= 0 || h.duration == null || Math.abs(h.duration - secs) <= 6)
+        .sort((a, b) => Math.abs((a.duration ?? 0) - secs) - Math.abs((b.duration ?? 0) - secs));
+      synced = filtered.find((h) => h.syncedLyrics?.trim())?.syncedLyrics;
+      plain ??= filtered.find((h) => h.plainLyrics?.trim())?.plainLyrics;
+    }
+  }
+  if (synced) return fromLines(parseLrc(synced));
+  return plain ? fromLines(plainLines(plain)) : null;
 }
 
 // ---- Genius (Genius.kt) ---------------------------------------------------------------------------
@@ -473,4 +495,11 @@ export async function genius(q: LyricsQuery): Promise<Parsed | null> {
     if (lines.length) return { lines, ttml: null };
   }
   return null;
+}
+
+export async function jiosaavn(q: LyricsQuery): Promise<Parsed | null> {
+  const { useIndiaMusic } = await import('@/data/india/preferences');
+  if (!useIndiaMusic.getState().jiosaavnLyrics) return null;
+  const { findJioSaavnLyrics } = await import('@/data/india/jiosaavn');
+  return findJioSaavnLyrics(q.title, q.artist, q.durationMs);
 }

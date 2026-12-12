@@ -14,6 +14,7 @@ export const LYRICS_SOURCES = [
   { id: 'youtube-music', label: 'YouTube Music', detail: 'Timed lyrics from the playing video’s Lyrics tab', wordSynced: false },
   { id: 'kugou', label: 'KuGou', detail: 'Whole lines, strong outside the English catalogue', wordSynced: false },
   { id: 'lrclib', label: 'LRCLIB', detail: 'Whole lines only, and always up', wordSynced: false },
+  { id: 'jiosaavn', label: 'JioSaavn', detail: 'Licensed Indian film, indie, and regional lyrics', wordSynced: false },
   { id: 'genius', label: 'Genius', detail: 'Plain text fallback, massive web catalogue', wordSynced: false },
 ] as const;
 
@@ -42,7 +43,9 @@ export function orderedSources(saved: readonly string[]): LyricsSourceId[] {
 const CREDITS = [
   /\s*[([]\s*(feat|ft|featuring|with)\b[^)\]]*[)\]]/gi,
   /\s+(feat|ft|featuring)\.?\s+.*$/gi,
-  /\s*[([]\s*(official\s*)?(music\s*)?(video|audio|visuali[sz]er|lyrics?\s*video|lyrics?|m\/?v|hd|hq|4k|full\s*song)\s*[)\]]/gi,
+  /\s*[([]\s*(official\s*)?(music\s*)?(video|audio|visuali[sz]er|lyrics?\s*video|lyrics?|lyrical|full\s*audio|full\s*video|m\/?v|hd|hq|4k|full\s*song)\s*[)\]]/gi,
+  /\s*[([]\s*(from\s+["“][^"”)]+["”]|bengali\s+song|hindi\s+song|punjabi\s+song|tamil\s+song|telugu\s+song)\s*[)\]]/gi,
+  /\s*\|\s*from\s+["“]?[^|"]+["”]?.*$/gi,
   /\s*[([]\s*official\s*[)\]]/gi,
 ];
 

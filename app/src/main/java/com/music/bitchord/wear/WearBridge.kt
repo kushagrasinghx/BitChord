@@ -37,6 +37,7 @@ import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
 import com.music.bitchord.playback.ACTION_TOGGLE_SHUFFLE
+import com.music.bitchord.playback.CarArtwork
 import com.music.bitchord.playback.PlaybackService
 import com.music.bitchord.ui.player.artworkMeshColors
 import com.music.bitchord.widget.MediaWidgetSnapshot
@@ -504,6 +505,7 @@ object WearBridge {
                 map.putIntegerArrayList(P.KEY_COLORS, cover.colors)
             }
         }
+        map.putBoolean(P.KEY_HAPTIC_FEEDBACK, AppSettings.hapticFeedbackEnabled.value)
         map.putBoolean(P.KEY_WATCH_SPEAKER, speaker?.active == true)
         val watchVolume = speaker?.watchVolume
         if (watchVolume != null) {
@@ -724,7 +726,7 @@ class WearCommandService : WearableListenerService() {
                         index = i,
                         title = metadata.title?.toString().orEmpty(),
                         artist = metadata.artist?.toString().orEmpty(),
-                        artworkUrl = metadata.artworkUri?.toString(),
+                        artworkUrl = metadata.artworkUri?.toString()?.let(CarArtwork::original),
                     )
                 }
                 val mediaId = controller.currentMediaItem?.mediaId

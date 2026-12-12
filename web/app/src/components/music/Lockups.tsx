@@ -73,8 +73,8 @@ function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number
   );
   const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   return (
-    <div className="group/art relative rounded-artwork-md transition-transform duration-300 ease-out hover:-translate-y-1 motion-reduce:transform-none">
-      <Artwork src={item.thumbnail} displayWidth={width} aspect={aspect} radius="var(--radius-artwork-medium)" imgClassName="transition-[opacity,transform] duration-500 ease-out group-hover/art:scale-105 motion-reduce:transform-none" />
+    <div className="group/art relative rounded-artwork-md transition-[transform,box-shadow] duration-300 ease-out hover:-translate-y-1 hover:shadow-[0_18px_36px_-16px_rgba(0,0,0,0.5)] motion-reduce:transform-none">
+      <Artwork src={item.thumbnail} displayWidth={width} aspect={aspect} radius="var(--radius-artwork-medium)" />
       {current && (
         <PlayingIndicator
           playing={playing}

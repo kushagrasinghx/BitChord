@@ -48,8 +48,8 @@ const HIDE_FOOTER = '.lyrics-footer { visibility: hidden !important; pointer-eve
 const HIDE_HEADER =
   '.lyrics-header { visibility: hidden !important; pointer-events: none !important; }';
 
-/** The app's typeface (@font-face in styles/global.css), Outfit, for the lyrics too. */
-const LYRIC_FONT = "'Outfit', 'Noto Sans Devanagari', system-ui, sans-serif";
+/** The app's typeface (@font-face in styles/global.css), Poppins, for the lyrics too. */
+const LYRIC_FONT = "'Poppins', 'Noto Sans Devanagari', system-ui, sans-serif";
 
 let lyricFont: Promise<void> | null = null;
 let lyricFontLoaded = false;

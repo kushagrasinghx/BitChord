@@ -3,16 +3,16 @@
  * be checked against web/docs/apple-music-dom.md by name), but the palette,
  * typefaces and scales follow Wesper's design system (~/dev/mono-dev/wesper):
  * monochrome black/white surfaces with a single neutral accent, frosted-glass
- * materials, and Outfit as the one typeface (self-hosted from Google Fonts).
+ * materials, and Poppins as the one typeface (self-hosted from Google Fonts).
  * Light first, then dark under prefers-color-scheme; the appearance setting
  * picks via data-theme.
  */
 
 :root {
   /* ---- Type ------------------------------------------------------------ */
-  --font-family: 'Outfit', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-display: 'Outfit', 'Noto Sans Devanagari', system-ui, sans-serif;
-  --font-mono: 'Outfit', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-family: 'Poppins', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Poppins', 'Noto Sans Devanagari', system-ui, sans-serif;
+  --font-mono: 'Poppins', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
   /* font: <weight> <size>/<line-height> (report §10) */
   --header-emphasized: 800 44px / 48px var(--font-display);

@@ -100,13 +100,13 @@ export function AccountButton() {
     <>
       <button
         // Signed in: a 24px avatar and the name, opening the account menu.
-        className="flex w-full min-w-0 items-center gap-2 rounded-nav px-1 py-1.5 text-start type-body-reduced text-primary hover:bg-quinary aria-expanded:bg-quinary"
+        className="flex w-full min-w-0 items-center gap-3 rounded-nav border border-divider bg-[linear-gradient(145deg,color-mix(in_srgb,var(--opaqueShelfBG)_92%,transparent)_0%,color-mix(in_srgb,var(--pageBG)_96%,transparent)_100%)] px-3 py-2.5 text-start text-primary transition-[border-color,transform,box-shadow] duration-150 hover:-translate-y-px hover:border-[color-mix(in_srgb,var(--keyColor)_35%,var(--labelDivider))] hover:shadow-[0_8px_18px_rgba(0,0,0,0.16)] aria-expanded:border-[color-mix(in_srgb,var(--keyColor)_35%,var(--labelDivider))]"
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
-        <Avatar src={active.avatarUrl} name={active.name} size={24} />
-        <span className="min-w-0 flex-1 truncate">{active.name}</span>
+        <Avatar src={active.avatarUrl} name={active.name} size={32} />
+        <span className="min-w-0 flex-1 truncate type-body-emphasized">{active.name}</span>
         {multiple && <ChevronsUpDown size={14} strokeWidth={2} className="flex-none text-secondary" />}
       </button>
       {anchor && (

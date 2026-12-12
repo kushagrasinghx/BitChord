@@ -63,13 +63,13 @@ const LIBRARY: NavItem[] = (Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
-  'group flex h-11 translate-x-0 items-center gap-3 mb-0.5 rounded-nav border border-transparent px-3 text-[14px] leading-5 font-medium text-secondary transition-[background-color,border-color,color,transform,box-shadow] duration-150 hover:translate-x-[2px] hover:border-[color-mix(in_srgb,var(--labelDivider)_70%,transparent)] hover:bg-quaternary hover:text-primary aria-[current=page]:border-[color-mix(in_srgb,var(--keyColor)_35%,var(--labelDivider))] aria-[current=page]:bg-[color-mix(in_srgb,var(--keyColor)_14%,transparent)] aria-[current=page]:text-key aria-[current=page]:shadow-[0_0_0_1px_color-mix(in_srgb,var(--keyColor)_15%,transparent)]';
+  'group flex h-11 translate-x-0 items-center gap-3 mb-0.5 rounded-nav border border-transparent px-3 text-[15px] leading-[22px] font-medium text-secondary transition-[background-color,border-color,color,transform,box-shadow] duration-150 hover:translate-x-[2px] hover:border-[color-mix(in_srgb,var(--labelDivider)_70%,transparent)] hover:bg-quaternary hover:text-primary aria-[current=page]:border-[color-mix(in_srgb,var(--keyColor)_35%,var(--labelDivider))] aria-[current=page]:bg-[linear-gradient(135deg,color-mix(in_srgb,var(--keyColor)_18%,transparent)_0%,color-mix(in_srgb,var(--keyColor)_9%,transparent)_100%)] aria-[current=page]:text-key aria-[current=page]:shadow-[0_0_0_1px_color-mix(in_srgb,var(--keyColor)_15%,transparent)]';
 // Apple's glyphs, drawn at 24px (their 24-unit box), which the user preferred to Apple's own 28px.
 const icon =
   'inline-grid size-6 flex-none place-items-center transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))] group-aria-[current=page]:[color:var(--artist-icon,var(--keyColor))]';
 const navLabel = 'min-w-0 truncate';
 // "Library", "Playlists" (report §1: 12px/15px 600, secondary, padding 4px 8px).
-const sectionHeader = 'mt-5 px-2 py-1 font-display text-[11px] font-semibold tracking-[0.08em] uppercase text-tertiary';
+const sectionHeader = 'mt-6 mb-2 px-3 font-display text-[11px] font-semibold tracking-[0.1em] uppercase text-tertiary';
 const list = 'flex flex-col';
 
 function SectionNavLink({
@@ -229,7 +229,7 @@ export function Sidebar() {
         data-open={drawerOpen}
         aria-label="Main"
       >
-        <div className="relative z-1 mt-1 flex h-15 items-center px-4.5">
+        <div className="relative z-1 mt-2 mb-1 flex h-14 items-center px-[22px]">
           <PrefetchLink
             to="/home"
             state={{ restoreScroll: true }}
@@ -245,15 +245,15 @@ export function Sidebar() {
           >
             {/* White on dark, as Apple's own wordmark; tints to the artist's colour on artist pages while leaving the text primary. */}
             <LogoMark size={22} className="transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))]" />
-            <span className="font-display text-[21px] leading-[26px] font-bold tracking-[-0.02em]">BitChord</span>
+            <span className="font-display text-[20px] leading-[26px] font-bold tracking-[-0.01em]">BitChord</span>
           </PrefetchLink>
         </div>
-        <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
+        <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-[14px] py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
           <NavList items={PRIMARY} onNavigate={close} />
           {signedIn && <LibraryNav onNavigate={close} />}
           {spotifySignedIn && <SpotifyNav onNavigate={close} />}
         </div>
-        <div className="relative z-1 flex flex-col gap-2 px-3 pt-2.5 pb-4">
+        <div className="relative z-1 flex flex-col gap-2 border-t border-divider px-[14px] pt-3 pb-4">
           {!config.desktop && (
             <SectionNavLink to="/extension" className={item} onNavigate={close}>
               {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}
@@ -282,7 +282,7 @@ export function Sidebar() {
             )}
             <PrefetchNavLink
               to="/settings"
-              className="grid size-7 flex-none place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary"
+              className="grid size-9 flex-none place-items-center rounded-nav border border-transparent text-secondary transition-[border-color,background-color,color] duration-150 hover:border-divider hover:bg-quaternary hover:text-primary aria-[current=page]:border-divider aria-[current=page]:bg-quaternary aria-[current=page]:text-primary"
               aria-label={inSettings ? 'Close Settings' : 'Settings'}
               title={inSettings ? 'Back to previous page' : 'Settings'}
               onClick={(e) => {

@@ -742,13 +742,14 @@ internal fun InlineQueue(
                         }
                         QueueSourceHeading(source = stringResource(source), primary = true, subtitleMaxLines = Int.MAX_VALUE)
                     } else if (useSourceHeaders) {
+                        val isPrimary = primarySection == QueueSection.AUTOPLAY
                         QueueSourceHeading(
-                            source = stringResource(when (repeatMode) {
+                            source = stringResource(when (if (isPrimary) repeatMode else RepeatModes.OFF) {
                                 RepeatModes.ALL -> Res.string.queue_from_autoplay_repeat_all
                                 RepeatModes.ONE -> Res.string.queue_from_autoplay_repeat_one
                                 else -> Res.string.queue_from_autoplay
                             }),
-                            primary = primarySection == QueueSection.AUTOPLAY,
+                            primary = isPrimary,
                             subtitleMaxLines = Int.MAX_VALUE,
                             trailing = actions,
                         )

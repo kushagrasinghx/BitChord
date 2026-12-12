@@ -542,6 +542,7 @@ object YtMusicRepository {
             // plainer query's results often never surface them as candidates.
             val officialMusicVideo = first?.let { "$it official music video" }
             val official = first?.let { "$it official video" }
+        val musicVideo = first?.let { "$it music video" }
             (listOfNotNull(officialMusicVideo, official) + base).distinct()
         }
         // Official pairing races the searches (bounded — it was unbounded
@@ -570,7 +571,18 @@ object YtMusicRepository {
         val trustedPair = paired?.takeIf {
             it.videoId != song.videoId && TrackMatcher.isPlausibleOfficialVideo(it, target)
         }
-        if (trustedPair != null) {
+        // Scored, not fiat: explicit official search hit beats plain pair.
+        val pairScore = trustedPair?.let { TrackMatcher.strictVideoScore(it, target) }
+        var bestSearch: Song? = null
+        var bestSearchScore = Int.MIN_VALUE
+        for (answer in answers) {
+            val cands = answer?.getOrNull()?.filterIsInstance<SearchResult.Track>()?.map { it.song }.orEmpty()
+            TrackMatcher.bestStrictVideo(cands.filter { it.videoId != song.videoId }, target)?.let { m ->
+                val sc = TrackMatcher.strictVideoScore(m, target) ?: Int.MIN_VALUE
+                if (sc > bestSearchScore) { bestSearchScore = sc; bestSearch = m }
+            }
+        }
+        if (trustedPair != null && (bestSearch == null || (pairScore ?: 0) >= bestSearchScore)) {
             videoResolveTransient.remove(song.videoId)
             videoVersionCache[song.videoId] = trustedPair
             return trustedPair

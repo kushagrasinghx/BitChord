@@ -47,7 +47,14 @@ object LosslessReminders {
                     cancel(provider)
                     if (end == null) return@collect
                     val now = Clock.System.now().toEpochMilliseconds()
-                    LEADS_MINUTES.forEach { lead ->
+                    val leads = LEADS_MINUTES.filter { end - it * 60_000L > now }
+                        .ifEmpty {
+                            // Short grant (~5min/1h): T-60/T-30 never
+                            // schedule, session dies unseen. Half-life lead.
+                            val half = ((end - now) / 120_000L).toInt().coerceAtLeast(1)
+                            listOf(half)
+                        }
+                    leads.forEach { lead ->
                         val at = end - lead * 60_000L
                         if (at > now) schedule(provider, lead, at)
                     }

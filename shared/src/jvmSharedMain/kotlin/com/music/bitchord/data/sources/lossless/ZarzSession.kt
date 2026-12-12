@@ -200,7 +200,9 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
      * was no session to renew or the broker refused, which leaves verifying again by hand.
      */
     suspend fun renewNow(): Long? {
-        val renewed = refresh(onlyIfDue = false)
+        val renewed = refresh(onlyIfDue = false) ||
+            (refreshResult(onlyIfDue = false, respectBackoff = false) == RefreshResult.Refused &&
+                trySilentRebootstrap())
         check()
         return if (renewed) _expiresAt.value else null
     }
@@ -555,7 +557,10 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         if (renewed == RefreshResult.Renewed) {
             lastRefreshFailureMs = 0L
             lastRefreshSuccessMs = Clock.System.now().toEpochMilliseconds()
-        } else {
+        } else if (renewed == RefreshResult.Transient) {
+            // A 428 refusal is not a transient failure: counting it in
+            // backoff made later tracks skip renewal entirely and throw
+            // verify-required every few minutes (Krishna, 1.11.22).
             lastRefreshFailureMs = Clock.System.now().toEpochMilliseconds()
         }
         renewed

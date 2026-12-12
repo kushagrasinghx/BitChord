@@ -182,7 +182,7 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         var retries = 0
         while (canvas == null && retries < 3) {
             retries++
-            delay(4_000L)
+            delay(1_500L * retries)
             canvas = PlayerPlatform.host.canvasFor(song)
             if (canvas != null) {
                 com.music.bitchord.data.TrackLog.d(
@@ -191,6 +191,12 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
                     song.videoId,
                 )
             }
+        }
+        // Upgrade: floor/Spotify showing must yield to Apple when it lands.
+        if (canvas != null && canvas?.source != CanvasSource.APPLE) {
+            delay(6_000L)
+            val upgraded = PlayerPlatform.host.canvasFor(song)
+            if (upgraded?.source == CanvasSource.APPLE) canvas = upgraded
         }
         if (canvas == null) {
             com.music.bitchord.data.TrackLog.w(

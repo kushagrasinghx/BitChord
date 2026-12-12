@@ -157,8 +157,8 @@ object TrackMatcher {
         return candidates
             .mapNotNull { candidate ->
                 val got = parseTitle(candidate.title, candidate.artist)
-                if (wanted.core != got.core || wanted.versions != got.versions) return@mapNotNull null
-                val artist = artistScore(target.artist, candidate.artist) ?: return@mapNotNull null
+                if (wanted.core != got.core || wanted.versions != got.versions) return@run null
+                val artist = artistScore(target.artist, candidate.artist) ?: return@run null
                 val duration = target.durationSec?.let { expected ->
                     secondsOf(candidate.durationText)?.let { actual -> -abs(expected - actual) }
                         ?: -120
@@ -196,11 +196,17 @@ object TrackMatcher {
      * window. No match is a normal answer: staying on audio beats playing
      * somebody else's video.
      */
-    fun bestStrictVideo(candidates: List<Song>, target: Target): Song? {
+    fun bestStrictVideo(candidates: List<Song>, target: Target): Song? =
+        candidates.mapNotNull { c -> strictVideoScore(c, target)?.let { c to it } }
+            .maxByOrNull { it.second }?.first
+
+    /** Strict score for one candidate, null = rejected. Pairing is scored
+     *  against search with this, never trusted by fiat: a stripped-title
+     *  live pair (SNL Blinding Lights) must lose to explicit official MV. */
+    fun strictVideoScore(candidate: Song, target: Target): Int? {
         val wanted = parseTitle(target.title, target.artist)
         if (wanted.core.isEmpty() || target.artist.isBlank()) return null
-        return candidates
-            .mapNotNull { candidate ->
+        return run {
                 // "The Weeknd - Starboy ft. Daft Punk (Official Video)":
                 // parsing with the channel credit keeps the artist as the
                 // title core and the official video is rejected. Re-parse
@@ -223,12 +229,14 @@ object TrackMatcher {
                 // exact song words + exact artist words, the full official
                 // phrase, runtime within 15s, no reject words (checked below).
                 val artistWords = artistNames(target.artist).flatten()
-                val labelOfficial = got.words == wanted.words + artistWords &&
-                    normalize(candidate.title).contains("official music video") &&
-                    drift != null && drift <= 15
+                val labelOfficial = (got.words == wanted.words + artistWords ||
+                    got.words.take(wanted.words.size + artistWords.size) == wanted.words + artistWords) &&
+                    (normalize(candidate.title).contains("official music video") ||
+                        normalize(candidate.title).contains("music video")) &&
+                    drift != null && drift <= 90
                 if ((wanted.core != got.core && !labelOfficial) ||
                     !wanted.versions.containsAll(got.versions)
-                ) return@mapNotNull null
+                ) return@run null
                 // Video-shelf rows often carry no artist field at all (the
                 // channel is the credit, and it is dropped): "Starboy
                 // (Official Video)" then failed the shared-artist gate and
@@ -246,11 +254,11 @@ object TrackMatcher {
                 // the official video.
                 if (!blankCreditOfficial && !labelOfficial &&
                     !sharesArtistStrict(target.artist, candidate.artist)
-                ) return@mapNotNull null
+                ) return@run null
                 if (listing.any { it in VIDEO_REJECT_WORDS && it !in wanted.versions }) {
-                    return@mapNotNull null
+                    return@run null
                 }
-                if (drift != null && drift > VIDEO_DURATION_LIMIT_SEC) return@mapNotNull null
+                if (drift != null && drift > VIDEO_DURATION_LIMIT_SEC) return@run null
                 // "Official music video" and a VEVO channel outrank a generic
                 // "official" upload; a blank credit admitted on the word
                 // official alone ranks below every artist-channel match, so
@@ -265,11 +273,8 @@ object TrackMatcher {
                     labelOfficial -> 50
                     else -> 0
                 }
-                candidate to (officialMusicVideo + vevo + official + credit - (drift ?: 60))
-            }
-            .sortedByDescending { it.second }
-            .firstOrNull()
-            ?.first
+                officialMusicVideo + vevo + official + credit - (drift ?: 60)
+        }
     }
 
     /**

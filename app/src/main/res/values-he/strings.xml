@@ -64,6 +64,7 @@
         <item quantity="other">%1$d אלבומים</item>
     </plurals>
     <string name="songs">שירים</string>
+    <string name="episodes">פרקים</string>
     <string name="artists">אמנים</string>
     <string name="albums">אלבומים</string>
     <string name="no_album_metadata">אף אחת מהרצועות האלה לא מציינת מאיזה אלבום היא.</string>
@@ -363,6 +364,10 @@
     <string name="integrate_spotify_canvas">הגדר Spotify Canvas</string>
     <string name="lastfm_login">התחברות ל-Last.fm</string>
     <string name="lastfm_login_description">היכנס עם חשבון Last.fm שלך כדי להפעיל scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">אשרו את BitChord בדף של Last.fm ואז חזרו לכאן. השאר יקרה אוטומטית.</string>
+    <string name="lastfm_continue_in_browser">המשך ל-Last.fm</string>
+    <string name="lastfm_open_again">פתח שוב את Last.fm</string>
+    <string name="lastfm_sign_in_expired">תוקף ההתחברות פג. הקישו על המשך ל-Last.fm כדי לנסות שוב.</string>
     <string name="lastfm_now_playing_subtitle">עדכן את Last.fm במה שאתה מאזין לו</string>
     <string name="lead_with_song">התחל עם השיר</string>
     <string name="lead_with_song_subtitle">שם את הכותרת בשורה המודגשת במקום את שם האמן</string>
@@ -404,6 +409,17 @@
     <string name="playlist_reordered">סדר הפלייליסט נשמר</string>
     <string name="save_order">שמור</string>
     <string name="reset_to_default">אפס לברירת מחדל</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">הזן את שרת ה-Resonance, את שם המשתמש ואת מפתח ה-API כדי להפעיל scrobbling. שום דבר לא ממולא מראש — צור קודם את מפתח ה-API בשרת שלך, ואז הקלד כל פרט.</string>
+    <string name="resonance_server">שרת</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">מפתח API</string>
+    <string name="resonance_enter_details">הזן את השרת ואת מפתח ה-API</string>
+    <string name="resonance_invalid">השרת, שם המשתמש או מפתח ה-API נדחו. בדוק כל פרט ונסה שוב.</string>
+    <string name="resonance_https_required">יש להשתמש בכתובת https://. ‏Android חוסם חיבורי http:// לא מוצפנים.</string>
+    <string name="resonance_threshold">סף scrobbling</string>
+    <string name="resonance_threshold_subtitle">בצע scrobble לאחר השמעת חלק זה מהרצועה</string>
     <string name="rich_presence_footer">הראה במה אתה משחק בפרופיל דיסקורד שלך.</string>
     <string name="save_name">שמור שם</string>
     <string name="saved_to_downloads">נשמר בהורדות</string>
@@ -413,7 +429,7 @@
     <string name="scrobble_timing">תזמון scrobble</string>
     <string name="scrobble_tracks">תיעוד רצועות</string>
     <string name="scrobble_tracks_subtitle">רשום הפעלות לציר הזמן של Last.fm שלך</string>
-    <string name="scrobbling_footer">תעד את ההאזנות שלך ל-Last.fm ו-ListenBrainz.</string>
+    <string name="scrobbling_footer">תעד את ההאזנות שלך ל-Last.fm, ListenBrainz ו-Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm ו-ListenBrainz מושהים בגרסה זו ויחזרו מאוחר יותר. חיבורים קיימים נשארים שמורים.</string>
     <string name="search_this_folder">חפש בתיקייה זו</string>
     <string name="search_this_list">חפש ברשימה זו</string>
@@ -617,7 +633,7 @@
     <string name="no_lyrics_sources_enabled">אין. מילים לא יורדו.</string>
     <string name="song_cache_large_subtitle">שומר עד %1$s של שמע שהורד בכונן. זה יכול לתפוס נתח משמעותי מהמקום הפנוי שלך.</string>
     <string name="song_cache_limit_subtitle">שומר שמע שהורד בכונן לחיפוש מיידי ולהשמעות חוזרות</string>
-    <string name="replay_genres_enabled_subtitle">מבקש מ-Last.fm את הז\'אנרים של האמן. רק שם האמן נשלח.</string>
+    <string name="replay_genres_enabled_subtitle">מבקש מ-MusicBrainz את הז\'אנרים של האמן. רק שם האמן נשלח.</string>
     <string name="replay_genres_disabled_subtitle">תרשים הז\'אנרים של Replay נשאר מוסתר כל עוד זה כבוי</string>
     <string name="swipe_plays_next">החלקה של שיר מנגנת אותו בהמשך</string>
     <string name="swipe_adds_to_queue">כאשר מושבת, החלקה מוסיפה את השיר לסוף התור</string>
@@ -773,6 +789,10 @@
     <string name="listen_together_host_only_subtitle">כל השאר מאזינים יחד ויכולים להשהות במכשיר שלהם</string>
     <string name="listen_together_host_only_notice">רק המארח/ת יכול/ה לשלוט במוזיקה</string>
     <string name="listen_together_leave">יציאה מהמסיבה</string>
+    <string name="auto_party_leave_confirm">יש להקיש שוב כדי לצאת</string>
+    <string name="auto_local_permission_title">יש לאפשר גישה למוזיקה בטלפון</string>
+    <string name="auto_local_permission_subtitle">פתחו את BitChord בטלפון כדי לאפשר זאת</string>
+    <string name="auto_party_ended">המסיבה הסתיימה</string>
     <string name="listen_together_leave_subtitle">האחרים ממשיכים להאזין</string>
     <string name="listen_together_reconnecting">מתחבר מחדש…</string>
     <string name="listen_together_syncing_clock">מודד את השעון…</string>
@@ -1066,39 +1086,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">שירים שאהבת</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">התחברות ל-YouTube בטלפון</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">יש לפתוח את BitChord בטלפון כדי להתחבר</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">אין שירים אחרונים</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">שירים שהושמעו יופיעו כאן</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">אין פלייליסטים זמינים</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">יש לבדוק את החיבור ולנסות שוב</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">אין שירים שאהבת</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">שירים שסימנת כאהובים יופיעו כאן</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">אין שירים אופליין</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">אפשר להוריד שירים בטלפון כדי להאזין להם כאן</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">התוכן לא זמין</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">יש לפתוח מחדש את התיקייה ולנסות שוב</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1110,11 +1126,15 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">התאמת דף הבית</string>
+    <string name="customize_home_subtitle">הצגה, הסתרה וסידור מחדש של מדורים</string>
+    <string name="home_section_top_picks">הבחירות המובילות עבורך</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">יישור אודיו חכם</string>
     <string name="smart_version_alignment_subtitle">ניתוח צורות הגל כדי למצוא בדיוק את רגע ההשמעה התואם</string>
 
@@ -1298,6 +1318,10 @@
 
     <string name="source_needs_lossless_output">דורש פלט ללא אובדן · השתמשו במכשיר שתומך באודיו ללא אובדן</string>
     <string name="source_needs_lossless_bt_codec">דורש פלט ללא אובדן · ה‑Bluetooth משתמש ב‑%1$s; השתמשו במכשיר שתומך באודיו ללא אובדן</string>
+    <string name="bt_codec_upgrade_title">מעבר ל-%1$s</string>
+    <string name="bt_codec_upgrade_detail">האוזניות שלך תומכות ב-%1$s, אבל הטלפון משתמש ב-%2$s. הקישו כדי לפתוח את אפשרויות המפתחים, ושם הגדירו את קודק האודיו של Bluetooth ל-%1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">האוזניות שלך תומכות ב-%1$s, אבל הטלפון משתמש ב-%2$s. הקישו כדי לפתוח את \'אודות הטלפון\', הקישו 7 פעמים על \'מספר Build\' כדי להפעיל את אפשרויות המפתחים, ושם הגדירו את קודק האודיו של Bluetooth ל-%1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">נדרש פלט ללא אובדן · Bluetooth פועל ב-%1$s, אבל האוזניות שלך תומכות ב-%2$s</string>
     <string name="source_needs_lossless_bt_unknown">דורש פלט ללא אובדן · לא ניתן לדעת באיזה קודק Bluetooth נעשה שימוש</string>
     <string name="source_downloads_on">הורדות מותרות</string>
     <string name="source_downloads_off">הזרמה בלבד</string>
@@ -1629,4 +1653,53 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="haptic_feedback">משוב הפטי</string>
+    <string name="haptic_feedback_subtitle">רוטט בעת שימוש בפקדים וכאשר ההפעלה מושהית, ממשיכה או מחליפה רצועה, בטלפון הזה ובשעון מותאם.</string>
+    <string name="network">רשת</string>
+    <string name="proxy">פרוקסי</string>
+    <string name="proxy_auth_failed">הפרוקסי דחה את שם המשתמש או הסיסמה.</string>
+    <string name="proxy_credentials_hint">רק אם הפרוקסי מבקש אותם. הסיסמה נשמרת מוצפנת במכשיר זה.</string>
+    <string name="proxy_enable">השתמש בפרוקסי</string>
+    <string name="proxy_enable_subtitle">שלח את בקשות הרשת של BitChord דרך הפרוקסי שלמטה.</string>
+    <string name="proxy_host">מארח</string>
+    <string name="proxy_host_hint">proxy.example.com או 192.0.2.10</string>
+    <string name="proxy_host_required">הזן את מארח הפרוקסי.</string>
+    <string name="proxy_https_note">Android אינו יכול לפתוח חיבור TLS לפרוקסי עצמו. השתמש ב-HTTP עבור יעדי HTTPS; הם מועברים במנהרת CONNECT.</string>
+    <string name="proxy_invalid_host">הזן שם מארח או כתובת IP חוקיים.</string>
+    <string name="proxy_invalid_port">הזן יציאה בין 1 ל-65535.</string>
+    <string name="proxy_mode">מצב</string>
+    <string name="proxy_not_configured">מופעל, אך לא הוגדרה נקודת קצה</string>
+    <string name="proxy_off">כבוי - משתמש בחיבור ישיר</string>
+    <string name="proxy_on">פועל</string>
+    <string name="proxy_password">סיסמה (אופציונלי)</string>
+    <string name="proxy_port">יציאה</string>
+    <string name="proxy_port_hint">8080</string>
+    <string name="proxy_port_required">הזן את יציאת הפרוקסי.</string>
+    <string name="proxy_protocol">פרוטוקול</string>
+    <string name="proxy_protocol_http">HTTP</string>
+    <string name="proxy_protocol_https">HTTPS</string>
+    <string name="proxy_protocol_socks5">SOCKS5</string>
+    <string name="proxy_reset">איפוס</string>
+    <string name="proxy_save">שמור</string>
+    <string name="proxy_subtitle">נתב את BitChord דרך פרוקסי HTTP, HTTPS או SOCKS5.</string>
+    <string name="proxy_test">בדוק חיבור</string>
+    <string name="proxy_test_failed">לא ניתן להתחבר: %1$s</string>
+    <string name="proxy_test_ok">מחובר.</string>
+    <string name="proxy_testing">בודק...</string>
+    <string name="proxy_unavailable">לא ניתן להגיע לפרוקסי.</string>
+    <string name="proxy_username">שם משתמש (אופציונלי)</string>
+    <string name="source_proxy">פרוקסי</string>
+    <string name="source_proxy_custom">פרוקסי מותאם אישית</string>
+    <string name="source_proxy_custom_detail">השתמש בפרוקסי אחר רק עבור מקור זה.</string>
+    <string name="source_proxy_direct">חיבור ישיר</string>
+    <string name="source_proxy_direct_detail">התחבר תמיד ללא פרוקסי, גם כאשר אחד מופעל.</string>
+    <string name="source_proxy_edit">הגדרות פרוקסי</string>
+    <string name="source_proxy_inherit">השתמש בפרוקסי של האפליקציה</string>
+    <string name="source_proxy_inherit_detail">פעל לפי הגדרת הרשת של כל האפליקציה.</string>
+    <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+    <string name="source_proxy_summary_direct">חיבור ישיר</string>
+    <string name="source_proxy_summary_inherit">משתמש בפרוקסי של האפליקציה</string>
+    <string name="source_proxy_test">בדוק את הפרוקסי של מקור זה</string>
+    <string name="auto_play_on_bluetooth_connection">הפעלה אוטומטית בחיבור Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">ממשיך את הניגון כשאוזניות או רמקול Bluetooth מתחברים, אלא אם השהית אותו בעצמך</string>
 </resources>

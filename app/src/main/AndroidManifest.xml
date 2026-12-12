@@ -68,6 +68,11 @@
         android:name="android.permission.READ_PHONE_STATE"
         tools:node="remove" />
 
+    <!-- Android Auto's car-connection provider: whether the phone is in a car. See PlaybackService.inCar. -->
+    <queries>
+        <provider android:authorities="androidx.car.app.connection" />
+    </queries>
+
     <application
         android:name=".BitChordApplication"
         android:allowBackup="true"
@@ -115,6 +120,17 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="com.google.android.gms.car.application.theme"
+            android:resource="@style/Theme.BitChord.Car" />
+        <!--
+          The BitChord mark Android Auto tints onto its own surfaces, such as the
+          dashboard's media card; without it the card shows an empty square.
+          The notification's silhouette is already the single-colour form it needs.
+        -->
+        <meta-data
+            android:name="androidx.car.app.TintableAttributionIcon"
+            android:resource="@drawable/ic_notification_logo" />
 
         <!--
           No android:screenOrientation here, deliberately: the app follows the
@@ -774,6 +790,16 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!--
+          Covers for Android Auto's browse screens, which read only content://
+          artwork. Exported so the head unit can open it; it serves only covers
+          the media session handed out. See CarArtwork.
+        -->
+        <provider
+            android:name=".playback.CarArtworkProvider"
+            android:authorities="${applicationId}.carart"
+            android:exported="true" />
 
         <!-- Where the Cast framework asks how this app wants to cast. -->
         <meta-data

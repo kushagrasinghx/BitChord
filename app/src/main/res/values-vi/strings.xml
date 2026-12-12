@@ -64,6 +64,7 @@
         <item quantity="other">%1$d album</item>
     </plurals>
     <string name="songs">Bài hát</string>
+    <string name="episodes">Tập</string>
     <string name="artists">Nghệ sĩ</string>
     <string name="albums">Album</string>
     <string name="no_album_metadata">Không có thông tin album cho các bản nhạc này.</string>
@@ -430,6 +431,10 @@
     <string name="integrate_spotify_canvas">Thiết lập Spotify Canvas</string>
     <string name="lastfm_login">Đăng nhập Last.fm</string>
     <string name="lastfm_login_description">Đăng nhập bằng tài khoản Last.fm của bạn để bật tính năng scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Cho phép BitChord trên trang Last.fm rồi quay lại đây. Phần còn lại sẽ tự hoàn tất.</string>
+    <string name="lastfm_continue_in_browser">Tiếp tục đến Last.fm</string>
+    <string name="lastfm_open_again">Mở lại Last.fm</string>
+    <string name="lastfm_sign_in_expired">Phiên đăng nhập đã hết hạn. Nhấn Tiếp tục đến Last.fm để thử lại.</string>
     <string name="lastfm_now_playing_subtitle">Cập nhật lên Last.fm nội dung bạn đang nghe</string>
     <string name="scrobble_primary_artist_only">Chỉ scrobble nghệ sĩ chính</string>
     <string name="scrobble_primary_artist_only_subtitle">Chỉ dùng nghệ sĩ đầu tiên khi bản nhạc ghi nhận nhiều nghệ sĩ</string>
@@ -474,6 +479,17 @@
     <string name="playlist_reordered">Đã lưu thứ tự danh sách phát</string>
     <string name="save_order">Lưu</string>
     <string name="reset_to_default">Đặt lại về mặc định</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Nhập máy chủ Resonance, tên người dùng và khóa API của bạn để bật tính năng scrobbling. Không có gì được điền sẵn — hãy tạo khóa API trên máy chủ của bạn trước, rồi nhập từng mục.</string>
+    <string name="resonance_server">Máy chủ</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">Khóa API</string>
+    <string name="resonance_enter_details">Nhập máy chủ và khóa API của bạn</string>
+    <string name="resonance_invalid">Máy chủ, tên người dùng hoặc khóa API đó đã bị từ chối. Hãy kiểm tra từng mục rồi thử lại.</string>
+    <string name="resonance_https_required">Hãy dùng địa chỉ https://. Android chặn các kết nối http:// không mã hóa.</string>
+    <string name="resonance_threshold">Ngưỡng scrobble</string>
+    <string name="resonance_threshold_subtitle">Scrobble khi đã phát đến mức này của bài hát</string>
     <string name="rich_presence_footer">Hiển thị những gì bạn đang nghe trên hồ sơ Discord của bạn.</string>
     <string name="save_name">Lưu tên</string>
     <string name="saved_to_downloads">Đã lưu vào mục Tải xuống</string>
@@ -483,7 +499,7 @@
     <string name="scrobble_timing">Thời điểm scrobble</string>
     <string name="scrobble_tracks">Scrobble các bản nhạc</string>
     <string name="scrobble_tracks_subtitle">Ghi lại lượt phát vào dòng thời gian Last.fm của bạn</string>
-    <string name="scrobbling_footer">Scrobble các lượt nghe của bạn lên Last.fm và ListenBrainz.</string>
+    <string name="scrobbling_footer">Scrobble các lượt nghe của bạn lên Last.fm, ListenBrainz và Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm và ListenBrainz tạm dừng trong bản phát hành này và sẽ trở lại sau. Các kết nối hiện tại vẫn được lưu.</string>
     <string name="search_this_folder">Tìm kiếm thư mục này</string>
     <string name="search_this_list">Tìm kiếm danh sách này</string>
@@ -695,7 +711,7 @@
     <string name="no_lyrics_sources_enabled">Không có. Sẽ không tải lời bài hát.</string>
     <string name="song_cache_large_subtitle">Lưu tối đa %1$s âm thanh đã tải trên ổ đĩa. Tùy chọn này có thể chiếm dung lượng đáng kể trong bộ nhớ trống của bạn.</string>
     <string name="song_cache_limit_subtitle">Lưu trữ âm thanh đã tải trên đĩa để tua nhanh và phát lại tức thì</string>
-    <string name="replay_genres_enabled_subtitle">Hỏi Last.fm về thể loại của nghệ sĩ. Chỉ tên nghệ sĩ được gửi đi.</string>
+    <string name="replay_genres_enabled_subtitle">Hỏi MusicBrainz về thể loại của nghệ sĩ. Chỉ tên nghệ sĩ được gửi đi.</string>
     <string name="replay_genres_disabled_subtitle">Biểu đồ thể loại Replay sẽ ẩn khi tắt tùy chọn này</string>
     <string name="swipe_plays_next">Vuốt bài hát để phát tiếp theo</string>
     <string name="swipe_adds_to_queue">Khi tắt, vuốt sẽ thêm bài hát vào cuối hàng đợi</string>
@@ -806,39 +822,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">Bài hát đã thích</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Đăng nhập YouTube trên điện thoại</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Mở BitChord trên điện thoại để đăng nhập</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">Không có bài hát gần đây</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">Các bài hát bạn phát sẽ xuất hiện ở đây</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">Không có danh sách phát</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">Kiểm tra kết nối rồi thử lại</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">Không có bài hát đã thích</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Các bài hát bạn thích sẽ xuất hiện ở đây</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">Không có bài hát ngoại tuyến</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">Tải bài hát xuống điện thoại để nghe ở đây</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">Nội dung không khả dụng</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Mở lại thư mục rồi thử lại</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -853,11 +865,15 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">Tùy chỉnh Trang chủ</string>
+    <string name="customize_home_subtitle">Hiện, ẩn và sắp xếp lại các mục</string>
+    <string name="home_section_top_picks">Lựa chọn hàng đầu cho bạn</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Smart audio alignment</string>
 
     <string name="smart_version_alignment_subtitle">Analyze audio waveforms to match the exact corresponding playback moment</string>
@@ -1042,7 +1058,7 @@
 
 
 
-    <string name="listen_together">Listen together</string>
+    <string name="listen_together">Nghe cùng nhau</string>
 
     <string name="listen_together_subtitle">Share a code and play the same music, in time</string>
 
@@ -1069,7 +1085,7 @@
     <string name="listen_together_switched_to_default">Đã chuyển sang máy chủ mặc định</string>
     <string name="listen_together_custom_server_saved">Đã lưu máy chủ tùy chỉnh</string>
 
-    <string name="listen_together_create">Create a party</string>
+    <string name="listen_together_create">Tạo bữa tiệc</string>
 
     <string name="listen_together_create_subtitle">Get a code to share with friends</string>
 
@@ -1093,15 +1109,15 @@
 
     <string name="listen_together_nothing_playing">Nothing playing yet</string>
 
-    <string name="listen_together_listening">Listening · %1$d of %2$d</string>
+    <string name="listen_together_listening">Đang nghe · %1$d/%2$d</string>
 
     <string name="listen_together_members_footer">A party holds %1$d devices. Anyone in it can control the music.</string>
 
-    <string name="listen_together_you">You</string>
+    <string name="listen_together_you">Bạn</string>
 
-    <string name="listen_together_host">Host</string>
+    <string name="listen_together_host">Chủ phòng</string>
 
-    <string name="listen_together_away">Away — their slot is held</string>
+    <string name="listen_together_away">Vắng mặt — vẫn giữ chỗ</string>
 
     <string name="listen_together_create_action">Tạo bữa tiệc</string>
     <string name="listen_together_create_sheet_subtitle">Chọn cách bạn xuất hiện và số người có thể tham gia.</string>
@@ -1124,11 +1140,15 @@
     <string name="listen_together_host_only_subtitle">Những người khác cùng nghe và có thể tạm dừng trên thiết bị của họ</string>
     <string name="listen_together_host_only_notice">Chỉ chủ phòng mới có thể điều khiển nhạc</string>
 
-    <string name="listen_together_leave">Leave the party</string>
+    <string name="listen_together_leave">Rời bữa tiệc</string>
+    <string name="auto_party_leave_confirm">Nhấn lại để rời đi</string>
+    <string name="auto_local_permission_title">Cho phép truy cập nhạc trên điện thoại</string>
+    <string name="auto_local_permission_subtitle">Mở BitChord trên điện thoại để cho phép</string>
+    <string name="auto_party_ended">Bữa tiệc đã kết thúc</string>
 
     <string name="listen_together_leave_subtitle">The others carry on listening</string>
 
-    <string name="listen_together_reconnecting">Reconnecting…</string>
+    <string name="listen_together_reconnecting">Đang kết nối lại…</string>
 
     <string name="listen_together_syncing_clock">Measuring the clock…</string>
 
@@ -1206,6 +1226,10 @@
 
     <string name="source_needs_lossless_output">Cần đầu ra lossless · hãy dùng thiết bị hỗ trợ lossless</string>
     <string name="source_needs_lossless_bt_codec">Cần đầu ra lossless · Bluetooth đang dùng %1$s; hãy dùng thiết bị hỗ trợ lossless</string>
+    <string name="bt_codec_upgrade_title">Chuyển sang %1$s</string>
+    <string name="bt_codec_upgrade_detail">Tai nghe của bạn hỗ trợ %1$s nhưng điện thoại đang dùng %2$s. Nhấn để mở Tùy chọn nhà phát triển, rồi đặt Codec âm thanh Bluetooth thành %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Tai nghe của bạn hỗ trợ %1$s nhưng điện thoại đang dùng %2$s. Nhấn để mở Thông tin điện thoại, nhấn Số hiệu bản tạo 7 lần để bật Tùy chọn nhà phát triển, rồi đặt Codec âm thanh Bluetooth thành %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Cần đầu ra lossless · Bluetooth đang dùng %1$s nhưng tai nghe của bạn hỗ trợ %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Cần đầu ra lossless · không xác định được codec Bluetooth đang dùng</string>
     <string name="source_downloads_on">Cho phép tải xuống</string>
     <string name="source_downloads_off">Chỉ phát trực tuyến</string>
@@ -1530,4 +1554,53 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="haptic_feedback">Phản hồi xúc giác</string>
+    <string name="haptic_feedback_subtitle">Rung khi dùng các nút điều khiển và khi phát lại tạm dừng, tiếp tục hoặc chuyển bài, trên điện thoại này và đồng hồ đã ghép nối.</string>
+    <string name="network">Mạng</string>
+    <string name="proxy">Proxy</string>
+    <string name="proxy_auth_failed">Proxy đã từ chối tên người dùng hoặc mật khẩu.</string>
+    <string name="proxy_credentials_hint">Chỉ khi proxy yêu cầu. Mật khẩu được lưu trữ mã hóa trên thiết bị này.</string>
+    <string name="proxy_enable">Sử dụng proxy</string>
+    <string name="proxy_enable_subtitle">Gửi các yêu cầu mạng của BitChord qua proxy bên dưới.</string>
+    <string name="proxy_host">Máy chủ</string>
+    <string name="proxy_host_hint">proxy.example.com hoặc 192.0.2.10</string>
+    <string name="proxy_host_required">Nhập máy chủ proxy.</string>
+    <string name="proxy_https_note">Android không thể mở kết nối TLS tới chính proxy. Dùng HTTP cho đích HTTPS; chúng được truyền qua đường hầm CONNECT.</string>
+    <string name="proxy_invalid_host">Nhập tên máy chủ hoặc địa chỉ IP hợp lệ.</string>
+    <string name="proxy_invalid_port">Nhập cổng từ 1 đến 65535.</string>
+    <string name="proxy_mode">Chế độ</string>
+    <string name="proxy_not_configured">Đã bật nhưng chưa đặt điểm cuối</string>
+    <string name="proxy_off">Tắt - đang dùng kết nối trực tiếp</string>
+    <string name="proxy_on">Bật</string>
+    <string name="proxy_password">Mật khẩu (tùy chọn)</string>
+    <string name="proxy_port">Cổng</string>
+    <string name="proxy_port_hint">8080</string>
+    <string name="proxy_port_required">Nhập cổng proxy.</string>
+    <string name="proxy_protocol">Giao thức</string>
+    <string name="proxy_protocol_http">HTTP</string>
+    <string name="proxy_protocol_https">HTTPS</string>
+    <string name="proxy_protocol_socks5">SOCKS5</string>
+    <string name="proxy_reset">Đặt lại</string>
+    <string name="proxy_save">Lưu</string>
+    <string name="proxy_subtitle">Định tuyến BitChord qua proxy HTTP, HTTPS hoặc SOCKS5.</string>
+    <string name="proxy_test">Kiểm tra kết nối</string>
+    <string name="proxy_test_failed">Không thể kết nối: %1$s</string>
+    <string name="proxy_test_ok">Đã kết nối.</string>
+    <string name="proxy_testing">Đang kiểm tra...</string>
+    <string name="proxy_unavailable">Không thể truy cập proxy.</string>
+    <string name="proxy_username">Tên người dùng (tùy chọn)</string>
+    <string name="source_proxy">Proxy</string>
+    <string name="source_proxy_custom">Proxy tùy chỉnh</string>
+    <string name="source_proxy_custom_detail">Chỉ dùng proxy khác cho nguồn này.</string>
+    <string name="source_proxy_direct">Kết nối trực tiếp</string>
+    <string name="source_proxy_direct_detail">Luôn kết nối không qua proxy, kể cả khi proxy được bật.</string>
+    <string name="source_proxy_edit">Cài đặt proxy</string>
+    <string name="source_proxy_inherit">Dùng proxy của ứng dụng</string>
+    <string name="source_proxy_inherit_detail">Theo cài đặt Mạng của toàn ứng dụng.</string>
+    <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+    <string name="source_proxy_summary_direct">Kết nối trực tiếp</string>
+    <string name="source_proxy_summary_inherit">Đang dùng proxy của ứng dụng</string>
+    <string name="source_proxy_test">Kiểm tra proxy của nguồn này</string>
+    <string name="auto_play_on_bluetooth_connection">Tự động phát khi kết nối Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Tiếp tục phát khi tai nghe hoặc loa Bluetooth kết nối, trừ khi bạn tự tạm dừng</string>
 </resources>

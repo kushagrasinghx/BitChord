@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.components
 
 import com.music.bitchord.R
+import com.music.bitchord.data.scrobbling.ResonanceManager
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -105,16 +106,168 @@ fun ListenBrainzTokenAlert(
     }
 }
 
+/**
+ * Resonance credentials: the server address, username and per-account API key.
+ *
+ * All three are typed in by the listener — there is no default server and no
+ * bundled key, so a fresh install has three empty fields and scrobbles
+ * nowhere until each one is filled in. [error] carries back what the
+ * verification attempt said, because a mistyped server, username or key is
+ * indistinguishable from a working triple until the server is asked.
+ */
+@OptIn(ExperimentalHazeMaterialsApi::class)
+@Composable
+fun ResonanceLoginAlert(
+    hazeState: HazeState,
+    serverInput: String,
+    onServerInputChange: (String) -> Unit,
+    usernameInput: String,
+    onUsernameInputChange: (String) -> Unit,
+    apiKeyInput: String,
+    onApiKeyInputChange: (String) -> Unit,
+    error: String?,
+    loading: Boolean,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val canSave = !loading && serverInput.isNotBlank() && usernameInput.isNotBlank() && apiKeyInput.isNotBlank()
+    AlertScaffold(hazeState = hazeState, onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.resonance_login),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = error ?: stringResource(R.string.resonance_login_description),
+                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            PillTextField(
+                value = serverInput,
+                onValueChange = onServerInputChange,
+                placeholder = stringResource(R.string.resonance_server_hint),
+                enabled = !loading,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+            )
+            Spacer(Modifier.height(8.dp))
+            PillTextField(
+                value = usernameInput,
+                onValueChange = onUsernameInputChange,
+                placeholder = stringResource(R.string.username),
+                enabled = !loading,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            )
+            Spacer(Modifier.height(8.dp))
+            PillTextField(
+                value = apiKeyInput,
+                onValueChange = onApiKeyInputChange,
+                placeholder = stringResource(R.string.resonance_api_key),
+                enabled = !loading,
+                isPassword = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (canSave) onSave() }),
+            )
+        }
+        AlertRule()
+        AlertAction(
+            label = if (loading) stringResource(R.string.checking) else stringResource(R.string.save),
+            emphasised = true,
+            onClick = onSave,
+            enabled = canSave,
+        )
+        AlertRule()
+        AlertAction(
+            label = stringResource(R.string.cancel),
+            emphasised = false,
+            onClick = onDismiss,
+            enabled = !loading,
+        )
+    }
+}
+
+/**
+ * Self-contained Resonance sign-in: keeps the credential fields, the
+ * verification round trip and its loading/error state in one small composable
+ * so callers only branch on whether it is open.
+ */
+@Composable
+fun ResonanceLoginDialog(hazeState: HazeState, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var serverInput by remember { mutableStateOf(AppSettings.resonanceServer.value) }
+    var usernameInput by remember { mutableStateOf(AppSettings.resonanceUsername.value) }
+    var apiKeyInput by remember { mutableStateOf(AppSettings.resonanceApiKey.value) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    ResonanceLoginAlert(
+        hazeState = hazeState,
+        serverInput = serverInput,
+        onServerInputChange = { serverInput = it },
+        usernameInput = usernameInput,
+        onUsernameInputChange = { usernameInput = it },
+        apiKeyInput = apiKeyInput,
+        onApiKeyInputChange = { apiKeyInput = it },
+        error = error,
+        loading = loading,
+        onSave = {
+            loading = true
+            error = null
+            scope.launch {
+                try {
+                    val server = serverInput.trim()
+                    val username = usernameInput.trim()
+                    val apiKey = apiKeyInput.trim()
+                    // The app allows no cleartext traffic, so a plain-http
+                    // server could never be reached. Say so, rather than
+                    // reporting the credentials as rejected.
+                    if (server.startsWith("http://", ignoreCase = true)) {
+                        error = context.getString(R.string.resonance_https_required)
+                        return@launch
+                    }
+                    val ok = ResonanceManager.checkCredentials(server, username, apiKey)
+                    if (ok) {
+                        AppSettings.setResonanceServer(server)
+                        AppSettings.setResonanceUsername(username)
+                        AppSettings.setResonanceApiKey(apiKey)
+                        AppSettings.setResonanceEnabled(true)
+                        onClose()
+                    } else {
+                        error = context.getString(R.string.resonance_invalid)
+                    }
+                } catch (e: Exception) {
+                    error = e.message ?: context.getString(R.string.login_failed)
+                } finally {
+                    loading = false
+                }
+            }
+        },
+        onDismiss = { if (!loading) onClose() },
+    )
+}
+
+/**
+ * Last.fm sign-in through Last.fm's own page.
+ *
+ * [onSignIn] opens that page in the browser; while [waiting], the caller is
+ * asking Last.fm whether it has been approved, and this says so. The button
+ * stays live in that state so a page closed by accident can be opened again.
+ * No username or password passes through the app.
+ */
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun LastfmLoginAlert(
     hazeState: HazeState,
-    usernameInput: String,
-    onUsernameInputChange: (String) -> Unit,
-    passwordInput: String,
-    onPasswordInputChange: (String) -> Unit,
+    waiting: Boolean,
     error: String?,
-    loading: Boolean,
     onSignIn: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -132,45 +285,26 @@ fun LastfmLoginAlert(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = error ?: stringResource(R.string.lastfm_login_description),
-                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                text = error ?: stringResource(
+                    if (waiting) R.string.lastfm_waiting_for_approval else R.string.lastfm_login_description,
+                ),
+                modifier = Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                 color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
-            PillTextField(
-                value = usernameInput,
-                onValueChange = onUsernameInputChange,
-                placeholder = stringResource(R.string.username),
-                enabled = !loading,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            )
-            Spacer(Modifier.height(8.dp))
-            PillTextField(
-                value = passwordInput,
-                onValueChange = onPasswordInputChange,
-                placeholder = stringResource(R.string.password),
-                enabled = !loading,
-                isPassword = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = { if (usernameInput.isNotBlank() && passwordInput.isNotBlank()) onSignIn() },
-                ),
-            )
         }
         AlertRule()
         AlertAction(
-            label = if (loading) stringResource(R.string.signing_in) else stringResource(R.string.sign_in),
+            label = stringResource(if (waiting) R.string.lastfm_open_again else R.string.lastfm_continue_in_browser),
             emphasised = true,
             onClick = onSignIn,
-            enabled = !loading && usernameInput.isNotBlank() && passwordInput.isNotBlank(),
         )
         AlertRule()
         AlertAction(
             label = stringResource(R.string.cancel),
             emphasised = false,
             onClick = onDismiss,
-            enabled = !loading,
         )
     }
 }

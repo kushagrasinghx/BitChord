@@ -18,6 +18,10 @@
  */
 import type { BeatSide, TrackAnalysis, VocalWindow } from '../analysis/types';
 import type { LoopChange, LoopDeck } from './loopDeck';
+import { isHarmonicCompatible } from './transition-scheduler';
+
+/** Maximum BPM ratio difference allowed for loop tempo ramping (12% after 1x/2x/0.5x folding). */
+export const MAX_LOOP_BPM_RATIO = 0.12;
 
 /** The longest loop, in each song's own bars; shorter ones are tried when no 4 clean bars exist. */
 export const LOOP_BARS = 4;
@@ -150,17 +154,22 @@ export function planLoopMix(
   inRegion: PcmRegion,
   earliestOutSec: number,
   sung: { out?: SungSpans | null; in?: SungSpans | null } = {},
+  maxBpmRatio = Infinity,
 ): LoopMixPlan | null {
   if (!out.beatIntervalSec || out.firstDownbeatSec === null || !out.bpm) return null;
   if (!inn.beatIntervalSec || inn.firstDownbeatSec === null || !inn.bpm) return null;
   // A music video's audio rarely matches its lyrics' timing (they are the
   // album cut's), so nothing can vouch for its bars: no loop on either side.
   if (out.musicVideo || inn.musicVideo) return null;
+  if (!isHarmonicCompatible(out, inn).ok) return null;
   const outBar = out.beatIntervalSec * 4;
   const inBar = inn.beatIntervalSec * 4;
 
-  // outgoing: the latest instrumental loop that ends before the song does
-  const outEnd = Math.min(out.durationSec - 0.5, outRegion.duration - 0.1);
+  const outBounds = findActiveAudioBounds(outRegion);
+  const inBounds = findActiveAudioBounds(inRegion);
+
+  // outgoing: the latest instrumental loop that ends before trailing silence or song end
+  const outEnd = Math.min(out.durationSec - 0.5, outRegion.duration - 0.1, outBounds.endSec);
   const outFirst = Math.max(earliestOutSec, out.durationSec - OUT_SEARCH_SEC);
   const outPick = firstClean(
     (bars) => loopsBetween(out.tailBeats, out.firstDownbeatSec!, outBar, outFirst, outEnd, bars).reverse(),
@@ -171,10 +180,10 @@ export function planLoopMix(
   );
   if (outPick === null) return null;
 
-  // incoming: the earliest instrumental loop in its opening
+  // incoming: the earliest instrumental loop in its opening after any leading silence
   const inEnd = Math.min(IN_SEARCH_SEC + LOOP_BARS * inBar, inRegion.duration - 20);
   const inPick = firstClean(
-    (bars) => loopsBetween(inn.headBeats, inn.firstDownbeatSec!, inBar, 0, inEnd, bars),
+    (bars) => loopsBetween(inn.headBeats, inn.firstDownbeatSec!, inBar, inBounds.startSec, inEnd, bars),
     inRegion,
     inn.vocals ?? [],
     sung.in ?? null,
@@ -191,6 +200,7 @@ export function planLoopMix(
     Math.abs(Math.log(inBpm / f / outBpm)) < Math.abs(Math.log(inBpm / best / outBpm)) ? f : best,
   );
   const target = inBpm / fold;
+  if (Math.abs(target - outBpm) / outBpm > maxBpmRatio + 1e-6) return null;
   const rampBars = Math.min(MAX_RAMP_BARS, Math.max(MIN_RAMP_BARS, Math.ceil(Math.abs(target - outBpm) / MAX_BPM_PER_BAR)));
   // the incoming loop lets go only at its own loop boundary: round the mix up to whole incoming loops
   const inLoopOutBars = inPick.bars / fold;
@@ -336,6 +346,36 @@ export function sungSpansFromLines(lines: { timeMs: number; endMs: number | null
     spans.push([start - LYRIC_LEAD_SEC, end + LYRIC_TAIL_SEC]);
   });
   return spans;
+}
+
+/** Detects active audio bounds in [region], skipping leading and trailing dead silence (< -40 dB / 0.01 RMS). */
+export function findActiveAudioBounds(region: PcmRegion, threshold = 0.01): { startSec: number; endSec: number } {
+  const data = region.channels[0];
+  const regionEnd = region.startSec + (data ? data.length / region.sampleRate : 0);
+  if (!data || data.length === 0) return { startSec: region.startSec, endSec: regionEnd };
+  const winSamples = Math.max(1, Math.floor(region.sampleRate * 0.02));
+  let startSec = region.startSec;
+  for (let i = 0; i < data.length; i += winSamples) {
+    const end = Math.min(data.length, i + winSamples);
+    let ss = 0;
+    for (let j = i; j < end; j++) ss += data[j]! * data[j]!;
+    if (Math.sqrt(ss / (end - i)) >= threshold) {
+      startSec = region.startSec + i / region.sampleRate;
+      break;
+    }
+  }
+  let endSec = regionEnd;
+  for (let i = data.length; i > 0; i -= winSamples) {
+    const start = Math.max(0, i - winSamples);
+    let ss = 0;
+    for (let j = start; j < i; j++) ss += data[j]! * data[j]!;
+    if (Math.sqrt(ss / (i - start)) >= threshold) {
+      endSec = region.startSec + i / region.sampleRate;
+      break;
+    }
+  }
+  if (endSec < startSec) return { startSec: region.startSec, endSec: regionEnd };
+  return { startSec, endSec };
 }
 
 function rms(region: PcmRegion, from: number, to: number): number {

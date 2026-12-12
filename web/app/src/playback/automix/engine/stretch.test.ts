@@ -9,10 +9,10 @@ describe('stretchAllowed', () => {
     expect(stretchAllowed(120 / 152)).toBe(false);
   });
 
-  it('speeds the next song up by at most 25%', () => {
-    // 120 out, 100 in: played at 1.2
-    expect(stretchAllowed(120 / 100)).toBe(true);
-    // 120 out, 92 in: 1.304, too far
-    expect(stretchAllowed(120 / 92)).toBe(false);
+  it('speeds the next song up by at most 12%', () => {
+    // 120 out, 108 in: played at 1.111 (11.1% faster, within 12%)
+    expect(stretchAllowed(120 / 108)).toBe(true);
+    // 120 out, 100 in: 1.20 (20% faster, too far)
+    expect(stretchAllowed(120 / 100)).toBe(false);
   });
 });

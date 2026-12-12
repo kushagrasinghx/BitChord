@@ -90,7 +90,7 @@ internal fun GuitarChordPanel(trackKey: String, title: String, artist: String) {
         failed = false
         chart = null
         shift = 0
-        try { chart = OnlineChords.chart(version) }
+        try { chart = OnlineChords.chart(version, forceRefresh = retry > 0) }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) {
             failed = true

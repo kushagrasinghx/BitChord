@@ -8,6 +8,7 @@ on:
       - 'app/src/main/java/com/music/bitchord/ui/player/**'
       - 'app/src/main/java/com/music/bitchord/AudioEffects.kt'
       - '.github/workflows/player-validation.yml'
+      - 'tools/ci/**'
   workflow_dispatch:
 
 permissions:
@@ -44,7 +45,16 @@ jobs:
       - name: Check whitespace
         run: git diff --check HEAD^ HEAD
       - name: Run shared data and player unit tests
-        run: ./gradlew :shared:jvmTest :sharedUi:jvmTest --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set +e
+          ./gradlew :shared:jvmTest :sharedUi:jvmTest --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/player-tests.log"
+          statuses=("${PIPESTATUS[@]}")
+          if [ "${statuses[0]}" -ne 0 ]; then exit "${statuses[0]}"; fi
+          exit "${statuses[1]}"
+      - name: Annotate validation failures
+        if: failure()
+        run: python3 tools/ci/report_validation.py "$RUNNER_TEMP/player-tests.log"
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v6
@@ -53,4 +63,7 @@ jobs:
           path: |
             shared/build/reports/tests/
             sharedUi/build/reports/tests/
+            shared/build/test-results/
+            sharedUi/build/test-results/
+            ${{ runner.temp }}/player-tests.log
           if-no-files-found: ignore

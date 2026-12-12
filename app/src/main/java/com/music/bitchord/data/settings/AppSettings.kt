@@ -1128,8 +1128,8 @@ object AppSettings {
         equalizerBalance.value = prefs.getFloat(KEY_EQ_BALANCE, 0f).coerceIn(-1f, 1f)
         equalizerBands.value = readEqualizerBands()
         equalizerPreset.value = EqualizerPreset.matching(equalizerBands.value)
-        playbackSpeed.value = prefs.getFloat(KEY_SPEED, 1.0f)
-        playbackPitch.value = prefs.getFloat("playback_pitch", 1.0f)
+        playbackSpeed.value = safePlaybackMultiplier(runCatching { prefs.getFloat(KEY_SPEED, 1.0f) }.getOrDefault(1f))
+        playbackPitch.value = safePlaybackMultiplier(runCatching { prefs.getFloat("playback_pitch", 1.0f) }.getOrDefault(1f))
         themeMode.value = runCatching {
             ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "DARK")
         }.getOrDefault(ThemeMode.DARK)
@@ -1565,13 +1565,15 @@ object AppSettings {
     }
 
     fun setPlaybackPitch(value: Float) {
-        playbackPitch.value = value
-        prefs.edit().putFloat("playback_pitch", value).apply()
+        val safe = safePlaybackMultiplier(value)
+        playbackPitch.value = safe
+        prefs.edit().putFloat("playback_pitch", safe).apply()
     }
 
     fun setPlaybackSpeed(value: Float) {
-        playbackSpeed.value = value
-        prefs.edit().putFloat(KEY_SPEED, value).apply()
+        val safe = safePlaybackMultiplier(value)
+        playbackSpeed.value = safe
+        prefs.edit().putFloat(KEY_SPEED, safe).apply()
     }
 
     fun setShowNerdStats(value: Boolean) {

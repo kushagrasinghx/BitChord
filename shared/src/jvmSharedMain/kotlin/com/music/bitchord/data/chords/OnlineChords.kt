@@ -105,9 +105,9 @@ object OnlineChords {
         }
     }
 
-    suspend fun chart(version: ChordVersion): OnlineChordChart {
+    suspend fun chart(version: ChordVersion, forceRefresh: Boolean = false): OnlineChordChart {
         require(isChordPage(version.url, version.source)) { "Unsupported chord source" }
-        cache[version.url]?.let { return it }
+        if (!forceRefresh) cache[version.url]?.let { return it }
         val html = get(version.url)
         val text = withContext(Dispatchers.Default) {
             if (version.source == ChordSource.ULTIMATE_GUITAR) parseChordPage(html)

@@ -85,6 +85,13 @@ interface PlayerHost {
     @Composable
     fun MusicVideo(videoId: String, fit: Boolean, onRenderedChanged: (Boolean) -> Unit, modifier: Modifier) = Unit
 
+    /** Opt-in tiny frame samples. Hosts without sampling retain the normal video surface. */
+    @Composable
+    fun MusicVideoWithBackdrop(
+        videoId: String, fit: Boolean, onRenderedChanged: (Boolean) -> Unit, modifier: Modifier,
+        onFrameCaptured: (ImageBitmap) -> Unit, refreshFrameEveryMs: Long?,
+    ) = MusicVideo(videoId, fit, onRenderedChanged, modifier)
+
     /** Whether [videoId] shows its picture, rather than playing as audio by the listener's choice. */
     fun showsMusicVideoPicture(videoId: String): Boolean = true
 
@@ -224,7 +231,9 @@ internal fun MusicVideoSurface(
     modifier: Modifier = Modifier,
     fit: Boolean = true,
     onRenderedChanged: (Boolean) -> Unit = {},
-) = PlayerPlatform.host.MusicVideo(videoId, fit, onRenderedChanged, modifier)
+    onFrameCaptured: (ImageBitmap) -> Unit = {},
+    refreshFrameEveryMs: Long? = null,
+) = PlayerPlatform.host.MusicVideoWithBackdrop(videoId, fit, onRenderedChanged, modifier, onFrameCaptured, refreshFrameEveryMs)
 
 private val NoWatch = MutableStateFlow(WatchOutputUi())
 

@@ -1149,8 +1149,10 @@ fun NowPlayingScreen(
     val canvasRendered = canvasSurfaceRendered && !staticCanvasMix
     RememberDisplayedAutoMixCanvas(canvasPair, coverEntry, canvas, canvasRendered)
     var canvasFrame by remember(coverEntry, remoteArt, canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
+    var musicVideoFrame by remember(coverEntry, videoMode) { mutableStateOf<ImageBitmap?>(null) }
     val canvasOwnsAmbient = pair?.started != true
-    val ambientCanvasKey = canvas?.url?.takeIf { canvasOwnsAmbient }?.let { Triple(coverEntry, remoteArt, it) }
+    val ambientCanvasKey = if (videoMode) Triple(coverEntry, remoteArt, "music-video")
+        else canvas?.url?.takeIf { canvasOwnsAmbient }?.let { Triple(coverEntry, remoteArt, it) }
     // Spotify's phone presentation starts with the full control deck over its
     // video. It leaves on a Canvas tap, or after the optional idle timeout.
     var spotifyCanvasControlsOpen by remember(canvas?.url) { mutableStateOf(true) }
@@ -2771,7 +2773,7 @@ fun NowPlayingScreen(
                             ambient = ambient,
                             entry = coverEntry,
                             imageUrl = remoteArt,
-                            canvasFrame = { canvasFrame.takeIf { canvasOwnsAmbient } },
+                            canvasFrame = { (if (videoMode) musicVideoFrame else canvasFrame).takeIf { canvasOwnsAmbient } },
                             canvasKey = ambientCanvasKey,
                             trackKey = song.videoId,
                             modifier = Modifier
@@ -2795,7 +2797,7 @@ fun NowPlayingScreen(
                             entry = coverEntry,
                             trackKey = song.videoId,
                             imageUrl = remoteArt,
-                            canvasFrame = { canvasFrame.takeIf { canvasOwnsAmbient } },
+                            canvasFrame = { (if (videoMode) musicVideoFrame else canvasFrame).takeIf { canvasOwnsAmbient } },
                             canvasKey = ambientCanvasKey,
                             modifier = if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier,
                             seamTarget = {
@@ -4121,6 +4123,11 @@ fun NowPlayingScreen(
                                     MusicVideoSurface(
                                         videoId = song.videoId,
                                         fit = !squareVideo,
+                                        onFrameCaptured = { musicVideoFrame = it },
+                                        refreshFrameEveryMs = if (
+                                            canvasOwnsAmbient && !lyricsOpen && !queueOpen && !queueDragging && !dockMoving &&
+                                            fullArtworkBackdropAlpha < 1f && (artworkMeshBackdrop || legacyMeshBackdrop)
+                                        ) MESH_REFRESH_MS else null,
                                         onRenderedChanged = { videoRendered = it },
                                         modifier = Modifier
                                             .fillMaxSize()

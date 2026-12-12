@@ -16,6 +16,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -564,6 +567,8 @@ internal fun AndroidMusicVideo(
     modifier: Modifier,
     /** Which surface wins when two are mounted: the full player's, over the mini player's. */
     priority: Int = 1,
+    onFrameCaptured: (ImageBitmap) -> Unit = {},
+    refreshFrameEveryMs: Long? = null,
 ) {
     val foreground = rememberIsForeground()
     var view by remember { mutableStateOf<TextureView?>(null) }
@@ -581,8 +586,31 @@ internal fun AndroidMusicVideo(
 
     // A video being watched keeps the screen awake, as any video player does —
     // only while it plays, and only on the surface its frames are reaching.
-    val awake = rendered && playing
-    LaunchedEffect(view, awake) { view?.keepScreenOn = awake }
+    val awake = foreground && rendered && playing
+    DisposableEffect(view, awake) {
+        val target = view
+        target?.keepScreenOn = awake
+        onDispose { target?.keepScreenOn = false }
+    }
+
+    val reportFrame by rememberUpdatedState(onFrameCaptured)
+    LaunchedEffect(view, videoId, rendered, foreground, playing, refreshFrameEveryMs) {
+        val requested = refreshFrameEveryMs?.takeIf { it > 0 } ?: return@LaunchedEffect
+        if (!foreground || !rendered) return@LaunchedEffect
+        // One frame also updates a paused video's backdrop when its surface opens.
+        withFrameMillis { }
+        fun capture() {
+            view?.captureAt(64, aspect, CanvasContentMode.CROP, false)
+                ?.let { reportFrame(it.asImageBitmap()) }
+        }
+        capture()
+        val interval = videoBackdropCaptureInterval(requested, foreground, rendered, playing)
+            ?: return@LaunchedEffect
+        while (isActive) {
+            delay(interval)
+            capture()
+        }
+    }
 
     val report by rememberUpdatedState(onRenderedChanged)
     LaunchedEffect(rendered) { report(rendered) }

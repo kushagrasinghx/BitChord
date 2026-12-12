@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -142,6 +143,13 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     @Composable
     override fun MusicVideo(videoId: String, fit: Boolean, onRenderedChanged: (Boolean) -> Unit, modifier: Modifier) =
         AndroidMusicVideo(videoId, fit, onRenderedChanged, modifier)
+
+    @Composable
+    override fun MusicVideoWithBackdrop(
+        videoId: String, fit: Boolean, onRenderedChanged: (Boolean) -> Unit, modifier: Modifier,
+        onFrameCaptured: (ImageBitmap) -> Unit, refreshFrameEveryMs: Long?,
+    ) = AndroidMusicVideo(videoId, fit, onRenderedChanged, modifier,
+        onFrameCaptured = onFrameCaptured, refreshFrameEveryMs = refreshFrameEveryMs)
 
     override fun showsMusicVideoPicture(videoId: String): Boolean = MusicOnlyPlayback.showsPicture(videoId)
 

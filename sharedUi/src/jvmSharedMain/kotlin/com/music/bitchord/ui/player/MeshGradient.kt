@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import coil3.compose.LocalPlatformContext
+import com.music.azmusic.ui.rememberIsForeground
 import com.music.azmusic.ui.graphics.FADE_CURVE_STOPS
 import com.music.azmusic.ui.graphics.forPixelAccess
 import com.music.azmusic.ui.graphics.paletteSwatches
@@ -70,12 +71,9 @@ data class MeshPalette(val colors: List<Color>)
  * from the album art, drawn as soft radial gradients and blurred into a mesh.
  * Colour changes on track skip crossfade over ~1.4s instead of snapping.
  *
- * The blobs drift when there is a reason to — the player opening, or
- * [trackKey] changing — and then come to rest. They used to orbit forever,
- * which meant re-blurring a full-screen layer at display refresh rate for as
- * long as the player was up: the most expensive thing in the app, for motion
- * that reads as ambient at best and is invisible while the phone is in a
- * pocket. The settled frame looks the same; only the battery drain is gone.
+ * Continuous blob motion is opt-in because it redraws the blurred content.
+ * The player instead moves the recorded layer with [rememberPlayerBackdropMotion],
+ * keeping still-artwork motion subtle without rebuilding the blur every frame.
  */
 @Composable
 fun MeshGradientBackground(
@@ -318,15 +316,16 @@ fun cyclingMeshPalette(
     running: Boolean = true,
 ): MeshPalette {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val foreground = rememberIsForeground()
     var step by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reduceAnimation, stepMillis, running) {
-        if (reduceAnimation || !running) return@LaunchedEffect
+    LaunchedEffect(reduceAnimation, stepMillis, running, foreground, palettes.size) {
+        if (reduceAnimation || !running || !foreground || palettes.isEmpty()) return@LaunchedEffect
         while (isActive) {
-            delay(stepMillis.toLong())
-            step++
+            delay(stepMillis.toLong().coerceAtLeast(250L))
+            step = (step + 1) % palettes.size
         }
     }
-    return palettes[step % palettes.size]
+    return if (palettes.isEmpty()) MeshPalette(FallbackColors) else palettes[step % palettes.size]
 }
 
 /**

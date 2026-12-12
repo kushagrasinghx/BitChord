@@ -49,3 +49,12 @@ Reviewed chord networking, query matching, cache policy, UI effects, ambient win
 - Handle unavailable external-link applications without crashing the chord dialog.
 - Ambient clock pauses offscreen and follows the device's 12/24-hour format. Window brightness, keep-screen-on, bar visibility and icon appearance are restored on background/exit and reapplied on resume. Dimming no longer raises an already-low brightness setting. Background tint follows the artwork accent and exit has an explicit accessible button.
 - Added cache expiration/LRU tests, redirect-origin tests and query-variant regression cases. Local Gradle tests remain blocked by the missing JDK; a fresh CI result and real device checks are still required.
+
+### Video capture and audio-settings pass
+
+- The original video-reactive patch only consumed Canvas samples. Added an opt-in `MusicVideoWithBackdrop` host hook, retaining the previous host method as fallback. Android's portrait music-video surface now supplies 64px samples every three seconds when a mesh backdrop can use them. Fullscreen/landscape/mini surfaces do not opt in. Samples are scoped to the queue entry and video mode to avoid carrying the previous song's palette.
+- Canvas initial/periodic GPU readback now follows the foreground lifecycle, not just the decoder. A shared tested interval policy rejects zero/negative intervals, enforces a 250ms floor, and stops repeated capture for paused, hidden, unrendered or transitioning video. Music-video keep-screen-on is foreground-gated and explicitly cleared on disposal.
+- Cycling onboarding palettes now pause offscreen, handle an empty list safely, and bound timer intervals/indices.
+- Playback speed and pitch are sanitized both on preference restore and setter: invalid/nonfinite/nonpositive values revert to 1x; finite values match the sound-control range 0.5–2x. This prevents corrupt settings from reaching the logarithmic pitch display or DSP. Added pure shared tests.
+- Explicit chord retries now bypass chart cache as well as search cache.
+- Follow-up CI run `48957709703` passed SDK setup, then failed the Gradle test step and produced test artifacts. Both log and artifact downloads are blocked by this sandbox's outbound allowlist, so its exact test failure was not accessible. Added bounded, escaped test/build diagnostic annotations and XML artifact uploads for the next run rather than guessing or disabling failing tests.

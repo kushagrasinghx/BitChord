@@ -441,8 +441,8 @@ internal fun AndroidCanvasArtworkPlayer(
         reportRendered(rendered)
     }
     val reportFrame by rememberUpdatedState(onFrameCaptured)
-    LaunchedEffect(rendered, frameCapturePx) {
-        if (!rendered) return@LaunchedEffect
+    LaunchedEffect(rendered, frameCapturePx, foreground) {
+        if (!foreground || !rendered) return@LaunchedEffect
         // Let the surface actually paint the frame that just triggered this
         // before reading it back — grabbing it the instant the callback fires
         // can still catch the previous, empty buffer.
@@ -461,11 +461,12 @@ internal fun AndroidCanvasArtworkPlayer(
     // while the clip holds still, whose next frame would be this one again.
     LaunchedEffect(
         rendered, refreshFrameEveryMs, frameCapturePx, clipAspect, contentMode, alignPortraitTop,
-        isPlaying, pausedForTransition,
+        isPlaying, pausedForTransition, foreground,
     ) {
-        val interval = refreshFrameEveryMs ?: return@LaunchedEffect
+        val interval = videoBackdropCaptureInterval(
+            refreshFrameEveryMs, foreground, rendered, isPlaying, pausedForTransition,
+        ) ?: return@LaunchedEffect
         if (frameCapturePx <= 0) return@LaunchedEffect
-        if (!rendered || !isPlaying || pausedForTransition) return@LaunchedEffect
         while (isActive) {
             delay(interval)
             val view = textureView ?: continue
@@ -663,7 +664,7 @@ internal fun AndroidCanvasArtworkPlayer(
  * measured, or its surface has gone. A caller that gets null should keep what
  * it already had; the next tick will have one.
  */
-private fun TextureView.captureAt(
+internal fun TextureView.captureAt(
     maxPx: Int,
     clipAspect: Float,
     contentMode: CanvasContentMode,
@@ -671,7 +672,7 @@ private fun TextureView.captureAt(
 ): Bitmap? {
     val viewWidth = width
     val viewHeight = height
-    if (viewWidth <= 0 || viewHeight <= 0) return null
+    if (maxPx <= 0 || viewWidth <= 0 || viewHeight <= 0) return null
     val scale = maxPx.toFloat() / maxOf(viewWidth, viewHeight)
     return runCatching {
         // TextureView.getBitmap copies its texture layer, before the view's

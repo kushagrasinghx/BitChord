@@ -357,11 +357,16 @@
   --type-subhead-emphasized: var(--subhead-emphasized);
   --type-caption-2: var(--caption-2);
   --type-footnote: var(--footnote);
+  --type-mono-time: var(--mono-time);
+
+  --font-sans: var(--font-family);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
 }
 
 /*
  * A type token from tokens.css (`type-body`), or a one-off `weight size/leading`
- * in DM Sans (`type-[700_19px/24px]`). Either way the `font` shorthand, as the
+ * in Inter (`type-[700_19px/24px]`). Either way the `font` shorthand, as the
  * tokens are written.
  */
 @utility type-* {
@@ -458,6 +463,32 @@
     right: 0;
     border-top: 0.5px solid var(--labelDivider);
   }
+}
+
+/*
+ * Self-hosted typefaces (latin subsets; other scripts fall through the
+ * stacks in tokens.css): Sora for display, Inter for UI text, JetBrains
+ * Mono for timecodes. All variable fonts under the SIL Open Font License.
+ */
+@font-face {
+  font-family: 'Sora';
+  src: url('../assets/fonts/sora-latin.woff2') format('woff2');
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../assets/fonts/inter-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../assets/fonts/jetbrains-mono-latin.woff2') format('woff2');
+  font-weight: 100 800;
+  font-display: swap;
 }
 
 /*

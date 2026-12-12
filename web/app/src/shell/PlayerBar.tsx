@@ -22,12 +22,12 @@ import { Lcd } from './Lcd';
 import { warmMeshBackdrop } from './MeshBackdrop';
 import { fadeForVolume, VOLUME_LEAVE_GRACE_MS, VolumeControl } from './VolumeControl';
 
-const control = 'grid place-items-center rounded-[6px] transition-colors disabled:opacity-40';
+const control = 'grid place-items-center rounded-full transition-[background-color,scale] duration-100 ease-in disabled:opacity-40';
 // Shuffle and repeat: secondary, and white/primary when active (never red key colour).
-const toggle = `${control} size-7 text-secondary hover:text-primary aria-pressed:bg-quinary aria-pressed:text-primary`;
-const transport = `${control} size-7 text-primary`;
+const toggle = `${control} size-8 text-secondary hover:text-primary aria-pressed:bg-quinary aria-pressed:text-key`;
+const transport = `${control} size-8 text-primary`;
 const action =
-  'grid h-7 w-6 place-items-center rounded-[6px] text-secondary transition-colors hover:text-primary aria-pressed:bg-quinary aria-pressed:text-primary';
+  'grid h-8 w-8 place-items-center rounded-full text-secondary transition-[background-color,scale] duration-100 ease-in hover:text-primary active:scale-90 aria-pressed:bg-quinary aria-pressed:text-primary';
 // The actions the volume level slides in over: they fade out while it's open.
 const fading = `${action} ${fadeForVolume}`;
 
@@ -196,8 +196,13 @@ export function PlayerBar() {
             >
               <BackwardIcon size={26} pulse={prevPulse} />
             </button>
-            <button className={transport} disabled={!hasTrack} aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'} onClick={togglePlay}>
-              {loading ? <PillLoader size={22} /> : <PlayPauseIcon playing={playing} size={28} />}
+            <button
+              className="grid size-9 place-items-center rounded-full bg-key-bg text-white shadow-[0_4px_16px_rgba(var(--keyColor-rgb),0.45)] transition-[filter,scale] duration-100 ease-in hover:brightness-110 active:scale-95 disabled:opacity-40"
+              disabled={!hasTrack}
+              aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'}
+              onClick={togglePlay}
+            >
+              {loading ? <PillLoader size={20} /> : <PlayPauseIcon playing={playing} size={24} />}
             </button>
             <button
               className={transport}

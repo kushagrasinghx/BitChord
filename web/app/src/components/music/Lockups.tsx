@@ -15,7 +15,7 @@ const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'v
 /* Lockups (report §2). */
 const lockup = 'flex min-w-0 flex-col [contain:layout_style]';
 const caption = 'mt-2 flex min-w-0 flex-col gap-px';
-const title = 'flex min-w-0 items-center type-callout [&>:first-child]:truncate';
+const title = 'flex min-w-0 items-center font-display text-[13px] leading-[18px] font-semibold [&>:first-child]:truncate';
 const subtitle = 'truncate type-callout text-secondary';
 const overlayLink = 'absolute inset-0 z-1 rounded-[inherit]';
 

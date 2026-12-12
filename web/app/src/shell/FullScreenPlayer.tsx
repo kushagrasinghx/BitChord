@@ -115,17 +115,17 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
       {/* A taller hit area than the line it carries. */}
       <div className="group/hit flex h-4 cursor-pointer touch-none items-center" {...handlers}>
         <div
-          className="relative h-1 flex-1 overflow-hidden rounded-pill bg-quaternary transition-[height] duration-120 ease-in group-hover/hit:h-2 group-data-dragging/scrub:h-2"
+          className="relative h-[5px] flex-1 overflow-hidden rounded-pill bg-quaternary transition-[height] duration-120 ease-in group-hover/hit:h-[7px] group-data-dragging/scrub:h-[7px]"
           aria-hidden="true"
         >
           <MixWindowHighlight />
           <div
             ref={bar}
-            className="relative size-full origin-left [transform:scaleX(0)] bg-secondary transition-[background-color] duration-120 ease-in group-hover/hit:bg-primary group-data-dragging/scrub:bg-primary"
+            className="relative size-full origin-left [transform:scaleX(0)] bg-key-bg transition-[background-color] duration-120 ease-in group-hover/hit:bg-key-rollover group-data-dragging/scrub:bg-key-rollover"
           />
         </div>
       </div>
-      <div className="relative mt-0.5 flex justify-between type-[500_11px/14px] tabular-nums text-tertiary">
+      <div className="relative mt-1 flex justify-between type-mono-time text-tertiary">
         <span ref={elapsed} />
         {/* The phone's badge between the timestamps: Lossless, Hi-Res Lossless, High quality, Upgrading quality. */}
         <span className="pointer-events-none absolute inset-x-0 flex justify-center">
@@ -142,8 +142,8 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
 
 const transportButton =
   'grid place-items-center rounded-full transition-[background-color,scale] duration-100 ease-in enabled:hover:bg-quinary enabled:active:scale-90 disabled:opacity-40';
-// Shuffle and repeat, when on: full white on the mesh, where red would clash.
-const toggle = `${transportButton} size-9 text-tertiary aria-pressed:text-primary`;
+// Shuffle and repeat, when on: the coral accent on the mesh.
+const toggle = `${transportButton} size-10 text-tertiary aria-pressed:text-key`;
 const skip = `${transportButton} size-12 text-primary`;
 
 /** Shuffle, previous, play/pause, next, repeat. No volume: the pill keeps that. */
@@ -179,12 +179,12 @@ function Transport() {
         <BackwardIcon size={40} pulse={prevPulse} />
       </button>
       <button
-        className={`${transportButton} size-14 text-primary`}
+        className="grid size-16 place-items-center rounded-full bg-key-bg text-white shadow-[0_10px_32px_rgba(var(--keyColor-rgb),0.45)] transition-[background-color,scale] duration-100 ease-in enabled:hover:bg-key-rollover enabled:active:scale-90 disabled:opacity-40"
         disabled={!hasTrack}
         aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'}
         onClick={togglePlay}
       >
-        {loading ? <PillLoader size={30} /> : <PlayPauseIcon playing={playing} size={48} />}
+        {loading ? <PillLoader size={28} /> : <PlayPauseIcon playing={playing} size={40} />}
       </button>
       <button
         className={skip}
@@ -876,7 +876,7 @@ export function FullScreenPlayer() {
             <div ref={artFlyRef} className="origin-center">
               {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}
               <div
-                className={`relative w-(--art) rounded-[10px] shadow-[0_8px_32px_#00000040] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
+                className={`relative w-(--art) rounded-[22px] shadow-[0_28px_64px_-12px_rgba(0,0,0,0.55)] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
                   video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square'
                 }${playing ? '' : ' scale-92'}`}
               >
@@ -933,7 +933,7 @@ export function FullScreenPlayer() {
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <div className="flex min-w-0 items-center">
                 <PageLink
-                  className={`min-w-0 max-w-full self-start truncate type-[600_17px/22px] ${pageLink}`}
+                  className={`min-w-0 max-w-full self-start truncate font-display text-[clamp(1.35rem,2.2vw,1.75rem)] leading-[1.15] font-bold tracking-[-0.01em] ${pageLink}`}
                   href={albumHref(album?.id ?? null)}
                   resolve={() => albumPageFor(videoId, album, [title, artist].filter(Boolean).join(' '))}
                 >
@@ -941,7 +941,7 @@ export function FullScreenPlayer() {
                 </PageLink>
                 {track?.explicit && <ExplicitBadge size={14} />}
               </div>
-              <span className="truncate type-title-3 text-secondary">
+              <span className="truncate type-title-2 text-secondary">
                 {artist && <Credits videoId={videoId} line={artist} artists={track?.artists ?? []} className={pageLink} />}
                 {artist && album?.name && (
                   <span aria-hidden="true" className="mx-1 inline-block align-[-0.06em] text-[1.45em] font-semibold leading-none">

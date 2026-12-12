@@ -125,7 +125,7 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
           />
         </div>
       </div>
-      <div className="relative mt-1 flex justify-between type-mono-time text-tertiary">
+      <div className="relative mt-1 flex justify-between type-mono-time tabular-nums text-tertiary">
         <span ref={elapsed} />
         {/* The phone's badge between the timestamps: Lossless, Hi-Res Lossless, High quality, Upgrading quality. */}
         <span className="pointer-events-none absolute inset-x-0 flex justify-center">
@@ -142,7 +142,7 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
 
 const transportButton =
   'grid place-items-center rounded-full transition-[background-color,scale] duration-100 ease-in enabled:hover:bg-quinary enabled:active:scale-90 disabled:opacity-40';
-// Shuffle and repeat, when on: the coral accent on the mesh.
+// Shuffle and repeat, when on: the accent on the mesh.
 const toggle = `${transportButton} size-10 text-tertiary aria-pressed:text-key`;
 const skip = `${transportButton} size-12 text-primary`;
 
@@ -179,7 +179,7 @@ function Transport() {
         <BackwardIcon size={40} pulse={prevPulse} />
       </button>
       <button
-        className="grid size-16 place-items-center rounded-full bg-key-bg text-white shadow-[0_10px_32px_rgba(var(--keyColor-rgb),0.45)] transition-[background-color,scale] duration-100 ease-in enabled:hover:bg-key-rollover enabled:active:scale-90 disabled:opacity-40"
+        className="grid size-16 place-items-center rounded-full bg-key-bg text-on-key shadow-[0_10px_32px_rgba(var(--keyColor-rgb),0.35)] transition-[background-color,scale] duration-100 ease-in enabled:hover:bg-key-rollover enabled:active:scale-90 disabled:opacity-40"
         disabled={!hasTrack}
         aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'}
         onClick={togglePlay}
@@ -876,7 +876,7 @@ export function FullScreenPlayer() {
             <div ref={artFlyRef} className="origin-center">
               {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}
               <div
-                className={`relative w-(--art) rounded-[22px] shadow-[0_28px_64px_-12px_rgba(0,0,0,0.55)] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
+                className={`relative w-(--art) rounded-[24px] shadow-[0_28px_64px_-12px_rgba(0,0,0,0.55)] transition-[scale] duration-450 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none${
                   video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square'
                 }${playing ? '' : ' scale-92'}`}
               >
@@ -1010,7 +1010,7 @@ export function FullScreenPlayer() {
       {videoLyricsOpen && settled && (
         <aside
           data-fs-column
-          className="absolute inset-y-0 right-0 z-2 flex w-[340px] animate-slide-in flex-col border-l border-white/14 bg-[#121216]/60 shadow-[-12px_0_40px_rgba(0,0,0,0.45)] [backdrop-filter:saturate(2)_blur(28px)] will-change-transform [contain:layout_style] max-sm:w-full"
+          className="absolute inset-y-0 right-0 z-2 flex w-[340px] animate-slide-in flex-col border-l border-white/14 bg-black/55 shadow-[-12px_0_40px_rgba(0,0,0,0.45)] [backdrop-filter:blur(22px)_saturate(1.25)] will-change-transform [contain:layout_style] max-sm:w-full"
           aria-label="Lyrics"
         >
           <LyricsPanel variant="panel" darkSurface deferMs={0} paused={isClosing} noBlur={!blurReady || isClosing} />

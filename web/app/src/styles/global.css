@@ -288,6 +288,7 @@
   --color-key-rollover: var(--keyColor-rollover);
   --color-key-pressed: var(--keyColor-pressed);
   --color-key-bg: var(--keyColorBG);
+  --color-on-key: var(--onKeyColor);
 
   --color-red: var(--systemRed);
   --color-green: var(--systemGreen);
@@ -366,7 +367,7 @@
 
 /*
  * A type token from tokens.css (`type-body`), or a one-off `weight size/leading`
- * in Inter (`type-[700_19px/24px]`). Either way the `font` shorthand, as the
+ * in Outfit (`type-[700_19px/24px]`). Either way the `font` shorthand, as the
  * tokens are written.
  */
 @utility type-* {
@@ -384,8 +385,8 @@
 /* The player pill and floating sidebar glass with 0.5px inner stroke. */
 @utility glass-pill {
   background-color: var(--glassMaterialBackground);
-  backdrop-filter: saturate(2.2) blur(16px);
-  box-shadow: 0 10px 40px var(--glassMaterialShadowColor);
+  backdrop-filter: saturate(1.25) blur(22px);
+  box-shadow: 0 25px 50px -12px var(--glassMaterialShadowColor);
 
   &::after {
     content: '';
@@ -412,7 +413,7 @@
     color-mix(in srgb, #fff 1%, transparent) 45%,
     transparent
   );
-  backdrop-filter: blur(4px) saturate(170%) brightness(1.04);
+  backdrop-filter: blur(12px) saturate(1.25);
   box-shadow:
     inset 0 0.5px 0 color-mix(in srgb, #fff 45%, transparent),
     inset 0 -0.5px 0 color-mix(in srgb, #000 5%, transparent),
@@ -466,52 +467,26 @@
 }
 
 /*
- * Self-hosted typefaces (latin subsets; other scripts fall through the
- * stacks in tokens.css): Sora for display, Inter for UI text, JetBrains
- * Mono for timecodes. All variable fonts under the SIL Open Font License.
+ * Outfit, self-hosted from Google Fonts (latin + latin-ext variable cuts;
+ * other scripts fall through the stacks in tokens.css). One typeface for the
+ * whole app: UI text, display type and timecodes.
  */
 @font-face {
-  font-family: 'Sora';
-  src: url('../assets/fonts/sora-latin.woff2') format('woff2');
-  font-weight: 100 800;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('../assets/fonts/inter-latin.woff2') format('woff2');
+  font-family: 'Outfit';
+  src: url('../assets/fonts/outfit-latin.woff2') format('woff2');
   font-weight: 100 900;
   font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @font-face {
-  font-family: 'JetBrains Mono';
-  src: url('../assets/fonts/jetbrains-mono-latin.woff2') format('woff2');
-  font-weight: 100 800;
+  font-family: 'Outfit';
+  src: url('../assets/fonts/outfit-latin-ext.woff2') format('woff2');
+  font-weight: 100 900;
   font-display: swap;
-}
-
-/*
- * The phone's lyric typeface (SF Pro Display, app/src/main/res/font), cut to
- * Latin, Greek and Cyrillic. Other scripts fall through to DM Sans and the
- * system fonts. Its own family name, so a copy installed on a Mac can't stand in.
- */
-@font-face {
-  font-family: 'BitChord SF Pro Display';
-  src: url('../assets/fonts/sf-pro-display-regular.woff2') format('woff2');
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+0000-024F, U+0259, U+02B0-036F, U+0370-03FF, U+0400-052F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF,
-    U+2100-214F, U+2190-21FF, U+2212, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: 'BitChord SF Pro Display';
-  src: url('../assets/fonts/sf-pro-display-bold.woff2') format('woff2');
-  font-weight: 700;
-  font-display: block;
-  unicode-range: U+0000-024F, U+0259, U+02B0-036F, U+0370-03FF, U+0400-052F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF,
-    U+2100-214F, U+2190-21FF, U+2212, U+FEFF, U+FFFD;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 @layer base {

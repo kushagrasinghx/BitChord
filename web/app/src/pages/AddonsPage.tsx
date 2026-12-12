@@ -204,7 +204,7 @@ function AddAddon() {
   return (
     <>
       <button className={`${settingsUi.row} w-full cursor-pointer gap-3 text-start`} onClick={() => setOpen(true)}>
-        <span className="grid size-7 flex-none place-items-center rounded-full bg-key-bg text-white" aria-hidden="true">
+        <span className="grid size-7 flex-none place-items-center rounded-full bg-key-bg text-on-key" aria-hidden="true">
           <Plus size={16} strokeWidth={2.4} />
         </span>
         <span className={settingsUi.rowText}>

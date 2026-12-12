@@ -63,7 +63,7 @@ const LIBRARY: NavItem[] = (Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
-  'group flex h-10 items-center gap-2.5 mb-0.5 px-3 py-1 rounded-nav type-[500_14px/20px] text-primary transition-[background-color] duration-150 hover:bg-quinary aria-[current=page]:bg-[color-mix(in_srgb,var(--keyColor)_16%,transparent)]';
+  'group flex h-11 translate-x-0 items-center gap-3 mb-0.5 rounded-nav border border-transparent px-3 text-[14px] leading-5 font-medium text-secondary transition-[background-color,border-color,color,transform,box-shadow] duration-150 hover:translate-x-[2px] hover:border-[color-mix(in_srgb,var(--labelDivider)_70%,transparent)] hover:bg-quaternary hover:text-primary aria-[current=page]:border-[color-mix(in_srgb,var(--keyColor)_35%,var(--labelDivider))] aria-[current=page]:bg-[color-mix(in_srgb,var(--keyColor)_14%,transparent)] aria-[current=page]:text-key aria-[current=page]:shadow-[0_0_0_1px_color-mix(in_srgb,var(--keyColor)_15%,transparent)]';
 // Apple's glyphs, drawn at 24px (their 24-unit box), which the user preferred to Apple's own 28px.
 const icon =
   'inline-grid size-6 flex-none place-items-center transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))] group-aria-[current=page]:[color:var(--artist-icon,var(--keyColor))]';
@@ -118,7 +118,7 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => vo
       {items.map(({ to, label, Icon }) => (
         <li key={to}>
           <SectionNavLink to={to} className={item} onNavigate={onNavigate}>
-            <Icon size={24} className={icon} />
+            <Icon size={20} className={icon} />
             <span className={navLabel}>{label}</span>
           </SectionNavLink>
         </li>
@@ -140,7 +140,7 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
       <ul className={list}>
         <li>
           <SectionNavLink to="/library/playlists" className={item} onNavigate={onNavigate}>
-            <AllPlaylistsIcon size={24} className={icon} />
+            <AllPlaylistsIcon size={20} className={icon} />
             <span className={navLabel}>{LIBRARY_SECTIONS.playlists.title}</span>
           </SectionNavLink>
         </li>
@@ -180,7 +180,7 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
       <ul className={list}>
         <li>
           <SectionNavLink to="/spotify" end className={item} onNavigate={onNavigate}>
-            <AllPlaylistsIcon size={24} className={icon} />
+            <AllPlaylistsIcon size={20} className={icon} />
             <span className={navLabel}>All Spotify Playlists</span>
           </SectionNavLink>
         </li>
@@ -262,7 +262,7 @@ export function Sidebar() {
               </span>
               <span className={navLabel}>BitChord Extension</span>
               {update.state === 'available' && (
-                <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
+                <span className="ml-auto rounded-full bg-key px-[7px] py-0.5 type-subhead-emphasized text-on-key" title={`Version ${update.latest.version} is available`}>
                   Update
                 </span>
               )}

@@ -202,6 +202,12 @@
     <string name="widget_pill_description">The track with Like, Shuffle and playback controls, in a single row.</string>
     <string name="widget_preview_pill">Song title - Artist</string>
     <string name="download_quality">Download quality</string>
+    <string name="download_location">Download location</string>
+    <string name="download_location_device">Device storage</string>
+    <string name="download_location_sd_card">SD card</string>
+    <string name="download_location_new_downloads">Applies to new downloads. Existing downloads stay where they were saved.</string>
+    <string name="download_sd_card_unavailable">Insert a writable SD card or choose device storage.</string>
+    <string name="download_sd_card_export_requirement">Exporting to the SD card requires Android 10 or later.</string>
     <string name="download_wifi_only">Download over Wi-Fi only</string>
     <string name="convert_to_audio">Convert to audio</string>
     <string name="convert_to_video">Convert to video</string>

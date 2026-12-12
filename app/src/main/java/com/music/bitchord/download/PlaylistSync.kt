@@ -360,7 +360,7 @@ object PlaylistSync {
      * ask for, and every track would fail for the want of it.
      */
     private fun storageWritable(context: Context): Boolean =
-        !AppSettings.exportDownloads.value || !DownloadStore.needsLegacyPermission() ||
+        !DownloadDestination.exportsDownloads() || !DownloadStore.needsLegacyPermission() ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
             PackageManager.PERMISSION_GRANTED
 

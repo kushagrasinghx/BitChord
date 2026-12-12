@@ -1488,6 +1488,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        MediaWidgetSnapshot.serviceAlive = true
 
         if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
             com.music.bitchord.data.innertube.Innertube.cookie = com.music.bitchord.auth.AuthStore(this).cookie
@@ -7107,7 +7108,13 @@ class PlaybackService : MediaLibraryService() {
             ?: LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
             ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
             ?: false
-        val reported: Player = mediaSession?.player ?: exoPlayer
+        // Past the facade to the live player: this runs from inside player
+        // callbacks, where the facade still answers with the state from before
+        // the change — see [StableSessionPlayer.current]. Read through it, the
+        // widget saved the old play/pause on every toggle and showed the
+        // opposite of what was playing.
+        val session = mediaSession?.player
+        val reported: Player = (session as? StableSessionPlayer)?.current ?: session ?: exoPlayer
         val snapshot = MediaWidgetSnapshot(
             mediaId = song.videoId,
             title = song.title,
@@ -8817,6 +8824,7 @@ class PlaybackService : MediaLibraryService() {
         // swipe-away, so a widget left on the home screen would sit there with a
         // pause glyph on a service that no longer exists.
         publishWidgetState(playing = false)
+        MediaWidgetSnapshot.serviceAlive = false
         lyricsTickerJob?.cancel()
         lyricsTickerJob = null
         serviceLyricsJob?.cancel()

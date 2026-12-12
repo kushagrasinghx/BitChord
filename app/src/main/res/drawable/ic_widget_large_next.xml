@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ic_widget_next for the large-controls widget: the same paths, with the
+  viewport cropped to the glyph's ink (5..19 of 24) and a large intrinsic size,
+  so the glyph is big on its own and does not rely on the launcher scaling an
+  ImageView's drawable up.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="@dimen/widget_glyph_large"
+    android:height="@dimen/widget_glyph_large"
+    android:viewportWidth="14"
+    android:viewportHeight="14">
+    <group
+        android:translateX="-5"
+        android:translateY="-5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M7.4,7.7L7.4,16.3L13.3,12Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.4" />
+        <path
+            android:pathData="M17,7.4L17,16.6"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="2.4" />
+    </group>
+</vector>

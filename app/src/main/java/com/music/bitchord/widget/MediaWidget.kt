@@ -227,13 +227,16 @@ abstract class MediaWidget : AppWidgetProvider() {
             size: WidgetSize,
             art: Bitmap?,
         ): RemoteViews {
-            val layout =
-                if (size.wide) R.layout.widget_media_wide else R.layout.widget_media_compact
+            val layout = when {
+                size.large -> R.layout.widget_media_large
+                size.wide -> R.layout.widget_media_wide
+                else -> R.layout.widget_media_compact
+            }
             val views = RemoteViews(context.packageName, layout)
             art?.let { views.setImageViewBitmap(R.id.widget_art, it) }
 
-            // Both layouts carry the title; only the wide one has room for the
-            // artist beneath it.
+            // Every layout carries the title; the wide and large ones also have
+            // room for the artist beneath it.
             views.setTextViewText(
                 R.id.widget_title,
                 if (snapshot.hasTrack) {
@@ -242,7 +245,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                     context.getString(R.string.widget_nothing_played)
                 },
             )
-            if (size.wide) {
+            if (size.wide || size.large) {
                 views.setTextViewText(R.id.widget_artist, snapshot.artist)
                 views.setViewVisibility(
                     R.id.widget_artist,
@@ -252,7 +255,12 @@ abstract class MediaWidget : AppWidgetProvider() {
 
             views.setImageViewResource(
                 R.id.widget_toggle,
-                if (snapshot.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
+                when {
+                    size.large && snapshot.isPlaying -> R.drawable.ic_widget_large_pause
+                    size.large -> R.drawable.ic_widget_large_play
+                    snapshot.isPlaying -> R.drawable.ic_widget_pause
+                    else -> R.drawable.ic_widget_play
+                },
             )
             views.setContentDescription(
                 R.id.widget_toggle,
@@ -346,6 +354,8 @@ abstract class MediaWidget : AppWidgetProvider() {
 
         private class WidgetSize(
             val wide: Boolean,
+            /** Large controls, from the Appearance setting; wins over [wide]. */
+            val large: Boolean,
             val widthPx: Int,
             val heightPx: Int,
             val bandPx: Int,
@@ -388,6 +398,7 @@ abstract class MediaWidget : AppWidgetProvider() {
             )?.takeIf { it > 0 } ?: FALLBACK_HEIGHT_DP
 
             val wide = widthDp >= WIDE_LAYOUT_MIN_DP
+            val large = largeControls(context)
             val resources = context.resources
             val density = resources.displayMetrics.density
             val rawWidth = widthDp * density
@@ -399,10 +410,15 @@ abstract class MediaWidget : AppWidgetProvider() {
             val longest = maxOf(rawWidth, rawHeight)
             val scale = if (longest > MAX_BITMAP_PX) MAX_BITMAP_PX / longest else 1f
             val band = resources.getDimensionPixelSize(
-                if (wide) R.dimen.widget_band_wide else R.dimen.widget_band_compact,
+                when {
+                    large -> R.dimen.widget_band_large
+                    wide -> R.dimen.widget_band_wide
+                    else -> R.dimen.widget_band_compact
+                },
             )
             return WidgetSize(
                 wide = wide,
+                large = large,
                 widthPx = (rawWidth * scale).roundToInt().coerceAtLeast(1),
                 heightPx = (rawHeight * scale).roundToInt().coerceAtLeast(1),
                 // Scaled by the same factor as the bitmap, or the blurred region
@@ -411,6 +427,24 @@ abstract class MediaWidget : AppWidgetProvider() {
                 cornerRadiusPx = resources.getDimension(R.dimen.widget_corner_radius) * scale,
             )
         }
+
+        /**
+         * Whether the Appearance setting asks for large controls.
+         *
+         * Read straight from the settings file rather than through
+         * [AppSettings][com.music.bitchord.data.settings.AppSettings], so the
+         * widget does not depend on the app having initialised it first.
+         */
+        private fun largeControls(context: Context): Boolean =
+            runCatching {
+                context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+                    .getBoolean(KEY_LARGE_CONTROLS, LARGE_CONTROLS_DEFAULT)
+            }.getOrDefault(LARGE_CONTROLS_DEFAULT)
+
+        /** Shared with AppSettings, which writes it. */
+        const val SETTINGS_PREFS = "bitchord_settings"
+        const val KEY_LARGE_CONTROLS = "large_widget_controls"
+        const val LARGE_CONTROLS_DEFAULT = false
 
         // ---- constants ----
 

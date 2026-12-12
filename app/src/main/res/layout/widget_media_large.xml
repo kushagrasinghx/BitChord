@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The "large controls" variant of the cover widget, used at any width when the
+  Appearance setting asks for it: title and artist stacked in big type, with a
+  full-width row of three big transport buttons beneath them.
+
+  Same full-bleed cover and baked blur as the other two layouts; the band is
+  just taller (@dimen/widget_band_large), so the blur and scrim reach most of
+  the way up the artwork. Its contents are bottom-aligned, so on a launcher
+  whose two rows come out shorter than the band, it is the empty space at the
+  top that is clipped and not the title.
+
+  The three slots are weighted, so they spread across four cells and close up
+  at two. The glyphs are the ic_widget_large_* set, held at
+  @dimen/widget_glyph_large by vertical padding. Each button is a fixed square centred in its third rather than the
+  whole third: the press ripple is masked to the button's oval, so a button as
+  wide as a third pressed as a wide flat ellipse instead of a circle round the
+  glyph. A tap in the gap between buttons falls through to the root and opens
+  the player, like a tap anywhere else on the cover.
+
+  The band's bottom padding (@dimen/widget_band_large_bottom) lifts the whole
+  block clear of the rounded bottom edge, so the buttons don't sit on it.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_art">
+
+    <ImageView
+        android:id="@+id/widget_art"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_artwork"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:id="@+id/widget_band"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/widget_band_large"
+        android:layout_gravity="bottom"
+        android:gravity="bottom"
+        android:orientation="vertical"
+        android:paddingLeft="@dimen/widget_band_padding"
+        android:paddingRight="@dimen/widget_band_padding"
+        android:paddingBottom="@dimen/widget_band_large_bottom">
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/sf_pro_display_semibold"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:textColor="#FFFFFFFF"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/widget_artist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/sf_pro_display_regular"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:textColor="#D9FFFFFF"
+            android:textSize="15sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/widget_previous"
+                    android:layout_width="@dimen/widget_button_large"
+                    android:layout_height="@dimen/widget_button_large"
+                    android:layout_gravity="center"
+                    android:background="@drawable/widget_transport_button"
+                    android:contentDescription="@string/widget_previous"
+                    android:paddingTop="@dimen/widget_button_large_vpad"
+                    android:paddingBottom="@dimen/widget_button_large_vpad"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_large_previous" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/widget_toggle"
+                    android:layout_width="@dimen/widget_button_large"
+                    android:layout_height="@dimen/widget_button_large"
+                    android:layout_gravity="center"
+                    android:background="@drawable/widget_transport_button"
+                    android:contentDescription="@string/widget_play"
+                    android:paddingTop="@dimen/widget_button_large_vpad"
+                    android:paddingBottom="@dimen/widget_button_large_vpad"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_large_play" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/widget_next"
+                    android:layout_width="@dimen/widget_button_large"
+                    android:layout_height="@dimen/widget_button_large"
+                    android:layout_gravity="center"
+                    android:background="@drawable/widget_transport_button"
+                    android:contentDescription="@string/widget_next"
+                    android:paddingTop="@dimen/widget_button_large_vpad"
+                    android:paddingBottom="@dimen/widget_button_large_vpad"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_large_next" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

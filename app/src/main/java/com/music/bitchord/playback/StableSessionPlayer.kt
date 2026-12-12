@@ -65,6 +65,17 @@ internal class StableSessionPlayer(
         delegate.addListener(relay)
     }
 
+    /**
+     * The player this facade currently projects, read live.
+     *
+     * The facade's own getters answer from SimpleBasePlayer's cached state,
+     * which [relay] only invalidates in `onEvents` — after every per-event
+     * callback of the same batch has already run. Code inside such a callback
+     * (the service's own `onIsPlayingChanged`, say) that asks the facade gets
+     * the state from *before* the change; it has to ask this instead.
+     */
+    val current: Player get() = delegate
+
     fun switchTo(next: Player) {
         if (released || next === delegate) return
         delegate.removeListener(relay)

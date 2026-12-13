@@ -7,7 +7,7 @@ import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { albumHref, artistHref, formatDuration } from './links';
-import { playList, playTrack, type ListContext } from './play';
+import { playList, playTrack, prepareTrack, type ListContext } from './play';
 import { isTrackRowCurrent } from './nowPlayingMatch';
 import { PlayingIndicator } from './PlayingIndicator';
 import { TrackMenu } from './TrackMenu';
@@ -194,7 +194,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
         </span>
         {!unavailable && (
           <TrackMenu
-            track={track}
+            track={prepareTrack(track, { fallbackArtwork, fallbackArtists, source })}
             source={source}
             className="absolute end-2.5 hidden size-7 place-items-center rounded-full text-key group-focus-within/row:grid group-hover/row:grid hover:bg-quinary data-open:grid"
           />

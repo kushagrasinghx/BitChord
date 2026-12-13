@@ -90,6 +90,12 @@ vi.mock('@/state/toast', () => ({
   copyText: vi.fn().mockResolvedValue(true),
 }));
 
+const mockFetchTrackLinks = vi.fn().mockResolvedValue(null);
+
+vi.mock('@/data/music/api', () => ({
+  fetchTrackLinks: (...args: unknown[]) => mockFetchTrackLinks(...args),
+}));
+
 vi.mock('@/data/music/queries', () => ({
   useSignedIn: () => false,
   useLikeStatus: () => ({ data: undefined, isPending: false }),
@@ -215,6 +221,8 @@ beforeEach(() => {
   mockAddonStreamFor.mockReset();
   mockStreamForKey.mockReset();
   mockLookupLyrics.mockReset();
+  mockFetchTrackLinks.mockReset();
+  mockFetchTrackLinks.mockResolvedValue(null);
   mockToast.mockClear();
   mockDesktopSave.mockImplementation(async (name: string, ext: string) => `C:\\Music\\BitChord\\songs\\${name}.${ext}`);
   mockDesktopSaveLyrics.mockImplementation(async (name: string, ext: string) => `C:\\Music\\BitChord\\lyrics\\${name}.${ext}`);
@@ -361,6 +369,54 @@ describe('downloadTrack', () => {
     expect(mockDesktopSave).not.toHaveBeenCalled();
     expect(mockToast).toHaveBeenCalledWith('NoDl Addon does not allow downloads');
   });
+
+  it('embeds album, artist, title, and fetched thumbnail cover into downloaded M4A bytes', async () => {
+    const ftyp = makeBox('ftyp', new TextEncoder().encode('M4A \0\0\0\0'));
+    const moov = makeBox('moov', makeBox('trak', makeBox('mdia', makeBox('minf', makeBox('stbl')))));
+    const mdat = makeBox('mdat', new Uint8Array([1, 2, 3, 4]));
+    const rawM4a = new Uint8Array(ftyp.byteLength + moov.byteLength + mdat.byteLength);
+    rawM4a.set(ftyp, 0);
+    rawM4a.set(moov, ftyp.byteLength);
+    rawM4a.set(mdat, ftyp.byteLength + moov.byteLength);
+
+    const jpegCover = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0xaa, 0xbb]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers: { get: () => 'image/jpeg' },
+        arrayBuffer: async () => jpegCover.buffer.slice(0),
+      }),
+    );
+
+    mockAddonStreamFor.mockResolvedValue(null);
+    mockLookupLyrics.mockResolvedValue(null);
+    mockFetchTrackLinks.mockResolvedValue({
+      ...track,
+      album: { id: 'MPREb_1', name: 'Whenever You Need Somebody' },
+      thumbnail: 'https://lh3.googleusercontent.com/cover=w1200-h1200-l90-rj',
+    });
+    mockFetchTrackAudio.mockResolvedValue({
+      bytes: rawM4a.buffer.slice(0),
+      musicVideo: false,
+      mime: 'audio/mp4',
+    });
+
+    await downloadTrack({ ...track, album: null, thumbnail: null });
+
+    expect(mockFetchTrackLinks).toHaveBeenCalledWith(track.videoId);
+    expect(mockDesktopSave).toHaveBeenCalledWith(
+      'Rick Astley - Never Gonna Give You Up',
+      'm4a',
+      expect.any(Uint8Array),
+    );
+    const saved = mockDesktopSave.mock.calls[0]![2] as Uint8Array;
+    const text = new TextDecoder('latin1').decode(saved);
+    expect(text).toContain('Whenever You Need Somebody');
+    expect(text).toContain('Rick Astley');
+    expect(text).toContain('Never Gonna Give You Up');
+    expect(text).toContain('covr');
+  });
 });
 
 describe('TrackMenu download UI lifecycle', () => {
@@ -421,19 +477,21 @@ describe('TrackMenu download UI lifecycle', () => {
       await Promise.resolve();
     });
 
-    // Menu remains open showing Downloading + percentage
+    // Menu remains open showing Downloading + percentage (using neutral primary/white, not red)
     const openMenu = document.body.querySelector('[role="menu"]');
     expect(openMenu).not.toBeNull();
     expect(openMenu!.textContent).toContain('Downloading');
     expect(openMenu!.textContent).toContain('45%');
+    expect(openMenu!.querySelector('.text-key')).toBeNull();
 
-    // Finish download -> shows Downloaded then auto-collapses after 850ms
+    // Finish download -> shows Downloaded (white/primary) then auto-collapses after 850ms
     await act(async () => {
       finishDownload();
-      await Promise.resolve();
-      await Promise.resolve();
+      for (let i = 0; i < 10; i++) await Promise.resolve();
     });
-    expect(document.body.querySelector('[role="menu"]')?.textContent).toContain('Downloaded');
+    const completedMenu = document.body.querySelector('[role="menu"]');
+    expect(completedMenu?.textContent).toContain('Downloaded');
+    expect(completedMenu?.querySelector('.text-key')).toBeNull();
 
     act(() => {
       vi.advanceTimersByTime(900);

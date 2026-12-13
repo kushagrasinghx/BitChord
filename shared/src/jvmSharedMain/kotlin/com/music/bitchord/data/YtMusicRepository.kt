@@ -430,13 +430,150 @@ object YtMusicRepository {
      */
     suspend fun searchPage(query: String, filter: SearchFilter, anonymous: Boolean = true): Result<SearchPage> =
         call("search:${filter.name}") {
-            InnertubeParser.parseSearchPage(
-                Innertube.search(query, filter.params, anonymous),
-                includeVideos = filter == SearchFilter.VIDEOS,
-            ).let { page ->
-                SearchPage(rankSearch(aiClean(page.rows.distinctBy { it.identityKey() }), query), page.continuation)
+            if (filter == SearchFilter.ALL) {
+                // The mixed page can omit the official song entirely
+                // ("him & i": top result Me, Myself & I, songs Fyex /
+                // Kenke, G-Eazy & Halsey nowhere) — re-ranking rows
+                // that never arrived cannot fix that. Ask the Songs
+                // catalogue beside it and merge: an exact-title clean
+                // song becomes the top result, other exact songs join
+                // the song rows, everything else keeps its place.
+                coroutineScope {
+                    val mixedAsync = async {
+                        InnertubeParser.parseSearchPage(
+                            Innertube.search(query, filter.params, anonymous),
+                            includeVideos = false,
+                        )
+                    }
+                    val songsAsync = async {
+                        // Plain catalogue query plus the official-audio
+                        // phrasing: the plain Songs page itself led with
+                        // sped/slowed uploads for "him and i", so one
+                        // query can still omit the official recording.
+                        listOf(query, "$query official audio").map { q ->
+                            async {
+                                runCatching {
+                                    InnertubeParser.parseSearchPage(
+                                        Innertube.search(
+                                            q, SearchFilter.SONGS.params, anonymous,
+                                        ),
+                                        includeVideos = false,
+                                    ).rows
+                                }.getOrDefault(emptyList())
+                            }
+                        }.awaitAll().flatten()
+                    }
+                    val page = mixedAsync.await()
+                    val catalogue = songsAsync.await()
+                    val rows = aiClean(page.rows.distinctBy { it.identityKey() })
+                    val known = rows.map { it.identityKey() }.toSet()
+                    val extra = aiClean(catalogue.distinctBy { it.identityKey() })
+                        .filter { it.identityKey() !in known }
+                        .filterIsInstance<SearchResult.Track>()
+                    SearchPage(
+                        rankSearch(promoteExactSong(rows, extra, query), query),
+                        page.continuation,
+                    )
+                }
+            } else {
+                InnertubeParser.parseSearchPage(
+                    Innertube.search(query, filter.params, anonymous),
+                    includeVideos = filter == SearchFilter.VIDEOS,
+                ).let { page ->
+                    SearchPage(rankSearch(aiClean(page.rows.distinctBy { it.identityKey() }), query), page.continuation)
+                }
             }
         }
+
+    /**
+     * Merge catalogue songs the mixed page omitted. Only exact-title,
+     * non-derivative rows are promoted/added — a plain title query
+     * means that song, and the official recording of it outranks a
+     * different song sharing words and every cover of it. The best
+     * exact song takes the top-result slot when the page's own top
+     * result is not already that song.
+     */
+    private fun promoteExactSong(
+        rows: List<SearchResult>,
+        extra: List<SearchResult.Track>,
+        query: String,
+    ): List<SearchResult> {
+        fun norm(s: String) = s.lowercase().replace("&", " and ")
+            .replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+        val q = norm(query)
+        if (q.isBlank()) return rows
+        val derivative = listOf(
+            "sped", "slowed", "karaoke", "cover", "tribute", "nightcore",
+            "reverb", "8d audio", "lyric", "lyrics", "instrumental",
+            "mashup", "parody", "rock version", "remix",
+        ).filter { it !in q }
+        fun exactClean(song: Song): Boolean {
+            if (norm(song.title) != q) return false
+            val listing = norm(song.title + " " + song.artist)
+            return derivative.none {
+                Regex("(^| )" + Regex.escape(it) + "( |$)").containsMatchIn(listing)
+            }
+        }
+        val exactExtra = extra.filter { exactClean(it.song) }
+        val exactInRows = rows.filter {
+            val song = when (it) {
+                is SearchResult.Track -> it.song
+                is SearchResult.TopTrack -> it.song
+                is SearchResult.Browse -> null
+            }
+            song != null && exactClean(song)
+        }
+        // An exact-title cover is still exact: catalogue evidence
+        // separates the official recording (album, artist page,
+        // full-length runtime, every credited artist linked) from a
+        // same-titled upload with none of it (Fyex).
+        fun evidence(song: Song): Int {
+            var e = 0
+            if (!song.albumId.isNullOrBlank() || !song.albumName.isNullOrBlank()) e += 3
+            if (!song.artistId.isNullOrBlank()) e += 2
+            if (song.artists.size > 1) e += 2
+            val secs = song.durationText?.split(":")?.mapNotNull { it.toIntOrNull() }
+                ?.fold(0) { acc, part -> acc * 60 + part }
+            if (secs != null && secs >= 90) e += 1
+            return e
+        }
+        val best = exactExtra.maxByOrNull { evidence(it.song) }
+            ?: return rows + exactExtra
+        if (exactInRows.any {
+                (it as? SearchResult.TopTrack)?.song?.videoId == best.song.videoId
+            }) return rows
+        // Exact song already in the rows but buried / not top: lift it.
+        val lifted = exactInRows.maxByOrNull {
+            evidence(when (it) {
+                is SearchResult.Track -> it.song
+                is SearchResult.TopTrack -> it.song
+                is SearchResult.Browse -> best.song
+            })
+        }?.takeIf {
+            evidence(when (it) {
+                is SearchResult.Track -> it.song
+                is SearchResult.TopTrack -> it.song
+                is SearchResult.Browse -> best.song
+            }) >= evidence(best.song)
+        }
+        val topSong = lifted?.let {
+            when (it) {
+                is SearchResult.Track -> it.song
+                is SearchResult.TopTrack -> it.song
+                is SearchResult.Browse -> null
+            }
+        } ?: best.song
+        val rest = rows.filterNot {
+            val song = when (it) {
+                is SearchResult.Track -> it.song
+                is SearchResult.TopTrack -> it.song
+                is SearchResult.Browse -> null
+            }
+            song?.videoId == topSong.videoId
+        }
+        val otherExact = exactExtra.filter { it.song.videoId != topSong.videoId }
+        return listOf(SearchResult.TopTrack(topSong)) + otherExact + rest
+    }
 
     /** Fetches the next page of a search only when the result list needs it. */
     suspend fun searchContinuation(token: String, filter: SearchFilter): Result<SearchPage> = call("search:continuation") {
@@ -487,7 +624,7 @@ object YtMusicRepository {
             val listing = norm(song.title + " " + song.artist)
             var p = 0
             if (derivative.any { Regex("(^| )" + Regex.escape(it) + "( |$)").containsMatchIn(listing) }) p += 4
-            if (q.isNotBlank() && norm(song.title) == q) p -= 2
+            if (q.isNotBlank() && norm(song.title) == q) p -= if (row is SearchResult.TopTrack) 4 else 2
             else if (q.isNotBlank() && norm(song.title).startsWith(q)) p -= 1
             return p
         }
@@ -618,6 +755,10 @@ object YtMusicRepository {
         if (forceRetry) {
             videoVersionMisses.remove(song.videoId)
             artistVideoMissAt.clear()
+            // An explicit tap must be able to evict a wrong twin the
+            // warm cached (Housewife): provenance is re-checked below
+            // instead of the session serving the first answer forever.
+            videoVersionCache.remove(song.videoId)
         }
         videoVersionCache[song.videoId]?.takeIf { it.videoId != song.videoId }?.let { return it }
         if (videoMissFresh(song.videoId)) return null
@@ -678,6 +819,18 @@ object YtMusicRepository {
                     )?.copy(isVideo = true)
                 }
             }
+            // The artist's own Videos shelf runs beside search/pairing,
+            // always: a convincing fake scores the full official tier
+            // on wording alone (Housewife), so gating the shelf check
+            // on a weak search score meant provenance was never asked
+            // exactly when it mattered. Cached per artist after first.
+            val listedAsync = async {
+                runCatching {
+                    withTimeoutOrNull(ARTIST_VIDEO_TIMEOUT_MS) {
+                        artistListedVideo(song, target)
+                    }
+                }.getOrNull()
+            }
             val found = searched.await()
             val paired = withTimeoutOrNull(if (found.first != null) 400L else OFFICIAL_PAIR_TIMEOUT_MS) {
                 official.await()
@@ -708,19 +861,29 @@ object YtMusicRepository {
             } else {
                 winner = null; winnerScore = null; winnerFailed = found.second
             }
-            // The artist's own Videos shelf is the other authoritative
-            // listing: search/pairing miss official videos that sit plainly
-            // on the artist's profile (Krishna: Tate McRae's list), so a
-            // miss — or only a weak, non-official-tier search hit — is
-            // checked against that full list before answering. A strong
-            // winner is never made to wait for it.
-            if (winner == null || (winnerScore ?: 0) < 2600) {
-                val listed = withTimeoutOrNull(ARTIST_VIDEO_TIMEOUT_MS) {
-                    artistListedVideo(song, target)
-                }
-                if (listed != null) return@coroutineScope listed to false
+            // Provenance beats wording: a music video on the artist's
+            // own Videos shelf outranks any search/pairing winner, an
+            // official lyrics video on that shelf outranks a search-only
+            // hit (a stranger's lyrics upload in disguise, TIT FOR TAT)
+            // but not YouTube's own OMV pairing, and a shelf miss or
+            // timeout leaves the search/pairing winner standing.
+            val listed = listedAsync.await()
+            TrackLog.d(
+                TAG,
+                "video resolve: listed=${listed?.first?.videoId} " +
+                    "lyric=${listed?.second} winner=${winner?.videoId} " +
+                    "for '${song.title}'",
+                song.videoId,
+            )
+            when {
+                listed != null && !listed.second ->
+                    return@coroutineScope listed.first to false
+                trustedPair != null && winner === trustedPair ->
+                    return@coroutineScope winner to winnerFailed
+                listed != null ->
+                    return@coroutineScope listed.first to false
+                else -> winner to winnerFailed
             }
-            winner to winnerFailed
         }
         // searchFailed is transient (no playable clients, a bad PO token,
         // a timed-out search): it says nothing about whether the official
@@ -924,7 +1087,7 @@ object YtMusicRepository {
      * remix reject words, version agreement), never by shelf membership
      * alone. The playing upload itself never certifies through here.
      */
-    private suspend fun artistListedVideo(song: Song, target: TrackMatcher.Target): Song? {
+    private suspend fun artistListedVideo(song: Song, target: TrackMatcher.Target): Pair<Song, Boolean>? {
         val ids = (listOfNotNull(song.artistId) +
             song.artists.mapNotNull { it.browseId }).distinct().toMutableList()
         if (ids.isEmpty()) {
@@ -946,13 +1109,27 @@ object YtMusicRepository {
                     ?.takeIf { TrackMatcher.isPlausibleOfficialVideo(candidate, target) }
                     ?.let { candidate to it }
             }.maxByOrNull { it.second }?.first
+            // No MV on the shelf: the artist's own official lyrics
+            // video is the fallback, never a stranger's lyrics upload
+            // from search (TIT FOR TAT). Shelf provenance is what
+            // admits it; the matcher still demands exact title and
+            // official lyrics wording shape.
+            val lyricMatch = if (match == null) {
+                candidates.mapNotNull { candidate ->
+                    TrackMatcher.officialLyricsVideoScore(
+                        candidate, target, fromArtistList = true,
+                    )?.let { candidate to it }
+                }.maxByOrNull { it.second }?.first
+            } else null
             TrackLog.d(
                 TAG,
                 "video resolve: artist-list artist=$artistId videos=${candidates.size} " +
-                    "match=${match?.videoId} for '${song.title}'",
+                    "match=${match?.videoId} lyric=${lyricMatch?.videoId} " +
+                    "for '${song.title}'",
                 song.videoId,
             )
-            if (match != null) return match.copy(isVideo = true)
+            if (match != null) return match.copy(isVideo = true) to false
+            if (lyricMatch != null) return lyricMatch.copy(isVideo = true) to true
         }
         return null
     }

@@ -207,6 +207,55 @@ object TrackMatcher {
         return (credited.ifEmpty { scored }).maxByOrNull { it.second }?.first
     }
 
+    /**
+     * Official lyrics-video fallback, used only when no official music
+     * video exists (Krishna: TIT FOR TAT played a stranger's lyrics
+     * upload while Tate's own official lyrics video sat on her page).
+     * The word "official" alone proves nothing — a third-party upload
+     * titles itself that too — so the credit/channel must be the artist
+     * (VEVO/Topic spellings count), or the row must come off the artist's
+     * own Videos shelf ([fromArtistList], provenance search cannot give).
+     * Exact core title, lyrics wording present, every other wrong-take
+     * word still a veto, runtime close: a lyrics video is the audio cut
+     * with words on it, so it does not get the MV intro drift allowance.
+     */
+    fun officialLyricsVideoScore(
+        candidate: Song,
+        target: Target,
+        fromArtistList: Boolean = false,
+    ): Int? {
+        val wanted = parseTitle(target.title, target.artist)
+        if (wanted.core.isEmpty() || target.artist.isBlank()) return null
+        val got0 = parseTitle(candidate.title, candidate.artist)
+        val got1 = if (coreEq(wanted, got0)) got0
+            else parseTitle(candidate.title, target.artist)
+        val got = if (coreEq(wanted, got1)) got1
+            else parseTitle(candidate.title, target.artist + ", " + candidate.artist)
+        if (!coreEq(wanted, got)) return null
+        val listing = normalize(candidate.title + " " + candidate.artist)
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
+        if ("lyric" !in listing && "lyrics" !in listing) return null
+        if (listing.any {
+                it in VIDEO_REJECT_WORDS && it !in setOf("lyric", "lyrics") &&
+                    it !in wanted.versions && it !in wanted.words
+            }) return null
+        val credited = sharesArtistStrict(target.artist, candidate.artist)
+        if (!credited && !fromArtistList) return null
+        val drift = target.durationSec?.let { expected ->
+            secondsOf(candidate.durationText)?.let { abs(expected - it) }
+        }
+        if (drift != null && drift > 90) return null
+        val official = if ("official" in listing) 200 else 0
+        val provenance = if (fromArtistList) 200 else 0
+        return 400 + official + provenance + (if (credited) 100 else 0) -
+            minOf(drift ?: 30, 60)
+    }
+
+    fun bestOfficialLyricsVideo(candidates: List<Song>, target: Target): Song? =
+        candidates.mapNotNull { c ->
+            officialLyricsVideoScore(c, target)?.let { c to it }
+        }.maxByOrNull { it.second }?.first
+
     /** Strict score for one candidate, null = rejected. Pairing is scored
      *  against search with this, never trusted by fiat: a stripped-title
      *  live pair (SNL Blinding Lights) must lose to explicit official MV. */

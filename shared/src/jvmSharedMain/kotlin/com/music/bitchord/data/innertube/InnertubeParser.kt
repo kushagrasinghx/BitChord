@@ -356,9 +356,39 @@ object InnertubeParser {
 
         sections.forEach { section ->
             section.o("musicShelfRenderer")?.let { shelf ->
-                shelf.a("contents").orEmpty().forEach { row ->
+                val shelfTitle = shelf.o("title").runs()
+                val shelfSongs = shelf.a("contents").orEmpty().mapNotNull { row ->
                     parseResponsiveListItem(row.o("musicResponsiveListItemRenderer"), credit)
-                        ?.let(songs::add)
+                }
+                // A Videos shelf in list form is still the artist's
+                // video list: filing its rows as top songs hid them
+                // from the official-video resolve entirely.
+                if (VIDEO_WORD.containsMatchIn(shelfTitle) && shelfSongs.isNotEmpty()) {
+                    val moreEndpoint = shelf.o("title").a("runs")
+                        ?.firstNotNullOfOrNull {
+                            it.o("navigationEndpoint").o("browseEndpoint")
+                        }
+                    val items = shelfSongs.map { song ->
+                        ShelfItem(
+                            title = song.title,
+                            subtitle = song.artist,
+                            thumbnailUrl = song.thumbnailUrl,
+                            videoId = song.videoId,
+                            browseId = null,
+                            isVideo = true,
+                            artistId = song.artistId,
+                            durationText = song.durationText,
+                        )
+                    }
+                    shelves += HomeShelf(
+                        title = shelfTitle,
+                        items = items,
+                        moreBrowseId = moreEndpoint.s("browseId"),
+                        moreParams = moreEndpoint.s("params"),
+                        layout = shelfLayoutFor(shelfTitle, items, fromList = true),
+                    )
+                } else {
+                    songs += shelfSongs
                 }
                 if (moreSongs == null) {
                     moreSongs = shelf.o("title").a("runs")?.firstOrNull()
@@ -1832,6 +1862,10 @@ object InnertubeParser {
                 it.o("menuNavigationItemRenderer").o("navigationEndpoint").o("browseEndpoint").s("browseId")
                     ?.takeIf { id -> id.startsWith("UC") }
             },
+            // Video cards state their runtime in the subtitle; dropping
+            // it left the artist-shelf matcher duration-blind.
+            durationText = subtitle.split(" • ").map(String::trim)
+                .firstOrNull { it.matches(DURATION) },
         )
     }
 

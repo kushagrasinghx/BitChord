@@ -343,7 +343,7 @@ object InnerTubeXResolver {
         val walk = async {
             runCatching { extractVideoWalk(videoId, maxHeight, skipClients, ageRestricted) }
         }
-        val fast = withTimeoutOrNull(4_000L) { walk.await() }
+        val fast = withTimeoutOrNull(1_500L) { walk.await() }
         if (fast != null) return@coroutineScope fast.getOrThrow()
         if ("NEWPIPE_VISIONOS" in skipClients ||
             "NEWPIPE_VISIONOS" in excludedFor(videoId)

@@ -1083,7 +1083,10 @@ fun NowPlayingScreen(
     // loading or playing no animated clip may show anywhere (hero,
     // sleeve, landscape standby); only a settled picture failure lets
     // the cover art back in.
-    val canvasAllowed = !videoMode
+    // A settled no-frame failure lets cover/animated art back under
+    // the (transparent, frameless) picture instead of a blank box:
+    // videoFailed was computed for exactly this and never read here.
+    val canvasAllowed = !videoMode || videoFailed
     val sessionCanvas = rememberCanvasArtwork(song, displayAllowed = canvasAllowed)
         ?.takeUnless { !canvasAllowed }
         ?.nowPlayingRendition(fullCanvasWindow)

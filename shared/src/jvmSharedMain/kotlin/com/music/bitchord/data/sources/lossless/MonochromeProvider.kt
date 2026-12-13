@@ -115,13 +115,21 @@ object MonochromeProvider {
         search("test", limit = 1).isNotEmpty()
     }.getOrDefault(false)
 
+    /** Warm the playback session while a search is still running, so
+     *  the stream probe is not paying the Turnstile mint inside the
+     *  resolver's race deadline (it was cancelled there: "Monochrome
+     *  stream failed: DeferredCoroutine was cancelled"). */
+    suspend fun prewarmSession() {
+        runCatching { ensureSession() }
+    }
+
     suspend fun search(query: String, limit: Int): List<LosslessTrack> = withContext(ioDispatcher) {
         val url = "$SERVER/search/tracks?q=${query.encodeURLParameter()}&limit=${limit.coerceIn(1, 25)}"
         val response = NetHttp.execute(
             HttpRequest(
                 url = url,
                 headers = HEADERS + ("Accept" to "application/json"),
-                callTimeoutMs = 8_000L,
+                callTimeoutMs = 15_000L,
             ),
         )
         if (!response.isSuccessful) {

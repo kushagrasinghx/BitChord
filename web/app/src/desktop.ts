@@ -94,6 +94,8 @@ export interface ExclusiveStartResult {
 export interface SavedPlayback {
   accountId: string | null;
   track: Track;
+  aliasVideoIds?: string[];
+  recentVideoIds?: string[];
   positionSec: number;
   durationSec: number;
   source: QueueSource | null;

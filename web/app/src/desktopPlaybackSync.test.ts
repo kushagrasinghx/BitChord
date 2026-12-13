@@ -785,4 +785,119 @@ describe('useDesktopPlaybackSync', () => {
     });
     prefetchSpy.mockRestore();
   });
+
+  it('keeps local music-only alias tracks and recent session tracks in chooseSignedInResume', () => {
+    const audioTrack: Track = { ...song, videoId: 'bAudioId', title: 'Song B (Audio)' };
+    const videoAliasChoice = chooseSignedInResume(
+      { ...song, videoId: 'bVideoId', title: 'Song B (Video)' },
+      {
+        accountId: '0:own',
+        track: audioTrack,
+        aliasVideoIds: ['bVideoId'],
+        positionSec: 63,
+        durationSec: 200,
+        source: null,
+        lastYtVideoId: 'olderId',
+        savedAt: 1000,
+      },
+      '0:own',
+    );
+    expect(videoAliasChoice?.track.videoId).toBe('bAudioId');
+    expect(videoAliasChoice?.positionSec).toBe(63);
+
+    const delayedHistoryChoice = chooseSignedInResume(
+      { ...song, videoId: 'prevSessionTrack', title: 'Previous Session Track' },
+      {
+        accountId: '0:own',
+        track: { ...song, videoId: 'currentLocalTrack', title: 'Current Local Track' },
+        recentVideoIds: ['prevSessionTrack'],
+        positionSec: 18,
+        durationSec: 200,
+        source: null,
+        lastYtVideoId: 'evenOlder',
+        savedAt: 2000,
+      },
+      '0:own',
+    );
+    expect(delayedHistoryChoice?.track.videoId).toBe('currentLocalTrack');
+    expect(delayedHistoryChoice?.positionSec).toBe(18);
+  });
+
+  it('keeps the newly played song across close and reopen when started before auth and YT sync settle', async () => {
+    authStatusMock = { state: 'checking' };
+    localPlaybackMock = async () => ({
+      accountId: '0:own',
+      track: { ...song, videoId: 'oldSaved1' },
+      positionSec: 12,
+      durationSec: 200,
+      source: null,
+      lastYtVideoId: 'oldYt0',
+      savedAt: 1000,
+    });
+    let resolveYt!: (value: Track) => void;
+    ytHistoryMock = () =>
+      new Promise((resolve) => {
+        resolveYt = resolve;
+      });
+    const spy = vi.spyOn(playerModule, 'prefetchRestoredTrack').mockResolvedValue();
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+    await vi.waitFor(() => {
+      expect(usePlayer.getState().nowPlaying?.videoId).toBe('oldSaved1');
+    });
+
+    // User immediately plays a local/addon/new song while auth is still checking.
+    const nextTrack: Track = { ...song, videoId: 'src:local:newSong', title: 'New Song' };
+    await act(async () => {
+      usePlayer.setState({
+        queue: [{ entryId: 'e-new', track: nextTrack, tier: 'context', source: null }],
+        index: 0,
+        nowPlaying: {
+          videoId: nextTrack.videoId,
+          title: nextTrack.title,
+          artist: 'Test Artist',
+          artworkUrl: null,
+          durationSec: 200,
+          streamInfo: null,
+          stream: null,
+          aliasVideoIds: ['newYtAlias'],
+        },
+        status: 'playing',
+      });
+    });
+
+    const whileChecking = savedSnapshots.at(-1) as Parameters<typeof chooseSignedInResume>[1];
+    expect(whileChecking?.accountId).not.toBe('anonymous');
+    expect(whileChecking?.lastYtVideoId).toBe('oldYt0');
+
+    // Auth settles to the signed-in account and YouTube still reports an older song while desktop plays nextTrack.
+    authStatusMock = { state: 'ready', auth: { signedIn: true, active: { id: '0:own' } } };
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 2 }));
+    });
+    await act(async () => {
+      resolveYt({ ...song, videoId: 'olderYtFromEarlier' });
+    });
+
+    await vi.waitFor(() => {
+      expect(savedSnapshots.at(-1)).toMatchObject({
+        accountId: '0:own',
+        lastYtVideoId: 'olderYtFromEarlier',
+      });
+    });
+    const persistedOnClose = savedSnapshots.at(-1) as NonNullable<Parameters<typeof chooseSignedInResume>[1]>;
+    expect(persistedOnClose.track.videoId).toBe('src:local:newSong');
+    expect(persistedOnClose.aliasVideoIds).toEqual(['newYtAlias']);
+
+    // Simulate app reopen reading the persisted snapshot.
+    const reopenedChoice = chooseSignedInResume(
+      { ...song, videoId: 'olderYtFromEarlier' },
+      persistedOnClose,
+      '0:own',
+    );
+    expect(reopenedChoice?.track.videoId).toBe('src:local:newSong');
+    spy.mockRestore();
+  });
 });

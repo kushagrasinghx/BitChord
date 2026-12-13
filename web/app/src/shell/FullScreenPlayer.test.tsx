@@ -65,7 +65,7 @@ describe('FullScreenPlayer wesper look', () => {
     renderPlayer();
     const side = host.querySelector('.wfs-art-side') as HTMLElement | null;
     expect(side).not.toBeNull();
-    expect(side?.style.backgroundImage).toContain('https://example.com/art.jpg');
+    expect(side?.querySelector('div')?.style.backgroundImage).toContain('https://example.com/art.jpg');
     expect(host.querySelector('.wfs-vignette')).not.toBeNull();
   });
 

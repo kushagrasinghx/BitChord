@@ -16,6 +16,8 @@ import {
 import { ExplicitBadge } from '@/components/music/ExplicitBadge';
 import { PillLoader } from '@/components/PillLoader';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
+import { MotionArtwork } from '@/components/music/MotionArtwork';
+import { useTrackMotion } from '@/data/apple/motionArt';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { albumHref } from '@/components/music/links';
 import { VideoSurface } from '@/components/music/VideoSurface';
@@ -400,6 +402,7 @@ export function FullScreenPlayer() {
   const setFullScreenPhase = useUi((s) => s.setFullScreenPhase);
   const finishCloseFullScreen = useUi((s) => s.finishCloseFullScreen);
   const video = useHasVideo(nowPlaying?.videoId);
+  const motion = useTrackMotion(nowPlaying?.title, nowPlaying?.artist, track?.album?.name);
   const [idle, setIdle] = useState(false);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -816,11 +819,25 @@ export function FullScreenPlayer() {
       />
       {/* Wesper's art bleed: the cover fades in from the left under a vignette. */}
       {!theater && nowPlaying.artworkUrl && (
-        <div
-          aria-hidden="true"
-          className="wfs-art-side"
-          style={{ backgroundImage: `url("${sizedArtwork(nowPlaying.artworkUrl, 320)}")` }}
-        />
+        <div aria-hidden="true" className="wfs-art-side">
+          {settled && motion ? (
+            <MotionArtwork
+              motion={motion}
+              playing={playing}
+              className="absolute inset-0 size-full opacity-0 transition-opacity duration-700 ease-in data-ready:opacity-100"
+            />
+          ) : (
+            <div
+              className="absolute inset-0"
+              style={{
+                backgroundImage: `url("${sizedArtwork(nowPlaying.artworkUrl, 320)}")`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+                backgroundRepeat: 'no-repeat',
+              }}
+            />
+          )}
+        </div>
       )}
       <div aria-hidden="true" className="wfs-vignette" />
       {theater && (

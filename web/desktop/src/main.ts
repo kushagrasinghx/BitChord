@@ -16,7 +16,7 @@ import { releaseMemoryWhileHidden } from './memory';
 import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
-import { deleteDownload, downloadExists, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
+import { deleteDownload, downloadExists, listDownloads, readDownloadCover, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
@@ -38,6 +38,8 @@ const PAGE_ORIGIN = DEV ? DEV_ORIGIN : APP_ORIGIN;
 
 const RENDERER_DIR = join(__dirname, '..', 'renderer');
 
+const COVER_SCHEME = 'bitchord-cover';
+
 protocol.registerSchemesAsPrivileged([
   {
     scheme: APP_SCHEME,
@@ -45,6 +47,10 @@ protocol.registerSchemesAsPrivileged([
   },
   // Addon audio, fetched without an Origin (addons.ts).
   mediaScheme,
+  {
+    scheme: COVER_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+  },
 ]);
 
 // Sites see Chrome; Google's sign-in windows keep Electron's own agent (windows.ts).
@@ -317,10 +323,33 @@ async function serveDesktopSettings(): Promise<void> {
   );
 }
 
+/** Serves embedded cover art directly from downloaded audio files inside `BitChord/songs`. */
+function serveDownloadedCovers(): void {
+  protocol.handle(COVER_SCHEME, async (request) => {
+    try {
+      const { pathname } = new URL(request.url);
+      const rawName = decodeURIComponent(pathname.replace(/^\/+/, ''));
+      const cover = await readDownloadCover(rawName);
+      if (!cover) return new Response(null, { status: 404 });
+      return new Response(new Uint8Array(cover.bytes), {
+        status: 200,
+        headers: {
+          'Content-Type': cover.mime,
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'public, max-age=86400',
+        },
+      });
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+  });
+}
+
 app.whenReady().then(async () => {
   ensureAppFolders();
   serveRenderer();
   serveAddonMedia(PAGE_ORIGIN);
+  serveDownloadedCovers();
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
@@ -337,6 +366,7 @@ app.whenReady().then(async () => {
     fromPage(event) ? saveAnimatedArt(name, extension, bytes) : null,
   );
   ipcMain.handle('bitchord-downloads:exists', (event, path: unknown) => (fromPage(event) ? downloadExists(path) : false));
+  ipcMain.handle('bitchord-downloads:list', (event) => (fromPage(event) ? listDownloads() : []));
   ipcMain.handle('bitchord-downloads:remove', (event, path: unknown) => (fromPage(event) ? deleteDownload(path) : false));
   ipcMain.handle('bitchord-downloads:reveal', (event, path: unknown) => (fromPage(event) ? revealDownload(path) : false));
   ipcMain.handle('bitchord-config:get', (event) => (fromPage(event) ? configGet() : null));

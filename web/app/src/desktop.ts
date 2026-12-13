@@ -86,6 +86,23 @@ export type TrayRpcResult = {
   error?: string;
 };
 
+export interface ListedDownloadFile {
+  path: string;
+  fileName: string;
+  stem: string;
+  ext: string;
+  sizeBytes: number;
+  mtimeMs: number;
+  lyricsExt: 'ttml' | 'lrc' | null;
+  animatedArtExt: string | null;
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  durationSec?: number;
+  hasCover?: boolean;
+  coverUrl?: string | null;
+}
+
 interface DesktopApi {
   platform: string;
   settings: {
@@ -104,6 +121,8 @@ interface DesktopApi {
     saveAnimatedArt?(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
     /** Whether a saved song file still exists on disk. */
     exists?(path: string): Promise<boolean>;
+    /** Lists saved songs on disk inside Music/BitChord/songs. */
+    list?(): Promise<ListedDownloadFile[]>;
     /** Removes a saved song file (and matching sidecar lyrics) from disk. */
     remove?(path: string): Promise<boolean>;
     /** Shows a saved file in the file manager (the songs folder, given null). */

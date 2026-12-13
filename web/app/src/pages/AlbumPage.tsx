@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import {
   AlbumActions,
-  AlbumSearchBar,
   sortAlbumTracks,
   type AlbumSortOrder,
 } from '@/components/music/AlbumActions';
@@ -83,19 +82,15 @@ export default function AlbumPage() {
             sort={sortOrder}
             onChangeSort={setSortOrder}
             searchOpen={searchOpen}
-            onToggleSearch={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+            searchQuery={searchQuery}
+            matchCount={visibleTracks.length}
+            totalCount={sortedTracks.length}
+            onOpenSearch={() => setSearchOpen(true)}
+            onSearchChange={setSearchQuery}
+            onCloseSearch={closeSearch}
           />
         }
       />
-      {searchOpen && (
-        <AlbumSearchBar
-          query={searchQuery}
-          matchCount={visibleTracks.length}
-          totalCount={sortedTracks.length}
-          onChange={setSearchQuery}
-          onClose={closeSearch}
-        />
-      )}
       {visibleTracks.length > 0 ? (
         <TrackList
           tracks={visibleTracks}

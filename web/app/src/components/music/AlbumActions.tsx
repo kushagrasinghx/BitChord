@@ -142,7 +142,10 @@ function AlbumMenuItems({
   );
 }
 
-/** Order (Sort), Search, and three-dot overflow actions aligned on the right side of the album header. */
+/**
+ * Order (Sort), Search, and three-dot overflow actions on the right side of the album header.
+ * Clicking Search smoothly merges Order + Search leftward into an expanded Apple-style search pill.
+ */
 export function AlbumActions({
   albumId,
   albumTitle,
@@ -151,7 +154,12 @@ export function AlbumActions({
   sort,
   onChangeSort,
   searchOpen,
-  onToggleSearch,
+  searchQuery,
+  matchCount,
+  totalCount,
+  onOpenSearch,
+  onSearchChange,
+  onCloseSearch,
 }: {
   albumId: string;
   albumTitle: string;
@@ -160,41 +168,119 @@ export function AlbumActions({
   sort: AlbumSortOrder;
   onChangeSort: (sort: AlbumSortOrder) => void;
   searchOpen: boolean;
-  onToggleSearch: () => void;
+  searchQuery: string;
+  matchCount: number;
+  totalCount: number;
+  onOpenSearch: () => void;
+  onSearchChange: (value: string) => void;
+  onCloseSearch: () => void;
 }) {
   const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null);
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const closeSort = useCallback(() => setSortAnchor(null), []);
   const closeMore = useCallback(() => setMoreAnchor(null), []);
 
+  useEffect(() => {
+    if (searchOpen) {
+      setSortAnchor(null);
+      inputRef.current?.focus({ preventScroll: true });
+    }
+  }, [searchOpen]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (pillRef.current?.contains(event.target as Node)) return;
+      if (!searchQuery.trim()) onCloseSearch();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [searchOpen, searchQuery, onCloseSearch]);
+
   return (
     <>
-      <button
-        type="button"
-        className={`${detailButton.circle} ${sort !== 'default' ? 'bg-quaternary text-key ring-1 ring-key/40' : ''}`}
-        aria-label="Sort album"
-        aria-haspopup="menu"
-        aria-expanded={sortAnchor !== null}
-        data-open={sortAnchor !== null || undefined}
-        title="Order"
-        onClick={(event) => {
-          event.stopPropagation();
-          setMoreAnchor(null);
-          setSortAnchor(sortAnchor ? null : event.currentTarget);
-        }}
+      <div
+        ref={pillRef}
+        className={`relative flex h-9 items-center justify-end overflow-hidden rounded-pill [transition:width_320ms_var(--spring-soft,cubic-bezier(0.22,1,0.36,1)),background-color_220ms_ease,box-shadow_220ms_ease] ${
+          searchOpen
+            ? 'w-[min(240px,calc(100vw-110px))] bg-quinary shadow-[inset_0_0_0_0.75px_var(--systemQuaternary)] [backdrop-filter:blur(16px)] sm:w-[270px]'
+            : 'w-[82px] bg-transparent shadow-none'
+        }`}
       >
-        <SortIcon size={17} />
-      </button>
-      <button
-        type="button"
-        className={`${detailButton.circle} ${searchOpen ? 'bg-quaternary text-key ring-1 ring-key/40' : ''}`}
-        aria-label="Search album"
-        aria-pressed={searchOpen}
-        title="Search"
-        onClick={onToggleSearch}
-      >
-        <Search size={17} strokeWidth={2.1} />
-      </button>
+        <button
+          type="button"
+          tabIndex={searchOpen ? -1 : 0}
+          aria-hidden={searchOpen}
+          className={`${detailButton.circle} shrink-0 transition-[opacity,transform] duration-200 ${
+            sort !== 'default' ? 'bg-quaternary text-key ring-1 ring-key/40' : ''
+          } ${searchOpen ? 'pointer-events-none scale-75 opacity-0' : 'scale-100 opacity-100'}`}
+          aria-label="Sort album"
+          aria-haspopup="menu"
+          aria-expanded={sortAnchor !== null}
+          data-open={sortAnchor !== null || undefined}
+          title="Order"
+          onClick={(event) => {
+            event.stopPropagation();
+            setMoreAnchor(null);
+            setSortAnchor(sortAnchor ? null : event.currentTarget);
+          }}
+        >
+          <SortIcon size={17} />
+        </button>
+        <button
+          type="button"
+          tabIndex={searchOpen ? -1 : 0}
+          aria-hidden={searchOpen}
+          className={`${detailButton.circle} ml-2.5 shrink-0 transition-[opacity,transform] duration-200 ${
+            searchOpen ? 'pointer-events-none scale-75 opacity-0' : 'scale-100 opacity-100'
+          }`}
+          aria-label="Search album"
+          aria-expanded={searchOpen}
+          title="Search"
+          onClick={onOpenSearch}
+        >
+          <Search size={17} strokeWidth={2.1} />
+        </button>
+        {searchOpen && (
+          <div className="animate-fade absolute inset-0 flex items-center gap-1.5 rounded-pill pr-1.5 pl-3">
+            <Search size={15} strokeWidth={2.3} className="shrink-0 text-secondary" aria-hidden="true" />
+            <input
+              ref={inputRef}
+              type="text"
+              inputMode="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  onCloseSearch();
+                }
+              }}
+              placeholder="Find in album"
+              aria-label="Filter songs in album"
+              autoComplete="off"
+              spellCheck={false}
+              className="m-0 min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 type-body text-primary shadow-none outline-none placeholder:text-tertiary focus:outline-none"
+            />
+            {searchQuery && (
+              <span className="shrink-0 type-caption-1 text-secondary tabular-nums">
+                {matchCount}/{totalCount}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onCloseSearch}
+              aria-label="Close album search"
+              title="Close"
+              className="grid size-6 shrink-0 place-items-center rounded-full text-secondary transition-colors hover:bg-quaternary hover:text-primary"
+            >
+              <X size={14} strokeWidth={2.2} />
+            </button>
+          </div>
+        )}
+      </div>
       <button
         type="button"
         className={detailButton.circle}
@@ -246,60 +332,5 @@ export function AlbumActions({
         </Menu>
       )}
     </>
-  );
-}
-
-/** Inline track filter field toggled by the album header's Search button. */
-export function AlbumSearchBar({
-  query,
-  matchCount,
-  totalCount,
-  onChange,
-  onClose,
-}: {
-  query: string;
-  matchCount: number;
-  totalCount: number;
-  onChange: (value: string) => void;
-  onClose: () => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  return (
-    <div className="mx-(--body-gutter) mb-4 flex items-center gap-2.5 rounded-[12px] border-[0.75px] border-quaternary bg-quinary px-3.5 py-2 focus-within:border-key/60">
-      <Search size={16} strokeWidth={2} className="shrink-0 text-secondary" aria-hidden="true" />
-      <input
-        ref={inputRef}
-        type="search"
-        value={query}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            onClose();
-          }
-        }}
-        placeholder="Find in album"
-        aria-label="Filter songs in album"
-        className="min-w-0 flex-1 bg-transparent type-body text-primary placeholder:text-tertiary focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-      />
-      {query && (
-        <span className="shrink-0 type-caption-1 text-secondary tabular-nums">
-          {matchCount} / {totalCount}
-        </span>
-      )}
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close album search"
-        title="Close"
-        className="grid size-6 shrink-0 place-items-center rounded-full text-secondary transition-colors hover:bg-quaternary hover:text-primary"
-      >
-        <X size={14} strokeWidth={2.2} />
-      </button>
-    </div>
   );
 }

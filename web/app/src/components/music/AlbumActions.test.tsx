@@ -106,7 +106,7 @@ vi.mock('@/lib/usePageTint', () => ({
   usePageTint: () => undefined,
 }));
 
-import { AlbumActions, AlbumSearchBar, sortAlbumTracks } from './AlbumActions';
+import { AlbumActions, sortAlbumTracks } from './AlbumActions';
 import { overlayGlassButtonClass } from '@/components/BackButton';
 import { useArtistIconColor } from '@/lib/usePageTint';
 import ArtistPage from '@/pages/ArtistPage';
@@ -189,7 +189,12 @@ describe('AlbumActions', () => {
           sort="default"
           onChangeSort={onChangeSort}
           searchOpen={false}
-          onToggleSearch={() => {}}
+          searchQuery=""
+          matchCount={2}
+          totalCount={2}
+          onOpenSearch={() => {}}
+          onSearchChange={() => {}}
+          onCloseSearch={() => {}}
         />,
       );
     });
@@ -211,6 +216,8 @@ describe('AlbumActions', () => {
       act(() => moreBtn.click());
     };
 
+    const onOpenSearch = vi.fn();
+    const onCloseSearch = vi.fn();
     act(() => {
       root.render(
         <AlbumActions
@@ -221,7 +228,89 @@ describe('AlbumActions', () => {
           sort="default"
           onChangeSort={() => {}}
           searchOpen={false}
-          onToggleSearch={() => {}}
+          searchQuery=""
+          matchCount={2}
+          totalCount={2}
+          onOpenSearch={onOpenSearch}
+          onSearchChange={() => {}}
+          onCloseSearch={onCloseSearch}
+        />,
+      );
+    });
+
+    act(() => (host.querySelector('button[aria-label="Search album"]') as HTMLButtonElement).click());
+    expect(onOpenSearch).toHaveBeenCalledTimes(1);
+
+    // Empty search collapses when clicking outside; non-empty search stays open
+    act(() => {
+      root.render(
+        <AlbumActions
+          albumId="MPREb_123"
+          albumTitle="Test Album"
+          tracks={tracks}
+          context={context}
+          sort="default"
+          onChangeSort={() => {}}
+          searchOpen={true}
+          searchQuery=""
+          matchCount={2}
+          totalCount={2}
+          onOpenSearch={onOpenSearch}
+          onSearchChange={() => {}}
+          onCloseSearch={onCloseSearch}
+        />,
+      );
+    });
+    act(() => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(onCloseSearch).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.render(
+        <AlbumActions
+          albumId="MPREb_123"
+          albumTitle="Test Album"
+          tracks={tracks}
+          context={context}
+          sort="default"
+          onChangeSort={() => {}}
+          searchOpen={true}
+          searchQuery="open"
+          matchCount={1}
+          totalCount={2}
+          onOpenSearch={onOpenSearch}
+          onSearchChange={() => {}}
+          onCloseSearch={onCloseSearch}
+        />,
+      );
+    });
+    expect(host.querySelector('input[aria-label="Filter songs in album"]')).not.toBeNull();
+    expect(host.textContent).toContain('1/2');
+    expect(host.querySelector('button[aria-label="Sort album"]')?.getAttribute('aria-hidden')).toBe('true');
+    act(() => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(onCloseSearch).toHaveBeenCalledTimes(1);
+    act(() => (host.querySelector('button[aria-label="Close album search"]') as HTMLButtonElement).click());
+    expect(onCloseSearch).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      root.render(
+        <AlbumActions
+          albumId="MPREb_123"
+          albumTitle="Test Album"
+          tracks={tracks}
+          context={context}
+          sort="default"
+          onChangeSort={() => {}}
+          searchOpen={false}
+          searchQuery=""
+          matchCount={2}
+          totalCount={2}
+          onOpenSearch={onOpenSearch}
+          onSearchChange={() => {}}
+          onCloseSearch={onCloseSearch}
         />,
       );
     });
@@ -282,29 +371,18 @@ describe('AlbumActions', () => {
           sort="default"
           onChangeSort={() => {}}
           searchOpen={false}
-          onToggleSearch={() => {}}
+          searchQuery=""
+          matchCount={2}
+          totalCount={2}
+          onOpenSearch={() => {}}
+          onSearchChange={() => {}}
+          onCloseSearch={() => {}}
         />,
       );
     });
     act(() => (host.querySelector('button[aria-label="More options for Test Album"]') as HTMLButtonElement).click());
     const items = Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((el) => el.textContent?.trim());
     expect(items).toEqual(['Play next', 'Add to queue', 'Download all', 'Share']);
-  });
-});
-
-describe('AlbumSearchBar', () => {
-  it('updates query, displays match count, and closes cleanly', () => {
-    const onChange = vi.fn();
-    const onClose = vi.fn();
-    act(() => {
-      root.render(
-        <AlbumSearchBar query="open" matchCount={1} totalCount={2} onChange={onChange} onClose={onClose} />,
-      );
-    });
-    expect(host.textContent).toContain('1 / 2');
-    const closeBtn = host.querySelector('button[aria-label="Close album search"]') as HTMLButtonElement;
-    act(() => closeBtn.click());
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

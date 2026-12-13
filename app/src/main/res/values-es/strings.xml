@@ -214,6 +214,13 @@
     <string name="automix_mode_balanced_subtitle">2 hilos · equilibrio recomendado entre velocidad, calor y batería</string>
     <string name="automix_mode_performance">Rendimiento</string>
     <string name="automix_mode_performance_subtitle">4 hilos · análisis más rápido · mayor calor y consumo</string>
+    <string name="automix_model_profile">Perfil de modelo de Automix</string>
+    <string name="automix_model_profile_subtitle">Elige entre tamaño ligero o mayor precisión para Automix</string>
+    <string name="automix_profile_standard_int8">Estándar ligero (INT8)</string>
+    <string name="automix_profile_standard_int8_subtitle">%1$d MB · menor memoria y descarga · recomendado para la mayoría de dispositivos</string>
+    <string name="automix_profile_high_fp16">Alta precisión (FP16)</string>
+    <string name="automix_profile_high_fp16_subtitle">%1$d MB · detección de ritmo y máscara vocal sin cuantización INT8 · mayor uso de RAM</string>
+    <string name="automix_model_profile_warning">Si cambias a un perfil aún no descargado, seguirá usándose el modelo disponible en el dispositivo hasta que finalice la descarga.</string>
     <string name="skip_silence">Omitir silencios</string>
     <string name="skip_silence_subtitle">Recorta pausas de más de un segundo</string>
     <string name="skip_silence_float_subtitle">No disponible con salida float de 32 bits</string>

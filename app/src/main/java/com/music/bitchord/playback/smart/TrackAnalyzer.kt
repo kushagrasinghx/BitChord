@@ -37,6 +37,7 @@ import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.AutomixModelProfile
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.data.sources.SourceResolver
 import com.music.bitchord.data.sources.TrackMatcher
@@ -45,6 +46,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -70,12 +72,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     private val tracker = BeatTracker(
         modelPath = {
             java.io.File(context.filesDir, BeatTracker.RETIRED_MODEL_ASSET).delete()
-            AutomixModels.path(AutomixModels.BEAT)
+            AutomixModels.path(AutomixModels.Role.BEAT)
         },
         inferenceThreads = { AppSettings.automixPerformanceMode.value.inferenceThreads },
     )
     private val vocals = VocalTracker(
-        modelPath = { AutomixModels.path(AutomixModels.VOCALS) },
+        modelPath = { AutomixModels.path(AutomixModels.Role.VOCALS) },
         inferenceThreads = { AppSettings.automixPerformanceMode.value.inferenceThreads },
     )
 
@@ -144,6 +146,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     private val resolver by lazy { context.contentResolver }
 
     private val results = ConcurrentHashMap<String, TrackAnalysis>()
+    private val resultProfiles = ConcurrentHashMap<String, AutomixModelProfile>()
     private val running = ConcurrentHashMap.newKeySet<String>()
     private val sourceAnalysisUris = ConcurrentHashMap<String, Uri>()
     private val sourceResolutions = ConcurrentHashMap.newKeySet<String>()
@@ -230,12 +233,47 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         }
     }
 
+    init {
+        sourceResolutionScope.launch {
+            combine(AppSettings.automixModelProfile, AutomixModels.state) { profile, state ->
+                profile to state
+            }.collect { (profile, state) ->
+                if (profile == AutomixModelProfile.HIGH_PRECISION_FP16 && state == AutomixModels.State.Ready) {
+                    val toUpgrade = resultProfiles.entries
+                        .filter { it.value != AutomixModelProfile.HIGH_PRECISION_FP16 }
+                        .map { it.key }
+                    if (toUpgrade.isNotEmpty()) {
+                        for (id in toUpgrade) {
+                            results.remove(id)
+                            resultProfiles.remove(id)
+                            restoreAttempted.remove(id)
+                            provisional.remove(id)
+                        }
+                        triedRenditions.clear()
+                        headAttempts.clear()
+                        headSkipLogged.clear()
+                        Log.i(TAG, "Cleared ${toUpgrade.size} INT8 analysis entries for FP16 upgrade")
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * What is known about [trackId] right now: never a computation, never a
      * block. Returns an empty analysis for anything not yet finished, which
      * [assessTransitionTier] reads as no evidence rather than as a failure.
      */
     fun analysisFor(trackId: String): TrackAnalysis = results[trackId] ?: TrackAnalysis(trackId = trackId)
+
+    private fun effectiveModelProfile(): AutomixModelProfile =
+        if (AppSettings.automixModelProfile.value == AutomixModelProfile.HIGH_PRECISION_FP16 &&
+            AutomixModels.isProfileReady(AutomixModelProfile.HIGH_PRECISION_FP16)
+        ) {
+            AutomixModelProfile.HIGH_PRECISION_FP16
+        } else {
+            AutomixModelProfile.STANDARD_INT8
+        }
 
     /**
      * Looks [trackId] up on disk, once, off the playback thread.
@@ -252,9 +290,11 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // caller, so a track with nothing stored is looked for once per session
         // rather than on every tick.
         if (!restoreAttempted.add(trackId)) return
+        val minProfile = effectiveModelProfile()
         executor.execute {
-            val stored = store.load(trackId) ?: return@execute
+            val stored = store.load(trackId, minProfile) ?: return@execute
             Log.d(TAG, "Restored analysis for $trackId: bpm=${stored.bpm} conf=${stored.beatConfidence}")
+            resultProfiles.putIfAbsent(trackId, minProfile)
             results.putIfAbsent(trackId, stored)
         }
     }
@@ -424,9 +464,11 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                 // backlog without needing to reach into the executor's queue.
                 if (stopped) return@execute
                 if (usableComplete) {
+                    val analysisProfile = effectiveModelProfile()
                     val outcome = analyze(trackId, analysisUri, durationSeconds)
                     val whole = outcome.analysis
                     if (whole != null) {
+                        resultProfiles[trackId] = analysisProfile
                         results[trackId] = whole
                         provisional.remove(trackId)
                         shortDecodes.remove(trackId)
@@ -435,7 +477,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                         // mix-out anchor, the energy curve — and storing one
                         // would freeze a deliberately partial answer in place of
                         // the complete one that supersedes it minutes later.
-                        store.save(trackId, whole)
+                        store.save(trackId, whole, analysisProfile)
                         restoreAttempted.add(trackId)
                     } else if (outcome.decodedShort &&
                         shortDecodes.merge(trackId, 1, Int::plus)!! >= MAX_SHORT_DECODE_ATTEMPTS
@@ -1549,6 +1591,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         headAttempts.clear()
         headSkipLogged.clear()
         provisional.clear()
+        resultProfiles.clear()
         restoreAttempted.clear()
         shortDecodes.clear()
         badRenditions.clear()

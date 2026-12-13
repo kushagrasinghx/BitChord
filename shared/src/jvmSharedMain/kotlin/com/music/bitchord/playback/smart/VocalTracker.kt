@@ -105,17 +105,21 @@ class VocalTracker(
 
     @Volatile private var session: OrtSession? = null
     @Volatile private var sessionThreads = 0
+    @Volatile private var sessionPath: String? = null
     private val lock = Any()
 
     private fun session(): OrtSession? {
         val threads = inferenceThreads()
-        session?.takeIf { sessionThreads == threads }?.let { return it }
+        val path = runCatching { File(modelPath()).absolutePath }
+            .onFailure { AnalysisLog.warn("Vocal model unavailable; no mask will be produced", it) }
+            .getOrNull() ?: return null
+        session?.takeIf { sessionThreads == threads && sessionPath == path }?.let { return it }
         synchronized(lock) {
-            session?.takeIf { sessionThreads == threads }?.let { return it }
+            session?.takeIf { sessionThreads == threads && sessionPath == path }?.let { return it }
             runCatching { session?.close() }
             session = null
+            sessionPath = null
             return runCatching {
-                val path = File(modelPath()).absolutePath
                 // Same fallback as BeatTracker, for the same reduced Android runtime.
                 runCatching { open(path, threads, OrtSession.SessionOptions.OptLevel.ALL_OPT) }
                     .recoverCatching {
@@ -126,6 +130,7 @@ class VocalTracker(
                     .also {
                         session = it
                         sessionThreads = threads
+                        sessionPath = path
                     }
             }.onFailure { AnalysisLog.warn("Vocal model unavailable; no mask will be produced", it) }
                 .getOrNull()
@@ -273,6 +278,7 @@ class VocalTracker(
             runCatching { session?.close() }
             session = null
             sessionThreads = 0
+            sessionPath = null
         }
     }
 

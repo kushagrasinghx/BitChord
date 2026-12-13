@@ -5,13 +5,18 @@ import android.os.SystemClock
 import android.util.Log
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.AutomixModelProfile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import okhttp3.Request
 import java.io.File
@@ -20,29 +25,47 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * Automix's two ONNX models, fetched once from a GitHub release instead of
- * riding in every APK.
+ * Automix's ONNX models, fetched once from a GitHub release instead of riding
+ * in every APK.
  *
- * They are 31 MB between them, and most installs never turn Automix on, so
- * shipping them made every download and every update a third larger for a
- * feature few use. They are fetched the first time Automix is switched on (or
- * at launch, if it already is) into the same `filesDir` paths the APK used to
- * unpack them to — so anyone who had Automix running before keeps their copies
- * and downloads nothing.
+ * Two profiles are supported:
+ *  - [AutomixModelProfile.STANDARD_INT8]: ~32 MB quantized INT8 models (default).
+ *  - [AutomixModelProfile.HIGH_PRECISION_FP16]: ~60 MB unquantized FP16 models.
  *
- * Until both are on disk the trackers simply find no model, and Automix falls
- * back to plain crossfades, exactly as it does for any other analysis failure.
+ * They are fetched the first time Automix is switched on — or at launch if it
+ * already is — into `context.filesDir` under their plain filenames, keeping
+ * existing INT8 installs intact without re-downloading.
+ *
+ * Until a usable profile is on disk the trackers simply find no model, and
+ * Automix falls back to plain crossfades, exactly as it does for any other
+ * analysis failure.
  */
 object AutomixModels {
 
+    enum class Role { BEAT, VOCALS }
+
     class Model(val fileName: String, val bytes: Long, val sha256: String)
+
+    class ProfileBundle(
+        val profile: AutomixModelProfile,
+        val beat: Model,
+        val vocals: Model,
+    ) {
+        val all: List<Model> = listOf(beat, vocals)
+        val totalBytes: Long = beat.bytes + vocals.bytes
+
+        fun model(role: Role): Model = when (role) {
+            Role.BEAT -> beat
+            Role.VOCALS -> vocals
+        }
+    }
 
     /**
      * The weights come from the latest app release, attached as
      * `model_<file>` so they list below the APKs. Every release must attach
-     * both files under those names, or Automix cannot download them until one
+     * the files under those names, or Automix cannot download them until one
      * does (the update checker only picks up `.apk` assets, so they never
-     * confuse it). A copy is only kept if it matches the size and SHA-256
+     * confuse it). A copy is only kept if it matches the exact size and SHA-256
      * below, so new weights need a new app version, not just new assets. On
      * disk they keep the plain names.
      */
@@ -59,10 +82,30 @@ object AutomixModels {
         9_054_206,
         "a2be987b55a29bc149d3a6ae99b08175d81f85ee292a8ea21f96c3a473bc94cb",
     )
-    private val ALL = listOf(BEAT, VOCALS)
 
-    /** Both models together, for the settings line that says what is being fetched. */
-    val totalBytes: Long = ALL.sumOf { it.bytes }
+    val BEAT_FP16 = Model(
+        "beat_this_final0_fp16.onnx",
+        42_455_129L,
+        "0374887020b8641fb8f5ea86f1d67f3b500ba1abfb08fc9ec90ca556ed7822d7",
+    )
+    val VOCALS_FP16 = Model(
+        "vocals_umxhq_fp16.onnx",
+        17_831_293L,
+        "a9432d57ac31256a5f697dcc61e61dc62cb18c34322d40eeb63f9f749996bd9a",
+    )
+
+    val STANDARD = ProfileBundle(AutomixModelProfile.STANDARD_INT8, BEAT, VOCALS)
+    val HIGH_PRECISION = ProfileBundle(AutomixModelProfile.HIGH_PRECISION_FP16, BEAT_FP16, VOCALS_FP16)
+
+    fun bundleFor(profile: AutomixModelProfile = AppSettings.automixModelProfile.value): ProfileBundle =
+        when (profile) {
+            AutomixModelProfile.STANDARD_INT8 -> STANDARD
+            AutomixModelProfile.HIGH_PRECISION_FP16 -> HIGH_PRECISION
+        }
+
+    /** Both models together for the currently selected profile, for settings UI copy. */
+    val totalBytes: Long
+        get() = bundleFor().totalBytes
 
     sealed interface State {
         data object Ready : State
@@ -84,62 +127,115 @@ object AutomixModels {
     private val lock = Any()
     @Volatile private var filesDir: File? = null
     private var job: Job? = null
-    private var failedAt = 0L
+    private var downloadingProfile: AutomixModelProfile? = null
+    private val failedAt = HashMap<AutomixModelProfile, Long>()
 
     /**
-     * Called once at launch. Settles whether the models are already here and,
-     * whenever Automix is (or becomes) on without them, starts fetching them.
+     * Called once at launch. Settles whether the selected profile's models are
+     * already here and, whenever Automix is (or becomes) on without them — or
+     * the user switches profiles while Automix is on — starts fetching.
      */
     fun install(context: Context) {
         synchronized(lock) {
             if (filesDir != null) return
             filesDir = context.applicationContext.filesDir
         }
-        if (ALL.all(::isPresent)) _state.value = State.Ready
+        if (isProfileReady(AppSettings.automixModelProfile.value)) {
+            _state.value = State.Ready
+        }
         scope.launch {
-            AppSettings.smartFadeEnabled.collect { on ->
-                // Switching Automix on is the user asking for it now, so a
-                // recent failure does not hold this attempt back.
-                if (on) request(force = true)
-            }
+            combine(
+                AppSettings.smartFadeEnabled,
+                AppSettings.automixModelProfile,
+            ) { on, profile -> on to profile }
+                .collect { (on, profile) ->
+                    synchronized(lock) {
+                        if (job?.isActive == true && downloadingProfile != profile) {
+                            job?.cancel()
+                            job = null
+                            downloadingProfile = null
+                        }
+                        if (downloadingProfile != profile || job?.isActive != true) {
+                            _state.value = if (isProfileReady(profile)) State.Ready else State.Missing
+                        }
+                    }
+                    // Switching Automix on or picking a profile while Automix is active
+                    // is the user asking for it now, so a prior failure does not hold
+                    // this attempt back.
+                    if (on && !isProfileReady(profile)) {
+                        request(force = true, profile = profile)
+                    }
+                }
         }
     }
 
+    fun isProfileReady(profile: AutomixModelProfile): Boolean =
+        bundleFor(profile).all.all(::isPresent)
+
+    fun hasAnyProfileReady(): Boolean =
+        AutomixModelProfile.entries.any(::isProfileReady)
+
     /**
-     * The path of [model] on disk, for a tracker about to open it.
+     * The path on disk for [role] under the active profile, falling back
+     * temporarily to any other already-downloaded profile's equivalent model
+     * while the preferred profile is still downloading.
      *
-     * Throws [FileNotFoundException] while it is not there — the trackers treat
-     * that like any unreadable model and produce nothing — and makes sure a
-     * fetch is under way so a later pass finds it.
+     * Throws [FileNotFoundException] when neither profile has [role] on disk,
+     * and makes sure a fetch for the active profile is under way.
+     */
+    fun path(role: Role): String {
+        if (filesDir == null) throw FileNotFoundException("AutomixModels.install was never called")
+        val activeProfile = AppSettings.automixModelProfile.value
+        val preferred = bundleFor(activeProfile).model(role)
+        if (isPresent(preferred)) return fileFor(preferred)!!.absolutePath
+
+        request(force = false, profile = activeProfile)
+
+        for (other in AutomixModelProfile.entries) {
+            if (other == activeProfile) continue
+            val fallback = bundleFor(other).model(role)
+            if (isPresent(fallback)) return fileFor(fallback)!!.absolutePath
+        }
+        throw FileNotFoundException("${preferred.fileName} has not been downloaded yet")
+    }
+
+    /**
+     * The path of [model] on disk, for callers targeting a specific model
+     * directly (such as instrumented benchmarks).
      */
     fun path(model: Model): String {
         val file = fileFor(model) ?: throw FileNotFoundException("AutomixModels.install was never called")
         if (isPresent(model)) return file.absolutePath
-        request(force = false)
+        val owningProfile = AutomixModelProfile.entries.firstOrNull { model in bundleFor(it).all }
+            ?: AppSettings.automixModelProfile.value
+        request(force = false, profile = owningProfile)
         throw FileNotFoundException("${model.fileName} has not been downloaded yet")
     }
 
-    /** Settings' Download / Retry: fetch whatever is missing now, whether or not Automix is on. */
-    fun download() = request(force = true)
+    /** Settings' Download / Retry: fetch whatever is missing for [profile] now. */
+    fun download(profile: AutomixModelProfile = AppSettings.automixModelProfile.value) =
+        request(force = true, profile = profile)
 
     /**
-     * Settings' Delete: removes both models (and any half-finished download)
-     * to free the space. Refused while a download is running. The caller turns
-     * Automix off first, or the next analysis pass would fetch them straight back.
+     * Settings' Delete: removes [profile]'s models (and any half-finished
+     * download) to free the space. Refused while a download for [profile] is
+     * running.
      */
-    fun delete(): Boolean {
+    fun delete(profile: AutomixModelProfile = AppSettings.automixModelProfile.value): Boolean {
         synchronized(lock) {
-            if (job?.isActive == true) return false
-            for (model in ALL) {
+            if (job?.isActive == true && downloadingProfile == profile) return false
+            for (model in bundleFor(profile).all) {
                 fileFor(model)?.let { file ->
                     file.delete()
                     File(file.parentFile, "${model.fileName}.part").delete()
                 }
             }
-            failedAt = 0L
-            _state.value = State.Missing
+            failedAt.remove(profile)
+            if (AppSettings.automixModelProfile.value == profile) {
+                _state.value = State.Missing
+            }
         }
-        Log.i(TAG, "Automix models deleted")
+        Log.i(TAG, "Automix models deleted for $profile")
         return true
     }
 
@@ -154,41 +250,80 @@ object AutomixModels {
      */
     private fun isPresent(model: Model): Boolean = fileFor(model)?.length() == model.bytes
 
-    private fun request(force: Boolean) {
+    private fun request(force: Boolean, profile: AutomixModelProfile = AppSettings.automixModelProfile.value) {
         synchronized(lock) {
-            if (filesDir == null || job?.isActive == true) return
-            if (ALL.all(::isPresent)) {
-                _state.value = State.Ready
+            if (filesDir == null) return
+            if (job?.isActive == true) {
+                if (downloadingProfile == profile || !force) return
+                job?.cancel()
+                job = null
+                downloadingProfile = null
+            }
+            if (isProfileReady(profile)) {
+                if (AppSettings.automixModelProfile.value == profile) _state.value = State.Ready
                 return
             }
-            if (!force && failedAt != 0L && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_MS) return
-            job = scope.launch { fetchMissing() }
+            val lastFailure = failedAt[profile] ?: 0L
+            if (!force && lastFailure != 0L && SystemClock.elapsedRealtime() - lastFailure < RETRY_AFTER_MS) {
+                return
+            }
+            downloadingProfile = profile
+            job = scope.launch { fetchMissing(profile) }
         }
     }
 
-    private fun fetchMissing() {
-        val missing = ALL.filterNot(::isPresent)
-        val total = missing.sumOf { it.bytes }.toFloat()
+    private suspend fun fetchMissing(profile: AutomixModelProfile) {
+        val bundle = bundleFor(profile)
+        val missing = bundle.all.filterNot(::isPresent)
+        if (missing.isEmpty()) {
+            synchronized(lock) {
+                failedAt.remove(profile)
+                if (downloadingProfile == profile) downloadingProfile = null
+            }
+            if (AppSettings.automixModelProfile.value == profile) _state.value = State.Ready
+            return
+        }
+        val total = missing.sumOf { it.bytes }.toFloat().coerceAtLeast(1f)
         var done = 0L
-        _state.value = State.Downloading(0f)
+        if (AppSettings.automixModelProfile.value == profile) {
+            _state.value = State.Downloading(0f)
+        }
         try {
             for (model in missing) {
+                currentCoroutineContext().ensureActive()
                 fetch(model) { read ->
-                    _state.value = State.Downloading(((done + read) / total).coerceIn(0f, 1f))
+                    if (AppSettings.automixModelProfile.value == profile) {
+                        _state.value = State.Downloading(((done + read) / total).coerceIn(0f, 1f))
+                    }
                 }
                 done += model.bytes
             }
-            synchronized(lock) { failedAt = 0L }
-            _state.value = State.Ready
-            Log.i(TAG, "Automix models ready")
+            synchronized(lock) {
+                failedAt.remove(profile)
+                if (downloadingProfile == profile) downloadingProfile = null
+            }
+            if (AppSettings.automixModelProfile.value == profile) {
+                _state.value = State.Ready
+            }
+            Log.i(TAG, "Automix models ready ($profile)")
+        } catch (cancel: CancellationException) {
+            synchronized(lock) {
+                if (downloadingProfile == profile) downloadingProfile = null
+            }
+            throw cancel
         } catch (e: Exception) {
-            Log.w(TAG, "Automix model download failed", e)
-            synchronized(lock) { failedAt = SystemClock.elapsedRealtime() }
-            _state.value = State.Failed
+            Log.w(TAG, "Automix model download failed ($profile)", e)
+            synchronized(lock) {
+                failedAt[profile] = SystemClock.elapsedRealtime()
+                if (downloadingProfile == profile) downloadingProfile = null
+            }
+            if (AppSettings.automixModelProfile.value == profile) {
+                _state.value = State.Failed
+            }
         }
     }
 
-    private fun fetch(model: Model, progress: (Long) -> Unit) {
+    private suspend fun fetch(model: Model, progress: (Long) -> Unit) {
         val target = fileFor(model) ?: return
         val part = File(target.parentFile, "${model.fileName}.part")
         val url = RELEASE_URL + model.fileName
@@ -204,6 +339,7 @@ object AutomixModels {
                     val buffer = ByteArray(64 * 1024)
                     var lastReport = 0L
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val n = input.read(buffer)
                         if (n < 0) break
                         output.write(buffer, 0, n)

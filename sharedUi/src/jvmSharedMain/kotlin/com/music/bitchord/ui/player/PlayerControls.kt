@@ -2,7 +2,6 @@ package com.music.bitchord.ui.player
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
@@ -106,7 +105,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
@@ -1413,12 +1411,10 @@ private val BOTTOM_ACTION_SIZE = 44.dp
 private val BOTTOM_ICON_SIZE = 26.dp
 
 /**
- * The lit lyrics/queue tile, measured off Apple Music's: the glyph fills about
- * three quarters of it, its corners about a fifth, and it is the tint at a
- * little over half strength so the artwork still colours it.
+ * The lit lyrics/queue disc: the glyph fills about three quarters of it, and
+ * the tint lets the artwork still colour it.
  */
 private val BOTTOM_ACTIVE_TILE_SIZE = 35.dp
-private val BOTTOM_ACTIVE_TILE_CORNER = 7.dp
 private const val BOTTOM_ACTIVE_TILE_ALPHA = 0.62f
 
 /**
@@ -1866,7 +1862,7 @@ private fun BottomGlyph(
     Box(
         modifier = Modifier
             .size(BOTTOM_ACTION_SIZE)
-            // Lit, Apple's way: a rounded tile with the glyph cut out of it, the
+            // Lit: a circular fill with the glyph cut out of it, the
             // artwork showing through. The glyph is drawn first and the tile over
             // it with SrcOut, which keeps the tile only where the glyph is not.
             // Offscreen only while lit, so an unlit glyph costs no extra layer.
@@ -1883,13 +1879,9 @@ private fun BottomGlyph(
                     )
                         .drawWithContent {
                             drawContent()
-                            val side = BOTTOM_ACTIVE_TILE_SIZE.toPx()
-                            val corner = BOTTOM_ACTIVE_TILE_CORNER.toPx()
-                            drawRoundRect(
+                            drawCircle(
                                 color = tileColor,
-                                topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f),
-                                size = Size(side, side),
-                                cornerRadius = CornerRadius(corner, corner),
+                                radius = BOTTOM_ACTIVE_TILE_SIZE.toPx() / 2f,
                                 blendMode = BlendMode.SrcOut,
                             )
                         }

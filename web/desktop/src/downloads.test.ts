@@ -1,0 +1,63 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockShowItemInFolder = vi.fn();
+const mockOpenPath = vi.fn().mockResolvedValue('');
+let musicRoot = '';
+
+vi.mock('electron', () => ({
+  app: {
+    getPath: (name: string) => (name === 'music' ? musicRoot : tmpdir()),
+  },
+  shell: {
+    showItemInFolder: (...args: unknown[]) => mockShowItemInFolder(...args),
+    openPath: (...args: unknown[]) => mockOpenPath(...args),
+  },
+}));
+
+import { APP_SUBFOLDERS, ensureAppFolders } from './appPaths';
+import { cleanFileName, revealDownload, saveDownload, saveLyrics } from './downloads';
+
+beforeEach(() => {
+  musicRoot = mkdtempSync(join(tmpdir(), 'bitchord-dl-test-'));
+  mockShowItemInFolder.mockClear();
+  mockOpenPath.mockClear();
+});
+
+afterEach(() => {
+  if (musicRoot) rmSync(musicRoot, { recursive: true, force: true });
+});
+
+describe('desktop downloads storage', () => {
+  it('uses songs and lyrics subfolders under BitChord', () => {
+    expect(APP_SUBFOLDERS).toContain('songs');
+    expect(APP_SUBFOLDERS).toContain('lyrics');
+    expect(APP_SUBFOLDERS).not.toContain('downloads');
+    const root = ensureAppFolders();
+    expect(root).toBe(join(musicRoot, 'BitChord'));
+  });
+
+  it('saves songs into BitChord/songs and numbers duplicate names', async () => {
+    const first = await saveDownload('Artist - Title?', 'm4a', new Uint8Array([1, 2, 3]));
+    const second = await saveDownload('Artist - Title?', 'm4a', new Uint8Array([4, 5, 6]));
+    expect(first).toBe(join(musicRoot, 'BitChord', 'songs', 'Artist - Title-.m4a'));
+    expect(second).toBe(join(musicRoot, 'BitChord', 'songs', 'Artist - Title- (2).m4a'));
+    expect(cleanFileName('COM1')).toBe('Track');
+  });
+
+  it('saves TTML and LRC lyrics into BitChord/lyrics and reveals both folders', async () => {
+    const lrcPath = await saveLyrics('Artist - Song', 'lrc', '[00:01.00]Hello');
+    const ttmlPath = await saveLyrics('Artist - Two', 'ttml', '<tt><body><div><p>Hi</p></div></body></tt>');
+    expect(lrcPath).toBe(join(musicRoot, 'BitChord', 'lyrics', 'Artist - Song.lrc'));
+    expect(ttmlPath).toBe(join(musicRoot, 'BitChord', 'lyrics', 'Artist - Two.ttml'));
+    expect(readFileSync(lrcPath!, 'utf8')).toBe('[00:01.00]Hello');
+
+    expect(revealDownload(ttmlPath)).toBe(true);
+    expect(mockShowItemInFolder).toHaveBeenCalledWith(ttmlPath);
+
+    expect(revealDownload(null)).toBe(false);
+    expect(mockOpenPath).toHaveBeenCalledWith(join(musicRoot, 'BitChord', 'songs'));
+  });
+});

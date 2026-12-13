@@ -396,15 +396,18 @@ export interface Parsed {
   lines: LyricLine[];
   /** The original document, when it was TTML: am-lyrics renders it as is. */
   ttml: string | null;
+  /** The original `.lrc` document, when the provider sent LRC directly. */
+  lrc?: string | null;
 }
 
-/** Turns any provider's body into lines (and keeps a TTML original). */
+/** Turns any provider's body into lines (and keeps a TTML or LRC original). */
 export function parseProvider(raw: string): Parsed | null {
   const unwrapped = unwrap(raw);
   if (!unwrapped) return null;
   const content = unescapeTtml(unwrapped);
   let lines: LyricLine[];
   let ttml: string | null = null;
+  let lrc: string | null = null;
   if (/<tt(?:\s|>)/i.test(content) || /http:\/\/www\.w3\.org\/ns\/ttml/i.test(content)) {
     lines = parseTtml(content);
     ttml = content;
@@ -413,9 +416,10 @@ export function parseProvider(raw: string): Parsed | null {
   else {
     lines = parseEnhancedLrc(content);
     if (!lines.length) lines = parseLrc(content);
-    if (!lines.length) lines = plain(content);
+    if (lines.length) lrc = content;
+    else lines = plain(content);
   }
-  return lines.some((l) => l.text.trim()) ? { lines, ttml } : null;
+  return lines.some((l) => l.text.trim()) ? { lines, ttml, ...(lrc ? { lrc } : {}) } : null;
 }
 
 export { plain as plainLines };

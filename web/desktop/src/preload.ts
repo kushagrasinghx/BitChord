@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
   downloads: {
     save: (name: string, extension: string, bytes: Uint8Array) =>
       ipcRenderer.invoke('bitchord-downloads:save', name, extension, bytes),
+    saveLyrics: (name: string, extension: string, content: string) =>
+      ipcRenderer.invoke('bitchord-downloads:save-lyrics', name, extension, content),
     reveal: (path: string | null) => ipcRenderer.invoke('bitchord-downloads:reveal', path),
   },
   config: {

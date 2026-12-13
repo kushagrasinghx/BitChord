@@ -982,7 +982,6 @@ fun NowPlayingScreen(
      */
     onLiveCanvasChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
-    pausedAutoplay: List<Song> = emptyList(),
 ) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -2731,7 +2730,6 @@ fun NowPlayingScreen(
                             playbackControls = queuePlaybackControls,
                             repeatMode = repeatMode,
                             shuffleEnabled = shuffleEnabled,
-                            pausedAutoplay = pausedAutoplay,
                             queueVisit = queueVisit,
                         )
                     },
@@ -4550,7 +4548,6 @@ fun NowPlayingScreen(
                                     playbackControls = queuePlaybackControls,
                                     repeatMode = repeatMode,
                                     shuffleEnabled = shuffleEnabled,
-                                    pausedAutoplay = pausedAutoplay,
                                     queueVisit = queueVisit,
                                 )
                             }

@@ -43,35 +43,84 @@ object AppleMusicCanvas {
         Locale.getDefault().country.takeIf { it.length == 2 }?.lowercase(Locale.ROOT) ?: "us"
     }
 
+    // Motion artwork is storefront-gated and the gate is not the same
+    // everywhere: Krishna's IN catalogue misses releases the US one
+    // carries, and Punjabi releases (Antidote / Four Me) can carry the
+    // clip in IN/CA while US answers plain. Device first, then the
+    // catalogues most likely to hold the clip, de-duplicated.
+    private fun storefronts(): List<String> =
+        listOf(storefront, "us", "in", "ca").distinct()
+
     fun search(title: String, artist: String, album: String?): CanvasArtwork? {
-        val bearer = token() ?: return null
-
-        // The catalog search is term-based, so fold everything we know into
-        // the term — an artist name alone pulls in their whole discography and
-        // the scoring below then has to reject all of it.
-        val term = buildString {
-            if (!title.contains(artist, ignoreCase = true)) append(artist).append(' ')
-            append(title)
-            if (!album.isNullOrBlank() && !title.contains(album, ignoreCase = true)) {
-                append(' ').append(album)
-            }
+        for (front in storefronts()) {
+            searchIn(front, title, artist, album)?.let { return it }
         }
+        return null
+    }
 
+    /**
+     * Search terms, best first. One folded term is fragile: appending
+     * the album ("Karan Aujla Antidote Four Me") can bury the track
+     * under the EP and its other songs, a "(feat. …)" tail or an
+     * edition suffix ("Four Me (Apple Music Edition) - EP") poisons
+     * the match, and some catalogues only rank the bare title. Each
+     * term is still scored against the full title/artist/album, so a
+     * looser term can only surface candidates, never admit them.
+     */
+    private fun searchTerms(title: String, artist: String, album: String?): List<String> {
+        val coreTitle = cleanForTerm(title)
+        val coreAlbum = album?.let { cleanForTerm(it) }?.takeIf { it.isNotBlank() }
+        val primaryArtist = artist.substringBefore(',').substringBefore('&').trim()
+        return listOfNotNull(
+            "$primaryArtist $coreTitle",
+            coreAlbum?.let { "$primaryArtist $coreTitle $it" },
+            coreAlbum?.let { "$coreTitle $it" },
+            coreTitle,
+        ).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    }
+
+    /** Strip feat. credits, bracketed tails and edition/format suffixes. */
+    private fun cleanForTerm(value: String): String = value
+        .replace(Regex("""(?i)\s*[\(\[][^)\]]*(feat\.?|ft\.?|with)[^)\]]*[\)\]]"""), " ")
+        .replace(Regex("""(?i)\s+-\s+(single|ep|deluxe|expanded|remastered).*$"""), "")
+        .replace(Regex("""(?i)\s*[\(\[][^)\]]*(apple music edition|deluxe|expanded|remastered)[^)\]]*[\)\]]"""), " ")
+        .replace(Regex("""(?i)\s+(feat\.?|ft\.?)\s+.*$"""), "")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+
+    private fun searchIn(storefront: String, title: String, artist: String, album: String?): CanvasArtwork? {
+        val bearer = token() ?: return null
+        for (term in searchTerms(title, artist, album)) {
+            searchTerm(storefront, term, title, artist, album, bearer)?.let { return it }
+        }
+        return null
+    }
+
+    private fun searchTerm(
+        storefront: String,
+        term: String,
+        title: String,
+        artist: String,
+        album: String?,
+        bearer: String,
+    ): CanvasArtwork? {
         val url = "$AMP/$storefront/search".toHttpUrl().newBuilder()
             .addQueryParameter("term", term)
-            .addQueryParameter("types", "songs")
-            .addQueryParameter("limit", "10")
+            .addQueryParameter("types", "songs,albums")
+            .addQueryParameter("limit", "25")
             .addQueryParameter("extend", "editorialVideo")
             .addQueryParameter("include", "albums")
             .build()
             .toString()
 
-        val body = get(url, bearer) ?: return null
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        val body = get(url, bearer)
+            ?: return null
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+            ?: return null
         val hits = root["results"]?.jsonObject
             ?.get("songs")?.jsonObject
             ?.get("data")?.jsonArray
-            ?: return null
+            .orEmpty()
 
         val ranked = hits.mapNotNull { hit ->
             val song = hit as? JsonObject ?: return@mapNotNull null
@@ -79,7 +128,7 @@ object AppleMusicCanvas {
             score to song
         }.sortedByDescending { it.first }
 
-        for ((score, song) in ranked) {
+        for ((score, song) in ranked.take(5)) {
             if (score < MIN_SCORE) {
                 Log.d(TAG, "no hit scored above $MIN_SCORE for '$title' (best was $score)")
                 break
@@ -105,6 +154,39 @@ object AppleMusicCanvas {
             val albumId = albumId(song) ?: continue
             fetchAlbum(albumId, bearer, songName, songArtist)?.let { return it }
         }
+
+        // Album motion fallback from the same response: the clip lives
+        // on the album, and a song hit whose album read came back plain
+        // (or no song hit at all) must not end the lookup when the
+        // album itself is right there carrying editorialVideo. Scored
+        // as the album, credited back to the track.
+        if (!album.isNullOrBlank()) {
+            val albumHits = root["results"]?.jsonObject
+                ?.get("albums")?.jsonObject
+                ?.get("data")?.jsonArray
+                .orEmpty()
+            val rankedAlbums = albumHits.mapNotNull { hit ->
+                val record = hit as? JsonObject ?: return@mapNotNull null
+                val score = score(record, album, artist, album, albumIsSelf = true)
+                    ?: return@mapNotNull null
+                score to record
+            }.sortedByDescending { it.first }
+            for ((score, record) in rankedAlbums.take(5)) {
+                if (score < MIN_SCORE) break
+                val attributes = record["attributes"]?.jsonObject ?: continue
+                val name = attributes["name"]?.jsonPrimitive?.contentOrNull
+                if (name != null && isCompilation(name)) continue
+                val video = attributes["editorialVideo"]?.jsonObject ?: continue
+                val (primary, alternate) = motionUrls(video) ?: continue
+                Log.d(TAG, "album motion artwork for '$title' on '$name' ($storefront)")
+                return CanvasArtwork(
+                    primary, alternate, title, artist, name,
+                    source = CanvasSource.APPLE,
+                    portraitUrl = tallUrl(video),
+                )
+            }
+        }
+        Log.d(TAG, "apple miss '$title' term='$term' storefront=$storefront")
         return null
     }
 
@@ -115,19 +197,47 @@ object AppleMusicCanvas {
      * search result, so there is no second lookup to resolve an id first.
      */
     fun searchAlbum(album: String, artist: String): CanvasArtwork? {
-        val bearer = token() ?: return null
-        val term = if (album.contains(artist, ignoreCase = true)) album else "$artist $album"
+        for (front in storefronts()) {
+            searchAlbumIn(front, album, artist)?.let { return it }
+        }
+        return null
+    }
 
+    private fun searchAlbumIn(storefront: String, album: String, artist: String): CanvasArtwork? {
+        val bearer = token() ?: return null
+        // Same term fragility as the song path: "Four Me" must find
+        // "Four Me (Apple Music Edition) - EP" without the edition
+        // suffix, and the bare album name ranks where artist+album
+        // sometimes does not. Scoring still gates every candidate.
+        val coreAlbum = cleanForTerm(album)
+        val primaryArtist = artist.substringBefore(',').substringBefore('&').trim()
+        val terms = listOf("$primaryArtist $coreAlbum", coreAlbum, "$artist $album")
+            .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        for (term in terms) {
+            searchAlbumTerm(storefront, term, album, artist, bearer)?.let { return it }
+        }
+        return null
+    }
+
+    private fun searchAlbumTerm(
+        storefront: String,
+        term: String,
+        album: String,
+        artist: String,
+        bearer: String,
+    ): CanvasArtwork? {
         val url = "$AMP/$storefront/search".toHttpUrl().newBuilder()
             .addQueryParameter("term", term)
             .addQueryParameter("types", "albums")
-            .addQueryParameter("limit", "10")
+            .addQueryParameter("limit", "25")
             .addQueryParameter("extend", "editorialVideo")
             .build()
             .toString()
 
-        val body = get(url, bearer) ?: return null
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        val body = get(url, bearer)
+            ?: return null
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+            ?: return null
         val hits = root["results"]?.jsonObject
             ?.get("albums")?.jsonObject
             ?.get("data")?.jsonArray
@@ -142,7 +252,7 @@ object AppleMusicCanvas {
             score to record
         }.sortedByDescending { it.first }
 
-        for ((score, record) in ranked) {
+        for ((score, record) in ranked.take(5)) {
             if (score < MIN_SCORE) break
             val attributes = record["attributes"]?.jsonObject ?: continue
             val name = attributes["name"]?.jsonPrimitive?.contentOrNull

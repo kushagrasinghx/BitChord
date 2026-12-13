@@ -2609,7 +2609,7 @@ internal fun LyricsPanel(
     }
 }
 
-internal fun shouldShowLyricsResync(
+fun shouldShowLyricsResync(
     isSynced: Boolean,
     browsingByDrag: Boolean,
     activeOnScreen: Boolean,

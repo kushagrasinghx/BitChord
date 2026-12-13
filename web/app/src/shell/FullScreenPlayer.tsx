@@ -141,7 +141,19 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
         <span className="pointer-events-none absolute inset-x-0 flex justify-center">
           <QualityBadge />
         </span>
-        <span ref={mixLabel} className="pointer-events-none absolute inset-x-0 text-center text-secondary opacity-0" aria-hidden="true">
+        <span
+          ref={mixLabel}
+          role="button"
+          tabIndex={-1}
+          onClick={(e) => {
+            if (!usePlayer.getState().mixing) return;
+            e.stopPropagation();
+            useUi.getState().setAutomixOverviewOpen(true);
+          }}
+          className="pointer-events-none absolute inset-x-0 text-center text-secondary opacity-0 data-active:pointer-events-auto data-active:cursor-pointer"
+          data-active={usePlayer((s) => s.mixing) || undefined}
+          aria-hidden="true"
+        >
           Mixing
         </span>
         <span ref={remaining} />

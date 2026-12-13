@@ -283,6 +283,10 @@ export function getMixBeat(): { phase: number | null } | null {
   return graph?.dj.mixBeat() ?? null;
 }
 
+export function getMixProgress(): number | null {
+  return graph?.dj.mixProgress() ?? null;
+}
+
 function getDecks(): Promise<Deck[]> {
   decksPromise ??= (async () => {
     // Shaka, YouTube.js and googlevideo are the heavy part of the app; they

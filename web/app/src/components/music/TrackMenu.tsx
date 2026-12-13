@@ -780,7 +780,7 @@ function TrackMenuItems({
             Sleep timer
           </MenuItem>
           {automix && (
-            <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAudioPipelineOpen(true))}>
+            <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAutomixOverviewOpen(true))}>
               Automix overview
             </MenuItem>
           )}

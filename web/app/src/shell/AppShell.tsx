@@ -20,6 +20,7 @@ import { SidePanel } from './SidePanel';
 import { Sidebar } from './Sidebar';
 import { WindowControls } from './WindowControls';
 import { AudioPipelineDialog } from './AudioPipelineDialog';
+import { AutomixOverviewDialog } from './AutomixOverviewDialog';
 import { SongInfoDialog } from './SongInfoDialog';
 import { Toaster } from '@/components/Toaster';
 import { FullScreenPlayer } from './fullScreenLoader';
@@ -170,6 +171,7 @@ export function AppShell() {
       {banner}
 <FullScreenHost />
       <AudioPipelineDialog />
+      <AutomixOverviewDialog />
       <SongInfoDialog />
       <Toaster />
     </div>

@@ -16,7 +16,7 @@ import { releaseMemoryWhileHidden } from './memory';
 import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
-import { deleteDownload, downloadExists, revealDownload, saveDownload, saveLyrics } from './downloads';
+import { deleteDownload, downloadExists, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
@@ -332,6 +332,9 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle('bitchord-downloads:save-lyrics', (event, name: unknown, extension: unknown, content: unknown) =>
     fromPage(event) ? saveLyrics(name, extension, content) : null,
+  );
+  ipcMain.handle('bitchord-downloads:save-animated-art', (event, name: unknown, extension: unknown, bytes: unknown) =>
+    fromPage(event) ? saveAnimatedArt(name, extension, bytes) : null,
   );
   ipcMain.handle('bitchord-downloads:exists', (event, path: unknown) => (fromPage(event) ? downloadExists(path) : false));
   ipcMain.handle('bitchord-downloads:remove', (event, path: unknown) => (fromPage(event) ? deleteDownload(path) : false));

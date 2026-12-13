@@ -14,6 +14,7 @@ import { assembleFlacFromCmaf, parseDashSegments, parseHlsSegments } from './man
 
 const mockDesktopSave = vi.fn();
 const mockDesktopSaveLyrics = vi.fn();
+const mockDesktopSaveAnimatedArt = vi.fn();
 const mockDesktopExists = vi.fn().mockResolvedValue(true);
 const mockDesktopRemove = vi.fn().mockResolvedValue(true);
 const mockDesktopReveal = vi.fn();
@@ -21,6 +22,7 @@ const mockFetchTrackAudio = vi.fn();
 const mockAddonStreamFor = vi.fn();
 const mockStreamForKey = vi.fn();
 const mockLookupLyrics = vi.fn<() => Promise<LyricsResult | null>>();
+const mockDownloadAnimatedSongArt = vi.fn();
 const mockToast = vi.fn();
 let mockPickedLyrics: Record<string, string> = {};
 
@@ -30,11 +32,16 @@ vi.mock('@/desktop', () => ({
     downloads: {
       save: (...args: unknown[]) => mockDesktopSave(...args),
       saveLyrics: (...args: unknown[]) => mockDesktopSaveLyrics(...args),
+      saveAnimatedArt: (...args: unknown[]) => mockDesktopSaveAnimatedArt(...args),
       exists: (...args: unknown[]) => mockDesktopExists(...args),
       remove: (...args: unknown[]) => mockDesktopRemove(...args),
       reveal: (...args: unknown[]) => mockDesktopReveal(...args),
     },
   },
+}));
+
+vi.mock('@/playback/animatedArtDownload', () => ({
+  downloadAnimatedSongArt: (...args: unknown[]) => mockDownloadAnimatedSongArt(...args),
 }));
 
 vi.mock('@/playback/automix/fetchAudio', () => ({
@@ -115,9 +122,11 @@ import {
   probeAudioExtension,
   removeAlbumDownloads,
   setDownloadSettings,
+  useDownloadSettings,
   useDownloads,
 } from './download';
 import { TrackMenu } from '@/components/music/TrackMenu';
+import DownloadsSettingsPage from '@/pages/DownloadsSettingsPage';
 
 const track: Track = {
   videoId: 'dQw4w9WgXcQ',
@@ -219,10 +228,11 @@ function mockFetchBytes(bytes: Uint8Array, contentType = 'application/octet-stre
 beforeEach(() => {
   localStorage.clear();
   useDownloads.setState({ active: {}, downloaded: {}, failed: {} });
-  setDownloadSettings({ quality: 'auto' });
+  setDownloadSettings({ quality: 'auto', downloadLyrics: true, downloadAnimatedArt: false });
   mockPickedLyrics = {};
   mockDesktopSave.mockReset();
   mockDesktopSaveLyrics.mockReset();
+  mockDesktopSaveAnimatedArt.mockReset();
   mockDesktopExists.mockResolvedValue(true);
   mockDesktopRemove.mockResolvedValue(true);
   mockDesktopReveal.mockReset();
@@ -230,11 +240,14 @@ beforeEach(() => {
   mockAddonStreamFor.mockReset();
   mockStreamForKey.mockReset();
   mockLookupLyrics.mockReset();
+  mockDownloadAnimatedSongArt.mockReset();
+  mockDownloadAnimatedSongArt.mockResolvedValue(null);
   mockFetchTrackLinks.mockReset();
   mockFetchTrackLinks.mockResolvedValue(null);
   mockToast.mockClear();
   mockDesktopSave.mockImplementation(async (name: string, ext: string) => `C:\\Music\\BitChord\\songs\\${name}.${ext}`);
   mockDesktopSaveLyrics.mockImplementation(async (name: string, ext: string) => `C:\\Music\\BitChord\\lyrics\\${name}.${ext}`);
+  mockDesktopSaveAnimatedArt.mockImplementation(async (name: string, ext: string) => `C:\\Music\\BitChord\\thumbnails\\${name}.${ext}`);
   useDownloads.setState({ active: {}, downloaded: {}, failed: {}, collections: {} });
 });
 
@@ -558,5 +571,81 @@ describe('TrackMenu download UI lifecycle', () => {
       vi.advanceTimersByTime(900);
     });
     expect(document.body.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('honors Download Quality options and Download Lyrics / Animated Song Art toggles', async () => {
+    const rawM4a = new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]).buffer;
+    mockAddonStreamFor.mockResolvedValue(null);
+    mockLookupLyrics.mockResolvedValue({
+      source: 'lrclib',
+      label: 'LRCLIB',
+      lines: [{ timeMs: 1000, text: 'Line', words: [], alignment: 'start', background: null, sungUntilMs: null }],
+      ttml: '<tt/>',
+      lrc: '[00:01.00]Line',
+      rawFormat: 'lrc',
+      wordSynced: false,
+      synced: true,
+    });
+    mockFetchTrackAudio.mockResolvedValue({ bytes: rawM4a.slice(0), musicVideo: false, mime: 'audio/mp4' });
+
+    // Standard quality skips addons and caps bitrate to ~128 kbps; Download Lyrics disabled skips lyrics sidecar.
+    setDownloadSettings({ quality: 'standard', downloadLyrics: false, downloadAnimatedArt: false });
+    await downloadTrack(track);
+    expect(mockAddonStreamFor).not.toHaveBeenCalled();
+    expect(mockFetchTrackAudio).toHaveBeenCalledWith(
+      track.videoId,
+      expect.any(AbortSignal),
+      expect.objectContaining({ preferM4a: true, maxBitrate: 160_000 }),
+    );
+    expect(mockLookupLyrics).not.toHaveBeenCalled();
+    expect(mockDesktopSaveLyrics).not.toHaveBeenCalled();
+    expect(mockDownloadAnimatedSongArt).not.toHaveBeenCalled();
+
+    // Lossless quality passes requireLossless: true; Animated art ON saves .mp4 into thumbnails.
+    useDownloads.setState({ downloaded: {} });
+    setDownloadSettings({ quality: 'lossless', downloadLyrics: true, downloadAnimatedArt: true });
+    mockDownloadAnimatedSongArt.mockResolvedValue({ bytes: new Uint8Array([0, 0, 0, 12]), ext: 'mp4' });
+    await downloadTrack(track);
+    expect(mockAddonStreamFor).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.any(AbortSignal),
+      expect.objectContaining({ forDownload: true, requireLossless: true }),
+    );
+    expect(mockDesktopSaveLyrics).toHaveBeenCalled();
+    expect(mockDesktopSaveAnimatedArt).toHaveBeenCalledWith(
+      'Rick Astley - Never Gonna Give You Up',
+      'mp4',
+      expect.any(Uint8Array),
+    );
+  });
+
+  it('renders DownloadsSettingsPage with Download Lyrics ON and Animated Song Art OFF by default', () => {
+    act(() => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <DownloadsSettingsPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+
+    expect(host.textContent).toContain('Download Quality');
+    expect(host.textContent).toContain('Download Lyrics with Songs');
+    expect(host.textContent).toContain('Download animated song art');
+
+    const switches = Array.from(host.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
+    expect(switches).toHaveLength(2);
+    expect(switches[0]!.checked).toBe(true);
+    expect(switches[1]!.checked).toBe(false);
+
+    act(() => {
+      switches[0]!.click();
+      switches[1]!.click();
+    });
+    expect(useDownloadSettings.getState()).toMatchObject({
+      downloadLyrics: false,
+      downloadAnimatedArt: true,
+    });
   });
 });

@@ -104,6 +104,7 @@ export interface ListedDownloadFile {
 
 interface DesktopApi {
   platform: string;
+  version?: string;
   settings: {
     get(): Promise<DesktopSettings>;
     set(change: Partial<DesktopSettings>): Promise<DesktopSettings>;

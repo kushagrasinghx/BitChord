@@ -14,6 +14,15 @@ function devExtensionId(): string {
   }
 }
 
+function desktopVersion(): string {
+  try {
+    const pkg = JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8')) as { version?: string };
+    return pkg.version?.trim() || '1.0.0';
+  } catch {
+    return '1.0.0';
+  }
+}
+
 // The party server's address stays out of the repo: .env.local here, a
 // Cloudflare Pages variable in production. Without it Listen Together can't
 // make a party, so a production build stops instead of shipping that.
@@ -30,6 +39,7 @@ export default defineConfig(({ command, mode }) => {
     plugins: [react(), tailwindcss()],
     define: {
       DEV_EXTENSION_ID: JSON.stringify(devExtensionId()),
+      DESKTOP_VERSION: JSON.stringify(desktopVersion()),
     },
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

@@ -47,6 +47,7 @@
   --animate-spin: spin 1s linear infinite;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
   --animate-matching: matching 1.4s ease-in-out infinite alternate;
+  --animate-mesh-drift: mesh-drift 36s ease-in-out infinite alternate;
   --animate-pill-wave: pill-wave 0.96s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   --animate-skip-in: skip-in 0.52s var(--spring-soft) both;
   --animate-skip-mid: skip-mid 0.52s var(--spring-soft) both;
@@ -122,6 +123,16 @@
   @keyframes matching {
     to {
       opacity: 0.7;
+    }
+  }
+  /* The blurred-artwork underlay of the fullscreen mesh: a slow, breathing
+     drift so the backdrop feels alive without repainting anything. */
+  @keyframes mesh-drift {
+    from {
+      transform: scale(1.08) translate(0, 0);
+    }
+    to {
+      transform: scale(1.17) translate(-1.6%, 1.4%);
     }
   }
   @keyframes pill-wave {
@@ -790,10 +801,10 @@
     background-position: center;
     background-repeat: no-repeat;
     filter: saturate(1.08);
-    opacity: 0.85;
+    opacity: 0.9;
     pointer-events: none;
-    -webkit-mask-image: linear-gradient(to right, #000 52%, transparent 98%);
-    mask-image: linear-gradient(to right, #000 52%, transparent 98%);
+    -webkit-mask-image: linear-gradient(to right, #000 30%, transparent 92%);
+    mask-image: linear-gradient(to right, #000 30%, transparent 92%);
   }
   [data-full-screen] .wfs-vignette {
     position: absolute;

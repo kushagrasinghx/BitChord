@@ -553,9 +553,10 @@ object YtMusicRepository {
             val official = first?.let { "$it official video" }
         val musicVideo = first?.let { "$it music video" }
             // Full-credit variant (Him & I duet filed under both names).
+            val titleAlone = base.getOrNull(1)?.let { "$it official music video" }
             val fullCredit = "${target.title} ${target.artist} official music video"
                 .replace(Regex("[,&]"), " ").replace(Regex("\\s+"), " ").trim()
-            (listOfNotNull(officialMusicVideo, fullCredit, official) + base).distinct()
+            (listOfNotNull(officialMusicVideo, fullCredit, titleAlone, official) + base).distinct()
         }
         // Official pairing races the searches (bounded — it was unbounded
         // and in series, so a slow pairing held the whole convert hostage

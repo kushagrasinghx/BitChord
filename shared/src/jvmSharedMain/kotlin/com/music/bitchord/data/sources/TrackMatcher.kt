@@ -219,9 +219,9 @@ object TrackMatcher {
                 // recognised the head as the artist and the official
                 // video was rejected. Re-parse with the full credit
                 // (target + channel) so artist-order / feat. heads meet.
-                val got1 = if (wanted.core == got0.core) got0
+                val got1 = if (coreEq(wanted, got0)) got0
                     else parseTitle(candidate.title, target.artist)
-                val got = if (wanted.core == got1.core) got1
+                val got = if (coreEq(wanted, got1)) got1
                     else parseTitle(candidate.title, target.artist + ", " + candidate.artist)
                 val listingWords = normalize(candidate.title + " " + candidate.artist)
                     .split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.filter { it.isNotEmpty() }
@@ -237,13 +237,28 @@ object TrackMatcher {
                 // exact song words + exact artist words, the full official
                 // phrase, runtime within 15s, no reject words (checked below).
                 val artistWords = artistNames(target.artist).flatten()
-                val labelOfficial = (got.words == wanted.words + artistWords ||
-                    got.words.take(wanted.words.size + artistWords.size) == wanted.words + artistWords) &&
-                    (normalize(candidate.title).contains("official music video") ||
-                        normalize(candidate.title).contains("music video")) &&
-                    drift != null && drift <= 90
-                if ((wanted.core != got.core && !labelOfficial) ||
-                    !wanted.versions.containsAll(got.versions)
+                // General label shapes, not one song: song+artist or
+                // artist+song trailing/leading without a dash, and the
+                // exact-core upload on a label channel that names the
+                // artist in its title ("Song - Artist (Official Video)"
+                // on a label). All still need the official phrase, the
+                // artist named, a close runtime, and no reject words.
+                val officialPhrase = normalize(candidate.title).let {
+                    it.contains("official music video") || it.contains("official video") ||
+                        it.contains("music video")
+                }
+                val labelOfficial = officialPhrase && drift != null && drift <= 90 && (
+                    got.words == wanted.words + artistWords ||
+                    got.words == artistWords + wanted.words ||
+                    got.words.take(wanted.words.size + artistWords.size) == wanted.words + artistWords ||
+                    (coreEq(wanted, got) && artistWords.isNotEmpty() &&
+                        artistWords.all { it in listing })
+                    )
+                // "(Official Video Version)" / "(Radio Edit)" packaging is
+                // not a different take; version/edit alone never vetoes.
+                val gotVersions = got.versions - setOf("version", "edit")
+                if ((!coreEq(wanted, got) && !labelOfficial) ||
+                    !wanted.versions.containsAll(gotVersions)
                 ) return@run null
                 // Video-shelf rows often carry no artist field at all (the
                 // channel is the credit, and it is dropped): "Starboy
@@ -263,10 +278,25 @@ object TrackMatcher {
                 if (!blankCreditOfficial && !labelOfficial &&
                     !sharesArtistStrict(target.artist, candidate.artist)
                 ) return@run null
-                if (listing.any { it in VIDEO_REJECT_WORDS && it !in wanted.versions }) {
+                // A reject word that is part of the song's own title
+                // ("Live Your Life", "Take Cover") is not a wrong take.
+                if (listing.any {
+                        it in VIDEO_REJECT_WORDS && it !in wanted.versions &&
+                            it !in wanted.words
+                    }) {
                     return@run null
                 }
-                if (drift != null && drift > VIDEO_DURATION_LIMIT_SEC) return@run null
+                // A long dialogue intro can push a genuine official MV
+                // past the drift window (Starboy already runs +43s).
+                // Duration only vetoes when the listing is not explicit:
+                // official-music-video wording on the artist's own
+                // channel with an exact core is identity enough.
+                val explicitOfficial = normalize(candidate.title)
+                    .contains("official music video") &&
+                    sharesArtistStrict(target.artist, candidate.artist)
+                if (drift != null && drift > VIDEO_DURATION_LIMIT_SEC &&
+                    !explicitOfficial
+                ) return@run null
                 // "Official music video" and a VEVO channel outrank a generic
                 // "official" upload; a blank credit admitted on the word
                 // official alone ranks below every artist-channel match, so
@@ -298,13 +328,24 @@ object TrackMatcher {
         val wanted = parseTitle(target.title, target.artist)
         if (wanted.core.isEmpty()) return false
         val got0 = parseTitle(candidate.title, target.artist)
-        val got = if (got0.core == wanted.core) got0
+        val got = if (coreEq(wanted, got0)) got0
             else parseTitle(candidate.title, target.artist + ", " + candidate.artist)
         val listing = normalize(candidate.title + " " + candidate.artist)
             .split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.toSet()
-        if (listing.any { it in VIDEO_REJECT_WORDS && it !in wanted.versions }) return false
+        if (listing.any { it in VIDEO_REJECT_WORDS && it !in wanted.versions && it !in wanted.words }) return false
         val artistWords = artistNames(target.artist).flatten()
-        return got.core == wanted.core || got.words == wanted.words + artistWords
+        return coreEq(wanted, got) || got.words == wanted.words + artistWords ||
+            got.words == artistWords + wanted.words
+    }
+
+    /** Core equality allowing a leading "the" on either side
+     *  ("The Song" filed as "Song" and vice versa). */
+    private fun coreEq(a: TitleParts, b: TitleParts): Boolean {
+        if (a.core == b.core) return true
+        val strip = { p: TitleParts ->
+            if (p.words.firstOrNull() == "the") p.words.drop(1).joinToString("") else p.core
+        }
+        return strip(a) == strip(b) && strip(a).isNotEmpty()
     }
 
     /** [sharesArtist] plus channel spellings: "TheWeekndVEVO", "X - Topic", "XOfficial". */
@@ -1044,7 +1085,7 @@ object TrackMatcher {
     )
 
     private val BRACKETED = Regex("""[(\[]([^()\[\]]*)[)\]]""")
-    private val DASH = Regex("""\s+[-–—|]+\s+""")
+    private val DASH = Regex("""\s+[-–—|•·]+\s+|\s*:\s+""")
     private val FEATURING = Regex("""\b(feat|ft|featuring|with)\b.*""")
     /**
      * The Portuguese spelling of the same credit, see [parseTitle]. Only the

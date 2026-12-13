@@ -5,9 +5,19 @@ import com.music.bitchord.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -368,10 +378,14 @@ fun MiniPlayer(
     pull: MiniPlayerPull? = null,
     /** False while the expanded player covers this bar. */
     animationsActive: Boolean = true,
+    isLiked: Boolean = false,
+    onToggleLike: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)? = null,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val showMiniPlayerLike by AppSettings.miniPlayerLike.collectAsStateWithLifecycle()
+    val miniPlayerVinyl by AppSettings.miniPlayerVinyl.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val nextMotion = rememberPlayerSkipMotion(active = animationsActive, reduceMotion = reduceAnimation)
@@ -431,19 +445,50 @@ fun MiniPlayer(
             // A music video plays here at its own 16:9, as the web player's
             // mini player does, rather than cropped into the square cover.
             val showsPicture = song.isVideo && MusicOnlyPlayback.showsPicture(song.videoId)
+            val vinylMode = miniPlayerVinyl && !showsPicture
+            val spinning = shouldSpinMiniPlayerVinyl(
+                vinylEnabled = miniPlayerVinyl,
+                isPlaying = isPlaying,
+                animationsActive = animationsActive,
+                reduceAnimation = reduceAnimation,
+                showsPicture = showsPicture,
+            )
+            val vinylAngle = remember { Animatable(0f) }
+            LaunchedEffect(spinning) {
+                if (spinning) {
+                    val start = vinylAngle.value % 360f
+                    vinylAngle.snapTo(start)
+                    vinylAngle.animateTo(
+                        targetValue = start + 360f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 12000, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart,
+                        ),
+                    )
+                }
+            }
             val artWidth by animateDpAsState(
                 targetValue = if (showsPicture && !VideoThumbnails.square) VIDEO_ART_WIDTH else 40.dp,
                 label = "miniArtWidth",
             )
+            val artShape = if (vinylMode) CircleShape else RoundedCornerShape(ART_CORNER)
             Box(
                 modifier = Modifier
                     .size(width = artWidth, height = 40.dp)
                     .playerDockArt(dock, ART_CORNER)
-                    .clip(RoundedCornerShape(ART_CORNER))
-                    .thumbnailBorder(RoundedCornerShape(ART_CORNER))
+                    .clip(artShape)
+                    .thumbnailBorder(artShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
-                MiniPlayerArtwork(song, autoMixArtwork)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            if (vinylMode) rotationZ = vinylAngle.value
+                        },
+                ) {
+                    MiniPlayerArtwork(song, autoMixArtwork)
+                }
                 // A music video keeps playing in the cover's place, cropped to
                 // it, as the web player's mini player does — the full player,
                 // when it is up, takes the picture over.
@@ -473,6 +518,26 @@ fun MiniPlayer(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (showMiniPlayerLike && onToggleLike != null) {
+                IconButton(
+                    onClick = {
+                        haptics.play(Haptic.Tap)
+                        onToggleLike()
+                    },
+                    modifier = Modifier.size(GLYPH_SLOT),
+                ) {
+                    Icon(
+                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = stringResource(if (isLiked) R.string.remove_from_liked else R.string.like),
+                        tint = if (isLiked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f)
+                        },
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             if (isLoading) {
                 Box(Modifier.size(GLYPH_SLOT), contentAlignment = Alignment.Center) {
@@ -555,5 +620,13 @@ internal fun MiniPlayerNextGlyph(tint: Color, motion: PlayerSkipMotion) {
             .graphicsLayer { scaleY = 0.85f },
     )
 }
+
+internal fun shouldSpinMiniPlayerVinyl(
+    vinylEnabled: Boolean,
+    isPlaying: Boolean,
+    animationsActive: Boolean,
+    reduceAnimation: Boolean,
+    showsPicture: Boolean,
+): Boolean = vinylEnabled && isPlaying && animationsActive && !reduceAnimation && !showsPicture
 
 private val NEXT_GLYPH_SIZE = 25.dp

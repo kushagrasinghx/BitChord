@@ -1133,6 +1133,9 @@ object StreamResolver {
             }
             TrackLog.w(TAG, "video: NEWPIPE_VISIONOS ${c.height}p probe refused; next candidate", about = videoId)
         }
+        // Probe-refused candidates stamp the miss too, or every canvas
+        // ladder rung re-probes the same dead URLs.
+        if (ordered.isNotEmpty()) newPipeVideoMiss[videoId] = MonotonicClock.nowMs()
         return null
     }
 

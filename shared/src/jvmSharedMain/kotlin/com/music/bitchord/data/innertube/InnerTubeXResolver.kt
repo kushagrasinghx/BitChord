@@ -385,8 +385,18 @@ object InnerTubeXResolver {
                     // it so a later walk mints fresh, and ask the failsafe.
                     poTokenCache.keys.removeAll { it.startsWith("$videoId|") }
                 }
-                exhaustedUntil[videoId] = MonotonicClock.nowMs() + EXHAUSTED_TTL_MS
-                failsafeVideo(videoId, maxHeight, skip, cacheKey)?.let { return it }
+                // NETWORK: NewPipe would fail the same way and hold the
+                // extraction gate; AGE_RESTRICTED on a plain ask: let the
+                // caller escalate to signed-in clients first (the age ask
+                // itself still gets the failsafe below).
+                val failsafeWorthAsking =
+                    e.reason != StreamResolveException.Reason.NETWORK &&
+                        !(e.reason == StreamResolveException.Reason.AGE_RESTRICTED &&
+                            !ageRestricted)
+                if (failsafeWorthAsking) {
+                    exhaustedUntil[videoId] = MonotonicClock.nowMs() + EXHAUSTED_TTL_MS
+                    failsafeVideo(videoId, maxHeight, skip, cacheKey)?.let { return it }
+                }
                 if (skip.isEmpty()) throw e else return null
             } ?: return failsafeVideo(videoId, maxHeight, skip, cacheKey)
             // A live broadcast's video-only URL is a window that ends in

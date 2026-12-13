@@ -9,7 +9,7 @@ import { getBridge } from '@/extension/bridge';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
 import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
-import type { LyricsResult, SourceState } from '@/lyrics/repository';
+import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
 import { enabledSources } from '@/lyrics/settings';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
@@ -467,7 +467,7 @@ function ProviderPicker({
   videoId: trackId,
   flushTop = false,
 }: {
-  current: LyricsSourceId | null;
+  current: LyricsResultSource | null;
   full: boolean;
   videoId?: string;
   flushTop?: boolean;
@@ -480,7 +480,7 @@ function ProviderPicker({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [settings, setSettings] = useState(false);
   const close = useCallback(() => setAnchor(null), []);
-  const label = current ? sourceById(current)?.label : 'Lyrics';
+  const label = current === 'local' ? 'Local Storage' : current ? sourceById(current)?.label : 'Lyrics';
 
   return (
     // Shown on hover: in full screen it sits quietly above the lines; in the

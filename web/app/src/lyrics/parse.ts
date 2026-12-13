@@ -422,4 +422,20 @@ export function parseProvider(raw: string): Parsed | null {
   return lines.some((l) => l.text.trim()) ? { lines, ttml, ...(lrc ? { lrc } : {}) } : null;
 }
 
+/** Parses a locally saved sidecar lyrics file (`.ttml` or `.lrc`). */
+export function parseSavedLyrics(ext: 'ttml' | 'lrc', content: string): Parsed | null {
+  const trimmed = content.replace(/^\uFEFF/, '').trim();
+  if (!trimmed) return null;
+  if (ext === 'ttml') {
+    const normalized = unescapeTtml(trimmed);
+    const lines = parseTtml(normalized);
+    return lines.some((l) => l.text.trim()) ? { lines, ttml: normalized } : null;
+  }
+  let lines = parseEnhancedLrc(trimmed);
+  if (!lines.length) lines = parseLrc(trimmed);
+  const lrc = lines.length ? trimmed : null;
+  if (!lines.length) lines = plain(trimmed);
+  return lines.some((l) => l.text.trim()) ? { lines, ttml: null, ...(lrc ? { lrc } : {}) } : null;
+}
+
 export { plain as plainLines };

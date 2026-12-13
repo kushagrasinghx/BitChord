@@ -31,6 +31,8 @@ export interface FetchAudioOptions {
   preferM4a?: boolean;
   /** Target upper bitrate ceiling in bps (used by Standard quality downloads). */
   maxBitrate?: number;
+  /** Read from a locally downloaded copy when available (used by Automix analysis; disabled by downloads). */
+  allowLocal?: boolean;
 }
 
 /** googlevideo serves a direct URL in ranges; Android (vivi/InnerTubeX) asks for 512 KiB–1 MiB at a time. */
@@ -244,8 +246,24 @@ async function fetchSabrAudio(
 export async function fetchTrackAudio(
   videoId: string,
   signal?: AbortSignal,
-  { maxBytes = MAX_BYTES, onProgress, premium = false, preferM4a = false, maxBitrate }: FetchAudioOptions = {},
+  { maxBytes = MAX_BYTES, onProgress, premium = false, preferM4a = false, maxBitrate, allowLocal = true }: FetchAudioOptions = {},
 ): Promise<TrackAudio> {
+  if (allowLocal) {
+    const { resolveLocalDownload } = await import('@/playback/downloadedStore');
+    const local = await resolveLocalDownload(videoId).catch(() => null);
+    if (local) {
+      const res = await fetch(local.url, { signal, credentials: 'omit' });
+      if (res.ok) {
+        const bytes = await res.arrayBuffer();
+        onProgress?.(bytes.byteLength, bytes.byteLength);
+        return {
+          bytes,
+          musicVideo: false,
+          mime: res.headers.get('content-type') || (local.ext === 'flac' ? 'audio/flac' : 'audio/mp4'),
+        };
+      }
+    }
+  }
   const resolved = await resolveDirectOrSabr(videoId, undefined, premium, preferM4a, maxBitrate);
   if (resolved.kind === 'sabr') {
     return fetchSabrAudio(resolved.resolved, signal, maxBytes, onProgress, preferM4a, maxBitrate);

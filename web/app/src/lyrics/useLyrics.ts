@@ -6,6 +6,7 @@ import { onGranted } from './http';
 import { forgetLyrics, lookupLyrics, type LyricsResult, type SourceState } from './repository';
 import { useLyricsSettings } from './settings';
 import type { LyricsSourceId } from './sources';
+import { useDownloads } from '@/playback/downloadedStore';
 
 /** Per track: the provider the user picked in the panel, and how each provider's search went. */
 interface LyricsUi {
@@ -42,11 +43,12 @@ export function useLyrics() {
   const title = usePlayer((s) => s.nowPlaying?.title ?? '');
   const artist = usePlayer((s) => s.nowPlaying?.artist ?? '');
   const only = useLyricsUi((s) => (videoId ? s.picked[videoId] : undefined));
+  const downloadedPath = useDownloads((s) => (videoId ? (s.downloaded[videoId] ?? null) : null));
   const order = useLyricsSettings((s) => s.order.filter((id) => !s.disabled.includes(id)).join(','));
   const preferSyllables = useLyricsSettings((s) => s.preferSyllables);
 
   return useQuery<LyricsResult | null>({
-    queryKey: ['lyrics', videoId, title, artist, only ?? null, order, preferSyllables],
+    queryKey: ['lyrics', videoId, title, artist, only ?? null, downloadedPath, order, preferSyllables],
     enabled: !!videoId && !!title,
     staleTime: Infinity,
     gcTime: 30 * 60_000,

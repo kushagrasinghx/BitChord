@@ -14,8 +14,30 @@ import { downloadAnimatedSongArt, type DownloadedAnimatedArt } from '@/playback/
 import { fetchTrackCover, tagAudioFile } from '@/playback/mediaTagger';
 import { premiumRouteActive } from '@/playback/youtube/premium';
 import { trackLog } from '@/playback/trackLog';
+import {
+  hasLocalDownload,
+  localDownloadUrlForPath,
+  persistDownloaded,
+  persistDownloadedMeta,
+  resolveLocalDownload,
+  setDownloadedEntry,
+  useDownloads,
+  type CollectionDownload,
+  type DownloadedTrackMeta,
+  type ResolvedLocalDownload,
+} from '@/playback/downloadedStore';
 import { usePlayer } from '@/state/player';
 import { toast } from '@/state/toast';
+
+export {
+  hasLocalDownload,
+  localDownloadUrlForPath,
+  resolveLocalDownload,
+  useDownloads,
+  type CollectionDownload,
+  type DownloadedTrackMeta,
+  type ResolvedLocalDownload,
+};
 
 /**
  * Saving a song for offline (the phone's Download row). On the desktop app,
@@ -38,40 +60,6 @@ export interface DownloadSettings {
 }
 
 const PREFS_KEY = 'bitchord:downloads';
-const DOWNLOADED_KEY = 'bitchord:downloaded-tracks';
-const DOWNLOADED_META_KEY = 'bitchord:downloaded-meta';
-
-export interface DownloadedTrackMeta {
-  track: Track;
-  ext: string;
-  sizeBytes: number;
-  downloadedAt: number;
-  lyricsExt?: 'ttml' | 'lrc' | null;
-  animatedArtExt?: string | null;
-}
-
-function loadDownloadedMeta(): Record<string, DownloadedTrackMeta> {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(DOWNLOADED_META_KEY) ?? '{}') as Record<string, unknown>;
-    const out: Record<string, DownloadedTrackMeta> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (v && typeof v === 'object' && 'track' in v) {
-        out[k] = v as DownloadedTrackMeta;
-      }
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function persistDownloadedMeta(meta: Record<string, DownloadedTrackMeta>): void {
-  try {
-    localStorage.setItem(DOWNLOADED_META_KEY, JSON.stringify(meta));
-  } catch {
-    // Storage full or unavailable.
-  }
-}
 
 function loadSettings(): DownloadSettings {
   try {
@@ -90,61 +78,12 @@ function loadSettings(): DownloadSettings {
   }
 }
 
-function loadDownloaded(): Record<string, string> {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(DOWNLOADED_KEY) ?? '{}') as Record<string, unknown>;
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === 'string' && v) out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function persistDownloaded(downloaded: Record<string, string>): void {
-  try {
-    localStorage.setItem(DOWNLOADED_KEY, JSON.stringify(downloaded));
-  } catch {
-    // Storage full or unavailable.
-  }
-}
-
 export const useDownloadSettings = create<DownloadSettings>()(() => loadSettings());
 
 export function setDownloadSettings(change: Partial<DownloadSettings>): void {
   useDownloadSettings.setState(change);
   localStorage.setItem(PREFS_KEY, JSON.stringify(useDownloadSettings.getState()));
 }
-
-export interface CollectionDownload {
-  albumId: string;
-  title: string;
-  total: number;
-  completed: number;
-  failed: number;
-  trackIds: string[];
-}
-
-/** Tracks being saved, completed paths, rich metadata, failure reasons, and active album batches. */
-interface DownloadsState {
-  active: Record<string, number>;
-  activeMeta: Record<string, Track>;
-  downloaded: Record<string, string>;
-  meta: Record<string, DownloadedTrackMeta>;
-  failed: Record<string, string>;
-  collections: Record<string, CollectionDownload>;
-}
-
-export const useDownloads = create<DownloadsState>()(() => ({
-  active: {},
-  activeMeta: {},
-  downloaded: loadDownloaded(),
-  meta: loadDownloadedMeta(),
-  failed: {},
-  collections: {},
-}));
 
 const controllers = new Map<string, AbortController>();
 const collectionControllers = new Map<string, { abort: AbortController; trackIds: string[] }>();
@@ -182,22 +121,6 @@ const setProgress = (videoId: string, fraction: number | null, track?: Track) =>
       if (track) activeMeta[videoId] = track;
     }
     return { active, activeMeta };
-  });
-
-const setDownloadedEntry = (videoId: string, path: string | null, entryMeta?: DownloadedTrackMeta) =>
-  useDownloads.setState((s) => {
-    const downloaded = { ...s.downloaded };
-    const meta = { ...s.meta };
-    if (path === null) {
-      delete downloaded[videoId];
-      delete meta[videoId];
-    } else {
-      downloaded[videoId] = path;
-      if (entryMeta) meta[videoId] = entryMeta;
-    }
-    persistDownloaded(downloaded);
-    persistDownloadedMeta(meta);
-    return { downloaded, meta };
   });
 
 const setFailure = (videoId: string, reason: string | null) =>
@@ -516,7 +439,7 @@ async function resolveActiveLyrics(track: Track): Promise<LyricsResult | null> {
         durationMs: Math.round((durationSec || 0) * 1000),
         album: track.album?.name ?? null,
       },
-      only ? { only } : undefined,
+      { ...(only && { only }), ignoreLocal: true },
     ),
     METADATA_TIMEOUT_MS,
     null,
@@ -676,6 +599,7 @@ export async function downloadTrack(track: Track, options?: DownloadTrackOptions
         maxBytes: Number.POSITIVE_INFINITY,
         premium: premiumRouteActive(),
         preferM4a: true,
+        allowLocal: false,
         maxBitrate: quality === 'standard' ? STANDARD_MAX_BITRATE : undefined,
         onProgress: (read, total) => total && setProgress(id, read / total),
       });

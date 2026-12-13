@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
 }));
 
 import { APP_SUBFOLDERS, ensureAppFolders } from './appPaths';
-import { cleanFileName, deleteDownload, downloadExists, listDownloads, readDownloadCover, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
+import { cleanFileName, deleteDownload, downloadExists, handleLocalAudioRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 
 beforeEach(() => {
   musicRoot = mkdtempSync(join(tmpdir(), 'bitchord-dl-test-'));
@@ -138,5 +138,47 @@ describe('desktop downloads storage', () => {
     expect(cover?.mime).toBe('image/jpeg');
     expect(Buffer.from(cover!.bytes)).toEqual(coverBytes);
     expect(await readDownloadCover('../outside.flac')).toBeNull();
+  });
+
+  it('serves local downloaded audio over HTTP 200 and 206 byte ranges safely', async () => {
+    const sample = new Uint8Array([0x66, 0x4c, 0x61, 0x43, 10, 20, 30, 40]);
+    await saveDownload('Local Song', 'flac', sample);
+
+    const fullRes = await handleLocalAudioRequest(new Request('bitchord-local://track/Local%20Song.flac'));
+    expect(fullRes.status).toBe(200);
+    expect(fullRes.headers.get('content-type')).toBe('audio/flac');
+    expect(fullRes.headers.get('accept-ranges')).toBe('bytes');
+    expect(new Uint8Array(await fullRes.arrayBuffer())).toEqual(sample);
+
+    const rangeRes = await handleLocalAudioRequest(
+      new Request('bitchord-local://track/Local%20Song.flac', { headers: { range: 'bytes=2-5' } }),
+    );
+    expect(rangeRes.status).toBe(206);
+    expect(rangeRes.headers.get('content-range')).toBe('bytes 2-5/8');
+    expect(new Uint8Array(await rangeRes.arrayBuffer())).toEqual(new Uint8Array([0x61, 0x43, 10, 20]));
+
+    const badRange = await handleLocalAudioRequest(
+      new Request('bitchord-local://track/Local%20Song.flac', { headers: { range: 'bytes=50-60' } }),
+    );
+    expect(badRange.status).toBe(416);
+
+    const traversal = await handleLocalAudioRequest(new Request('bitchord-local://track/..%2Foutside.flac'));
+    expect(traversal.status).toBe(404);
+  });
+
+  it('reads saved sidecar lyrics (preferring .ttml then .lrc) safely from Music/BitChord/lyrics', async () => {
+    const songPath = await saveDownload('Offline Track', 'm4a', new Uint8Array([1, 2, 3, 4]));
+    expect(await readLyrics(songPath)).toBeNull();
+
+    await saveLyrics('Offline Track', 'lrc', '[00:01.00]From LRC');
+    expect(await readLyrics(songPath)).toEqual({ ext: 'lrc', content: '[00:01.00]From LRC' });
+
+    await saveLyrics('Offline Track', 'ttml', '<tt><body><div><p begin="1s" end="3s">From TTML</p></div></body></tt>');
+    expect(await readLyrics(songPath)).toEqual({
+      ext: 'ttml',
+      content: '<tt><body><div><p begin="1s" end="3s">From TTML</p></div></body></tt>',
+    });
+
+    expect(await readLyrics(join(musicRoot, 'outside.m4a'))).toBeNull();
   });
 });

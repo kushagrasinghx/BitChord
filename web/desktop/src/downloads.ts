@@ -1,7 +1,8 @@
 import { shell } from 'electron';
-import { existsSync } from 'node:fs';
-import { readdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { createReadStream, existsSync } from 'node:fs';
+import { readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, join, normalize, relative, sep } from 'node:path';
+import { Readable } from 'node:stream';
 import { ensureAppFolders } from './appPaths';
 import { readEmbeddedCover, readMediaTags, type EmbeddedCover } from './mediaTags';
 
@@ -128,6 +129,123 @@ export interface ListedDownloadFile {
   coverUrl: string | null;
 }
 
+export interface ResolvedLocalAudio {
+  path: string;
+  mime: string;
+  sizeBytes: number;
+}
+
+const AUDIO_MIME_BY_EXT: Record<string, string> = {
+  '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4',
+  '.mp4': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.alac': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
+  '.opus': 'audio/ogg',
+  '.ogg': 'audio/ogg',
+  '.webm': 'audio/webm',
+  '.wav': 'audio/wav',
+};
+
+/** Validates and resolves a downloaded audio file inside `BitChord/songs` for streaming playback. */
+export async function resolveLocalAudioFile(fileName: unknown): Promise<ResolvedLocalAudio | null> {
+  if (typeof fileName !== 'string' || !fileName || basename(fileName) !== fileName) return null;
+  const songs = songsDir();
+  const target = normalize(join(songs, fileName));
+  if (!isInside(songs, target, AUDIO_EXTENSIONS)) return null;
+  const info = await stat(target).catch(() => null);
+  if (!info?.isFile()) return null;
+  const ext = extname(fileName).toLowerCase();
+  return {
+    path: target,
+    mime: AUDIO_MIME_BY_EXT[ext] ?? 'application/octet-stream',
+    sizeBytes: info.size,
+  };
+}
+
+function parseByteRange(header: string, sizeBytes: number): { start: number; end: number } | 'unsatisfiable' | null {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(header.trim());
+  if (!match) return null;
+  const [, rawStart, rawEnd] = match;
+  if (!rawStart && !rawEnd) return null;
+
+  let start: number;
+  let end: number;
+  if (!rawStart) {
+    const suffix = Number(rawEnd);
+    if (!Number.isFinite(suffix) || suffix <= 0) return 'unsatisfiable';
+    start = Math.max(0, sizeBytes - suffix);
+    end = sizeBytes - 1;
+  } else {
+    start = Number(rawStart);
+    end = rawEnd ? Math.min(sizeBytes - 1, Number(rawEnd)) : sizeBytes - 1;
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= sizeBytes || end < start) {
+    return 'unsatisfiable';
+  }
+  return { start, end };
+}
+
+/** Handles `bitchord-local://track/<fileName>` with HTTP Range support and CORS headers. */
+export async function handleLocalAudioRequest(request: Request): Promise<Response> {
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Content-Type, Accept-Ranges',
+    'Accept-Ranges': 'bytes',
+  };
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: { ...cors, 'Access-Control-Allow-Methods': 'GET, HEAD', 'Access-Control-Allow-Headers': 'Range' },
+    });
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response(null, { status: 405, headers: cors });
+  }
+
+  let fileName = '';
+  try {
+    fileName = decodeURIComponent(new URL(request.url).pathname.replace(/^\/+/, ''));
+  } catch {
+    return new Response(null, { status: 400, headers: cors });
+  }
+  const file = await resolveLocalAudioFile(fileName);
+  if (!file) return new Response(null, { status: 404, headers: cors });
+
+  const rangeHeader = request.headers.get('range');
+  if (rangeHeader) {
+    const parsed = parseByteRange(rangeHeader, file.sizeBytes);
+    if (parsed === 'unsatisfiable') {
+      return new Response(null, {
+        status: 416,
+        headers: { ...cors, 'Content-Range': `bytes */${file.sizeBytes}` },
+      });
+    }
+    if (parsed) {
+      const length = parsed.end - parsed.start + 1;
+      const headers = {
+        ...cors,
+        'Content-Type': file.mime,
+        'Content-Length': String(length),
+        'Content-Range': `bytes ${parsed.start}-${parsed.end}/${file.sizeBytes}`,
+      };
+      if (request.method === 'HEAD') return new Response(null, { status: 206, headers });
+      const body = Readable.toWeb(createReadStream(file.path, { start: parsed.start, end: parsed.end })) as ReadableStream;
+      return new Response(body, { status: 206, headers });
+    }
+  }
+
+  const headers = {
+    ...cors,
+    'Content-Type': file.mime,
+    'Content-Length': String(file.sizeBytes),
+  };
+  if (request.method === 'HEAD') return new Response(null, { status: 200, headers });
+  const body = Readable.toWeb(createReadStream(file.path)) as ReadableStream;
+  return new Response(body, { status: 200, headers });
+}
+
 /** Reads embedded cover art for a file inside `BitChord/songs`, guarding against path traversal. */
 export async function readDownloadCover(fileName: unknown): Promise<EmbeddedCover | null> {
   if (typeof fileName !== 'string' || !fileName || basename(fileName) !== fileName) return null;
@@ -183,6 +301,22 @@ export async function listDownloads(): Promise<ListedDownloadFile[]> {
     }),
   );
   return results.filter((item): item is ListedDownloadFile => item !== null).sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+
+/** Reads sidecar lyrics (`.ttml` or `.lrc`) saved alongside a downloaded song in `BitChord/lyrics`. */
+export async function readLyrics(songPath: unknown): Promise<{ ext: 'ttml' | 'lrc'; content: string } | null> {
+  if (typeof songPath !== 'string' || !songPath) return null;
+  const target = normalize(songPath);
+  if (!isInside(songsDir(), target, AUDIO_EXTENSIONS)) return null;
+  const stem = basename(target, extname(target));
+  const lyrics = lyricsDir();
+  for (const ext of ['ttml', 'lrc'] as const) {
+    const sidecar = join(lyrics, `${stem}.${ext}`);
+    if (!existsSync(sidecar)) continue;
+    const content = await readFile(sidecar, 'utf8').catch(() => '');
+    if (content.trim()) return { ext, content };
+  }
+  return null;
 }
 
 /** Deletes [path] from `BitChord/songs` along with matching lyrics and animated art sidecars. */

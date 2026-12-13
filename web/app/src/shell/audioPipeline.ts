@@ -129,9 +129,11 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
 
   const sourceValue = !stream
     ? '—'
-    : stream.mode === 'addon'
-      ? stream.client
-      : `YouTube (${stream.client})`;
+    : stream.mode === 'local'
+      ? 'Local Storage'
+      : stream.mode === 'addon'
+        ? stream.client
+        : `YouTube (${stream.client})`;
 
   const formatValue = !stream
     ? '—'

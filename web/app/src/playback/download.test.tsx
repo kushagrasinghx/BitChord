@@ -565,6 +565,8 @@ describe('TrackMenu download UI lifecycle', () => {
     });
     const completedMenu = document.body.querySelector('[role="menu"]');
     expect(completedMenu?.textContent).toContain('Downloaded');
+    expect(completedMenu?.textContent).toContain('Remove');
+    expect(completedMenu?.textContent).not.toContain('Delete');
     expect(completedMenu?.querySelector('.text-key')).toBeNull();
 
     act(() => {

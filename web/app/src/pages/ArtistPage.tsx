@@ -64,14 +64,14 @@ function luminance(color: string): number {
   return rgb ? rgbLuminance(rgb) : 0;
 }
 
-function fitContrast(color: string, onDarkSurface: boolean): string {
+function fitContrast(color: string, onDarkSurface: boolean, minDarkLuminance = 0.22): string {
   const rgb = parseRgb(color);
   if (!rgb) return color;
   let lum = rgbLuminance(rgb);
   const target: [number, number, number] = onDarkSurface ? [255, 255, 255] : [0, 0, 0];
   let cur: [number, number, number] = rgb;
   // Blend gently toward white/black until readable against the backdrop while keeping the artist's hue.
-  if (onDarkSurface && lum < 0.2) {
+  if (onDarkSurface && lum < minDarkLuminance) {
     for (let t = 0.15; t <= 1; t += 0.1) {
       cur = [
         Math.round(rgb[0] + (target[0] - rgb[0]) * t),
@@ -79,7 +79,7 @@ function fitContrast(color: string, onDarkSurface: boolean): string {
         Math.round(rgb[2] + (target[2] - rgb[2]) * t),
       ];
       lum = rgbLuminance(cur);
-      if (lum >= 0.22) break;
+      if (lum >= minDarkLuminance) break;
     }
   } else if (!onDarkSurface && lum > 0.38) {
     for (let t = 0.15; t <= 1; t += 0.1) {
@@ -490,11 +490,8 @@ export default function ArtistPage() {
   usePageTint(tint);
   const rawArtistColor = pickRawArtistColor(useAppleVisual ? apple : null, heroColor?.accent);
   const sidebarArtistIconColor = pickArtistIconColor(rawArtistColor, isDarkTheme);
-  const heroArtistIconColor = rawArtistColor
-    ? fitContrast(rawArtistColor, darkSurface)
-    : darkSurface
-      ? '#ffffff'
-      : '#111111';
+  // Overlay controls always sit inside a dark smoked-glass pill so keeping a luminous artist tint (>= 0.62) guarantees legibility on both white and black photos.
+  const heroArtistIconColor = rawArtistColor ? fitContrast(rawArtistColor, true, 0.62) : '#ffffff';
   useArtistIconColor(sidebarArtistIconColor);
 
   if (missing) return <NeedsExtension />;
@@ -529,14 +526,6 @@ export default function ArtistPage() {
   const heroGlassStyle = {
     aspectRatio: String(heroAspect),
     '--hero-artist-icon': heroArtistIconColor,
-    ...(darkSurface
-      ? {}
-      : {
-          '--glass-overlay-bg': 'rgba(255, 255, 255, 0.42)',
-          '--glass-overlay-hover': 'rgba(255, 255, 255, 0.62)',
-          '--glass-overlay-ring': 'rgba(0, 0, 0, 0.14)',
-          '--glass-overlay-highlight': 'rgba(255, 255, 255, 0.65)',
-        }),
   } as CSSProperties;
 
   return (

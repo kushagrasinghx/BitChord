@@ -413,7 +413,6 @@ internal fun InlineQueue(
     /** Android player only; standalone queues keep their current header. */
     playbackControls: (@Composable () -> Unit)? = null,
     repeatMode: Int = RepeatModes.OFF,
-    shuffleEnabled: Boolean = false,
     queueVisit: Int? = null,
 ) {
     val showHistory by PlayerSettings.showQueueHistory.collectAsStateWithLifecycle()
@@ -760,9 +759,7 @@ internal fun InlineQueue(
                         }
                     }
                     if (showEmptyHeader) {
-                        val source = if (tracks.nowPlaying != null && autoplayEnabled &&
-                            shuffleEnabled && repeatMode == RepeatModes.ALL
-                        ) {
+                        val source = if (tracks.nowPlaying != null && autoplayEnabled && repeatMode == RepeatModes.ALL) {
                             Res.string.queue_from_autoplay_repeat_all
                         } else {
                             Res.string.queue_is_empty

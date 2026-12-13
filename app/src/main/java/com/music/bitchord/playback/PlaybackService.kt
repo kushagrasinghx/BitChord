@@ -31,6 +31,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.core.net.toUri
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
@@ -7729,6 +7730,32 @@ class PlaybackService : MediaLibraryService() {
         // the queue itself, which is what the app's shuffle plays.
         player.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(player.mediaItemCount))
         player.repeatMode = AppSettings.repeatMode.value
+        applyAudioOffloadPreference(player)
+    }
+
+    private fun applyAudioOffloadPreference(player: ExoPlayer) {
+        val enabled = shouldEnableAudioOffload(
+            offloadEnabled = AppSettings.audioOffload.value,
+            bitPerfectActive = AppSettings.bitPerfectMode.value != BitPerfectMode.OFF,
+            equalizerEnabled = AppSettings.equalizerEnabled.value,
+            spatialAudio = AppSettings.spatialAudio.value,
+            crossfadeActive = AppSettings.crossfadeSeconds.value > 0 || AppSettings.smartFadeEnabled.value,
+            playbackSpeed = AppSettings.playbackSpeed.value,
+            skipSilence = AppSettings.skipSilence.value,
+        )
+        val mode = if (enabled) {
+            AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+        } else {
+            AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+        }
+        val prefs = AudioOffloadPreferences.Builder()
+            .setAudioOffloadMode(mode)
+            .setIsGaplessSupportRequired(true)
+            .build()
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setAudioOffloadPreferences(prefs)
+            .build()
     }
 
     /**
@@ -8110,6 +8137,9 @@ class PlaybackService : MediaLibraryService() {
                 BitPerfectOutput.refreshReady(this@PlaybackService)
                 if (mode == BitPerfectMode.USB_DIRECT) UsbDirectDevices.requestPermission(this@PlaybackService)
             }
+        }
+        scope.launch {
+            AppSettings.audioOffload.drop(1).collect { eachPlayer(::applyAudioOffloadPreference) }
         }
         scope.launch {
             AppSettings.bitPerfectMode.drop(1).collect { requestOutputReconfiguration(rebuild = true) }
@@ -10994,4 +11024,20 @@ internal fun isControllerAllowed(
     automotive ||
     autoCompanion ||
     packageName in TRUSTED_CONTROLLER_PACKAGES
+
+internal fun shouldEnableAudioOffload(
+    offloadEnabled: Boolean,
+    bitPerfectActive: Boolean,
+    equalizerEnabled: Boolean,
+    spatialAudio: Boolean,
+    crossfadeActive: Boolean,
+    playbackSpeed: Float,
+    skipSilence: Boolean,
+): Boolean = offloadEnabled &&
+    !bitPerfectActive &&
+    !equalizerEnabled &&
+    !spatialAudio &&
+    !crossfadeActive &&
+    playbackSpeed == 1f &&
+    !skipSilence
 

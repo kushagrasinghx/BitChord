@@ -1498,4 +1498,6 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="confirm_delete_count" translatable="false">Delete (%1$d)</string>
+    <string name="deleted_downloads_count" translatable="false">Removed %1$d downloads</string>
 </resources>

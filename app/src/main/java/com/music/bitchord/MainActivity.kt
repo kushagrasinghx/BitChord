@@ -3353,10 +3353,17 @@ private fun BitChordApp(
                                             ),
                                         )
                                     },
+                                    onPlayNext = if (isDownloads || isCache) playSongsNext else null,
+                                    onAddToQueue = if (isDownloads || isCache) addSongsToQueue else null,
                                     onDelete = if (isDownloads) {
                                         { selected ->
                                             scope.launch {
-                                                selected.forEach { song -> Downloads.delete(context, song.videoId) }
+                                                val removed = Downloads.deleteBatch(context, selected.map { it.videoId })
+                                                Toast.makeText(
+                                                    context,
+                                                    context.getString(R.string.deleted_downloads_count, removed),
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
                                             }
                                         }
                                     } else {

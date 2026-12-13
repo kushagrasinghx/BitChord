@@ -556,6 +556,35 @@ object Downloads {
         deleted
     }
 
+    /**
+     * Delete all downloaded files for [videoIds] in one batch and prune their
+     * records atomically without touching playlists or likes.
+     */
+    suspend fun deleteBatch(context: Context, videoIds: Collection<String>): Int = withContext(Dispatchers.IO) {
+        val targetIds = videoIds.toSet()
+        if (targetIds.isEmpty()) return@withContext 0
+        val snapshot = _saved.value
+        var removedCount = 0
+        val deletedIds = HashSet<String>(targetIds.size)
+        for (id in targetIds) {
+            val uriString = snapshot[id] ?: continue
+            if (DownloadStore.delete(context, uriString.toUri())) {
+                removedCount++
+            }
+            deletedIds += id
+        }
+        if (deletedIds.isNotEmpty()) {
+            record(
+                saved = { pruneIds(it, deletedIds) },
+                meta = { pruneIds(it, deletedIds) },
+            )
+        }
+        removedCount
+    }
+
+    internal fun <T> pruneIds(entries: Map<String, T>, idsToRemove: Set<String>): Map<String, T> =
+        if (idsToRemove.isEmpty()) entries else entries - idsToRemove
+
     private fun forget(videoId: String) {
         record(saved = { it - videoId }, meta = { it - videoId })
     }

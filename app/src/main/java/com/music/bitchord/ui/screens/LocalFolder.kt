@@ -91,6 +91,7 @@ import com.music.bitchord.ui.components.longPressMenuClickable
 import com.music.bitchord.ui.components.rememberRemoteArtworkUrl
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.theme.ArtworkPalette
 
 /**
@@ -127,6 +128,8 @@ class LocalFolder(
     val onOpenGroup: (LocalGroup) -> Unit,
     /** An album or artist held — its menu, with the rows it covers in hand. */
     val onGroupLongPress: (LocalGroup) -> Unit,
+    val onPlayNext: ((List<Song>) -> Unit)? = null,
+    val onAddToQueue: ((List<Song>) -> Unit)? = null,
     val onDelete: ((List<Song>) -> Unit)? = null,
     /** Copies the selection to WebDAV; null (no server configured) hides the action. */
     val onUpload: ((List<Song>) -> Unit)? = null,
@@ -816,6 +819,7 @@ internal fun LocalFolderSelectionBar(
 ) {
     val count = state.selectedIds.size
     val allSelected = songs.isNotEmpty() && songs.all { it.videoId in state.selectedIds }
+    var confirmingDelete by remember(count) { mutableStateOf(false) }
     fun chosen() = songs.filter { it.videoId in state.selectedIds }.also { state.clear() }
     val shape = RoundedCornerShape(14.dp)
     val dark = isSystemInDarkTheme()
@@ -842,6 +846,24 @@ internal fun LocalFolderSelectionBar(
             color = if (dark) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
+        folder.onPlayNext?.let { playNext ->
+            SelectionAction(
+                icon = SfIcons.PlayNext,
+                label = stringResource(R.string.play_next),
+                color = MaterialTheme.colorScheme.primary,
+                enabled = count > 0,
+                onClick = { playNext(chosen()) },
+            )
+        }
+        folder.onAddToQueue?.let { addToQueue ->
+            SelectionAction(
+                icon = SfIcons.PlayLast,
+                label = stringResource(R.string.add_to_queue),
+                color = MaterialTheme.colorScheme.primary,
+                enabled = count > 0,
+                onClick = { addToQueue(chosen()) },
+            )
+        }
         folder.onUpload?.let { upload ->
             SelectionAction(
                 icon = Icons.Rounded.FileUpload,
@@ -870,13 +892,28 @@ internal fun LocalFolderSelectionBar(
             )
         }
         folder.onDelete?.let { delete ->
-            SelectionAction(
-                icon = Icons.Rounded.Delete,
-                label = stringResource(R.string.delete),
-                color = DESTRUCTIVE,
-                enabled = count > 0,
-                onClick = { delete(chosen()) },
-            )
+            if (confirmingDelete) {
+                TextButton(
+                    onClick = {
+                        confirmingDelete = false
+                        delete(chosen())
+                    },
+                    enabled = count > 0,
+                ) {
+                    Text(
+                        text = stringResource(R.string.confirm_delete_count, count),
+                        color = DESTRUCTIVE,
+                    )
+                }
+            } else {
+                SelectionAction(
+                    icon = Icons.Rounded.Delete,
+                    label = stringResource(R.string.delete),
+                    color = DESTRUCTIVE,
+                    enabled = count > 0,
+                    onClick = { confirmingDelete = true },
+                )
+            }
         }
         TextButton(onClick = state::clear) { Text(stringResource(R.string.cancel)) }
     }

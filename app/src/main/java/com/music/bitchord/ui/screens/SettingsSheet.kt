@@ -1434,7 +1434,7 @@ fun SettingsScreen(
                 val carLyricsTitle = stringResource(R.string.bluetooth_car_lyrics)
                 row(carLyricsTitle, "bluetooth", "car", "avrcp", "lyrics", "stereo") {
                     SettingsRow(
-                        icon = SfIcons.Lyrics,
+                        icon = SfIcons.Notes,
                         title = carLyricsTitle,
                         subtitle = stringResource(R.string.bluetooth_car_lyrics_subtitle),
                         trailing = {

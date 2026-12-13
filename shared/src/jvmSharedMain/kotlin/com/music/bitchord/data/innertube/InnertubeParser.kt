@@ -1397,9 +1397,14 @@ object InnertubeParser {
             artists = completeArtistCredits(artist.orEmpty(), credits.artists),
             albumId = credits.albumId,
             albumName = credits.albumName,
-            // A catalogue track is credited "Artist • Album • Year"; the
-            // matching music video is "Artist • 417M views • 2.4M likes".
-            isVideo = byline.any { it.contains("views", ignoreCase = true) },
+            // YouTube's own type is the authority, as in [rowIsVideo]:
+            // the official video itself (Attention, nfs8NYg7yQM) arrived
+            // here credited like a catalogue row, so the byline heuristic
+            // labelled the music video "audio" and Convert then hunted a
+            // distinct twin that does not exist. ATV = catalogue audio,
+            // anything else = video upload; byline only when type absent.
+            isVideo = renderer.musicVideoType()?.let { it != MUSIC_VIDEO_TYPE_ATV }
+                ?: byline.any { it.contains("views", ignoreCase = true) },
             isExplicit = renderer.hasExplicitBadge(),
         )
     }
@@ -1439,6 +1444,21 @@ object InnertubeParser {
             return VersionPair(song.copy(isVideo = !wantAudio), timeMapOf(asCounterpart)?.inverted())
         }
         return null
+    }
+
+    /**
+     * Whether [videoId] itself is a music-video upload, read off its own
+     * row in a `next` response — the self-check for a track that arrived
+     * mislabelled as audio when it IS the official video (Attention).
+     * YouTube's type decides: ATV answers false (a catalogue track never
+     * certifies itself, XYZ/Ashke stay on the distinct-twin path), any
+     * other type true. Null when the response carries no typed row for
+     * the id, which proves nothing either way.
+     */
+    fun parseSelfIsVideo(root: JsonElement, videoId: String): Boolean? {
+        val row = collectRenderers(root, "playlistPanelVideoRenderer")
+            .firstOrNull { it.s("videoId") == videoId } ?: return null
+        return row.musicVideoType()?.let { it != MUSIC_VIDEO_TYPE_ATV }
     }
 
     /**

@@ -78,8 +78,38 @@ object WavrCanvasStatus {
  * The looping clip some releases publish alongside their cover, for [song], or
  * null — a miss is the normal answer.
  */
+/** Krishna's order as a rank: Apple over Spotify over floor (other/video loop). */
+private fun canvasRank(artwork: CanvasArtwork?): Int = when (artwork?.source) {
+    CanvasSource.APPLE -> 3
+    CanvasSource.SPOTIFY -> 2
+    null -> 0
+    else -> 1
+}
+
+/**
+ * Adopts [candidate] over [current] only upwards. Art that is showing
+ * must stay: a cache miss (null) or a lower-ranked clip landing later
+ * used to replace/downgrade the cover mid-song ("art load hua toh
+ * pera nhi"). Same title/artist only; a higher rank always wins, so
+ * Spotify still replaces the floor and Apple replaces Spotify.
+ */
+private fun adoptCanvas(
+    current: CanvasArtwork?,
+    candidate: CanvasArtwork?,
+    song: Song,
+    disableSpotifyCanvas: Boolean,
+): CanvasArtwork? {
+    val usable = candidate?.takeIf {
+        (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
+            it.matches(song.title, song.artist, song.albumName)
+    }
+    if (usable == null) return current
+    val held = current?.takeIf { it.matches(song.title, song.artist, song.albumName) }
+    return if (held == null || canvasRank(usable) > canvasRank(held)) usable else held
+}
+
 @Composable
-internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
+internal fun rememberCanvasArtwork(song: Song, displayAllowed: Boolean = true): CanvasArtwork? {
     val canvasEnabled by PlayerSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOverCellular by PlayerSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val disableSpotifyCanvas by PlayerSettings.disableSpotifyCanvas.collectAsStateWithLifecycle()
@@ -137,12 +167,9 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
             // in the settled cache, neither of which costs data) and report
             // exactly that; an unsearched song reports searching, so the
             // menu waits instead of claiming there is no clip.
-            canvas = canvas?.takeIf {
-                (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
-                    it.matches(song.title, song.artist, song.albumName)
-            } ?: PlayerPlatform.host.cachedCanvas(song)?.takeIf {
-                it.matches(song.title, song.artist, song.albumName)
-            }
+            canvas = adoptCanvas(
+                canvas, PlayerPlatform.host.cachedCanvas(song), song, disableSpotifyCanvas,
+            )
             CanvasMenuStatus.publish(song.videoId, hasClip = canvas != null, searching = !searched)
             return@LaunchedEffect
         }
@@ -154,11 +181,9 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         // search, so the same clip — and only while it still *answers* to
         // what is playing: [CanvasArtwork.matches] is what stops a preserved
         // clip from being a different song's that happens to share a title.
-        canvas = PlayerPlatform.host.cachedCanvas(song)
-            ?: canvas?.takeIf {
-                (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
-                    it.matches(song.title, song.artist, song.albumName)
-            }
+        canvas = adoptCanvas(
+            canvas, PlayerPlatform.host.cachedCanvas(song), song, disableSpotifyCanvas,
+        )
 
         // The album name is looked up separately and lands a moment after the
         // player opens, and it is the field that makes the catalogue searches
@@ -172,7 +197,9 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         // Laya's album settle: give the album name its moment to land
         // before searching without it (it restarts this effect on arrival).
         if (canvas == null && song.albumName == null) delay(ALBUM_SETTLE_MS)
-        canvas = PlayerPlatform.host.canvasFor(song) ?: canvas
+        canvas = adoptCanvas(
+            canvas, PlayerPlatform.host.canvasFor(song), song, disableSpotifyCanvas,
+        )
         // A first miss is often just early: the video twin is still
         // warming (Convert proves it seconds later) or extraction was
         // refused once. Settling on it published "No animated clip
@@ -183,7 +210,9 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         while (canvas == null && retries < 3) {
             retries++
             delay(1_500L * retries)
-            canvas = PlayerPlatform.host.canvasFor(song)
+            canvas = adoptCanvas(
+                canvas, PlayerPlatform.host.canvasFor(song), song, disableSpotifyCanvas,
+            )
             if (canvas != null) {
                 com.music.bitchord.data.TrackLog.d(
                     "Canvas",
@@ -192,11 +221,14 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
                 )
             }
         }
-        // Upgrade: floor/Spotify showing must yield to Apple when it lands.
-        if (canvas != null && canvas?.source != CanvasSource.APPLE) {
+        // Upgrade: whatever is showing must yield to a higher rank when
+        // it lands — Spotify over the floor, Apple over Spotify. The
+        // rank guard means this pass can never downgrade the cover.
+        if (canvas != null && canvasRank(canvas) < 3) {
             delay(6_000L)
-            val upgraded = PlayerPlatform.host.canvasFor(song)
-            if (upgraded?.source == CanvasSource.APPLE) canvas = upgraded
+            canvas = adoptCanvas(
+                canvas, PlayerPlatform.host.canvasFor(song), song, disableSpotifyCanvas,
+            )
         }
         if (canvas == null) {
             com.music.bitchord.data.TrackLog.w(
@@ -219,7 +251,9 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // screen in the same frame, not when the effect above gets round to it.
     // The animated-art switch acts here and only here: off means the still
     // sleeve draws, while [knownClip] and its menu status stay found.
-    val shown = knownClip?.takeIf { canvasAllowedNow }
+    // Video mode: lookup/existence continue, display does not — the
+    // clip must not replace the music video's own picture.
+    val shown = knownClip?.takeIf { canvasAllowedNow && displayAllowed }
     // Only ever raise the flag here, keyed to this song: the clip can also
     // arrive through the AutoMix pair (promoted incoming clip) while this
     // session lookup came back empty, and clearing the flag from here made
@@ -227,8 +261,8 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // or, with the switch off, over a clip that exists but is hidden. A
     // new song clears it below.
     val hasClipNow = knownClip != null
-    LaunchedEffect(hasClipNow, song.videoId) {
-        if (hasClipNow) {
+    LaunchedEffect(hasClipNow, song.videoId, displayAllowed) {
+        if (hasClipNow && displayAllowed) {
             // Which source supplied the live art, in Copy log: Apple,
             // Spotify, or the official-video loop.
             com.music.bitchord.data.TrackLog.d(

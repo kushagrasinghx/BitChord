@@ -55,6 +55,14 @@ object YtMusicRepository {
     // [videoVersionMisses]: a ConcurrentHashMap cannot hold the null this
     // cache used to store, and putting one threw instead of remembering.
     private val videoVersionCache = ConcurrentHashMap<String, Song>()
+
+    // Tracks proved to BE their own official video (Attention arrived
+    // mislabelled as audio; no distinct twin exists). Kept apart from
+    // [videoVersionCache], whose same-id entries are filtered out.
+    private val selfVideoCache = ConcurrentHashMap<String, Song>()
+
+    /** The certified self-video for [videoId], when the track is its own official video. */
+    fun cachedSelfVideo(videoId: String): Song? = selfVideoCache[videoId]
     private val videoVersionMisses = ConcurrentHashMap<String, Long>()
 
     // Tracks whose last video resolve failed transiently (searchFailed:
@@ -527,6 +535,7 @@ object YtMusicRepository {
      */
     suspend fun resolveVideo(song: Song, forceRetry: Boolean = false, attemptNo: Int = 1): Song? {
         if (song.isVideo) return null
+        selfVideoCache[song.videoId]?.let { return it }
         if (forceRetry) videoVersionMisses.remove(song.videoId)
         videoVersionCache[song.videoId]?.takeIf { it.videoId != song.videoId }?.let { return it }
         if (videoMissFresh(song.videoId)) return null
@@ -575,8 +584,18 @@ object YtMusicRepository {
         val pairScore = trustedPair?.let { TrackMatcher.strictVideoScore(it, target) }
         var bestSearch: Song? = null
         var bestSearchScore = Int.MIN_VALUE
+        // The playing track itself, when the video shelf says it IS a
+        // video upload and the strict score agrees (Attention): no
+        // distinct twin exists. An ATV row never certifies itself.
+        var selfCandidate: Song? = paired?.takeIf {
+            it.videoId == song.videoId && it.isVideo &&
+                TrackMatcher.strictVideoScore(it, target) != null
+        }?.copy(isVideo = true)
         for (answer in answers) {
             val cands = answer?.getOrNull()?.filterIsInstance<SearchResult.Track>()?.map { it.song }.orEmpty()
+            cands.firstOrNull { it.videoId == song.videoId }
+                ?.takeIf { it.isVideo && TrackMatcher.strictVideoScore(it, target) != null }
+                ?.let { selfCandidate = it.copy(isVideo = true) }
             TrackMatcher.bestStrictVideo(cands.filter { it.videoId != song.videoId }, target)?.let { m ->
                 val sc = TrackMatcher.strictVideoScore(m, target) ?: Int.MIN_VALUE
                 if (sc > bestSearchScore) { bestSearchScore = sc; bestSearch = m }
@@ -613,6 +632,33 @@ object YtMusicRepository {
                 videoVersionCache[song.videoId] = video
                 return video
             }
+        }
+        // No distinct twin: self-certification, then the bounded
+        // self-check against YouTube's own type for this upload.
+        if (selfCandidate == null) {
+            val selfIsVideo = try {
+                withTimeoutOrNull(4_000L) {
+                    InnertubeParser.parseSelfIsVideo(Innertube.next(song.videoId), song.videoId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "self-video check failed for '${song.title}': ${e.message}")
+                null
+            }
+            TrackLog.d(TAG, "video resolve: self-check isVideo=$selfIsVideo for '${song.title}'", song.videoId)
+            if (selfIsVideo == true &&
+                TrackMatcher.strictVideoScore(song.copy(isVideo = true), target) != null
+            ) {
+                selfCandidate = song.copy(isVideo = true)
+            }
+        }
+        selfCandidate?.let { self ->
+            selfVideoCache[song.videoId] = self
+            videoVersionMisses.remove(song.videoId)
+            videoResolveTransient.remove(song.videoId)
+            TrackLog.d(TAG, "video resolve: self-certified official video for '${song.title}'", song.videoId)
+            return self
         }
         Log.w(TAG, "video switch: no video match for '${song.title}' by '${song.artist}'")
         // "Nothing turned up" is only remembered when the searches actually

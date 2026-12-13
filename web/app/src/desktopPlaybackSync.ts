@@ -32,7 +32,20 @@ import { useUi } from '@/state/ui';
 
 const SAVE_INTERVAL_MS = 5_000;
 const RESYNC_MIN_INTERVAL_MS = 5_000;
+const MAX_RECENT_LOCAL_IDS = 12;
 const RECENT_SOURCE: QueueSource = { title: 'Recently Played', type: 'other' };
+
+function appendRecentIds(current: readonly string[], ids: readonly (string | undefined)[]): string[] {
+  const next: string[] = [];
+  for (const id of ids) {
+    if (id && !next.includes(id)) next.push(id);
+  }
+  for (const id of current) {
+    if (id && !next.includes(id)) next.push(id);
+    if (next.length >= MAX_RECENT_LOCAL_IDS) break;
+  }
+  return next.slice(0, MAX_RECENT_LOCAL_IDS);
+}
 
 export interface ResumeChoice {
   track: Track;
@@ -60,19 +73,28 @@ export function chooseSignedInResume(
 
   if (ytTrack) {
     if (localMatchesAccount) {
-      if (localSaved.track.videoId === ytTrack.videoId) {
+      const sameTrackAsYt =
+        localSaved.track.videoId === ytTrack.videoId ||
+        Boolean(localSaved.aliasVideoIds?.includes(ytTrack.videoId));
+      if (sameTrackAsYt) {
         return {
-          track: {
-            ...ytTrack,
-            durationSec: ytTrack.durationSec ?? localSaved.track.durationSec,
-            thumbnail: ytTrack.thumbnail ?? localSaved.track.thumbnail,
-          },
+          track:
+            localSaved.track.videoId === ytTrack.videoId
+              ? {
+                  ...ytTrack,
+                  durationSec: ytTrack.durationSec ?? localSaved.track.durationSec,
+                  thumbnail: ytTrack.thumbnail ?? localSaved.track.thumbnail,
+                }
+              : localSaved.track,
           positionSec: localSaved.positionSec,
           source: localSaved.source,
           lastYtVideoId: ytTrack.videoId,
         };
       }
-      if (localSaved.lastYtVideoId && localSaved.lastYtVideoId === ytTrack.videoId) {
+      const ytSeenLocallyBefore =
+        (localSaved.lastYtVideoId && localSaved.lastYtVideoId === ytTrack.videoId) ||
+        Boolean(localSaved.recentVideoIds?.includes(ytTrack.videoId));
+      if (ytSeenLocallyBefore) {
         return {
           track: localSaved.track,
           positionSec: localSaved.positionSec,
@@ -127,7 +149,12 @@ function trackFromNowPlaying(): Track | null {
   };
 }
 
-function capturePlaybackSnapshot(lastYtHead: { accountId: string | null; videoId: string } | null): SavedPlayback | null {
+function capturePlaybackSnapshot(
+  lastYtHead: { accountId: string | null; videoId: string } | null,
+  previousSaved: SavedPlayback | null,
+  authSettled: boolean,
+  recentLocalIds: readonly string[],
+): SavedPlayback | null {
   const { queue, index, nowPlaying } = usePlayer.getState();
   const track = trackFromNowPlaying();
   if (!nowPlaying || !track) return null;
@@ -136,11 +163,31 @@ function capturePlaybackSnapshot(lastYtHead: { accountId: string | null; videoId
   const positionSec = playhead ? Math.max(0, playhead.sec) : 0;
   const durationSec = nowPlaying.durationSec > 0 ? nowPlaying.durationSec : (track.durationSec ?? 0);
   const auth = ytAuthSnapshot();
-  const accountId = auth.signedIn && auth.active ? auth.active.id : 'anonymous';
-  const lastYtVideoId = lastYtHead && (lastYtHead.accountId === accountId || lastYtHead.accountId === null) ? lastYtHead.videoId : null;
+  // Avoid poisoning a signed-in snapshot with 'anonymous' while startup auth check is still running.
+  const accountId = !authSettled
+    ? (previousSaved?.accountId ?? null)
+    : auth.signedIn && auth.active
+      ? auth.active.id
+      : 'anonymous';
+  const matchesAccount = (savedId: string | null) => accountId === null || savedId === accountId || savedId === null;
+  const lastYtVideoId =
+    lastYtHead && matchesAccount(lastYtHead.accountId)
+      ? lastYtHead.videoId
+      : previousSaved?.lastYtVideoId && matchesAccount(previousSaved.accountId)
+        ? previousSaved.lastYtVideoId
+        : null;
+  const rawAliases =
+    nowPlaying.aliasVideoIds ??
+    entry?.aliasVideoIds ??
+    (previousSaved?.track.videoId === track.videoId ? previousSaved.aliasVideoIds : undefined);
+  const aliasVideoIds = rawAliases?.length ? rawAliases : undefined;
+  const ownIds = new Set([track.videoId, ...(aliasVideoIds ?? [])]);
+  const recentVideoIds = recentLocalIds.filter((id) => id && !ownIds.has(id)).slice(0, MAX_RECENT_LOCAL_IDS);
   return {
     accountId,
     track,
+    ...(aliasVideoIds && { aliasVideoIds }),
+    ...(recentVideoIds.length > 0 && { recentVideoIds }),
     positionSec,
     durationSec,
     source: entry?.source ?? null,
@@ -166,6 +213,8 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
   const activeId = signedIn ? (authStatus.auth.active?.id ?? null) : null;
   const syncSong = usePlayer((s) => s.syncSong);
 
+  const authReadyRef = useRef(authReady);
+  authReadyRef.current = authReady;
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
   const syncedKeyRef = useRef<string | null>(null);
@@ -175,6 +224,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
   const lastYtSyncAtRef = useRef<number>(0);
   const userInteractedRef = useRef(false);
   const localSavedRef = useRef<SavedPlayback | null>(null);
+  const recentLocalIdsRef = useRef<string[]>([]);
 
   const applyRestore = (choice: ResumeChoice, replace: boolean): boolean => {
     const previousRestored = restoredVideoRef.current;
@@ -200,9 +250,12 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
     void playbackApi
       .get()
       .then((localSaved) => {
-        localSavedRef.current = localSaved;
+        if (localSaved && !localSavedRef.current) localSavedRef.current = localSaved;
         if (localSaved?.lastYtVideoId && !lastYtVideoRef.current) {
           lastYtVideoRef.current = { accountId: localSaved.accountId, videoId: localSaved.lastYtVideoId };
+        }
+        if (localSaved?.recentVideoIds?.length && recentLocalIdsRef.current.length === 0) {
+          recentLocalIdsRef.current = localSaved.recentVideoIds.slice(0, MAX_RECENT_LOCAL_IDS);
         }
         if (cancelled || !localSaved || userInteractedRef.current || usePlayer.getState().nowPlaying !== null) return;
         if (
@@ -222,7 +275,12 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
 
     const push = () => {
       if (!userInteractedRef.current) return;
-      const snapshot = capturePlaybackSnapshot(lastYtVideoRef.current);
+      const snapshot = capturePlaybackSnapshot(
+        lastYtVideoRef.current,
+        localSavedRef.current,
+        authReadyRef.current,
+        recentLocalIdsRef.current,
+      );
       if (snapshot) {
         localSavedRef.current = snapshot;
         void playbackApi.set(snapshot);
@@ -230,7 +288,12 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
     };
     const saveNow = () => {
       if (!userInteractedRef.current) return;
-      const snapshot = capturePlaybackSnapshot(lastYtVideoRef.current);
+      const snapshot = capturePlaybackSnapshot(
+        lastYtVideoRef.current,
+        localSavedRef.current,
+        authReadyRef.current,
+        recentLocalIdsRef.current,
+      );
       if (snapshot) {
         localSavedRef.current = snapshot;
         playbackApi.saveNow(snapshot);
@@ -254,6 +317,16 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
         return;
       }
       if (restoringRef.current) return;
+      if (
+        prev.nowPlaying &&
+        state.nowPlaying?.videoId !== prev.nowPlaying.videoId &&
+        (userInteractedRef.current || state.status === 'playing' || state.status === 'loading')
+      ) {
+        recentLocalIdsRef.current = appendRecentIds(recentLocalIdsRef.current, [
+          prev.nowPlaying.videoId,
+          ...(prev.nowPlaying.aliasVideoIds ?? []),
+        ]);
+      }
       if (
         state.status === 'playing' ||
         state.status === 'loading' ||
@@ -595,6 +668,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
     const cacheChoice = (choice: ResumeChoice) => {
       const head = lastYtVideoRef.current;
       const lastYtVideoId = choice.lastYtVideoId ?? (head && head.accountId === activeId ? head.videoId : null);
+      recentLocalIdsRef.current = [];
       const next: SavedPlayback = {
         accountId: activeId,
         track: choice.track,
@@ -623,35 +697,45 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
         }),
       ]);
       if (cancelled) return;
-      if (localSaved) localSavedRef.current = localSaved;
+      if (localSaved && !localSavedRef.current) localSavedRef.current = localSaved;
 
+      const latestSaved = localSavedRef.current ?? localSaved;
       const player = usePlayer.getState();
-      if (player.status === 'playing' || player.status === 'loading') return;
-
+      const activelyPlaying = player.status === 'playing' || player.status === 'loading';
       const currentVideoId = player.nowPlaying?.videoId ?? null;
       const runInitial = isInitial || syncedKeyRef.current !== key;
+
+      const backfillLocalHead = (ytVideoId: string) => {
+        const current = localSavedRef.current;
+        if (!current) return;
+        if (current.accountId !== activeId && current.accountId !== null) return;
+        if (current.accountId === activeId && current.lastYtVideoId === ytVideoId) return;
+        const updated: SavedPlayback = { ...current, accountId: activeId, lastYtVideoId: ytVideoId };
+        localSavedRef.current = updated;
+        void playbackApi.set(updated);
+      };
+
       if (runInitial) {
         if (!ytOk) {
-          if (currentVideoId !== null && !userInteractedRef.current) void prefetchRestoredTrack();
+          if (!activelyPlaying && currentVideoId !== null && !userInteractedRef.current) void prefetchRestoredTrack();
           return;
         }
         syncedKeyRef.current = key;
         if (!ytTrack) {
-          if (currentVideoId !== null && !userInteractedRef.current) void prefetchRestoredTrack();
+          if (!activelyPlaying && currentVideoId !== null && !userInteractedRef.current) void prefetchRestoredTrack();
           return;
         }
         lastYtVideoRef.current = { accountId: activeId, videoId: ytTrack.videoId };
 
-        if (userInteractedRef.current || (currentVideoId !== null && restoredVideoRef.current === null)) return;
+        if (activelyPlaying || userInteractedRef.current || (currentVideoId !== null && restoredVideoRef.current === null)) {
+          backfillLocalHead(ytTrack.videoId);
+          return;
+        }
 
-        const choice = chooseSignedInResume(ytTrack, localSaved, activeId);
+        const choice = chooseSignedInResume(ytTrack, latestSaved, activeId);
         if (!choice) return;
         if (currentVideoId === choice.track.videoId) {
-          if (localSaved && (localSaved.accountId === activeId || localSaved.accountId === null) && localSaved.lastYtVideoId !== ytTrack.videoId) {
-            const updated: SavedPlayback = { ...localSaved, lastYtVideoId: ytTrack.videoId };
-            localSavedRef.current = updated;
-            void playbackApi.set(updated);
-          }
+          backfillLocalHead(ytTrack.videoId);
           void prefetchRestoredTrack();
           return;
         }
@@ -666,8 +750,18 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
       const previousYtVideo = lastYtVideoRef.current?.accountId === activeId ? lastYtVideoRef.current.videoId : null;
       lastYtVideoRef.current = { accountId: activeId, videoId: ytTrack.videoId };
 
+      if (activelyPlaying) {
+        backfillLocalHead(ytTrack.videoId);
+        return;
+      }
+
       const ytChanged = previousYtVideo !== null && ytTrack.videoId !== previousYtVideo;
-      if (currentVideoId === null || (ytChanged && ytTrack.videoId !== currentVideoId)) {
+      const matchesCurrent =
+        currentVideoId !== null &&
+        (ytTrack.videoId === currentVideoId ||
+          Boolean(player.nowPlaying?.aliasVideoIds?.includes(ytTrack.videoId)) ||
+          recentLocalIdsRef.current.includes(ytTrack.videoId));
+      if (currentVideoId === null || (ytChanged && !matchesCurrent)) {
         const choice: ResumeChoice = {
           track: ytTrack,
           positionSec: 0,
@@ -678,6 +772,8 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
           cacheChoice(choice);
           void prefetchRestoredTrack();
         }
+      } else {
+        backfillLocalHead(ytTrack.videoId);
       }
     };
 

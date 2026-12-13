@@ -1073,6 +1073,17 @@ object StreamResolver {
      * loop, while audio had NewPipe under it. Same extractor, video-only
      * streams, probed before trusting. Last resort only.
      */
+    /**
+     * Drops the cached NewPipe candidates for [videoId]: a googlevideo
+     * refusal mid-playback is usually the URL expiring, not the profile
+     * dying, so the next ask re-extracts a fresh URL instead of handing
+     * back the refused one from cache for twenty minutes.
+     */
+    fun invalidateNewPipeVideo(videoId: String) {
+        newPipeVideoCache.remove(videoId)
+        newPipeVideoMiss.remove(videoId)
+    }
+
     suspend fun newPipeVideoStream(videoId: String, maxHeight: Int): InnerTubeXResolver.VideoStream? {
         init
         val now = MonotonicClock.nowMs()

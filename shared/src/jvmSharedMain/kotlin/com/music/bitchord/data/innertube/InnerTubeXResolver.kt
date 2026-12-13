@@ -342,6 +342,13 @@ object InnerTubeXResolver {
             ) return cached
             videoCache.remove(cacheKey)
         }
+        // A video whose InnerTubeX walk already exhausted minutes ago
+        // (Starboy/52 Bars: every __po client unplayable, picture only
+        // via NewPipe after a 22s warm) goes straight to the failsafe
+        // instead of re-walking the catalog on every convert/canvas ask.
+        if ((exhaustedUntil[videoId] ?: 0L) > MonotonicClock.nowMs()) {
+            failsafeVideo(videoId, maxHeight, skipClients, cacheKey)?.let { return it }
+        }
         innerTube.cookie = Innertube.cookie
         innerTube.visitorData = Innertube.ensureVisitorData()
         innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
@@ -366,15 +373,20 @@ object InnerTubeXResolver {
                     clientPlaybackNonce = generateClientPlaybackNonce(),
                 )
             } catch (e: StreamResolveException) {
-                // Clients already refused by probe: exhaustion is a miss,
-                // not an age gate — the caller must not re-walk the whole
-                // catalog as age-restricted on top of it.
+                // Any exhaustion reason asks the failsafe, not only
+                // NO_PLAYABLE_STREAM: the canvas loop died on UNAVAILABLE
+                // at every ladder rung while the same video's picture
+                // played via NewPipe, because this catch rethrew before
+                // the failsafe ever ran. If the failsafe also misses, the
+                // original reason stands (age gate escalates signed-in;
+                // refused-client exhaustion is a miss, not an age gate).
                 if (e.reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM) {
                     // Starboy: all __po clients share one short token; drop
                     // it so a later walk mints fresh, and ask the failsafe.
                     poTokenCache.keys.removeAll { it.startsWith("$videoId|") }
-                    failsafeVideo(videoId, maxHeight, skip, cacheKey)?.let { return it }
                 }
+                exhaustedUntil[videoId] = MonotonicClock.nowMs() + EXHAUSTED_TTL_MS
+                failsafeVideo(videoId, maxHeight, skip, cacheKey)?.let { return it }
                 if (skip.isEmpty()) throw e else return null
             } ?: return failsafeVideo(videoId, maxHeight, skip, cacheKey)
             // A live broadcast's video-only URL is a window that ends in
@@ -446,11 +458,16 @@ object InnerTubeXResolver {
     fun onVideoRefused() {
         // The cached picture URL is the refused one; never hand it out again.
         videoCache.clear()
+        exhaustedUntil.clear()
         poTokenCache.clear()
         scope.launch { runCatching { cipherService.refreshAfterStreamRejection() } }
     }
 
     private val videoCache = ConcurrentHashMap<String, Pair<VideoStream, Long>>()
+
+    /** Videos whose InnerTubeX picture walk exhausted recently; failsafe first. */
+    private val exhaustedUntil = ConcurrentHashMap<String, Long>()
+    private val EXHAUSTED_TTL_MS = 10 * 60 * 1000L
 
     private val _sessionGeneration = MutableStateFlow(0)
 

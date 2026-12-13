@@ -117,6 +117,8 @@ interface DesktopApi {
     save(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
     /** Saves lyrics (`.ttml` or `.lrc`) into Music/BitChord/lyrics; the full path, or null when refused. */
     saveLyrics?(name: string, extension: 'ttml' | 'lrc', content: string): Promise<string | null>;
+    /** Reads sidecar lyrics (`.ttml` or `.lrc`) saved in Music/BitChord/lyrics for a downloaded track path. */
+    readLyrics?(path: string): Promise<{ ext: 'ttml' | 'lrc'; content: string } | null>;
     /** Saves animated cover art (`.mp4` / `.ts`) into Music/BitChord/thumbnails; the full path, or null when refused. */
     saveAnimatedArt?(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
     /** Whether a saved song file still exists on disk. */

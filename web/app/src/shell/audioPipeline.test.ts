@@ -136,6 +136,30 @@ describe('buildAudioPipeline', () => {
     expect(dsp.find((r) => r.label === 'Bit-exact')?.value).toBe('No — digital volume (72%)');
   });
 
+  it('labels local downloaded tracks as Local Storage in the pipeline source row', () => {
+    const model = buildAudioPipeline(
+      makeInput({
+        nowPlaying: {
+          title: 'Offline FLAC',
+          stream: {
+            codec: 'FLAC',
+            itag: null,
+            bitrateKbps: 998,
+            sampleRateHz: 44100,
+            channels: 2,
+            bitDepth: 16,
+            mode: 'local',
+            client: 'Local Storage',
+          },
+          format: 'FLAC 998kbps',
+          loudnessDb: null,
+        },
+      }),
+    );
+    const track = model.stages[0]!.rows;
+    expect(track.find((r) => r.label === 'Source')?.value).toBe('Local Storage');
+  });
+
   it('peaks node activation when the pulse passes the node center and stays 0 when paused', () => {
     expect(calculateStageActivation(100, 20, 300, 0.5, 0)).toBe(0);
     const midProgress = ((100 - 20) / (300 - 20)) * 0.85;

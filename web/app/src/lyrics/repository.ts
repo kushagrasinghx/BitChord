@@ -1,11 +1,13 @@
 import { isInstrumentalNotice, withBackgroundVocals, type LyricLine } from './model';
 import { lyricsGet } from './http';
-import type { Parsed } from './parse';
+import { parseSavedLyrics, type Parsed } from './parse';
 import * as providers from './providers';
 import { enabledSources, useLyricsSettings } from './settings';
 import { artistForLyricsSearch, forLyricsSearch, sourceById, type LyricsSourceId } from './sources';
 import { writeLrc } from './lrc';
 import { writeTtml } from './ttml';
+import { desktop } from '@/desktop';
+import { useDownloads } from '@/playback/downloadedStore';
 
 /**
  * Where the player gets its lyrics: a port of LyricsRepository.kt.
@@ -30,8 +32,10 @@ export interface LyricsTrack {
   album: string | null;
 }
 
+export type LyricsResultSource = LyricsSourceId | 'local';
+
 export interface LyricsResult {
-  source: LyricsSourceId;
+  source: LyricsResultSource;
   label: string;
   lines: LyricLine[];
   /** What am-lyrics renders: the provider's own TTML, or ours written from the lines. */
@@ -66,12 +70,12 @@ export function forgetLyrics() {
   cache.clear();
 }
 
-function toResult(source: LyricsSourceId, parsed: Parsed): LyricsResult {
+function toResult(source: LyricsResultSource, parsed: Parsed): LyricsResult {
   const lines = withBackgroundVocals(parsed.lines);
   const rawFormat: 'ttml' | 'lrc' = parsed.ttml !== null ? 'ttml' : 'lrc';
   return {
     source,
-    label: sourceById(source)?.label ?? source,
+    label: source === 'local' ? 'Local Storage' : (sourceById(source)?.label ?? source),
     lines,
     ttml: parsed.ttml ?? writeTtml(lines),
     lrc: parsed.lrc ?? writeLrc(lines),
@@ -88,17 +92,40 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 export interface LookupOptions {
   /** Ask this one provider only: the panel's provider picker. */
   only?: LyricsSourceId;
+  /** Skip saved local sidecar lyrics (used when downloading fresh lyrics). */
+  ignoreLocal?: boolean;
   onSource?: (source: LyricsSourceId, state: SourceState) => void;
 }
 
-export async function lookupLyrics(track: LyricsTrack, { only, onSource }: LookupOptions = {}): Promise<LyricsResult | null> {
+async function lookupSavedLocalLyrics(videoId: string, savedPath: string | null): Promise<LyricsResult | null> {
+  if (!videoId || !savedPath || !desktop?.downloads?.readLyrics) return null;
+  const saved = await desktop.downloads.readLyrics(savedPath).catch(() => null);
+  if (!saved) return null;
+  const parsed = parseSavedLyrics(saved.ext, saved.content);
+  return parsed?.lines.some((l) => l.text.trim()) && !isInstrumentalNotice(parsed.lines)
+    ? toResult('local', parsed)
+    : null;
+}
+
+export async function lookupLyrics(
+  track: LyricsTrack,
+  { only, ignoreLocal, onSource }: LookupOptions = {},
+): Promise<LyricsResult | null> {
+  const savedPath = !only && !ignoreLocal ? (useDownloads.getState().downloaded[track.videoId] ?? null) : null;
   const sequence = only ? [only] : enabledSources();
-  if (!sequence.length) return null;
+  if (!sequence.length && !savedPath) return null;
   const { preferSyllables } = useLyricsSettings.getState();
   // preferSyllables picks a different winner from the same answers, so it is part of the key.
-  const key = `${track.videoId}|${track.durationMs}|${track.title}|${track.artist}|${only ?? ''}|${sequence.join(',')}|${preferSyllables}`;
+  const key = `${track.videoId}|${track.durationMs}|${track.title}|${track.artist}|${only ?? ''}|${savedPath ?? ''}|${sequence.join(',')}|${preferSyllables}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.result;
+
+  const localLyrics = await lookupSavedLocalLyrics(track.videoId, savedPath);
+  if (localLyrics) {
+    cache.set(key, { at: Date.now(), result: localLyrics });
+    return localLyrics;
+  }
+  if (!sequence.length) return null;
 
   const query: providers.LyricsQuery = {
     videoId: track.videoId,

@@ -4,6 +4,7 @@ import { buildSabrFormat } from 'googlevideo/utils';
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { Constants, Utils, YT, type Innertube } from 'youtubei.js/web';
 import { timed, trackLog } from '../trackLog';
+import { resolveLocalDownload, type ResolvedLocalDownload } from '../downloadedStore';
 import { botguard } from './botguard';
 import { config } from '@/config';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
@@ -69,8 +70,8 @@ export interface StreamStats {
   channels: number | null;
   /** Lossless addon streams say it; YouTube's never do. */
   bitDepth?: number | null;
-  /** "direct" (googlevideo URLs, by range), "SABR", or an addon's own stream. */
-  mode: 'direct' | 'SABR' | 'addon';
+  /** "direct" (googlevideo URLs, by range), "SABR", an addon stream, or a local downloaded file. */
+  mode: 'direct' | 'SABR' | 'addon' | 'local';
 }
 
 /** What the queue knows about a track: enough to find it on an addon. */
@@ -174,6 +175,8 @@ export class YouTubeEngine {
     kbps: number | null;
     inFlight: Promise<ResolvedAddonStream | null> | null;
   } | null = null;
+  /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
+  private localPlaying = false;
   /** Stops the loaded track's addon lookup and second look; a new load, a stop, or a revert ends them. */
   private trackAbort: AbortController | null = null;
   private preferredCodecs: string[];
@@ -194,7 +197,10 @@ export class YouTubeEngine {
   }
 
   private async ensurePlayer(): Promise<shaka.Player> {
-    if (this.player) return this.player;
+    if (this.player) {
+      if (!this.player.getMediaElement()) await this.player.attach(this.audio);
+      return this.player;
+    }
     shaka.polyfill.installAll();
     if (!shaka.Player.isBrowserSupported()) throw new Error('This browser can’t play YouTube streams (no Media Source Extensions)');
     const player = new shaka.Player();
@@ -257,6 +263,27 @@ export class YouTubeEngine {
     const started = performance.now();
     trackLog.i(`loading at ${startSec.toFixed(1)}s`, videoId);
     try {
+      if (!youtubeOnly) {
+        const local = await resolveLocalDownload(videoId).catch(() => null);
+        this.checkCurrent(generation);
+        if (local) {
+          try {
+            return await this.playLocal(videoId, local, meta, startSec, autoplay, generation, started);
+          } catch (error) {
+            if (error instanceof SupersededError) throw error;
+            this.clearLocalAudio();
+            if (videoId.startsWith('disk:')) {
+              throw new UnplayableError(`Couldn’t play downloaded file (${describe(error)})`);
+            }
+            trackLog.w(`local file playback failed (${describe(error)}); falling back to stream`, videoId);
+          }
+        } else if (videoId.startsWith('disk:')) {
+          throw new UnplayableError('Downloaded file is missing from Music/BitChord/songs');
+        }
+      }
+
+      // Tear down any previous native local file before re-attaching Shaka MSE to this.audio.
+      this.clearLocalAudio();
       const player = await this.ensurePlayer();
       // An addon row the listener picked: its own stream, nothing else to fall back to.
       if (isAddonKey(videoId)) {
@@ -963,7 +990,7 @@ export class YouTubeEngine {
   /** Resolves once the element has data to play, or rejects after the timeout. */
   private firstAudio(generation: number): Promise<void> {
     const audio = this.audio;
-    if (audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return Promise.resolve();
+    if (audio.readyState >= (HTMLMediaElement.HAVE_FUTURE_DATA ?? 3)) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const done = () => {
         clearTimeout(timer);
@@ -1009,6 +1036,130 @@ export class YouTubeEngine {
       });
   }
 
+  private clearLocalAudio(): void {
+    if (!this.localPlaying) return;
+    this.localPlaying = false;
+    this.audio.pause();
+    this.audio.removeAttribute('src');
+    this.audio.load();
+  }
+
+  /** Plays a locally saved file directly through Chromium's media engine with Shaka detached cleanly. */
+  private async playLocal(
+    videoId: string,
+    local: ResolvedLocalDownload,
+    meta: TrackMeta | null,
+    startSec: number,
+    autoplay: boolean,
+    generation: number,
+    started: number,
+  ): Promise<LoadedTrack> {
+    if (this.player) {
+      await this.player.unload();
+      if (this.player.getMediaElement()) await this.player.detach();
+    }
+    this.checkCurrent(generation);
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.current = null;
+    this.direct = null;
+    this.proxyMedia = false;
+    this.addonPlaying = null;
+    this.onYouTube = null;
+
+    this.clearLocalAudio();
+    this.localPlaying = true;
+    const audio = this.audio;
+    audio.muted = !autoplay;
+
+    await new Promise<void>((resolve, reject) => {
+      const onLoaded = () => {
+        cleanup();
+        if (generation !== this.generation) reject(new SupersededError('Replaced by a newer load'));
+        else resolve();
+      };
+      const onError = () => {
+        cleanup();
+        const code = audio.error?.code;
+        reject(new Error(code ? `media error ${code}` : 'failed to load downloaded audio'));
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error(`local audio timed out after ${FIRST_AUDIO_TIMEOUT_MS / 1000}s`));
+      }, FIRST_AUDIO_TIMEOUT_MS);
+      const cleanup = () => {
+        clearTimeout(timer);
+        audio.removeEventListener('loadedmetadata', onLoaded);
+        audio.removeEventListener('error', onError);
+      };
+      audio.addEventListener('loadedmetadata', onLoaded);
+      audio.addEventListener('error', onError);
+      audio.src = local.url;
+      audio.load();
+    });
+    this.checkCurrent(generation);
+
+    const mediaDuration = Number.isFinite(audio.duration) && audio.duration > 0 ? Math.round(audio.duration) : 0;
+    const durationSec = mediaDuration || local.meta?.track.durationSec || meta?.durationSec || 0;
+    if (startSec > 0 && (!durationSec || startSec < durationSec)) {
+      audio.currentTime = startSec;
+    }
+
+    if (autoplay) {
+      audio.muted = false;
+      await audio.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          trackLog.w('autoplay was blocked by the browser; waiting for a tap', videoId);
+        } else throw error;
+      });
+    }
+    await this.firstAudio(generation);
+
+    const extCodecMap: Record<string, string> = {
+      flac: 'FLAC',
+      m4a: 'AAC',
+      mp4: 'AAC',
+      aac: 'AAC',
+      alac: 'ALAC',
+      mp3: 'MP3',
+      opus: 'Opus',
+      ogg: 'Vorbis',
+      wav: 'PCM',
+      webm: 'Opus',
+    };
+    const codec = extCodecMap[local.ext.toLowerCase()] ?? local.ext.toUpperCase();
+    const bitrateKbps =
+      local.meta?.sizeBytes && durationSec > 0
+        ? Math.round((local.meta.sizeBytes * 8) / (durationSec * 1000)) || null
+        : null;
+    const format = [codec, bitrateKbps ? `${bitrateKbps}kbps` : null].filter(Boolean).join(' ');
+    const artwork = local.meta?.track.thumbnail ?? meta?.artworkUrl ?? null;
+
+    trackLog.i(`playing local .${local.ext} after ${Math.round(performance.now() - started)}ms`, videoId);
+
+    return {
+      videoId,
+      title: local.meta?.track.title || meta?.title || '',
+      author: local.meta?.track.artists.map((a) => a.name).join(', ') || meta?.artist || '',
+      durationSec,
+      thumbnails: artwork ? [{ url: artwork, width: 0, height: 0 }] : [],
+      client: 'Local Storage',
+      addon: null,
+      format,
+      stream: {
+        codec,
+        itag: null,
+        bitrateKbps,
+        sampleRateHz: codec === 'FLAC' || codec === 'ALAC' ? 44100 : null,
+        channels: 2,
+        bitDepth: codec === 'FLAC' || codec === 'ALAC' ? 16 : null,
+        mode: 'local',
+      },
+      loudnessDb: null,
+    };
+  }
+
+  /** Stops the loaded track cleanly without leaving an audio element playing. */
   async stop(): Promise<void> {
     this.generation++;
     this.abandonTrack();
@@ -1016,6 +1167,7 @@ export class YouTubeEngine {
     this.direct = null;
     this.addonPlaying = null;
     await this.player?.unload();
+    this.clearLocalAudio();
     this.adapter?.dispose();
     this.adapter = null;
     collectGarbage();

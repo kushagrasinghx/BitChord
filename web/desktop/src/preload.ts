@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       ipcRenderer.invoke('bitchord-downloads:save', name, extension, bytes),
     saveLyrics: (name: string, extension: string, content: string) =>
       ipcRenderer.invoke('bitchord-downloads:save-lyrics', name, extension, content),
+    readLyrics: (path: string) => ipcRenderer.invoke('bitchord-downloads:read-lyrics', path),
     saveAnimatedArt: (name: string, extension: string, bytes: Uint8Array) =>
       ipcRenderer.invoke('bitchord-downloads:save-animated-art', name, extension, bytes),
     exists: (path: string) => ipcRenderer.invoke('bitchord-downloads:exists', path),

@@ -16,7 +16,7 @@ import { releaseMemoryWhileHidden } from './memory';
 import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
-import { deleteDownload, downloadExists, listDownloads, readDownloadCover, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
+import { deleteDownload, downloadExists, handleLocalAudioRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
@@ -39,6 +39,7 @@ const PAGE_ORIGIN = DEV ? DEV_ORIGIN : APP_ORIGIN;
 const RENDERER_DIR = join(__dirname, '..', 'renderer');
 
 const COVER_SCHEME = 'bitchord-cover';
+const LOCAL_SCHEME = 'bitchord-local';
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -49,6 +50,10 @@ protocol.registerSchemesAsPrivileged([
   mediaScheme,
   {
     scheme: COVER_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+  },
+  {
+    scheme: LOCAL_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
   },
 ]);
@@ -350,6 +355,7 @@ app.whenReady().then(async () => {
   serveRenderer();
   serveAddonMedia(PAGE_ORIGIN);
   serveDownloadedCovers();
+  protocol.handle(LOCAL_SCHEME, (request) => handleLocalAudioRequest(request));
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
@@ -361,6 +367,9 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle('bitchord-downloads:save-lyrics', (event, name: unknown, extension: unknown, content: unknown) =>
     fromPage(event) ? saveLyrics(name, extension, content) : null,
+  );
+  ipcMain.handle('bitchord-downloads:read-lyrics', (event, path: unknown) =>
+    fromPage(event) ? readLyrics(path) : null,
   );
   ipcMain.handle('bitchord-downloads:save-animated-art', (event, name: unknown, extension: unknown, bytes: unknown) =>
     fromPage(event) ? saveAnimatedArt(name, extension, bytes) : null,

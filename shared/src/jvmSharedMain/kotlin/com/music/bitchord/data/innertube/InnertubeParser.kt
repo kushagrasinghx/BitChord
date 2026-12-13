@@ -369,10 +369,24 @@ object InnertubeParser {
                 val header = carousel.o("header").o("musicCarouselShelfBasicHeaderRenderer")
                 val title = header.o("title").runs()
                 // Releases and playlists open their pages; the Videos shelf's
-                // cards play, now that the player can show them.
+                // cards play, now that the player can show them. A playable
+                // card is kept even when YouTube typed it as neither OMV nor
+                // UGC (isVideo false): on an artist page a videoId card with
+                // no browse target is a video the shelf meant to be played,
+                // and dropping untyped ones silently shortened the Videos
+                // list (Tate McRae). The shelf's own title, when it says
+                // Videos, is the typing for those cards.
+                val videoShelf = VIDEO_WORD.containsMatchIn(title)
                 val items = carousel.a("contents").orEmpty().mapNotNull {
                     parseTwoRowItem(it.o("musicTwoRowItemRenderer"))
-                }.filter { it.browseId != null || it.isVideo }
+                }.filter { it.browseId != null || it.videoId != null }
+                    .map { item ->
+                        if (videoShelf && item.videoId != null && item.browseId == null) {
+                            item.copy(isVideo = true)
+                        } else {
+                            item
+                        }
+                    }
                 val moreEndpoint = header.o("title").a("runs")?.firstNotNullOfOrNull {
                     it.o("navigationEndpoint").o("browseEndpoint")
                 }
@@ -650,18 +664,46 @@ object InnertubeParser {
      */
     fun parseLibraryItems(root: JsonElement): List<ShelfItem> = parseLibraryItemPage(root).items
 
-    fun parseLibraryItemPage(root: JsonElement): LibraryItemPage {
+    /**
+     * One page of shelf cards. With [includePlayable] — an artist shelf's
+     * "more" page — playable cards/rows are kept too: a Videos page's items
+     * carry a videoId and no browseId, and keying only on browseId dropped
+     * every one of them, so paging an artist's Videos shelf returned nothing
+     * (or only its compilations) and the profile list stayed at the landing
+     * carousel's handful. Library feeds keep the old browse-only reading.
+     */
+    fun parseLibraryItemPage(root: JsonElement, includePlayable: Boolean = false): LibraryItemPage {
         val out = LinkedHashMap<String, ShelfItem>()
         collectRenderers(root, "musicTwoRowItemRenderer").forEach { renderer ->
             val item = parseTwoRowItem(renderer) ?: return@forEach
-            item.browseId?.let { out.putIfAbsent(it, item) }
+            val key = item.browseId ?: item.videoId?.takeIf { includePlayable } ?: return@forEach
+            out.putIfAbsent(key, item)
         }
         collectRenderers(root, "musicResponsiveListItemRenderer").forEach { renderer ->
-            val item = parseBrowseItem(renderer) ?: return@forEach
-            out.putIfAbsent(
-                item.browseId,
-                ShelfItem(item.title, item.subtitle, item.thumbnailUrl, null, item.browseId),
-            )
+            val browse = parseBrowseItem(renderer)
+            // MPED<videoId> is a playable track wearing a browse id, not a page.
+            if (browse != null && !browse.browseId.startsWith("MPED")) {
+                out.putIfAbsent(
+                    browse.browseId,
+                    ShelfItem(browse.title, browse.subtitle, browse.thumbnailUrl, null, browse.browseId),
+                )
+            } else if (includePlayable) {
+                // A Videos "more" page can also arrive as track rows.
+                val song = parseResponsiveListItem(renderer) ?: return@forEach
+                out.putIfAbsent(
+                    song.videoId,
+                    ShelfItem(
+                        title = song.title,
+                        subtitle = song.artist,
+                        thumbnailUrl = song.thumbnailUrl,
+                        videoId = song.videoId,
+                        browseId = null,
+                        isVideo = song.isVideo,
+                        artistId = song.artistId,
+                        durationText = song.durationText,
+                    ),
+                )
+            }
         }
         return LibraryItemPage(out.values.toList(), continuationToken(root))
     }

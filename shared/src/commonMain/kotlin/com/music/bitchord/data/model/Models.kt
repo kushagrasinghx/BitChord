@@ -506,6 +506,8 @@ data class ShelfItem(
     val isVideo: Boolean = false,
     /** The release's own artist (its menu's "Go to artist"), where a card names one. Laya v1.9.8. */
     val artistId: String? = null,
+    /** Runtime as the row stated it ("3:45"), where it stated one — video rows do. */
+    val durationText: String? = null,
 )
 
 /**

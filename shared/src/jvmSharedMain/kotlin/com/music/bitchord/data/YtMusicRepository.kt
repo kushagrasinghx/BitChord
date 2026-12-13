@@ -20,6 +20,8 @@ import com.music.bitchord.data.model.playlistMoves
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.ShelfLayout
+import com.music.bitchord.data.model.shelfLayoutFor
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.SongMenu
@@ -28,11 +30,14 @@ import com.music.bitchord.data.model.VersionTimeMap
 import com.music.bitchord.data.model.WatchTarget
 import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
@@ -45,6 +50,12 @@ import java.util.concurrent.ConcurrentHashMap
 object YtMusicRepository {
 
     private const val TAG = "BitChord"
+
+    /** How long the official pairing may hold a version switch before search answers. */
+    private const val OFFICIAL_PAIR_TIMEOUT_MS = 4_000L
+
+    /** Grace for a higher-priority version search to beat one that already matched. */
+    private const val VERSION_SEARCH_GRACE_MS = 300L
     private val moodGenreShelfCache = ConcurrentHashMap<String, List<HomeShelf>>()
     // Includes unchanged video fallbacks as well as successful matches. The
     // queue prefetcher asks before a track becomes current; remembering its
@@ -58,12 +69,29 @@ object YtMusicRepository {
 
     // Tracks proved to BE their own official video (Attention arrived
     // mislabelled as audio; no distinct twin exists). Kept apart from
-    // [videoVersionCache], whose same-id entries are filtered out.
+    // [videoVersionCache], whose same-id entries are filtered out as the
+    // old Starboy bug — a self entry here is certified, not accidental.
     private val selfVideoCache = ConcurrentHashMap<String, Song>()
 
     /** The certified self-video for [videoId], when the track is its own official video. */
     fun cachedSelfVideo(videoId: String): Song? = selfVideoCache[videoId]
     private val videoVersionMisses = ConcurrentHashMap<String, Long>()
+
+    // An artist's own Videos-shelf listing (paged out in full), by artist
+    // browse id, for the official-video resolve below. Only a non-empty
+    // listing is kept: an empty/failed read says nothing about the artist
+    // and must not answer for the rest of the session.
+    private val artistVideoCache = ConcurrentHashMap<String, List<Song>>()
+
+    // When an artist page last answered with no video listing, so a
+    // transient-failure retry loop does not refetch the page per attempt.
+    private val artistVideoMissAt = ConcurrentHashMap<String, Long>()
+
+    /** Artist shelves (Videos especially) can page well past the library cap. */
+    private const val ARTIST_SHELF_MAX_PAGES = 25
+
+    /** Bound on consulting the artist's video list during a video resolve. */
+    private const val ARTIST_VIDEO_TIMEOUT_MS = 12_000L
 
     // Tracks whose last video resolve failed transiently (searchFailed:
     // extractor / PO-token / network hiccup) rather than answering "no
@@ -96,6 +124,18 @@ object YtMusicRepository {
         }
         return true
     }
+
+    // Version lookups already running, by source id. The convert prefetch
+    // starts one a second into the track and the tap that asks for the video
+    // used to start a second, identical one beside it — official pairing,
+    // searches and all — and wait on its own copy. Joining the running
+    // lookup instead is most of what makes the tap feel instant when the
+    // prefetch is still in flight. The work lives in its own scope so one
+    // caller giving up (a track change cancelling the prefetch, a timeout
+    // around the tap) does not kill it for the other.
+    private val versionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val videoVersionInFlight = ConcurrentHashMap<String, Deferred<Song?>>()
+    private val audioVersionInFlight = ConcurrentHashMap<String, Deferred<Song>>()
 
     // (from, to) -> YouTube's own alignment between two versions, kept for
     // both directions so switching back lines up without asking again.
@@ -526,32 +566,36 @@ object YtMusicRepository {
     suspend fun resolveAudio(song: Song): Song {
         if (!song.isVideo) return song
         audioVersionCache[song.videoId]?.let { return it }
+        val running = audioVersionInFlight.computeIfAbsent(song.videoId) {
+            versionScope.async { resolveAudioUncached(song) }
+        }
+        // Removed on completion, not when a caller stops waiting: a
+        // cancelled prefetch must not evict the lookup a tap is about to join.
+        running.invokeOnCompletion { audioVersionInFlight.remove(song.videoId, running) }
+        return running.await()
+    }
+
+    private suspend fun resolveAudioUncached(song: Song): Song {
+        audioVersionCache[song.videoId]?.let { return it }
         officialVersion(song, wantAudio = true)?.let { audio ->
             audioVersionCache[song.videoId] = audio
             return audio
         }
         val target = TrackMatcher.targetOf(song)
-        var searchFailed = false
-        for (query in TrackMatcher.queries(target)) {
-            val candidates = search(query, SearchFilter.SONGS)
-                .onFailure { searchFailed = true }
-                .getOrNull()
-                ?.filterIsInstance<SearchResult.Track>()
-                ?.map { it.song }
-                .orEmpty()
-            TrackMatcher.best(candidates, target)?.let { match ->
-                Log.d(TAG, "audio switch: '${song.title}' -> '${match.title}' ($query)")
-                audioVersionCache[song.videoId] = match
-                return match
-            }
-            // Music-video timing is visual timing, not the audio release's
-            // timing. The manual switch may therefore use the exact official
-            // song/artist match even when the video has a long intro or outro.
-            TrackMatcher.bestOfficialAudioForVideo(candidates, target)?.let { match ->
-                Log.d(TAG, "audio switch: accepted video/runtime drift '${song.title}' -> '${match.title}' ($query)")
-                audioVersionCache[song.videoId] = match
-                return match
-            }
+        // Music-video timing is visual timing, not the audio release's
+        // timing. The manual switch may therefore use the exact official
+        // song/artist match even when the video has a long intro or outro.
+        val (match, searchFailed) = searchVersionMatch(
+            TrackMatcher.queries(target),
+            SearchFilter.SONGS,
+        ) { candidates ->
+            TrackMatcher.best(candidates, target)
+                ?: TrackMatcher.bestOfficialAudioForVideo(candidates, target)
+        }
+        if (match != null) {
+            Log.d(TAG, "audio switch: '${song.title}' -> '${match.title}'")
+            audioVersionCache[song.videoId] = match
+            return match
         }
         Log.w(TAG, "audio switch: no official song match for '${song.title}' by '${song.artist}'")
         if (!searchFailed) audioVersionCache[song.videoId] = song
@@ -566,138 +610,195 @@ object YtMusicRepository {
      * This is the inverse of [resolveAudio] - it finds the music video
      * for a catalogue track. Returns null when no video version is found.
      */
-    suspend fun resolveVideo(song: Song, forceRetry: Boolean = false, attemptNo: Int = 1): Song? {
+    suspend fun resolveVideo(song: Song, forceRetry: Boolean = false): Song? {
         if (song.isVideo) return null
         selfVideoCache[song.videoId]?.let { return it }
-        if (forceRetry) videoVersionMisses.remove(song.videoId)
+        // An explicit Convert tap is the listener saying "look again":
+        // a remembered miss from the silent prefetch must not answer it.
+        if (forceRetry) {
+            videoVersionMisses.remove(song.videoId)
+            artistVideoMissAt.clear()
+        }
+        videoVersionCache[song.videoId]?.takeIf { it.videoId != song.videoId }?.let { return it }
+        if (videoMissFresh(song.videoId)) return null
+        val running = videoVersionInFlight.computeIfAbsent(song.videoId) {
+            versionScope.async { resolveVideoUncached(song) }
+        }
+        running.invokeOnCompletion { videoVersionInFlight.remove(song.videoId, running) }
+        return running.await()
+    }
+
+    private suspend fun resolveVideoUncached(song: Song): Song? {
+        selfVideoCache[song.videoId]?.let { return it }
         videoVersionCache[song.videoId]?.takeIf { it.videoId != song.videoId }?.let { return it }
         if (videoMissFresh(song.videoId)) return null
         val target = TrackMatcher.targetOf(song)
-        // All queries at once rather than one after another, each bounded:
-        // the tap that asked for the video is waiting on this, and the
-        // audio switch already learned not to pay for searches in series.
-        val queries = run {
-            val base = TrackMatcher.queries(target)
-            val first = base.firstOrNull()
-            // "official music video" first: label-channel uploads are titled
-            // exactly that ("Xyz (Official Music Video) Real Boss"), and the
-            // plainer query's results often never surface them as candidates.
-            val officialMusicVideo = first?.let { "$it official music video" }
-            val official = first?.let { "$it official video" }
-        val musicVideo = first?.let { "$it music video" }
-            // Full-credit variant (Him & I duet filed under both names).
-            val titleAlone = base.getOrNull(1)?.let { "$it official music video" }
-            val fullCredit = "${target.title} ${target.artist} official music video"
-                .replace(Regex("[,&]"), " ").replace(Regex("\\s+"), " ").trim()
-            (listOfNotNull(officialMusicVideo, fullCredit, titleAlone, official) + base).distinct()
-        }
-        // Official pairing races the searches (bounded — it was unbounded
-        // and in series, so a slow pairing held the whole convert hostage
-        // before any search started). Pairing wins only if it is not a
-        // wrong take: YouTube has paired a live-concert cut for Blinding
-        // Lights / New Rules while the official music video existed.
-        val (paired, answers) = coroutineScope {
+        // A video can run far past the ordinary drift window on its
+        // visual intro alone; the official-video match (exact title and
+        // version, shared artist, duration only ranking) is the same
+        // contract the audio switch already uses in reverse.
+        // Strict official-video matching only: the loose matcher let a
+        // third-party cover win on an exact runtime / blank credit while
+        // the official video existed (Starboy). Official query first.
+        // Official pairing and search race in parallel: pairing first in
+        // series cost its full bound before a search even started, which
+        // is most of the tap-to-video wait on a cold track. The pairing
+        // still wins when it lands within a short grace of a search hit.
+        suspend fun attempt(): Pair<Song?, Boolean> = coroutineScope {
+            // wavr: YouTube's own pairing is a shortcut, not the answer. When it
+            // throws — it can, deep inside the parser — the strict search racing
+            // beside it still has a chance, so the throw is logged and swallowed
+            // instead of ending the resolve (art-reveal-clip ui100, adapted: the
+            // strict official-video search itself is already this branch's).
             val official = async {
-                // wavr: pairing throw must not end the resolve (art-reveal-clip ui100).
-                runCatching { withTimeoutOrNull(4_000L) { officialVersion(song, wantAudio = false) } }
+                runCatching { officialVersion(song, wantAudio = false) }
                     .onFailure { e ->
                         Log.w(TAG, "version pair threw " + e.javaClass.simpleName + " / " + (e.message ?: "no message") + " @ " + e.stackTrace.take(3).joinToString(" < ") { it.toString() })
                     }
                     .getOrNull()
             }
-            val searched = queries.map { query ->
-                async { withTimeoutOrNull(5_000L) { search(query, SearchFilter.VIDEOS) } }
-            }.awaitAll()
-            val paired = withTimeoutOrNull(400L) { official.await() }
-            paired to searched
-        }
-        // The twin must be a different upload: a same-id answer is the
-        // audio row itself, and caching it made Convert answer
-        // "no distinct video" from cache (Starboy/Shape of You).
-        val trustedPair = paired?.takeIf {
-            it.videoId != song.videoId && TrackMatcher.isPlausibleOfficialVideo(it, target)
-        }
-        // Scored, not fiat: explicit official search hit beats plain pair.
-        val pairScore = trustedPair?.let { maxOf(TrackMatcher.strictVideoScore(it, target) ?: 0, 2600) }
-        var bestSearch: Song? = null
-        var bestSearchScore = Int.MIN_VALUE
-        // The playing track itself, when the video shelf says it IS a
-        // video upload and the strict score agrees (Attention): no
-        // distinct twin exists. An ATV row never certifies itself.
-        // Self never certifies from pair/search shelf (catalogue audio
-        // row); only the OMV-typed self-check below may.
-        var selfCandidate: Song? = null
-        for (answer in answers) {
-            val cands = answer?.getOrNull()?.filterIsInstance<SearchResult.Track>()?.map { it.song }.orEmpty()
-            TrackMatcher.bestStrictVideo(cands.filter { it.videoId != song.videoId }, target)?.let { m ->
-                val sc = TrackMatcher.strictVideoScore(m, target) ?: Int.MIN_VALUE
-                if (sc > bestSearchScore) { bestSearchScore = sc; bestSearch = m }
-            }
-        }
-        if (trustedPair != null && (bestSearch == null || (pairScore ?: 0) >= bestSearchScore)) {
-            videoResolveTransient.remove(song.videoId)
-            val pairVideo = trustedPair.copy(isVideo = true)
-            videoVersionCache[song.videoId] = pairVideo
-            TrackLog.d(TAG, "video resolve: found=${pairVideo.videoId} official twin for '${song.title}'", song.videoId)
-            return pairVideo
-        }
-        var searchFailed = false
-        for ((index, query) in queries.withIndex()) {
-            val answer = answers[index]
-            if (answer == null) searchFailed = true
-            val candidates = answer
-                ?.onFailure { searchFailed = true }
-                ?.getOrNull()
-                ?.filterIsInstance<SearchResult.Track>()
-                ?.map { it.song }
-                .orEmpty()
-            // A video can run far past the ordinary drift window on its
-            // visual intro alone; the official-video match (exact title and
-            // version, shared artist, duration only ranking) is the same
-            // contract the audio switch already uses in reverse.
-            // Strict official-video matching only (see TrackMatcher.bestStrictVideo):
-            // a third-party cover must never win convert-to-video.
-            // Pooled best across every query, not this query's first
-            // match: first-query-wins let a plain upload beat the
-            // official MV in a slower query (Him & I).
-            val match = if (index == queries.lastIndex) bestSearch else null
-            if (match != null) {
-                val video = match.copy(isVideo = true)
-                Log.d(TAG, "video switch: '${song.title}' -> '${video.title}' ($query)")
-                videoResolveTransient.remove(song.videoId)
-                videoVersionCache[song.videoId] = video
-                TrackLog.d(TAG, "video resolve: found=${video.videoId} official twin for '${song.title}'", song.videoId)
-                return video
-            }
-        }
-        // No distinct twin: self-certification, then the bounded
-        // self-check against YouTube's own type for this upload.
-        if (selfCandidate == null) {
-            val selfIsVideo = try {
-                withTimeoutOrNull(4_000L) {
-                    InnertubeParser.parseSelfIsVideo(Innertube.next(song.videoId), song.videoId)
+            // The playing track itself, when the video shelf says it IS a
+            // video upload and the strict score agrees: that is the
+            // official video mislabelled as audio (Attention), and no
+            // distinct twin will ever be found for it. An ATV row never
+            // certifies itself (isVideo false — XYZ/Ashke keep hunting
+            // their twin), and a distinct twin still outranks self below.
+            val searched = async {
+                searchVersionMatch(
+                    videoQueries(target), SearchFilter.VIDEOS,
+                    score = { TrackMatcher.strictVideoScore(it, target) ?: Int.MIN_VALUE },
+                ) { candidates ->
+                    // The playing upload never certifies itself here: an
+                    // exact title/artist self row on the video shelf is
+                    // the catalogue audio upload, and accepting it played
+                    // its own picture instead of the official MV. Self is
+                    // only the OMV-typed check after a distinct miss.
+                    TrackMatcher.bestStrictVideo(
+                        candidates.filter { it.videoId != song.videoId }, target,
+                    )?.copy(isVideo = true)
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "self-video check failed for '${song.title}': ${e.message}")
-                null
+            }
+            val found = searched.await()
+            val paired = withTimeoutOrNull(if (found.first != null) 400L else OFFICIAL_PAIR_TIMEOUT_MS) {
+                official.await()
+            }
+            // Pairing wins only if it is not a wrong take: YouTube has
+            // paired a live-concert cut for Blinding Lights / New Rules
+            // while the official music video existed. A live-looking pair
+            // falls through to the strict search answer instead.
+            // The twin must be a different upload. A pairing/search answer
+            // carrying the playing track's own id is the audio row itself
+            // (search shelves include it, drift zero, exact credit), and
+            // caching it as the video made every later Convert answer
+            // "no distinct video" from cache while the menu greyed out.
+            val trustedPair = paired?.takeIf {
+                it.videoId != song.videoId && TrackMatcher.isPlausibleOfficialVideo(it, target)
+            }
+            val distinctFound = found.first?.takeIf { it.videoId != song.videoId }
+            val pairScore = trustedPair?.let { maxOf(TrackMatcher.strictVideoScore(it, target) ?: 0, 2600) }
+            val foundScore = distinctFound?.let { TrackMatcher.strictVideoScore(it, target) }
+            TrackLog.d(TAG, "video resolve: pair=${trustedPair?.videoId} score=$pairScore found=${distinctFound?.videoId} score=$foundScore self=none for '${song.title}'", song.videoId)
+            val winner: Song?
+            val winnerScore: Int?
+            val winnerFailed: Boolean
+            if (trustedPair != null && (foundScore == null || (pairScore ?: 0) >= foundScore)) {
+                winner = trustedPair; winnerScore = pairScore; winnerFailed = false
+            } else if (distinctFound != null) {
+                winner = distinctFound; winnerScore = foundScore; winnerFailed = found.second
+            } else {
+                winner = null; winnerScore = null; winnerFailed = found.second
+            }
+            // The artist's own Videos shelf is the other authoritative
+            // listing: search/pairing miss official videos that sit plainly
+            // on the artist's profile (Krishna: Tate McRae's list), so a
+            // miss — or only a weak, non-official-tier search hit — is
+            // checked against that full list before answering. A strong
+            // winner is never made to wait for it.
+            if (winner == null || (winnerScore ?: 0) < 2600) {
+                val listed = withTimeoutOrNull(ARTIST_VIDEO_TIMEOUT_MS) {
+                    artistListedVideo(song, target)
+                }
+                if (listed != null) return@coroutineScope listed to false
+            }
+            winner to winnerFailed
+        }
+        // searchFailed is transient (no playable clients, a bad PO token,
+        // a timed-out search): it says nothing about whether the official
+        // video exists, so it is retried a bounded number of times with
+        // backoff instead of answering "no distinct video" at once. A
+        // definitive miss (searches answered, nothing matched) is not
+        // retried. Official-video-only matching is unchanged per attempt.
+        var (match, searchFailed) = attempt()
+        var attemptNo = 1
+        while (match == null && searchFailed && attemptNo < VIDEO_RESOLVE_ATTEMPTS) {
+            val backoffMs = VIDEO_RESOLVE_BACKOFF_MS * attemptNo
+            TrackLog.w(
+                TAG,
+                "video resolve: search failed for '${song.title}'; " +
+                    "retry ${attemptNo + 1}/$VIDEO_RESOLVE_ATTEMPTS in ${backoffMs}ms",
+                song.videoId,
+            )
+            delay(backoffMs)
+            attemptNo++
+            val next = attempt()
+            match = next.first
+            searchFailed = next.second
+        }
+        if (match == null) {
+            // Last word before a miss: ask YouTube what this upload IS.
+            // Bounded, and only a typed non-ATV row with a passing strict
+            // score certifies self — a catalogue track (ATV) answers
+            // false and the miss stands exactly as before.
+            var selfIsVideo: Boolean? = null
+            for (selfAttempt in 0..1) {
+                selfIsVideo = try {
+                    withTimeoutOrNull(OFFICIAL_PAIR_TIMEOUT_MS) {
+                        InnertubeParser.parseSelfIsVideo(Innertube.next(song.videoId), song.videoId)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "self-video check failed for '${song.title}': ${e.message}")
+                    null
+                }
+                if (selfIsVideo != null) break
+                if (selfAttempt == 0) delay(600L)
             }
             TrackLog.d(TAG, "video resolve: self-check isVideo=$selfIsVideo for '${song.title}'", song.videoId)
+            // OMV type is the authority; a strict-score veto (blank
+            // artist, own packaging words) must not overrule YouTube.
             if (selfIsVideo == true || song.isOfficialVideoType) {
-                selfCandidate = song.copy(isVideo = true, isOfficialVideoType = true)
+                match = song.copy(isVideo = true, isOfficialVideoType = true)
             } else if (selfIsVideo == null) {
+                // Unknown is transient, never a definitive miss.
                 searchFailed = true
             }
         }
-        selfCandidate?.let { self ->
-            selfVideoCache[song.videoId] = self
+        if (match != null) {
+            Log.d(TAG, "video switch: '${song.title}' -> '${match.title}'")
+            val match = match.copy(isVideo = true)
+            if (match.videoId == song.videoId) {
+                selfVideoCache[song.videoId] = match
+                TrackLog.d(TAG, "video resolve: self-certified official video for '${song.title}'", song.videoId)
+            } else {
+                videoVersionCache[song.videoId] = match
+                TrackLog.d(TAG, "video resolve: found=${match.videoId} official twin for '${song.title}'", song.videoId)
+            }
             videoVersionMisses.remove(song.videoId)
             videoResolveTransient.remove(song.videoId)
-            TrackLog.d(TAG, "video resolve: self-certified official video for '${song.title}'", song.videoId)
-            return self
+            return match
         }
-        Log.w(TAG, "video switch: no video match for '${song.title}' by '${song.artist}'")
+        Log.w(
+            TAG,
+            "video switch: no video match for '${song.title}' by '${song.artist}' " +
+                "(searchFailed=$searchFailed)",
+        )
+        TrackLog.w(
+            TAG,
+            "video resolve: no distinct official video for '${song.title}' " +
+                "(searchFailed=$searchFailed, signedIn=${Innertube.cookie != null})",
+            song.videoId,
+        )
         // "Nothing turned up" is only remembered when the searches actually
         // answered, as in [resolveAudio]: a failed search says nothing
         // about the song and must not grey the switch out for the session.
@@ -706,23 +807,102 @@ object YtMusicRepository {
             videoResolveTransient.remove(song.videoId)
         } else {
             // Never settled as no-video: no miss entry, and callers can
-            // tell this null apart from a definitive one. Bounded retry
-            // with backoff first: searchFailed says nothing about
-            // whether the official video exists (Attention).
+            // tell this null apart from a definitive one.
             videoResolveTransient += song.videoId
-            if (attemptNo < VIDEO_RESOLVE_ATTEMPTS) {
-                val backoffMs = VIDEO_RESOLVE_BACKOFF_MS * attemptNo
-                TrackLog.w(
-                    TAG,
-                    "video resolve: search failed for '${song.title}'; " +
-                        "retry ${attemptNo + 1}/$VIDEO_RESOLVE_ATTEMPTS in ${backoffMs}ms",
-                    song.videoId,
-                )
-                delay(backoffMs)
-                return resolveVideo(song, forceRetry = true, attemptNo = attemptNo + 1)
-            }
         }
         return null
+    }
+
+
+    /**
+     * The version searches, raced rather than awaited in full.
+     *
+     * All queries go out at once, each bounded, but the answer is taken on
+     * arrival: the old shape awaited every query before looking at any of
+     * them, so a match the first query found in half a second still waited
+     * out the slowest query's full five seconds — with the tap that asked
+     * for the video waiting on all of it. A match now wins as soon as it
+     * lands, after a short grace for a higher-priority query still in
+     * flight to land a better one. Returns the match (or null) and whether
+     * any search failed or timed out, which is what decides whether a miss
+     * may be remembered.
+     */
+    private suspend fun searchVersionMatch(
+        queries: List<String>,
+        filter: SearchFilter,
+        score: ((Song) -> Int)? = null,
+        match: (List<Song>) -> Song?,
+    ): Pair<Song?, Boolean> = coroutineScope {
+        class Answer(val result: Result<List<SearchResult>>?)
+        val answers = ConcurrentHashMap<Int, Answer>()
+        val jobs = queries.mapIndexed { index, query ->
+            async {
+                answers[index] = Answer(withTimeoutOrNull(5_000L) { search(query, filter) })
+            }
+        }
+        try {
+            var firstMatchAt = 0L
+            while (true) {
+                var searchFailed = false
+                var bestMatch: Song? = null
+                var bestIndex = Int.MAX_VALUE
+                var higherPending = false
+                for (index in queries.indices) {
+                    val answer = answers[index]
+                    if (answer == null) {
+                        if (index < bestIndex) higherPending = true
+                        continue
+                    }
+                    val result = answer.result
+                    if (result == null || result.isFailure) {
+                        searchFailed = true
+                        continue
+                    }
+                    val candidates = result.getOrNull()
+                        ?.filterIsInstance<SearchResult.Track>()
+                        ?.map { it.song }
+                        .orEmpty()
+                    match(candidates)?.let { found ->
+                        // Pool every answered query and keep the best
+                        // scored match: first-query-wins let a plain
+                        // upload beat the official MV sitting in a
+                        // slower query (Him & I).
+                        val better = bestMatch == null || score == null ||
+                            score(found) > score(bestMatch!!)
+                        if (better) {
+                            bestMatch = found
+                            bestIndex = index
+                        }
+                    }
+                }
+                val allAnswered = answers.size >= queries.size
+                if (bestMatch != null) {
+                    if (firstMatchAt == 0L) firstMatchAt = System.currentTimeMillis()
+                    // Official-tier match: short grace. Weak match:
+                    // give every parallel query its chance (5s bound
+                    // each) before accepting it.
+                    val graceMs = if (score != null && score(bestMatch) >= 3000) {
+                        VERSION_SEARCH_GRACE_MS
+                    } else if (score != null) {
+                        1_500L
+                    } else {
+                        VERSION_SEARCH_GRACE_MS
+                    }
+                    val graceOver =
+                        System.currentTimeMillis() - firstMatchAt >= graceMs
+                    if (allAnswered || !higherPending || graceOver) {
+                        return@coroutineScope bestMatch to searchFailed
+                    }
+                } else if (allAnswered) {
+                    return@coroutineScope null to searchFailed
+                }
+                delay(40L)
+            }
+            @Suppress("UNREACHABLE_CODE")
+            null to true
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
     }
 
     /**
@@ -735,10 +915,157 @@ object YtMusicRepository {
      *
      * Signed out, YouTube pairs nothing, so the request is not made at all.
      */
+    /**
+     * The official video for [song] off its artist's own Videos shelf, or
+     * null. Provenance is the evidence search cannot give: the row sits on
+     * the artist's profile video list, so a bare title with no "official"
+     * wording and no stated runtime still counts — but only through the
+     * same strict gates (exact core title, credited artist, no live/cover/
+     * remix reject words, version agreement), never by shelf membership
+     * alone. The playing upload itself never certifies through here.
+     */
+    private suspend fun artistListedVideo(song: Song, target: TrackMatcher.Target): Song? {
+        val ids = (listOfNotNull(song.artistId) +
+            song.artists.mapNotNull { it.browseId }).distinct().toMutableList()
+        if (ids.isEmpty()) {
+            // No channel id rode along with the row: resolve the credited
+            // names one at a time (exact-name match only, as everywhere).
+            val names = (song.artists.map { it.name } +
+                song.artist.split(',', '&').map { it.trim() })
+                .filter { it.isNotBlank() }.distinct().take(3)
+            for (name in names) {
+                findArtistPageId(name).getOrNull()?.let { ids += it }
+                if (ids.isNotEmpty()) break
+            }
+        }
+        for (artistId in ids.distinct().take(2)) {
+            val candidates = artistVideos(artistId, song)
+                .filter { it.videoId != song.videoId }
+            val match = candidates.mapNotNull { candidate ->
+                TrackMatcher.strictVideoScore(candidate, target)
+                    ?.takeIf { TrackMatcher.isPlausibleOfficialVideo(candidate, target) }
+                    ?.let { candidate to it }
+            }.maxByOrNull { it.second }?.first
+            TrackLog.d(
+                TAG,
+                "video resolve: artist-list artist=$artistId videos=${candidates.size} " +
+                    "match=${match?.videoId} for '${song.title}'",
+                song.videoId,
+            )
+            if (match != null) return match.copy(isVideo = true)
+        }
+        return null
+    }
+
+    /**
+     * Every video on [artistId]'s profile Videos shelf — the landing
+     * carousel plus its full "more" listing, paged to the end — as songs
+     * credited to the page's artist. Empty when the page has no video
+     * shelf or cannot be read; only a non-empty listing is cached.
+     */
+    private suspend fun artistVideos(artistId: String, song: Song): List<Song> {
+        artistVideoCache[artistId]?.let { return it }
+        artistVideoMissAt[artistId]?.let { at ->
+            if (System.currentTimeMillis() - at < VIDEO_MISS_TTL_MS) return emptyList()
+            artistVideoMissAt.remove(artistId)
+        }
+        val page = artistLanding(artistId).getOrNull() ?: return emptyList()
+        val videoShelves = page.sections.filter { shelf ->
+            val playable = shelf.items.count { it.videoId != null && it.browseId == null }
+            shelf.title.contains("video", ignoreCase = true) ||
+                (playable > 0 && playable * 2 > shelf.items.size)
+        }
+        if (videoShelves.isEmpty()) {
+            artistVideoMissAt[artistId] = System.currentTimeMillis()
+            return emptyList()
+        }
+        // Only rows with video evidence become candidates: the shelf calls
+        // itself Videos, or YouTube typed the row a video. A majority-
+        // playable shelf that is really audio rows must not certify its
+        // catalogue uploads as official videos.
+        val items = LinkedHashMap<String, ShelfItem>()
+        for (shelf in videoShelves) {
+            val titledVideoShelf = shelf.title.contains("video", ignoreCase = true)
+            shelf.items.forEach { item ->
+                if (titledVideoShelf || item.isVideo) {
+                    item.videoId?.takeIf { item.browseId == null }
+                        ?.let { items.putIfAbsent(it, item) }
+                }
+            }
+            val moreBrowseId = shelf.moreBrowseId ?: continue
+            val paged = try {
+                itemsPaged(
+                    moreBrowseId, shelf.moreParams,
+                    includePlayable = true, maxPages = ARTIST_SHELF_MAX_PAGES,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "artist videos page failed for $artistId: ${e.message}")
+                emptyList()
+            }
+            paged.forEach { item ->
+                if (titledVideoShelf || item.isVideo) {
+                    item.videoId?.takeIf { item.browseId == null }
+                        ?.let { items.putIfAbsent(it, item) }
+                }
+            }
+        }
+        val videos = items.values.map { item ->
+            Song(
+                videoId = item.videoId!!,
+                title = item.title,
+                // The page is the credit: shelf subtitles state views or
+                // a runtime as often as a name, and this listing is the
+                // artist's own either way.
+                artist = page.name ?: song.artist,
+                thumbnailUrl = item.thumbnailUrl,
+                durationText = item.durationText,
+                artistId = artistId,
+                isVideo = true,
+                // Shelf provenance, not a typed OMV claim: the strict
+                // score must not collect the typed-video bonus for it.
+                isOfficialVideoType = false,
+            )
+        }
+        if (videos.isNotEmpty()) {
+            artistVideoCache[artistId] = videos
+        } else {
+            artistVideoMissAt[artistId] = System.currentTimeMillis()
+        }
+        return videos
+    }
+
+    private fun videoQueries(target: TrackMatcher.Target): List<String> {
+        val base = TrackMatcher.queries(target)
+        val first = base.firstOrNull()
+        // "official music video" first: label-channel uploads are titled
+        // exactly that ("Xyz (Official Music Video) Real Boss"), and the
+        // plainer query's results often never surface them as candidates.
+        val officialMusicVideo = first?.let { "$it official music video" }
+        val official = first?.let { "$it official video" }
+        val musicVideo = first?.let { "$it music video" }
+        // Full-credit variant: base queries carry only the primary artist,
+        // so a duet filed under both names ("G-Eazy & Halsey - Him & I")
+        // may never surface. Ask with every credited artist once.
+        val titleAlone = base.getOrNull(1)?.let { "$it official music video" }
+        val fullCredit = "${target.title} ${target.artist} official music video"
+            .replace(Regex("[,&]"), " ").replace(Regex("\\s+"), " ").trim()
+        return (listOfNotNull(officialMusicVideo, fullCredit, titleAlone, official, musicVideo) + base).distinct()
+    }
+
     private suspend fun officialVersion(song: Song, wantAudio: Boolean): Song? {
         if (Innertube.cookie == null) return null
         val pair = try {
-            InnertubeParser.parseVersionPair(Innertube.next(song.videoId), song.videoId, wantAudio)
+            // Bounded: this used to be the one unbounded wait on the switch
+            // path, ahead of every search, so a slow pairing response held
+            // the whole convert hostage. Past the bound the search below
+            // answers instead — a worse answer than the pairing, but a
+            // timely one, and the pairing is re-asked next time because
+            // nothing about the miss is remembered.
+            withTimeoutOrNull(OFFICIAL_PAIR_TIMEOUT_MS) {
+                InnertubeParser.parseVersionPair(Innertube.next(song.videoId), song.videoId, wantAudio)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1157,19 +1484,29 @@ object YtMusicRepository {
      * so collecting the full bounded set before publishing is preferable to a
      * shelf that looks complete and silently is not.
      */
-    private suspend fun itemsPaged(browseId: String, params: String? = null): List<ShelfItem> {
+    private suspend fun itemsPaged(
+        browseId: String,
+        params: String? = null,
+        includePlayable: Boolean = false,
+        maxPages: Int = MAX_PAGES,
+    ): List<ShelfItem> {
         val out = LinkedHashMap<String, ShelfItem>()
+        val seenTokens = HashSet<String>()
         var response = Innertube.browse(browseId, params)
         var page = 1
         while (true) {
-            val parsed = InnertubeParser.parseLibraryItemPage(response)
+            val parsed = InnertubeParser.parseLibraryItemPage(response, includePlayable)
             parsed.items.forEach { item ->
                 val key = item.browseId ?: item.videoId ?: "${item.title}\n${item.subtitle}"
                 out.putIfAbsent(key, item)
             }
             val token = parsed.continuation ?: break
-            if (page++ >= MAX_PAGES) break
-            response = runCatching { Innertube.browseContinuation(token) }.getOrNull() ?: break
+            // A token that comes back twice pages the same page forever.
+            if (!seenTokens.add(token)) break
+            if (page++ >= maxPages) break
+            response = runCatching { Innertube.browseContinuation(token) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull() ?: break
         }
         return out.values.toList()
     }
@@ -1385,10 +1722,34 @@ object YtMusicRepository {
                     val moreBrowseId = shelf.moreBrowseId
                     if (moreBrowseId != null) {
                         val fullItems = runCatching {
-                            itemsPaged(moreBrowseId, shelf.moreParams)
+                            itemsPaged(
+                                moreBrowseId, shelf.moreParams,
+                                includePlayable = true,
+                                maxPages = ARTIST_SHELF_MAX_PAGES,
+                            )
                         }.getOrNull()
                         if (!fullItems.isNullOrEmpty()) {
-                            shelf.copy(items = fullItems)
+                            // Union, never replace: the paged listing is the
+                            // full one, but a page that answers with fewer
+                            // rows than the landing carousel showed must not
+                            // shrink the shelf (the Videos list did exactly
+                            // that). Paged order first, landing extras after.
+                            val merged = (fullItems + shelf.items).distinctBy { item ->
+                                item.browseId ?: item.videoId
+                                    ?: "${item.title}\n${item.subtitle}"
+                            }
+                            shelf.copy(
+                                items = merged,
+                                layout = if (
+                                    shelf.layout == ShelfLayout.VIDEO ||
+                                    (shelf.title.contains("video", ignoreCase = true) &&
+                                        merged.any { it.videoId != null && it.browseId == null })
+                                ) {
+                                    ShelfLayout.VIDEO
+                                } else {
+                                    shelfLayoutFor(shelf.title, merged, fromList = false)
+                                },
+                            )
                         } else {
                             shelf
                         }

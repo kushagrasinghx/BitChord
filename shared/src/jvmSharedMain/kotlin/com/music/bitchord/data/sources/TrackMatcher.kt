@@ -341,16 +341,33 @@ object TrackMatcher {
                 val dashHead = DASH.find(normalize(candidate.title))?.let {
                     normalize(candidate.title).substring(0, it.range.first)
                 }
-                // Bare VEVO shape ("Halsey - Without Me"): exact credit,
-                // artist dash head, in-window runtime. Capped below
-                // official-worded uploads; plain audio has no dash head.
-                val bareArtistTitle = if (
+                // Bare exact shape: the video shelf also normalises an
+                // official MV to just the song title under the plain artist
+                // credit — no "Official Music Video" wording, no VEVO
+                // channel spelling, no "Artist - Title" dash head, and the
+                // OMV type does not always survive the search row. That
+                // left credit alone (400 - drift) under the >=500 gate, so
+                // convert reported no distinct official video for a video
+                // that plainly exists (e.g. a 3:58 MV against 3:19 audio).
+                // Exact core (checked above) + exact credit is admitted
+                // when something still separates it from a plain audio
+                // copy: YouTube typed/labelled it a video, the dash head
+                // names the artist ("Halsey - Without Me"), or the runtime
+                // drifts past what two copies of one audio master do
+                // (>3s of visual intro/outro; the drift veto above still
+                // caps an untyped row at the ordinary window). A distinct
+                // audio copy at the master's own runtime stays below the
+                // gate, and the bonus keeps this below every
+                // official-worded upload.
+                val dashArtistHead = dashHead != null &&
+                    isArtistName(dashHead, target.artist)
+                val bareExactTitle = if (
                     exactCredit && drift != null && drift <= 240 &&
-                    (candidate.isVideo || candidate.isOfficialVideoType) &&
-                    dashHead != null && isArtistName(dashHead, target.artist)
+                    (candidate.isVideo || candidate.isOfficialVideoType ||
+                        dashArtistHead || drift > 3)
                 ) 400 else 0
                 officialMusicVideo + vevo + official + typedVideo + credit +
-                    bareArtistTitle - minOf(drift ?: 60, 90)
+                    bareExactTitle - minOf(drift ?: 60, 90)
         }
     }
 

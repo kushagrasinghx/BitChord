@@ -180,6 +180,7 @@ import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
 import com.music.bitchord.ui.player.CanvasArtworkPlayer
@@ -309,6 +310,8 @@ fun DetailScreen(
     onShuffle: (List<Song>) -> Unit,
     /** The Play button: the songs from the top, in order. */
     onPlay: (List<Song>) -> Unit,
+    /** The artist page's Radio button: starts this artist's station. */
+    onStartRadio: () -> Unit,
     onSectionItemClick: (ShelfItem) -> Unit,
     onArtistClick: (String, String) -> Unit,
     onAddSuggested: (Song) -> Unit,
@@ -630,7 +633,7 @@ fun DetailScreen(
                 item(key = "actions") {
                     ActionRow(
                         onPlay = { onPlay(songs) },
-                        onShuffle = { onShuffle(songs) },
+                        onStartRadio = onStartRadio,
                         subscription = page.subscription?.takeIf { onToggleSubscription != null },
                         onToggleSubscription = onToggleSubscription,
                         bottomSpace = 22.dp,
@@ -1605,8 +1608,13 @@ private val SOFT_FOOT_MASK = Brush.verticalGradient(
 private val SOFT_FOOT_BLUR = 48.dp
 
 /**
- * Shuffle • Play • Star — the artist page's action row, as Apple Music lays
+ * Radio • Play • Star — the artist page's action row, as Apple Music lays
  * it out: a large Play circle with a small glass circle either side.
+ *
+ * The left circle is YouTube Music's own artist station rather than Shuffle:
+ * on an artist page "start the radio" is what a listener reaches for, and the
+ * page's mix is the thing that keeps playing after the artist's own tracks
+ * run out. Release pages keep their Shuffle, see [ReleaseHeader].
  *
  * The star is the page's existing subscribe toggle. Where the page offers none
  * (a guest) it stays, greyed out and untappable, so Play keeps the middle.
@@ -1614,7 +1622,7 @@ private val SOFT_FOOT_BLUR = 48.dp
 @Composable
 private fun ActionRow(
     onPlay: () -> Unit,
-    onShuffle: () -> Unit,
+    onStartRadio: () -> Unit,
     bottomSpace: Dp = 22.dp,
     /** The artist header's subscribe state, or null where it isn't offered. */
     subscription: SubscriptionState? = null,
@@ -1630,9 +1638,9 @@ private fun ActionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleIconButton(
-            icon = BitChordIcons.Shuffle,
-            contentDescription = stringResource(R.string.shuffle),
-            onClick = onShuffle,
+            icon = SfIcons.Radio,
+            contentDescription = stringResource(R.string.start_radio),
+            onClick = onStartRadio,
             haptic = Haptic.Resume,
             size = ARTIST_SIDE_BUTTON,
         )

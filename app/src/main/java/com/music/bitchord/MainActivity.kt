@@ -2760,6 +2760,8 @@ private fun BitChordApp(
             hasPrevious = player.hasPrevious,
             hasNext = player.hasNext,
             repeatMode = player.repeatMode,
+            queueRepeatMode = player.queueRepeatMode,
+            queuePresentationPending = player.queuePresentationPending,
             shuffleEnabled = shuffleEnabled,
             autoplayEnabled = autoplayEnabled,
             signedIn = signedIn,

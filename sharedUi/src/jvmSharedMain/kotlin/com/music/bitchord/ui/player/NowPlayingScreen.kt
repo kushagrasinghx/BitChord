@@ -878,6 +878,8 @@ fun NowPlayingScreen(
     hasPrevious: Boolean,
     hasNext: Boolean,
     repeatMode: Int,
+    queueRepeatMode: Int = repeatMode,
+    queuePresentationPending: Boolean = false,
     shuffleEnabled: Boolean,
     autoplayEnabled: Boolean,
     signedIn: Boolean,
@@ -2729,7 +2731,8 @@ fun NowPlayingScreen(
                             modifier = Modifier.fillMaxSize(),
                             onAddAllToPlaylist = onQueueAddAllToPlaylist,
                             playbackControls = queuePlaybackControls,
-                            repeatMode = repeatMode,
+                            repeatMode = queueRepeatMode,
+                            presentationPending = queuePresentationPending,
                             queueVisit = queueVisit,
                         )
                     },
@@ -4546,7 +4549,8 @@ fun NowPlayingScreen(
                                     onHidePlayer = { queueControlsOpen = false },
                                     modifier = Modifier.weight(1f),
                                     playbackControls = queuePlaybackControls,
-                                    repeatMode = repeatMode,
+                                    repeatMode = queueRepeatMode,
+                                    presentationPending = queuePresentationPending,
                                     queueVisit = queueVisit,
                                 )
                             }

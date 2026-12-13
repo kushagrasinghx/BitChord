@@ -216,3 +216,12 @@ export const CopyLogIcon = strokeIcon('0 0 24 24', () => (
     <path d="M10.2 5.8 8.75 4.25M13.8 5.8 15.25 4.25" />
   </>
 ));
+
+/** SF line.3.horizontal.decrease — descending bars matching Android's Sort button. */
+export const SortIcon = strokeIcon('0 0 24 24', () => (
+  <>
+    <path d="M4.5 7h15" />
+    <path d="M7.5 12h9" />
+    <path d="M10.5 17h3" />
+  </>
+));

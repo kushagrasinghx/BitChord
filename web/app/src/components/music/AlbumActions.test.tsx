@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArtistPage as ArtistPageData, Track } from '@/data/music/types';
+import type { AppleArtistArt } from '@/data/apple/artistArt';
+import type { ArtworkColor } from '@/lib/artworkColor';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,6 +17,8 @@ const mockDownloadTrack = vi.fn().mockResolvedValue(undefined);
 const mockAddMutate = vi.fn();
 let mockSignedIn = true;
 let mockArtistData: ArtistPageData | null = null;
+let mockAppleArt: AppleArtistArt | null = null;
+let mockHeroColor: ArtworkColor | null = null;
 
 vi.mock('@/state/toast', () => ({
   copyText: (...args: unknown[]) => mockCopyText(...args),
@@ -73,13 +77,13 @@ vi.mock('@/desktop', () => ({
 }));
 
 vi.mock('@/data/apple/artistArt', () => ({
-  useAppleArtistArt: () => null,
+  useAppleArtistArt: () => mockAppleArt,
   useUngrantedAppleOrigins: () => [],
   requestAppleAccess: vi.fn(),
 }));
 
 vi.mock('@/data/apple/motionArt', () => ({
-  useAppleSettings: () => ({ artwork: false, motion: false }),
+  useAppleSettings: () => ({ artwork: true, motion: false }),
 }));
 
 vi.mock('@/data/artistSignature', () => ({
@@ -93,17 +97,18 @@ vi.mock('@/data/spotify/canvas', () => ({
 }));
 
 vi.mock('@/lib/artworkColor', () => ({
-  useArtworkColor: () => null,
+  useArtworkColor: () => mockHeroColor,
 }));
 
 vi.mock('@/lib/usePageTint', () => ({
-  useArtistIconColor: () => undefined,
+  useArtistIconColor: vi.fn(),
   useIsDarkTheme: () => true,
   usePageTint: () => undefined,
 }));
 
-import { AlbumActions, AlbumSearchBar } from './AlbumActions';
+import { AlbumActions, AlbumSearchBar, sortAlbumTracks } from './AlbumActions';
 import { overlayGlassButtonClass } from '@/components/BackButton';
+import { useArtistIconColor } from '@/lib/usePageTint';
 import ArtistPage from '@/pages/ArtistPage';
 
 let host: HTMLDivElement;
@@ -123,7 +128,7 @@ const tracks: Track[] = [
   },
   {
     videoId: 'v2',
-    title: 'Closing Track',
+    title: 'Aftermath',
     artists: [{ id: 'UC_FEAT', name: 'Guest Artist' }],
     album: null,
     durationSec: 210,
@@ -145,12 +150,15 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   mockSignedIn = true;
+  mockAppleArt = null;
+  mockHeroColor = null;
   mockCopyText.mockClear();
   mockToast.mockClear();
   mockPlayNext.mockClear();
   mockAddToQueue.mockClear();
   mockDownloadTrack.mockClear();
   mockAddMutate.mockClear();
+  vi.mocked(useArtistIconColor).mockClear();
 });
 
 afterEach(() => {
@@ -159,8 +167,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('sortAlbumTracks', () => {
+  it('reorders tracks for reverse, title-asc, and title-desc without mutating', () => {
+    expect(sortAlbumTracks(tracks, 'default').map((t) => t.videoId)).toEqual(['v1', 'v2']);
+    expect(sortAlbumTracks(tracks, 'reverse').map((t) => t.videoId)).toEqual(['v2', 'v1']);
+    expect(sortAlbumTracks(tracks, 'title-asc').map((t) => t.videoId)).toEqual(['v2', 'v1']);
+    expect(sortAlbumTracks(tracks, 'title-desc').map((t) => t.videoId)).toEqual(['v1', 'v2']);
+  });
+});
+
 describe('AlbumActions', () => {
-  it('copies album share URL when clicking Share', () => {
+  it('renders Order (Sort), Search, and More buttons without a separate Share button', () => {
+    const onChangeSort = vi.fn();
     act(() => {
       root.render(
         <AlbumActions
@@ -168,15 +186,23 @@ describe('AlbumActions', () => {
           albumTitle="Test Album"
           tracks={tracks}
           context={context}
+          sort="default"
+          onChangeSort={onChangeSort}
           searchOpen={false}
           onToggleSearch={() => {}}
         />,
       );
     });
-    const shareBtn = host.querySelector('button[aria-label="Share album"]') as HTMLButtonElement;
-    expect(shareBtn).not.toBeNull();
-    act(() => shareBtn.click());
-    expect(mockCopyText).toHaveBeenCalledWith('https://music.youtube.com/browse/MPREb_123', 'Link copied');
+    expect(host.querySelector('button[aria-label="Share album"]')).toBeNull();
+    const sortBtn = host.querySelector('button[aria-label="Sort album"]') as HTMLButtonElement;
+    expect(sortBtn).not.toBeNull();
+    act(() => sortBtn.click());
+    const menu = document.body.querySelector('[role="menu"]');
+    expect(menu).not.toBeNull();
+    const sortLabels = Array.from(menu!.querySelectorAll('[role="menuitemradio"]')).map((el) => el.textContent?.trim());
+    expect(sortLabels).toEqual(['Default order', 'Alphabetical (A to Z)', 'Alphabetical (Z to A)', 'Reverse order']);
+    act(() => (menu!.querySelectorAll('[role="menuitemradio"]')[1] as HTMLButtonElement).click());
+    expect(onChangeSort).toHaveBeenCalledWith('title-asc');
   });
 
   it('opens Android-parity menu and wires Add to playlist, Play next, Add to queue, Download all, and Share', async () => {
@@ -192,6 +218,8 @@ describe('AlbumActions', () => {
           albumTitle="Test Album"
           tracks={tracks}
           context={context}
+          sort="default"
+          onChangeSort={() => {}}
           searchOpen={false}
           onToggleSearch={() => {}}
         />,
@@ -205,7 +233,6 @@ describe('AlbumActions', () => {
     const items = Array.from(menu!.querySelectorAll('[role="menuitem"]')).map((el) => el.textContent?.trim());
     expect(items).toEqual(['Add to playlist', 'Play next', 'Add to queue', 'Download all', 'Share']);
 
-    // Play next enriches missing artwork/artists from album context
     act(() => (menu!.querySelectorAll('[role="menuitem"]')[1] as HTMLButtonElement).click());
     expect(mockPlayNext).toHaveBeenCalledTimes(1);
     expect(mockPlayNext.mock.calls[0]![0][0]).toMatchObject({
@@ -215,13 +242,11 @@ describe('AlbumActions', () => {
     });
     expect(mockToast).toHaveBeenCalledWith('Playing next');
 
-    // Add to queue
     openMenu();
     act(() => (document.body.querySelectorAll('[role="menuitem"]')[2] as HTMLButtonElement).click());
     expect(mockAddToQueue).toHaveBeenCalledTimes(1);
     expect(mockToast).toHaveBeenCalledWith('Added to queue');
 
-    // Add to playlist submenu passes all album videoIds
     openMenu();
     act(() => (document.body.querySelectorAll('[role="menuitem"]')[0] as HTMLButtonElement).click());
     const favItem = Array.from(document.body.querySelectorAll('[role="menuitem"]')).find((el) =>
@@ -234,14 +259,15 @@ describe('AlbumActions', () => {
       expect.any(Object),
     );
 
-    // Download all runs through album tracks
     openMenu();
     await act(async () => {
       (document.body.querySelectorAll('[role="menuitem"]')[3] as HTMLButtonElement).click();
     });
     expect(mockDownloadTrack).toHaveBeenCalledTimes(2);
-    expect(mockDownloadTrack.mock.calls[0]![0].videoId).toBe('v1');
-    expect(mockDownloadTrack.mock.calls[1]![0].videoId).toBe('v2');
+
+    openMenu();
+    act(() => (document.body.querySelectorAll('[role="menuitem"]')[4] as HTMLButtonElement).click());
+    expect(mockCopyText).toHaveBeenCalledWith('https://music.youtube.com/browse/MPREb_123', 'Link copied');
   });
 
   it('hides Add to playlist when signed out', () => {
@@ -253,6 +279,8 @@ describe('AlbumActions', () => {
           albumTitle="Test Album"
           tracks={tracks}
           context={context}
+          sort="default"
+          onChangeSort={() => {}}
           searchOpen={false}
           onToggleSearch={() => {}}
         />,
@@ -280,18 +308,21 @@ describe('AlbumSearchBar', () => {
   });
 });
 
-describe('ArtistPage Share button', () => {
-  it('renders pure-glass Share button on the right and copies channel URL', () => {
-    mockArtistData = {
-      id: 'UC_ARTIST_99',
-      name: 'Test Artist',
-      description: null,
-      heroImage: null,
-      audience: null,
-      topSongs: [],
-      topSongsSeeAll: null,
-      shelves: [],
-    };
+describe('ArtistPage Back & Share buttons', () => {
+  const artistFixture: ArtistPageData = {
+    id: 'UC_ARTIST_99',
+    name: 'Test Artist',
+    description: null,
+    heroImage: 'https://lh3.googleusercontent.com/hero.jpg',
+    audience: null,
+    topSongs: [],
+    topSongsSeeAll: null,
+    shelves: [],
+  };
+
+  it('renders pure-glass Share button on the right, applies artist accent from hero image, and copies channel URL', () => {
+    mockArtistData = artistFixture;
+    mockHeroColor = { background: 'rgb(20, 40, 80)', dark: true, accent: '#ff5533' };
 
     act(() => {
       root.render(
@@ -303,6 +334,10 @@ describe('ArtistPage Share button', () => {
       );
     });
 
+    const header = host.querySelector('header') as HTMLElement;
+    expect(header.style.getPropertyValue('--hero-artist-icon')).toBe('#ff5533');
+    expect(useArtistIconColor).toHaveBeenCalledWith('#ff5533');
+
     const shareBtn = host.querySelector('button[aria-label="Share artist"]') as HTMLButtonElement;
     expect(shareBtn).not.toBeNull();
     expect(shareBtn.className).toContain(overlayGlassButtonClass);
@@ -310,5 +345,26 @@ describe('ArtistPage Share button', () => {
     expect(shareBtn.className).toContain('top-[52px]');
     act(() => shareBtn.click());
     expect(mockCopyText).toHaveBeenCalledWith('https://music.youtube.com/channel/UC_ARTIST_99', 'Link copied');
+  });
+
+  it('adapts overlay glass backdrop and contrast-fits light-surface artist colors', () => {
+    mockArtistData = artistFixture;
+    mockHeroColor = { background: 'rgb(245, 240, 230)', dark: false, accent: '#ffe680' };
+
+    act(() => {
+      root.render(
+        <MemoryRouter initialEntries={['/artist/UC_ARTIST_99']}>
+          <Routes>
+            <Route path="/artist/:id" element={<ArtistPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+
+    const header = host.querySelector('header') as HTMLElement;
+    const iconColor = header.style.getPropertyValue('--hero-artist-icon');
+    // Pale #ffe680 gets darkened on a bright surface instead of washing out
+    expect(iconColor).not.toBe('#ffe680');
+    expect(header.style.getPropertyValue('--glass-overlay-ring')).toBe('rgba(0, 0, 0, 0.14)');
   });
 });

@@ -7,9 +7,9 @@ const base =
 const variants = {
   // On the page: the same quiet grey circle as the artwork actions.
   default: 'bg-quinary text-primary hover:bg-quaternary',
-  // Over a photograph: a transparent frosted glass circle whose chevron picks up the artist colour.
+  // Over a photograph: a transparent frosted glass circle whose chevron picks up the artist colour and contrasts with the backdrop.
   overlay:
-    'bg-white/10 [color:var(--artist-icon,#ffffff)] [backdrop-filter:blur(22px)_saturate(180%)] ring-1 ring-white/25 shadow-[0_4px_16px_#00000033,inset_0_1px_0_rgba(255,255,255,0.28)] hover:bg-white/20',
+    'bg-(--glass-overlay-bg,rgba(255,255,255,0.1)) [color:var(--hero-artist-icon,var(--artist-icon,#ffffff))] [backdrop-filter:blur(22px)_saturate(180%)] shadow-[0_4px_16px_#00000033,inset_0_0_0_1px_var(--glass-overlay-ring,rgba(255,255,255,0.25)),inset_0_1px_0_var(--glass-overlay-highlight,rgba(255,255,255,0.28))] hover:bg-(--glass-overlay-hover,rgba(255,255,255,0.2))',
 };
 
 /** Pure frosted-glass circular icon button shared by hero overlay controls. */

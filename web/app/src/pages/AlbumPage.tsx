@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
-import { AlbumActions, AlbumSearchBar } from '@/components/music/AlbumActions';
+import {
+  AlbumActions,
+  AlbumSearchBar,
+  sortAlbumTracks,
+  type AlbumSortOrder,
+} from '@/components/music/AlbumActions';
 import { DetailHeader } from '@/components/music/DetailHeader';
 import { playList, shuffleList } from '@/components/music/play';
 import { Shelves } from '@/components/music/ShelfView';
@@ -22,23 +27,25 @@ export default function AlbumPage() {
   const motion = useAlbumMotion(album.data?.title, album.data?.artists.map((a) => a.name).join(', '));
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState<AlbumSortOrder>('default');
 
   const data = album.data;
   const numberedTracks = useMemo(
     () => (data?.tracks ?? []).map((track, i) => (track.index != null ? track : { ...track, index: i + 1 })),
     [data?.tracks],
   );
+  const sortedTracks = useMemo(() => sortAlbumTracks(numberedTracks, sortOrder), [numberedTracks, sortOrder]);
   const normalizedQuery = searchOpen ? searchQuery.trim().toLowerCase() : '';
   const visibleTracks = useMemo(
     () =>
       !normalizedQuery
-        ? numberedTracks
-        : numberedTracks.filter(
+        ? sortedTracks
+        : sortedTracks.filter(
             (t) =>
               t.title.toLowerCase().includes(normalizedQuery) ||
               t.artists.some((a) => a.name.toLowerCase().includes(normalizedQuery)),
           ),
-    [numberedTracks, normalizedQuery],
+    [sortedTracks, normalizedQuery],
   );
 
   if (missing) return <NeedsExtension />;
@@ -56,23 +63,25 @@ export default function AlbumPage() {
     setSearchOpen(false);
     setSearchQuery('');
   };
-  const playableTracks = numberedTracks.filter((t) => !t.unavailable);
+  const playableTracks = sortedTracks.filter((t) => !t.unavailable);
 
   return (
     <>
       <DetailHeader
         info={data}
         source={context.source}
-        canPlay={numberedTracks.length > 0}
+        canPlay={sortedTracks.length > 0}
         motion={motion}
-        onPlay={() => playList(numberedTracks, 0, context)}
-        onShuffle={() => shuffleList(numberedTracks, context)}
+        onPlay={() => playList(sortedTracks, 0, context)}
+        onShuffle={() => shuffleList(sortedTracks, context)}
         rightActions={
           <AlbumActions
             albumId={data.id}
             albumTitle={data.title}
-            tracks={numberedTracks}
+            tracks={sortedTracks}
             context={context}
+            sort={sortOrder}
+            onChangeSort={setSortOrder}
             searchOpen={searchOpen}
             onToggleSearch={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
           />
@@ -82,7 +91,7 @@ export default function AlbumPage() {
         <AlbumSearchBar
           query={searchQuery}
           matchCount={visibleTracks.length}
-          totalCount={numberedTracks.length}
+          totalCount={sortedTracks.length}
           onChange={setSearchQuery}
           onClose={closeSearch}
         />

@@ -8,6 +8,7 @@ import {
   AlbumsIcon,
   AllPlaylistsIcon,
   ArtistsIcon,
+  DownloadsNavIcon,
   HomeIcon,
   MadeForYouIcon,
   NewIcon,
@@ -55,11 +56,16 @@ const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon'
   'made-for-you': MadeForYouIcon,
 };
 
-const LIBRARY: NavItem[] = (Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_ICONS)[]).map((section) => ({
-  to: `/library/${section}`,
-  label: LIBRARY_SECTIONS[section].title,
-  Icon: LIBRARY_ICONS[section],
-}));
+const LIBRARY: NavItem[] = [
+  ...(Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_ICONS)[]).map((section) => ({
+    to: `/library/${section}`,
+    label: LIBRARY_SECTIONS[section].title,
+    Icon: LIBRARY_ICONS[section],
+  })),
+  { to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon },
+];
+
+const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }];
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
@@ -250,7 +256,14 @@ export function Sidebar() {
         </div>
         <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
           <NavList items={PRIMARY} onNavigate={close} />
-          {signedIn && <LibraryNav onNavigate={close} />}
+          {signedIn ? (
+            <LibraryNav onNavigate={close} />
+          ) : (
+            <>
+              <h2 className={sectionHeader}>Library</h2>
+              <NavList items={DOWNLOADS_ONLY} onNavigate={close} />
+            </>
+          )}
           {spotifySignedIn && <SpotifyNav onNavigate={close} />}
         </div>
         <div className="relative z-1 flex flex-col gap-2 px-3 pt-2.5 pb-4">

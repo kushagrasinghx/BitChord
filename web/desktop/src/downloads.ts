@@ -1,8 +1,9 @@
 import { shell } from 'electron';
 import { existsSync } from 'node:fs';
-import { unlink, writeFile } from 'node:fs/promises';
+import { readdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, join, normalize, relative, sep } from 'node:path';
 import { ensureAppFolders } from './appPaths';
+import { readEmbeddedCover, readMediaTags, type EmbeddedCover } from './mediaTags';
 
 /**
  * Saved songs land in `Music/BitChord/songs` and matching lyrics land in
@@ -108,6 +109,80 @@ export function revealDownload(path: unknown): boolean {
 export function downloadExists(path: unknown): boolean {
   if (typeof path !== 'string') return false;
   return isInside(songsDir(), normalize(path), AUDIO_EXTENSIONS);
+}
+
+export interface ListedDownloadFile {
+  path: string;
+  fileName: string;
+  stem: string;
+  ext: string;
+  sizeBytes: number;
+  mtimeMs: number;
+  lyricsExt: 'ttml' | 'lrc' | null;
+  animatedArtExt: string | null;
+  title: string | null;
+  artist: string | null;
+  album: string | null;
+  durationSec: number;
+  hasCover: boolean;
+  coverUrl: string | null;
+}
+
+/** Reads embedded cover art for a file inside `BitChord/songs`, guarding against path traversal. */
+export async function readDownloadCover(fileName: unknown): Promise<EmbeddedCover | null> {
+  if (typeof fileName !== 'string' || !fileName || basename(fileName) !== fileName) return null;
+  const songs = songsDir();
+  const target = normalize(join(songs, fileName));
+  if (!isInside(songs, target, AUDIO_EXTENSIONS)) return null;
+  return readEmbeddedCover(target);
+}
+
+/** Lists every audio file stored in `BitChord/songs` with embedded tags, duration, cover, and sidecar flags. */
+export async function listDownloads(): Promise<ListedDownloadFile[]> {
+  const songs = songsDir();
+  const lyrics = lyricsDir();
+  const thumbnails = thumbnailsDir();
+  const entries = await readdir(songs, { withFileTypes: true }).catch(() => []);
+  const results = await Promise.all(
+    entries.map(async (entry): Promise<ListedDownloadFile | null> => {
+      if (!entry.isFile()) return null;
+      const extDot = extname(entry.name).toLowerCase();
+      if (!AUDIO_EXTENSIONS.has(extDot)) return null;
+      const fullPath = join(songs, entry.name);
+      const [info, tags] = await Promise.all([stat(fullPath).catch(() => null), readMediaTags(fullPath)]);
+      if (!info) return null;
+      const stem = basename(entry.name, extDot);
+      const lyricsExt = existsSync(join(lyrics, `${stem}.ttml`))
+        ? 'ttml'
+        : existsSync(join(lyrics, `${stem}.lrc`))
+          ? 'lrc'
+          : null;
+      let animatedArtExt: string | null = null;
+      for (const vidExt of ANIMATED_ART_EXTENSIONS) {
+        if (existsSync(join(thumbnails, stem + vidExt))) {
+          animatedArtExt = vidExt.slice(1);
+          break;
+        }
+      }
+      return {
+        path: fullPath,
+        fileName: entry.name,
+        stem,
+        ext: extDot.slice(1),
+        sizeBytes: info.size,
+        mtimeMs: info.mtimeMs,
+        lyricsExt,
+        animatedArtExt,
+        title: tags.title,
+        artist: tags.artist,
+        album: tags.album,
+        durationSec: tags.durationSec,
+        hasCover: tags.hasCover,
+        coverUrl: tags.hasCover ? `bitchord-cover://track/${encodeURIComponent(entry.name)}` : null,
+      };
+    }),
+  );
+  return results.filter((item): item is ListedDownloadFile => item !== null).sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
 /** Deletes [path] from `BitChord/songs` along with matching lyrics and animated art sidecars. */

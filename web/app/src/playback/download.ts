@@ -39,6 +39,39 @@ export interface DownloadSettings {
 
 const PREFS_KEY = 'bitchord:downloads';
 const DOWNLOADED_KEY = 'bitchord:downloaded-tracks';
+const DOWNLOADED_META_KEY = 'bitchord:downloaded-meta';
+
+export interface DownloadedTrackMeta {
+  track: Track;
+  ext: string;
+  sizeBytes: number;
+  downloadedAt: number;
+  lyricsExt?: 'ttml' | 'lrc' | null;
+  animatedArtExt?: string | null;
+}
+
+function loadDownloadedMeta(): Record<string, DownloadedTrackMeta> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DOWNLOADED_META_KEY) ?? '{}') as Record<string, unknown>;
+    const out: Record<string, DownloadedTrackMeta> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v && typeof v === 'object' && 'track' in v) {
+        out[k] = v as DownloadedTrackMeta;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function persistDownloadedMeta(meta: Record<string, DownloadedTrackMeta>): void {
+  try {
+    localStorage.setItem(DOWNLOADED_META_KEY, JSON.stringify(meta));
+  } catch {
+    // Storage full or unavailable.
+  }
+}
 
 function loadSettings(): DownloadSettings {
   try {
@@ -94,17 +127,21 @@ export interface CollectionDownload {
   trackIds: string[];
 }
 
-/** Tracks being saved, completed paths, failure reasons, and active album batches. */
+/** Tracks being saved, completed paths, rich metadata, failure reasons, and active album batches. */
 interface DownloadsState {
   active: Record<string, number>;
+  activeMeta: Record<string, Track>;
   downloaded: Record<string, string>;
+  meta: Record<string, DownloadedTrackMeta>;
   failed: Record<string, string>;
   collections: Record<string, CollectionDownload>;
 }
 
 export const useDownloads = create<DownloadsState>()(() => ({
   active: {},
+  activeMeta: {},
   downloaded: loadDownloaded(),
+  meta: loadDownloadedMeta(),
   failed: {},
   collections: {},
 }));
@@ -133,21 +170,34 @@ const setCollectionBatch = (albumId: string, batch: CollectionDownload | null) =
     return { collections };
   });
 
-const setProgress = (videoId: string, fraction: number | null) =>
+const setProgress = (videoId: string, fraction: number | null, track?: Track) =>
   useDownloads.setState((s) => {
     const active = { ...s.active };
-    if (fraction === null) delete active[videoId];
-    else active[videoId] = Math.max(0, Math.min(1, fraction));
-    return { active };
+    const activeMeta = { ...s.activeMeta };
+    if (fraction === null) {
+      delete active[videoId];
+      delete activeMeta[videoId];
+    } else {
+      active[videoId] = Math.max(0, Math.min(1, fraction));
+      if (track) activeMeta[videoId] = track;
+    }
+    return { active, activeMeta };
   });
 
-const setDownloadedPath = (videoId: string, path: string | null) =>
+const setDownloadedEntry = (videoId: string, path: string | null, entryMeta?: DownloadedTrackMeta) =>
   useDownloads.setState((s) => {
     const downloaded = { ...s.downloaded };
-    if (path === null) delete downloaded[videoId];
-    else downloaded[videoId] = path;
+    const meta = { ...s.meta };
+    if (path === null) {
+      delete downloaded[videoId];
+      delete meta[videoId];
+    } else {
+      downloaded[videoId] = path;
+      if (entryMeta) meta[videoId] = entryMeta;
+    }
     persistDownloaded(downloaded);
-    return { downloaded };
+    persistDownloadedMeta(meta);
+    return { downloaded, meta };
   });
 
 const setFailure = (videoId: string, reason: string | null) =>
@@ -178,37 +228,108 @@ export async function verifyDownloadedTrack(videoId: string): Promise<void> {
   const savedPath = useDownloads.getState().downloaded[videoId];
   if (!savedPath || !desktop?.downloads?.exists) return;
   const stillThere = await desktop.downloads.exists(savedPath).catch(() => true);
-  if (!stillThere) setDownloadedPath(videoId, null);
+  if (!stillThere) setDownloadedEntry(videoId, null);
 }
 
-export async function removeDownloadedTrack(videoId: string): Promise<void> {
-  const savedPath = useDownloads.getState().downloaded[videoId];
-  setDownloadedPath(videoId, null);
-  if (savedPath && desktop?.downloads?.remove) {
-    await desktop.downloads.remove(savedPath).catch(() => false);
-  }
-  toast('Removed download');
-}
-
-/** Removes all downloaded files belonging to an album without per-track toast spam. */
-export async function removeAlbumDownloads(albumTitle: string, tracks: Track[]): Promise<void> {
-  const uniqueIds = Array.from(new Set(tracks.map((t) => t.videoId).filter(Boolean)));
+/** Removes multiple downloaded tracks and their lyrics/animated-art sidecars cleanly. */
+export async function removeDownloadsByIds(videoIds: string[], toastMessage?: string): Promise<void> {
+  const uniqueIds = Array.from(new Set(videoIds.filter(Boolean)));
   const current = useDownloads.getState().downloaded;
   const targets = uniqueIds.filter((id) => id in current).map((id) => ({ id, path: current[id]! }));
   if (!targets.length) return;
 
   useDownloads.setState((s) => {
     const downloaded = { ...s.downloaded };
-    for (const { id } of targets) delete downloaded[id];
+    const meta = { ...s.meta };
+    for (const { id } of targets) {
+      delete downloaded[id];
+      delete meta[id];
+    }
     persistDownloaded(downloaded);
-    return { downloaded };
+    persistDownloadedMeta(meta);
+    return { downloaded, meta };
   });
 
   const remove = desktop?.downloads?.remove;
   if (remove) {
     await Promise.all(targets.map(({ path }) => remove(path).catch(() => false)));
   }
-  toast(`Removed downloads for “${albumTitle}”`);
+  if (toastMessage) toast(toastMessage);
+}
+
+export async function removeDownloadedTrack(videoId: string): Promise<void> {
+  await removeDownloadsByIds([videoId], 'Removed download');
+}
+
+/** Removes all downloaded files belonging to an album without per-track toast spam. */
+export async function removeAlbumDownloads(albumTitle: string, tracks: Track[]): Promise<void> {
+  await removeDownloadsByIds(
+    tracks.map((t) => t.videoId),
+    `Removed downloads for “${albumTitle}”`,
+  );
+}
+
+/** Reconciles the Downloads store against actual audio files stored in `Music/BitChord/songs`. */
+export async function syncDownloadsWithDisk(): Promise<void> {
+  const list = desktop?.downloads?.list;
+  if (!list) return;
+  const files = await list().catch(() => null);
+  if (!files) return;
+
+  const { downloaded, meta } = useDownloads.getState();
+  const byPath = new Map<string, string>();
+  for (const [id, path] of Object.entries(downloaded)) byPath.set(path, id);
+
+  const nextDownloaded: Record<string, string> = {};
+  const nextMeta: Record<string, DownloadedTrackMeta> = {};
+
+  for (const file of files) {
+    const knownId = byPath.get(file.path) ?? `disk:${file.fileName}`;
+    const existing = meta[knownId];
+    const splitAt = file.stem.indexOf(' - ');
+    const nameArtist = splitAt > 0 ? file.stem.slice(0, splitAt).trim() : '';
+    const nameTitle = splitAt > 0 ? file.stem.slice(splitAt + 3).trim() : file.stem;
+    const title = file.title?.trim() || existing?.track?.title || nameTitle || file.stem;
+    const artistText = file.artist?.trim() || nameArtist;
+    const artists = existing?.track?.artists?.length
+      ? existing.track.artists
+      : artistText
+        ? artistText
+            .split(/,\s*/)
+            .filter(Boolean)
+            .map((name) => ({ id: null, name }))
+        : [];
+    const albumName = file.album?.trim() || existing?.track?.album?.name || null;
+    const album = albumName ? { id: existing?.track?.album?.id ?? null, name: albumName } : null;
+    const durationSec =
+      (file.durationSec && file.durationSec > 0 ? file.durationSec : 0) || existing?.track?.durationSec || 0;
+    const thumbnail = file.coverUrl ?? existing?.track?.thumbnail ?? null;
+
+    const track: Track = {
+      videoId: knownId,
+      title,
+      artists,
+      album,
+      durationSec,
+      explicit: existing?.track?.explicit ?? false,
+      thumbnail,
+      index: existing?.track?.index ?? null,
+      plays: existing?.track?.plays ?? null,
+    };
+    nextDownloaded[knownId] = file.path;
+    nextMeta[knownId] = {
+      track,
+      ext: file.ext,
+      sizeBytes: file.sizeBytes,
+      downloadedAt: existing?.downloadedAt ?? file.mtimeMs,
+      lyricsExt: file.lyricsExt,
+      animatedArtExt: file.animatedArtExt,
+    };
+  }
+
+  useDownloads.setState({ downloaded: nextDownloaded, meta: nextMeta });
+  persistDownloaded(nextDownloaded);
+  persistDownloadedMeta(nextMeta);
 }
 
 const ADDON_FILE_LIMIT = 1024 * 1024 * 1024;
@@ -407,22 +528,24 @@ async function saveResolvedLyrics(
   lyrics: LyricsResult | null,
   savedPath: string,
   fallbackName: string,
-): Promise<void> {
+): Promise<'ttml' | 'lrc' | null> {
   const saveLyrics = desktop?.downloads?.saveLyrics;
-  if (!saveLyrics || !lyrics || !lyrics.lines.length) return;
+  if (!saveLyrics || !lyrics || !lyrics.lines.length) return null;
   try {
     const useTtml = lyrics.rawFormat === 'ttml' || (!lyrics.lrc && Boolean(lyrics.ttml));
     const ext: 'ttml' | 'lrc' = useTtml ? 'ttml' : 'lrc';
     const content = useTtml ? lyrics.ttml : (lyrics.lrc ?? writeLrc(lyrics.lines));
-    if (!content.trim()) return;
+    if (!content.trim()) return null;
     const baseName = baseNameOfPath(savedPath, fallbackName);
     const lyricsPath = await saveLyrics(baseName, ext, content);
     if (lyricsPath) {
       trackLog.i(`download: saved lyrics (${lyrics.label}, .${ext})`, track.videoId);
+      return ext;
     }
   } catch (error) {
     trackLog.w(`download: lyrics sidecar skipped: ${String(error)}`, track.videoId);
   }
+  return null;
 }
 
 async function saveAnimatedArtSidecar(
@@ -430,18 +553,20 @@ async function saveAnimatedArtSidecar(
   art: DownloadedAnimatedArt | null,
   savedPath: string,
   fallbackName: string,
-): Promise<void> {
+): Promise<string | null> {
   const saveArt = desktop?.downloads?.saveAnimatedArt;
-  if (!saveArt || !art || !art.bytes.byteLength) return;
+  if (!saveArt || !art || !art.bytes.byteLength) return null;
   try {
     const baseName = baseNameOfPath(savedPath, fallbackName);
     const savedArtPath = await saveArt(baseName, art.ext, art.bytes);
     if (savedArtPath) {
       trackLog.i(`download: saved animated art (.${art.ext})`, track.videoId);
+      return art.ext;
     }
   } catch (error) {
     trackLog.w(`download: animated art skipped: ${String(error)}`, track.videoId);
   }
+  return null;
 }
 
 async function save(
@@ -453,17 +578,25 @@ async function save(
   animatedArt: DownloadedAnimatedArt | null,
   silent = false,
 ): Promise<void> {
+  const now = Date.now();
   if (desktop?.downloads) {
     const path = await desktop.downloads.save(name, ext, bytes);
     if (!path) throw new Error('the app refused the file');
-    setDownloadedPath(track.videoId, path);
-    if (!silent) {
-      toast(`Downloaded “${name}”`, { label: 'Show', run: () => void desktop!.downloads!.reveal(path) }, 5000);
-    }
-    await Promise.all([
+    const [lyricsExt, animatedArtExt] = await Promise.all([
       saveResolvedLyrics(track, lyrics, path, name),
       saveAnimatedArtSidecar(track, animatedArt, path, name),
     ]);
+    setDownloadedEntry(track.videoId, path, {
+      track,
+      ext,
+      sizeBytes: bytes.byteLength,
+      downloadedAt: now,
+      lyricsExt,
+      animatedArtExt,
+    });
+    if (!silent) {
+      toast(`Downloaded “${name}”`, { label: 'Show', run: () => void desktop!.downloads!.reveal(path) }, 5000);
+    }
     return;
   }
   const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
@@ -472,7 +605,12 @@ async function save(
   link.download = `${name}.${ext}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  setDownloadedPath(track.videoId, link.download);
+  setDownloadedEntry(track.videoId, link.download, {
+    track,
+    ext,
+    sizeBytes: bytes.byteLength,
+    downloadedAt: now,
+  });
   if (!silent) toast(`Downloaded “${name}”`);
 }
 
@@ -500,7 +638,7 @@ export async function downloadTrack(track: Track, options?: DownloadTrackOptions
   const initialArtists = track.artists.map((a) => a.name).join(', ');
   const fallbackName = initialArtists ? `${initialArtists} - ${track.title}` : track.title;
   setFailure(id, null);
-  setProgress(id, 0);
+  setProgress(id, 0, track);
   if (!silent) toast(`Downloading “${track.title}”…`);
 
   // Fetch metadata, cover art, optional lyrics, and optional animated art alongside audio transfer.

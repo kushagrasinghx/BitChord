@@ -185,19 +185,25 @@ private fun queueDeckScrollInset(listState: LazyListState, visibleInset: Dp): Dp
     return maxOf(visibleInset, retainedInset)
 }
 
+private val PLAYER_LIST_EDGE_FADE = 28.dp
+private val QUEUE_PRIMARY_HEADING_TOP_PADDING = 2.dp
+
 /** Softens the list where it meets the header and the scrubber. */
-internal fun Modifier.fadingEdges(bottomInset: Dp = 0.dp): Modifier = this
+internal fun Modifier.fadingEdges(
+    bottomInset: Dp = 0.dp,
+    topFade: Dp = PLAYER_LIST_EDGE_FADE,
+): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         val bottom = (size.height - bottomInset.toPx()).coerceAtLeast(0f)
         clipRect(bottom = bottom) {
             this@drawWithContent.drawContent()
-            val fade = 28.dp.toPx()
+            val fade = PLAYER_LIST_EDGE_FADE.toPx()
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(Color.Transparent, Color.Black),
                     startY = 0f,
-                    endY = fade,
+                    endY = topFade.toPx(),
                 ),
                 blendMode = BlendMode.DstIn,
             )
@@ -607,7 +613,11 @@ internal fun InlineQueue(
                 // Keep queue content at its scroll bounds without a separate elastic translation.
                 overscrollEffect = null,
                 modifier = (if (collapsePlayerOnScroll) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                    .fadingEdges(bottomInset = playerDeckInset)
+                    .fadingEdges(
+                        bottomInset = playerDeckInset,
+                        // Keep the top mask within the compact heading's padding.
+                        topFade = if (useSourceHeaders) QUEUE_PRIMARY_HEADING_TOP_PADDING else PLAYER_LIST_EDGE_FADE,
+                    )
                     .then(
                         if (!reduceDynamicBlur) {
                             // Composite queue rows above the sibling player artwork.
@@ -977,7 +987,10 @@ private fun QueueSourceHeading(
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = if (primary) 2.dp else 12.dp, bottom = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(
+            top = if (primary) QUEUE_PRIMARY_HEADING_TOP_PADDING else 12.dp,
+            bottom = 6.dp,
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 8.dp)) {

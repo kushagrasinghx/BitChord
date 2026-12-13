@@ -213,8 +213,16 @@ object TrackMatcher {
                 // with the wanted artist so the dash head is recognised;
                 // the credit gate below still rejects stranger channels.
                 val got0 = parseTitle(candidate.title, candidate.artist)
-                val got = if (wanted.core == got0.core) got0
+                // "G-Eazy & Halsey - Him & I (Official Music Video)": the
+                // dash head names BOTH credited artists, but the channel
+                // credit is only one of them, so neither parse alone
+                // recognised the head as the artist and the official
+                // video was rejected. Re-parse with the full credit
+                // (target + channel) so artist-order / feat. heads meet.
+                val got1 = if (wanted.core == got0.core) got0
                     else parseTitle(candidate.title, target.artist)
+                val got = if (wanted.core == got1.core) got1
+                    else parseTitle(candidate.title, target.artist + ", " + candidate.artist)
                 val listingWords = normalize(candidate.title + " " + candidate.artist)
                     .split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.filter { it.isNotEmpty() }
                 val listing = listingWords.toSet()
@@ -289,7 +297,9 @@ object TrackMatcher {
     fun isPlausibleOfficialVideo(candidate: Song, target: Target): Boolean {
         val wanted = parseTitle(target.title, target.artist)
         if (wanted.core.isEmpty()) return false
-        val got = parseTitle(candidate.title, target.artist)
+        val got0 = parseTitle(candidate.title, target.artist)
+        val got = if (got0.core == wanted.core) got0
+            else parseTitle(candidate.title, target.artist + ", " + candidate.artist)
         val listing = normalize(candidate.title + " " + candidate.artist)
             .split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.toSet()
         if (listing.any { it in VIDEO_REJECT_WORDS && it !in wanted.versions }) return false
@@ -689,8 +699,13 @@ object TrackMatcher {
     /** Whether [text] is nothing but (part of) [artist] — the "Artist - Title" upload shape. */
     private fun isArtistName(text: String, artist: String): Boolean {
         if (artist.isBlank()) return false
+        // Credit joiners are not names: "G-Eazy & Halsey" normalises to
+        // "g-eazy and halsey", and the bare "and" (likewise feat./ft./x)
+        // is in nobody's credited set, so the whole artist head failed
+        // this test and the tail was eaten as packaging (Him & I).
         val words =
-            text.split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.filter { it.isNotEmpty() }
+            text.split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }
+                .filter { it.isNotEmpty() && it !in CREDIT_JOINERS }
         if (words.isEmpty()) return false
         val credited = normalize(artist).split(WORD_SPLIT)
             .map { it.replace(NON_ALNUM, "") }
@@ -1173,4 +1188,7 @@ object TrackMatcher {
 
     /** Dropped from the core so that "Jack and Jill" and "Jack & Jill" are one title. */
     private val JOINING_WORDS = setOf("and")
+
+    /** Words that join credited names in an "Artist & Artist - Title" head. */
+    private val CREDIT_JOINERS = setOf("and", "feat", "ft", "featuring", "with", "x", "vs")
 }

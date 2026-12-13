@@ -8,9 +8,9 @@
 /** What a shelf holds, named after it (Apple's letters in the comments). */
 export type ShelfKind = 'editorial' | 'square' | 'tracks' | 'horizontal' | 'video' | 'circle';
 
-export const shelfSection = 'pt-9 [content-visibility:auto] [contain-intrinsic-size:auto_280px]';
+export const shelfSection = 'pt-12 [content-visibility:auto] [contain-intrinsic-size:auto_280px]';
 
-export const shelfHeader = 'mx-(--shelf-gutter,var(--body-gutter)) mb-3.5 flex min-h-[22px] items-center type-title-2-emphasized';
+export const shelfHeader = 'mx-(--shelf-gutter,var(--body-gutter)) mb-5 flex flex-col items-start gap-1';
 
 /** The scrolling grid; a kind from `shelfKinds` fills in its rows, widths and column counts. */
 export const shelfList = [

@@ -2,7 +2,6 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
-import { BackButton } from '@/components/BackButton';
 import { PlayIcon } from '@/components/icons/Transport';
 import { Artwork } from '@/components/music/Artwork';
 import { ExplicitBadge } from '@/components/music/ExplicitBadge';
@@ -484,10 +483,9 @@ export default function ArtistPage() {
     <>
       {/* The hero (report §4): full-bleed, tracks wide animation aspect when playing so it isn't stretched or clipped. */}
       <header
-        className="relative w-full min-h-[340px] max-h-[min(704px,82vh)] overflow-hidden"
+        className="relative -mt-[76px] w-full overflow-hidden min-h-[340px] max-h-[min(704px,82vh)] max-[819px]:-mt-[128px]"
         style={{ aspectRatio: String(heroAspect) }}
       >
-        <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
         <div ref={setHeroEl} className="relative size-full">
           {data.heroImage && (
             <img
@@ -552,13 +550,9 @@ export default function ArtistPage() {
             />
           )}
         </div>
-        {/* Melt the left edge of the hero/animation cleanly into the page tint so no hard vertical seam shows beside the sidebar. */}
+        {/* A scrim under the unified navbar so its white icons stay legible over any photograph. */}
         <div
-          className="pointer-events-none absolute inset-0 z-1 [backdrop-filter:blur(24px)] [mask-image:linear-gradient(90deg,#000_0%,#000_4%,transparent_16%)] max-sm:hidden"
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(90deg,var(--page-tint,var(--pageBG))_0%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_86%,transparent)_3%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_48%,transparent)_8%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_14%,transparent)_13%,transparent_18%)] max-sm:hidden"
+          className="pointer-events-none absolute inset-x-0 top-0 z-1 h-[46%] bg-[linear-gradient(180deg,rgba(0,0,0,0.45),transparent)]"
           aria-hidden="true"
         />
         {/* The image melts into the page at the bottom (Apple's masked blur frame), into Apple's colour when the page is tinted with it. */}
@@ -571,7 +565,7 @@ export default function ArtistPage() {
           {data.audience && <p className="type-callout-emphasized text-secondary">{data.audience}</p>}
           <button
             // The 56px key-colour play button.
-            className="mt-2.5 grid size-14 place-items-center rounded-full bg-(--play-fill,var(--keyColorBG)) text-(--play-glyph,#fff) shadow-[0_2px_6px_-4px_#0006,inset_0_0_2px_#ffffff1a] disabled:opacity-40 enabled:hover:scale-[1.04]"
+            className="mt-2.5 grid size-14 place-items-center rounded-full bg-(--play-fill,var(--keyColorBG)) text-(--play-glyph,var(--onKeyColor)) shadow-[0_2px_6px_-4px_#0006,inset_0_0_2px_#ffffff1a] disabled:opacity-40 enabled:hover:scale-[1.04]"
             // Apple's fill for the Play circle, with the triangle in the page's colour,
             // as the phone cuts it out of the circle; white without a key colour.
             style={

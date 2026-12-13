@@ -68,36 +68,40 @@ void main() {
 
   float t = uTime;
 
-  // Massive, heavily blurred Apple TV-style ambient colour pools drifting slowly.
+  // Blurred colour pools with enough spatial contrast to read as ambient
+  // artwork light (not a flat wash), drifting on ~25-45s cycles.
   vec2 d1 = p - uOrbit.xy;
   vec2 d2 = p - uOrbit.zw;
   vec2 d3 = p + uOrbit.xy * 0.65;
-  float pool1 = exp(-dot(d1, d1) * 1.35);
-  float pool2 = exp(-dot(d2, d2) * 1.65);
-  float pool3 = exp(-dot(d3, d3) * 1.15);
+  vec2 d4 = p - vec2(-uOrbit.z, uOrbit.y) * 0.85;
+  float pool1 = exp(-dot(d1, d1) * 2.3);
+  float pool2 = exp(-dot(d2, d2) * 2.8);
+  float pool3 = exp(-dot(d3, d3) * 2.0);
+  float pool4 = exp(-dot(d4, d4) * 3.1);
 
   vec3 color = uDeep;
-  color = mix(color, uPrim, clamp(pool1 * 0.76 + pool3 * 0.32, 0.0, 0.86));
-  color = mix(color, uAcc * 0.88, clamp(pool2 * 0.46, 0.0, 0.56));
+  color = mix(color, uPrim, clamp(pool1 * 0.78 + pool3 * 0.30, 0.0, 0.88));
+  color = mix(color, uAcc * 0.88, clamp(pool2 * 0.50, 0.0, 0.58));
+  color = mix(color, uAcc * 0.72, clamp(pool4 * 0.34, 0.0, 0.40));
 
   // ONE single slow, sweeping, heavily blurred curved line arching across the frame.
   vec2 rp = rotVec(uRot, p);
-  float curve = 0.16 * sin(rp.x * 1.85 + t * 0.055) + 0.06 * cos(rp.x * 1.1 - t * 0.038);
+  float curve = 0.16 * sin(rp.x * 1.85 + t * 0.09) + 0.06 * cos(rp.x * 1.1 - t * 0.062);
   float dist = rp.y - curve;
 
   // Wide atmospheric halo + velvety blurred ribbon spine (never sharp, never repeats).
   float halo = exp(-dist * dist * 6.5);
   float core = exp(-dist * dist * 20.0);
   vec3 lineTint = mix(uPrim, uAcc, 0.72);
-  color = mix(color, lineTint, halo * 0.44);
-  color += lineTint * (core * 0.28);
+  color = mix(color, lineTint, halo * 0.5);
+  color += lineTint * (core * 0.34);
 
   // Subtle contrast shaping and luminance ceiling so white lyrics stay effortlessly legible.
   color = clamp(color, 0.0, 1.0);
   color = mix(color, color * color * (3.0 - 2.0 * color), 0.22);
   float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  if (luma > 0.44) {
-    float target = 0.44 + (luma - 0.44) * 0.28;
+  if (luma > 0.5) {
+    float target = 0.5 + (luma - 0.5) * 0.3;
     color *= target / luma;
   }
 
@@ -179,8 +183,8 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
       const prim = mixK > 0.001 ? mixVec3(trioA.prim, trioB.prim, mixK) : trioA.prim;
       const acc = mixK > 0.001 ? mixVec3(trioA.acc, trioB.acc, mixK) : trioA.acc;
 
-      // Glacial Apple TV-like drift (~45-90s cycles) and gentle diagonal curve rock.
-      const angle = -0.26 + 0.14 * Math.sin(seconds * 0.022);
+      // Slow ambient drift (~25-45s cycles) and gentle diagonal curve rock.
+      const angle = -0.26 + 0.14 * Math.sin(seconds * 0.037);
 
       gl.uniform2f(uRes, width, height);
       gl.uniform1f(uTime, seconds);
@@ -189,10 +193,10 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
       gl.uniform3f(uAcc, acc[0], acc[1], acc[2]);
       gl.uniform4f(
         uOrbit,
-        -0.42 + 0.18 * Math.sin(seconds * 0.024),
-        -0.18 + 0.14 * Math.cos(seconds * 0.019),
-        0.44 + 0.16 * Math.cos(seconds * 0.021),
-        0.16 + 0.15 * Math.sin(seconds * 0.017),
+        -0.42 + 0.18 * Math.sin(seconds * 0.041),
+        -0.18 + 0.14 * Math.cos(seconds * 0.033),
+        0.44 + 0.16 * Math.cos(seconds * 0.036),
+        0.16 + 0.15 * Math.sin(seconds * 0.029),
       );
       gl.uniform2f(uRot, Math.cos(angle), Math.sin(angle));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -484,10 +488,19 @@ export function MeshBackdrop({
       style={{ background: cssBaseGradient(trio) }}
       aria-hidden="true"
     >
+      {artworkUrl && (
+        <img
+          key={artworkUrl}
+          src={artworkAtPixels(artworkUrl, 226)}
+          alt=""
+          decoding="async"
+          className="pointer-events-none absolute -inset-24 size-[calc(100%+12rem)] max-w-none animate-mesh-drift object-cover opacity-50 [filter:blur(56px)_saturate(1.35)]"
+        />
+      )}
       <div
         ref={shaderHostRef}
         className={`absolute inset-0 transition-opacity duration-700 ease-out ${
-          shaderVisible ? 'opacity-100' : 'opacity-0'
+          shaderVisible ? 'opacity-[0.72]' : 'opacity-0'
         }`}
       />
     </div>

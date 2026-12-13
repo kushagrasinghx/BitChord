@@ -188,7 +188,7 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
                     KuGou and Genius don’t let web pages ask them directly. Allow the extension to, once.
                   </p>
                   <button
-                    className="flex-none rounded-pill bg-key px-3.5 py-1.5 type-callout-emphasized text-white"
+                    className="flex-none rounded-pill bg-key px-3.5 py-1.5 type-callout-emphasized text-on-key"
                     onClick={() => void getBridge()?.call('lyrics.requestPermissions', { origins: missing })}
                   >
                     Allow

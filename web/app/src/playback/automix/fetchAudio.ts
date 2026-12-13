@@ -2,6 +2,7 @@ import { botguard } from '@/playback/youtube/botguard';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import { getInnertube, getSignedInnertube } from '@/playback/youtube/innertube';
 import { resolvePlayer, UnplayableError, usesWebPo } from '@/playback/youtube/resolver';
+import { config } from '@/config';
 
 /**
  * A picture wider than this is a music video; a square one is YouTube's art
@@ -49,7 +50,13 @@ export async function fetchTrackAudio(
     const { url, total } = source;
     const end = total ? Math.min(total, at + CHUNK_BYTES) - 1 : at + CHUNK_BYTES - 1;
     url.searchParams.set('range', `${at}-${end}`);
-    const response = await fetch(url, { signal, credentials: 'omit' });
+    // Native shell: googlevideo ranges go through the loopback proxy
+    // (no Origin), like the media the player streams.
+    const target =
+      config.nativeProxyBase && url.hostname.endsWith('.googlevideo.com')
+        ? `${config.nativeProxyBase}/yt/${url.hostname}${url.pathname}${url.search}`
+        : url;
+    const response = await fetch(target, { signal, credentials: 'omit' });
     if (response.status === 403 && refusals < MAX_REFUSALS) {
       // googlevideo sometimes refuses a URL part-way through; a fresh one
       // (another player response) carries on from the same byte.

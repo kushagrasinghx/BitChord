@@ -1,4 +1,6 @@
 /** Build-time configuration, from Vite's `VITE_*` environment variables. */
+const nativeShell = typeof window !== 'undefined' && !!(window as { zero?: unknown }).zero;
+
 export const config = {
   /** Pinned in development by the manifest `key` (web/extension/wxt.config.ts). */
   chromiumExtensionId: import.meta.env.VITE_EXTENSION_ID_CHROMIUM || DEV_EXTENSION_ID,
@@ -11,8 +13,23 @@ export const config = {
   /** BitChord's Listen Together server. vite.config.ts refuses a production build without it. */
   partyServerUrl: import.meta.env.VITE_PARTY_SERVER_URL ?? '',
   /**
-   * Running in the desktop app (web/desktop), whose preload sets this flag.
-   * The app is its own bridge there, so nothing asks for the extension.
+   * Running in a desktop shell: Electron (web/desktop), whose preload sets
+   * `bitchordDesktop`, or the Native SDK shell (web/desktop-native), whose
+   * host injects `window.zero`. The app is its own bridge in both, so
+   * nothing asks for the extension.
    */
-  desktop: typeof window !== 'undefined' && !!(window as { bitchordDesktop?: unknown }).bitchordDesktop,
+  desktop:
+    typeof window !== 'undefined' &&
+    (!!(window as { bitchordDesktop?: unknown }).bitchordDesktop || nativeShell),
+  /**
+   * Running in the Native SDK shell (web/desktop-native), whose host
+   * injects `window.zero` (the JS bridge).
+   */
+  nativeShell,
+  /**
+   * The Native shell's loopback proxy (web/desktop-native/src/proxy.zig):
+   * origin-sensitive traffic (YouTube, addon media, Listen Together HTTP)
+   * routes through it so the host can strip/forge Origin. Null elsewhere.
+   */
+  nativeProxyBase: nativeShell ? 'http://127.0.0.1:48151' : null,
 } as const;

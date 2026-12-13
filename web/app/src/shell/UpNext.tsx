@@ -21,12 +21,14 @@ function Row({
   onDragStart,
   onDropAt,
   dragging,
+  roomy = false,
 }: {
   entry: QueueEntry;
   at: number;
   onDragStart: (at: number) => void;
   onDropAt: (at: number) => void;
   dragging: boolean;
+  roomy?: boolean;
 }) {
   const { jumpTo, removeAt, playNext } = usePlayer.getState();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -36,7 +38,11 @@ function Row({
 
   return (
     <li
-      className="group/row relative grid h-[55px] grid-cols-[40px_minmax(0,1fr)_40px] items-center gap-x-3 rounded-row px-2.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_55px] hover:bg-quinary data-dragging:opacity-40 data-over:before:absolute data-over:before:inset-x-2.5 data-over:before:-top-px data-over:before:border-t-2 data-over:before:border-t-key"
+      className={`group/row relative grid items-center gap-x-3 rounded-row px-2.5 [contain:layout_style] [content-visibility:auto] hover:bg-quinary data-dragging:opacity-40 data-over:before:absolute data-over:before:inset-x-2.5 data-over:before:-top-px data-over:before:border-t-2 data-over:before:border-t-key ${
+        roomy
+          ? 'h-[72px] grid-cols-[56px_minmax(0,1fr)_48px] [contain-intrinsic-size:auto_72px]'
+          : 'h-[55px] grid-cols-[40px_minmax(0,1fr)_40px] [contain-intrinsic-size:auto_55px]'
+      }`}
       data-over={over || undefined}
       data-dragging={dragging || undefined}
       draggable
@@ -56,8 +62,12 @@ function Row({
       }}
       onDoubleClick={() => jumpTo(at)}
     >
-      <div className="relative size-10">
-        <Artwork src={track.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
+      <div className={`relative ${roomy ? 'size-14' : 'size-10'}`}>
+        <Artwork
+          src={track.thumbnail}
+          displayWidth={roomy ? 56 : 40}
+          radius="var(--radius-artwork-small)"
+        />
         {/* The Γ£ò over the artwork's top-left, on hover. */}
         <button
           className="absolute -top-1.5 -left-1.5 hidden size-[22px] place-items-center rounded-full bg-thick-material text-primary shadow-[0_1px_3px_#0004] [backdrop-filter:blur(10px)] group-hover/row:grid"
@@ -68,11 +78,17 @@ function Row({
         </button>
       </div>
       <button className="flex min-w-0 flex-col text-start" onClick={() => jumpTo(at)} aria-label={`Play ${track.title}`}>
-        <span className="truncate type-body text-primary">{track.title}</span>
-        <span className="truncate type-body text-secondary">{track.artists.map((a) => a.name).join(', ')}</span>
+        <span className={`truncate ${roomy ? 'type-title-3-emphasized' : 'type-body'} text-primary`}>{track.title}</span>
+        <span className={`truncate ${roomy ? 'type-title-3' : 'type-body'} text-secondary`}>
+          {track.artists.map((a) => a.name).join(', ')}
+        </span>
       </button>
       <div className="relative grid items-center justify-items-end">
-        <span className="type-body tabular-nums text-secondary group-hover/row:invisible group-has-[[data-open]]/row:invisible">{formatDuration(track.durationSec)}</span>
+        <span
+          className={`${roomy ? 'type-title-3' : 'type-body'} tabular-nums text-secondary group-hover/row:invisible group-has-[[data-open]]/row:invisible`}
+        >
+          {formatDuration(track.durationSec)}
+        </span>
         <button
           className="absolute inset-y-0 right-0 my-auto hidden size-7 place-items-center rounded-full text-key group-hover/row:grid data-open:grid"
           aria-label={`More options for ${track.title}`}
@@ -108,7 +124,7 @@ function Row({
 const hasWindowControls = Boolean(desktop?.windowControls && desktop.platform !== 'darwin');
 
 /** Apple's Up Next (report §7), over the three-tier queue: what's next, then AutoPlay's section. */
-export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
+export function UpNext({ sidePanel = false, roomy = false }: { sidePanel?: boolean; roomy?: boolean }) {
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
   const localAutoplay = usePlayer((s) => s.autoplay);
@@ -140,6 +156,7 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
         entry={entry}
         at={at}
         dragging={dragFrom === at}
+        roomy={roomy}
         onDragStart={setDragFrom}
         onDropAt={(to) => {
           if (dragFrom !== null) move(dragFrom, to);
@@ -198,7 +215,7 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
           </p>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-[120px] [scrollbar-width:thin]">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-[120px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <ol className={list}>{rows(beforeAutoplay)}</ol>
           {afterAutoplay.length > 0 && (
             <>

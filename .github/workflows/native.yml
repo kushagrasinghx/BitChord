@@ -1,0 +1,83 @@
+name: Native desktop
+
+# Builds the Native SDK shell (web/desktop-native): logic tests plus a
+# Linux install-tree package. The shell needs Zig 0.16.x (the SDK 0.11
+# build graphs target its APIs) and Node 24 (the @native-sdk/cli's
+# engine requirement), unlike the Electron workflow's Node 22.
+
+on:
+  push:
+    paths:
+      - 'web/desktop-native/**'
+      - 'web/app/**'
+      - 'web/shared/**'
+      - 'web/package.json'
+      - 'web/pnpm-lock.yaml'
+      - 'web/pnpm-workspace.yaml'
+      - '.github/workflows/native.yml'
+  pull_request:
+    paths:
+      - 'web/desktop-native/**'
+      - 'web/app/**'
+      - 'web/shared/**'
+      - 'web/package.json'
+      - 'web/pnpm-lock.yaml'
+      - 'web/pnpm-workspace.yaml'
+      - '.github/workflows/native.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: vercel-labs/setup-zig@v1
+        with:
+          version: 0.16.0
+
+      # The pnpm version comes from web/package.json's packageManager.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: System WebView libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: Install the Native SDK CLI
+        run: |
+          npm install -g @native-sdk/cli@0.11.1
+          echo "NATIVE_SDK_PATH=$(npm root -g)/@native-sdk/cli" >> "$GITHUB_ENV"
+
+      - name: Logic tests
+        working-directory: web/desktop-native
+        run: zig build test -Dplatform=null
+
+      # A release ships the real addon verification address (the same
+      # secret the Electron build uses); other builds leave it empty,
+      # which disables addon auth in the shell, as on Electron.
+      - name: Package (Linux)
+        working-directory: web/desktop-native
+        env:
+          BITCHORD_ADDON_AUTH_URL: ${{ secrets.BITCHORD_ADDON_AUTH_URL || vars.BITCHORD_ADDON_AUTH_URL }}
+        run: zig build package -Dpackage-target=linux -Daddon-auth-url="$BITCHORD_ADDON_AUTH_URL"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bitchord-native-linux
+          path: web/desktop-native/zig-out/package/
+          if-no-files-found: error

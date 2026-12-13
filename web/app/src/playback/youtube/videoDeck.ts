@@ -23,8 +23,10 @@ const MINI_START_BPS = 150_000;
 const MINI_BUFFER_GOAL_SEC = 8;
 const MINI_BUFFER_BEHIND_SEC = 4;
 
-/** Fullscreen Auto parameters: capped to 1080p H.264 with trimmed MSE buffers to contain memory. */
-const AUTO_START_BPS = 6_000_000;
+/** Fullscreen Auto parameters: capped to 1080p H.264 with trimmed MSE buffers to contain memory.
+ *  The start estimate stays low so the first frame lands from a small
+ *  segment almost immediately; ABR ramps up within seconds. */
+const AUTO_START_BPS = 1_200_000;
 const AUTO_MAX_HEIGHT = 1080;
 const FULL_BUFFER_GOAL_SEC = 20;
 const FULL_BUFFER_BEHIND_SEC = 10;
@@ -144,20 +146,20 @@ async function refresh(): Promise<void> {
   // A quality or mini/full tier change reloads the same picture, picking up where it was.
   // Its surface stays on screen through the swap so we avoid flashing back to static art.
   const resumeAt = wanted!.audio.currentTime;
-  await unload(stream.videoId === loaded);
+  // Keep the player attached across tracks: unload + load is far cheaper
+  // than destroy + recreate + reattach on every switch.
+  await unload(true);
   loaded = stream.videoId;
   loadedQuality = quality;
   loadedMini = miniOnly;
-  const video = getVideoElement();
   try {
     const shakaPlayer = await ensurePlayer();
     configureQuality(shakaPlayer, quality, miniOnly);
     await shakaPlayer.load(`data:application/dash+xml;base64,${btoa(stream.manifest)}`, resumeAt, 'application/dash+xml');
     if (run !== generation) return;
-    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-      await new Promise<void>((resolve) => video.addEventListener('loadeddata', () => resolve(), { once: true }));
-    }
-    if (run !== generation) return;
+    // Show the picture now, don't wait for the first frame: the surface
+    // swaps to the <video> element immediately and sync() starts it as
+    // soon as data lands (it re-checks on every audio event + tick).
     const active = shakaPlayer.getVariantTracks().find((t) => t.active);
     const label = miniOnly ? `mini ${active?.height ?? '?'}p` : quality === 'auto' ? 'auto' : qualityLabel(quality);
     trackLog.i(`video: ${active?.height ?? '?'}p ${active?.videoCodec ?? ''} (${label})`, stream.videoId);

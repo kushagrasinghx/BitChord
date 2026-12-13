@@ -59,7 +59,7 @@ export const settingsUi = {
   /** The same field, filling what the row leaves (a URL). */
   inputWide: `min-w-0 flex-1 ${fieldLook}`,
   /** A row's main action beside a field (Join, Add). */
-  primaryButton: 'flex-none rounded-pill bg-key-bg px-4 py-1.5 type-body-emphasized text-white disabled:opacity-45',
+  primaryButton: 'flex-none rounded-pill bg-key-bg px-4 py-1.5 type-body-emphasized text-on-key disabled:opacity-45',
   /** Its quieter sibling (Test, Remove), the same size. */
   secondaryButton: 'flex-none rounded-pill bg-quaternary px-4 py-1.5 type-body-emphasized text-primary hover:bg-tertiary/30 disabled:opacity-45',
 };

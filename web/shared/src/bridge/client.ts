@@ -204,7 +204,9 @@ export function relayBridge(target: Window = window): Bridge {
       return withDeadline(options, (settle) => {
         const onMessage = (event: MessageEvent) => {
           // Only our own window, and only replies addressed to this request.
-          if (event.source !== target || event.origin !== target.location.origin) return;
+          // Opaque origins (custom schemes) read as "null" on location but
+          // "" on the event itself, so accept that pair too.
+          if (event.source !== target || (event.origin !== target.location.origin && !(event.origin === '' && target.location.origin === 'null'))) return;
           if (!isBridgeResponse(event.data) || event.data.id !== request.id) return;
           try {
             settle({ value: unwrap(event.data as BridgeResponse<typeof method>) });
@@ -213,14 +215,18 @@ export function relayBridge(target: Window = window): Bridge {
           }
         };
         target.addEventListener('message', onMessage);
-        target.postMessage(request, target.location.origin);
+        // An opaque origin (custom schemes like the Native shell's
+        // zero://app serialize as "null") never matches as a
+        // targetOrigin; "*" works and delivery is still confined to
+        // this window by the source check above.
+        target.postMessage(request, target.location.origin === 'null' ? '*' : target.location.origin);
         return () => target.removeEventListener('message', onMessage);
       });
     },
     subscribe(listener) {
       // The relay content script holds the port and forwards each push.
       const onMessage = (event: MessageEvent) => {
-        if (event.source !== target || event.origin !== target.location.origin) return;
+        if (event.source !== target || (event.origin !== target.location.origin && !(event.origin === '' && target.location.origin === 'null'))) return;
         if (isBridgeEventMessage(event.data)) listener(event.data.payload);
       };
       target.addEventListener('message', onMessage);

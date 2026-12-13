@@ -48,8 +48,14 @@ const HIDE_FOOTER = '.lyrics-footer { visibility: hidden !important; pointer-eve
 const HIDE_HEADER =
   '.lyrics-header { visibility: hidden !important; pointer-events: none !important; }';
 
-/** The phone's lyric typeface (@font-face in styles/global.css), then the app's. */
-const LYRIC_FONT = "'BitChord SF Pro Display', 'DM Sans', system-ui, sans-serif";
+/** The app's typeface (@font-face in styles/global.css), Poppins, for the lyrics too. */
+const LYRIC_FONT = "'Poppins', 'Noto Sans Devanagari', system-ui, sans-serif";
+
+/** The lyrics take the app's current font (custom Google Font if set). */
+function lyricFontFamily(): string {
+  const custom = getComputedStyle(document.documentElement).getPropertyValue('--font-family').trim();
+  return custom || LYRIC_FONT;
+}
 
 let lyricFont: Promise<void> | null = null;
 let lyricFontLoaded = false;
@@ -74,7 +80,7 @@ function getLyricSheet(): CSSStyleSheet {
  */
 export function preloadLyricFont(): Promise<void> {
   lyricFont ??= Promise.race([
-    Promise.all([document.fonts.load(`700 28px ${LYRIC_FONT}`), document.fonts.load(`400 28px ${LYRIC_FONT}`)]),
+    Promise.all([document.fonts.load(`700 28px ${lyricFontFamily()}`), document.fonts.load(`400 28px ${lyricFontFamily()}`)]),
     new Promise((resolve) => setTimeout(resolve, 1500)),
   ])
     .catch(() => undefined)
@@ -216,7 +222,7 @@ function LyricsView({
     el.autoScroll = true;
     el.noBlur = noBlur;
     el.highlightColor = isLightPanel ? '#222225' : '#ffffff';
-    el.fontFamily = LYRIC_FONT;
+    el.fontFamily = lyricFontFamily();
     el.className = 'block min-h-0 flex-1 overflow-hidden';
     el.toggleAttribute('data-full', full);
     el.toggleAttribute('data-light', isLightPanel);

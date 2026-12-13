@@ -1,0 +1,16 @@
+{
+  "name": "@bitchord/desktop-native",
+  "private": true,
+  "version": "1.10.0",
+  "type": "module",
+  "description": "BitChord desktop shell on the Native SDK system WebView (experimental). Not a pnpm workspace member: build the player in ../app as usual, drive this shell with scripts/native.mjs.",
+  "scripts": {
+    "dev": "node scripts/native.mjs dev",
+    "run": "node scripts/native.mjs run",
+    "build": "node scripts/native.mjs build",
+    "package": "node scripts/native.mjs package",
+    "test": "node scripts/native.mjs test",
+    "check": "node scripts/native.mjs check",
+    "doctor": "node scripts/native.mjs doctor"
+  }
+}

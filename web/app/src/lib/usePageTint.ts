@@ -61,7 +61,7 @@ export function usePageTint(color: ArtworkColor | null) {
 }
 
 /**
- * Tints navigation icons across chrome (`Sidebar`, `MobileTopBar`) with the
+ * Tints navigation icons across chrome (the unified navbar, the library drawer) with the
  * current artist's colour while an artist page is open, leaving labels untouched.
  */
 export function useArtistIconColor(color: string | null) {

@@ -11,8 +11,10 @@ import { ensureAppFolders } from './appPaths';
  */
 const MAX_BYTES = 1024 * 1024 * 1024;
 const MAX_LYRICS_BYTES = 8 * 1024 * 1024;
+const MAX_ANIMATED_ART_BYTES = 128 * 1024 * 1024;
 const AUDIO_EXTENSIONS = new Set(['.flac', '.m4a', '.mp3', '.opus', '.ogg', '.webm', '.wav', '.aac', '.alac', '.mp4']);
 const LYRICS_EXTENSIONS = new Set(['.ttml', '.lrc']);
+const ANIMATED_ART_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ts']);
 
 function songsDir(): string {
   return join(ensureAppFolders(), 'songs');
@@ -20,6 +22,10 @@ function songsDir(): string {
 
 function lyricsDir(): string {
   return join(ensureAppFolders(), 'lyrics');
+}
+
+function thumbnailsDir(): string {
+  return join(ensureAppFolders(), 'thumbnails');
 }
 
 /** "AC/DC: Back in Black?" → "AC-DC- Back in Black", trimmed of what Windows refuses. */
@@ -59,6 +65,18 @@ export async function saveLyrics(name: unknown, extension: unknown, content: unk
   return path;
 }
 
+/** Writes [bytes] as [name].[extension] animated cover video into `BitChord/thumbnails`. */
+export async function saveAnimatedArt(name: unknown, extension: unknown, bytes: unknown): Promise<string | null> {
+  if (typeof name !== 'string' || typeof extension !== 'string' || !(bytes instanceof Uint8Array)) return null;
+  const ext = `.${extension.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+  if (!ANIMATED_ART_EXTENSIONS.has(ext) || bytes.byteLength === 0 || bytes.byteLength > MAX_ANIMATED_ART_BYTES) {
+    return null;
+  }
+  const path = join(thumbnailsDir(), cleanFileName(name) + ext);
+  await writeFile(path, bytes);
+  return path;
+}
+
 function isInside(parent: string, target: string, allowed: Set<string>): boolean {
   const rel = relative(parent, target);
   return Boolean(
@@ -66,13 +84,18 @@ function isInside(parent: string, target: string, allowed: Set<string>): boolean
   );
 }
 
-/** Shows [path] in the file manager, if it's a saved song or lyrics file; otherwise opens `BitChord/songs`. */
+/** Shows [path] in the file manager, if it's a saved song, lyrics, or animated art file; otherwise opens `BitChord/songs`. */
 export function revealDownload(path: unknown): boolean {
   const songs = songsDir();
   const lyrics = lyricsDir();
+  const thumbnails = thumbnailsDir();
   if (typeof path === 'string') {
     const target = normalize(path);
-    if (isInside(songs, target, AUDIO_EXTENSIONS) || isInside(lyrics, target, LYRICS_EXTENSIONS)) {
+    if (
+      isInside(songs, target, AUDIO_EXTENSIONS) ||
+      isInside(lyrics, target, LYRICS_EXTENSIONS) ||
+      isInside(thumbnails, target, ANIMATED_ART_EXTENSIONS)
+    ) {
       shell.showItemInFolder(target);
       return true;
     }
@@ -87,19 +110,22 @@ export function downloadExists(path: unknown): boolean {
   return isInside(songsDir(), normalize(path), AUDIO_EXTENSIONS);
 }
 
-/** Deletes [path] from `BitChord/songs` and any matching `.ttml` / `.lrc` sidecar in `BitChord/lyrics`. */
+/** Deletes [path] from `BitChord/songs` along with matching lyrics and animated art sidecars. */
 export async function deleteDownload(path: unknown): Promise<boolean> {
   if (typeof path !== 'string') return false;
   const target = normalize(path);
   if (!isInside(songsDir(), target, AUDIO_EXTENSIONS)) return false;
   await unlink(target);
   const stem = basename(target, extname(target));
-  const lyrics = lyricsDir();
-  for (const ext of LYRICS_EXTENSIONS) {
-    const sidecar = join(lyrics, stem + ext);
-    if (existsSync(sidecar)) {
-      await unlink(sidecar).catch(() => {});
+  const removeSidecars = async (dir: string, extensions: Set<string>) => {
+    for (const ext of extensions) {
+      const sidecar = join(dir, stem + ext);
+      if (existsSync(sidecar)) {
+        await unlink(sidecar).catch(() => {});
+      }
     }
-  }
+  };
+  await removeSidecars(lyricsDir(), LYRICS_EXTENSIONS);
+  await removeSidecars(thumbnailsDir(), ANIMATED_ART_EXTENSIONS);
   return true;
 }

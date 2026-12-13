@@ -29,6 +29,8 @@ export interface FetchAudioOptions {
   premium?: boolean;
   /** Prefer AAC in MP4 (`.m4a`) over WebM/Opus (used by audio downloads). */
   preferM4a?: boolean;
+  /** Target upper bitrate ceiling in bps (used by Standard quality downloads). */
+  maxBitrate?: number;
 }
 
 /** googlevideo serves a direct URL in ranges; Android (vivi/InnerTubeX) asks for 512 KiB–1 MiB at a time. */
@@ -58,12 +60,29 @@ function isMusicVideo(info: ResolvedPlayer['info']): boolean {
   return !!widest && widest.width! / widest.height! >= MIN_VIDEO_ASPECT;
 }
 
-function pickDirectFormat(info: ResolvedPlayer['info'], itag: number | undefined, preferM4a: boolean) {
+function chooseFormatByBitrate<T>(items: T[], getBitrate: (item: T) => number, maxBitrate?: number): T | undefined {
+  if (!items.length) return undefined;
+  const descending = [...items].sort((a, b) => getBitrate(b) - getBitrate(a));
+  if (!maxBitrate || !Number.isFinite(maxBitrate)) return descending[0];
+  const capped = descending.filter((item) => getBitrate(item) <= maxBitrate);
+  return capped[0] ?? descending[descending.length - 1];
+}
+
+function pickDirectFormat(
+  info: ResolvedPlayer['info'],
+  itag: number | undefined,
+  preferM4a: boolean,
+  maxBitrate?: number,
+) {
   const audio = (info.streaming_data?.adaptive_formats ?? []).filter(
     (f) => f.has_audio && !f.has_video && (f.url || f.signature_cipher || f.cipher) && !f.is_drc,
   );
   const pick = (mime: string) =>
-    audio.filter((f) => f.mime_type.startsWith(mime)).sort((a, b) => b.bitrate - a.bitrate)[0];
+    chooseFormatByBitrate(
+      audio.filter((f) => f.mime_type.startsWith(mime)),
+      (f) => f.bitrate,
+      maxBitrate,
+    );
   return (
     (itag !== undefined ? audio.find((f) => f.itag === itag) : undefined) ??
     (preferM4a ? pick('audio/mp4') ?? pick('audio/webm') : pick('audio/webm') ?? pick('audio/mp4'))
@@ -80,6 +99,7 @@ async function resolveDirectOrSabr(
   itag?: number,
   premium = false,
   preferM4a = false,
+  maxBitrate?: number,
 ): Promise<
   | { kind: 'direct'; url: URL; total: number; itag: number; musicVideo: boolean; mime: string }
   | { kind: 'sabr'; resolved: ResolvedPlayer }
@@ -107,7 +127,7 @@ async function resolveDirectOrSabr(
         break;
       }
 
-      const format = pickDirectFormat(resolved.info, itag, preferM4a);
+      const format = pickDirectFormat(resolved.info, itag, preferM4a, maxBitrate);
       if (format) {
         const url = new URL(await format.decipher(resolved.yt.session.player));
         if (usesWebPo(resolved.client)) {
@@ -142,6 +162,7 @@ async function fetchSabrAudio(
   maxBytes: number,
   onProgress: ((read: number, total: number) => void) | undefined,
   preferM4a: boolean,
+  maxBitrate?: number,
 ): Promise<TrackAudio> {
   const { videoId, info, yt } = resolved;
   const streaming = info.streaming_data!;
@@ -174,10 +195,14 @@ async function fetchSabrAudio(
   try {
     const { audioStream, selectedFormats } = await sabr.start({
       audioFormat: (formats) => {
-        const preferred = formats
-          .filter((f) => (preferM4a ? f.mimeType?.includes('audio/mp4') : f.mimeType?.includes('audio/webm')))
-          .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
-        return preferred[0] ?? formats[0];
+        const mime = preferM4a ? 'audio/mp4' : 'audio/webm';
+        return (
+          chooseFormatByBitrate(
+            formats.filter((f) => f.mimeType?.includes(mime)),
+            (f) => f.bitrate ?? 0,
+            maxBitrate,
+          ) ?? formats[0]
+        );
       },
       preferOpus: !preferM4a,
       preferMP4: preferM4a,
@@ -219,11 +244,11 @@ async function fetchSabrAudio(
 export async function fetchTrackAudio(
   videoId: string,
   signal?: AbortSignal,
-  { maxBytes = MAX_BYTES, onProgress, premium = false, preferM4a = false }: FetchAudioOptions = {},
+  { maxBytes = MAX_BYTES, onProgress, premium = false, preferM4a = false, maxBitrate }: FetchAudioOptions = {},
 ): Promise<TrackAudio> {
-  const resolved = await resolveDirectOrSabr(videoId, undefined, premium, preferM4a);
+  const resolved = await resolveDirectOrSabr(videoId, undefined, premium, preferM4a, maxBitrate);
   if (resolved.kind === 'sabr') {
-    return fetchSabrAudio(resolved.resolved, signal, maxBytes, onProgress, preferM4a);
+    return fetchSabrAudio(resolved.resolved, signal, maxBytes, onProgress, preferM4a, maxBitrate);
   }
 
   let source = resolved;
@@ -239,7 +264,7 @@ export async function fetchTrackAudio(
     const response = await fetch(url, { signal, credentials: 'omit' });
     if (response.status === 403 && refusals < MAX_REFUSALS) {
       refusals++;
-      const retried = await resolveDirectOrSabr(videoId, source.itag, premium, preferM4a);
+      const retried = await resolveDirectOrSabr(videoId, source.itag, premium, preferM4a, maxBitrate);
       if (retried.kind !== 'direct') throw new Error('the format changed to SABR mid-download');
       source = retried;
       if (!total) total = source.total;

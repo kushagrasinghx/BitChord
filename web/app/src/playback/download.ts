@@ -10,6 +10,7 @@ import { lookupLyrics, type LyricsResult } from '@/lyrics/repository';
 import { useLyricsUi } from '@/lyrics/useLyrics';
 import { fetchTrackAudio } from '@/playback/automix/fetchAudio';
 import { fetchManifestAudio } from '@/playback/manifestFile';
+import { downloadAnimatedSongArt, type DownloadedAnimatedArt } from '@/playback/animatedArtDownload';
 import { fetchTrackCover, tagAudioFile } from '@/playback/mediaTagger';
 import { premiumRouteActive } from '@/playback/youtube/premium';
 import { trackLog } from '@/playback/trackLog';
@@ -22,15 +23,18 @@ import { toast } from '@/state/toast';
  * land in `Music/BitChord/lyrics` (`.ttml` or `.lrc`); in a browser, the file
  * goes to its downloads.
  *
- * Quality, as on the phone's Downloads settings:
- *  - Lossless: an addon's lossless FLAC copy, else YouTube's best M4A.
- *  - Auto: an addon's copy when a download-allowed addon answers, else YouTube M4A.
- *  - High: YouTube's best M4A audio.
+ * Quality:
+ *  - Auto: an addon's copy when a download-allowed addon answers, else YouTube's best M4A.
+ *  - Lossless: strictly a lossless addon copy (FLAC/ALAC/WAV), else YouTube's best M4A.
+ *  - High: YouTube's highest-bitrate M4A audio (skips addons).
+ *  - Standard: YouTube ~128 kbps M4A audio to save storage (skips addons).
  */
-export type DownloadQuality = 'auto' | 'high' | 'lossless';
+export type DownloadQuality = 'auto' | 'high' | 'lossless' | 'standard';
 
-interface DownloadSettings {
+export interface DownloadSettings {
   quality: DownloadQuality;
+  downloadLyrics: boolean;
+  downloadAnimatedArt: boolean;
 }
 
 const PREFS_KEY = 'bitchord:downloads';
@@ -39,10 +43,17 @@ const DOWNLOADED_KEY = 'bitchord:downloaded-tracks';
 function loadSettings(): DownloadSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<DownloadSettings>;
-    const quality = saved.quality === 'high' || saved.quality === 'lossless' ? saved.quality : 'auto';
-    return { quality };
+    const quality =
+      saved.quality === 'high' || saved.quality === 'lossless' || saved.quality === 'standard'
+        ? saved.quality
+        : 'auto';
+    return {
+      quality,
+      downloadLyrics: typeof saved.downloadLyrics === 'boolean' ? saved.downloadLyrics : true,
+      downloadAnimatedArt: typeof saved.downloadAnimatedArt === 'boolean' ? saved.downloadAnimatedArt : false,
+    };
   } catch {
-    return { quality: 'auto' };
+    return { quality: 'auto', downloadLyrics: true, downloadAnimatedArt: false };
   }
 }
 
@@ -302,7 +313,7 @@ async function addonCopy(
   signal: AbortSignal,
 ): Promise<ResolvedAddonStream | null> {
   if (isAddonKey(track.videoId)) return streamForKey(track.videoId, { fresh: true, forDownload: true });
-  if (quality === 'high') return null;
+  if (quality === 'high' || quality === 'standard') return null;
   const stream = await addonStreamFor(
     {
       title: track.title,
@@ -414,12 +425,32 @@ async function saveResolvedLyrics(
   }
 }
 
+async function saveAnimatedArtSidecar(
+  track: Track,
+  art: DownloadedAnimatedArt | null,
+  savedPath: string,
+  fallbackName: string,
+): Promise<void> {
+  const saveArt = desktop?.downloads?.saveAnimatedArt;
+  if (!saveArt || !art || !art.bytes.byteLength) return;
+  try {
+    const baseName = baseNameOfPath(savedPath, fallbackName);
+    const savedArtPath = await saveArt(baseName, art.ext, art.bytes);
+    if (savedArtPath) {
+      trackLog.i(`download: saved animated art (.${art.ext})`, track.videoId);
+    }
+  } catch (error) {
+    trackLog.w(`download: animated art skipped: ${String(error)}`, track.videoId);
+  }
+}
+
 async function save(
   name: string,
   ext: string,
   bytes: Uint8Array,
   track: Track,
   lyrics: LyricsResult | null,
+  animatedArt: DownloadedAnimatedArt | null,
   silent = false,
 ): Promise<void> {
   if (desktop?.downloads) {
@@ -429,7 +460,10 @@ async function save(
     if (!silent) {
       toast(`Downloaded “${name}”`, { label: 'Show', run: () => void desktop!.downloads!.reveal(path) }, 5000);
     }
-    await saveResolvedLyrics(track, lyrics, path, name);
+    await Promise.all([
+      saveResolvedLyrics(track, lyrics, path, name),
+      saveAnimatedArtSidecar(track, animatedArt, path, name),
+    ]);
     return;
   }
   const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
@@ -447,6 +481,9 @@ export interface DownloadTrackOptions {
   silent?: boolean;
 }
 
+const STANDARD_MAX_BITRATE = 160_000;
+const ANIMATED_ART_TIMEOUT_MS = 15_000;
+
 export async function downloadTrack(track: Track, options?: DownloadTrackOptions): Promise<boolean> {
   const id = track.videoId;
   const silent = Boolean(options?.silent);
@@ -459,17 +496,25 @@ export async function downloadTrack(track: Track, options?: DownloadTrackOptions
   const onParentAbort = () => abort.abort();
   options?.signal?.addEventListener('abort', onParentAbort, { once: true });
   controllers.set(id, abort);
-  const { quality } = useDownloadSettings.getState();
+  const { quality, downloadLyrics, downloadAnimatedArt } = useDownloadSettings.getState();
   const initialArtists = track.artists.map((a) => a.name).join(', ');
   const fallbackName = initialArtists ? `${initialArtists} - ${track.title}` : track.title;
   setFailure(id, null);
   setProgress(id, 0);
   if (!silent) toast(`Downloading “${track.title}”…`);
 
-  // Fetch metadata and cover art alongside the audio transfer so embedding adds almost no delay.
+  // Fetch metadata, cover art, optional lyrics, and optional animated art alongside audio transfer.
   const enrichedPromise = enrichTrackMetadata(track).catch(() => track);
   const coverPromise = enrichedPromise.then((t) => fetchTrackCover(t.thumbnail).catch(() => null));
-  const lyricsPromise = enrichedPromise.then((t) => resolveActiveLyrics(t).catch(() => null));
+  const lyricsPromise = downloadLyrics
+    ? enrichedPromise.then((t) => resolveActiveLyrics(t).catch(() => null))
+    : Promise.resolve(null);
+  const animatedArtPromise =
+    downloadAnimatedArt && desktop?.downloads?.saveAnimatedArt
+      ? enrichedPromise.then((t) =>
+          withTimeout(downloadAnimatedSongArt(t, abort.signal), ANIMATED_ART_TIMEOUT_MS, null),
+        )
+      : Promise.resolve(null);
 
   try {
     let file: { bytes: Uint8Array; ext: string } | null = null;
@@ -493,6 +538,7 @@ export async function downloadTrack(track: Track, options?: DownloadTrackOptions
         maxBytes: Number.POSITIVE_INFINITY,
         premium: premiumRouteActive(),
         preferM4a: true,
+        maxBitrate: quality === 'standard' ? STANDARD_MAX_BITRATE : undefined,
         onProgress: (read, total) => total && setProgress(id, read / total),
       });
       const bytes = new Uint8Array(audio.bytes);
@@ -500,7 +546,12 @@ export async function downloadTrack(track: Track, options?: DownloadTrackOptions
     }
     setProgress(id, 1);
 
-    const [enriched, cover, resolvedLyrics] = await Promise.all([enrichedPromise, coverPromise, lyricsPromise]);
+    const [enriched, cover, resolvedLyrics, animatedArt] = await Promise.all([
+      enrichedPromise,
+      coverPromise,
+      lyricsPromise,
+      animatedArtPromise,
+    ]);
     if (abort.signal.aborted) return false;
 
     const artist = enriched.artists.map((a) => a.name).join(', ') || initialArtists;
@@ -520,7 +571,7 @@ export async function downloadTrack(track: Track, options?: DownloadTrackOptions
       coverIsPng: cover?.isPng ?? false,
     });
 
-    await save(fileName, file.ext, taggedBytes, enriched, resolvedLyrics, silent);
+    await save(fileName, file.ext, taggedBytes, enriched, resolvedLyrics, animatedArt, silent);
     trackLog.i(`download: saved ${(taggedBytes.byteLength / 1048576).toFixed(1)} MB .${file.ext}`, id);
     return true;
   } catch (error) {

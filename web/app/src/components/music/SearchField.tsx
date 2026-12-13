@@ -82,7 +82,7 @@ export function SearchField({
           className={
             bare
               ? 'h-12 w-full rounded-none [border-width:0_0_1px] border-divider/80 bg-transparent pt-1 pr-10 pb-1.5 pl-9 type-[400_16px/24px] text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_70%,transparent)] [&::-webkit-search-cancel-button]:hidden'
-              : 'h-11 w-full rounded-full border border-search-border bg-quinary pt-1.5 pr-[30px] pb-[5px] pl-9 type-body text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_55%,transparent)] [&::-webkit-search-cancel-button]:hidden'
+              : 'h-11 w-full rounded-[9999px] border border-search-border bg-quaternary pt-1.5 pr-[30px] pb-[5px] pl-9 type-body text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_55%,transparent)] [&::-webkit-search-cancel-button]:hidden'
           }
           type="search"
           value={value}

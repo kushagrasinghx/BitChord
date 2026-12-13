@@ -9,9 +9,9 @@ const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&co
 const googlePill =
   'inline-flex h-10 w-full max-w-full items-center justify-center gap-2.5 rounded-pill border border-black/10 bg-white px-4 type-[600_12px/16px] text-black shadow-[0_1px_4px_rgb(0_0_0/0.16)] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]';
 const pill =
-  'self-start rounded-pill bg-key px-3.5 py-[5px] type-[600_13px/18px] text-on-key hover:brightness-[1.08] disabled:opacity-60';
+  'self-start rounded-[9999px] bg-key px-3.5 py-[5px] type-[600_13px/18px] text-on-key hover:brightness-[1.08] disabled:opacity-60';
 const pillCompact =
-  'h-10 flex-none rounded-full bg-key px-3.5 type-[600_13px/18px] text-on-key transition-[filter] duration-150 hover:brightness-[1.08] disabled:opacity-60';
+  'h-10 flex-none rounded-[9999px] bg-key px-3.5 type-[600_13px/18px] text-on-key transition-[filter] duration-150 hover:brightness-[1.08] disabled:opacity-60';
 const googlePillCompact =
   'inline-grid size-11 flex-none place-items-center rounded-full transition-[filter,scale] duration-250 ease-(--spring-soft) hover:brightness-110 active:scale-95';
 const avatar = 'inline-grid flex-none place-items-center overflow-hidden rounded-full bg-quinary object-cover type-[600_11px/1] text-secondary ring-1 ring-divider/60';

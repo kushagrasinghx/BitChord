@@ -36,6 +36,9 @@ export function UnifiedNavbar() {
   const update = useExtensionUpdate();
   const accountReady = useYtAuth().state === 'ready';
   const query = new URLSearchParams(location.search).get('q') ?? '';
+  // The Search page carries its own focused field; the navbar's would
+  // duplicate it directly above, so it steps aside there.
+  const onSearchPage = location.pathname === '/search';
   // Completely transparent over every page: no container, no button
   // backgrounds. Over an artist hero the icons go white (the hero's top
   // scrim + a soft drop shadow keep them legible on the photograph);
@@ -123,13 +126,15 @@ export function UnifiedNavbar() {
           </div>
         </div>
 
-        <div className="hidden min-w-0 flex-1 px-1 min-[820px]:block">
-          <div className="mx-auto w-full max-w-[492px]">
-            <SearchField initial={query} onSearch={search} bare />
+        {!onSearchPage && (
+          <div className="hidden min-w-0 flex-1 px-1 min-[820px]:block">
+            <div className="mx-auto w-full max-w-[492px]">
+              <SearchField initial={query} onSearch={search} bare />
+            </div>
           </div>
-        </div>
+        )}
 
-        <div className="ml-auto flex flex-none items-center gap-2 min-[820px]:ml-0">
+        <div className="ml-auto flex flex-none items-center gap-2">
           {!config.desktop && (
             <PrefetchNavLink to="/extension" className={`${quickBtn} relative`} aria-label="BitChord Extension" title="BitChord Extension">
               <MdOutlineExtension size={21} />
@@ -152,9 +157,11 @@ export function UnifiedNavbar() {
           )}
         </div>
       </div>
-      <div className="px-2 pb-2 min-[820px]:hidden">
-        <SearchField initial={query} onSearch={search} bare />
-      </div>
+      {!onSearchPage && (
+        <div className="px-2 pb-2 min-[820px]:hidden">
+          <SearchField initial={query} onSearch={search} bare />
+        </div>
+      )}
     </header>
   );
 }

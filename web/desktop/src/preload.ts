@@ -24,6 +24,7 @@ import {
  */
 contextBridge.exposeInMainWorld('bitchordDesktop', {
   platform: process.platform,
+  version: typeof __DESKTOP_VERSION__ !== 'undefined' ? __DESKTOP_VERSION__ : undefined,
   settings: {
     get: () => ipcRenderer.invoke('bitchord-desktop:settings'),
     set: (change: unknown) => ipcRenderer.invoke('bitchord-desktop:set-settings', change),

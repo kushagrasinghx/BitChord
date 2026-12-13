@@ -951,7 +951,7 @@ private fun QueueSourceHeading(
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = if (primary) 18.dp else 12.dp, bottom = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = if (primary) 2.dp else 12.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 8.dp)) {

@@ -306,11 +306,17 @@ export async function fetchPlaylistOptions(videoId: string): Promise<PlaylistOpt
     .filter((option) => option.playlistId && option.playlistId !== LIKED_MUSIC_PLAYLIST && option.title);
 }
 
-export async function addToPlaylist(playlistId: string, videoId: string): Promise<void> {
+export async function addToPlaylist(playlistId: string, videoId: string | string[]): Promise<void> {
+  const ids = (Array.isArray(videoId) ? videoId : [videoId]).filter(Boolean);
+  if (ids.length === 0) return;
   const yt = await getSignedInnertube();
   await yt.actions.execute('/browse/edit_playlist', {
     playlistId: playlistId.replace(/^VL/, ''),
-    actions: [{ action: 'ACTION_ADD_VIDEO', addedVideoId: videoId, dedupeOption: 'DEDUPE_OPTION_SKIP' }],
+    actions: ids.map((id) => ({
+      action: 'ACTION_ADD_VIDEO',
+      addedVideoId: id,
+      dedupeOption: 'DEDUPE_OPTION_SKIP',
+    })),
     client: 'YTMUSIC',
   });
 }

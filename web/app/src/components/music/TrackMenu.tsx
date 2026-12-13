@@ -81,9 +81,19 @@ const isAddonKey = (videoId: string) => videoId.startsWith('src:');
 /** The link YouTube Music's own Share gives. */
 const shareUrl = (videoId: string) => `https://music.youtube.com/watch?v=${videoId}`;
 
-function PlaylistChoices({ videoId, onDone, onBack }: { videoId: string; onDone: () => void; onBack: () => void }) {
-  const options = usePlaylistOptions(videoId, true);
+export function PlaylistChoices({
+  videoId,
+  onDone,
+  onBack,
+}: {
+  videoId: string | string[];
+  onDone: () => void;
+  onBack: () => void;
+}) {
+  const firstId = Array.isArray(videoId) ? (videoId[0] ?? '') : videoId;
+  const options = usePlaylistOptions(firstId, Boolean(firstId));
   const add = useAddToPlaylist();
+  const count = Array.isArray(videoId) ? videoId.length : 1;
   return (
     <>
       <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
@@ -113,7 +123,8 @@ function PlaylistChoices({ videoId, onDone, onBack }: { videoId: string; onDone:
             add.mutate(
               { playlistId: option.playlistId, videoId },
               {
-                onSuccess: () => toast(`Added to ${option.title}`),
+                onSuccess: () =>
+                  toast(count > 1 ? `Added ${count} songs to ${option.title}` : `Added to ${option.title}`),
                 onError: () => toast(`Couldn’t add to ${option.title}`),
               },
             );

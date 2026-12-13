@@ -32,7 +32,7 @@ export interface ListContext {
   fallbackArtists?: ArtistRef[] | undefined;
 }
 
-function prepared(tracks: Track[], { fallbackArtwork, fallbackArtists }: ListContext): Track[] {
+export function prepareTracks(tracks: Track[], { fallbackArtwork, fallbackArtists }: Pick<ListContext, 'fallbackArtwork' | 'fallbackArtists'>): Track[] {
   return tracks.map((t) => {
     const withArt = toTrack(t, fallbackArtwork);
     return withArt.artists.length || !fallbackArtists ? withArt : { ...withArt, artists: fallbackArtists };
@@ -41,7 +41,7 @@ function prepared(tracks: Track[], { fallbackArtwork, fallbackArtists }: ListCon
 
 /** An album, playlist or list of songs, from [startIndex]: the list becomes the queue's context. */
 export function playList(tracks: Track[], startIndex: number, context: ListContext) {
-  usePlayer.getState().playTracks(prepared(tracks, context), startIndex, context.source);
+  usePlayer.getState().playTracks(prepareTracks(tracks, context), startIndex, context.source);
 }
 
 /** The header's Shuffle: shuffle on, and the list from a random track. */
@@ -49,5 +49,5 @@ export function shuffleList(tracks: Track[], context: ListContext) {
   if (!tracks.length) return;
   const player = usePlayer.getState();
   if (!player.shuffle) player.toggleShuffle();
-  player.playTracks(prepared(tracks, context), Math.floor(Math.random() * tracks.length), context.source);
+  player.playTracks(prepareTracks(tracks, context), Math.floor(Math.random() * tracks.length), context.source);
 }

@@ -25,6 +25,8 @@ interface DetailHeaderProps {
   canPlay: boolean;
   /** More actions after the library toggle (a Spotify playlist's Import). */
   extra?: React.ReactNode;
+  /** Actions aligned on the right side of the header actions bar, parallel to the artwork. */
+  rightActions?: React.ReactNode;
   /** Apple's motion artwork for an album, over the cover once it plays. */
   motion?: AppleMotion | null;
   /** Queue context source for showing the now-playing badge on this playlist/album header. */
@@ -42,7 +44,7 @@ export const detailButton = {
  * Album and playlist header (report §3, §14): artwork with its glow, title,
  * artist, metadata, a three-line description, then Shuffle · Play.
  */
-export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion, source }: DetailHeaderProps) {
+export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, rightActions, motion, source }: DetailHeaderProps) {
   const [expanded, setExpanded] = useState(false);
   const signedIn = useSignedIn();
   const setSaved = useSetListSaved();
@@ -121,7 +123,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion, 
             )}
           </div>
         )}
-        <div className="mt-3.5 flex items-center gap-3.5 self-end [grid-area:actions]">
+        <div className="mt-3.5 flex flex-wrap items-center gap-3.5 self-end [grid-area:actions] max-md:mt-5 max-md:justify-center">
           <button className={detailButton.circle} aria-label="Shuffle" onClick={onShuffle} disabled={!canPlay}>
             <Shuffle size={18} strokeWidth={2.2} />
           </button>
@@ -142,6 +144,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion, 
             </button>
           )}
           {extra}
+          {rightActions && <div className="flex items-center gap-2.5 md:ml-auto">{rightActions}</div>}
         </div>
       </div>
     </>

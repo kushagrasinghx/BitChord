@@ -37,11 +37,36 @@ vi.mock('@/state/player', () => ({
   convertVersion: vi.fn(),
 }));
 
+const mockDownloadAlbum = vi.fn().mockResolvedValue(undefined);
+const mockCancelAlbumDownload = vi.fn();
+const mockRemoveAlbumDownloads = vi.fn().mockResolvedValue(undefined);
+const mockVerifyDownloadedTrack = vi.fn().mockResolvedValue(undefined);
+const mockDownloadsStore = {
+  active: {} as Record<string, number>,
+  downloaded: {} as Record<string, string>,
+  collections: {} as Record<
+    string,
+    { albumId: string; title: string; total: number; completed: number; failed: number; trackIds: string[] }
+  >,
+};
+
 vi.mock('@/playback/download', () => ({
   downloadTrack: (...args: unknown[]) => mockDownloadTrack(...args),
+  downloadAlbum: (...args: unknown[]) => mockDownloadAlbum(...args),
+  cancelAlbumDownload: (...args: unknown[]) => mockCancelAlbumDownload(...args),
+  removeAlbumDownloads: (...args: unknown[]) => mockRemoveAlbumDownloads(...args),
+  verifyDownloadedTrack: (...args: unknown[]) => mockVerifyDownloadedTrack(...args),
+  collectionDownloadProgress: (
+    batch: { total: number; completed: number; trackIds: string[] } | undefined,
+    active: Record<string, number>,
+  ) => {
+    if (!batch || batch.total <= 0) return 0;
+    const inFlight = batch.trackIds.reduce((sum, id) => sum + (active[id] ?? 0), 0);
+    return Math.max(0, Math.min(1, (batch.completed + inFlight) / batch.total));
+  },
   useDownloads: Object.assign(
-    (selector: (s: { active: Record<string, number> }) => unknown) => selector({ active: {} }),
-    { getState: () => ({ active: {} }) },
+    (selector: (s: typeof mockDownloadsStore) => unknown) => selector(mockDownloadsStore),
+    { getState: () => mockDownloadsStore },
   ),
 }));
 
@@ -157,6 +182,13 @@ beforeEach(() => {
   mockPlayNext.mockClear();
   mockAddToQueue.mockClear();
   mockDownloadTrack.mockClear();
+  mockDownloadAlbum.mockClear();
+  mockCancelAlbumDownload.mockClear();
+  mockRemoveAlbumDownloads.mockClear();
+  mockVerifyDownloadedTrack.mockClear();
+  mockDownloadsStore.active = {};
+  mockDownloadsStore.downloaded = {};
+  mockDownloadsStore.collections = {};
   mockAddMutate.mockClear();
   vi.mocked(useArtistIconColor).mockClear();
 });
@@ -352,11 +384,95 @@ describe('AlbumActions', () => {
     await act(async () => {
       (document.body.querySelectorAll('[role="menuitem"]')[3] as HTMLButtonElement).click();
     });
-    expect(mockDownloadTrack).toHaveBeenCalledTimes(2);
+    expect(mockDownloadAlbum).toHaveBeenCalledWith(
+      'MPREb_123',
+      'Test Album',
+      expect.arrayContaining([
+        expect.objectContaining({
+          videoId: 'v1',
+          album: { id: 'MPREb_123', name: 'Test Album' },
+          thumbnail: 'https://example.com/art.jpg',
+        }),
+        expect.objectContaining({ videoId: 'v2' }),
+      ]),
+    );
+    // Keep menu open when Download all is clicked (Apple / Android progress flow).
+    expect(document.body.querySelector('[role="menu"]')).not.toBeNull();
+    openMenu(); // toggle close before opening again for Share
+    expect(document.body.querySelector('[role="menu"]')).toBeNull();
 
     openMenu();
     act(() => (document.body.querySelectorAll('[role="menuitem"]')[4] as HTMLButtonElement).click());
     expect(mockCopyText).toHaveBeenCalledWith('https://music.youtube.com/browse/MPREb_123', 'Link copied');
+  });
+
+  it('shows Apple-style header progress stop button and menu cancel row while album downloads, and Remove when complete', async () => {
+    mockDownloadsStore.collections = {
+      MPREb_123: {
+        albumId: 'MPREb_123',
+        title: 'Test Album',
+        total: 2,
+        completed: 1,
+        failed: 0,
+        trackIds: ['v1', 'v2'],
+      },
+    };
+    mockDownloadsStore.active = { v2: 0.5 };
+
+    const renderBar = () =>
+      act(() => {
+        root.render(
+          <AlbumActions
+            albumId="MPREb_123"
+            albumTitle="Test Album"
+            tracks={tracks}
+            context={context}
+            sort="default"
+            onChangeSort={() => {}}
+            searchOpen={false}
+            searchQuery=""
+            matchCount={2}
+            totalCount={2}
+            onOpenSearch={() => {}}
+            onSearchChange={() => {}}
+            onCloseSearch={() => {}}
+          />,
+        );
+      });
+
+    renderBar();
+
+    const headerCancelBtn = host.querySelector('button[aria-label="Cancel download for Test Album"]') as HTMLButtonElement;
+    expect(headerCancelBtn).not.toBeNull();
+    expect(headerCancelBtn.title).toContain('75%');
+    act(() => headerCancelBtn.click());
+    expect(mockCancelAlbumDownload).toHaveBeenCalledWith('MPREb_123');
+
+    act(() => (host.querySelector('button[aria-label="More options for Test Album"]') as HTMLButtonElement).click());
+    const menu = document.body.querySelector('[role="menu"]')!;
+    expect(menu.textContent).toContain('Downloading');
+    expect(menu.textContent).toContain('1 of 2 songs');
+    expect(menu.textContent).toContain('75% · Cancel');
+    const cancelMenuRow = Array.from(menu.querySelectorAll('[role="menuitem"]')).find((el) =>
+      el.textContent?.includes('Downloading'),
+    ) as HTMLButtonElement;
+    act(() => cancelMenuRow.click());
+    expect(mockCancelAlbumDownload).toHaveBeenCalledTimes(2);
+
+    // Flip to Downloaded + Remove once batch finishes and both tracks are present locally.
+    mockDownloadsStore.collections = {};
+    mockDownloadsStore.active = {};
+    mockDownloadsStore.downloaded = { v1: 'C:\\Music\\BitChord\\songs\\v1.m4a', v2: 'C:\\Music\\BitChord\\songs\\v2.m4a' };
+    renderBar();
+    expect(host.querySelector('button[aria-label="Cancel download for Test Album"]')).toBeNull();
+    const downloadedMenu = document.body.querySelector('[role="menu"]')!;
+    expect(downloadedMenu.textContent).toContain('Downloaded');
+    expect(downloadedMenu.textContent).toContain('Remove');
+    const removeRow = Array.from(downloadedMenu.querySelectorAll('[role="menuitem"]')).find((el) =>
+      el.textContent?.includes('Downloaded'),
+    ) as HTMLButtonElement;
+    act(() => removeRow.click());
+    expect(mockRemoveAlbumDownloads).toHaveBeenCalledWith('Test Album', expect.any(Array));
   });
 
   it('hides Add to playlist when signed out', () => {

@@ -236,33 +236,37 @@ export function DownloadedIcon({ size = 18, ...props }: IconProps) {
   );
 }
 
-/** Circular download progress ring matching Android SongActionsMenu running state. */
-export function DownloadProgressRing({ fraction, size = 17 }: { fraction: number; size?: number }) {
+/** Circular download progress ring with an optional Apple-style stop square inside. */
+export function DownloadProgressRing({
+  fraction,
+  size = 17,
+  stopSquare = false,
+}: {
+  fraction: number;
+  size?: number;
+  stopSquare?: boolean;
+}) {
   const r = 7;
   const c = 2 * Math.PI * r;
   const indeterminate = fraction <= 0;
   const dashOffset = indeterminate ? c * 0.72 : c * (1 - Math.max(0.04, Math.min(1, fraction)));
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 20 20"
-      fill="none"
-      aria-hidden="true"
-      className={indeterminate ? 'animate-spin' : undefined}
-    >
-      <circle cx="10" cy="10" r={r} stroke="currentColor" strokeOpacity={0.22} strokeWidth={2} />
-      <circle
-        cx="10"
-        cy="10"
-        r={r}
-        stroke="currentColor"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeDasharray={c}
-        strokeDashoffset={dashOffset}
-        transform="rotate(-90 10 10)"
-      />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <g className={indeterminate ? 'origin-center animate-spin' : undefined}>
+        <circle cx="10" cy="10" r={r} stroke="currentColor" strokeOpacity={0.22} strokeWidth={2} />
+        <circle
+          cx="10"
+          cy="10"
+          r={r}
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={dashOffset}
+          transform="rotate(-90 10 10)"
+        />
+      </g>
+      {stopSquare && <rect x="7.25" y="7.25" width="5.5" height="5.5" rx="1.1" fill="currentColor" />}
     </svg>
   );
 }

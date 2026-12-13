@@ -74,20 +74,53 @@ export function setDownloadSettings(change: Partial<DownloadSettings>): void {
   localStorage.setItem(PREFS_KEY, JSON.stringify(useDownloadSettings.getState()));
 }
 
-/** Tracks being saved, completed paths, and failure reasons for the track menu UI. */
+export interface CollectionDownload {
+  albumId: string;
+  title: string;
+  total: number;
+  completed: number;
+  failed: number;
+  trackIds: string[];
+}
+
+/** Tracks being saved, completed paths, failure reasons, and active album batches. */
 interface DownloadsState {
   active: Record<string, number>;
   downloaded: Record<string, string>;
   failed: Record<string, string>;
+  collections: Record<string, CollectionDownload>;
 }
 
 export const useDownloads = create<DownloadsState>()(() => ({
   active: {},
   downloaded: loadDownloaded(),
   failed: {},
+  collections: {},
 }));
 
 const controllers = new Map<string, AbortController>();
+const collectionControllers = new Map<string, { abort: AbortController; trackIds: string[] }>();
+
+/** Overall fraction `[0, 1]` across all tracks queued in an album batch. */
+export function collectionDownloadProgress(
+  batch: CollectionDownload | undefined,
+  active: Record<string, number>,
+): number {
+  if (!batch || batch.total <= 0) return 0;
+  let inFlight = 0;
+  for (const id of batch.trackIds) {
+    if (id in active) inFlight += active[id]!;
+  }
+  return Math.max(0, Math.min(1, (batch.completed + inFlight) / batch.total));
+}
+
+const setCollectionBatch = (albumId: string, batch: CollectionDownload | null) =>
+  useDownloads.setState((s) => {
+    const collections = { ...s.collections };
+    if (!batch) delete collections[albumId];
+    else collections[albumId] = batch;
+    return { collections };
+  });
 
 const setProgress = (videoId: string, fraction: number | null) =>
   useDownloads.setState((s) => {
@@ -118,6 +151,14 @@ export function cancelDownload(videoId: string): void {
   controllers.get(videoId)?.abort();
 }
 
+export function cancelAlbumDownload(albumId: string): void {
+  const entry = collectionControllers.get(albumId);
+  if (!entry) return;
+  entry.abort.abort();
+  for (const id of entry.trackIds) controllers.get(id)?.abort();
+  setCollectionBatch(albumId, null);
+}
+
 export function clearDownloadFailure(videoId: string): void {
   if (videoId in useDownloads.getState().failed) setFailure(videoId, null);
 }
@@ -136,6 +177,27 @@ export async function removeDownloadedTrack(videoId: string): Promise<void> {
     await desktop.downloads.remove(savedPath).catch(() => false);
   }
   toast('Removed download');
+}
+
+/** Removes all downloaded files belonging to an album without per-track toast spam. */
+export async function removeAlbumDownloads(albumTitle: string, tracks: Track[]): Promise<void> {
+  const uniqueIds = Array.from(new Set(tracks.map((t) => t.videoId).filter(Boolean)));
+  const current = useDownloads.getState().downloaded;
+  const targets = uniqueIds.filter((id) => id in current).map((id) => ({ id, path: current[id]! }));
+  if (!targets.length) return;
+
+  useDownloads.setState((s) => {
+    const downloaded = { ...s.downloaded };
+    for (const { id } of targets) delete downloaded[id];
+    persistDownloaded(downloaded);
+    return { downloaded };
+  });
+
+  const remove = desktop?.downloads?.remove;
+  if (remove) {
+    await Promise.all(targets.map(({ path }) => remove(path).catch(() => false)));
+  }
+  toast(`Removed downloads for “${albumTitle}”`);
 }
 
 const ADDON_FILE_LIMIT = 1024 * 1024 * 1024;
@@ -358,12 +420,15 @@ async function save(
   bytes: Uint8Array,
   track: Track,
   lyrics: LyricsResult | null,
+  silent = false,
 ): Promise<void> {
   if (desktop?.downloads) {
     const path = await desktop.downloads.save(name, ext, bytes);
     if (!path) throw new Error('the app refused the file');
     setDownloadedPath(track.videoId, path);
-    toast(`Downloaded “${name}”`, { label: 'Show', run: () => void desktop!.downloads!.reveal(path) }, 5000);
+    if (!silent) {
+      toast(`Downloaded “${name}”`, { label: 'Show', run: () => void desktop!.downloads!.reveal(path) }, 5000);
+    }
     await saveResolvedLyrics(track, lyrics, path, name);
     return;
   }
@@ -374,23 +439,32 @@ async function save(
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
   setDownloadedPath(track.videoId, link.download);
-  toast(`Downloaded “${name}”`);
+  if (!silent) toast(`Downloaded “${name}”`);
 }
 
-export async function downloadTrack(track: Track): Promise<void> {
+export interface DownloadTrackOptions {
+  signal?: AbortSignal;
+  silent?: boolean;
+}
+
+export async function downloadTrack(track: Track, options?: DownloadTrackOptions): Promise<boolean> {
   const id = track.videoId;
+  const silent = Boolean(options?.silent);
+  if (options?.signal?.aborted) return false;
   if (id in useDownloads.getState().active) {
-    toast('Already downloading');
-    return;
+    if (!silent) toast('Already downloading');
+    return false;
   }
   const abort = new AbortController();
+  const onParentAbort = () => abort.abort();
+  options?.signal?.addEventListener('abort', onParentAbort, { once: true });
   controllers.set(id, abort);
   const { quality } = useDownloadSettings.getState();
   const initialArtists = track.artists.map((a) => a.name).join(', ');
   const fallbackName = initialArtists ? `${initialArtists} - ${track.title}` : track.title;
   setFailure(id, null);
   setProgress(id, 0);
-  toast(`Downloading “${track.title}”…`);
+  if (!silent) toast(`Downloading “${track.title}”…`);
 
   // Fetch metadata and cover art alongside the audio transfer so embedding adds almost no delay.
   const enrichedPromise = enrichTrackMetadata(track).catch(() => track);
@@ -427,7 +501,7 @@ export async function downloadTrack(track: Track): Promise<void> {
     setProgress(id, 1);
 
     const [enriched, cover, resolvedLyrics] = await Promise.all([enrichedPromise, coverPromise, lyricsPromise]);
-    if (abort.signal.aborted) return;
+    if (abort.signal.aborted) return false;
 
     const artist = enriched.artists.map((a) => a.name).join(', ') || initialArtists;
     const fileName = artist ? `${artist} - ${enriched.title}` : fallbackName;
@@ -446,19 +520,106 @@ export async function downloadTrack(track: Track): Promise<void> {
       coverIsPng: cover?.isPng ?? false,
     });
 
-    await save(fileName, file.ext, taggedBytes, enriched, resolvedLyrics);
+    await save(fileName, file.ext, taggedBytes, enriched, resolvedLyrics, silent);
     trackLog.i(`download: saved ${(taggedBytes.byteLength / 1048576).toFixed(1)} MB .${file.ext}`, id);
+    return true;
   } catch (error) {
     if (abort.signal.aborted) {
       trackLog.i('download cancelled', id);
-      return;
+      return false;
     }
     const reason = error instanceof Error ? error.message : String(error);
     trackLog.e(`download failed: ${reason}`, id);
     setFailure(id, reason.includes('does not allow downloads') ? reason : 'Download failed');
-    toast(reason.includes('does not allow downloads') ? reason : 'Couldn’t download this song');
+    if (!silent) toast(reason.includes('does not allow downloads') ? reason : 'Couldn’t download this song');
+    return false;
   } finally {
+    options?.signal?.removeEventListener('abort', onParentAbort);
     controllers.delete(id);
     setProgress(id, null);
   }
+}
+
+const ALBUM_DOWNLOAD_CONCURRENCY = 2;
+
+/**
+ * Downloads all missing playable tracks of an album concurrently with batch
+ * cancellation and live collection progress tracking.
+ */
+export async function downloadAlbum(albumId: string, albumTitle: string, tracks: Track[]): Promise<void> {
+  if (collectionControllers.has(albumId) || albumId in useDownloads.getState().collections) return;
+
+  const seen = new Set<string>();
+  const unique: Track[] = [];
+  for (const track of tracks) {
+    if (track.unavailable || !track.videoId || seen.has(track.videoId)) continue;
+    seen.add(track.videoId);
+    unique.push(track);
+  }
+  if (!unique.length) return;
+
+  await Promise.all(unique.map((t) => verifyDownloadedTrack(t.videoId)));
+
+  const downloadedNow = useDownloads.getState().downloaded;
+  const pending = unique.filter((t) => !(t.videoId in downloadedNow));
+  if (!pending.length) {
+    toast(`“${albumTitle}” is already downloaded`);
+    return;
+  }
+
+  const batchAbort = new AbortController();
+  const trackIds = pending.map((t) => t.videoId);
+  collectionControllers.set(albumId, { abort: batchAbort, trackIds });
+  setCollectionBatch(albumId, {
+    albumId,
+    title: albumTitle,
+    total: pending.length,
+    completed: 0,
+    failed: 0,
+    trackIds,
+  });
+  toast(`Downloading “${albumTitle}” (${pending.length} song${pending.length === 1 ? '' : 's'})…`);
+
+  let nextIndex = 0;
+  let completed = 0;
+  let failed = 0;
+
+  const worker = async () => {
+    while (!batchAbort.signal.aborted) {
+      const idx = nextIndex++;
+      if (idx >= pending.length) return;
+      const track = pending[idx]!;
+      const alreadyDone = track.videoId in useDownloads.getState().downloaded;
+      const ok = alreadyDone ? true : await downloadTrack(track, { signal: batchAbort.signal, silent: true });
+      if (batchAbort.signal.aborted) return;
+      if (ok) completed++;
+      else failed++;
+      setCollectionBatch(albumId, {
+        albumId,
+        title: albumTitle,
+        total: pending.length,
+        completed,
+        failed,
+        trackIds,
+      });
+    }
+  };
+
+  try {
+    const workerCount = Math.min(ALBUM_DOWNLOAD_CONCURRENCY, pending.length);
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  } finally {
+    collectionControllers.delete(albumId);
+    setCollectionBatch(albumId, null);
+  }
+
+  if (batchAbort.signal.aborted) {
+    toast(`Cancelled download for “${albumTitle}”`);
+    return;
+  }
+  if (failed === 0) {
+    toast(`Downloaded “${albumTitle}”`);
+    return;
+  }
+  toast(`Downloaded ${completed} of ${pending.length} songs from “${albumTitle}”`);
 }

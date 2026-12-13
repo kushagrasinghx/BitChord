@@ -249,8 +249,9 @@ describe('DownloadsPage', () => {
     });
 
     expect(host.textContent).toContain('Downloads');
-    expect(host.textContent).toContain('2 songs · 2 albums · 38.0 MB');
-    expect(host.textContent).toContain('Total duration: 10 min');
+    expect(host.textContent).toContain('2 songs · 2 albums · 38.0 MB · 10 min');
+    expect(host.textContent).not.toContain('Total duration:');
+    expect(host.textContent).toContain('Stored locally in Music/BitChord');
     expect(host.querySelector('button[title="Toggle Download Lyrics with Songs"]')).toBeNull();
     expect(host.textContent).toContain('Active Queue');
     expect(host.textContent).toContain('Starboy');

@@ -2,7 +2,6 @@ import {
   AlertCircle,
   Check,
   CheckSquare,
-  Clock,
   Download,
   FolderOpen,
   Headphones,
@@ -94,6 +93,11 @@ const SORT_OPTIONS: { value: DownloadsSort; label: string }[] = [
 
 const DOWNLOADS_SOURCE = { title: 'Downloads', type: 'other' as const };
 const DOWNLOADS_CONTEXT: ListContext = { source: DOWNLOADS_SOURCE };
+const DOWNLOADS_TABLE_COLS =
+  'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,36fr)_minmax(0,22fr)_minmax(0,24fr)_minmax(0,18fr)]';
+const DOWNLOADS_SONG_CELL = 'flex h-full min-w-0 items-center gap-3';
+const DOWNLOADS_META_CELL = 'hidden h-full min-w-0 items-center pe-3 md:flex';
+const DOWNLOADS_TIME_CELL = 'relative flex h-full min-w-0 items-center justify-end gap-2.5 pe-2 tabular-nums';
 
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
@@ -542,6 +546,7 @@ export default function DownloadsPage() {
     `${allEntries.length} ${allEntries.length === 1 ? 'song' : 'songs'}`,
     allAlbumGroups.length > 0 ? `${allAlbumGroups.length} ${allAlbumGroups.length === 1 ? 'album' : 'albums'}` : null,
     totalBytes > 0 ? formatFileSize(totalBytes) : null,
+    totalDurationSec > 0 ? formatTotalDuration(totalDurationSec) : null,
   ].filter(Boolean);
 
   const toggleSelectId = (videoId: string) => {
@@ -577,7 +582,7 @@ export default function DownloadsPage() {
   return (
     <div className="pb-24">
       {/* Apple Music × LocalFolder Hero Header */}
-      <div className="mx-(--body-gutter) mb-9 grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-x-[34px] pt-10 [grid-template-areas:'artwork_headings'_'artwork_summary'_'artwork_actions'] max-md:grid-cols-[1fr] max-md:grid-rows-[auto] max-md:justify-items-center max-md:pt-6 max-md:text-center max-md:[grid-template-areas:'artwork'_'headings'_'actions'_'summary']">
+      <div className="mx-(--body-gutter) mb-9 grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[1fr_auto] gap-x-[34px] pt-10 [grid-template-areas:'artwork_headings'_'artwork_actions'] max-md:grid-cols-[1fr] max-md:grid-rows-[auto] max-md:justify-items-center max-md:pt-6 max-md:text-center max-md:[grid-template-areas:'artwork'_'headings'_'actions']">
         <DownloadsHeroArt
           artworks={collageArtworks}
           sizeClass="w-[270px] [grid-area:artwork] max-lg:w-[220px] max-md:w-[min(270px,70vw)]"
@@ -589,15 +594,6 @@ export default function DownloadsPage() {
           <h1 className="type-large-title-emphasized leading-[30px]">Downloads</h1>
           <p className="mt-1 type-large-title leading-[30px] text-key">Offline Library</p>
           <p className="mt-1.5 type-callout-emphasized text-secondary">{summaryParts.join(' · ')}</p>
-        </div>
-
-        <div className="mt-2 [grid-area:summary] max-md:mt-3">
-          {allEntries.length > 0 && (
-            <p className="inline-flex items-center gap-1.5 type-body text-secondary max-md:justify-center">
-              <Clock size={14} strokeWidth={2} aria-hidden="true" />
-              <span>Total duration: {formatTotalDuration(totalDurationSec)}</span>
-            </p>
-          )}
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 self-end [grid-area:actions] max-md:w-full max-md:justify-center">
@@ -920,6 +916,25 @@ export default function DownloadsPage() {
           </ul>
         ) : (
           <div className="mx-(--body-gutter) type-callout text-secondary" role="table" aria-label="Downloaded songs">
+            <div
+              className={`hidden h-8 items-center px-2 type-callout-emphasized text-secondary md:grid ${DOWNLOADS_TABLE_COLS}`}
+              aria-hidden="true"
+            >
+              <div className={DOWNLOADS_SONG_CELL}>
+                {selecting && <span className="w-5 shrink-0" />}
+                <span className="w-10 shrink-0" />
+                <span>Song</span>
+              </div>
+              <div className={DOWNLOADS_META_CELL}>
+                <span>Artist</span>
+              </div>
+              <div className={DOWNLOADS_META_CELL}>
+                <span>Album</span>
+              </div>
+              <div className={DOWNLOADS_TIME_CELL}>
+                <span className="w-10 text-right">Time</span>
+              </div>
+            </div>
             {filteredEntries.map((entry, idx) => {
               const isCurrent = isTrackRowCurrent(nowPlaying, activeSource, entry.track, { source: DOWNLOADS_SOURCE });
               const isPlaying = isCurrent && playerPlaying;
@@ -935,9 +950,9 @@ export default function DownloadsPage() {
                   onDoubleClick={() => {
                     if (!selecting) (isCurrent ? togglePlay() : playList(filteredTracks, idx, DOWNLOADS_CONTEXT));
                   }}
-                  className="group/row relative grid h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-row px-2 transition-colors hover:bg-tracklist-hover data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider first:before:border-t-transparent"
+                  className={`group/row relative grid h-[56px] items-center rounded-row px-2 transition-colors hover:bg-tracklist-hover data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)] ${DOWNLOADS_TABLE_COLS} before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider first:before:border-t-transparent`}
                 >
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className={`${DOWNLOADS_SONG_CELL} pe-3`}>
                     {selecting ? (
                       <button
                         type="button"
@@ -977,39 +992,51 @@ export default function DownloadsPage() {
                         </button>
                       )}
                     </div>
-                    <div className="min-w-0 flex-1 pe-4">
+                    <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 items-center">
                         <span className="truncate type-body text-primary">{entry.track.title}</span>
                         {entry.track.explicit && <ExplicitBadge />}
                         <DownloadQualitySymbol ext={entry.ext} className="ms-1.5 text-primary/75" />
                       </div>
-                      <div className="flex min-w-0 items-center gap-1.5 truncate type-callout text-secondary">
+                      <div className="flex min-w-0 items-center gap-1.5 truncate type-callout text-secondary md:hidden">
                         <ArtistLinks artists={entry.track.artists} className="truncate" />
                         {entry.track.album?.name && (
                           <>
                             <span aria-hidden="true">·</span>
-                            {albumHref(entry.track.album.id) ? (
-                              <PrefetchLink
-                                to={albumHref(entry.track.album.id)!}
-                                onClick={(e) => e.stopPropagation()}
-                                className="truncate hover:underline"
-                              >
-                                {entry.track.album.name}
-                              </PrefetchLink>
-                            ) : (
-                              <span className="truncate">{entry.track.album.name}</span>
-                            )}
+                            <span className="truncate">{entry.track.album.name}</span>
                           </>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="relative flex items-center justify-end gap-2.5 pe-2 tabular-nums">
+                  <div className={DOWNLOADS_META_CELL}>
+                    <ArtistLinks artists={entry.track.artists} className="truncate type-body text-secondary" />
+                  </div>
+
+                  <div className={DOWNLOADS_META_CELL}>
+                    {entry.track.album?.name ? (
+                      albumHref(entry.track.album.id) ? (
+                        <PrefetchLink
+                          to={albumHref(entry.track.album.id)!}
+                          onClick={(e) => e.stopPropagation()}
+                          className="truncate type-body text-secondary hover:underline"
+                        >
+                          {entry.track.album.name}
+                        </PrefetchLink>
+                      ) : (
+                        <span className="truncate type-body text-secondary">{entry.track.album.name}</span>
+                      )
+                    ) : (
+                      <span className="type-body text-tertiary">—</span>
+                    )}
+                  </div>
+
+                  <div className={DOWNLOADS_TIME_CELL}>
                     {entry.animatedArtExt && (
                       <span
                         title="Animated song art saved"
-                        className="rounded-[5px] bg-quinary px-1.5 py-[1px] type-caption-2 text-secondary ring-1 ring-white/10 max-sm:hidden"
+                        className="rounded-[5px] bg-quinary px-1.5 py-[1px] type-caption-2 text-secondary ring-1 ring-white/10 max-lg:hidden"
                       >
                         Motion
                       </span>
@@ -1242,7 +1269,6 @@ export default function DownloadsPage() {
 
       {allEntries.length > 0 && (
         <footer className={detailFooter}>
-          <p>{[summaryParts.join(' · '), totalDurationSec > 0 ? formatTotalDuration(totalDurationSec) : null].filter(Boolean).join(' · ')}</p>
           <p>Stored locally in Music/BitChord</p>
         </footer>
       )}

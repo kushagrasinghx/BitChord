@@ -6,6 +6,8 @@ import com.music.bitchord.platform.HttpRequest
 import com.music.bitchord.platform.NetHttp
 import com.music.bitchord.platform.ioDispatcher
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -33,10 +35,12 @@ import kotlinx.serialization.json.longOrNull
  *  - The stream probe checks the `fLaC` magic, not just HTTP success, so an
  *    HTML error page or a lossy substitute is a miss, not a "lossless" stream.
  *
- * No account, no captcha, no broker session: this source is independent of
- * the Zarz verification Tidal/Qobuz need, and turning it on or off touches
- * neither of them. Off by default; the listener opts in on the Sources
- * screen (phone) or in Settings → Lossless Sources (desktop).
+ * No account and no broker session: this source is independent of the
+ * Zarz verification Tidal/Qobuz need. Its stream host does ask for one
+ * quick Turnstile check per playback session (usually invisible; a rare
+ * tap may be needed) — see [challengeToken]. Off by default; the listener
+ * opts in on the Sources screen (phone) or in Settings → Lossless
+ * Sources (desktop).
  */
 object MonochromeProvider {
 
@@ -51,17 +55,60 @@ object MonochromeProvider {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    val HEADERS = mapOf("User-Agent" to USER_AGENT)
+
     /**
-     * tracks.monochrome.st only serves FLAC to its own web origin:
-     * search answers anyone, but /track/{id} without Origin/Referer
-     * is HTTP 401 (magic={"er...}) — search worked, stream never did.
-     * The same headers must ride the player fetch, not just the probe.
+     * Platform Turnstile minter: loads monochrome.st/challenge in a
+     * WebView and returns the cf-turnstile-response value. The stream
+     * host only serves FLAC to a playback session minted from that
+     * check (search is ungated, /track/{id} without ?s= is HTTP 401
+     * whatever Origin/Referer ride along — the 1.11.31 header fix
+     * could never work). Null where no WebView exists (desktop for
+     * now): Monochrome then stays a search-only miss there.
      */
-    val HEADERS = mapOf(
-        "User-Agent" to USER_AGENT,
-        "Origin" to "https://monochrome.st",
-        "Referer" to "https://monochrome.st/",
-    )
+    var challengeToken: (suspend () -> String?)? = null
+
+    private const val SESSION_URL = "https://apiv2.monochrome.st/session"
+    private val sessionLock = Mutex()
+    private var session: String? = null
+    private var sessionExpiresSec = 0L
+    private var lastMintFailureSec = 0L
+
+    private suspend fun ensureSession(force: Boolean = false): String? =
+        sessionLock.withLock {
+            val now = System.currentTimeMillis() / 1000
+            if (!force && sessionExpiresSec - 30 * 60 > now) return@withLock session
+            if (challengeToken == null) return@withLock null
+            if (!force && now - lastMintFailureSec < 5 * 60) return@withLock null
+            val token = challengeToken?.invoke()
+            if (token == null) {
+                lastMintFailureSec = now
+                return@withLock null
+            }
+            val r = runCatching {
+                NetHttp.execute(
+                    HttpRequest(
+                        url = SESSION_URL, method = "POST",
+                        headers = HEADERS + ("Accept" to "application/json"),
+                        body = "{\"token\":\"$token\"}".encodeToByteArray(),
+                        contentType = "application/json", callTimeoutMs = 8_000L,
+                    ),
+                )
+            }.getOrNull()
+            if (r?.isSuccessful != true) {
+                lastMintFailureSec = now
+                TrackLog.w(TAG, "Monochrome session HTTP ${r?.code}")
+                return@withLock null
+            }
+            val root = runCatching { json.parseToJsonElement(r.text()).jsonObject }
+                .getOrNull() ?: return@withLock null
+            session = (root["session"] as? JsonPrimitive)?.contentOrNull?.ifBlank { null }
+            sessionExpiresSec = if (session == null) 0 else
+                (root["expires"] as? JsonPrimitive)?.longOrNull
+                    ?.takeIf { it > now } ?: (now + 40 * 60)
+            TrackLog.d(TAG, "Monochrome session minted, expires=$sessionExpiresSec")
+            session
+        }
 
     /** Reachability for the sources screen; one tiny search, no stream probe. */
     suspend fun reachable(): Boolean = runCatching {
@@ -118,22 +165,42 @@ object MonochromeProvider {
      * costs the resolver a moment, not a stall.
      */
     suspend fun stream(trackId: String): LosslessStream? = withContext(ioDispatcher) {
-        val url = "$SERVER/track/${trackId.encodeURLParameter()}"
-        val probe = runCatching {
-            NetHttp.execute(
-                HttpRequest(
-                    url = url,
-                    headers = HEADERS + ("Range" to "bytes=0-41"),
-                    callTimeoutMs = 6_000L,
-                ),
+        // Session rides the URL, so probe and player fetch both carry
+        // it. A 401 means the session went stale: drop it, re-check
+        // once, retry — never loop.
+        if (challengeToken == null) return@withContext null
+        repeat(2) { attempt ->
+            val s = ensureSession(force = attempt == 1)
+            if (s == null && attempt == 1) return@withContext null
+            val url = "$SERVER/track/${trackId.encodeURLParameter()}" +
+                (s?.let { "?s=${it.encodeURLParameter()}" } ?: "")
+            val probe = runCatching {
+                NetHttp.execute(
+                    HttpRequest(
+                        url = url,
+                        headers = HEADERS + ("Range" to "bytes=0-41"),
+                        callTimeoutMs = 6_000L,
+                    ),
+                )
+            }.getOrNull() ?: return@withContext null
+            if (probe.code == 401 && attempt == 0) {
+                sessionExpiresSec = 0
+                return@repeat
+            }
+            val magic = probe.body.take(4).toByteArray().decodeToString()
+            if (!probe.isSuccessful || magic != "fLaC") {
+                TrackLog.w(
+                    TAG,
+                    "Monochrome track $trackId probe: HTTP ${probe.code}, " +
+                        "body=${probe.text().take(160)}",
+                )
+                return@withContext null
+            }
+            return@withContext LosslessStream(
+                url = url, format = StreamFormat(codec = "flac"), headers = HEADERS,
             )
-        }.getOrNull() ?: return@withContext null
-        val magic = probe.body.take(4).toByteArray().decodeToString()
-        if (!probe.isSuccessful || magic != "fLaC") {
-            TrackLog.w(TAG, "Monochrome track $trackId probe: HTTP ${probe.code}, magic=$magic")
-            return@withContext null
         }
-        LosslessStream(url = url, format = StreamFormat(codec = "flac"), headers = HEADERS)
+        null
     }
 
     private fun JsonObject.str(name: String): String =

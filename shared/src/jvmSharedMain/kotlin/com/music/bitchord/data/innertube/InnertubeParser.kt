@@ -793,6 +793,7 @@ object InnertubeParser {
             // episode, whose art is a widescreen still too: it is listened to,
             // and a "video" is dropped from the All tab's results.
             isVideo = !episode && renderer.rowIsVideo(rowType, thumbnails),
+            isOfficialVideoType = renderer.musicVideoType() == MUSIC_VIDEO_TYPE_OMV,
             isExplicit = renderer.hasExplicitBadge(),
             // Extract the "Remove from history" feedback token from the row's menu, if present.
             feedbackToken = extractFeedbackToken(renderer),
@@ -913,6 +914,7 @@ object InnertubeParser {
             albumId = credits.albumId,
             albumName = credits.albumName,
             isVideo = renderer.rowIsVideo(rowType, thumbnails),
+            isOfficialVideoType = renderer.musicVideoType() == MUSIC_VIDEO_TYPE_OMV,
             isExplicit = renderer["subtitleBadges"].hasExplicitBadge(),
         )
     }
@@ -1324,12 +1326,6 @@ object InnertubeParser {
      */
     private fun JsonObject.rowIsVideo(rowType: String?, thumbnails: JsonArray?): Boolean {
         val type = musicVideoType()
-            ?: o("overlay").o("musicItemThumbnailOverlayRenderer").o("content")
-                .o("musicPlayButtonRenderer").o("playNavigationEndpoint")
-                .o("watchEndpoint").o("watchEndpointMusicSupportedConfigs")
-                .o("watchEndpointMusicConfig").s("musicVideoType")
-            ?: o("onTap").o("watchEndpoint").o("watchEndpointMusicSupportedConfigs")
-                .o("watchEndpointMusicConfig").s("musicVideoType")
         if (type != null) return type != MUSIC_VIDEO_TYPE_ATV
         // Thumbnail shape alone never makes a video: catalogue audio is
         // routinely served with a 16:9 still, and guessing "video" here
@@ -1346,6 +1342,12 @@ object InnertubeParser {
     private fun JsonObject.musicVideoType(): String? =
         o("navigationEndpoint").o("watchEndpoint").o("watchEndpointMusicSupportedConfigs")
             .o("watchEndpointMusicConfig").s("musicVideoType")
+            ?: o("overlay").o("musicItemThumbnailOverlayRenderer").o("content")
+                .o("musicPlayButtonRenderer").o("playNavigationEndpoint")
+                .o("watchEndpoint").o("watchEndpointMusicSupportedConfigs")
+                .o("watchEndpointMusicConfig").s("musicVideoType")
+            ?: o("onTap").o("watchEndpoint").o("watchEndpointMusicSupportedConfigs")
+                .o("watchEndpointMusicConfig").s("musicVideoType")
 
     private const val MUSIC_VIDEO_TYPE_ATV = "MUSIC_VIDEO_TYPE_ATV"
     private const val MUSIC_VIDEO_TYPE_OMV = "MUSIC_VIDEO_TYPE_OMV"
@@ -1423,6 +1425,7 @@ object InnertubeParser {
             // hunts the distinct twin (self only via the OMV check).
             isVideo = renderer.musicVideoType()?.let { it != MUSIC_VIDEO_TYPE_ATV }
                 ?: false,
+            isOfficialVideoType = renderer.musicVideoType() == MUSIC_VIDEO_TYPE_OMV,
             isExplicit = renderer.hasExplicitBadge(),
         )
     }
@@ -1461,12 +1464,12 @@ object InnertubeParser {
             if (primary.s("videoId") == videoId) {
                 val match = counterparts.firstOrNull { it.renderer()?.fits() == true } ?: return@forEach
                 val song = panelSong(match.renderer() ?: return@forEach) ?: return@forEach
-                return VersionPair(song.copy(isVideo = !wantAudio), timeMapOf(match))
+                return VersionPair(song.copy(isVideo = !wantAudio, isOfficialVideoType = !wantAudio || song.isOfficialVideoType), timeMapOf(match))
             }
             val asCounterpart = counterparts.firstOrNull { it.renderer().s("videoId") == videoId } ?: return@forEach
             if (!primary.fits()) return@forEach
             val song = panelSong(primary) ?: return@forEach
-            return VersionPair(song.copy(isVideo = !wantAudio), timeMapOf(asCounterpart)?.inverted())
+            return VersionPair(song.copy(isVideo = !wantAudio, isOfficialVideoType = !wantAudio || song.isOfficialVideoType), timeMapOf(asCounterpart)?.inverted())
         }
         return null
     }
@@ -1481,8 +1484,11 @@ object InnertubeParser {
      * the id, which proves nothing either way.
      */
     fun parseSelfIsVideo(root: JsonElement, videoId: String): Boolean? {
-        val row = collectRenderers(root, "playlistPanelVideoRenderer")
-            .firstOrNull { it.s("videoId") == videoId } ?: return null
+        val rows = collectRenderers(root, "playlistPanelVideoRenderer")
+            .filter { it.s("videoId") == videoId }
+        if (rows.isEmpty()) return null
+        if (rows.any { it.musicVideoType() == MUSIC_VIDEO_TYPE_OMV }) return true
+        val row = rows.first()
         // Only an official-music-video type certifies self. ATV is the
         // catalogue audio upload and UGC is an ordinary upload; either
         // one "certifying" itself is exactly how the audio row's own

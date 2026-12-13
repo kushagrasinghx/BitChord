@@ -196,16 +196,16 @@ object TrackMatcher {
      * window. No match is a normal answer: staying on audio beats playing
      * somebody else's video.
      */
-    fun bestStrictVideo(candidates: List<Song>, target: Target): Song? =
-        candidates.mapNotNull { c -> strictVideoScore(c, target)?.let { c to it } }
-            // A distinct twin must prove it is a music video: official /
-            // music-video wording or a VEVO channel (the >=500 tiers).
-            // Exact core + shared artist alone admitted the plain audio
-            // upload (Ix0nLTERq_c) while the official MV existed; no
-            // match (stay on audio) beats the wrong picture. The OMV
-            // self-check does not come through here.
-            .filter { it.second >= 500 }
-            .maxByOrNull { it.second }?.first
+    fun bestStrictVideo(candidates: List<Song>, target: Target): Song? {
+        val scored = candidates.mapNotNull { c ->
+            strictVideoScore(c, target)?.let { c to it }
+        }.filter { it.second >= 500 }
+        // Credited artist-channel matches first; blank-credit / label
+        // admissions are fallback only, so a blank "(Official Video)"
+        // fake can never beat the bare official MV (Circles).
+        val credited = scored.filter { sharesArtistStrict(target.artist, it.first.artist) }
+        return (credited.ifEmpty { scored }).maxByOrNull { it.second }?.first
+    }
 
     /** Strict score for one candidate, null = rejected. Pairing is scored
      *  against search with this, never trusted by fiat: a stripped-title
@@ -231,7 +231,7 @@ object TrackMatcher {
                 val got = if (coreEq(wanted, got1)) got1
                     else parseTitle(candidate.title, target.artist + ", " + candidate.artist)
                 val listingWords = normalize(candidate.title + " " + candidate.artist)
-                    .split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.filter { it.isNotEmpty() }
+                    .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
                 val listing = listingWords.toSet()
                 val drift = target.durationSec?.let { expected ->
                     secondsOf(candidate.durationText)?.let { abs(expected - it) }
@@ -301,8 +301,15 @@ object TrackMatcher {
                 val explicitOfficial = normalize(candidate.title)
                     .contains("official music video") &&
                     sharesArtistStrict(target.artist, candidate.artist)
+                // Long visual intro/outro: Without Me MV runs ~2min past
+                // the audio, Dusk radio-edit ~98s. Evidence (OMV type,
+                // official phrase, bare artist-title) exempts drift up
+                // to a hard cap; beyond that it is a loop/compilation.
+                val driftEvidence = candidate.isOfficialVideoType ||
+                    explicitOfficial || officialPhrase ||
+                    (candidate.isVideo && sharesArtistStrict(target.artist, candidate.artist))
                 if (drift != null && drift > VIDEO_DURATION_LIMIT_SEC &&
-                    !explicitOfficial
+                    !(driftEvidence && drift <= 240)
                 ) return@run null
                 // "Official music video" and a VEVO channel outrank a generic
                 // "official" upload; a blank credit admitted on the word
@@ -313,13 +320,37 @@ object TrackMatcher {
                 val vevo = if (normalize(candidate.artist).replace(NON_ALNUM, "").endsWith("vevo")) 500 else 0
                 val official = if ("official" in listing) 1_000
                     else if (officialPhrase) 800 else 0
+                // "Halsey - Without Me" on HalseyVEVO carries no
+                // official/music-video wording, and the search shelf
+                // normalises the channel credit to plain "Halsey", so
+                // wording/VEVO tiers never fired and the >=500 gate
+                // rejected the official MV. YouTube's typed video row
+                // (OMV/UGC type or its own "Video" label, never a
+                // thumbnail guess) is the evidence instead; the plain
+                // audio upload is untyped/ATV and stays below the gate.
+                val typedVideo = if (candidate.isOfficialVideoType) 800 else 0
                 val credit = when {
                     artistNames(target.artist) == artistNames(candidate.artist) -> 400
                     sharesArtistStrict(target.artist, candidate.artist) -> 200
                     labelOfficial -> 50
                     else -> 0
                 }
-                officialMusicVideo + vevo + official + credit - (drift ?: 60)
+                val credited = artistNames(candidate.artist)
+                val exactCredit = credited.isNotEmpty() &&
+                    credited.all { it in artistNames(target.artist) }
+                val dashHead = DASH.find(normalize(candidate.title))?.let {
+                    normalize(candidate.title).substring(0, it.range.first)
+                }
+                // Bare VEVO shape ("Halsey - Without Me"): exact credit,
+                // artist dash head, in-window runtime. Capped below
+                // official-worded uploads; plain audio has no dash head.
+                val bareArtistTitle = if (
+                    exactCredit && drift != null && drift <= 240 &&
+                    (candidate.isVideo || candidate.isOfficialVideoType) &&
+                    dashHead != null && isArtistName(dashHead, target.artist)
+                ) 400 else 0
+                officialMusicVideo + vevo + official + typedVideo + credit +
+                    bareArtistTitle - minOf(drift ?: 60, 90)
         }
     }
 
@@ -366,7 +397,7 @@ object TrackMatcher {
         }
         val want = artistNames(wanted).map { squash(it.joinToString("")) }.filter { it.length > 2 }
         val have = squash(got)
-        return want.any { it.isNotEmpty() && have.contains(it) }
+        return want.any { it.isNotEmpty() && have == it }
     }
 
     private val VIDEO_REJECT_WORDS = setOf(
@@ -375,6 +406,9 @@ object TrackMatcher {
         "performance", "concert", "stage", "tour",
         "parody", "reaction", "tutorial", "lesson", "8d", "3d", "8daudio",
         "3daudio", "bass", "boosted", "surround",
+        "audio", "lyric", "lyrics", "visualizer", "fan", "unofficial",
+        "fancam", "dance", "choreography", "teaser", "trailer", "preview",
+        "snippet", "loop", "spedup",
     )
 
     /**

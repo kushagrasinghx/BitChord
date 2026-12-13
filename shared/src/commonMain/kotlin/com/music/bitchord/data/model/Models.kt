@@ -56,6 +56,8 @@ data class Song(
     val albumName: String? = null,
     /** A music-video upload rather than the catalogue track. */
     val isVideo: Boolean = false,
+    /** YouTube typed this row MUSIC_VIDEO_TYPE_OMV: official MV, not UGC. */
+    val isOfficialVideoType: Boolean = false,
     /**
      * True for a video upload and for its manually selected catalogue match.
      * The latter remains video-origin so playback policies such as AutoMix do

@@ -1498,4 +1498,9 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="upgrade_downloads_quality" translatable="false">Upgrade downloads quality</string>
+    <string name="upgrade_downloads_queued" translatable="false">Upgrading %1$d downloads</string>
+    <string name="upgrade_downloads_none" translatable="false">All downloaded tracks are already at target quality</string>
+    <string name="download_prefer_lossless" translatable="false">Always prioritize lossless for downloads</string>
+    <string name="download_prefer_lossless_subtitle" translatable="false">Fetch FLAC/lossless sources for downloads independently of streaming quality</string>
 </resources>

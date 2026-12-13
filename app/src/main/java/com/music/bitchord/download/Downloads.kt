@@ -556,6 +556,52 @@ object Downloads {
         deleted
     }
 
+    /**
+     * Re-queue already-downloaded tracks in [songs] that are below the current
+     * effective download quality (e.g. upgrading lossy copies to Lossless).
+     */
+    suspend fun upgradeQuality(
+        context: Context,
+        songs: List<Song>,
+        from: String? = null,
+    ): Int {
+        val targetQuality = AppSettings.effectiveDownloadQuality()
+        if (targetQuality == DownloadQuality.STANDARD) return 0
+        val savedSnapshot = _saved.value
+        val metaSnapshot = _savedMetadata.value
+        val eligible = songs.filter { song ->
+            needsQualityUpgrade(song.videoId, savedSnapshot, metaSnapshot, targetQuality)
+        }
+        for (song in eligible) {
+            delete(context, song.videoId)
+            enqueue(context, song, from)
+        }
+        return eligible.size
+    }
+
+    internal fun needsQualityUpgrade(
+        videoId: String,
+        saved: Map<String, String>,
+        metadata: Map<String, SavedSongMetadata>,
+        targetQuality: DownloadQuality,
+    ): Boolean {
+        val uri = saved[videoId] ?: return false
+        if (targetQuality == DownloadQuality.STANDARD) return false
+        val format = metadata[videoId]?.downloadFormat.orEmpty()
+        val isLossless = format.contains("FLAC", ignoreCase = true) ||
+            format.contains("ALAC", ignoreCase = true) ||
+            format.contains("WAV", ignoreCase = true) ||
+            format.contains("DSD", ignoreCase = true) ||
+            uri.endsWith(".flac", ignoreCase = true) ||
+            uri.endsWith(".wav", ignoreCase = true)
+        if (isLossless) return false
+        return when (targetQuality) {
+            DownloadQuality.LOSSLESS -> true
+            DownloadQuality.HIGH -> format.contains("128") || format.contains("96") || format.contains("64")
+            DownloadQuality.STANDARD -> false
+        }
+    }
+
     private fun forget(videoId: String) {
         record(saved = { it - videoId }, meta = { it - videoId })
     }
@@ -1231,7 +1277,7 @@ object Downloads {
         // which rung they are fetching, and re-reading the setting per call
         // would let a change made mid-download splice two renditions into
         // one file.
-        val quality = AppSettings.downloadQuality.value
+        val quality = AppSettings.effectiveDownloadQuality()
 
         // Asked before the lookup rather than after it, unlike the check on the
         // route's own filename below. A file already sitting in Music under a

@@ -291,6 +291,7 @@ fun SettingsScreen(
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
+    val downloadPreferLossless by AppSettings.downloadPreferLossless.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
@@ -648,6 +649,15 @@ fun SettingsScreen(
                     checked = exportDownloads,
                     onCheckedChange = AppSettings::setExportDownloads,
                     subtitle = "Music/BitChord".takeIf { exportDownloads },
+                )
+            }
+            val downloadPreferLosslessTitle = stringResource(R.string.download_prefer_lossless)
+            row(downloadPreferLosslessTitle, "lossless", "flac", "quality", "independent") {
+                SettingsSubRow(
+                    title = downloadPreferLosslessTitle,
+                    subtitle = stringResource(R.string.download_prefer_lossless_subtitle),
+                    checked = downloadPreferLossless,
+                    onCheckedChange = AppSettings::setDownloadPreferLossless,
                 )
             }
             val syncPlaylistsTitle = stringResource(R.string.sync_downloaded_playlists)

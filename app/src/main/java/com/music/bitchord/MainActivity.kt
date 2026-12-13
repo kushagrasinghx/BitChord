@@ -5484,6 +5484,24 @@ private fun BitChordApp(
                             },
                     )
                 }.takeIf { downloadable },
+                onUpgradeDownloads = act { songs ->
+                    scope.launch {
+                        val queued = Downloads.upgradeQuality(context, songs, target.title)
+                        Toast.makeText(
+                            context,
+                            if (queued > 0) {
+                                context.getString(R.string.upgrade_downloads_queued, queued)
+                            } else {
+                                context.getString(R.string.upgrade_downloads_none)
+                            },
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }.takeIf {
+                    downloadable &&
+                        AppSettings.effectiveDownloadQuality() != com.music.bitchord.data.settings.DownloadQuality.STANDARD &&
+                        target.songs.any { it.videoId in Downloads.saved.value }
+                },
                 // The same link a share off YouTube Music's own overflow
                 // gives — built from the browse id rather than fetched,
                 // since nothing about it depends on the tracks or the

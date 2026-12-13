@@ -43,24 +43,75 @@ function upgradeSquareYoutubeHero(url: string | null | undefined): string | null
   return url.replace(/=w(\d+)-h\1(?=(?:-[^/=]+)*$)/, (full, size) => (Number(size) < 1200 ? '=w1200-h1200' : full));
 }
 
-function luminance(color: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(color.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+function parseRgb(color: string): [number, number, number] | null {
+  if (/^#[0-9a-f]{6}$/i.test(color)) {
+    return [parseInt(color.slice(1, 3), 16), parseInt(color.slice(3, 5), 16), parseInt(color.slice(5, 7), 16)];
+  }
+  const m = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i.exec(color);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
-function pickArtistIconColor(apple: AppleArtistArt | null, isDarkTheme: boolean): string | null {
-  if (!apple) return null;
-  const usable = (hex: string | null | undefined) => {
-    if (!hex || hex === apple.background) return false;
-    const lum = luminance(hex);
-    return isDarkTheme ? lum >= 0.08 : lum <= 0.65;
-  };
-  if (usable(apple.keyColor)) return apple.keyColor;
-  if (usable(apple.accent)) return apple.accent;
-  return null;
+function rgbLuminance([r, g, b]: [number, number, number]): number {
+  const [lr, lg, lb] = [r, g, b].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * lr! + 0.7152 * lg! + 0.0722 * lb!;
+}
+
+function luminance(color: string): number {
+  const rgb = parseRgb(color);
+  return rgb ? rgbLuminance(rgb) : 0;
+}
+
+function fitContrast(color: string, onDarkSurface: boolean): string {
+  const rgb = parseRgb(color);
+  if (!rgb) return color;
+  let lum = rgbLuminance(rgb);
+  const target: [number, number, number] = onDarkSurface ? [255, 255, 255] : [0, 0, 0];
+  let cur: [number, number, number] = rgb;
+  // Blend gently toward white/black until readable against the backdrop while keeping the artist's hue.
+  if (onDarkSurface && lum < 0.2) {
+    for (let t = 0.15; t <= 1; t += 0.1) {
+      cur = [
+        Math.round(rgb[0] + (target[0] - rgb[0]) * t),
+        Math.round(rgb[1] + (target[1] - rgb[1]) * t),
+        Math.round(rgb[2] + (target[2] - rgb[2]) * t),
+      ];
+      lum = rgbLuminance(cur);
+      if (lum >= 0.22) break;
+    }
+  } else if (!onDarkSurface && lum > 0.38) {
+    for (let t = 0.15; t <= 1; t += 0.1) {
+      cur = [
+        Math.round(rgb[0] * (1 - t)),
+        Math.round(rgb[1] * (1 - t)),
+        Math.round(rgb[2] * (1 - t)),
+      ];
+      lum = rgbLuminance(cur);
+      if (lum <= 0.34) break;
+    }
+  }
+  return `#${cur.map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function pickRawArtistColor(apple: AppleArtistArt | null, heroAccent: string | null | undefined): string | null {
+  if (apple) {
+    if (apple.keyColor && apple.keyColor !== apple.background) return apple.keyColor;
+    if (apple.accent && apple.accent !== apple.background) return apple.accent;
+  }
+  return heroAccent ?? null;
+}
+
+function pickArtistIconColor(
+  rawColor: string | null,
+  isDarkTheme: boolean,
+): string | null {
+  if (!rawColor) return null;
+  const lum = luminance(rawColor);
+  if (isDarkTheme && lum < 0.08) return fitContrast(rawColor, true);
+  if (!isDarkTheme && lum > 0.65) return fitContrast(rawColor, false);
+  return rawColor;
 }
 
 function parseReleaseYear(subtitle: string): number {
@@ -427,7 +478,9 @@ export default function ArtistPage() {
     youtubeError: Boolean(ytHeroSrc && ytHeroError === ytHeroSrc),
   });
   const useAppleVisual = heroSource === 'apple-motion' || heroSource === 'apple';
-  const heroColor = useArtworkColor(useAppleVisual ? null : artist.data?.heroImage);
+  const heroColor = useArtworkColor(
+    !useAppleVisual || (!apple?.keyColor && !apple?.accent) ? artist.data?.heroImage : null,
+  );
 
   const tint = useMemo<ArtworkColor | null>(
     () => (useAppleVisual && apple ? { background: apple.background, dark: luminance(apple.background) < 0.34 } : heroColor),
@@ -435,7 +488,14 @@ export default function ArtistPage() {
   );
   const darkSurface = tint ? tint.dark : isDarkTheme;
   usePageTint(tint);
-  useArtistIconColor(pickArtistIconColor(useAppleVisual ? apple : null, isDarkTheme));
+  const rawArtistColor = pickRawArtistColor(useAppleVisual ? apple : null, heroColor?.accent);
+  const sidebarArtistIconColor = pickArtistIconColor(rawArtistColor, isDarkTheme);
+  const heroArtistIconColor = rawArtistColor
+    ? fitContrast(rawArtistColor, darkSurface)
+    : darkSurface
+      ? '#ffffff'
+      : '#111111';
+  useArtistIconColor(sidebarArtistIconColor);
 
   if (missing) return <NeedsExtension />;
   if (artist.isError) return <LoadError error={artist.error} onRetry={() => void artist.refetch()} />;
@@ -466,12 +526,25 @@ export default function ArtistPage() {
     ? `https://music.youtube.com/channel/${data.id}`
     : `https://music.youtube.com/browse/${data.id}`;
 
+  const heroGlassStyle = {
+    aspectRatio: String(heroAspect),
+    '--hero-artist-icon': heroArtistIconColor,
+    ...(darkSurface
+      ? {}
+      : {
+          '--glass-overlay-bg': 'rgba(255, 255, 255, 0.42)',
+          '--glass-overlay-hover': 'rgba(255, 255, 255, 0.62)',
+          '--glass-overlay-ring': 'rgba(0, 0, 0, 0.14)',
+          '--glass-overlay-highlight': 'rgba(255, 255, 255, 0.65)',
+        }),
+  } as CSSProperties;
+
   return (
     <>
       {/* The hero (report §4): full-bleed 1165/604 frame matching Apple Art dimensions, expanding only for wide motion loops. */}
       <header
         className="relative w-full min-h-[340px] max-h-[min(704px,82vh)] overflow-hidden"
-        style={{ aspectRatio: String(heroAspect) }}
+        style={heroGlassStyle}
       >
         <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
         <button

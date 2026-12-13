@@ -1,12 +1,13 @@
 import { ChevronRight, MoreHorizontal, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, MenuItem, MenuSeparator } from '@/components/Menu';
+import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import {
   AddToPlaylistIcon,
   DownloadIcon,
   PlayLastIcon,
   PlayNextIcon,
   ShareIcon,
+  SortIcon,
 } from '@/components/icons/MenuIcons';
 import { detailButton } from '@/components/music/DetailHeader';
 import { PlaylistChoices } from '@/components/music/TrackMenu';
@@ -16,6 +17,28 @@ import type { Track } from '@/data/music/types';
 import { downloadTrack, useDownloads } from '@/playback/download';
 import { usePlayer } from '@/state/player';
 import { copyText, toast } from '@/state/toast';
+
+export type AlbumSortOrder = 'default' | 'title-asc' | 'title-desc' | 'reverse';
+
+const SORT_OPTIONS: { value: AlbumSortOrder; label: string }[] = [
+  { value: 'default', label: 'Default order' },
+  { value: 'title-asc', label: 'Alphabetical (A to Z)' },
+  { value: 'title-desc', label: 'Alphabetical (Z to A)' },
+  { value: 'reverse', label: 'Reverse order' },
+];
+
+export function sortAlbumTracks(tracks: Track[], sort: AlbumSortOrder): Track[] {
+  if (sort === 'default') return tracks;
+  if (sort === 'reverse') return [...tracks].reverse();
+  const dir = sort === 'title-asc' ? 1 : -1;
+  return tracks
+    .map((track, position) => ({ track, position }))
+    .sort((a, b) => {
+      const cmp = a.track.title.localeCompare(b.track.title, undefined, { sensitivity: 'base' });
+      return cmp !== 0 ? cmp * dir : a.position - b.position;
+    })
+    .map((entry) => entry.track);
+}
 
 export const albumShareUrl = (albumId: string) => `https://music.youtube.com/browse/${albumId}`;
 
@@ -119,12 +142,14 @@ function AlbumMenuItems({
   );
 }
 
-/** Share, Search, and three-dot overflow actions aligned on the right side of the album header. */
+/** Order (Sort), Search, and three-dot overflow actions aligned on the right side of the album header. */
 export function AlbumActions({
   albumId,
   albumTitle,
   tracks,
   context,
+  sort,
+  onChangeSort,
   searchOpen,
   onToggleSearch,
 }: {
@@ -132,22 +157,33 @@ export function AlbumActions({
   albumTitle: string;
   tracks: Track[];
   context: ListContext;
+  sort: AlbumSortOrder;
+  onChangeSort: (sort: AlbumSortOrder) => void;
   searchOpen: boolean;
   onToggleSearch: () => void;
 }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const close = useCallback(() => setAnchor(null), []);
+  const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null);
+  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
+  const closeSort = useCallback(() => setSortAnchor(null), []);
+  const closeMore = useCallback(() => setMoreAnchor(null), []);
 
   return (
     <>
       <button
         type="button"
-        className={detailButton.circle}
-        aria-label="Share album"
-        title="Share"
-        onClick={() => void copyText(albumShareUrl(albumId), 'Link copied')}
+        className={`${detailButton.circle} ${sort !== 'default' ? 'bg-quaternary text-key ring-1 ring-key/40' : ''}`}
+        aria-label="Sort album"
+        aria-haspopup="menu"
+        aria-expanded={sortAnchor !== null}
+        data-open={sortAnchor !== null || undefined}
+        title="Order"
+        onClick={(event) => {
+          event.stopPropagation();
+          setMoreAnchor(null);
+          setSortAnchor(sortAnchor ? null : event.currentTarget);
+        }}
       >
-        <ShareIcon size={17} />
+        <SortIcon size={17} />
       </button>
       <button
         type="button"
@@ -164,25 +200,49 @@ export function AlbumActions({
         className={detailButton.circle}
         aria-label={`More options for ${albumTitle}`}
         aria-haspopup="menu"
-        aria-expanded={anchor !== null}
-        data-open={anchor !== null || undefined}
+        aria-expanded={moreAnchor !== null}
+        data-open={moreAnchor !== null || undefined}
         title="More"
         onClick={(event) => {
           event.stopPropagation();
-          setAnchor(anchor ? null : event.currentTarget);
+          setSortAnchor(null);
+          setMoreAnchor(moreAnchor ? null : event.currentTarget);
         }}
       >
         <MoreHorizontal size={18} strokeWidth={2} />
       </button>
-      {anchor && (
+      {sortAnchor && (
         <Menu
-          anchor={anchor}
+          anchor={sortAnchor}
           placement="below-end"
-          onClose={close}
+          onClose={closeSort}
+          label={`Order ${albumTitle}`}
+          panelClassName="w-[228px]"
+        >
+          <MenuHeader>Order</MenuHeader>
+          {SORT_OPTIONS.map((option) => (
+            <MenuItem
+              key={option.value}
+              checked={sort === option.value}
+              onSelect={() => {
+                onChangeSort(option.value);
+                closeSort();
+              }}
+            >
+              {option.label}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
+      {moreAnchor && (
+        <Menu
+          anchor={moreAnchor}
+          placement="below-end"
+          onClose={closeMore}
           label={albumTitle}
           panelClassName="w-[240px]"
         >
-          <AlbumMenuItems albumId={albumId} tracks={tracks} context={context} onClose={close} />
+          <AlbumMenuItems albumId={albumId} tracks={tracks} context={context} onClose={closeMore} />
         </Menu>
       )}
     </>

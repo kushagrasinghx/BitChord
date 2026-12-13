@@ -17,6 +17,7 @@ fun SyncedLyricsPanel(
     position: PlaybackPosition,
     looking: Boolean,
     isPlaying: Boolean,
+    active: Boolean = true,
     onSeekToLine: (Long) -> Unit,
     /** See [LyricsPanel]'s own: the sung line held mid-panel, not at its top. */
     centerFocus: Boolean = false,
@@ -28,6 +29,7 @@ fun SyncedLyricsPanel(
         playhead = rememberLyricPlayhead(position),
         looking = looking,
         isPlaying = isPlaying,
+        active = active,
         onSeekToLine = onSeekToLine,
         controlsOpen = true,
         onRevealControls = {},

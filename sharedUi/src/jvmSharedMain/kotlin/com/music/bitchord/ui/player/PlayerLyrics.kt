@@ -1965,6 +1965,7 @@ internal fun LyricsPanel(
     // every line while the reader's place in the song is unchanged, and a reset
     // here would snap the panel back to the top mid-read.
     var placed by remember(trackKey) { mutableStateOf(false) }
+    var wasActive by remember { mutableStateOf(false) }
     // Unsynced text has no line to hold anywhere, and centred it would only
     // open with half a screen of nothing above the first verse.
     val centered = centerFocus && isSynced
@@ -1988,7 +1989,24 @@ internal fun LyricsPanel(
     // A newer line replaces an unfinished automatic scroll. Only a user's
     // browsing gesture should suspend following, not our own animation.
     LaunchedEffect(focusLine, browsing, controlsOpen, active) {
-        if (active && isSynced && !browsing &&
+        if (!active) {
+            wasActive = false
+            return@LaunchedEffect
+        }
+        val entering = !wasActive
+        wasActive = true
+        if (entering) {
+            // This panel can remain composed while hidden. Treat each return as
+            // a fresh opening: discard the old browse position and snap rather
+            // than animating from it. With no timed focus, start at the top.
+            browsingByDrag = false
+            placed = false
+            if (lines.isNotEmpty() && (!isSynced || focusLine !in lines.indices)) {
+                listState.scrollToItem(0)
+                return@LaunchedEffect
+            }
+        }
+        if (isSynced && !browsing &&
             focusLine >= 0 && focusLine in lines.indices
         ) {
             // Centred, the top padding is half the viewport, and it only exists

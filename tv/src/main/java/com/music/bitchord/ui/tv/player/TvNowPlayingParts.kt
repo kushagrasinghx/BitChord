@@ -292,6 +292,7 @@ internal fun TvNowPlayingStage(
                         position = position,
                         looking = lyricsLoading,
                         isPlaying = isPlaying,
+                        active = showLyrics,
                         onSeekToLine = onSeek,
                         centerFocus = true,
                         modifier = Modifier.fillMaxSize(),

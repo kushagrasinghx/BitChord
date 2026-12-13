@@ -178,6 +178,14 @@ fun SongActionsMenu(
      */
     onAutomixOverview: (() -> Unit)? = null,
     /**
+     * The player's per-song canvas choice: Apple's motion artwork over
+     * Spotify's Canvas. Null hides the row — it is only about the track
+     * playing now, and a local file has no animated artwork to choose.
+     */
+    onToggleAppleArtwork: (() -> Unit)? = null,
+    /** Whether that choice is currently on, so the row can say so. */
+    appleArtworkPreferred: Boolean = false,
+    /**
      * True while a lookup for this track's album/artist ids is still in
      * flight, so it isn't yet known whether "Open album" and "Open artist"
      * belong on this menu at all. Only the player ever opens a menu before
@@ -386,7 +394,9 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
+        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null ||
+            onToggleAppleArtwork != null || onCopyLog != null
+        ) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -402,6 +412,15 @@ fun SongActionsMenu(
                 ActionRow(
                     icon = SfIcons.GraphicEq,
                     label = stringResource(R.string.automix_overview),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onToggleAppleArtwork?.let {
+                ActionRow(
+                    icon = SfIcons.Animation,
+                    label = stringResource(R.string.prefer_apple_artwork),
+                    value = stringResource(R.string.on).takeIf { appleArtworkPreferred },
                     accent = palette.accent,
                     onClick = it,
                 )

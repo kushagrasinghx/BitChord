@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasRepository
+import com.music.bitchord.data.canvas.CustomArtworkStore
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsTranslation
@@ -128,6 +129,16 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     override fun cachedCanvas(song: Song): CanvasArtwork? = CanvasRepository.cached(song)
 
     override suspend fun canvasFor(song: Song): CanvasArtwork? = CanvasRepository.canvasFor(song)
+
+    override fun isAppleCanvasPreferred(song: Song): Boolean =
+        com.music.bitchord.data.canvas.CanvasSourcePreference.isPreferred(song)
+
+    override val canvasPreferenceChanges: StateFlow<Int> =
+        com.music.bitchord.data.canvas.CanvasSourcePreference.updates
+
+    override fun hasCustomCanvas(song: Song): Boolean = CustomArtworkStore.canvasFor(song) != null
+
+    override val customArtworkChanges: StateFlow<Int> = CustomArtworkStore.updates
 
     override suspend fun bestPartMs(song: Song): Long? =
         com.music.bitchord.ui.replay.year.BestParts.startFor(app, song)

@@ -142,6 +142,7 @@ import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PlaybackSourceType
@@ -319,6 +320,9 @@ import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickKind
 import com.music.bitchord.data.model.TopPickMood
+import com.music.bitchord.ui.artistRadioTarget
+import com.music.bitchord.data.canvas.CanvasSourcePreference
+import com.music.bitchord.data.model.isLocalPlayback
 import com.music.bitchord.ui.screens.MoodGridPage
 import com.music.bitchord.ui.player.NowPlayingScreen
 import com.music.bitchord.ui.player.rememberMiniAutoMixArtwork
@@ -815,6 +819,8 @@ private fun BitChordApp(
         browseActions = target
     }
     val autoplay by AppSettings.autoplay.collectAsStateWithLifecycle()
+    val animatedCanvasEnabled by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
+    val applePreferredSongs by CanvasSourcePreference.preferred.collectAsStateWithLifecycle()
     val partyState by ListenTogether.state.collectAsStateWithLifecycle()
     // The same answer the playback service acts on, rather than a second one
     // derived here — see [autoplayEnabledFor]. Drawing the local preference in
@@ -1824,6 +1830,50 @@ private fun BitChordApp(
                 activeController.beginRadioQueue()
                 activeController.playSongs(station, 0)
                 activeController.commitRadioQueue()
+            }
+        }
+    }
+    /**
+     * An artist page's Radio button: the artist's own station.
+     *
+     * [page]'s header carries YouTube Music's Mix for the artist — them and
+     * the artists around them (an `RDEM…` radio) — and that is what starts.
+     * Pages that never offered a header button (a local artist folder, or a
+     * header shape the parser doesn't know) fall back to a song radio seeded
+     * from the artist's first track, which builds the same station by hand.
+     * The queue is fetched before the player is touched, so a failed request
+     * leaves whatever is playing alone; once it lands the station replaces the
+     * queue the way [startRadio] does, and AutoPlay carries it on.
+     */
+    val startArtistRadio: (DetailPage) -> Unit = { page ->
+        if (controller != null && !refusedByHost()) {
+            val request = ++playRequestGeneration
+            val target = page.artistRadioTarget()
+            scope.launch {
+                val songs = target?.let { YtMusicRepository.watchQueue(it).getOrNull() }.orEmpty()
+                if (request != playRequestGeneration) return@launch
+                val activeController = controller ?: return@launch
+                if (songs.isEmpty()) {
+                    Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val station = songs.map {
+                    it.copy(
+                        radioName = page.title,
+                        playbackSource = page.title,
+                        playbackSourceType = PlaybackSourceType.BROWSE,
+                        playbackSourceId = page.browseId,
+                    )
+                }
+                activeRadioSeed = null
+                activeController.beginRadioQueue()
+                activeController.playSongs(station, 0)
+                activeController.commitRadioQueue()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.radio_started, page.title),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
@@ -3465,6 +3515,9 @@ private fun BitChordApp(
                                         playDetailSongs(songs, 0)
                                     }
                                 },
+                                // The artist page's Radio button; release pages keep
+                                // their Shuffle, which is the line below.
+                                onStartRadio = { startArtistRadio(page) },
                                 onShuffle = { songs ->
                                     if (songs.isNotEmpty()) {
                                         // Shuffle goes on first so the queue is built shuffled
@@ -4890,6 +4943,17 @@ private fun BitChordApp(
                 } else {
                     null
                 },
+                // The per-song fallback from Spotify Canvas to Apple's motion
+                // artwork. Only the track playing now has a canvas to swap,
+                // and a local file has none at all.
+                onToggleAppleArtwork = if (
+                    fromPlayer && !fromQueue && animatedCanvasEnabled && !song.isLocalPlayback
+                ) {
+                    { CanvasSourcePreference.toggle(song) }
+                } else {
+                    null
+                },
+                appleArtworkPreferred = CanvasSourcePreference.key(song) in applePreferredSongs,
             )
         }
         // ---- Now Playing ----

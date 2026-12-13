@@ -59,6 +59,18 @@ interface PlayerHost {
     /** Looks a Canvas up for [song]; null is the normal answer. */
     suspend fun canvasFor(song: Song): CanvasArtwork?
 
+    /** Whether the listener asked for Apple's motion artwork for this song. */
+    fun isAppleCanvasPreferred(song: Song): Boolean
+
+    /** Ticks when that per-song choice changes, so the player can look again. */
+    val canvasPreferenceChanges: StateFlow<Int>
+
+    /** Whether [song] has a canvas the listener attached themselves. */
+    fun hasCustomCanvas(song: Song): Boolean
+
+    /** Ticks when attached artwork is added or removed. */
+    val customArtworkChanges: StateFlow<Int>
+
     /**
      * Where [song]'s best part starts, in ms: the stretch listeners replay most,
      * or failing that its chorus. Null when neither is known — a guess is not

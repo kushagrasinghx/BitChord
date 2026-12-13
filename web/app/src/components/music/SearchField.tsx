@@ -76,13 +76,13 @@ export function SearchField({
           pick(active >= 0 ? options[active] : undefined);
         }}
       >
-        <Search size={15} strokeWidth={2.4} className="pointer-events-none absolute left-2.5 text-secondary" aria-hidden="true" />
+        <Search size={19} strokeWidth={2.8} className="pointer-events-none absolute left-2.5 text-secondary" aria-hidden="true" />
         <input
           ref={input}
           className={
             bare
-              ? 'h-11 w-full rounded-none [border-width:0_0_1px] border-divider/80 bg-transparent pt-1.5 pr-[30px] pb-[5px] pl-8 type-body text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_70%,transparent)] [&::-webkit-search-cancel-button]:hidden'
-              : 'h-11 w-full rounded-full border border-search-border bg-quinary pt-1.5 pr-[30px] pb-[5px] pl-8 type-body text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_55%,transparent)] [&::-webkit-search-cancel-button]:hidden'
+              ? 'h-12 w-full rounded-none [border-width:0_0_1px] border-divider/80 bg-transparent pt-1 pr-10 pb-1.5 pl-9 type-[400_16px/24px] text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_70%,transparent)] [&::-webkit-search-cancel-button]:hidden'
+              : 'h-11 w-full rounded-full border border-search-border bg-quinary pt-1.5 pr-[30px] pb-[5px] pl-9 type-body text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_55%,transparent)] [&::-webkit-search-cancel-button]:hidden'
           }
           type="search"
           value={value}
@@ -116,14 +116,18 @@ export function SearchField({
         {value && (
           <button
             type="button"
-            className="absolute right-[9px] grid size-4 place-items-center rounded-full bg-tertiary text-page"
+            className={
+              bare
+                ? 'absolute right-1 grid size-8 place-items-center rounded-full text-secondary transition-colors hover:text-primary'
+                : 'absolute right-[9px] grid size-4 place-items-center rounded-full bg-tertiary text-page'
+            }
             aria-label="Clear"
             onClick={() => {
               setValue('');
               input.current?.focus();
             }}
           >
-            <X size={12} strokeWidth={3} />
+            <X size={bare ? 16 : 12} strokeWidth={3} />
           </button>
         )}
       </form>

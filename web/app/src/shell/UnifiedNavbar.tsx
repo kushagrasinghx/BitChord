@@ -143,11 +143,12 @@ export function UnifiedNavbar() {
           ) : (
             <PrefetchNavLink
               to="/settings"
-              className="grid size-10 flex-none place-items-center rounded-full text-secondary transition-[color] duration-150 hover:text-primary"
+              className="flex h-11 flex-none items-center gap-2 rounded-full border border-divider/70 pr-4 pl-2.5 text-secondary transition-[border-color,color] duration-150 hover:border-divider hover:text-primary"
               aria-label="Account"
               title="Account"
             >
-              <CircleUserRound size={26} strokeWidth={2.8} />
+              <CircleUserRound size={25} strokeWidth={2.8} />
+              <span className="hidden type-body-emphasized text-primary lg:block">Account</span>
             </PrefetchNavLink>
           )}
         </div>

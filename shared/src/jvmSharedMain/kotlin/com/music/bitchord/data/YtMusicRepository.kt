@@ -603,9 +603,10 @@ object YtMusicRepository {
         }
         if (trustedPair != null && (bestSearch == null || (pairScore ?: 0) >= bestSearchScore)) {
             videoResolveTransient.remove(song.videoId)
-            videoVersionCache[song.videoId] = trustedPair
-            TrackLog.d(TAG, "video resolve: found=${trustedPair.videoId} official twin for '${song.title}'", song.videoId)
-            return trustedPair
+            val pairVideo = trustedPair.copy(isVideo = true)
+            videoVersionCache[song.videoId] = pairVideo
+            TrackLog.d(TAG, "video resolve: found=${pairVideo.videoId} official twin for '${song.title}'", song.videoId)
+            return pairVideo
         }
         var searchFailed = false
         for ((index, query) in queries.withIndex()) {
@@ -623,9 +624,10 @@ object YtMusicRepository {
             // contract the audio switch already uses in reverse.
             // Strict official-video matching only (see TrackMatcher.bestStrictVideo):
             // a third-party cover must never win convert-to-video.
-            val match = TrackMatcher.bestStrictVideo(
-                candidates.filter { it.videoId != song.videoId }, target,
-            )
+            // Pooled best across every query, not this query's first
+            // match: first-query-wins let a plain upload beat the
+            // official MV in a slower query (Him & I).
+            val match = if (index == queries.lastIndex) bestSearch else null
             if (match != null) {
                 val video = match.copy(isVideo = true)
                 Log.d(TAG, "video switch: '${song.title}' -> '${video.title}' ($query)")

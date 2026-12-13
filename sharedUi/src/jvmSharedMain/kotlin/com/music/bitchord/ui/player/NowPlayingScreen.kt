@@ -1068,12 +1068,12 @@ fun NowPlayingScreen(
         if (videoRendered) {
             videoFailed = false
         } else if (videoMode) {
-            delay(20_000L)
+            delay(7_000L)
             if (!videoRendered) {
                 videoFailed = true
                 com.music.bitchord.data.TrackLog.w(
                     "Video",
-                    "video: no frame in 20s; cover fallback under the picture",
+                    "video: no frame in 7s; cover fallback under the picture",
                     song.videoId,
                 )
             }

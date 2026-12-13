@@ -108,7 +108,14 @@ object InnertubeParser {
                     parseResponsiveListItem(renderer, fallback ?: Credits())?.let { song ->
                         // The mixed All page stays music-only; the dedicated Videos
                         // filter is the one place music-video uploads belong.
-                        if (song.isVideo == includeVideos && seen.add("v:${song.videoId}")) {
+                        // Videos tab: keep untyped rows as candidates —
+                        // rowIsVideo false there is shelf wording, not
+                        // type evidence, and dropping them lost the
+                        // official MV before matching. The strict
+                        // matcher now requires official evidence, so
+                        // an audio row kept here cannot win. All tab
+                        // stays music-only as before.
+                        if ((song.isVideo == includeVideos || includeVideos) && seen.add("v:${song.videoId}")) {
                             add(SearchResult.Track(song))
                         }
                     }
@@ -1437,7 +1444,14 @@ object InnertubeParser {
     fun parseVersionPair(root: JsonElement, videoId: String, wantAudio: Boolean): VersionPair? {
         // A row whose type YouTube left out is still the other half of a pair;
         // only a row that says it is the wrong kind is turned away.
-        fun JsonObject.fits(): Boolean = musicVideoType()?.let { (it == MUSIC_VIDEO_TYPE_ATV) == wantAudio } ?: true
+        // Video half must be typed OMV: an untyped/UGC counterpart is
+        // not proof of the official MV and won by default over search.
+        // Audio half keeps the lenient rule (ATV or untyped).
+        fun JsonObject.fits(): Boolean = if (wantAudio) {
+            musicVideoType()?.let { it == MUSIC_VIDEO_TYPE_ATV } ?: true
+        } else {
+            musicVideoType() == MUSIC_VIDEO_TYPE_OMV
+        }
 
         collectRenderers(root, "playlistPanelVideoWrapperRenderer").forEach { wrapper ->
             val primary = wrapper.o("primaryRenderer").o("playlistPanelVideoRenderer") ?: return@forEach

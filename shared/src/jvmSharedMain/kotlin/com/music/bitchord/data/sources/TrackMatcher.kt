@@ -198,6 +198,13 @@ object TrackMatcher {
      */
     fun bestStrictVideo(candidates: List<Song>, target: Target): Song? =
         candidates.mapNotNull { c -> strictVideoScore(c, target)?.let { c to it } }
+            // A distinct twin must prove it is a music video: official /
+            // music-video wording or a VEVO channel (the >=500 tiers).
+            // Exact core + shared artist alone admitted the plain audio
+            // upload (Ix0nLTERq_c) while the official MV existed; no
+            // match (stay on audio) beats the wrong picture. The OMV
+            // self-check does not come through here.
+            .filter { it.second >= 500 }
             .maxByOrNull { it.second }?.first
 
     /** Strict score for one candidate, null = rejected. Pairing is scored
@@ -304,7 +311,8 @@ object TrackMatcher {
                 val officialMusicVideo =
                     if (normalize(candidate.title).contains("official music video")) 2_000 else 0
                 val vevo = if (normalize(candidate.artist).replace(NON_ALNUM, "").endsWith("vevo")) 500 else 0
-                val official = if ("official" in listing) 1_000 else 0
+                val official = if ("official" in listing) 1_000
+                    else if (officialPhrase) 800 else 0
                 val credit = when {
                     artistNames(target.artist) == artistNames(candidate.artist) -> 400
                     sharesArtistStrict(target.artist, candidate.artist) -> 200

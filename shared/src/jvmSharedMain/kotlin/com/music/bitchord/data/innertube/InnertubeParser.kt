@@ -1324,7 +1324,13 @@ object InnertubeParser {
             ?: o("onTap").o("watchEndpoint").o("watchEndpointMusicSupportedConfigs")
                 .o("watchEndpointMusicConfig").s("musicVideoType")
         if (type != null) return type != MUSIC_VIDEO_TYPE_ATV
-        return rowType == "video" || thumbnails.isNotSquare()
+        // Thumbnail shape alone never makes a video: catalogue audio is
+        // routinely served with a 16:9 still, and guessing "video" here
+        // marked the audio upload itself as its own official video —
+        // convert then never hunted the distinct official twin and the
+        // audio row's own picture played (Him & I / Dusk / Without Me).
+        // Only YouTube's type, or the row's own "Video" label, counts.
+        return rowType == "video"
     }
 
     /** A catalogue song (ATV), as opposed to a music video upload. */
@@ -1335,6 +1341,7 @@ object InnertubeParser {
             .o("watchEndpointMusicConfig").s("musicVideoType")
 
     private const val MUSIC_VIDEO_TYPE_ATV = "MUSIC_VIDEO_TYPE_ATV"
+    private const val MUSIC_VIDEO_TYPE_OMV = "MUSIC_VIDEO_TYPE_OMV"
 
     /**
      * Tracks of a watch queue (`next` response) — the AutoPlay radio mix.
@@ -1403,8 +1410,12 @@ object InnertubeParser {
             // labelled the music video "audio" and Convert then hunted a
             // distinct twin that does not exist. ATV = catalogue audio,
             // anything else = video upload; byline only when type absent.
+            // No type, no guess: a "views" byline also rides catalogue
+            // rows, and calling one a video makes it its own official
+            // video downstream. Untyped rows stay audio and convert
+            // hunts the distinct twin (self only via the OMV check).
             isVideo = renderer.musicVideoType()?.let { it != MUSIC_VIDEO_TYPE_ATV }
-                ?: byline.any { it.contains("views", ignoreCase = true) },
+                ?: false,
             isExplicit = renderer.hasExplicitBadge(),
         )
     }
@@ -1458,7 +1469,11 @@ object InnertubeParser {
     fun parseSelfIsVideo(root: JsonElement, videoId: String): Boolean? {
         val row = collectRenderers(root, "playlistPanelVideoRenderer")
             .firstOrNull { it.s("videoId") == videoId } ?: return null
-        return row.musicVideoType()?.let { it != MUSIC_VIDEO_TYPE_ATV }
+        // Only an official-music-video type certifies self. ATV is the
+        // catalogue audio upload and UGC is an ordinary upload; either
+        // one "certifying" itself is exactly how the audio row's own
+        // picture stood in for the official MV. Attention is OMV.
+        return row.musicVideoType()?.let { it == MUSIC_VIDEO_TYPE_OMV }
     }
 
     /**
@@ -1725,10 +1740,10 @@ object InnertubeParser {
         // playlist or artist; widescreen art on one of those means it's a
         // music-video upload rather than the catalogue track, which the
         // player can now show — same test as parseResponsiveListItem's.
-        val isVideo = resolvedBrowseId == null && videoId != null && (
-            thumbnails.isNotSquare() ||
-                renderer.s("aspectRatio")?.contains("16_9") == true
-            )
+        // Widescreen art alone is not a video (catalogue audio carries
+        // 16:9 stills too); only YouTube's own type certifies one.
+        val isVideo = resolvedBrowseId == null && videoId != null &&
+            renderer.rowIsVideo(null, thumbnails)
         // An album/playlist billed as a video chart/compilation — "N videos"
         // in the subtitle, or "video" in the card's own title (e.g. "Daily
         // Top Music Videos") — is the same dead-end as in parseBrowseItem.

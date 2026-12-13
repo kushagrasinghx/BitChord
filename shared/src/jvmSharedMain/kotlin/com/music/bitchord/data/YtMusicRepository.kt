@@ -591,15 +591,11 @@ object YtMusicRepository {
         // The playing track itself, when the video shelf says it IS a
         // video upload and the strict score agrees (Attention): no
         // distinct twin exists. An ATV row never certifies itself.
-        var selfCandidate: Song? = paired?.takeIf {
-            it.videoId == song.videoId && it.isVideo &&
-                TrackMatcher.strictVideoScore(it, target) != null
-        }?.copy(isVideo = true)
+        // Self never certifies from pair/search shelf (catalogue audio
+        // row); only the OMV-typed self-check below may.
+        var selfCandidate: Song? = null
         for (answer in answers) {
             val cands = answer?.getOrNull()?.filterIsInstance<SearchResult.Track>()?.map { it.song }.orEmpty()
-            cands.firstOrNull { it.videoId == song.videoId }
-                ?.takeIf { it.isVideo && TrackMatcher.strictVideoScore(it, target) != null }
-                ?.let { selfCandidate = it.copy(isVideo = true) }
             TrackMatcher.bestStrictVideo(cands.filter { it.videoId != song.videoId }, target)?.let { m ->
                 val sc = TrackMatcher.strictVideoScore(m, target) ?: Int.MIN_VALUE
                 if (sc > bestSearchScore) { bestSearchScore = sc; bestSearch = m }
@@ -608,6 +604,7 @@ object YtMusicRepository {
         if (trustedPair != null && (bestSearch == null || (pairScore ?: 0) >= bestSearchScore)) {
             videoResolveTransient.remove(song.videoId)
             videoVersionCache[song.videoId] = trustedPair
+            TrackLog.d(TAG, "video resolve: found=${trustedPair.videoId} official twin for '${song.title}'", song.videoId)
             return trustedPair
         }
         var searchFailed = false
@@ -634,6 +631,7 @@ object YtMusicRepository {
                 Log.d(TAG, "video switch: '${song.title}' -> '${video.title}' ($query)")
                 videoResolveTransient.remove(song.videoId)
                 videoVersionCache[song.videoId] = video
+                TrackLog.d(TAG, "video resolve: found=${video.videoId} official twin for '${song.title}'", song.videoId)
                 return video
             }
         }

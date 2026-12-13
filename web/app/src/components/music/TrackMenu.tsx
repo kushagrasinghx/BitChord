@@ -76,6 +76,7 @@ import {
 } from '@/playback/sleepTimer';
 import { useTrackLog } from '@/playback/trackLog';
 import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
+import { PillLoader } from '@/components/PillLoader';
 import { describeStream } from '@/shell/NerdStats';
 import { albumPageFor, artistPageFor } from '@/shell/nowPlayingLinks';
 import { openSongInfo } from '@/shell/SongInfoDialog';
@@ -362,7 +363,7 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
         ))}
       {versionRow && (
         <MenuItem
-          icon={isVideo ? <MusicNoteIcon size={17} /> : <VideoIcon size={17} />}
+          icon={switching ? <PillLoader size={17} /> : isVideo ? <MusicNoteIcon size={17} /> : <VideoIcon size={17} />}
           disabled={versions.isPending || switching || missing}
           onSelect={() => (onClose(), void convertVersion())}
         >

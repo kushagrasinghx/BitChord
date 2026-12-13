@@ -2275,6 +2275,30 @@ private fun BitChordApp(
             Toast.makeText(context, context.getString(R.string.storage_required_read), Toast.LENGTH_SHORT).show()
         }
     }
+    var pendingM3u8Export by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
+    val m3u8ExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/x-mpegurl"),
+    ) { uri ->
+        val payload = pendingM3u8Export ?: return@rememberLauncherForActivityResult
+        pendingM3u8Export = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        val (title, songs) = payload
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val content = com.music.bitchord.data.playlist.PlaylistM3uExporter.formatM3u8(title, songs)
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                    } ?: error("Cannot open output stream")
+                }.isSuccess
+            }
+            Toast.makeText(
+                context,
+                context.getString(if (ok) R.string.export_m3u8_success else R.string.export_m3u8_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
     val mediaPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
     } else {
@@ -5507,6 +5531,14 @@ private fun BitChordApp(
                             browseActions = null
                         }
                     },
+                onExportM3u8 = act { songs ->
+                    if (songs.isNotEmpty()) {
+                        pendingM3u8Export = target.title to songs
+                        m3u8ExportLauncher.launch(
+                            com.music.bitchord.data.playlist.PlaylistM3uExporter.suggestedFileName(target.title),
+                        )
+                    }
+                }.takeIf { target.type == BrowseType.PLAYLIST || target.type == BrowseType.ALBUM },
                 isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
                 onTogglePin = pinnableId?.let { id ->
                     {

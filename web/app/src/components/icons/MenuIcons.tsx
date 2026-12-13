@@ -194,6 +194,18 @@ export const SleepTimerIcon = strokeIcon('0 0 24 24', () => (
   </>
 ));
 
+/** SF slider.horizontal.3 */
+export const SlidersIcon = strokeIcon('0 0 24 24', () => (
+  <>
+    <path d="M4.5 7h4.5M13 7h6.5" />
+    <circle cx="11" cy="7" r="2" />
+    <path d="M4.5 12h9.5M18 12h1.5" />
+    <circle cx="16" cy="12" r="2" />
+    <path d="M4.5 17h3M11.5 17h8" />
+    <circle cx="9.5" cy="17" r="2" />
+  </>
+));
+
 /** SF waveform */
 export const AutomixIcon = strokeIcon('0 0 24 24', () => (
   <>

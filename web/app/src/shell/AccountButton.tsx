@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronDown, ChevronsUpDown } from 'lucide-react';
+import { ArrowUpRight, ChevronsUpDown } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { useRefreshYtAuth, useSelectChannel, useSetConnected, useYtAuth } from '@/extension/useYtAuth';
@@ -13,7 +13,7 @@ const pill =
 const pillCompact =
   'h-10 flex-none rounded-full bg-key px-3.5 type-[600_13px/18px] text-on-key transition-[filter] duration-150 hover:brightness-[1.08] disabled:opacity-60';
 const googlePillCompact =
-  'inline-grid size-11 flex-none place-items-center rounded-full border border-divider/70 transition-[filter,transform,border-color] duration-150 hover:brightness-110 hover:border-divider active:scale-[0.98]';
+  'inline-grid size-11 flex-none place-items-center rounded-full transition-[filter,scale] duration-250 ease-(--spring-soft) hover:brightness-110 active:scale-95';
 const avatar = 'inline-grid flex-none place-items-center overflow-hidden rounded-full bg-quinary object-cover type-[600_11px/1] text-secondary ring-1 ring-divider/60';
 
 /** Four-colour Google "G" mark (matches Android sharedUi ic_google_g). */
@@ -113,24 +113,16 @@ export function AccountButton({ compact = false }: { compact?: boolean } = {}) {
         // Signed in: a 24px avatar and the name, opening the account menu.
         className={
           compact
-            ? 'flex h-11 flex-none items-center gap-2.5 rounded-full border border-divider/70 py-1 pr-3.5 pl-1.5 text-primary transition-[border-color] duration-150 hover:border-divider aria-expanded:border-divider'
+            ? 'grid size-11 flex-none place-items-center overflow-hidden rounded-full text-primary transition-[scale] duration-250 ease-(--spring-soft) active:scale-95'
             : 'flex w-full min-w-0 items-center gap-3 rounded-nav border border-divider bg-[linear-gradient(145deg,color-mix(in_srgb,var(--opaqueShelfBG)_92%,transparent)_0%,color-mix(in_srgb,var(--pageBG)_96%,transparent)_100%)] px-3 py-2.5 text-start text-primary transition-[border-color,transform,box-shadow] duration-150 hover:-translate-y-px hover:border-[color-mix(in_srgb,var(--keyColor)_35%,var(--labelDivider))] hover:shadow-[0_8px_18px_rgba(0,0,0,0.16)] aria-expanded:border-[color-mix(in_srgb,var(--keyColor)_35%,var(--labelDivider))]'
         }
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
-        <Avatar src={active.avatarUrl} name={active.name} size={compact ? 32 : 32} />
-        {compact ? (
-          <span className="hidden max-w-[130px] min-w-0 truncate type-body-emphasized lg:block">{active.name}</span>
-        ) : (
-          <span className="min-w-0 flex-1 truncate type-body-emphasized">{active.name}</span>
-        )}
-        {compact ? (
-          <ChevronDown size={16} strokeWidth={2.8} className="flex-none text-secondary" />
-        ) : (
-          multiple && <ChevronsUpDown size={14} strokeWidth={2} className="flex-none text-secondary" />
-        )}
+        <Avatar src={active.avatarUrl} name={active.name} size={compact ? 40 : 32} />
+{!compact && <span className="min-w-0 flex-1 truncate type-body-emphasized">{active.name}</span>}
+{multiple && !compact && <ChevronsUpDown size={14} strokeWidth={2} className="flex-none text-secondary" />}
       </button>
       {anchor && (
         <Menu anchor={anchor} placement="above-start" onClose={close} label="Account">

@@ -46,9 +46,9 @@
   --mini-player-height: 56px;
 
   /* ---- Radii ------------------------------------------------------------- */
-  --radius-artwork-small: 8px; /* 40px track rows, horizontal lockups */
-  --radius-artwork-medium: 16px; /* square lockups */
-  --radius-artwork-large: 24px; /* album header, editorial cards */
+  --radius-artwork-small: 6px; /* 40px track rows, horizontal lockups */
+  --radius-artwork-medium: 10px; /* square lockups */
+  --radius-artwork-large: 16px; /* album header, editorial cards */
   --radius-nav-item: 14px;
   --radius-track-row: 12px;
   --radius-pill: 1000px;

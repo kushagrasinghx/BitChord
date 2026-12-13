@@ -18,9 +18,9 @@ import { getLastNonSettingsHref, isSettingsPath, scrollPageToTop } from './navig
 // Bare icons only: the navbar carries no blocks, borders or backgrounds;
 // state shows through colour alone (active quick-nav takes the accent).
 const navBtn =
-  'grid size-10 flex-none place-items-center rounded-full text-primary transition-[color,scale] duration-100 ease-in active:scale-95 disabled:opacity-40';
+  'grid size-10 flex-none place-items-center rounded-full text-primary transition-[color,scale] duration-250 ease-(--spring-soft) active:scale-95 disabled:opacity-40';
 const quickBtn =
-  'grid size-10 flex-none place-items-center rounded-full text-secondary transition-[color] duration-100 ease-in hover:text-primary aria-[current=page]:text-key';
+  'grid size-10 flex-none place-items-center rounded-full text-secondary transition-[color,scale] duration-250 ease-(--spring-soft) hover:text-primary active:scale-95 aria-[current=page]:text-key';
 
 /**
  * Wesper's unified navbar (its `.main-header` + `.search-nav-controls`): one
@@ -143,12 +143,11 @@ export function UnifiedNavbar() {
           ) : (
             <PrefetchNavLink
               to="/settings"
-              className="flex h-11 flex-none items-center gap-2 rounded-full border border-divider/70 pr-4 pl-2.5 text-secondary transition-[border-color,color] duration-150 hover:border-divider hover:text-primary"
+              className="grid size-11 flex-none place-items-center rounded-full text-secondary transition-[color,scale] duration-250 ease-(--spring-soft) hover:text-primary active:scale-95"
               aria-label="Account"
               title="Account"
             >
-              <CircleUserRound size={25} strokeWidth={2.8} />
-              <span className="hidden type-body-emphasized text-primary lg:block">Account</span>
+              <CircleUserRound size={26} strokeWidth={2.8} />
             </PrefetchNavLink>
           )}
         </div>

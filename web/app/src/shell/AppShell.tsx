@@ -61,6 +61,7 @@ export function AppShell() {
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);
   const fullScreen = useUi((s) => s.fullScreen);
+  const sidePanel = useUi((s) => s.sidePanel);
   const [fullScreenMounted, setFullScreenMounted] = useState(fullScreen);
   if (fullScreen && !fullScreenMounted) setFullScreenMounted(true);
   useEffect(() => { if (!fullScreen) setFullScreenMounted(false); }, [fullScreen]);
@@ -149,7 +150,13 @@ export function AppShell() {
           <main
             ref={scrollRef}
             id="scrollable-page"
-            className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain will-change-[scroll-position] [contain:strict] [scrollbar-gutter:stable] data-tint:bg-(--page-tint) data-tint:transition-[background-color] data-tint:duration-300 data-tint:ease-in"
+            className={`absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain will-change-[scroll-position] [contain:strict] [scrollbar-gutter:stable] data-tint:bg-(--page-tint) data-tint:transition-[background-color] data-tint:duration-300 data-tint:ease-in ${
+              // Docked lyrics/Up Next panel: the body gives it room and
+              // reflows live as it is dragged (hidden full-width below sm).
+              sidePanel !== null && !fullScreen
+                ? 'transition-[padding-inline-end] duration-(--duration-panel) ease-panel sm:pe-(--side-panel-width)'
+                : ''
+            }`}
           >
             <div ref={contentRef} className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+40px)]">
               <UnifiedNavbar />

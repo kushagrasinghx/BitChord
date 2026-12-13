@@ -61,14 +61,17 @@ vi.mock('@/extension/useExtensionUpdate', () => ({
   useExtensionUpdate: () => ({ state: 'none' }),
 }));
 
+let mockNowPlaying: { videoId: string; title: string; artist: string } | null = null;
+let mockPlayerStatus: 'idle' | 'playing' = 'idle';
+
 vi.mock('@/state/player', () => ({
   usePlayer: Object.assign(
     (selector: (s: unknown) => unknown) =>
       selector({
-        nowPlaying: null,
-        queue: [],
+        nowPlaying: mockNowPlaying,
+        queue: mockNowPlaying ? [{ track: sampleTracks[0], source: { title: 'Downloads', type: 'other' } }] : [],
         index: 0,
-        status: 'idle',
+        status: mockPlayerStatus,
         shuffle: false,
         toggleShuffle: mockShuffleToggle,
         togglePlay: vi.fn(),
@@ -77,7 +80,7 @@ vi.mock('@/state/player', () => ({
       }),
     {
       getState: () => ({
-        nowPlaying: null,
+        nowPlaying: mockNowPlaying,
         shuffle: false,
         toggleShuffle: mockShuffleToggle,
         playTracks: mockPlayTracks,
@@ -132,6 +135,8 @@ beforeEach(() => {
   root = createRoot(host);
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mockSignedIn = true;
+  mockNowPlaying = null;
+  mockPlayerStatus = 'idle';
   mockPlayTracks.mockClear();
   mockPlayNext.mockClear();
   mockReveal.mockClear();
@@ -250,8 +255,10 @@ describe('DownloadsPage', () => {
     expect(host.textContent).toContain('Active Queue');
     expect(host.textContent).toContain('Starboy');
     expect(host.textContent).toContain('60%');
-    expect(host.textContent).toContain('flac');
-    expect(host.textContent).toContain('ttml');
+    expect(host.textContent).not.toContain('flac');
+    expect(host.textContent).not.toContain('ttml');
+    expect(host.querySelector('[aria-label="Lossless (FLAC)"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="High quality (M4A)"]')).not.toBeNull();
     expect(host.textContent).toContain('Motion');
 
     // Embedded cover art URLs from the downloaded files are rendered directly on track artwork.
@@ -272,5 +279,57 @@ describe('DownloadsPage', () => {
     act(() => tabs[1]!.click());
     expect(host.textContent).toContain('The Weeknd');
     expect(host.textContent).toContain('M83');
+  });
+
+  it('shows playing indicator, three-dot menu, and quality symbols in Songs square grid mode without text badges', async () => {
+    const song1Path = 'C:\\Music\\BitChord\\songs\\The Weeknd - After Hours.flac';
+    mockNowPlaying = { videoId: 'vid-1', title: 'After Hours', artist: 'The Weeknd' };
+    mockPlayerStatus = 'playing';
+    mockList.mockResolvedValue([
+      {
+        path: song1Path,
+        fileName: 'The Weeknd - After Hours.flac',
+        stem: 'The Weeknd - After Hours',
+        ext: 'flac',
+        sizeBytes: 30 * 1024 * 1024,
+        mtimeMs: 2000,
+        lyricsExt: 'ttml',
+        animatedArtExt: null,
+        title: 'After Hours',
+        artist: 'The Weeknd',
+        album: 'After Hours',
+        durationSec: 361,
+        hasCover: true,
+        coverUrl: 'bitchord-cover://track/The%20Weeknd%20-%20After%20Hours.flac',
+      },
+    ]);
+    useDownloads.setState({ downloaded: { 'vid-1': song1Path } });
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <DownloadsPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const gridBtn = host.querySelector('button[aria-label="Grid view"]') as HTMLButtonElement;
+    act(() => gridBtn.click());
+
+    const grid = host.querySelector('[aria-label="Downloaded songs grid"]')!;
+    expect(grid).not.toBeNull();
+    expect(grid.textContent).not.toContain('flac');
+    expect(grid.textContent).not.toContain('ttml');
+    expect(grid.querySelector('[aria-label="Lossless (FLAC)"]')).not.toBeNull();
+    expect(grid.querySelector('[role="img"][aria-label="Now playing"]')).not.toBeNull();
+
+    const menuBtn = grid.querySelector('button[aria-label="More options for After Hours"]') as HTMLButtonElement;
+    expect(menuBtn).not.toBeNull();
+    act(() => menuBtn.click());
+    expect(document.body.querySelector('[role="menu"]')?.textContent).toContain('Remove');
   });
 });

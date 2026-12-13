@@ -15,7 +15,16 @@ type Option = { kind: 'query'; text: string; typed: string; rest: string } | { k
  * a glass dropdown of completions, then artist, album and song suggestions.
  * Arrow keys move through it; Enter picks; Escape closes.
  */
-export function SearchField({ initial, onSearch }: { initial: string; onSearch: (query: string) => void }) {
+export function SearchField({
+  initial,
+  onSearch,
+  bare = false,
+}: {
+  initial: string;
+  onSearch: (query: string) => void;
+  /** Fully transparent field with a hairline underline (the unified navbar). */
+  bare?: boolean;
+}) {
   const [value, setValue] = useState(initial);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -70,7 +79,11 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
         <Search size={15} strokeWidth={2.4} className="pointer-events-none absolute left-2.5 text-secondary" aria-hidden="true" />
         <input
           ref={input}
-          className="h-11 w-full rounded-full border border-search-border bg-quinary pt-1.5 pr-[30px] pb-[5px] pl-8 type-body text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_55%,transparent)] [&::-webkit-search-cancel-button]:hidden"
+          className={
+            bare
+              ? 'h-11 w-full rounded-none [border-width:0_0_1px] border-divider/80 bg-transparent pt-1.5 pr-[30px] pb-[5px] pl-8 type-body text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_70%,transparent)] [&::-webkit-search-cancel-button]:hidden'
+              : 'h-11 w-full rounded-full border border-search-border bg-quinary pt-1.5 pr-[30px] pb-[5px] pl-8 type-body text-primary placeholder:text-tertiary focus-visible:border-[color-mix(in_srgb,var(--keyColor)_55%,transparent)] [&::-webkit-search-cancel-button]:hidden'
+          }
           type="search"
           value={value}
           placeholder="Artists, Songs, Lyrics, and More"

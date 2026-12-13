@@ -18,9 +18,9 @@ import { getLastNonSettingsHref, isSettingsPath, scrollPageToTop } from './navig
 // Bare icons only: the navbar carries no blocks, borders or backgrounds;
 // state shows through colour alone (active quick-nav takes the accent).
 const navBtn =
-  'grid size-10 flex-none place-items-center rounded-full text-primary transition-[color,background-color,scale] duration-100 ease-in hover:bg-quinary active:scale-95 disabled:opacity-40';
+  'grid size-10 flex-none place-items-center rounded-full text-primary transition-[color,scale] duration-100 ease-in active:scale-95 disabled:opacity-40';
 const quickBtn =
-  'grid size-10 flex-none place-items-center rounded-full text-secondary transition-[color,background-color] duration-100 ease-in hover:bg-quinary hover:text-primary aria-[current=page]:text-key';
+  'grid size-10 flex-none place-items-center rounded-full text-secondary transition-[color] duration-100 ease-in hover:text-primary aria-[current=page]:text-key';
 
 /**
  * Wesper's unified navbar (its `.main-header` + `.search-nav-controls`): one
@@ -36,13 +36,13 @@ export function UnifiedNavbar() {
   const update = useExtensionUpdate();
   const accountReady = useYtAuth().state === 'ready';
   const query = new URLSearchParams(location.search).get('q') ?? '';
-  // Over an artist hero the pill sits on the photograph: white icons
-  // (the hero's top scrim keeps them legible). Everywhere else the pill
-  // follows the page tint. The pill's own tint comes from
-  // --systemPrimary, so the hero override tints it consistently too.
+  // Completely transparent over every page: no container, no button
+  // backgrounds. Over an artist hero the icons go white (the hero's top
+  // scrim + a soft drop shadow keep them legible on the photograph);
+  // everywhere else they follow the page tint.
   const overHero = location.pathname.startsWith('/artist/');
   const heroTokens = overHero
-    ? '[--systemPrimary:#ffffffeb] [--systemSecondary:#ffffffa8] [--systemTertiary:#ffffff8c] [--labelDivider:#ffffff33] [--keyColor:#ffffff] [--keyColor-rgb:245,245,245] [--onKeyColor:#0a0a0a]'
+    ? '[--systemPrimary:#ffffffeb] [--systemSecondary:#ffffffa8] [--systemTertiary:#ffffffa3] [--labelDivider:#ffffff40] [--keyColor:#ffffff] [--keyColor-rgb:245,245,245] [--onKeyColor:#0a0a0a] [filter:drop-shadow(0_1px_3px_rgba(0,0,0,0.55))_drop-shadow(0_0_10px_rgba(0,0,0,0.35))]'
     : '';
   const inSettings = isSettingsPath(location.pathname);
   // Keep the floating bar clear of the frameless window's own controls
@@ -63,7 +63,7 @@ export function UnifiedNavbar() {
 
   return (
     <header
-      className={`sticky top-2 z-(--z-web-chrome) mx-(--body-gutter) mt-2 mb-1 rounded-[17px] border border-divider/60 bg-[color-mix(in_srgb,var(--systemPrimary)_9%,transparent)] shadow-[0_8px_28px_rgba(0,0,0,0.12)] backdrop-blur-[16px] backdrop-saturate-[1.5] max-sm:mx-3 ${controlsPad} ${heroTokens}`}
+      className={`sticky top-2 z-(--z-web-chrome) mx-(--body-gutter) mt-2 mb-1 max-sm:mx-3 ${controlsPad} ${heroTokens}`}
       onPointerDown={(e) => {
         // Frameless move: pressing the bar's own background hands the
         // gesture to the OS window move; buttons/fields stay clickable.
@@ -125,7 +125,7 @@ export function UnifiedNavbar() {
 
         <div className="hidden min-w-0 flex-1 px-1 min-[820px]:block">
           <div className="mx-auto w-full max-w-[492px]">
-            <SearchField initial={query} onSearch={search} />
+            <SearchField initial={query} onSearch={search} bare />
           </div>
         </div>
 
@@ -153,7 +153,7 @@ export function UnifiedNavbar() {
         </div>
       </div>
       <div className="px-2 pb-2 min-[820px]:hidden">
-        <SearchField initial={query} onSearch={search} />
+        <SearchField initial={query} onSearch={search} bare />
       </div>
     </header>
   );

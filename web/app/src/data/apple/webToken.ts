@@ -9,6 +9,17 @@ let appleToken: Promise<string | null> | null = null;
  */
 export function appleWebToken(): Promise<string | null> {
   appleToken ??= (async () => {
+    // Native shell: the page/script are far over the 1 MiB bridge cap, so
+    // the host scrapes and caches the token itself and hands back the JWT.
+    const zero = (window as { zero?: { invoke?: (command: string, payload: unknown) => Promise<unknown> } }).zero;
+    if (zero?.invoke) {
+      try {
+        const result = (await zero.invoke('bitchord.apple.token', null)) as { token?: unknown } | null;
+        return typeof result?.token === 'string' && result.token ? result.token : null;
+      } catch {
+        return null;
+      }
+    }
     const page = await lyricsGet('https://music.apple.com/us/new', { route: 'extension' });
     const script = page?.match(/\/assets\/index~[^"]+\.js/)?.[0];
     if (!script) return null;

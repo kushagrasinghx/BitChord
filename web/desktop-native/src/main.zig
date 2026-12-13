@@ -27,8 +27,12 @@ const App = struct {
     data_dir: []const u8 = "",
     /// Resolved frontend asset root (exe-relative; see resolveAssetsRoot).
     assets_root: []const u8 = "frontend/dist",
-    handlers: [20]native_sdk.bridge.Handler = undefined,
-    policies: [20]native_sdk.bridge.CommandPolicy = undefined,
+    handlers: [21]native_sdk.bridge.Handler = undefined,
+    policies: [21]native_sdk.bridge.CommandPolicy = undefined,
+    /// Cached Apple web-player JWT, scraped host-side (the page/script
+    /// are far over the 1 MiB bridge cap, so the page can never fetch
+    /// them itself to mint one).
+    apple_token: ?[]const u8 = null,
     /// The runtime, captured at start so bridge handlers can reach the
     /// real window verbs (minimize/close) for app-drawn controls.
     runtime: ?*native_sdk.Runtime = null,
@@ -103,6 +107,7 @@ const App = struct {
             "bitchord.window.maximize",
             "bitchord.window.close",
             "bitchord.window.startDrag",
+            "bitchord.apple.token",
         };
         const fns = [_]native_sdk.bridge.HandlerFn{
             ping,
@@ -125,6 +130,7 @@ const App = struct {
             windowMaximize,
             windowClose,
             windowStartDrag,
+            appleTokenCmd,
         };
         for (0..names.len) |i| {
             self.policies[i] = .{ .name = names[i], .origins = &dev_origins };
@@ -194,6 +200,45 @@ const App = struct {
         const runtime = self.runtime orelse return std.fmt.bufPrint(output, "false", .{});
         runtime.options.platform.services.startWindowDrag(invocation.source.window_id) catch return std.fmt.bufPrint(output, "false", .{});
         return std.fmt.bufPrint(output, "true", .{});
+    }
+
+    fn appleTokenCmd(context: *anyopaque, invocation: native_sdk.bridge.Invocation, output: []u8) anyerror![]const u8 {
+        _ = invocation;
+        const self: *App = @ptrCast(@alignCast(context));
+        const token = self.ensureAppleToken() catch return std.fmt.bufPrint(output, "{{\"token\":null}}", .{});
+        // A JWT is [A-Za-z0-9_.-] only — safe to interpolate unescaped.
+        return std.fmt.bufPrint(output, "{{\"token\":\"{s}\"}}", .{token});
+    }
+
+    fn ensureAppleToken(self: *App) ![]const u8 {
+        if (self.apple_token) |token| return token;
+        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        defer arena.deinit();
+        const alloc = arena.allocator();
+        const ua = [_]std.http.Header{
+            .{ .name = "User-Agent", .value = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36" },
+        };
+        const page = (proxy.fetchRaw(self.io, alloc, .GET, "https://music.apple.com/us/new", "", &ua) catch return error.TokenScrapeFailed)[2];
+        const marker = "/assets/index~";
+        const mstart = std.mem.indexOf(u8, page, marker) orelse return error.TokenScrapeFailed;
+        const mend = std.mem.indexOfScalar(u8, page[mstart..], '"') orelse return error.TokenScrapeFailed;
+        const script_path = page[mstart .. mstart + mend];
+        const script_url = try std.fmt.allocPrint(alloc, "https://music.apple.com{s}", .{script_path});
+        const script = (proxy.fetchRaw(self.io, alloc, .GET, script_url, "", &ua) catch return error.TokenScrapeFailed)[2];
+        // First JWT-shaped run containing the ".eyJ" header/payload seam.
+        var from: usize = 0;
+        while (std.mem.indexOf(u8, script[from..], "eyJ")) |rel| {
+            const start = from + rel;
+            var end = start;
+            while (end < script.len and (std.ascii.isAlphanumeric(script[end]) or script[end] == '_' or script[end] == '-' or script[end] == '.')) end += 1;
+            const candidate = script[start..end];
+            if (candidate.len > 80 and std.mem.indexOf(u8, candidate, ".eyJ") != null) {
+                self.apple_token = std.heap.page_allocator.dupe(u8, candidate) catch return error.OutOfMemory;
+                return self.apple_token.?;
+            }
+            from = end;
+        }
+        return error.TokenScrapeFailed;
     }
 
     fn appInfo(context: *anyopaque, invocation: native_sdk.bridge.Invocation, output: []u8) anyerror![]const u8 {

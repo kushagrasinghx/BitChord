@@ -107,7 +107,16 @@ vi.mock('@/data/music/queries', () => ({
   useAddToPlaylist: () => ({ mutate: vi.fn() }),
 }));
 
-import { downloadTrack, probeAudioExtension, setDownloadSettings, useDownloads } from './download';
+import {
+  cancelAlbumDownload,
+  collectionDownloadProgress,
+  downloadAlbum,
+  downloadTrack,
+  probeAudioExtension,
+  removeAlbumDownloads,
+  setDownloadSettings,
+  useDownloads,
+} from './download';
 import { TrackMenu } from '@/components/music/TrackMenu';
 
 const track: Track = {
@@ -226,6 +235,7 @@ beforeEach(() => {
   mockToast.mockClear();
   mockDesktopSave.mockImplementation(async (name: string, ext: string) => `C:\\Music\\BitChord\\songs\\${name}.${ext}`);
   mockDesktopSaveLyrics.mockImplementation(async (name: string, ext: string) => `C:\\Music\\BitChord\\lyrics\\${name}.${ext}`);
+  useDownloads.setState({ active: {}, downloaded: {}, failed: {}, collections: {} });
 });
 
 afterEach(() => {
@@ -416,6 +426,57 @@ describe('downloadTrack', () => {
     expect(text).toContain('Rick Astley');
     expect(text).toContain('Never Gonna Give You Up');
     expect(text).toContain('covr');
+  });
+
+  it('downloads remaining album tracks cleanly and lets cancelAlbumDownload abort in-flight & queued tracks', async () => {
+    const albumTracks: Track[] = [
+      { ...track, videoId: 'alb1', title: 'Track One', index: 1 },
+      { ...track, videoId: 'alb2', title: 'Track Two', index: 2 },
+      { ...track, videoId: 'alb3', title: 'Track Three', index: 3 },
+    ];
+    useDownloads.setState({
+      downloaded: { alb1: 'C:\\Music\\BitChord\\songs\\Track One.m4a' },
+    });
+
+    mockAddonStreamFor.mockResolvedValue(null);
+    mockLookupLyrics.mockResolvedValue(null);
+
+    const signals: AbortSignal[] = [];
+    mockFetchTrackAudio.mockImplementation((_id: string, signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise((_resolve, reject) => {
+        if (signal.aborted) {
+          reject(new DOMException('Aborted', 'AbortError'));
+          return;
+        }
+        signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      });
+    });
+
+    const batchPromise = downloadAlbum('MPREb_123', 'Whenever You Need Somebody', albumTracks);
+    await vi.waitFor(() => {
+      expect(useDownloads.getState().collections['MPREb_123']).toMatchObject({
+        total: 2,
+        trackIds: ['alb2', 'alb3'],
+      });
+      expect(signals.length).toBe(2);
+      expect(collectionDownloadProgress(useDownloads.getState().collections['MPREb_123'], useDownloads.getState().active)).toBeGreaterThanOrEqual(0);
+    });
+
+    cancelAlbumDownload('MPREb_123');
+    expect(signals.every((s) => s.aborted)).toBe(true);
+    expect(useDownloads.getState().collections['MPREb_123']).toBeUndefined();
+    await batchPromise;
+
+    // Already-downloaded track remained preserved; cancelled tracks were never saved.
+    expect(useDownloads.getState().downloaded['alb1']).toBe('C:\\Music\\BitChord\\songs\\Track One.m4a');
+    expect(useDownloads.getState().downloaded['alb2']).toBeUndefined();
+    expect(useDownloads.getState().downloaded['alb3']).toBeUndefined();
+    expect(mockToast).toHaveBeenCalledWith('Cancelled download for “Whenever You Need Somebody”');
+
+    await removeAlbumDownloads('Whenever You Need Somebody', albumTracks);
+    expect(mockDesktopRemove).toHaveBeenCalledWith('C:\\Music\\BitChord\\songs\\Track One.m4a');
+    expect(useDownloads.getState().downloaded['alb1']).toBeUndefined();
   });
 });
 

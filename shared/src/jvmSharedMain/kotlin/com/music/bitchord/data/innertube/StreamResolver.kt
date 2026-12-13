@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -37,6 +38,7 @@ import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerMana
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamType
+import org.schabi.newpipe.extractor.stream.VideoStream as NewPipeVideoStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -1058,6 +1060,69 @@ object StreamResolver {
             }
         }
         throw failure ?: IllegalStateException("Track unavailable: no audio streams")
+    }
+
+
+    private data class VideoCandidate(val url:String,val width:Int,val height:Int,val mime:String,val fps:Int,val bitrate:Int,val mpeg4:Boolean)
+    private val newPipeVideoCache = ConcurrentHashMap<String, Pair<List<VideoCandidate>, Long>>()
+    private val newPipeVideoMiss = ConcurrentHashMap<String, Long>()
+
+    /**
+     * Picture failsafe: InnerTubeX exhausted (Starboy: every __po client
+     * unplayable on a 92-byte token) used to mean no video and no canvas
+     * loop, while audio had NewPipe under it. Same extractor, video-only
+     * streams, probed before trusting. Last resort only.
+     */
+    suspend fun newPipeVideoStream(videoId: String, maxHeight: Int): InnerTubeXResolver.VideoStream? {
+        init
+        val now = MonotonicClock.nowMs()
+        var candidates = newPipeVideoCache[videoId]?.takeIf { now - it.second < 20*60*1000L }?.first
+        if (candidates == null) {
+            if (now - (newPipeVideoMiss[videoId] ?: 0L) < 60_000L) return null
+            candidates = try {
+                withTimeoutOrNull(15_000L) {
+                    extractionGate.withLock {
+                        withContext(Dispatchers.IO) {
+                            val extractor = ServiceList.YouTube.getStreamExtractor(
+                                "https://www.youtube.com/watch?v=$videoId",
+                            )
+                            extractor.fetchPage()
+                            extractor.videoOnlyStreams
+                                .filter { !it.content.isNullOrBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !isLiveUrl(it.content) }
+                                .map { s ->
+                                    val h = if (s.height > 0) s.height else s.resolution.filter { it.isDigit() }.toIntOrNull() ?: 0
+                                    val w = if (s.width > 0) s.width else if (h > 0) h * 16 / 9 else 0
+                                    VideoCandidate(s.content, w, h, s.format?.mimeType ?: "video/mp4", s.fps, s.bitrate, s.format == MediaFormat.MPEG_4)
+                                }
+                                .filter { it.height in 1..4320 }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) { throw e
+            } catch (e: LinkageError) {
+                TrackLog.w(TAG, "video: NewPipe failsafe cannot run: $e", about = videoId); null
+            } catch (e: Exception) {
+                TrackLog.w(TAG, "video: NewPipe failsafe failed for $videoId: ${e.message}", about = videoId); null
+            }
+            if (candidates.isNullOrEmpty()) { newPipeVideoMiss[videoId] = MonotonicClock.nowMs(); return null }
+            if (newPipeVideoCache.size >= 64) newPipeVideoCache.clear()
+            newPipeVideoCache[videoId] = candidates to MonotonicClock.nowMs()
+        }
+        val heights = candidates.map { it.height }.distinct().sortedDescending()
+        val ordered = candidates.filter { it.height <= maxHeight }
+            .sortedWith(compareByDescending<VideoCandidate> { it.height }
+                .thenByDescending { it.mpeg4 }
+                .thenBy { if (it.fps in 1..30) 0 else 1 }
+                .thenByDescending { it.bitrate })
+        for (c in ordered.take(3)) {
+            val headers = PlayerClient.forStreamUrl(c.url).mediaHeaders()
+            if (probeMedia(c.url, headers, "video/")) {
+                TrackLog.d(TAG, "video: ${c.width}x${c.height} ${c.mime} via NEWPIPE_VISIONOS probe OK", about = videoId)
+                return InnerTubeXResolver.VideoStream(videoId, c.url, c.width, c.height, c.mime, headers, heights, "NEWPIPE_VISIONOS")
+            }
+            TrackLog.w(TAG, "video: NEWPIPE_VISIONOS ${c.height}p probe refused; next candidate", about = videoId)
+        }
+        return null
     }
 
     /**

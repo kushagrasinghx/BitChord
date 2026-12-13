@@ -369,11 +369,18 @@ object InnerTubeXResolver {
                 // Clients already refused by probe: exhaustion is a miss,
                 // not an age gate — the caller must not re-walk the whole
                 // catalog as age-restricted on top of it.
+                if (e.reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM) {
+                    // Starboy: all __po clients share one short token; drop
+                    // it so a later walk mints fresh, and ask the failsafe.
+                    poTokenCache.keys.removeAll { it.startsWith("$videoId|") }
+                    failsafeVideo(videoId, maxHeight, skip, cacheKey)?.let { return it }
+                }
                 if (skip.isEmpty()) throw e else return null
-            } ?: return null
+            } ?: return failsafeVideo(videoId, maxHeight, skip, cacheKey)
             // A live broadcast's video-only URL is a window that ends in
             // seconds, like its audio one; no picture beats a frozen one.
-            val candidate = found.videoUrl?.takeUnless(StreamResolver::isLiveUrl) ?: return null
+            val candidate = found.videoUrl?.takeUnless(StreamResolver::isLiveUrl)
+            if (candidate == null) { skip += found.profileId; continue }
             // The identity the fetch must carry: the client's own, with
             // whatever the extractor minted winning over it.
             val candidateHeaders = PlayerClient.forStreamUrl(candidate).mediaHeaders() + found.headers
@@ -417,8 +424,18 @@ object InnerTubeXResolver {
             }
             skip += found.profileId
         }
-        return null
+        return failsafeVideo(videoId, maxHeight, skip, cacheKey)
+    }
 
+    private suspend fun failsafeVideo(
+        videoId: String, maxHeight: Int, skip: Set<String>, cacheKey: String,
+    ): VideoStream? {
+        if ("NEWPIPE_VISIONOS" in skip || "NEWPIPE_VISIONOS" in excludedFor(videoId)) return null
+        TrackLog.w(TAG, "video: InnerTubeX exhausted; NewPipe/VISIONOS failsafe", about = videoId)
+        val stream = StreamResolver.newPipeVideoStream(videoId, maxHeight) ?: return null
+        if (videoCache.size >= MAX_REMEMBERED) videoCache.clear()
+        videoCache[cacheKey] = stream to MonotonicClock.nowMs()
+        return stream
     }
 
     /**

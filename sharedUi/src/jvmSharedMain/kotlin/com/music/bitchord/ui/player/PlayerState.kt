@@ -242,6 +242,22 @@ internal fun rememberCanvasArtwork(song: Song, displayAllowed: Boolean = true): 
             )
         }
         if (canvas == null) {
+            // One late retry: a transient (token/cipher refresh, client
+            // exclusion) outliving the ~9s window left a static cover
+            // for the whole song.
+            delay(20_000L)
+            canvas = adoptCanvas(
+                canvas, PlayerPlatform.host.canvasFor(song), song, disableSpotifyCanvas,
+            )
+            if (canvas != null) {
+                com.music.bitchord.data.TrackLog.d(
+                    "Canvas",
+                    "live album art found on late retry for '${song.title}' from ${canvas?.source}",
+                    song.videoId,
+                )
+            }
+        }
+        if (canvas == null) {
             com.music.bitchord.data.TrackLog.w(
                 "Canvas",
                 "canvas final miss for '${song.title}' after $retries retries",

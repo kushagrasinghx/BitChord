@@ -13,8 +13,6 @@ import com.music.bitchord.data.model.CreditSegment
 import com.music.bitchord.data.model.creditSegments
 import com.music.bitchord.sharedui.resources.*
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
@@ -995,12 +993,9 @@ private fun sliderInk(): SliderInk? =
     }
 
 /**
- * Translucent circular button used for the track menu and the like control.
+ * Circular hit target used for the track menu and the like control.
  *
- * [active] brightens the disc rather than only the glyph: this sits on album
- * artwork of any colour, and a white icon on a white-ish sleeve has no tint
- * change left to make. The filled star carries the state as a shape too —
- * see [BitChordIcons.StarFilled].
+ * [showDisc] controls the optional disc and rim without changing the hit target.
  */
 @Composable
 internal fun CircleGlyph(
@@ -1010,6 +1005,8 @@ internal fun CircleGlyph(
     active: Boolean = false,
     haptic: Haptic = Haptic.Tap,
     modifier: Modifier = Modifier,
+    showDisc: Boolean = true,
+    iconSize: androidx.compose.ui.unit.Dp = 19.dp,
 ) {
     val haptics = rememberHaptics()
     val discAlpha by animateFloatAsState(
@@ -1030,17 +1027,19 @@ internal fun CircleGlyph(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // The disc carries the blend, dodged as the bottom row's glyphs are, and
-        // the glyph sits on it in plain white. The ink is mixed in at a few times
-        // the plain disc's strength: a dodge laid on this thinly is next to nothing.
-        Box(
-            Modifier
-                .matchParentSize()
-                .vibrantChrome(chrome)
-                .background(discFill(chrome, discAlpha)),
-        )
-        // Outside the blend: the rim is light catching the edge, not ink.
-        Box(Modifier.matchParentSize().glassRim(CircleShape))
+        if (showDisc) {
+            // The disc carries the blend, dodged as the bottom row's glyphs are, and
+            // the glyph sits on it in plain white. The ink is mixed in at a few times
+            // the plain disc's strength: a dodge laid on this thinly is next to nothing.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .vibrantChrome(chrome)
+                    .background(discFill(chrome, discAlpha)),
+            )
+            // Outside the blend: the rim is light catching the edge, not ink.
+            Box(Modifier.matchParentSize().glassRim(CircleShape))
+        }
         Crossfade(
             targetState = icon,
             animationSpec = tween(durationMillis = 180),
@@ -1050,7 +1049,7 @@ internal fun CircleGlyph(
                 imageVector = glyph,
                 contentDescription = contentDescription,
                 tint = Color.White,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
     }
@@ -1095,44 +1094,6 @@ internal fun Modifier.glassFrost(hazeState: HazeState?, flat: Boolean): Modifier
     } else {
         liveMenuFrost(hazeState, MenuFrostDark, alpha = GLASS_SLAB_ALPHA)
     }
-
-/**
- * The star and ⋯ discs beside the credits, behind one frost between them.
- *
- * One blur, cut to both circles, rather than one per disc: the two always move
- * together (a skip's slide, the collapse), and each would otherwise be blurred
- * again on every frame of it, side by side, from the same source.
- */
-@Composable
-internal fun GlassDiscPair(
-    hazeState: HazeState?,
-    /** See [BestPartPill]'s, which goes flat for the same reason. */
-    overlayOpen: () -> Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val autoMixHold = rememberAutoMixFrostHold()
-    Box(modifier) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .clip(DiscPairShape)
-                .glassFrost(hazeState, flat = reduceDynamicBlur || overlayOpen() || autoMixHold()),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, content = content)
-    }
-}
-
-/**
- * A disc at each end of a row as tall as one: both glyphs, or the ⋯ alone
- * (a row no wider than it is tall) for a guest, who gets no star.
- */
-private val DiscPairShape = GenericShape { size, _ ->
-    val d = size.height
-    addOval(Rect(0f, 0f, d, d))
-    if (size.width >= d * 1.5f) addOval(Rect(size.width - d, 0f, size.width, d))
-}
 
 /**
  * Glass's edge: a hairline rim, brighter along the top where the light would

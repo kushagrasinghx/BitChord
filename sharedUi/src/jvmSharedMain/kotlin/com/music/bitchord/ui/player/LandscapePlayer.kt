@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.player
 
-import dev.chrisbanes.haze.HazeState
 import com.music.bitchord.sharedui.resources.*
 
 import androidx.compose.animation.Crossfade
@@ -464,9 +463,7 @@ internal fun LandscapeCredits(
     /** Null browse id for anyone but the lead credit — see [NowPlayingScreen]. */
     onOpenArtist: (browseId: String?, name: String) -> Unit,
     modifier: Modifier = Modifier,
-    /** Blurred behind the star and ⋯ — see [GlassDiscPair]. */
-    hazeState: HazeState? = null,
-    overlayOpen: () -> Boolean = { false },
+    iconSize: androidx.compose.ui.unit.Dp = 19.dp,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         SlidingSongInfo(
@@ -510,7 +507,7 @@ internal fun LandscapeCredits(
         // Same gate as the portrait player's: no account to like against for a
         // guest — but a local file or a finished download is liked on the
         // device, which needs none.
-        GlassDiscPair(hazeState = hazeState, overlayOpen = overlayOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (signedIn || song.localUri != null) {
                 val liked = likeStatus == LikeStatus.LIKE
                 CircleGlyph(
@@ -521,6 +518,8 @@ internal fun LandscapeCredits(
                     onClick = onToggleLike,
                     active = liked,
                     haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
+                    showDisc = false,
+                    iconSize = iconSize,
                 )
                 Spacer(Modifier.width(8.dp))
             }
@@ -529,6 +528,8 @@ internal fun LandscapeCredits(
                 contentDescription = stringResource(Res.string.more),
                 onClick = onOpenMenu,
                 modifier = Modifier.menuAnchor(),
+                showDisc = false,
+                iconSize = iconSize,
             )
         }
     }

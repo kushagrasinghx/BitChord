@@ -167,6 +167,29 @@ object LocalMediaRepository {
     }
 
     /**
+     * Merges [downloads] with [localMusic] without duplicating tracks that share
+     * the same [Song.localUri] or [Song.videoId], keeping Download entries first.
+     */
+    internal fun mergeDownloadedAndLocalSongs(
+        downloads: List<Song>,
+        localMusic: List<Song>,
+    ): List<Song> {
+        if (localMusic.isEmpty()) return downloads
+        if (downloads.isEmpty()) return localMusic
+        val seenUris = downloads.mapNotNullTo(HashSet()) { it.localUri }
+        val seenIds = downloads.mapTo(HashSet()) { it.videoId }
+        val merged = ArrayList<Song>(downloads.size + localMusic.size)
+        merged.addAll(downloads)
+        for (song in localMusic) {
+            val uri = song.localUri
+            if (uri != null && !seenUris.add(uri)) continue
+            if (!seenIds.add(song.videoId)) continue
+            merged.add(song)
+        }
+        return merged
+    }
+
+    /**
      * The parts of a scanner row worth reading back — everything else about a
      * download is better known from the record that made it.
      */

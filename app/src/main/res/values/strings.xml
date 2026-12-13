@@ -1498,4 +1498,6 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="sync_local_music_to_downloads" translatable="false">Sync local music to Downloads</string>
+    <string name="sync_local_music_to_downloads_subtitle" translatable="false">Include device audio files inside the Downloads folder view</string>
 </resources>

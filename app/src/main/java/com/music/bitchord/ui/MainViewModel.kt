@@ -1613,6 +1613,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
+            AppSettings.syncLocalMusicToDownloads.drop(1).collect {
+                if (_detailStack.value.any { page -> page.browseId == "local:downloads" }) {
+                    reloadLocalDetail("local:downloads")
+                }
+            }
+        }
+        viewModelScope.launch {
             // Emptied from Settings while the folder sits open underneath.
             AudioCache.contentsChanged.drop(1).collect {
                 if (_detailStack.value.any { page -> page.browseId == CACHE_FOLDER_BROWSE_ID }) {
@@ -3210,8 +3217,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return when {
             Downloads.recordIdOf(browseId) != null ->
                 nonEmpty(downloadedPlaylist(browseId)) { text(R.string.downloaded_playlist_empty) }
-            browseId == "local:downloads" ->
-                nonEmpty(Downloads.getDownloadedSongs(context)) { "No downloaded tracks" }
+            browseId == "local:downloads" -> {
+                val downloaded = Downloads.getDownloadedSongs(context)
+                val songs = if (AppSettings.syncLocalMusicToDownloads.value && LocalMediaRepository.hasStoragePermission(context)) {
+                    LocalMediaRepository.mergeDownloadedAndLocalSongs(
+                        downloaded,
+                        LocalMediaRepository.getLocalMusic(context),
+                    )
+                } else {
+                    downloaded
+                }
+                nonEmpty(songs) { "No downloaded tracks" }
+            }
             browseId == CACHE_FOLDER_BROWSE_ID -> cachedSongsState()
             browseId == "local:all" -> if (!LocalMediaRepository.hasStoragePermission(context)) {
                 UiState.Error(text(R.string.storage_required_read))

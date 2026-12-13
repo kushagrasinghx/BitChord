@@ -8265,10 +8265,50 @@ class PlaybackService : MediaLibraryService() {
      * transition arms it — see [CrossfadeController]'s `onArmIncoming` — which
      * is the whole point of the stage being per player.
      */
+    private var loudnessCodecController: Any? = null
+    private var loudnessCodecSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+
     private fun setupLoudness(mediaId: String?) {
         val exoPlayer = player ?: return
         activeLoudness().track(mediaId, nextMediaIdOf(exoPlayer))
         publishLoudnessFor(mediaId)
+        updateLoudnessCodecController(exoPlayer)
+    }
+
+    private fun updateLoudnessCodecController(exoPlayer: ExoPlayer) {
+        val sessionId = exoPlayer.audioSessionId
+        val onSpeaker = AudioOutputStatus.current.value.routeKind == AudioRouting.Kind.PHONE
+        val active = shouldUsePlatformLoudnessController(
+            sdkInt = Build.VERSION.SDK_INT,
+            loudnessEnabled = AppSettings.loudnessNormalization.value,
+            offOnSpeaker = AppSettings.loudnessOffOnSpeaker.value,
+            onSpeaker = onSpeaker,
+            audioSessionId = sessionId,
+        )
+        if (!active) {
+            releaseLoudnessCodecController()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            if (loudnessCodecController != null && loudnessCodecSessionId == sessionId) return
+            releaseLoudnessCodecController()
+            loudnessCodecController = runCatching {
+                android.media.LoudnessCodecController.create(sessionId)
+            }.getOrNull()
+            if (loudnessCodecController != null) {
+                loudnessCodecSessionId = sessionId
+            }
+        }
+    }
+
+    private fun releaseLoudnessCodecController() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            runCatching {
+                (loudnessCodecController as? android.media.LoudnessCodecController)?.close()
+            }
+        }
+        loudnessCodecController = null
+        loudnessCodecSessionId = C.AUDIO_SESSION_ID_UNSET
     }
 
     /** The track [exoPlayer] will move onto gaplessly, if any. */
@@ -8299,6 +8339,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun scheduleLoudnessRetry(mediaId: String?) {
         loudnessRetryJob?.cancel()
+        releaseLoudnessCodecController()
         val id = mediaId?.takeIf { it.isNotBlank() } ?: return
         if (StreamResolver.loudnessDbFor(id) != null) return
         loudnessRetryJob = scope.launch {
@@ -8688,6 +8729,7 @@ class PlaybackService : MediaLibraryService() {
         cancelPrefetch()
         trackAnalyzer.release()
         loudnessRetryJob?.cancel()
+        releaseLoudnessCodecController()
         // The YouTube Music history entry for whatever was playing, closed out
         // on the same terms as the ListenBrainz submit below: a swipe-away never
         // fires STATE_ENDED, and the tracker's own scope outlives this service,
@@ -10983,6 +11025,19 @@ private val TRUSTED_CONTROLLER_PACKAGES = setOf(
  * controllers may connect. A random installed app must not be able to browse
  * the library or send transport/custom commands.
  */
+internal fun shouldUsePlatformLoudnessController(
+    sdkInt: Int,
+    loudnessEnabled: Boolean,
+    offOnSpeaker: Boolean,
+    onSpeaker: Boolean,
+    audioSessionId: Int,
+): Boolean {
+    if (sdkInt < Build.VERSION_CODES.VANILLA_ICE_CREAM) return false
+    if (!loudnessEnabled) return false
+    if (offOnSpeaker && onSpeaker) return false
+    return audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId > 0
+}
+
 internal fun isControllerAllowed(
     packageName: String,
     ownPackage: String,

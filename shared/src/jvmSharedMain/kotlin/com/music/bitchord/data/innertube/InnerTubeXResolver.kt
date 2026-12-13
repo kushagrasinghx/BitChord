@@ -37,6 +37,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -326,6 +330,58 @@ object InnerTubeXResolver {
      *   when every client asked was turned away by the age gate.
      */
     suspend fun extractVideo(
+        videoId: String,
+        maxHeight: Int,
+        skipClients: Set<String> = emptySet(),
+        ageRestricted: Boolean = false,
+    ): VideoStream? = coroutineScope {
+        // Race the failsafe against a slow catalog walk instead of paying
+        // serial exhaustion first (Shape of You picture warmed in 33s,
+        // NewPipe probe OK only after every client failed). Working
+        // clients answer inside the grace and the failsafe never starts;
+        // past it, whichever picture lands first wins.
+        val walk = async {
+            runCatching { extractVideoWalk(videoId, maxHeight, skipClients, ageRestricted) }
+        }
+        val fast = withTimeoutOrNull(4_000L) { walk.await() }
+        if (fast != null) return@coroutineScope fast.getOrThrow()
+        if ("NEWPIPE_VISIONOS" in skipClients ||
+            "NEWPIPE_VISIONOS" in excludedFor(videoId)
+        ) {
+            return@coroutineScope walk.await().getOrThrow()
+        }
+        TrackLog.w(
+            TAG,
+            "video: catalog walk slow; racing NewPipe failsafe in parallel",
+            about = videoId,
+        )
+        val failsafe = async {
+            runCatching {
+                failsafeVideo(
+                    videoId, maxHeight, skipClients,
+                    "$videoId|$maxHeight|$ageRestricted",
+                )
+            }
+        }
+        var walkResult: Result<VideoStream?>? = null
+        var failsafeResult: Result<VideoStream?>? = null
+        while (walkResult == null || failsafeResult == null) {
+            select<Unit> {
+                if (walkResult == null) walk.onAwait { walkResult = it }
+                if (failsafeResult == null) failsafe.onAwait { failsafeResult = it }
+            }
+            val winner = failsafeResult?.getOrNull() ?: walkResult?.getOrNull()
+            if (winner != null) {
+                walk.cancel()
+                failsafe.cancel()
+                return@coroutineScope winner
+            }
+        }
+        // Both settled empty: the walk's reason (age gate etc.) stands.
+        walkResult!!.getOrThrow()
+    }
+
+    private suspend fun extractVideoWalk(
         videoId: String,
         maxHeight: Int,
         skipClients: Set<String> = emptySet(),

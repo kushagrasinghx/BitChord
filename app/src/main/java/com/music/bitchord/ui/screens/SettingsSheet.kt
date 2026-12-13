@@ -291,6 +291,7 @@ fun SettingsScreen(
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
+    val syncLocalMusicToDownloads by AppSettings.syncLocalMusicToDownloads.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
@@ -666,6 +667,15 @@ fun SettingsScreen(
                     checked = downloadLikedSongs,
                     onCheckedChange = AppSettings::setDownloadLikedSongs,
                     subtitle = stringResource(R.string.download_liked_songs_subtitle),
+                )
+            }
+            val syncLocalDownloadsTitle = stringResource(R.string.sync_local_music_to_downloads)
+            row(syncLocalDownloadsTitle, "local", "music", "sync", "downloads", "device") {
+                SettingsSubRow(
+                    title = syncLocalDownloadsTitle,
+                    checked = syncLocalMusicToDownloads,
+                    onCheckedChange = AppSettings::setSyncLocalMusicToDownloads,
+                    subtitle = stringResource(R.string.sync_local_music_to_downloads_subtitle),
                 )
             }
         }

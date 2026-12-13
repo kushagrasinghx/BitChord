@@ -1,4 +1,6 @@
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
+import { AlbumActions, AlbumSearchBar } from '@/components/music/AlbumActions';
 import { DetailHeader } from '@/components/music/DetailHeader';
 import { playList, shuffleList } from '@/components/music/play';
 import { Shelves } from '@/components/music/ShelfView';
@@ -18,37 +20,96 @@ export default function AlbumPage() {
   const album = useAlbum(id);
   usePageTint(useArtworkColor(album.data?.thumbnail));
   const motion = useAlbumMotion(album.data?.title, album.data?.artists.map((a) => a.name).join(', '));
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const data = album.data;
+  const numberedTracks = useMemo(
+    () => (data?.tracks ?? []).map((track, i) => (track.index != null ? track : { ...track, index: i + 1 })),
+    [data?.tracks],
+  );
+  const normalizedQuery = searchOpen ? searchQuery.trim().toLowerCase() : '';
+  const visibleTracks = useMemo(
+    () =>
+      !normalizedQuery
+        ? numberedTracks
+        : numberedTracks.filter(
+            (t) =>
+              t.title.toLowerCase().includes(normalizedQuery) ||
+              t.artists.some((a) => a.name.toLowerCase().includes(normalizedQuery)),
+          ),
+    [numberedTracks, normalizedQuery],
+  );
 
   if (missing) return <NeedsExtension />;
   if (album.isError) return <LoadError error={album.error} onRetry={() => void album.refetch()} />;
-  if (!album.data) return <AlbumSkeleton />;
+  if (!data) return <AlbumSkeleton />;
 
-  const data = album.data;
   const artists = data.artists.map((a) => a.name).join(', ');
-  const tracks = data.tracks;
   // Album tracks carry no artist or artwork of their own; the queue credits the album's.
   const context = {
     source: { title: data.title, type: 'album' as const, id: data.id },
     fallbackArtwork: data.thumbnail,
     fallbackArtists: data.artists,
   };
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery('');
+  };
+  const playableTracks = numberedTracks.filter((t) => !t.unavailable);
+
   return (
     <>
       <DetailHeader
         info={data}
         source={context.source}
-        canPlay={tracks.length > 0}
+        canPlay={numberedTracks.length > 0}
         motion={motion}
-        onPlay={() => playList(tracks, 0, context)}
-        onShuffle={() => shuffleList(tracks, context)}
+        onPlay={() => playList(numberedTracks, 0, context)}
+        onShuffle={() => shuffleList(numberedTracks, context)}
+        rightActions={
+          <AlbumActions
+            albumId={data.id}
+            albumTitle={data.title}
+            tracks={numberedTracks}
+            context={context}
+            searchOpen={searchOpen}
+            onToggleSearch={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+          />
+        }
       />
-      <TrackList
-        tracks={tracks}
-        variant="album"
-        fallbackArtwork={data.thumbnail}
-        fallbackArtists={data.artists}
-        source={context.source}
-      />
+      {searchOpen && (
+        <AlbumSearchBar
+          query={searchQuery}
+          matchCount={visibleTracks.length}
+          totalCount={numberedTracks.length}
+          onChange={setSearchQuery}
+          onClose={closeSearch}
+        />
+      )}
+      {visibleTracks.length > 0 ? (
+        <TrackList
+          tracks={visibleTracks}
+          variant="album"
+          fallbackArtwork={data.thumbnail}
+          fallbackArtists={data.artists}
+          source={context.source}
+          onPlayTrack={
+            normalizedQuery
+              ? (track) => {
+                  const index = playableTracks.findIndex(
+                    (candidate) => candidate.videoId === track.videoId && candidate.index === track.index,
+                  );
+                  playList(playableTracks, Math.max(0, index), context);
+                }
+              : undefined
+          }
+        />
+      ) : (
+        <div className="mx-(--body-gutter) py-10 text-center type-body text-secondary">
+          No songs matching “{searchQuery.trim()}”
+        </div>
+      )}
       <footer className={detailFooter}>
         <p>{data.subtitle}</p>
         <p>{data.meta}</p>

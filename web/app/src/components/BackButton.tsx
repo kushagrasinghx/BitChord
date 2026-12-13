@@ -12,6 +12,9 @@ const variants = {
     'bg-white/10 [color:var(--artist-icon,#ffffff)] [backdrop-filter:blur(22px)_saturate(180%)] ring-1 ring-white/25 shadow-[0_4px_16px_#00000033,inset_0_1px_0_rgba(255,255,255,0.28)] hover:bg-white/20',
 };
 
+/** Pure frosted-glass circular icon button shared by hero overlay controls. */
+export const overlayGlassButtonClass = `${base} ${variants.overlay}`;
+
 /**
  * The chevron at the top of a detail page. It steps back through the history
  * it came from, and falls back to `fallback` when the page was opened directly

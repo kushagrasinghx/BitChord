@@ -4461,6 +4461,8 @@ private fun BitChordApp(
                             onBlockedControl = showHostOnlyNotice,
                             dock = activeDock,
                             pull = playerSheetMotion.takeIf { !reducePlayerMotion },
+                            isLiked = likeStatusOf(song) == LikeStatus.LIKE,
+                            onToggleLike = { toggleLikeOf(song) }.takeIf { signedIn || song.localUri != null },
                             modifier = Modifier.fillMaxWidth(),
                             autoMixArtwork = miniArtwork,
                         )

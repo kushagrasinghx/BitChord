@@ -291,6 +291,8 @@ fun SettingsScreen(
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
+    val miniPlayerLike by AppSettings.miniPlayerLike.collectAsStateWithLifecycle()
+    val miniPlayerVinyl by AppSettings.miniPlayerVinyl.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
@@ -1164,6 +1166,36 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setReduceDynamicBlur(!reduceDynamicBlur) },
+                )
+            }
+            val miniPlayerLikeTitle = stringResource(R.string.mini_player_like)
+            row(miniPlayerLikeTitle, "mini player", "like", "heart", "favorite") {
+                SettingsRow(
+                    icon = SfIcons.MusicNote,
+                    title = miniPlayerLikeTitle,
+                    subtitle = stringResource(R.string.mini_player_like_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = miniPlayerLike,
+                            onCheckedChange = AppSettings::setMiniPlayerLike,
+                        )
+                    },
+                    onClick = { AppSettings.setMiniPlayerLike(!miniPlayerLike) },
+                )
+            }
+            val miniPlayerVinylTitle = stringResource(R.string.mini_player_vinyl)
+            row(miniPlayerVinylTitle, "mini player", "vinyl", "spin", "rotate", "cover") {
+                SettingsRow(
+                    icon = SfIcons.RadioButtonChecked,
+                    title = miniPlayerVinylTitle,
+                    subtitle = stringResource(R.string.mini_player_vinyl_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = miniPlayerVinyl,
+                            onCheckedChange = AppSettings::setMiniPlayerVinyl,
+                        )
+                    },
+                    onClick = { AppSettings.setMiniPlayerVinyl(!miniPlayerVinyl) },
                 )
             }
             val disableBlendEffectsTitle = stringResource(R.string.disable_blend_effects)

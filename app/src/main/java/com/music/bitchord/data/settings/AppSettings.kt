@@ -254,6 +254,8 @@ object AppSettings {
      * not one portable audio file.
      */
     val exportDownloads = MutableStateFlow(false)
+    val miniPlayerLike = MutableStateFlow(true)
+    val miniPlayerVinyl = MutableStateFlow(false)
 
     /**
      * Check the playlists downloaded whole for newly added songs and download
@@ -1052,6 +1054,8 @@ object AppSettings {
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
+        miniPlayerLike.value = prefs.getBoolean(KEY_MINI_PLAYER_LIKE, true)
+        miniPlayerVinyl.value = prefs.getBoolean(KEY_MINI_PLAYER_VINYL, false)
         syncDownloadedPlaylists.value = prefs.getBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, false)
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
@@ -1985,6 +1989,16 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_EXPORT_DOWNLOADS, value).apply()
     }
 
+    fun setMiniPlayerLike(value: Boolean) {
+        miniPlayerLike.value = value
+        prefs.edit().putBoolean(KEY_MINI_PLAYER_LIKE, value).apply()
+    }
+
+    fun setMiniPlayerVinyl(value: Boolean) {
+        miniPlayerVinyl.value = value
+        prefs.edit().putBoolean(KEY_MINI_PLAYER_VINYL, value).apply()
+    }
+
     fun setSyncDownloadedPlaylists(value: Boolean) {
         syncDownloadedPlaylists.value = value
         prefs.edit().putBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, value).apply()
@@ -2412,6 +2426,8 @@ object AppSettings {
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
+    private const val KEY_MINI_PLAYER_LIKE = "mini_player_like"
+    private const val KEY_MINI_PLAYER_VINYL = "mini_player_vinyl"
     private const val KEY_SYNC_DOWNLOADED_PLAYLISTS = "sync_downloaded_playlists"
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
     private const val KEY_CROSSFADE = "crossfade_seconds"

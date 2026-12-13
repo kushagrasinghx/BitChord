@@ -103,10 +103,12 @@ export function useScrubber(pausedByHost = false) {
       element.style.transform = `scaleX(${progress})`;
       if (mix.active || lastMixActive) {
         element.style.opacity = mix.active ? String(mix.alpha) : '';
-        for (const span of [elapsed.current, remaining.current]) {
-          if (span) span.style.opacity = mix.active ? String(1 - mix.cover) : '';
+        if (mixLabel.current) {
+          for (const span of [elapsed.current, remaining.current]) {
+            if (span) span.style.opacity = mix.active ? String(1 - mix.cover) : '';
+          }
+          mixLabel.current.style.opacity = mix.active ? String(mix.cover * (0.35 + 0.65 * mix.alpha)) : '0';
         }
-        if (mixLabel.current) mixLabel.current.style.opacity = mix.active ? String(mix.cover * (0.35 + 0.65 * mix.alpha)) : '0';
         lastMixActive = mix.active;
       }
       const nextElapsed = clock(time);
@@ -124,7 +126,21 @@ export function useScrubber(pausedByHost = false) {
       }
     };
     draw();
-    if (pausedByHost || !audio) return () => cancelAnimationFrame(frame);
+    const resetMixStyles = () => {
+      element.style.opacity = '';
+      if (mixLabel.current) {
+        for (const span of [elapsed.current, remaining.current]) {
+          if (span) span.style.opacity = '';
+        }
+        mixLabel.current.style.opacity = '0';
+      }
+    };
+    if (pausedByHost || !audio) {
+      return () => {
+        cancelAnimationFrame(frame);
+        resetMixStyles();
+      };
+    }
     const onSeeked = () => {
       cancelAnimationFrame(frame);
       draw();
@@ -133,6 +149,7 @@ export function useScrubber(pausedByHost = false) {
     return () => {
       cancelAnimationFrame(frame);
       audio.removeEventListener('seeked', onSeeked);
+      resetMixStyles();
     };
   }, [status, deck, dragging, mixing, pausedByHost, nowPlaying?.videoId, nowPlaying?.durationSec]);
 

@@ -380,7 +380,7 @@ object InnerTubeXResolver {
             // A live broadcast's video-only URL is a window that ends in
             // seconds, like its audio one; no picture beats a frozen one.
             val candidate = found.videoUrl?.takeUnless(StreamResolver::isLiveUrl)
-            if (candidate == null) { skip += found.profileId; continue }
+            if (candidate == null) { skip += found.profileId; return@repeat }
             // The identity the fetch must carry: the client's own, with
             // whatever the extractor minted winning over it.
             val candidateHeaders = PlayerClient.forStreamUrl(candidate).mediaHeaders() + found.headers

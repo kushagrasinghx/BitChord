@@ -776,6 +776,7 @@ internal fun PlayerActionRow(
     lyricsOpen: Boolean,
     queueOpen: Boolean,
     repeatMode: Int,
+    shuffleEnabled: Boolean,
     queueRepeatBadgePresence: State<Float>,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
@@ -827,34 +828,30 @@ internal fun PlayerActionRow(
                 onParty = onListenTogether,
                 onOpenMembers = onOpenListenTogetherMembers,
             )
-            val repeatIcon = when (repeatMode) {
-                RepeatModes.ALL -> BitChordIcons.QueueRepeat
-                RepeatModes.ONE -> BitChordIcons.QueueRepeatOne
-                else -> null
+            val (badgeIcon, badgeStatus) = when {
+                repeatMode == RepeatModes.ONE -> BitChordIcons.QueueRepeatOne to Res.string.repeat_one
+                shuffleEnabled -> BitChordIcons.Shuffle to Res.string.shuffle_on
+                repeatMode == RepeatModes.ALL -> BitChordIcons.QueueRepeat to Res.string.repeat_all
+                else -> null to null
             }
             // Keep the glyphs' shared artwork blend, but lay the press disc
             // behind that layer so its translucency isn't dodged with the ink.
-            val blendInParent = repeatIcon != null && LocalPlayerChrome.current
+            val blendInParent = badgeIcon != null && LocalPlayerChrome.current
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
                     .offset { IntOffset(-(closeIn.toPx() * compactness.value).roundToInt(), 0) }
-                    .then(if (repeatIcon != null) Modifier.queueRepeatDisc(queueRepeatBadgePresence) else Modifier)
+                    .then(if (badgeIcon != null) Modifier.queueRepeatDisc(queueRepeatBadgePresence) else Modifier)
                     .then(
                         when {
                             blendInParent && queueOpen && !BOTTOM_ROW_BRIGHT -> Modifier.additiveChrome(true)
                             blendInParent -> Modifier.brightRowChrome(blendInParent)
                             // Even in plain mode, the cut-out must erase only queue ink.
-                            repeatIcon != null -> Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            badgeIcon != null -> Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             else -> Modifier
                         },
                     ),
             ) {
-                val repeatStatus = if (queueOpen) null else when (repeatMode) {
-                    RepeatModes.ALL -> stringResource(Res.string.repeat_all)
-                    RepeatModes.ONE -> stringResource(Res.string.repeat_one)
-                    else -> null
-                }
                 BottomGlyph(
                     icon = BitChordIcons.Queue,
                     contentDescription = stringResource(Res.string.up_next),
@@ -862,13 +859,13 @@ internal fun PlayerActionRow(
                     highlighted = queueOpen,
                     haptic = if (queueOpen) Haptic.Tap else Haptic.Expand,
                     vibrant = true,
-                    statusDescription = repeatStatus,
+                    statusDescription = if (!queueOpen && badgeStatus != null) stringResource(badgeStatus) else null,
                     blendInParent = blendInParent,
                 )
-                if (repeatIcon != null) {
+                if (badgeIcon != null) {
                     // Draw above the selected cut-out, not into it. This overlay
                     // measures only after the unchanged button fixes the size.
-                    QueueRepeatBadge(repeatIcon, queueRepeatBadgePresence, blendInParent, Modifier.matchParentSize())
+                    QueueRepeatBadge(badgeIcon, queueRepeatBadgePresence, blendInParent, Modifier.matchParentSize())
                 }
             }
         }
@@ -876,9 +873,9 @@ internal fun PlayerActionRow(
 }
 
 @Composable
-internal fun rememberQueueRepeatBadgePresence(queueOpen: Boolean, repeatMode: Int): State<Float> {
+internal fun rememberQueueRepeatBadgePresence(queueOpen: Boolean, repeatMode: Int, shuffleEnabled: Boolean): State<Float> {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val showBadge = !queueOpen && (repeatMode == RepeatModes.ALL || repeatMode == RepeatModes.ONE)
+    val showBadge = !queueOpen && (shuffleEnabled || repeatMode == RepeatModes.ALL || repeatMode == RepeatModes.ONE)
     // Follow selection rather than deck visibility. Keep the animation above the
     // deck so it can be in flight when the deck reappears on Back from the queue.
     val target = if (showBadge) 1f else 0f

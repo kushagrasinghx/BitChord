@@ -41,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
@@ -724,7 +726,7 @@ private fun SleepTimerHeader(title: String, subtitle: String, onBack: () -> Unit
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontSize = 17.sp,
                     lineHeight = 21.sp,
-                    letterSpacing = (-0.3).sp,
+                    letterSpacing = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0.sp else (-0.3).sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
                 color = colors.label,

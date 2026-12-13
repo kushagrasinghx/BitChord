@@ -2115,7 +2115,7 @@ internal fun LyricsPanel(
                         Text(
                             text = sectionTitle.uppercase(),
                             style = MaterialTheme.typography.labelMedium.copy(
-                                letterSpacing = 1.3.sp,
+                                letterSpacing = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0.sp else 1.3.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.5.sp,
                             ),

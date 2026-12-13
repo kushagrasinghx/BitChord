@@ -19,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -139,7 +141,7 @@ fun ReplayCreditCard(
                     text = stringResource(Res.string.your_listening_experience).uppercase(Locale.getDefault()),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.W700,
-                    letterSpacing = 1.4.sp,
+                    letterSpacing = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0.sp else 1.4.sp,
                     lineHeight = 13.sp,
                     color = Color.White.copy(alpha = 0.72f),
                     modifier = Modifier.weight(1f),
@@ -171,7 +173,7 @@ fun ReplayCreditCard(
                 text = label.uppercase(Locale.ROOT),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.W700,
-                letterSpacing = 1.8.sp,
+                letterSpacing = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0.sp else 1.8.sp,
                 color = Color.White.copy(alpha = 0.65f),
             )
 
@@ -204,7 +206,7 @@ fun ReplayCreditCard(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 7.sp,
                             lineHeight = 8.sp,
-                            letterSpacing = 0.8.sp,
+                            letterSpacing = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0.sp else 0.8.sp,
                             color = Color.White.copy(alpha = 0.55f),
                             // Both lines to the right edge, not just the block.
                             // Column alignment places the text *box*; inside it

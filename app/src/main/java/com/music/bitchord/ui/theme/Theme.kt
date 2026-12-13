@@ -142,7 +142,30 @@ private val VazirmatnTypography = Typography(
     bodyMedium = TextStyle(fontWeight = FontWeight.W400, fontSize = 14.sp),
     labelMedium = TextStyle(fontWeight = FontWeight.W600, fontSize = 12.sp),
     labelSmall = TextStyle(fontWeight = FontWeight.W600, fontSize = 11.sp),
-).withFamily(Vazirmatn)
+).withFamily(Vazirmatn).withoutLetterSpacing()
+
+/**
+ * Letter spacing breaks cursive joining in Persian/Arabic script, so the
+ * Vazirmatn scale carries none — including the Material defaults for the
+ * styles it does not set explicitly.
+ */
+private fun Typography.withoutLetterSpacing() = Typography(
+    displayLarge = displayLarge.copy(letterSpacing = 0.sp),
+    displayMedium = displayMedium.copy(letterSpacing = 0.sp),
+    displaySmall = displaySmall.copy(letterSpacing = 0.sp),
+    headlineLarge = headlineLarge.copy(letterSpacing = 0.sp),
+    headlineMedium = headlineMedium.copy(letterSpacing = 0.sp),
+    headlineSmall = headlineSmall.copy(letterSpacing = 0.sp),
+    titleLarge = titleLarge.copy(letterSpacing = 0.sp),
+    titleMedium = titleMedium.copy(letterSpacing = 0.sp),
+    titleSmall = titleSmall.copy(letterSpacing = 0.sp),
+    bodyLarge = bodyLarge.copy(letterSpacing = 0.sp),
+    bodyMedium = bodyMedium.copy(letterSpacing = 0.sp),
+    bodySmall = bodySmall.copy(letterSpacing = 0.sp),
+    labelLarge = labelLarge.copy(letterSpacing = 0.sp),
+    labelMedium = labelMedium.copy(letterSpacing = 0.sp),
+    labelSmall = labelSmall.copy(letterSpacing = 0.sp),
+)
 
 /** Applies [family] to every style in the scale, so nothing is left on Roboto. */
 private fun Typography.withFamily(family: FontFamily) = Typography(

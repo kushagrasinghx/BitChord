@@ -47,6 +47,7 @@ import com.music.bitchord.data.sources.addon.AddonAuth
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
+import java.text.Collator
 import java.util.Locale
 
 /** Language tag paired with its display-name string.
@@ -203,8 +204,19 @@ fun AppLanguageDialog(
             // [TranslationLanguageDialog] — sixteen rows is short enough not
             // to need that dialog's filter field, but still taller than the
             // card should get to stay centred on a phone.
+            // Sorted by the name as shown, in the current language's own
+            // collation, so a language sits where its displayed name falls
+            // alphabetically (e.g. فارسی among the ف names) instead of at
+            // the end of the declaration order.
+            val context = LocalContext.current
+            val sortedLanguages = remember(currentLanguage) {
+                val collator = Collator.getInstance(Locale.forLanguageTag(currentLanguage))
+                SUPPORTED_LANGUAGES.sortedWith { a, b ->
+                    collator.compare(context.getString(a.nameRes), context.getString(b.nameRes))
+                }
+            }
             LazyColumn(modifier = Modifier.heightIn(max = LANGUAGE_LIST_MAX_HEIGHT)) {
-                items(SUPPORTED_LANGUAGES, key = { it.tag }) { language ->
+                items(sortedLanguages, key = { it.tag }) { language ->
                     AlertRule()
                     LanguageRow(
                         language = language,

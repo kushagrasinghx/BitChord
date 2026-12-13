@@ -471,12 +471,13 @@ object BitChordIcons {
         }.build()
     }
 
-    /** Plain chevron — a disclosure hint, not a directional arrow. */
+    /** Disclosure chevron: points towards "forward", so it mirrors in RTL. */
     val ChevronRight: ImageVector by lazy {
         ImageVector.Builder(
             name = "bc_chevron_right",
             defaultWidth = 24.dp, defaultHeight = 24.dp,
             viewportWidth = 24f, viewportHeight = 24f,
+            autoMirror = true,
         ).apply {
             path(
                 stroke = stroke,

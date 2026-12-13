@@ -58,9 +58,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.FocusRequester
@@ -628,6 +631,7 @@ private fun SuggestionRow(
     onFill: (() -> Unit)?,
     onClick: () -> Unit,
 ) {
+    val layoutDirection = LocalLayoutDirection.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -670,7 +674,13 @@ private fun SuggestionRow(
                     Icons.Rounded.NorthWest,
                     contentDescription = stringResource(Res.string.recent_search_edit, term),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    // The fill arrow points up towards the field's start;
+                    // mirror it in RTL so it still points that way.
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer {
+                            scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+                        },
                 )
             }
         } else {

@@ -51,6 +51,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -377,7 +379,7 @@ fun IosMenuRow(
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontSize = 17.sp,
                     lineHeight = 21.sp,
-                    letterSpacing = (-0.3).sp,
+                    letterSpacing = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0.sp else (-0.3).sp,
                 ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

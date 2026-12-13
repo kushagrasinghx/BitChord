@@ -84,6 +84,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -240,6 +243,10 @@ internal fun PlayerScrubber(
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     // One clock for the bar and the "Mixing" label, so they breathe on the same beat.
     val mixPulse = rememberMixPulse({ mixBlend.value }, enabled = !reduceAnimation)
+    // Media timelines run left-to-right in every locale: elapsed on the
+    // left, remaining on the right, fill growing rightward. Mirroring them
+    // in RTL locales would reverse the direction of time.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Column(Modifier.fillMaxWidth()) {
         val ink = sliderInk()
         ThinSlider(
@@ -303,6 +310,7 @@ internal fun PlayerScrubber(
                 MixingLabel(mixPulse, Modifier.align(Alignment.Center))
             }
         }
+    }
     }
 }
 
@@ -661,6 +669,9 @@ internal fun TransportRow(
         active = animationsActive && !isLoading && playVector.root.size > 0 && pauseVector.root.size > 0,
         reduceMotion = reduceAnimation,
     )
+    // Transport controls keep their physical order in RTL locales too:
+    // previous on the left, next on the right, as on every media player.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         // SpaceAround, not SpaceEvenly: the outer margins take half a gap, so
@@ -713,6 +724,7 @@ internal fun TransportRow(
             skipMotion = nextMotion,
         )
     }
+    }
 }
 
 /** ThinSlider's fixed touch target at the volume bar's size: 10dp + 22dp. */
@@ -730,6 +742,8 @@ internal fun VolumeRow(
     onValueChangeFinished: () -> Unit,
 ) {
     val chrome = LocalPlayerChrome.current
+    // Volume grows left-to-right like the seek bar, in RTL locales too.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -761,6 +775,7 @@ internal fun VolumeRow(
             modifier = Modifier.size(20.dp).brightRowChrome(chrome),
         )
     }
+    }
 }
 
 /**
@@ -791,6 +806,9 @@ internal fun PlayerActionRow(
     val inParty = rememberPartyBadge().inParty
     // Just the output glyph in the middle.
     val compact = !queueOpen && !showPartyButton && !inParty
+    // Lyrics left, queue right, in RTL locales too — the player's bottom
+    // row keeps its physical layout like the transport above it.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Sized for the wider of the two capsules — the three-up one — whether
         // that or the output/party one is up, so the lyrics and queue glyphs
@@ -909,6 +927,7 @@ internal fun PlayerActionRow(
                 )
             }
         }
+    }
     }
 }
 

@@ -30,6 +30,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -47,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -127,10 +131,19 @@ internal val TAB_ICON_LABEL_GAP = 1.dp
  */
 internal val TAB_ICON_SIZE = 28.dp
 
-/** A tab's label: Apple's 10pt, letter-spaced as SF Pro Text sets it. */
+/**
+ * A tab's label: Apple's 10pt, letter-spaced as SF Pro Text sets it. No
+ * spacing in cursive scripts, where it would break the letters' joining —
+ * checked by locale, since the bars force LTR layout direction.
+ */
 @Composable
-internal fun tabLabelStyle(): TextStyle =
-    MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.5.sp)
+internal fun tabLabelStyle(): TextStyle {
+    val cursive = LocalConfiguration.current.locales.get(0)?.language in setOf("fa", "ar", "ur")
+    return MaterialTheme.typography.labelSmall.copy(
+        fontSize = 10.sp,
+        letterSpacing = if (cursive) 0.sp else 0.5.sp,
+    )
+}
 
 /**
  * The spring the selection indicator and the tab glyphs both travel on.
@@ -248,6 +261,10 @@ fun FloatingBottomBar(
         lastHapticTab = selectedIndex
     }
 
+    // The tab bar keeps its LTR order in RTL locales (Home first on the
+    // left, Search last on the right); the indicator maths below also
+    // assumes left-to-right placement.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Box(
         modifier = modifier
             .windowInsetsPadding(floatingBarInsets)
@@ -358,6 +375,7 @@ fun FloatingBottomBar(
                 )
             }
         }
+    }
     }
 }
 

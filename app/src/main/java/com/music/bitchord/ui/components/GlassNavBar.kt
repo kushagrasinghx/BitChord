@@ -39,6 +39,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -143,6 +147,10 @@ fun GlassNavBar(
     // The theme's own glass tint, as the liquid top bar has it — no white wash.
     val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape = pillShape) }
 
+    // The tab bar and its now-playing accessory keep their LTR order in
+    // RTL locales (Home first on the left, Search last on the right, and
+    // the accessory's transport on the right).
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     FloatingTabBar(
         selectedTabKey = selectedIndex,
         scrollConnection = scrollConnection,
@@ -281,6 +289,7 @@ fun GlassNavBar(
             }
         }
     }
+    }
 }
 
 /**
@@ -332,14 +341,17 @@ private fun GlassNowPlaying(
         label = "accessoryPressScale",
     )
 
+    // No letter spacing in cursive scripts, where it breaks joining; the
+    // bar forces LTR layout, so this is checked by locale.
+    val cursive = LocalConfiguration.current.locales.get(0)?.language in setOf("fa", "ar", "ur")
     val titleStyle = MaterialTheme.typography.titleMedium.copy(
         fontSize = ACCESSORY_TITLE_SIZE,
         fontWeight = ACCESSORY_TITLE_WEIGHT,
-        letterSpacing = ACCESSORY_TITLE_TRACKING,
+        letterSpacing = if (cursive) 0.sp else ACCESSORY_TITLE_TRACKING,
     )
     val artistStyle = MaterialTheme.typography.bodyMedium.copy(
         fontSize = ACCESSORY_ARTIST_SIZE,
-        letterSpacing = ACCESSORY_ARTIST_TRACKING,
+        letterSpacing = if (cursive) 0.sp else ACCESSORY_ARTIST_TRACKING,
     )
     val glyphSlot = if (isInline) 32.dp else 40.dp
     val glyphSize = if (isInline) 24.dp else EXPANDED_GLYPH_SIZE

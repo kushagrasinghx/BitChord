@@ -12,6 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -224,6 +227,8 @@ fun KineticText(
     center: Boolean = false,
 ) {
     val clock = LocalSlideClock.current
+    // Letter spacing breaks cursive joining in RTL scripts (Persian/Arabic).
+    val effectiveStyle = if (LocalLayoutDirection.current == LayoutDirection.Rtl) style.copy(letterSpacing = 0.sp) else style
     val words = remember(runs) {
         runs.flatMap { run ->
             run.text.split(' ').filter { it.isNotEmpty() }.map { it to run.bold }
@@ -231,7 +236,7 @@ fun KineticText(
     }
     // Each word is its own text, carrying its side bearings into the gap, so the
     // gap is set well under a typed space to read as one.
-    val gap = style.fontSize.value.dp * 0.16f
+    val gap = effectiveStyle.fontSize.value.dp * 0.16f
     FlowRow(
         modifier = modifier,
         horizontalArrangement = if (center) Arrangement.spacedBy(gap, Alignment.CenterHorizontally) else Arrangement.spacedBy(gap),
@@ -239,7 +244,7 @@ fun KineticText(
         words.forEachIndexed { index, (word, bold) ->
             Text(
                 text = word,
-                style = style,
+                style = effectiveStyle,
                 fontWeight = if (bold) FontWeight.W900 else FontWeight.W500,
                 color = if (bold) color else color.copy(alpha = 0.82f),
                 modifier = Modifier.enter(

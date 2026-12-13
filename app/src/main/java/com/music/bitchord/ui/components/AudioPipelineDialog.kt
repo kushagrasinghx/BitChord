@@ -40,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -881,7 +883,7 @@ private fun PipelineSection(
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.W600,
-                    letterSpacing = 0.5.sp,
+                    letterSpacing = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0.sp else 0.5.sp,
                 ),
                 color = Color.White,
                 modifier = Modifier

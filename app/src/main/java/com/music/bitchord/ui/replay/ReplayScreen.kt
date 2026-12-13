@@ -41,6 +41,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -591,7 +593,7 @@ private fun StatTile(label: String, value: String, dark: Boolean, modifier: Modi
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = textColor.copy(alpha = 0.55f),
-            letterSpacing = 1.sp,
+            letterSpacing = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0.sp else 1.sp,
         )
     }
 }

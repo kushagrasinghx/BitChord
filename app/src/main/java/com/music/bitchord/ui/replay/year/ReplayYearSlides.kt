@@ -28,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawWithContent
@@ -136,7 +138,16 @@ private val Setup = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, letterSpacin
 private val Huge = TextStyle(fontWeight = FontWeight.W900, letterSpacing = (-3).sp, color = Color.White)
 private val Detail = TextStyle(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.W600, color = Color.White)
 
-private fun huge(size: TextUnit) = Huge.copy(fontSize = size, lineHeight = size * 0.95f)
+@Composable
+private fun huge(size: TextUnit): TextStyle {
+    // No letter spacing in RTL: it breaks cursive joining in Persian.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return Huge.copy(
+        fontSize = size,
+        lineHeight = size * 0.95f,
+        letterSpacing = if (rtl) 0.sp else Huge.letterSpacing,
+    )
+}
 
 /** A line that sets a card up, arriving word by word from the top of the card. */
 @Composable
@@ -558,7 +569,7 @@ private fun ColumnScope.Clock(year: ReplayYear, accent: Color) {
         )
         Text(
             formatHour(context, peak),
-            style = huge(34.sp).copy(letterSpacing = (-1).sp),
+            style = huge(34.sp),
             modifier = Modifier.slam(clock, reveal, from = 2f),
         )
     }
@@ -572,7 +583,7 @@ private fun ColumnScope.Clock(year: ReplayYear, accent: Color) {
     }
     Text(
         stringResource(title),
-        style = huge(50.sp).copy(letterSpacing = (-1.5).sp),
+        style = huge(50.sp),
         color = accent,
         modifier = Modifier.enter(clock, reveal + 650, fromScale = 0.5f, fromY = 0.dp, haptic = Haptic.Tap),
     )
@@ -643,7 +654,7 @@ private fun ColumnScope.ArtistReveal(year: ReplayYear, accent: Color, confetti: 
             clock.beat(from + step / 2, Haptic.Tap)
             Text(
                 "#$rank  ${artist.title}",
-                style = huge(34.sp).copy(letterSpacing = (-1).sp),
+                style = huge(34.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = Color.White.copy(alpha = 0.9f),
@@ -673,7 +684,7 @@ private fun ColumnScope.ArtistReveal(year: ReplayYear, accent: Color, confetti: 
                 .slam(clock, reveal, from = 2.4f),
         )
     }
-    KineticText(listOf(HeadlineRun(top.title, bold = true)), start = reveal + 420, style = huge(46.sp).copy(letterSpacing = (-1.5).sp))
+    KineticText(listOf(HeadlineRun(top.title, bold = true)), start = reveal + 420, style = huge(46.sp))
     Spacer(Modifier.height(8.dp))
     Text(
         stringResource(R.string.replay_year_minutes_together, grouped(top.ms / 60_000)) +
@@ -741,7 +752,7 @@ private fun ColumnScope.SongReveal(year: ReplayYear, accent: Color, confetti: Li
     }
     Text(
         song.title.take(typed),
-        style = huge(42.sp).copy(letterSpacing = (-1.2).sp),
+        style = huge(42.sp),
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
@@ -778,7 +789,7 @@ private fun ColumnScope.RankList(title: String, rows: List<ReplayRow>, circular:
         ) {
             Text(
                 "${row.rank}",
-                style = huge(if (lead) 46.sp else 32.sp).copy(letterSpacing = (-1).sp),
+                style = huge(if (lead) 46.sp else 32.sp),
                 color = if (lead) accent else Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.width(44.dp),
             )
@@ -899,7 +910,7 @@ private fun ColumnScope.Discovery(year: ReplayYear, accent: Color) {
             Spacer(Modifier.width(10.dp))
             Text(
                 pluralStringResource(word, count),
-                style = huge(28.sp).copy(letterSpacing = (-0.5).sp),
+                style = huge(28.sp),
                 modifier = Modifier.padding(bottom = 12.dp),
             )
         }
@@ -925,7 +936,7 @@ private fun ColumnScope.Summary(year: ReplayYear, accent: Color) {
         Spacer(Modifier.width(16.dp))
         Text(
             stringResource(R.string.replay_year_summary_title, year.year.toString()),
-            style = huge(44.sp).copy(letterSpacing = (-1.5).sp),
+            style = huge(44.sp),
             modifier = Modifier.enter(clock, 450),
         )
     }
@@ -993,7 +1004,7 @@ private fun SummaryStat(label: String, value: String, start: Long, modifier: Mod
     val clock = LocalSlideClock.current
     Column(modifier.enter(clock, start, fromScale = 0.7f)) {
         Text(label, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.W700), color = Color.White.copy(alpha = 0.7f))
-        Text(value, style = huge(30.sp).copy(letterSpacing = (-0.8).sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = huge(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

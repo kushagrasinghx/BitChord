@@ -1498,4 +1498,7 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="export_m3u8" translatable="false">Export as M3U8</string>
+    <string name="export_m3u8_success" translatable="false">Playlist exported as M3U8</string>
+    <string name="export_m3u8_failed" translatable="false">Failed to export playlist</string>
 </resources>

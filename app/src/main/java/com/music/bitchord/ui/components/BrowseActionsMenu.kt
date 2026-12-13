@@ -120,6 +120,7 @@ fun BrowseActionsMenu(
      * from something other than a real browse id (a Local Music grouping).
      */
     onShare: (() -> Unit)? = null,
+    onExportM3u8: (() -> Unit)? = null,
     /**
      * Set whenever [target] is a playlist, regardless of who owns it — pinning
      * doesn't touch the account, only what sits at the top of this device's
@@ -253,6 +254,9 @@ fun BrowseActionsMenu(
             }
             onShare?.let {
                 ActionRow(SfIcons.Share, stringResource(R.string.share), onClick = it)
+            }
+            onExportM3u8?.let {
+                ActionRow(SfIcons.FileUpload, stringResource(R.string.export_m3u8), onClick = it)
             }
             onTogglePin?.let {
                 ActionRow(

@@ -138,13 +138,17 @@ internal fun rememberCanvasArtwork(song: Song, displayAllowed: Boolean = true): 
     // which is the flicker. A different song keys differently and starts
     // clean; the same-titled-impostor case is guarded where the clip is
     // adopted, by [CanvasArtwork.matches].
-    var canvas by remember(song.title, song.artist) { mutableStateOf<CanvasArtwork?>(null) }
+    // Primary artist only: the credit flips across a version switch
+    // ("Karan Aujla" <-> "Karan Aujla, Ikky") and keying on the whole
+    // credit reset a known clip to null mid-song.
+    val canvasArtist = song.artist.substringBefore(',').substringBefore('&').trim()
+    var canvas by remember(song.title, canvasArtist) { mutableStateOf<CanvasArtwork?>(null) }
     // Whether a lookup for this song has actually completed under the
     // current source settings. "No animated clip found" may only be
     // published once this is true and nothing was found; before that the
     // honest status is still searching (or waiting for an unmetered
     // connection), never a miss that was never looked for.
-    var searched by remember(song.title, song.artist, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+    var searched by remember(song.title, canvasArtist, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
         mutableStateOf(false)
     }
     // Keyed on [searchAllowedNow], not [canvasAllowedNow]: toggling the
@@ -200,6 +204,13 @@ internal fun rememberCanvasArtwork(song: Song, displayAllowed: Boolean = true): 
         canvas = adoptCanvas(
             canvas, PlayerPlatform.host.canvasFor(song), song, disableSpotifyCanvas,
         )
+        // Existence publishes the moment it is known, video mode or not:
+        // the upgrade pass below delays the final publish by 6s+, and a
+        // version flip cancelling this effect lost it entirely, so the
+        // menu denied a clip that had already been found.
+        if (canvas != null) {
+            CanvasMenuStatus.publish(song.videoId, hasClip = true, searching = canvasRank(canvas) < 3)
+        }
         // A first miss is often just early: the video twin is still
         // warming (Convert proves it seconds later) or extraction was
         // refused once. Settling on it published "No animated clip
@@ -262,14 +273,18 @@ internal fun rememberCanvasArtwork(song: Song, displayAllowed: Boolean = true): 
     // new song clears it below.
     val hasClipNow = knownClip != null
     LaunchedEffect(hasClipNow, song.videoId, displayAllowed) {
-        if (hasClipNow && displayAllowed) {
-            // Which source supplied the live art, in Copy log: Apple,
-            // Spotify, or the official-video loop.
-            com.music.bitchord.data.TrackLog.d(
-                "Canvas",
-                "live album art showing for '${song.title}' from ${knownClip?.source}",
-                song.videoId,
-            )
+        if (hasClipNow) {
+            if (displayAllowed) {
+                // Which source supplied the live art, in Copy log: Apple,
+                // Spotify, or the official-video loop.
+                com.music.bitchord.data.TrackLog.d(
+                    "Canvas",
+                    "live album art showing for '${song.title}' from ${knownClip?.source}",
+                    song.videoId,
+                )
+            }
+            // Existence is not display: in video mode the clip is gated
+            // off the cover, but the menu row must still say it exists.
             CanvasMenuStatus.publish(song.videoId, hasClip = true, searching = false)
         } else if (WavrCanvasStatus.clipSongId.value != song.videoId) {
             WavrCanvasStatus.hasClip.value = false

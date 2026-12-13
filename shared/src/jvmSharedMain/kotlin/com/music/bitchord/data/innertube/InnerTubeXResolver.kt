@@ -11,6 +11,7 @@ import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
 import com.metrolist.innertubex.extraction.PoTokenResult
+import com.metrolist.innertubex.extraction.StreamResolveException
 import com.metrolist.innertubex.extraction.TokenProvider
 import com.metrolist.innertubex.extraction.TokenProviderCapabilities
 
@@ -151,7 +152,7 @@ object InnerTubeXResolver {
             get() = poTokens?.capabilities ?: TokenProviderCapabilities(providers = emptySet(), usesWebView = false)
 
         override suspend fun getPoToken(videoId: String, visitorData: String, cookie: String?): PoTokenResult? {
-            val key = "$videoId|$visitorData"
+            val key = "$videoId|$visitorData|${cookie?.hashCode()}"
             poTokenCache[key]?.let { (token, atMs) ->
                 if (MonotonicClock.nowMs() - atMs < PO_TOKEN_TTL_MS) return token
                 poTokenCache.remove(key)
@@ -344,45 +345,80 @@ object InnerTubeXResolver {
         innerTube.cookie = Innertube.cookie
         innerTube.visitorData = Innertube.ensureVisitorData()
         innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
-        val stream = extractor.extract(
-            videoId = videoId,
-            hints = ContentHints(
-                isAgeRestricted = true.takeIf { ageRestricted },
-                wantVideo = true,
-                maxVideoHeight = maxHeight,
-            ).withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true),
-            excludedClients = excludedFor(videoId) + skipClients,
-            audioQuality = AudioQuality.LOW,
-            clientPlaybackNonce = generateClientPlaybackNonce(),
-        ) ?: return null
-        // A live broadcast's video-only URL is a window that ends in seconds,
-        // like its audio one; no picture beats a frozen one.
-        val url = stream.videoUrl?.takeUnless(StreamResolver::isLiveUrl) ?: return null
-        val width = stream.videoWidth ?: 0
-        val height = stream.videoHeight ?: 0
-        val mime = stream.videoMimeType.orEmpty()
-        TrackLog.d(
-            TAG,
-            "video: ${width}x$height $mime ${stream.videoCodecs.orEmpty()} via ${stream.profileId}" +
-                if (ageRestricted) " (age-restricted)" else "",
-            about = videoId,
-        )
-        val resolved = VideoStream(
-            videoId = videoId,
-            url = url,
-            width = width,
-            height = height,
-            mimeType = mime,
-            headers = stream.headers,
-            heights = (stream.availableVideoHeights.orEmpty() + height)
-                .filter { it > 0 }
-                .distinct()
-                .sortedDescending(),
-            profileId = stream.profileId,
-        )
-        if (videoCache.size >= MAX_REMEMBERED) videoCache.clear()
-        videoCache[cacheKey] = resolved to MonotonicClock.nowMs()
-        return resolved
+        // Probe before trusting, as the audio path does: a minted picture
+        // URL googlevideo refuses (403 past the first megabyte) used to
+        // reach ExoPlayer untested, fail there client by client, and
+        // brick the picture for the session after two refusals (52 Bars:
+        // WEB_CREATOR__po then TVHTML5_SIMPLY__po, both 403). Ask the
+        // next client here instead, where skipping is cheap.
+        val skip = (excludedFor(videoId) + skipClients).toMutableSet()
+        repeat(VIDEO_PROBE_ATTEMPTS) {
+            val found = try {
+                extractor.extract(
+                    videoId = videoId,
+                    hints = ContentHints(
+                        isAgeRestricted = true.takeIf { ageRestricted },
+                        wantVideo = true,
+                        maxVideoHeight = maxHeight,
+                    ).withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true),
+                    excludedClients = skip,
+                    audioQuality = AudioQuality.LOW,
+                    clientPlaybackNonce = generateClientPlaybackNonce(),
+                )
+            } catch (e: StreamResolveException) {
+                // Clients already refused by probe: exhaustion is a miss,
+                // not an age gate — the caller must not re-walk the whole
+                // catalog as age-restricted on top of it.
+                if (skip.isEmpty()) throw e else return null
+            } ?: return null
+            // A live broadcast's video-only URL is a window that ends in
+            // seconds, like its audio one; no picture beats a frozen one.
+            val candidate = found.videoUrl?.takeUnless(StreamResolver::isLiveUrl) ?: return null
+            // The identity the fetch must carry: the client's own, with
+            // whatever the extractor minted winning over it.
+            val candidateHeaders = PlayerClient.forStreamUrl(candidate).mediaHeaders() + found.headers
+            if (StreamResolver.probeMedia(candidate, candidateHeaders, "video/")) {
+                val width = found.videoWidth ?: 0
+                val height = found.videoHeight ?: 0
+                val mime = found.videoMimeType.orEmpty()
+                TrackLog.d(
+                    TAG,
+                    "video: ${width}x$height $mime ${found.videoCodecs.orEmpty()} via ${found.profileId}" +
+                        if (ageRestricted) " (age-restricted)" else "",
+                    about = videoId,
+                )
+                val resolved = VideoStream(
+                    videoId = videoId,
+                    url = candidate,
+                    width = width,
+                    height = height,
+                    mimeType = mime,
+                    headers = candidateHeaders,
+                    heights = (found.availableVideoHeights.orEmpty() + height)
+                        .filter { it > 0 }
+                        .distinct()
+                        .sortedDescending(),
+                    profileId = found.profileId,
+                )
+                if (videoCache.size >= MAX_REMEMBERED) videoCache.clear()
+                videoCache[cacheKey] = resolved to MonotonicClock.nowMs()
+                return resolved
+            }
+            TrackLog.w(
+                TAG,
+                "video: ${found.profileId} probe refused; asking the next client",
+                about = videoId,
+            )
+            // A refused __po URL may be the token, not the client: drop
+            // it so the next client mints a fresh one instead of
+            // reusing the refused token across the whole catalog.
+            if (found.profileId.endsWith("__po")) {
+                poTokenCache.keys.removeAll { it.startsWith("$videoId|") }
+            }
+            skip += found.profileId
+        }
+        return null
+
     }
 
     /**
@@ -393,6 +429,7 @@ object InnerTubeXResolver {
     fun onVideoRefused() {
         // The cached picture URL is the refused one; never hand it out again.
         videoCache.clear()
+        poTokenCache.clear()
         scope.launch { runCatching { cipherService.refreshAfterStreamRejection() } }
     }
 
@@ -431,6 +468,10 @@ object InnerTubeXResolver {
     fun onSessionChanged() {
         excluded.clear()
         minted.clear()
+        // URLs and tokens minted for the old session must not be handed
+        // out under the new one.
+        poTokenCache.clear()
+        videoCache.clear()
         // A new cookie or visitor means a new player config and PoToken binding.
         if (prefs != null) warm(0)
         _sessionGeneration.update { it + 1 }
@@ -455,4 +496,6 @@ object InnerTubeXResolver {
     private const val KEPT_PLAYERS = 3
     private const val PO_TOKEN_TTL_MS = 10 * 60 * 1000L
     private const val VIDEO_CACHE_TTL_MS = 30 * 60 * 1000L
+    /** Clients a picture probe will walk before calling it a miss. */
+    private const val VIDEO_PROBE_ATTEMPTS = 4
 }

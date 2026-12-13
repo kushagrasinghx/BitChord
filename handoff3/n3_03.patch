@@ -806,17 +806,16 @@ diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowP
 index 4b728c83..d0df9ea9 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
-@@ -1058,7 +1058,10 @@ fun NowPlayingScreen(
-     val fullCanvasWindow = playerFillsWindow(windowWidth)
-     val fullBleedArt by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
-     val sessionCanvas = rememberCanvasArtwork(song, displayAllowed = !videoMode)
-         ?.takeUnless { videoMode }
+@@ -1082,6 +1082,9 @@ fun NowPlayingScreen(
+     val sessionCanvas = rememberCanvasArtwork(song, displayAllowed = canvasAllowed)
+         ?.takeUnless { !canvasAllowed }
 +        // wavr.noCanvas: verification-hook runs skip the canvas video — its
 +        // mpv surface crashes headless software-rendered boxes.
 +        ?.takeUnless { System.getProperty("wavr.noCanvas") == "true" }
          ?.nowPlayingRendition(fullCanvasWindow)
      val coverEntry = remember(song.videoId, song.queueEntryId, queue, queueIndex) {
          coverOccurrence(song, queue, queueIndex)
+     }
 @@ -1188,7 +1191,12 @@ fun NowPlayingScreen(
          if (!queueOpen || controlsLocked) queueSelection.clear()
      }

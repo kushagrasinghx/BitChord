@@ -860,7 +860,19 @@ object StreamResolver {
      * [PlayerClient.forStreamUrl] — so this tests the request that matters
      * rather than a more favourable version of it.
      */
-    private fun probe(url: String): Probe {
+    /**
+     * [probe] for a picture URL: same range, same insistence on bytes,
+     * with the headers the picture fetch will really carry and a video
+     * content type expected. True only when googlevideo actually serves it.
+     */
+    fun probeMedia(url: String, headers: Map<String, String>, mimePrefix: String): Boolean =
+        probe(url, headers, mimePrefix) == Probe.OK
+
+    private fun probe(
+        url: String,
+        headers: Map<String, String>? = null,
+        mimePrefix: String = "audio/",
+    ): Probe {
         val length = url.toHttpUrlOrNull()?.queryParameter("clen")?.toLongOrNull()
         val start = if (length != null && length > AUTH_BOUNDARY_BYTES + PROBE_READ_BYTES) AUTH_BOUNDARY_BYTES else 0L
         // A host with no range cap of its own reports Long.MAX_VALUE, which
@@ -875,7 +887,7 @@ object StreamResolver {
         }
         val builder = okhttp3.Request.Builder().url(url)
             .header("Range", range)
-        val sentHeaders = mediaHeadersFor(url)
+        val sentHeaders = headers ?: mediaHeadersFor(url)
         sentHeaders.forEach { (name, value) -> builder.header(name, value) }
         return try {
             prober.newCall(builder.build()).execute().use { response ->
@@ -885,7 +897,7 @@ object StreamResolver {
                     response.code !in 200..299 && response.code != 416 -> Probe.UNREACHABLE
                     // A refusal dressed as a success: an error page, or the
                     // consent/captcha interstitial, rather than audio.
-                    contentType?.startsWith("audio/") != true -> Probe.REFUSED
+                    contentType?.startsWith(mimePrefix) != true -> Probe.REFUSED
                     // Headers can arrive long before a body that never does —
                     // exactly the shaping this whole path exists to sidestep.
                     // Insisting on the bytes is the point: a trickle that

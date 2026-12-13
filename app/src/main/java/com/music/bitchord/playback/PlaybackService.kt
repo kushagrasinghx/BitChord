@@ -8499,7 +8499,21 @@ class PlaybackService : MediaLibraryService() {
         return AudioRouting.kindOf(device.type) ?: AudioRouting.Kind.PHONE
     }
 
+    /**
+     * The direct USB driver claims the DAC from Android, so the framework route
+     * reads as PHONE while audio is really going to the DAC.
+     */
+    private fun usbDirectDacReady(): Boolean {
+        if (AppSettings.bitPerfectMode.value != BitPerfectMode.USB_DIRECT) return false
+        val manager = UsbDirectDevices.manager(this) ?: return false
+        val device = UsbDirectDevices.audioDevice(manager) ?: return false
+        return manager.hasPermission(device)
+    }
+
     private fun shouldEnableFloatOutput(): Boolean {
+        // With float off, Media3 cuts 24-bit sources to 16-bit before the
+        // direct driver sees them. The speaker cap must not apply here.
+        if (usbDirectDacReady()) return true
         val activeDevice = resolveActiveOutputDevice()
         val routeKind = resolveActiveRouteKind(activeDevice)
         val advertisesFloat = activeDevice?.encodings?.contains(AudioFormat.ENCODING_PCM_FLOAT) == true

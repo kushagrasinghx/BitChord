@@ -2547,7 +2547,7 @@ fun NowPlayingScreen(
                                     onOpenMenu = onOpenMenu,
                                     onOpenAlbum = onOpenAlbum,
                                     onOpenArtist = onOpenArtist,
-                                    iconSize = if (queueOpen) 19.dp else 26.dp,
+                                    iconSize = 26.dp,
                                 )
                             },
                             lyricStrip = if (syncedLyricsEnabled && !hideLyricsPreview) {
@@ -4276,7 +4276,7 @@ fun NowPlayingScreen(
                                         active = liked,
                                         haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
                                         showDisc = false,
-                                        iconSize = if (queueOpen) 19.dp else 26.dp,
+                                        iconSize = 26.dp,
                                     )
                                     Spacer(Modifier.width(8.dp))
                                 }
@@ -4321,7 +4321,7 @@ fun NowPlayingScreen(
                                     },
                                     modifier = Modifier.menuAnchor(),
                                     showDisc = false,
-                                    iconSize = if (queueOpen) 19.dp else 26.dp,
+                                    iconSize = 26.dp,
                                 )
                             }
                         }

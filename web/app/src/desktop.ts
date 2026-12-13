@@ -100,6 +100,10 @@ interface DesktopApi {
     save(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
     /** Saves lyrics (`.ttml` or `.lrc`) into Music/BitChord/lyrics; the full path, or null when refused. */
     saveLyrics?(name: string, extension: 'ttml' | 'lrc', content: string): Promise<string | null>;
+    /** Whether a saved song file still exists on disk. */
+    exists?(path: string): Promise<boolean>;
+    /** Removes a saved song file (and matching sidecar lyrics) from disk. */
+    remove?(path: string): Promise<boolean>;
     /** Shows a saved file in the file manager (the songs folder, given null). */
     reveal(path: string | null): Promise<boolean>;
   };

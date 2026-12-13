@@ -210,7 +210,9 @@ async function matchAndStream(
       if (signal?.aborted) return null;
       const stream = await streamOf(source, match.id);
       if (!stream) continue;
-      if (opts.forDownload && stream.transport) continue;
+      if (opts.forDownload && stream.transport && !['flac', 'alac', 'aac', 'he-aac', 'm4a', 'mp4'].includes(stream.format.codec ?? '')) {
+        continue;
+      }
       const served = stream.format;
       if (opts.requireLossless && isLossless(served) !== true) continue;
       if (isLossless(served) === true || statesNothingLossy(served)) {

@@ -486,7 +486,10 @@ object MediaTagger {
             if (uri.scheme == "file") {
                 File(requireNotNull(uri.path)).writeBytes(bytes)
             } else {
-                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+                val stream = runCatching {
+                    context.contentResolver.openOutputStream(uri, "wt")
+                }.getOrNull() ?: context.contentResolver.openOutputStream(uri, "rwt")
+                stream?.use { it.write(bytes) }
             }
         }.onFailure { Log.w(TAG, "could not write tags to $uri: ${it.message}") }
     }

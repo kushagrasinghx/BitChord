@@ -62,6 +62,7 @@ export interface TrayState extends ThumbarState {
   muted: boolean;
   canRate: boolean;
   canRadio?: boolean;
+  radioActive?: boolean;
   liked: boolean;
   title: string | null;
   artist: string | null;

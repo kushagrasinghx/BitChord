@@ -908,6 +908,12 @@ fun NowPlayingScreen(
      * freshest duration is.
      */
     onSeekFraction: (Float) -> Unit,
+    /**
+     * Seek by an offset from the playhead, for double-tap. Resolved by the host
+     * against the player's live position, so quick repeats add up. Returns false
+     * when the track has no room left that way.
+     */
+    onSeekBy: (Long) -> Boolean,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleAutoplay: () -> Unit,
@@ -1884,6 +1890,22 @@ fun NowPlayingScreen(
         haptics.play(Haptic.Select)
         scrub.release(onSeekFraction)
     }
+    val seekStepSeconds by PlayerSettings.doubleTapSeekSeconds.collectAsStateWithLifecycle()
+    val seekFlash = remember(song.videoId) { SeekFlashState() }
+    val onDoubleTapSeek: (Boolean) -> Unit = { forward ->
+        if (controlsLocked) {
+            onBlockedControl()
+        } else {
+            PlayerPlatform.host.onAutoMixScrubIntent()
+            // A scrub still settling would keep holding the bar at its old spot.
+            scrub.pendingSeek = null
+            val deltaMs = seekStepSeconds * 1_000L
+            if (onSeekBy(if (forward) deltaMs else -deltaMs)) {
+                haptics.play(Haptic.Select)
+                seekFlash.show(forward, seekStepSeconds)
+            }
+        }
+    }
     val onVolumeChange: (Float) -> Unit = volume::drag
     val onVolumeChangeFinished: () -> Unit = volume::release
 
@@ -2469,7 +2491,11 @@ fun NowPlayingScreen(
                                 ) {
                                     queueOpen = false
                                     closeLyrics()
-                                },
+                                }
+                                .doubleTapSeek(
+                                    enabled = !panelOpen && !showAudioPipeline && !showCast,
+                                    onDoubleTap = onDoubleTapSeek,
+                                ),
                         ) {
                             // A music video where the window doesn't make it the
                             // whole screen — a tablet held sideways: the picture
@@ -2521,6 +2547,7 @@ fun NowPlayingScreen(
                                     .graphicsLayer { alpha = if (panelOpen) 0f else dockFade() },
                                 bestPart = { BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value }) },
                             )
+                            SeekFlash(seekFlash, Modifier.matchParentSize())
                         }
                     },
                     actions = playerActions,
@@ -3211,6 +3238,7 @@ fun NowPlayingScreen(
                     // above SlidingPlayerDeck. The deck still lays out and animates normally.
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val queueHostHeight = maxHeight
+                        SeekFlash(seekFlash, Modifier.matchParentSize().zIndex(1f))
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -3304,6 +3332,19 @@ fun NowPlayingScreen(
                                     if (drag != null) verticalDrag(drag.id) { it.consume() }
                                 }
                             }
+                            // Innermost, so buttons get a tap first; before the
+                            // padding, so the gutters count too.
+                            .doubleTapSeek(
+                                enabled = !lyricsOpen && !queueOpen && !showAudioPipeline && !showCast,
+                                // Inside this area the canvas's tap-to-hide waits
+                                // for a possible second tap.
+                                onSingleTap = if (spotifyCanvasPresentation && !mixing) {
+                                    { spotifyCanvasControlsOpen = !spotifyCanvasControlsOpen }
+                                } else {
+                                    null
+                                },
+                                onDoubleTap = onDoubleTapSeek,
+                            )
                             .padding(horizontal = PLAYER_GUTTER),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {

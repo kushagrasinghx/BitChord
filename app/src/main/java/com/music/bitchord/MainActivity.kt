@@ -237,6 +237,7 @@ import com.music.bitchord.playback.toSong
 import com.music.bitchord.playback.toDirectYouTubeMediaItem
 import com.music.bitchord.playback.toggleAutoplay
 import com.music.bitchord.playback.toggleShuffle
+import com.music.bitchord.playback.seekByTarget
 import com.music.bitchord.playback.upgradeQuality
 import com.music.bitchord.playback.revertToOriginal
 import com.music.bitchord.playback.swapToVersion
@@ -2684,6 +2685,14 @@ private fun BitChordApp(
                         )
                     }
                 }
+            },
+            onSeekBy = { deltaMs ->
+                val player = controller
+                val target = player?.let {
+                    seekByTarget(it.currentPosition, deltaMs, it.duration, SEEK_END_GUARD_MS)
+                }
+                if (target != null) player.seekTo(target)
+                target != null
             },
             onSeek = { target ->
                 controller?.let { player ->

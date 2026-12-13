@@ -272,6 +272,8 @@ interface PlayerSettingsSource {
     /** Hides the lyrics preview strip on the main and mini player screens. */
     val hideLyricsPreview: StateFlow<Boolean>
     val showQueueHistory: StateFlow<Boolean>
+    /** How far one double-tap on the player seeks. */
+    val doubleTapSeekSeconds: StateFlow<Int>
     val hideVolumeBar: StateFlow<Boolean>
     /** Hide the device status bar while the player is up. Always false where there is none. */
     val hideStatusBar: StateFlow<Boolean>

@@ -295,6 +295,7 @@ fun SettingsScreen(
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
+    val doubleTapSeekSeconds by AppSettings.doubleTapSeekSeconds.collectAsStateWithLifecycle()
     val hideStatusBarInPlayer by AppSettings.hideStatusBarInPlayer.collectAsStateWithLifecycle()
     val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
     val showQueueHistory by AppSettings.showQueueHistory.collectAsStateWithLifecycle()
@@ -1741,6 +1742,16 @@ fun SettingsScreen(
                     onClick = { AppSettings.setStopOnTaskRemoved(!stopOnTaskRemoved) },
                 )
             }
+            val doubleTapSeekTitle = stringResource(R.string.double_tap_seek)
+            row(doubleTapSeekTitle, "seek", "skip", "rewind", "player") {
+                SettingsRow(
+                    icon = SfIcons.Clock,
+                    title = doubleTapSeekTitle,
+                    subtitle = stringResource(R.string.double_tap_seek_subtitle),
+                    value = stringResource(R.string.double_tap_seek_value, doubleTapSeekSeconds),
+                    onClick = { onOpenChoice(SettingsChoiceKind.DOUBLE_TAP_SEEK) },
+                )
+            }
             val hideVolumeBarTitle = stringResource(R.string.hide_volume_bar)
             row(hideVolumeBarTitle, "volume", "player") {
                 SettingsRow(
@@ -3090,6 +3101,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
+    DOUBLE_TAP_SEEK(R.string.double_tap_seek),
 }
 
 /** The main page's list of categories: a glyph and a name each, and a chevron into it. */
@@ -3206,6 +3218,19 @@ fun SettingsChoicePage(
                     // Leaving the mode needs no warning; entering it hands
                     // volume to the DAC, at full scale.
                     if (mode == BitPerfectMode.OFF) AppSettings.setBitPerfectMode(mode) else onConfirmBitPerfect(mode)
+                }
+            }
+
+            SettingsChoiceKind.DOUBLE_TAP_SEEK -> {
+                val selected by AppSettings.doubleTapSeekSeconds.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = AppSettings.DOUBLE_TAP_SEEK_OPTIONS,
+                    selected = selected,
+                    label = { stringResource(R.string.double_tap_seek_value, it) },
+                    footer = stringResource(R.string.double_tap_seek_subtitle),
+                ) { seconds ->
+                    AppSettings.setDoubleTapSeekSeconds(seconds)
+                    onChosen()
                 }
             }
 

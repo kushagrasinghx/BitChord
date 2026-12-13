@@ -4,7 +4,7 @@ import { readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, join, normalize, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { ensureAppFolders } from './appPaths';
-import { readEmbeddedCover, readMediaTags, type EmbeddedCover } from './mediaTags';
+import { readEmbeddedCover, readMediaTags, type EmbeddedCover, type MediaFileTags } from './mediaTags';
 
 /**
  * Saved songs land in `Music/BitChord/songs` and matching lyrics land in
@@ -148,20 +148,41 @@ const AUDIO_MIME_BY_EXT: Record<string, string> = {
   '.wav': 'audio/wav',
 };
 
-/** Validates and resolves a downloaded audio file inside `BitChord/songs` for streaming playback. */
-export async function resolveLocalAudioFile(fileName: unknown): Promise<ResolvedLocalAudio | null> {
+const THUMB_MIME_BY_EXT: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.ts': 'video/mp2t',
+};
+
+function normMeta(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/** Validates and resolves a file inside a managed media directory for HTTP Range streaming. */
+async function resolveLocalDirFile(
+  dir: string,
+  allowedExtensions: Set<string>,
+  mimeByExt: Record<string, string>,
+  fileName: unknown,
+): Promise<ResolvedLocalAudio | null> {
   if (typeof fileName !== 'string' || !fileName || basename(fileName) !== fileName) return null;
-  const songs = songsDir();
-  const target = normalize(join(songs, fileName));
-  if (!isInside(songs, target, AUDIO_EXTENSIONS)) return null;
+  const target = normalize(join(dir, fileName));
+  if (!isInside(dir, target, allowedExtensions)) return null;
   const info = await stat(target).catch(() => null);
   if (!info?.isFile()) return null;
   const ext = extname(fileName).toLowerCase();
   return {
     path: target,
-    mime: AUDIO_MIME_BY_EXT[ext] ?? 'application/octet-stream',
+    mime: mimeByExt[ext] ?? 'application/octet-stream',
     sizeBytes: info.size,
   };
+}
+
+/** Validates and resolves a downloaded audio file inside `BitChord/songs` for streaming playback. */
+export function resolveLocalAudioFile(fileName: unknown): Promise<ResolvedLocalAudio | null> {
+  return resolveLocalDirFile(songsDir(), AUDIO_EXTENSIONS, AUDIO_MIME_BY_EXT, fileName);
 }
 
 function parseByteRange(header: string, sizeBytes: number): { start: number; end: number } | 'unsatisfiable' | null {
@@ -187,8 +208,11 @@ function parseByteRange(header: string, sizeBytes: number): { start: number; end
   return { start, end };
 }
 
-/** Handles `bitchord-local://track/<fileName>` with HTTP Range support and CORS headers. */
-export async function handleLocalAudioRequest(request: Request): Promise<Response> {
+/** Serves a validated local file with HTTP 200/206 byte ranges and CORS headers. */
+async function serveRangeRequest(
+  request: Request,
+  resolve: (fileName: string) => Promise<ResolvedLocalAudio | null>,
+): Promise<Response> {
   const cors = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Content-Type, Accept-Ranges',
@@ -210,7 +234,7 @@ export async function handleLocalAudioRequest(request: Request): Promise<Respons
   } catch {
     return new Response(null, { status: 400, headers: cors });
   }
-  const file = await resolveLocalAudioFile(fileName);
+  const file = await resolve(fileName);
   if (!file) return new Response(null, { status: 404, headers: cors });
 
   const rangeHeader = request.headers.get('range');
@@ -246,6 +270,153 @@ export async function handleLocalAudioRequest(request: Request): Promise<Respons
   return new Response(body, { status: 200, headers });
 }
 
+/** Handles `bitchord-local://track/<fileName>` with HTTP Range support and CORS headers. */
+export function handleLocalAudioRequest(request: Request): Promise<Response> {
+  return serveRangeRequest(request, resolveLocalAudioFile);
+}
+
+/** Handles `bitchord-thumb://track/<fileName>` for saved animated cover art videos. */
+export function handleLocalThumbRequest(request: Request): Promise<Response> {
+  return serveRangeRequest(request, (name) =>
+    resolveLocalDirFile(thumbnailsDir(), ANIMATED_ART_EXTENSIONS, THUMB_MIME_BY_EXT, name),
+  );
+}
+
+export interface AnimatedArtLookupQuery {
+  songPath?: string | null;
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+}
+
+export interface FoundAnimatedArt {
+  fileName: string;
+  ext: string;
+  url: string;
+}
+
+interface IndexedThumb {
+  fileName: string;
+  fullPath: string;
+  stem: string;
+  ext: string;
+  tags: MediaFileTags;
+}
+
+async function indexThumbnails(): Promise<IndexedThumb[]> {
+  const dir = thumbnailsDir();
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  const items = await Promise.all(
+    entries.map(async (entry): Promise<IndexedThumb | null> => {
+      if (!entry.isFile()) return null;
+      const extDot = extname(entry.name).toLowerCase();
+      if (!ANIMATED_ART_EXTENSIONS.has(extDot)) return null;
+      const fullPath = join(dir, entry.name);
+      const tags = await readMediaTags(fullPath);
+      return {
+        fileName: entry.name,
+        fullPath,
+        stem: basename(entry.name, extDot),
+        ext: extDot.slice(1),
+        tags,
+      };
+    }),
+  );
+  return items.filter((item): item is IndexedThumb => item !== null);
+}
+
+function matchAlbumThumb(thumbs: IndexedThumb[], album: string, artist: string): IndexedThumb | null {
+  const wantAlbum = normMeta(album);
+  if (!wantAlbum) return null;
+  const wantArtist = normMeta(artist);
+  const albumStem = normMeta(cleanFileName(album));
+  const fullStem = artist ? normMeta(cleanFileName(`${artist} - ${album}`)) : '';
+
+  let fallback: IndexedThumb | null = null;
+  for (const item of thumbs) {
+    const tagAlbum = normMeta(item.tags.album);
+    const tagArtist = normMeta(item.tags.artist);
+    const stemNorm = normMeta(item.stem);
+    const albumMatches =
+      tagAlbum === wantAlbum ||
+      stemNorm === albumStem ||
+      (fullStem !== '' && stemNorm === fullStem) ||
+      stemNorm.endsWith(` - ${albumStem}`);
+    if (!albumMatches) continue;
+    if (wantArtist && (tagArtist === wantArtist || (fullStem !== '' && stemNorm === fullStem))) {
+      return item;
+    }
+    fallback ??= item;
+  }
+  return fallback;
+}
+
+/** Looks up saved animated cover art by track stem or embedded/named album metadata in `BitChord/thumbnails`. */
+export async function findAnimatedArt(query: unknown): Promise<FoundAnimatedArt | null> {
+  if (!query || typeof query !== 'object') return null;
+  const q = query as AnimatedArtLookupQuery;
+  const thumbs = await indexThumbnails();
+  if (!thumbs.length) return null;
+
+  let songStem = '';
+  let album = typeof q.album === 'string' ? q.album.trim() : '';
+  let artist = typeof q.artist === 'string' ? q.artist.trim() : '';
+  let title = typeof q.title === 'string' ? q.title.trim() : '';
+
+  if (typeof q.songPath === 'string' && q.songPath) {
+    const target = normalize(q.songPath);
+    if (isInside(songsDir(), target, AUDIO_EXTENSIONS)) {
+      songStem = normMeta(basename(target, extname(target)));
+      const direct = thumbs.find((t) => normMeta(t.stem) === songStem);
+      if (direct) {
+        return {
+          fileName: direct.fileName,
+          ext: direct.ext,
+          url: `bitchord-thumb://track/${encodeURIComponent(direct.fileName)}`,
+        };
+      }
+      if (!album || !artist || !title) {
+        const songTags = await readMediaTags(target);
+        if (!album && songTags.album) album = songTags.album;
+        if (!artist && songTags.artist) artist = songTags.artist;
+        if (!title && songTags.title) title = songTags.title;
+      }
+    }
+  }
+
+  if (album) {
+    const albumHit = matchAlbumThumb(thumbs, album, artist);
+    if (albumHit) {
+      return {
+        fileName: albumHit.fileName,
+        ext: albumHit.ext,
+        url: `bitchord-thumb://track/${encodeURIComponent(albumHit.fileName)}`,
+      };
+    }
+  }
+
+  if (title) {
+    const wantTitle = normMeta(title);
+    const titleStem = normMeta(cleanFileName(title));
+    const fullTitleStem = artist ? normMeta(cleanFileName(`${artist} - ${title}`)) : '';
+    const titleHit = thumbs.find(
+      (item) =>
+        normMeta(item.tags.title) === wantTitle ||
+        normMeta(item.stem) === titleStem ||
+        (fullTitleStem !== '' && normMeta(item.stem) === fullTitleStem),
+    );
+    if (titleHit) {
+      return {
+        fileName: titleHit.fileName,
+        ext: titleHit.ext,
+        url: `bitchord-thumb://track/${encodeURIComponent(titleHit.fileName)}`,
+      };
+    }
+  }
+
+  return null;
+}
+
 /** Reads embedded cover art for a file inside `BitChord/songs`, guarding against path traversal. */
 export async function readDownloadCover(fileName: unknown): Promise<EmbeddedCover | null> {
   if (typeof fileName !== 'string' || !fileName || basename(fileName) !== fileName) return null;
@@ -259,8 +430,8 @@ export async function readDownloadCover(fileName: unknown): Promise<EmbeddedCove
 export async function listDownloads(): Promise<ListedDownloadFile[]> {
   const songs = songsDir();
   const lyrics = lyricsDir();
-  const thumbnails = thumbnailsDir();
-  const entries = await readdir(songs, { withFileTypes: true }).catch(() => []);
+  const [entries, thumbs] = await Promise.all([readdir(songs, { withFileTypes: true }).catch(() => []), indexThumbnails()]);
+  const thumbByStem = new Map(thumbs.map((t) => [normMeta(t.stem), t]));
   const results = await Promise.all(
     entries.map(async (entry): Promise<ListedDownloadFile | null> => {
       if (!entry.isFile()) return null;
@@ -275,13 +446,9 @@ export async function listDownloads(): Promise<ListedDownloadFile[]> {
         : existsSync(join(lyrics, `${stem}.lrc`))
           ? 'lrc'
           : null;
-      let animatedArtExt: string | null = null;
-      for (const vidExt of ANIMATED_ART_EXTENSIONS) {
-        if (existsSync(join(thumbnails, stem + vidExt))) {
-          animatedArtExt = vidExt.slice(1);
-          break;
-        }
-      }
+      const thumbMatch =
+        thumbByStem.get(normMeta(stem)) ?? (tags.album ? matchAlbumThumb(thumbs, tags.album, tags.artist ?? '') : null);
+      const animatedArtExt = thumbMatch?.ext ?? null;
       return {
         path: fullPath,
         fileName: entry.name,
@@ -319,11 +486,12 @@ export async function readLyrics(songPath: unknown): Promise<{ ext: 'ttml' | 'lr
   return null;
 }
 
-/** Deletes [path] from `BitChord/songs` along with matching lyrics and animated art sidecars. */
+/** Deletes [path] from `BitChord/songs` along with unshared lyrics and animated art sidecars. */
 export async function deleteDownload(path: unknown): Promise<boolean> {
   if (typeof path !== 'string') return false;
   const target = normalize(path);
   if (!isInside(songsDir(), target, AUDIO_EXTENSIONS)) return false;
+  const deletedTags = await readMediaTags(target).catch(() => null);
   await unlink(target);
   const stem = basename(target, extname(target));
   const removeSidecars = async (dir: string, extensions: Set<string>) => {
@@ -336,5 +504,25 @@ export async function deleteDownload(path: unknown): Promise<boolean> {
   };
   await removeSidecars(lyricsDir(), LYRICS_EXTENSIONS);
   await removeSidecars(thumbnailsDir(), ANIMATED_ART_EXTENSIONS);
+
+  // Clean up an album-shared animated cover only once no remaining song shares that album.
+  const deletedAlbum = deletedTags?.album?.trim();
+  if (deletedAlbum) {
+    const songs = await readdir(songsDir(), { withFileTypes: true }).catch(() => []);
+    let albumStillUsed = false;
+    for (const entry of songs) {
+      if (!entry.isFile() || !AUDIO_EXTENSIONS.has(extname(entry.name).toLowerCase())) continue;
+      const tags = await readMediaTags(join(songsDir(), entry.name)).catch(() => null);
+      if (tags?.album && normMeta(tags.album) === normMeta(deletedAlbum)) {
+        albumStillUsed = true;
+        break;
+      }
+    }
+    if (!albumStillUsed) {
+      const thumbs = await indexThumbnails();
+      const shared = matchAlbumThumb(thumbs, deletedAlbum, deletedTags?.artist ?? '');
+      if (shared) await unlink(shared.fullPath).catch(() => {});
+    }
+  }
   return true;
 }

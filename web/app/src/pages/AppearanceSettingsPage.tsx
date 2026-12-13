@@ -1,5 +1,5 @@
 ﻿import { lazy, Suspense, useEffect, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck, Type } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
@@ -11,6 +11,7 @@ import {
 } from '@/data/artistSignature';
 import { useExtension } from '@/extension/useExtension';
 import { queryClient } from '@/lib/queryClient';
+import { applyCustomFont, FONT_PRESETS, normalizeFontName } from '@/lib/customFont';
 import { useLyricsSettings } from '@/lyrics/settings';
 import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
@@ -180,6 +181,96 @@ function ArtistSignatureSettings() {
   );
 }
 
+/** Custom font from Google Fonts: preset list, or any family name typed in. */
+function FontSettings() {
+  const fontFamily = useUi((s) => s.fontFamily);
+  const setFontFamily = useUi((s) => s.setFontFamily);
+  const [draft, setDraft] = useState(fontFamily);
+  const [status, setStatus] = useState<{ text: string; ok: boolean } | null>(null);
+
+  useEffect(() => {
+    setDraft(fontFamily);
+  }, [fontFamily]);
+
+  const apply = async (raw: string) => {
+    const name = (raw.trim() ? normalizeFontName(raw) : null) ?? '';
+    if (raw.trim() && !name) {
+      setStatus({ text: 'Enter a Google Fonts family name (letters and spaces).', ok: false });
+      return;
+    }
+    const ok = await applyCustomFont(name || null);
+    if (!ok) {
+      setStatus({ text: `Couldn't load ${name} from Google Fonts — check the name and your connection.`, ok: false });
+      return;
+    }
+    setFontFamily(name);
+    setStatus({ text: name ? `Using ${name}` : 'Using Poppins (Default)', ok: true });
+  };
+
+  const isPreset = FONT_PRESETS.some((p) => p.value === fontFamily);
+  return (
+    <>
+      <div className={`${settingsUi.row} gap-4`}>
+        <span className={settingsUi.rowIcon} aria-hidden="true"><Type size={18} /></span>
+        <span className={settingsUi.rowText}>
+          <span>Font</span>
+          <span className={settingsUi.rowDetail}>Any Google Fonts family, app-wide. Needs internet once to fetch it.</span>
+        </span>
+        <select
+          value={fontFamily}
+          onChange={(e) => void apply(e.target.value)}
+          aria-label="Font"
+          className={settingsUi.input}
+        >
+          {!isPreset && fontFamily && <option value={fontFamily}>{fontFamily}</option>}
+          {FONT_PRESETS.map((preset) => (
+            <option key={preset.label} value={preset.value}>
+              {preset.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="relative flex flex-col items-stretch gap-2 px-4 py-[11px] hairline-[16px]">
+        <div className="flex items-center gap-2">
+          <span className={settingsUi.rowIcon} aria-hidden="true"><Type size={18} /></span>
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setStatus(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && draft.trim()) void apply(draft);
+            }}
+            placeholder="Custom font name (e.g. Playfair Display)"
+            aria-label="Custom font name"
+            className={settingsUi.inputWide}
+          />
+          <div className="flex flex-none items-center gap-2">
+            {fontFamily && (
+              <button type="button" disabled={!draft.trim()} onClick={() => void apply('')} className={settingsUi.secondaryButton}>
+                Reset
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!draft.trim() || draft.trim() === fontFamily}
+              onClick={() => void apply(draft)}
+              className={settingsUi.primaryButton}
+            >
+              Apply
+            </button>
+          </div>
+        </div>
+        {status && (
+          <p className={`pl-8 type-callout ${status.ok ? 'text-secondary' : 'text-destructive'}`}>{status.text}</p>
+        )}
+      </div>
+    </>
+  );
+}
+
 /** Appearance: theme, artwork and lyric sources. */
 export default function AppearanceSettingsPage() {
   const extension = useExtension();
@@ -204,6 +295,10 @@ export default function AppearanceSettingsPage() {
             <span className={settingsUi.rowLabel}>Theme</span>
             <SegmentedPills label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
           </div>
+        </section>
+
+        <section className={`${settingsUi.group} mt-3`}>
+          <FontSettings />
         </section>
 
         <section className={`${settingsUi.group} mt-3`}>

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { applyCustomFont, getStoredCustomFont, setStoredCustomFont } from '@/lib/customFont';
 
 export type SidePanel = 'up-next' | 'lyrics' | null;
 export type FullScreenPanel = 'lyrics' | 'queue' | null;
@@ -32,6 +33,9 @@ interface UiState {
   /** Appearance: follows the OS ('system'), or forced 'light' / 'dark'. */
   theme: ThemePreference;
   setTheme: (theme: ThemePreference) => void;
+  /** Custom Google Fonts family ('' = bundled Poppins), applied app-wide. */
+  fontFamily: string;
+  setFontFamily: (name: string) => void;
   /** Open modals that push the underlying surface back. */
   modalDepth: number;
   pushModalDepth: () => void;
@@ -126,6 +130,12 @@ export const useUi = create<UiState>()((set) => ({
     localStorage.setItem(THEME_KEY, theme);
     applyTheme(theme, true);
     set({ theme });
+  },
+  fontFamily: getStoredCustomFont(),
+  setFontFamily: (name) => {
+    setStoredCustomFont(name);
+    void applyCustomFont(name || null);
+    set({ fontFamily: name });
   },
   modalDepth: 0,
   pushModalDepth: () => set((s) => ({ modalDepth: s.modalDepth + 1 })),

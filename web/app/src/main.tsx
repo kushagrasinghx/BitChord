@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { queryClient } from '@/lib/queryClient';
+import { initCustomFont } from '@/lib/customFont';
 import { routes } from '@/routes';
 import '@/styles/global.css';
 
@@ -14,6 +15,8 @@ if (window.location.pathname.endsWith('/index.html')) {
   const base = window.location.pathname.slice(0, -'index.html'.length);
   window.history.replaceState({}, '', `${base}${window.location.search}${window.location.hash}`);
 }
+
+initCustomFont();
 
 const router = createBrowserRouter(routes);
 

@@ -984,10 +984,10 @@ export function FullScreenPlayer() {
         {!video && showLyrics && (
           <section
             data-fs-column
-            className="relative flex min-h-0 self-stretch [contain:layout_style] md:pl-6"
+            className="relative flex min-h-0 self-stretch [contain:layout_style]"
             aria-label="Lyrics"
           >
-            <LyricsResizeHandle className="max-md:hidden" />
+            <LyricsResizeHandle className="max-md:hidden" factor={2} />
             {/* Mount unblurred lyrics right after the expand finishes, then enable line blur. */}
             {settled && <LyricsPanel variant="full" deferMs={0} paused={isClosing} noBlur={!blurReady || isClosing} />}
           </section>

@@ -8,7 +8,15 @@ const clamp = (w: number) => Math.max(LYRICS_WIDTH_MIN, Math.min(LYRICS_WIDTH_MA
  * `--side-panel-width`. Buttons and fields inside stay clickable because
  * the handle only claims presses on its own strip.
  */
-export function LyricsResizeHandle({ className = '' }: { className?: string }) {
+export function LyricsResizeHandle({
+  className = '',
+  factor = 1,
+}: {
+  className?: string;
+  /** Cursor-to-width multiplier (the centered fullscreen grid moves the
+   *  lyrics edge at half speed, so its handle compensates 2x). */
+  factor?: number;
+}) {
   const setLyricsWidth = useUi((s) => s.setLyricsWidth);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -19,7 +27,7 @@ export function LyricsResizeHandle({ className = '' }: { className?: string }) {
     let raf = 0;
     let last = startW;
     const move = (ev: PointerEvent) => {
-      last = clamp(startW + (startX - ev.clientX));
+      last = clamp(startW + (startX - ev.clientX) * factor);
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => setLyricsWidth(last));
     };
@@ -38,10 +46,10 @@ export function LyricsResizeHandle({ className = '' }: { className?: string }) {
     const w = useUi.getState().lyricsWidth;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      setLyricsWidth(clamp(w + step));
+      setLyricsWidth(clamp(w + step * factor));
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      setLyricsWidth(clamp(w - step));
+      setLyricsWidth(clamp(w - step * factor));
     }
   };
 

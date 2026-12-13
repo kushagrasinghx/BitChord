@@ -1580,6 +1580,10 @@ fun SettingsScreen(
                 )
             }
             val songCacheLimitTitle = stringResource(R.string.song_cache_limit)
+            val cacheStopIndex = remember(cacheLimitMb, cacheUnlimited) {
+                if (cacheUnlimited) CACHE_LIMIT_STOPS_MB.lastIndex
+                else CACHE_LIMIT_STOPS_MB.indices.minByOrNull { kotlin.math.abs(CACHE_LIMIT_STOPS_MB[it] - cacheLimitMb) } ?: 3
+            }
             row(songCacheLimitTitle, "cache", "space", "unlimited") {
                 SliderRow(
                     icon = SfIcons.Storage,
@@ -1591,13 +1595,13 @@ fun SettingsScreen(
                         else -> stringResource(R.string.song_cache_limit_subtitle)
                     },
                     value = cacheLimitLabel,
-                    sliderValue = cacheLimitMb.toFloat(),
-                    onSliderValue = {
-                        AppSettings.setAudioCacheLimitBytes(it.roundToInt().toLong() * 1024 * 1024)
+                    sliderValue = cacheStopIndex.toFloat(),
+                    onSliderValue = { idx ->
+                        val stopMb = CACHE_LIMIT_STOPS_MB[idx.roundToInt().coerceIn(0, CACHE_LIMIT_STOPS_MB.lastIndex)]
+                        AppSettings.setAudioCacheLimitBytes(stopMb.toLong() * 1024 * 1024)
                     },
-                    valueRange = (AppSettings.DEFAULT_CACHE_LIMIT_BYTES / (1024 * 1024)).toFloat()..
-                        CACHE_UNLIMITED_STOP_MB.toFloat(),
-                    steps = 19,
+                    valueRange = 0f..(CACHE_LIMIT_STOPS_MB.lastIndex).toFloat(),
+                    steps = CACHE_LIMIT_STOPS_MB.size - 2,
                 )
             }
             val clearSongCacheTitle = stringResource(R.string.clear_song_cache)
@@ -2329,6 +2333,25 @@ private const val CACHE_WARNING_MB = 2048
  * [AppSettings.MAX_CACHE_LIMIT_BYTES], so the fixed sizes keep their positions.
  */
 private const val CACHE_UNLIMITED_STOP_MB = 10 * 1024 + 512
+
+private val CACHE_LIMIT_STOPS_MB = intArrayOf(
+    64,
+    128,
+    256,
+    512,
+    1024,
+    1536,
+    2048,
+    3072,
+    4096,
+    5120,
+    6144,
+    7168,
+    8192,
+    9216,
+    10240,
+    CACHE_UNLIMITED_STOP_MB,
+)
 
 /** "512 MB", "2 GB", "2.5 GB" — whichever reads more naturally at that size. */
 private fun formatCacheSize(mb: Int): String {

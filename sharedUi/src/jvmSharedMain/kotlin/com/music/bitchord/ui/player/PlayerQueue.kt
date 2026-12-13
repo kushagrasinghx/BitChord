@@ -408,8 +408,15 @@ internal fun InlineQueue(
     repeatMode: Int = RepeatModes.OFF,
     shuffleEnabled: Boolean = false,
     pausedAutoplay: List<Song> = emptyList(),
+    queueVisit: Int? = null,
 ) {
-    val listState = rememberLazyListState()
+    val showHistory by PlayerSettings.showQueueHistory.collectAsStateWithLifecycle()
+    val tracks = remember(queue, currentIndex, showHistory) { splitQueue(queue, currentIndex, showHistory) }
+    // The embedded queue stays mounted while closed. A new visit gets a fresh
+    // scroll state at the same upcoming-section anchor used by the live list.
+    val listState = if (queueVisit == null) rememberLazyListState() else remember(queueVisit) {
+        LazyListState(firstVisibleItemIndex = upcomingStartIndex(tracks))
+    }
     val density = LocalDensity.current
     var footerHeight by remember { mutableStateOf(0.dp) }
     val scrollDeckInset = if (collapsePlayerOnScroll) queueDeckScrollInset(listState, playerDeckInset) else playerDeckInset
@@ -423,10 +430,8 @@ internal fun InlineQueue(
         onReveal = onRevealPlayer,
         onHide = onHidePlayer,
     )
-    val showHistory by PlayerSettings.showQueueHistory.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val swipeToPlayNext by AppUi.host.swipeToPlayNext.collectAsStateWithLifecycle()
-    val tracks = remember(queue, currentIndex, showHistory) { splitQueue(queue, currentIndex, showHistory) }
     // A host that hands in no selection gets no Select button; this one just stays inactive.
     val selectionState = selection ?: remember { QueueSelectionState() }
     val canAddAll = onAddAllToPlaylist != null
@@ -511,12 +516,12 @@ internal fun InlineQueue(
 
     // Start at what plays next; history stays above, reachable by scrolling up.
     // Include the entry key because trimming history can leave the index unchanged.
-    var hasScrolledOnce by remember { mutableStateOf(false) }
+    var hasScrolledOnce by remember(listState) { mutableStateOf(false) }
     // A tapped row becomes Now playing and leaves the list. Its successors take
     // its place on screen instead of the list scrolling back to the top. Plain
     // holders: written from a click and from apply, never read by composition.
-    val pendingTap = remember { arrayOfNulls<QueueTap>(1) }
-    val anchoredTapKey = remember { arrayOfNulls<String>(1) }
+    val pendingTap = remember(listState) { arrayOfNulls<QueueTap>(1) }
+    val anchoredTapKey = remember(listState) { arrayOfNulls<String>(1) }
     val jumpTo: (Int) -> Unit = { index ->
         val row = latestTracks.rows.firstOrNull { it.timelineIndex == index }
         val offset = row?.let { r -> listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == r.key }?.offset }
@@ -540,7 +545,7 @@ internal fun InlineQueue(
         // Hidden history leaves nothing above, so this clamps to the top.
         listState.requestScrollToItem(upcomingStartIndex(tracks), -tap.viewportOffset)
     }
-    LaunchedEffect(currentIndex, nowPlaying?.key, showHistory) {
+    LaunchedEffect(listState, currentIndex, nowPlaying?.key, showHistory) {
         val target = upcomingStartIndex(latestTracks)
         val scrolledAway = listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset != 0
         val anchoredByTap = nowPlaying != null && anchoredTapKey[0] == nowPlaying.key

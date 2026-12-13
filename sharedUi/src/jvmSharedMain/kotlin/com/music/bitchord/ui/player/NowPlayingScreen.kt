@@ -1189,6 +1189,7 @@ fun NowPlayingScreen(
     var queueOpen by remember {
         mutableStateOf(restoredPlayerScreen == LastPlayerScreen.QUEUE)
     }
+    var queueVisit by remember { mutableIntStateOf(0) }
     val queueSelection = remember { QueueSelectionState() }
     LaunchedEffect(queueOpen, controlsLocked) {
         if (!queueOpen || controlsLocked) queueSelection.clear()
@@ -1276,7 +1277,10 @@ fun NowPlayingScreen(
         // With the queue rather than after it, for the reason [openLyrics]
         // gives: left to the effect above, it was a second recomposition of
         // the whole player on the sleeve's first frame of moving.
-        if (opening) queueControlsOpen = true
+        if (opening) {
+            queueVisit++
+            queueControlsOpen = true
+        }
         queueOpen = opening
         if (opening) closeLyrics()
     }
@@ -1805,6 +1809,7 @@ fun NowPlayingScreen(
         if (playedBy != null) {
             onListenTogether()
         } else if (song.playbackSourceType == PlaybackSourceType.QUEUE) {
+            if (!queueOpen) queueVisit++
             queueOpen = true
             closeLyrics()
         } else {
@@ -2727,6 +2732,7 @@ fun NowPlayingScreen(
                             repeatMode = repeatMode,
                             shuffleEnabled = shuffleEnabled,
                             pausedAutoplay = pausedAutoplay,
+                            queueVisit = queueVisit,
                         )
                     },
                 )
@@ -3299,7 +3305,11 @@ fun NowPlayingScreen(
                                                 travel = bandBottom - bandTop -
                                                     HEADER_HEIGHT.toPx(),
                                                 slide = queueSlide,
-                                                onHold = { queueDragging = it },
+                                                onHold = { dragging ->
+                                                    // Start at the anchor before the drag reveals the queue.
+                                                    if (dragging && !queueOpen) queueVisit++
+                                                    queueDragging = dragging
+                                                },
                                                 onSettle = { open ->
                                                     if (open != queueOpen) {
                                                         haptics.play(
@@ -4477,7 +4487,7 @@ fun NowPlayingScreen(
                         val queuePanelVisible = !lyricsOpen &&
                             (queueDragging || (queueOpen && queueShowing && collapseDone))
                         if (queuePanelVisible || playerPrewarmStage >= 3 || queuePaneMounted) {
-                            // Retain the list's state even if it was opened before prewarm.
+                            // Keep the pane prewarmed even if it was first opened on demand.
                             SideEffect { queuePaneMounted = true }
                             Column(
                                 modifier = Modifier
@@ -4541,6 +4551,7 @@ fun NowPlayingScreen(
                                     repeatMode = repeatMode,
                                     shuffleEnabled = shuffleEnabled,
                                     pausedAutoplay = pausedAutoplay,
+                                    queueVisit = queueVisit,
                                 )
                             }
                         }

@@ -39,6 +39,9 @@ interface UiState {
   /** Audio Pipeline telemetry sheet opened from QualityBadge (miniplayer or full-screen). */
   audioPipelineOpen: boolean;
   setAudioPipelineOpen: (open: boolean) => void;
+  /** Android-parity Automix overview popup opened from player menu or Mixing label. */
+  automixOverviewOpen: boolean;
+  setAutomixOverviewOpen: (open: boolean) => void;
   /** Monotonic token bumped by keyboard volume/mute shortcuts to briefly slide out the VolumeControl. */
   volumeRevealToken: number;
   revealVolume: () => void;
@@ -132,6 +135,8 @@ export const useUi = create<UiState>()((set) => ({
   popModalDepth: () => set((s) => ({ modalDepth: Math.max(0, s.modalDepth - 1) })),
   audioPipelineOpen: false,
   setAudioPipelineOpen: (audioPipelineOpen) => set({ audioPipelineOpen }),
+  automixOverviewOpen: false,
+  setAutomixOverviewOpen: (automixOverviewOpen) => set({ automixOverviewOpen }),
   volumeRevealToken: 0,
   revealVolume: () => set((s) => ({ volumeRevealToken: s.volumeRevealToken + 1 })),
 }));

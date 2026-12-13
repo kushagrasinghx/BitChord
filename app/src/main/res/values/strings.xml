@@ -1498,4 +1498,6 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="audio_offload" translatable="false">Hardware audio offload</string>
+    <string name="audio_offload_subtitle" translatable="false">Offload decoding to the audio DSP to save battery when EQ, Spatial Audio, Crossfade, and Bit-perfect are off</string>
 </resources>

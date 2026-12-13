@@ -6,6 +6,7 @@ import com.music.bitchord.platform.HttpRequest
 import com.music.bitchord.platform.NetHttp
 import com.music.bitchord.platform.ioDispatcher
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -85,7 +86,7 @@ object MonochromeProvider {
                 lastMintFailureSec = now
                 return@withLock null
             }
-            val r = runCatching {
+            val r = try {
                 NetHttp.execute(
                     HttpRequest(
                         url = SESSION_URL, method = "POST",
@@ -94,7 +95,14 @@ object MonochromeProvider {
                         contentType = "application/json", callTimeoutMs = 8_000L,
                     ),
                 )
-            }.getOrNull()
+            } catch (e: CancellationException) {
+                // A cancelled mint is not a failed mint: stamping the
+                // failure backoff here blocked session creation for
+                // five minutes after one race deadline.
+                throw e
+            } catch (e: Exception) {
+                null
+            }
             if (r?.isSuccessful != true) {
                 lastMintFailureSec = now
                 TrackLog.w(TAG, "Monochrome session HTTP ${r?.code}")
@@ -179,10 +187,13 @@ object MonochromeProvider {
         if (challengeToken == null) return@withContext null
         repeat(2) { attempt ->
             val s = ensureSession(force = attempt == 1)
-            if (s == null && attempt == 1) return@withContext null
+            // No session, no probe: an unauthenticated probe is a
+            // known 401 and the forced second mint duplicated a full
+            // Turnstile wait inside the race deadline.
+            if (s == null) return@withContext null
             val url = "$SERVER/track/${trackId.encodeURLParameter()}" +
                 (s?.let { "?s=${it.encodeURLParameter()}" } ?: "")
-            val probe = runCatching {
+            val probe = try {
                 NetHttp.execute(
                     HttpRequest(
                         url = url,
@@ -190,7 +201,11 @@ object MonochromeProvider {
                         callTimeoutMs = 6_000L,
                     ),
                 )
-            }.getOrNull() ?: return@withContext null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } ?: return@withContext null
             if (probe.code == 401 && attempt == 0) {
                 sessionExpiresSec = 0
                 return@repeat

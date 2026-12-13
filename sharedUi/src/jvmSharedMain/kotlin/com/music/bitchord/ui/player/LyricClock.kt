@@ -98,6 +98,12 @@ internal class LyricClock(startMs: Long) {
         jumpPending = false
         glideStartMs = Double.NaN
         clearSuspect()
+        // A hold/restart is not evidence about playback speed: a rate
+        // learned across a convert stall must not steer the resumed
+        // song. Relearn from the new run.
+        rate = 1.0
+        rateSettled = false
+        historySize = 0
     }
 
     /**
@@ -294,7 +300,14 @@ internal class LyricClock(startMs: Long) {
         while (oldest < newest && historyAt[newest] - historyAt[oldest] > RATE_WINDOW_MS) oldest++
         val span = historyAt[newest] - historyAt[oldest]
         if (span >= MIN_RATE_SPAN_MS) {
-            rate = ((historyMs[newest] - historyMs[oldest]) / span).coerceIn(MIN_RATE, MAX_RATE)
+            val measured = (historyMs[newest] - historyMs[oldest]) / span
+            // Frozen readings (convert buffering: position held while
+            // isPlaying still reads true) measure ~0 and used to settle
+            // the clock at MIN_RATE; after resume every real reading
+            // looked suspect and lyrics crawled. A stopped song is not
+            // a slow song: learn nothing from it.
+            if (measured < MIN_RATE) return
+            rate = measured.coerceIn(MIN_RATE, MAX_RATE)
             rateSettled = true
             return
         }

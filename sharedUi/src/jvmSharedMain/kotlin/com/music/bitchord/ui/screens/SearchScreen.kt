@@ -330,7 +330,13 @@ fun SearchScreen(
                             else -> null
                         } }
                     val isCurrentRow = playingRowMatcher(tracks, currentSong)
-                    val topResult = results.data.filterIsInstance<SearchResult.TopTrack>().firstOrNull()
+                    // Only a TopTrack that ranking actually put first
+                    // earns the pinned card: YouTube's card-shelf
+                    // promotion ("Me, Myself & I" for "him & i") stayed
+                    // on top regardless of rank, and on Songs tab the
+                    // promoted row rendered as nothing at all.
+                    val topResult = results.data.firstOrNull()
+                        as? SearchResult.TopTrack
                     if (filter == SearchFilter.ALL && topResult != null) {
                         item(key = "search:top-result:${topResult.song.videoId}") {
                             SwipeToQueueBox(
@@ -346,7 +352,7 @@ fun SearchScreen(
                             }
                         }
                     }
-                    searchSections(results.data, filter).forEach { section ->
+                    searchSections(results.data, filter, topResult).forEach { section ->
                         section.title?.let { title ->
                             item(key = "search-section:$title") {
                                 Text(
@@ -373,7 +379,17 @@ fun SearchScreen(
                             },
                         ) { index, row ->
                             when (row) {
-                                is SearchResult.TopTrack -> Unit
+                                is SearchResult.TopTrack -> if (row !== topResult) SongRow(
+                                    song = row.song,
+                                    onClick = {
+                                        onSongClick(tracks, tracks.indexOf(row.song).coerceAtLeast(0))
+                                    },
+                                    onLongPress = { onSongLongPress(row.song) },
+                                    onSwipeToQueue = { onSongSwipe(row.song) },
+                                    isCurrent = isCurrentRow(row.song),
+                                    isPlaying = isPlaying && isCurrentRow(row.song),
+                                    searchPlayingStyle = true,
+                                )
                                 is SearchResult.Track -> SongRow(
                                     song = row.song,
                                     onClick = {
@@ -416,10 +432,20 @@ fun SearchScreen(
 private data class SearchSection(val title: String?, val rows: List<SearchResult>)
 
 /** The unfiltered page is useful only when its mixed result types are readable at a glance. */
-private fun searchSections(rows: List<SearchResult>, filter: SearchFilter): List<SearchSection> {
+private fun searchSections(
+    rows: List<SearchResult>,
+    filter: SearchFilter,
+    topResult: SearchResult.TopTrack?,
+): List<SearchSection> {
     if (filter != SearchFilter.ALL) return listOf(SearchSection(null, rows))
     return listOf(
-        SearchSection("Songs", rows.filterIsInstance<SearchResult.Track>()),
+        SearchSection(
+            "Songs",
+            rows.filter {
+                it is SearchResult.Track ||
+                    (it is SearchResult.TopTrack && it !== topResult)
+            },
+        ),
         SearchSection("Artists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
         SearchSection("Albums", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
         SearchSection("Playlists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),

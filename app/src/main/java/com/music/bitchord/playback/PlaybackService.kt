@@ -979,6 +979,11 @@ class PlaybackService : MediaLibraryService() {
     private var serviceLyrics: List<LyricLine>? = null
     private var lastPublishedSubtitle: String? = null
     private var lyricsTickerJob: Job? = null
+    private var sponsorBlockJob: Job? = null
+    private var sponsorTickerJob: Job? = null
+    private var sponsorVideoId: String? = null
+    private var sponsorSegments: List<SkipSegment> = emptyList()
+    private val skippedSponsorKeys = HashSet<String>()
 
     /**
      * Everything the service books against the player it is currently on.
@@ -1067,9 +1072,11 @@ class PlaybackService : MediaLibraryService() {
             if (isPlaying) {
                 pushDiscordPresence(exoPlayer)
                 startLyricsTicker()
+                startSponsorTicker()
             } else {
                 clearDiscordPresence()
                 stopLyricsTicker()
+                stopSponsorTicker()
             }
         }
 
@@ -1182,7 +1189,11 @@ class PlaybackService : MediaLibraryService() {
             autoplaySeed = null
             loadAutoplayForCurrentTrack()
             loadLyricsForCurrentTrack()
-            if (exoPlayer.isPlaying) startLyricsTicker()
+            loadSponsorSegmentsForCurrentTrack()
+            if (exoPlayer.isPlaying) {
+                startLyricsTicker()
+                startSponsorTicker()
+            }
             refreshCustomLayouts()
         }
 
@@ -4576,7 +4587,11 @@ class PlaybackService : MediaLibraryService() {
         // onMediaItemTransition, and [adoptPlayer] calls this handler by hand.
         publishWidgetState()
         loadLyricsForCurrentTrack()
-        if (exoPlayer.isPlaying) startLyricsTicker()
+        loadSponsorSegmentsForCurrentTrack()
+        if (exoPlayer.isPlaying) {
+            startLyricsTicker()
+            startSponsorTicker()
+        }
     }
 
     /** The background hunt for a better copy of whatever is playing. */
@@ -8685,6 +8700,13 @@ class PlaybackService : MediaLibraryService() {
         serviceLyricsJob?.cancel()
         serviceLyricsJob = null
         serviceLyrics = null
+        sponsorTickerJob?.cancel()
+        sponsorTickerJob = null
+        sponsorBlockJob?.cancel()
+        sponsorBlockJob = null
+        sponsorSegments = emptyList()
+        sponsorVideoId = null
+        skippedSponsorKeys.clear()
         cancelPrefetch()
         trackAnalyzer.release()
         loudnessRetryJob?.cancel()
@@ -8812,6 +8834,73 @@ class PlaybackService : MediaLibraryService() {
                 updateLyricSubtitle()
                 delay(500L)
             }
+        }
+    }
+
+    private fun loadSponsorSegmentsForCurrentTrack() {
+        val currentSong = player?.currentMediaItem?.toSong()
+        val videoId = currentSong?.videoId
+        if (!AppSettings.sponsorBlock.value ||
+            currentSong == null ||
+            !SponsorBlockClient.isEligibleVideoId(videoId, currentSong.localUri)
+        ) {
+            sponsorBlockJob?.cancel()
+            sponsorBlockJob = null
+            sponsorVideoId = null
+            sponsorSegments = emptyList()
+            skippedSponsorKeys.clear()
+            stopSponsorTicker()
+            return
+        }
+        if (videoId == sponsorVideoId && sponsorSegments.isNotEmpty()) return
+        sponsorVideoId = videoId
+        sponsorSegments = emptyList()
+        skippedSponsorKeys.clear()
+        sponsorBlockJob?.cancel()
+        sponsorBlockJob = scope.launch(Dispatchers.IO) {
+            val segments = SponsorBlockClient.fetchSegments(videoId!!)
+            withContext(Dispatchers.Main) {
+                if (sponsorVideoId != videoId) return@withContext
+                sponsorSegments = segments
+                if (segments.isNotEmpty() && player?.isPlaying == true) {
+                    checkSponsorBlockSkip()
+                    startSponsorTicker()
+                }
+            }
+        }
+    }
+
+    private fun startSponsorTicker() {
+        if (!AppSettings.sponsorBlock.value || sponsorSegments.isEmpty()) return
+        if (sponsorTickerJob?.isActive == true) return
+        sponsorTickerJob = scope.launch(Dispatchers.Main) {
+            while (isActive) {
+                checkSponsorBlockSkip()
+                delay(400L)
+            }
+        }
+    }
+
+    private fun stopSponsorTicker() {
+        sponsorTickerJob?.cancel()
+        sponsorTickerJob = null
+    }
+
+    private fun checkSponsorBlockSkip() {
+        if (!AppSettings.sponsorBlock.value || sponsorSegments.isEmpty()) return
+        val exoPlayer = player ?: return
+        if (!exoPlayer.isPlaying) return
+        val pos = crossfade?.loopPositionMs() ?: exoPlayer.currentPosition
+        val segment = SponsorBlockClient.findSegmentToSkip(pos, sponsorSegments, skippedSponsorKeys) ?: return
+        skippedSponsorKeys += segment.stableKey
+        val duration = exoPlayer.duration
+        val target = if (duration > 0L) {
+            segment.endMs.coerceAtMost((duration - 200L).coerceAtLeast(0L))
+        } else {
+            segment.endMs
+        }
+        if (target > pos) {
+            exoPlayer.seekTo(target)
         }
     }
 

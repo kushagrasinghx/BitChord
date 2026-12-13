@@ -41,7 +41,7 @@
   --body-gutter: 32px;
   --player-pill-height: 72px;
   --player-bottom-offset: 16px;
-  --side-panel-width: 320px;
+  --side-panel-width: 340px; /* lyrics panels: drag handle resizes (state/ui.ts) */
   --mobile-top-bar-height: 56px;
   --mini-player-height: 56px;
 

@@ -27,6 +27,9 @@ interface UiState {
   /** The sidebar as a drawer, below 484px where it's otherwise hidden. */
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
+  /** Lyrics/side panel width in px (drives --side-panel-width); drag to resize. */
+  lyricsWidth: number;
+  setLyricsWidth: (width: number) => void;
   /** The extension install banner, dismissed for this tab only. */
   installBannerDismissed: boolean;
   dismissInstallBanner: () => void;
@@ -50,6 +53,27 @@ interface UiState {
 
 const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const THEME_KEY = 'bitchord:theme';
+
+export const LYRICS_WIDTH_MIN = 280;
+export const LYRICS_WIDTH_MAX = 760;
+const LYRICS_WIDTH_DEFAULT = 340;
+const LYRICS_WIDTH_KEY = 'bitchord:lyrics-width';
+
+function clampLyricsWidth(w: number): number {
+  const n = Math.round(w);
+  return Number.isFinite(n) ? Math.max(LYRICS_WIDTH_MIN, Math.min(LYRICS_WIDTH_MAX, n)) : LYRICS_WIDTH_DEFAULT;
+}
+
+/** The one width every lyrics surface (and the player pill's shift) reads. */
+function applyLyricsWidth(w: number): void {
+  document.documentElement.style.setProperty('--side-panel-width', `${w}px`);
+}
+
+function readInitialLyricsWidth(): number {
+  const w = clampLyricsWidth(Number(localStorage.getItem(LYRICS_WIDTH_KEY)));
+  applyLyricsWidth(w);
+  return w;
+}
 const FS_PANEL_KEY = 'bitchord:fs-panel';
 const FS_THEME_KEY = 'bitchord:fs-theme';
 
@@ -120,6 +144,13 @@ export const useUi = create<UiState>()((set) => ({
     set((s) => (s.fullScreenPhase === 'closing' ? { fullScreenPhase: 'closed', fullScreen: false } : s)),
   drawerOpen: false,
   setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
+  lyricsWidth: readInitialLyricsWidth(),
+  setLyricsWidth: (width) => {
+    const w = clampLyricsWidth(width);
+    localStorage.setItem(LYRICS_WIDTH_KEY, String(w));
+    applyLyricsWidth(w);
+    set({ lyricsWidth: w });
+  },
   installBannerDismissed: sessionStorage.getItem(BANNER_KEY) === '1',
   dismissInstallBanner: () => {
     sessionStorage.setItem(BANNER_KEY, '1');

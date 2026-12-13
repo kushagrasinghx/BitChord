@@ -27,6 +27,7 @@ import { useHasVideo } from '@/state/video';
 import { useLyrics } from '@/lyrics/useLyrics';
 import { Credits, PageLink, pageLink } from './Lcd';
 import { LyricsPanel, preloadLyricFont } from './LyricsPanel';
+import { LyricsResizeHandle } from './LyricsResizeHandle';
 import { MeshBackdrop } from './MeshBackdrop';
 import { albumPageFor } from './nowPlayingLinks';
 import { UpNext } from './UpNext';
@@ -854,10 +855,10 @@ export function FullScreenPlayer() {
           className={`absolute top-[18px] z-3 transition-[opacity,right] duration-300 ease-panel${hidden}${
             showWindowFullScreen
               ? videoLyricsOpen
-                ? ' right-15 sm:right-[400px]'
+                ? ' right-15 sm:right-[calc(var(--side-panel-width)+60px)]'
                 : ' right-15'
               : videoLyricsOpen
-                ? ' right-5 sm:right-[360px]'
+                ? ' right-5 sm:right-[calc(var(--side-panel-width)+20px)]'
                 : ' right-5'
           }`}
         >
@@ -870,7 +871,7 @@ export function FullScreenPlayer() {
       {showWindowFullScreen && (
         <button
           data-fs-corner
-          className={`${corner} top-4 ${videoLyricsOpen ? 'right-5 sm:right-[360px]' : 'right-5'}`}
+          className={`${corner} top-4 ${videoLyricsOpen ? 'right-5 sm:right-[calc(var(--side-panel-width)+20px)]' : 'right-5'}`}
           aria-label={windowFullScreen ? 'Exit full screen' : 'Enter full screen'}
           onClick={toggleWindowFullScreen}
         >
@@ -882,12 +883,12 @@ export function FullScreenPlayer() {
       <div
         className={
           theater
-            ? `absolute inset-x-0 bottom-0 flex justify-center bg-[linear-gradient(to_top,rgb(0_0_0/0.72),rgb(0_0_0/0.35)_55%,transparent)] px-6 pt-32 pb-16 transition-[opacity,padding] duration-300 ease-panel${hidden}${videoLyricsOpen ? ' sm:pe-[364px]' : ''}`
+            ? `absolute inset-x-0 bottom-0 flex justify-center bg-[linear-gradient(to_top,rgb(0_0_0/0.72),rgb(0_0_0/0.35)_55%,transparent)] px-6 pt-32 pb-16 transition-[opacity,padding] duration-300 ease-panel${hidden}${videoLyricsOpen ? ' sm:pe-[calc(var(--side-panel-width)+24px)]' : ''}`
             : `relative grid h-full min-h-0 items-end justify-center gap-x-[clamp(48px,7vw,144px)] grid-rows-[minmax(0,1fr)] px-[clamp(24px,9vw,144px)] pt-16 pb-24 max-md:px-6 max-md:pb-18 ${
                 showQueue
                   ? 'grid-cols-[minmax(0,1fr)_minmax(0,44vw)] max-lg:grid-cols-[minmax(0,1fr)] max-lg:grid-rows-[minmax(0,1fr)_auto] max-lg:items-stretch max-lg:gap-y-4'
                   : column
-                    ? 'grid-cols-[minmax(0,28rem)_minmax(0,38vw)] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[minmax(0,1fr)_auto] max-md:items-stretch max-md:gap-y-4'
+                    ? 'grid-cols-[minmax(0,28rem)_minmax(0,var(--side-panel-width))] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[minmax(0,1fr)_auto] max-md:items-stretch max-md:gap-y-4'
                     : 'grid-cols-[minmax(0,600px)]'
               }`
         }
@@ -983,9 +984,10 @@ export function FullScreenPlayer() {
         {!video && showLyrics && (
           <section
             data-fs-column
-            className="flex min-h-0 self-stretch [contain:layout_style] md:pl-6"
+            className="relative flex min-h-0 self-stretch [contain:layout_style] md:pl-6"
             aria-label="Lyrics"
           >
+            <LyricsResizeHandle className="max-md:hidden" />
             {/* Mount unblurred lyrics right after the expand finishes, then enable line blur. */}
             {settled && <LyricsPanel variant="full" deferMs={0} paused={isClosing} noBlur={!blurReady || isClosing} />}
           </section>
@@ -1006,9 +1008,10 @@ export function FullScreenPlayer() {
       {videoLyricsOpen && settled && (
         <aside
           data-fs-column
-          className="absolute inset-y-0 right-0 z-2 flex w-[340px] animate-slide-in flex-col border-l border-white/14 bg-[#121216]/60 shadow-[-12px_0_40px_rgba(0,0,0,0.45)] [backdrop-filter:saturate(2)_blur(28px)] will-change-transform [contain:layout_style] max-sm:w-full"
+          className="absolute inset-y-0 right-0 z-2 flex w-(--side-panel-width) animate-slide-in flex-col border-l border-white/14 bg-[#121216]/60 shadow-[-12px_0_40px_rgba(0,0,0,0.45)] [backdrop-filter:saturate(2)_blur(28px)] will-change-transform [contain:layout_style] max-sm:w-full"
           aria-label="Lyrics"
         >
+          <LyricsResizeHandle className="max-sm:hidden" />
           <LyricsPanel variant="panel" darkSurface deferMs={0} paused={isClosing} noBlur={!blurReady || isClosing} />
         </aside>
       )}
@@ -1017,7 +1020,7 @@ export function FullScreenPlayer() {
       <div
         data-fs-corner
         className={`absolute bottom-5 z-3 flex items-center gap-1 transition-[opacity,right] duration-300 ease-panel${hidden}${
-          videoLyricsOpen ? ' right-5 sm:right-[360px]' : ' right-5'
+          videoLyricsOpen ? ' right-5 sm:right-[calc(var(--side-panel-width)+20px)]' : ' right-5'
         }`}
       >
         <CircularVolume flash={volumeOpen} />

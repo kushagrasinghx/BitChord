@@ -48,6 +48,7 @@ import {
 import { LosslessWave } from '@/shell/QualityBadge';
 import { usePlayer } from '@/state/player';
 import { toast } from '@/state/toast';
+import { detailFooter, seeAllGrid } from './pageStyles';
 
 export type DownloadsTab = 'songs' | 'artists' | 'albums';
 export type DownloadsSort = 'recent' | 'title' | 'artist' | 'album' | 'largest';
@@ -259,15 +260,52 @@ function DownloadQualitySymbol({ ext, className = 'text-secondary' }: { ext: str
   );
 }
 
+function ArtistLinks({ artists, className }: { artists: Track['artists']; className?: string }) {
+  if (!artists.length) return <span className={className}>Unknown Artist</span>;
+  return (
+    <span className={className}>
+      {artists.map((artist, i) => {
+        const href = artistHref(artist.id);
+        return (
+          <span key={`${artist.name}-${i}`}>
+            {i > 0 && ', '}
+            {href ? (
+              <PrefetchLink
+                to={href}
+                onClick={(e) => e.stopPropagation()}
+                className="hover:underline"
+              >
+                {artist.name}
+              </PrefetchLink>
+            ) : (
+              artist.name
+            )}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 /** 2×2 collage artwork hero built from downloaded album covers, or a frosted Downloads tile. */
-function DownloadsHeroArt({ artworks, sizeClass }: { artworks: string[]; sizeClass: string }) {
+function DownloadsHeroArt({
+  artworks,
+  sizeClass,
+  isCurrent,
+  isPlaying,
+}: {
+  artworks: string[];
+  sizeClass: string;
+  isCurrent: boolean;
+  isPlaying: boolean;
+}) {
   const primary = artworks[0] ?? null;
   const collage = artworks.slice(0, 4);
 
   return (
-    <div className={`relative self-start rounded-artwork-lg shadow-[0_10px_24px_0_var(--radiosityShadowColor)] ${sizeClass}`}>
+    <div className={`relative self-start rounded-artwork-lg shadow-[0_12px_28px_0_var(--radiosityShadowColor)] ${sizeClass}`}>
       {primary && (
-        <div className="absolute inset-0 -z-1 scale-88 opacity-30 blur-[20px] saturate-200" aria-hidden="true">
+        <div className="pointer-events-none absolute inset-0 -z-1 scale-88 opacity-35 blur-[22px] saturate-200" aria-hidden="true">
           <Artwork src={primary} displayWidth={80} radius="var(--radius-artwork-large)" />
         </div>
       )}
@@ -278,16 +316,21 @@ function DownloadsHeroArt({ artworks, sizeClass }: { artworks: string[]; sizeCla
           ))}
         </div>
       ) : primary ? (
-        <Artwork src={primary} displayWidth={600} radius="var(--radius-artwork-large)" eager />
+        <div className="overflow-hidden rounded-artwork-lg artwork-stroke">
+          <Artwork src={primary} displayWidth={600} radius="var(--radius-artwork-large)" eager />
+        </div>
       ) : (
         <div
           className="grid aspect-square w-full place-items-center overflow-hidden rounded-artwork-lg bg-[linear-gradient(145deg,color-mix(in_srgb,var(--keyColor)_24%,var(--systemQuinary)),var(--systemQuinary))] artwork-stroke"
           aria-hidden="true"
         >
-          <div className="grid size-20 place-items-center rounded-full border border-white/15 bg-white/10 text-primary shadow-lg backdrop-blur-md">
-            <Download size={36} strokeWidth={1.8} />
+          <div className="grid size-22 place-items-center rounded-full border border-white/15 bg-white/10 text-primary shadow-lg backdrop-blur-md">
+            <Download size={38} strokeWidth={1.75} />
           </div>
         </div>
+      )}
+      {isCurrent && (
+        <PlayingIndicator playing={isPlaying} className="pointer-events-none absolute right-3 bottom-3 z-2" />
       )}
     </div>
   );
@@ -528,19 +571,24 @@ export default function DownloadsPage() {
   const togglePlay = usePlayer((s) => s.togglePlay);
   const { playNext } = usePlayer.getState();
 
+  const heroCurrent = activeSource?.type === DOWNLOADS_SOURCE.type && activeSource?.title === DOWNLOADS_SOURCE.title && Boolean(nowPlaying);
+  const heroPlaying = heroCurrent && playerPlaying;
+
   return (
     <div className="pb-24">
       {/* Apple Music × LocalFolder Hero Header */}
-      <div className="mx-(--body-gutter) mb-7 grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-x-[34px] pt-8 [grid-template-areas:'artwork_headings'_'artwork_summary'_'artwork_actions'] max-md:grid-cols-[1fr] max-md:grid-rows-[auto] max-md:justify-items-center max-md:pt-6 max-md:text-center max-md:[grid-template-areas:'artwork'_'headings'_'actions'_'summary']">
+      <div className="mx-(--body-gutter) mb-9 grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-x-[34px] pt-10 [grid-template-areas:'artwork_headings'_'artwork_summary'_'artwork_actions'] max-md:grid-cols-[1fr] max-md:grid-rows-[auto] max-md:justify-items-center max-md:pt-6 max-md:text-center max-md:[grid-template-areas:'artwork'_'headings'_'actions'_'summary']">
         <DownloadsHeroArt
           artworks={collageArtworks}
-          sizeClass="w-[230px] [grid-area:artwork] max-lg:w-[190px] max-md:w-[min(230px,65vw)]"
+          sizeClass="w-[270px] [grid-area:artwork] max-lg:w-[220px] max-md:w-[min(270px,70vw)]"
+          isCurrent={heroCurrent}
+          isPlaying={heroPlaying}
         />
 
-        <div className="flex flex-col pt-[26px] [grid-area:headings] max-md:items-center max-md:pt-5">
-          <h1 className="type-large-title-emphasized leading-[32px]">Downloads</h1>
-          <p className="mt-1 type-title-2 text-key">Offline Library</p>
-          <p className="mt-1.5 type-subhead-emphasized text-secondary">{summaryParts.join(' · ')}</p>
+        <div className="flex flex-col pt-[37px] [grid-area:headings] max-md:items-center max-md:pt-5">
+          <h1 className="type-large-title-emphasized leading-[30px]">Downloads</h1>
+          <p className="mt-1 type-large-title leading-[30px] text-key">Offline Library</p>
+          <p className="mt-1.5 type-callout-emphasized text-secondary">{summaryParts.join(' · ')}</p>
         </div>
 
         <div className="mt-2 [grid-area:summary] max-md:mt-3">
@@ -552,17 +600,8 @@ export default function DownloadsPage() {
           )}
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 [grid-area:actions] max-md:w-full max-md:justify-center">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className={detailButton.pill}
-              disabled={filteredTracks.length === 0}
-              onClick={() => playList(filteredTracks, 0, DOWNLOADS_CONTEXT)}
-            >
-              <PlayIcon size={14} />
-              <span>Play</span>
-            </button>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 self-end [grid-area:actions] max-md:w-full max-md:justify-center">
+          <div className="flex items-center gap-3.5">
             <button
               type="button"
               className={detailButton.circle}
@@ -571,7 +610,16 @@ export default function DownloadsPage() {
               title="Shuffle"
               onClick={() => shuffleList(filteredTracks, DOWNLOADS_CONTEXT)}
             >
-              <Shuffle size={16} strokeWidth={2.2} />
+              <Shuffle size={18} strokeWidth={2.2} />
+            </button>
+            <button
+              type="button"
+              className={detailButton.pill}
+              disabled={filteredTracks.length === 0}
+              onClick={() => playList(filteredTracks, 0, DOWNLOADS_CONTEXT)}
+            >
+              <PlayIcon size={18} />
+              <span>Play</span>
             </button>
           </div>
 
@@ -759,19 +807,19 @@ export default function DownloadsPage() {
 
       {/* Main Content */}
       {allEntries.length === 0 ? (
-        <div className="mx-(--body-gutter) flex flex-col items-center justify-center rounded-[18px] bg-quinary px-6 py-16 text-center ring-1 ring-white/10">
-          <div className="mb-4 grid size-16 place-items-center rounded-full bg-quaternary text-primary">
-            <Download size={28} strokeWidth={1.8} />
+        <div className="mx-(--body-gutter) flex flex-col items-center justify-center rounded-artwork-lg bg-[linear-gradient(180deg,color-mix(in_srgb,var(--keyColor)_7%,var(--systemQuinary)),var(--systemQuinary))] px-6 py-16 text-center artwork-stroke">
+          <div className="mb-4 grid size-16 place-items-center rounded-full border border-white/15 bg-quaternary/80 text-primary shadow-md backdrop-blur-md">
+            <Download size={28} strokeWidth={1.75} />
           </div>
           <h2 className="type-title-2 text-primary">No Downloaded Songs</h2>
           <p className="mt-1.5 max-w-[420px] type-body text-secondary">
             Download individual tracks from any ⋯ menu or save an entire album using Download all. Files land in Music/BitChord/songs.
           </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={() => navigate('/settings/downloads')}
-              className="rounded-pill bg-quaternary px-4 py-1.5 type-callout-emphasized text-primary hover:brightness-125"
+              className="rounded-pill bg-pill-bg px-5 py-1.5 type-callout-emphasized text-pill hover:opacity-90"
             >
               Downloads Settings
             </button>
@@ -780,7 +828,7 @@ export default function DownloadsPage() {
                 type="button"
                 onClick={() => void refreshDisk()}
                 disabled={syncing}
-                className="inline-flex items-center gap-1.5 rounded-pill bg-quinary px-4 py-1.5 type-callout text-secondary ring-1 ring-white/10 hover:text-primary"
+                className="inline-flex items-center gap-1.5 rounded-pill border-[0.75px] border-quaternary bg-quinary px-4 py-1.5 type-callout text-primary hover:bg-quaternary"
               >
                 <RefreshCw size={14} className={syncing ? 'animate-spin' : undefined} />
                 <span>Scan Folder</span>
@@ -789,12 +837,12 @@ export default function DownloadsPage() {
           </div>
         </div>
       ) : filteredEntries.length === 0 ? (
-        <div className="mx-(--body-gutter) py-12 text-center type-body text-secondary">
+        <div className="mx-(--body-gutter) py-14 text-center type-body text-secondary">
           No downloaded music matching “{searchQuery.trim()}”
         </div>
       ) : tab === 'songs' ? (
         view === 'grid' ? (
-          <ul className="mx-(--body-gutter) grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-5" aria-label="Downloaded songs grid">
+          <ul className={`${seeAllGrid} mt-0!`} aria-label="Downloaded songs grid">
             {filteredEntries.map((entry, idx) => {
               const isCurrent = isTrackRowCurrent(nowPlaying, activeSource, entry.track, { source: DOWNLOADS_SOURCE });
               const isPlaying = isCurrent && playerPlaying;
@@ -802,8 +850,8 @@ export default function DownloadsPage() {
               const onTogglePlay = () => (isCurrent ? togglePlay() : playList(filteredTracks, idx, DOWNLOADS_CONTEXT));
               return (
                 <li key={entry.videoId} data-current={isCurrent || undefined} className="group flex min-w-0 flex-col">
-                  <div className="group/art relative mb-2 overflow-hidden rounded-artwork bg-quinary">
-                    <Artwork src={entry.track.thumbnail} displayWidth={260} radius="var(--radius-artwork)" />
+                  <div className="group/art relative mb-2 overflow-hidden rounded-artwork-md bg-quinary artwork-stroke">
+                    <Artwork src={entry.track.thumbnail} displayWidth={280} radius="var(--radius-artwork-medium)" />
                     {isCurrent && (
                       <PlayingIndicator
                         playing={isPlaying}
@@ -855,16 +903,16 @@ export default function DownloadsPage() {
                       </>
                     )}
                   </div>
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate type-body-emphasized text-primary">{entry.track.title}</span>
-                    {entry.track.explicit && <ExplicitBadge />}
-                  </div>
-                  <div className="flex min-w-0 items-center gap-1.5 type-caption-1 text-secondary">
-                    <span className="truncate">
-                      {entry.track.artists.map((a) => a.name).join(', ') || 'Unknown Artist'}
-                      {entry.sizeBytes > 0 ? ` · ${formatFileSize(entry.sizeBytes)}` : ''}
+                  <div className="flex min-w-0 items-center">
+                    <span className="truncate type-body-emphasized text-primary">
+                      {entry.track.title}
                     </span>
-                    <DownloadQualitySymbol ext={entry.ext} />
+                    {entry.track.explicit && <ExplicitBadge />}
+                    <DownloadQualitySymbol ext={entry.ext} className="ms-1.5 text-primary/75" />
+                  </div>
+                  <div className="truncate type-caption-1 text-secondary">
+                    <ArtistLinks artists={entry.track.artists} />
+                    {entry.sizeBytes > 0 ? ` · ${formatFileSize(entry.sizeBytes)}` : ''}
                   </div>
                 </li>
               );
@@ -876,7 +924,6 @@ export default function DownloadsPage() {
               const isCurrent = isTrackRowCurrent(nowPlaying, activeSource, entry.track, { source: DOWNLOADS_SOURCE });
               const isPlaying = isCurrent && playerPlaying;
               const checked = selectedIds.has(entry.videoId);
-              const artistLine = entry.track.artists.map((a) => a.name).join(', ');
               return (
                 <div
                   key={entry.videoId}
@@ -888,7 +935,7 @@ export default function DownloadsPage() {
                   onDoubleClick={() => {
                     if (!selecting) (isCurrent ? togglePlay() : playList(filteredTracks, idx, DOWNLOADS_CONTEXT));
                   }}
-                  className="group/row relative grid h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center rounded-row px-2 hover:bg-tracklist-hover data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider first:before:border-t-transparent"
+                  className="group/row relative grid h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-row px-2 transition-colors hover:bg-tracklist-hover data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider first:before:border-t-transparent"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     {selecting ? (
@@ -907,7 +954,7 @@ export default function DownloadsPage() {
                         <Check size={12} strokeWidth={3} />
                       </button>
                     ) : null}
-                    <div className="relative grid size-10 shrink-0 place-items-center">
+                    <div className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-artwork-sm artwork-stroke">
                       <Artwork src={entry.track.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
                       {isCurrent && (
                         <PlayingIndicator
@@ -924,19 +971,20 @@ export default function DownloadsPage() {
                             else playList(filteredTracks, idx, DOWNLOADS_CONTEXT);
                           }}
                           aria-label={isPlaying ? `Pause ${entry.track.title}` : `Play ${entry.track.title}`}
-                          className="absolute inset-0 grid place-items-center rounded-artwork-sm bg-black/50 text-white opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100"
+                          className="absolute inset-0 grid place-items-center rounded-artwork-sm bg-lockup-hover text-white opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 focus-visible:opacity-100"
                         >
-                          <PlayIcon size={14} />
+                          {isPlaying ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
                         </button>
                       )}
                     </div>
                     <div className="min-w-0 flex-1 pe-4">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex min-w-0 items-center">
                         <span className="truncate type-body text-primary">{entry.track.title}</span>
                         {entry.track.explicit && <ExplicitBadge />}
+                        <DownloadQualitySymbol ext={entry.ext} className="ms-1.5 text-primary/75" />
                       </div>
-                      <div className="flex items-center gap-1.5 truncate type-callout text-secondary">
-                        <span className="truncate">{artistLine || 'Unknown Artist'}</span>
+                      <div className="flex min-w-0 items-center gap-1.5 truncate type-callout text-secondary">
+                        <ArtistLinks artists={entry.track.artists} className="truncate" />
                         {entry.track.album?.name && (
                           <>
                             <span aria-hidden="true">·</span>
@@ -957,18 +1005,17 @@ export default function DownloadsPage() {
                     </div>
                   </div>
 
-                  <div className="relative flex items-center justify-end gap-2 pe-2 tabular-nums">
-                    <DownloadQualitySymbol ext={entry.ext} />
+                  <div className="relative flex items-center justify-end gap-2.5 pe-2 tabular-nums">
                     {entry.animatedArtExt && (
                       <span
                         title="Animated song art saved"
-                        className="rounded-[5px] bg-quinary px-1.5 py-[1px] type-caption-2 uppercase text-secondary ring-1 ring-white/10 max-sm:hidden"
+                        className="rounded-[5px] bg-quinary px-1.5 py-[1px] type-caption-2 text-secondary ring-1 ring-white/10 max-sm:hidden"
                       >
                         Motion
                       </span>
                     )}
                     {entry.sizeBytes > 0 && (
-                      <span className="w-[62px] text-right type-caption-1 text-secondary max-sm:hidden">
+                      <span className="w-[58px] text-right type-caption-1 text-secondary max-sm:hidden">
                         {formatFileSize(entry.sizeBytes)}
                       </span>
                     )}
@@ -999,17 +1046,27 @@ export default function DownloadsPage() {
           className={
             view === 'list'
               ? 'mx-(--body-gutter) divide-y divide-divider'
-              : 'mx-(--body-gutter) grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-5'
+              : `${seeAllGrid} mt-0!`
           }
         >
-          {albumGroups.map((group) =>
-            view === 'list' ? (
+          {albumGroups.map((group) => {
+            const isGroupCurrent = group.tracks.some((t) =>
+              isTrackRowCurrent(nowPlaying, activeSource, t, { source: DOWNLOADS_SOURCE }),
+            );
+            const isGroupPlaying = isGroupCurrent && playerPlaying;
+            return view === 'list' ? (
               <li
                 key={group.key}
-                className="flex items-center gap-3.5 rounded-row px-2 py-2.5 hover:bg-tracklist-hover"
+                className="group/row flex items-center gap-3.5 rounded-row px-2 py-2.5 transition-colors hover:bg-tracklist-hover"
               >
-                <div className="size-13 shrink-0">
+                <div className="relative size-13 shrink-0 overflow-hidden rounded-artwork-sm artwork-stroke">
                   <Artwork src={group.thumbnail} displayWidth={56} radius="var(--radius-artwork-small)" />
+                  {isGroupCurrent && (
+                    <PlayingIndicator
+                      playing={isGroupPlaying}
+                      className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 group-hover/row:invisible"
+                    />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate type-body-emphasized text-primary">
@@ -1028,17 +1085,17 @@ export default function DownloadsPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => playList(group.tracks, 0, DOWNLOADS_CONTEXT)}
+                  onClick={() => (isGroupCurrent ? togglePlay() : playList(group.tracks, 0, DOWNLOADS_CONTEXT))}
                   className="grid size-8 place-items-center rounded-full bg-quaternary text-primary hover:brightness-125"
-                  aria-label={`Play ${group.title}`}
-                  title="Play downloaded songs"
+                  aria-label={isGroupPlaying ? `Pause ${group.title}` : `Play ${group.title}`}
+                  title={isGroupPlaying ? 'Pause' : 'Play downloaded songs'}
                 >
-                  <PlayIcon size={13} />
+                  {isGroupPlaying ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
                 </button>
                 <button
                   type="button"
                   onClick={() => void removeAlbumDownloads(group.title, group.tracks)}
-                  className="grid size-8 place-items-center rounded-full bg-quinary text-secondary hover:bg-quaternary hover:text-primary"
+                  className="grid size-8 place-items-center rounded-full bg-quinary text-secondary hover:bg-red/20 hover:text-red"
                   aria-label={`Remove ${group.title} downloads`}
                   title="Remove downloaded songs"
                 >
@@ -1046,65 +1103,78 @@ export default function DownloadsPage() {
                 </button>
               </li>
             ) : (
-              (() => {
-                const isGroupCurrent = group.tracks.some((t) =>
-                  isTrackRowCurrent(nowPlaying, activeSource, t, { source: DOWNLOADS_SOURCE }),
-                );
-                const isGroupPlaying = isGroupCurrent && playerPlaying;
-                return (
-                  <li key={group.key} className="group flex flex-col">
-                    <div className="group/art relative mb-2 overflow-hidden rounded-artwork bg-quinary">
-                      <Artwork src={group.thumbnail} displayWidth={280} radius="var(--radius-artwork)" />
-                      {isGroupCurrent && (
-                        <PlayingIndicator
-                          playing={isGroupPlaying}
-                          className="pointer-events-none absolute bottom-2.5 left-2.5 z-1 group-hover/art:invisible"
-                        />
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => (isGroupCurrent ? togglePlay() : playList(group.tracks, 0, DOWNLOADS_CONTEXT))}
-                        aria-label={isGroupPlaying ? `Pause ${group.title}` : `Play ${group.title}`}
-                        className="absolute bottom-2.5 left-2.5 z-2 grid size-[30px] place-items-center rounded-full bg-thin-material text-white opacity-0 backdrop-blur-md transition-opacity group-hover/art:opacity-100 hover:bg-key-bg"
-                      >
-                        {isGroupPlaying ? <PauseIcon size={15} /> : <PlayIcon size={15} />}
-                      </button>
-                    </div>
-                    <div className="truncate type-body-emphasized text-primary">
-                      {albumHref(group.albumId) ? (
-                        <PrefetchLink to={albumHref(group.albumId)!} className="hover:underline">
-                          {group.title}
-                        </PrefetchLink>
-                      ) : (
-                        group.title
-                      )}
-                    </div>
-                    <div className="truncate type-caption-1 text-secondary">
-                      {group.tracks.length} {group.tracks.length === 1 ? 'song' : 'songs'}
-                      {group.totalBytes > 0 ? ` · ${formatFileSize(group.totalBytes)}` : ''}
-                    </div>
-                  </li>
-                );
-              })()
-            ),
-          )}
+              <li key={group.key} className="group flex flex-col">
+                <div className="group/art relative mb-2 overflow-hidden rounded-artwork-md bg-quinary artwork-stroke">
+                  <Artwork src={group.thumbnail} displayWidth={280} radius="var(--radius-artwork-medium)" />
+                  {isGroupCurrent && (
+                    <PlayingIndicator
+                      playing={isGroupPlaying}
+                      className="pointer-events-none absolute bottom-2.5 left-2.5 z-1 group-hover/art:invisible"
+                    />
+                  )}
+                  <div className="pointer-events-none absolute inset-0 z-2 rounded-[inherit] bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-focus-visible/art:opacity-100 group-hover/art:opacity-100">
+                    <button
+                      type="button"
+                      onClick={() => (isGroupCurrent ? togglePlay() : playList(group.tracks, 0, DOWNLOADS_CONTEXT))}
+                      aria-label={isGroupPlaying ? `Pause ${group.title}` : `Play ${group.title}`}
+                      className="pointer-events-auto absolute bottom-2.5 left-2.5 grid size-[30px] place-items-center rounded-full bg-thin-material text-white group-hover/art:[backdrop-filter:saturate(180%)_blur(16px)] hover:bg-key-bg"
+                    >
+                      {isGroupPlaying ? <PauseIcon size={15} /> : <PlayIcon size={15} />}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void removeAlbumDownloads(group.title, group.tracks)}
+                    aria-label={`Remove ${group.title} downloads`}
+                    title="Remove downloaded songs"
+                    className="absolute top-2 right-2 z-3 grid size-7 place-items-center rounded-full bg-thin-material text-white opacity-0 transition-opacity duration-100 ease-in group-hover/art:opacity-100 group-hover/art:[backdrop-filter:saturate(180%)_blur(16px)] hover:bg-red/85"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+                <div className="truncate type-callout-emphasized text-primary">
+                  {albumHref(group.albumId) ? (
+                    <PrefetchLink to={albumHref(group.albumId)!} className="hover:underline">
+                      {group.title}
+                    </PrefetchLink>
+                  ) : (
+                    group.title
+                  )}
+                </div>
+                <div className="truncate type-caption-1 text-secondary">
+                  {group.tracks.length} {group.tracks.length === 1 ? 'song' : 'songs'}
+                  {group.totalBytes > 0 ? ` · ${formatFileSize(group.totalBytes)}` : ''}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <ul
           className={
             view === 'list'
               ? 'mx-(--body-gutter) divide-y divide-divider'
-              : 'mx-(--body-gutter) grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-5'
+              : `${seeAllGrid} mt-0!`
           }
         >
-          {artistGroups.map((group) =>
-            view === 'list' ? (
+          {artistGroups.map((group) => {
+            const isArtistCurrent = group.tracks.some((t) =>
+              isTrackRowCurrent(nowPlaying, activeSource, t, { source: DOWNLOADS_SOURCE }),
+            );
+            const isArtistPlaying = isArtistCurrent && playerPlaying;
+            return view === 'list' ? (
               <li
                 key={group.key}
-                className="flex items-center gap-3.5 rounded-row px-2 py-2.5 hover:bg-tracklist-hover"
+                className="group/row flex items-center gap-3.5 rounded-row px-2 py-2.5 transition-colors hover:bg-tracklist-hover"
               >
-                <div className="size-12 shrink-0 overflow-hidden rounded-full">
+                <div className="relative size-12 shrink-0 overflow-hidden rounded-full artwork-stroke">
                   <Artwork src={group.thumbnail} displayWidth={48} radius="9999px" />
+                  {isArtistCurrent && (
+                    <PlayingIndicator
+                      playing={isArtistPlaying}
+                      className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 group-hover/row:invisible"
+                    />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate type-body-emphasized text-primary">
@@ -1123,28 +1193,36 @@ export default function DownloadsPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => playList(group.tracks, 0, DOWNLOADS_CONTEXT)}
+                  onClick={() => (isArtistCurrent ? togglePlay() : playList(group.tracks, 0, DOWNLOADS_CONTEXT))}
                   className="grid size-8 place-items-center rounded-full bg-quaternary text-primary hover:brightness-125"
-                  aria-label={`Play songs by ${group.name}`}
-                  title="Play downloaded songs"
+                  aria-label={isArtistPlaying ? `Pause songs by ${group.name}` : `Play songs by ${group.name}`}
+                  title={isArtistPlaying ? 'Pause' : 'Play downloaded songs'}
                 >
-                  <PlayIcon size={13} />
+                  {isArtistPlaying ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
                 </button>
               </li>
             ) : (
               <li key={group.key} className="group flex flex-col items-center text-center">
-                <div className="relative mb-2 w-full overflow-hidden rounded-full bg-quinary">
-                  <Artwork src={group.thumbnail} displayWidth={220} radius="9999px" />
-                  <button
-                    type="button"
-                    onClick={() => playList(group.tracks, 0, DOWNLOADS_CONTEXT)}
-                    aria-label={`Play songs by ${group.name}`}
-                    className="absolute right-2.5 bottom-2.5 grid size-9 place-items-center rounded-full bg-black/70 text-white opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100"
-                  >
-                    <PlayIcon size={14} />
-                  </button>
+                <div className="group/art relative mb-2 w-full overflow-hidden rounded-full bg-quinary artwork-stroke shadow-[0_6px_16px_rgb(0_0_0/0.16)]">
+                  <Artwork src={group.thumbnail} displayWidth={260} radius="9999px" />
+                  {isArtistCurrent && (
+                    <PlayingIndicator
+                      playing={isArtistPlaying}
+                      className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-1 group-hover/art:invisible"
+                    />
+                  )}
+                  <div className="pointer-events-none absolute inset-0 z-2 grid place-items-center rounded-full bg-lockup-hover opacity-0 transition-opacity duration-100 ease-in group-focus-visible/art:opacity-100 group-hover/art:opacity-100">
+                    <button
+                      type="button"
+                      onClick={() => (isArtistCurrent ? togglePlay() : playList(group.tracks, 0, DOWNLOADS_CONTEXT))}
+                      aria-label={isArtistPlaying ? `Pause songs by ${group.name}` : `Play songs by ${group.name}`}
+                      className="pointer-events-auto grid size-10 place-items-center rounded-full bg-thin-material text-white group-hover/art:[backdrop-filter:saturate(180%)_blur(16px)] hover:bg-key-bg"
+                    >
+                      {isArtistPlaying ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
+                    </button>
+                  </div>
                 </div>
-                <div className="w-full truncate type-body-emphasized text-primary">
+                <div className="w-full truncate type-body text-primary">
                   {artistHref(group.artistId) ? (
                     <PrefetchLink to={artistHref(group.artistId)!} className="hover:underline">
                       {group.name}
@@ -1157,9 +1235,16 @@ export default function DownloadsPage() {
                   {group.tracks.length} {group.tracks.length === 1 ? 'song' : 'songs'}
                 </div>
               </li>
-            ),
-          )}
+            );
+          })}
         </ul>
+      )}
+
+      {allEntries.length > 0 && (
+        <footer className={detailFooter}>
+          <p>{[summaryParts.join(' · '), totalDurationSec > 0 ? formatTotalDuration(totalDurationSec) : null].filter(Boolean).join(' · ')}</p>
+          <p>Stored locally in Music/BitChord</p>
+        </footer>
       )}
 
       {/* Sort & Overflow Menus */}

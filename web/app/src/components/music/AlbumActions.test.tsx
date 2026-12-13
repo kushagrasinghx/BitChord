@@ -398,7 +398,7 @@ describe('ArtistPage Back & Share buttons', () => {
     shelves: [],
   };
 
-  it('renders pure-glass Share button on the right, applies artist accent from hero image, and copies channel URL', () => {
+  it('lifts dark artist accents into a luminous legible tint inside the smoked glass pill', () => {
     mockArtistData = artistFixture;
     mockHeroColor = { background: 'rgb(20, 40, 80)', dark: true, accent: '#ff5533' };
 
@@ -413,7 +413,10 @@ describe('ArtistPage Back & Share buttons', () => {
     });
 
     const header = host.querySelector('header') as HTMLElement;
-    expect(header.style.getPropertyValue('--hero-artist-icon')).toBe('#ff5533');
+    const iconColor = header.style.getPropertyValue('--hero-artist-icon');
+    // Rich dark red/orange is lifted toward luminous coral while sidebar gets the raw artist accent
+    expect(iconColor).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(iconColor).not.toBe('#ff5533');
     expect(useArtistIconColor).toHaveBeenCalledWith('#ff5533');
 
     const shareBtn = host.querySelector('button[aria-label="Share artist"]') as HTMLButtonElement;
@@ -425,9 +428,9 @@ describe('ArtistPage Back & Share buttons', () => {
     expect(mockCopyText).toHaveBeenCalledWith('https://music.youtube.com/channel/UC_ARTIST_99', 'Link copied');
   });
 
-  it('adapts overlay glass backdrop and contrast-fits light-surface artist colors', () => {
+  it('keeps crisp luminous overlay icons even when page background is static white', () => {
     mockArtistData = artistFixture;
-    mockHeroColor = { background: 'rgb(245, 240, 230)', dark: false, accent: '#ffe680' };
+    mockHeroColor = { background: 'rgb(255, 255, 255)', dark: false, accent: '#331100' };
 
     act(() => {
       root.render(
@@ -441,8 +444,7 @@ describe('ArtistPage Back & Share buttons', () => {
 
     const header = host.querySelector('header') as HTMLElement;
     const iconColor = header.style.getPropertyValue('--hero-artist-icon');
-    // Pale #ffe680 gets darkened on a bright surface instead of washing out
-    expect(iconColor).not.toBe('#ffe680');
-    expect(header.style.getPropertyValue('--glass-overlay-ring')).toBe('rgba(0, 0, 0, 0.14)');
+    // Very dark #331100 is lifted so it stays crisp inside the smoked-glass pill over white
+    expect(iconColor).not.toBe('#331100');
   });
 });

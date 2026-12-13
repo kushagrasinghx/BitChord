@@ -214,8 +214,8 @@ export function AlbumActions({
           tabIndex={searchOpen ? -1 : 0}
           aria-hidden={searchOpen}
           className={`${detailButton.circle} shrink-0 transition-[opacity,transform] duration-200 ${
-            sort !== 'default' ? 'bg-quaternary text-key ring-1 ring-key/40' : ''
-          } ${searchOpen ? 'pointer-events-none scale-75 opacity-0' : 'scale-100 opacity-100'}`}
+            searchOpen ? 'pointer-events-none scale-75 opacity-0' : 'scale-100 opacity-100'
+          }`}
           aria-label="Sort album"
           aria-haspopup="menu"
           aria-expanded={sortAnchor !== null}

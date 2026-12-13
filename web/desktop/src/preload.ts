@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       muted: boolean;
       canRate: boolean;
       canRadio?: boolean;
+      radioActive?: boolean;
       liked: boolean;
       title: string | null;
       artist: string | null;

@@ -385,23 +385,16 @@
         color: #fa586a;
       }
 
-      .menu-item.liked-on svg {
+      .menu-item.liked-on svg,
+      .menu-item.radio-on svg {
         color: #fa586a;
         filter: drop-shadow(0 0 6px rgba(250, 88, 106, 0.65));
       }
 
-      .menu-item.liked-on:hover svg {
+      .menu-item.liked-on:hover svg,
+      .menu-item.radio-on:hover svg {
         color: #ff6e7e;
         filter: drop-shadow(0 0 7px rgba(255, 110, 126, 0.75));
-      }
-
-      .menu-item.radio-active {
-        color: #ffffff;
-      }
-
-      .menu-item.radio-active svg {
-        color: #fa586a;
-        filter: drop-shadow(0 0 6px rgba(250, 88, 106, 0.65));
       }
 
       .menu-item:disabled {
@@ -626,11 +619,7 @@
                   <path d="M6.1 6.1a8.35 8.35 0 0 0 0 11.8" />
                   <path d="M17.9 6.1a8.35 8.35 0 0 1 0 11.8" />
                 </svg>
-                <svg id="icon-radio-active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="m8.75 12.25 2.15 2.15 4.6-4.8" />
-                </svg>
-                <span id="radio-label">Start Radio</span>
+                <span>Start Radio</span>
               </button>
 
               <button class="menu-item" id="btn-mute" type="button">
@@ -722,9 +711,6 @@
       const likeLabel = document.getElementById('like-label');
       const btnPlaylists = document.getElementById('btn-playlists');
       const btnRadio = document.getElementById('btn-radio');
-      const iconRadio = document.getElementById('icon-radio');
-      const iconRadioActive = document.getElementById('icon-radio-active');
-      const radioLabel = document.getElementById('radio-label');
       const btnMute = document.getElementById('btn-mute');
       const iconVol = document.getElementById('icon-vol');
       const iconMuted = document.getElementById('icon-muted');
@@ -736,7 +722,6 @@
 
       let lastArt = null;
       let inPlaylistsView = false;
-      let radioDismissTimer = null;
 
       function setHidden(el, hide) {
         if (hide) el.setAttribute('hidden', '');
@@ -748,20 +733,8 @@
         api.resize(Math.ceil(rect.height));
       }
 
-      function resetRadioButton() {
-        if (radioDismissTimer !== null) {
-          clearTimeout(radioDismissTimer);
-          radioDismissTimer = null;
-        }
-        btnRadio.classList.remove('radio-active');
-        setHidden(iconRadio, false);
-        setHidden(iconRadioActive, true);
-        radioLabel.textContent = 'Start Radio';
-      }
-
       function showMainView() {
         inPlaylistsView = false;
-        resetRadioButton();
         setHidden(viewMain, false);
         setHidden(viewPlaylists, true);
         syncHeight();
@@ -848,6 +821,7 @@
         const muted = Boolean(state && state.muted);
         const canRate = Boolean(state && state.canRate);
         const canRadio = state && typeof state.canRadio === 'boolean' ? state.canRadio : hasTrack;
+        const radioActive = Boolean(state && state.radioActive);
         const liked = Boolean(state && state.liked);
         const title = (state && state.title) || (hasTrack ? 'Now Playing' : 'BitChord');
         const artist = (state && state.artist) || (hasTrack ? '' : 'Nothing playing');
@@ -910,6 +884,8 @@
 
         btnPlaylists.disabled = !canRate;
         btnRadio.disabled = !canRadio;
+        btnRadio.classList.toggle('radio-on', canRadio && radioActive);
+        btnRadio.setAttribute('aria-pressed', String(Boolean(canRadio && radioActive)));
 
         // Show only the relevant window action: Minimize when open, Open when in tray.
         setHidden(btnShow, windowVisible);
@@ -939,16 +915,7 @@
       btnLike.addEventListener('click', () => api.sendAction('toggleLike'));
       btnPlaylists.addEventListener('click', () => void openPlaylistsView());
       btnRadio.addEventListener('click', () => {
-        if (btnRadio.disabled || radioDismissTimer !== null) return;
-        btnRadio.classList.add('radio-active');
-        setHidden(iconRadio, true);
-        setHidden(iconRadioActive, false);
-        radioLabel.textContent = 'Starting Radio…';
-        api.sendAction('startRadio');
-        radioDismissTimer = window.setTimeout(() => {
-          radioDismissTimer = null;
-          api.dismiss();
-        }, 260);
+        if (!btnRadio.disabled) api.sendAction('startRadio');
       });
       btnPlBack.addEventListener('click', showMainView);
       btnMute.addEventListener('click', () => api.sendAction('toggleMute'));

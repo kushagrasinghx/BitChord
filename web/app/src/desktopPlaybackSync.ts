@@ -380,6 +380,10 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
           })
           .catch(() => undefined);
       }
+      const canRadio = Boolean(videoId && !videoId.startsWith('src:'));
+      const radioActive = Boolean(
+        canRadio && (s.radioActive || s.queue[s.index]?.source?.type === 'radio'),
+      );
       playbackApi.updateTray?.({
         hasTrack: s.nowPlaying !== null,
         playing: s.status === 'playing' || s.status === 'buffering',
@@ -388,7 +392,8 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
         repeat: s.repeat,
         muted: s.muted,
         canRate,
-        canRadio: Boolean(videoId && !videoId.startsWith('src:')),
+        canRadio,
+        radioActive,
         liked: likeData === 'LIKE',
         title: s.nowPlaying?.title ?? null,
         artist: s.nowPlaying?.artist ?? null,
@@ -409,7 +414,8 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
         s.repeat !== prev.repeat ||
         s.shuffle !== prev.shuffle ||
         s.autoplay !== prev.autoplay ||
-        s.muted !== prev.muted
+        s.muted !== prev.muted ||
+        s.radioActive !== prev.radioActive
       ) {
         pushTray();
       }
@@ -453,14 +459,17 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
             void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
           });
       } else if (action === 'startRadio') {
+        const player = usePlayer.getState();
         const track = trackFromNowPlaying();
         if (!track || track.videoId.startsWith('src:')) return;
-        void usePlayer
-          .getState()
-          .startRadio(track)
-          .catch(() => {
-            toast('Couldn’t start a radio for this song');
-          });
+        const radioOn = player.radioActive || player.queue[player.index]?.source?.type === 'radio';
+        if (radioOn) {
+          player.stopRadio();
+          return;
+        }
+        void player.startRadio(track).catch(() => {
+          toast('Couldn’t start a radio for this song');
+        });
       } else if (action === 'openArtist') {
         const state = usePlayer.getState();
         const videoId = state.nowPlaying?.videoId;

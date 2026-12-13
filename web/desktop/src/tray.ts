@@ -51,6 +51,7 @@ export interface TrayPlaybackState {
   muted: boolean;
   canRate: boolean;
   canRadio: boolean;
+  radioActive: boolean;
   liked: boolean;
   title: string | null;
   artist: string | null;
@@ -66,6 +67,7 @@ const DEFAULT_PLAYBACK: TrayPlaybackState = {
   muted: false,
   canRate: false,
   canRadio: false,
+  radioActive: false,
   liked: false,
   title: null,
   artist: null,
@@ -173,6 +175,7 @@ export function normalizeTrayState(raw: unknown): TrayPlaybackState | null {
     muted: Boolean(value.muted),
     canRate: Boolean(value.canRate),
     canRadio: Boolean(value.canRadio),
+    radioActive: Boolean(value.radioActive),
     liked: Boolean(value.liked),
     title: cleanText(value.title),
     artist: cleanText(value.artist),
@@ -190,6 +193,7 @@ export function sameTrayState(a: TrayPlaybackState, b: TrayPlaybackState): boole
     a.muted === b.muted &&
     a.canRate === b.canRate &&
     a.canRadio === b.canRadio &&
+    a.radioActive === b.radioActive &&
     a.liked === b.liked &&
     a.title === b.title &&
     a.artist === b.artist &&

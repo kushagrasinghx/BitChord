@@ -120,6 +120,10 @@ vi.mock('@/data/music/api', async (importOriginal) => {
     fetchPlaylistOptions: fetchPlaylistOptionsSpy,
     addToPlaylist: addToPlaylistSpy,
     fetchTrackLinks: async () => trackLinksMock,
+    fetchRadio: async () => ({
+      candidates: [{ track: { ...song, videoId: 'v-radio-99', title: 'Radio 99' }, isVideo: false }],
+      seedIsVideo: false,
+    }),
   };
 });
 
@@ -477,6 +481,7 @@ describe('useDesktopPlaybackSync', () => {
       muted: true,
       canRate: false,
       canRadio: true,
+      radioActive: false,
       liked: false,
       title: 'Track 1',
       artist: 'Artist 1',
@@ -679,12 +684,105 @@ describe('useDesktopPlaybackSync', () => {
     });
     expect(navigateSpy).not.toHaveBeenCalled();
 
-    const startRadioSpy = vi.spyOn(usePlayer.getState(), 'startRadio').mockResolvedValue();
+    const normalTail = {
+      entryId: 'e-tail',
+      track: { ...song, videoId: 'v-tail-2', title: 'Next Album Song' },
+      tier: 'context' as const,
+      source: { title: 'Original Album', type: 'album' as const, id: 'MPREb_ORIG' },
+    };
+    await act(async () => {
+      usePlayer.setState({
+        queue: [
+          {
+            entryId: 'e2',
+            track: {
+              ...song,
+              videoId: 'v-single-1',
+              artists: [{ name: 'Solo Artist', id: 'UC_SOLO' }],
+              album: null,
+            },
+            tier: 'context',
+            source: { title: 'Original Album', type: 'album', id: 'MPREb_ORIG' },
+          },
+          normalTail,
+        ],
+        index: 0,
+        radioActive: false,
+        nowPlaying: {
+          videoId: 'v-single-1',
+          title: 'Live Clip',
+          artist: 'Solo Artist',
+          artworkUrl: null,
+          durationSec: 180,
+          streamInfo: null,
+          stream: null,
+        },
+      });
+    });
+
+    const stopRadioSpy = vi.spyOn(usePlayer.getState(), 'stopRadio');
+    const startRadioSpy = vi.spyOn(usePlayer.getState(), 'startRadio').mockImplementation(async (track) => {
+      // Simulate real startRadio snapshot + replacement without network fetch.
+      usePlayer.setState((s) => ({
+        queue: [
+          s.queue[s.index]!,
+          {
+            entryId: 'r1',
+            track: { ...song, videoId: 'v-radio-1', title: 'Radio Track' },
+            tier: 'context',
+            source: { title: `${track.title} Radio`, type: 'radio', id: `RDAMVM${track.videoId}` },
+          },
+        ],
+        index: 0,
+        radioActive: true,
+      }));
+    });
     await act(async () => {
       for (const listener of trayActionListeners) listener('startRadio');
     });
     expect(startRadioSpy).toHaveBeenCalledWith(expect.objectContaining({ videoId: 'v-single-1' }));
-    expect(trayUpdates.at(-1)).toMatchObject({ canRadio: true });
+    expect(trayUpdates.at(-1)).toMatchObject({ canRadio: true, radioActive: true });
+
+    // Clicking again while active cancels radio and turns the glow off.
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('startRadio');
+    });
+    expect(stopRadioSpy).toHaveBeenCalledTimes(1);
+    expect(usePlayer.getState().radioActive).toBe(false);
+    expect(trayUpdates.at(-1)).toMatchObject({ canRadio: true, radioActive: false });
     startRadioSpy.mockRestore();
+    stopRadioSpy.mockRestore();
+  });
+
+  it('restores the previous normal queue when stopRadio cancels an active radio', async () => {
+    const first = { ...song, videoId: 'v-album-a', title: 'Track A' };
+    const second = { ...song, videoId: 'v-album-b', title: 'Track B' };
+    const origSource = { title: 'Normal Album', type: 'album' as const, id: 'MPREb_NORM' };
+    usePlayer.setState({
+      queue: [
+        { entryId: 'orig-1', track: first, tier: 'context', source: origSource },
+        { entryId: 'orig-2', track: second, tier: 'context', source: origSource },
+      ],
+      index: 0,
+      radioActive: false,
+      nowPlaying: {
+        videoId: first.videoId,
+        title: first.title,
+        artist: 'Test Artist',
+        artworkUrl: null,
+        durationSec: 200,
+        streamInfo: null,
+        stream: null,
+      },
+    });
+
+    await usePlayer.getState().startRadio(first);
+    expect(usePlayer.getState().radioActive).toBe(true);
+    expect(usePlayer.getState().queue.map((e) => e.track.videoId)).toEqual(['v-album-a', 'v-radio-99']);
+
+    usePlayer.getState().stopRadio();
+    expect(usePlayer.getState().radioActive).toBe(false);
+    expect(usePlayer.getState().queue.map((e) => e.track.videoId)).toEqual(['v-album-a', 'v-album-b']);
+    expect(usePlayer.getState().index).toBe(0);
   });
 });

@@ -81,6 +81,7 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -191,7 +192,7 @@ private val QUEUE_PRIMARY_HEADING_TOP_PADDING = 2.dp
 /** Softens the list where it meets the header and the scrubber. */
 internal fun Modifier.fadingEdges(
     bottomInset: Dp = 0.dp,
-    topFade: Dp = PLAYER_LIST_EDGE_FADE,
+    topFadePx: DrawScope.() -> Float = { PLAYER_LIST_EDGE_FADE.toPx() },
 ): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
@@ -203,7 +204,7 @@ internal fun Modifier.fadingEdges(
                 brush = Brush.verticalGradient(
                     colors = listOf(Color.Transparent, Color.Black),
                     startY = 0f,
-                    endY = topFade.toPx(),
+                    endY = topFadePx(),
                 ),
                 blendMode = BlendMode.DstIn,
             )
@@ -604,8 +605,19 @@ internal fun InlineQueue(
                 modifier = (if (collapsePlayerOnScroll) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                     .fadingEdges(
                         bottomInset = playerDeckInset,
-                        // Keep the top mask within the compact heading's padding.
-                        topFade = if (useSourceHeaders) QUEUE_PRIMARY_HEADING_TOP_PADDING else PLAYER_LIST_EDGE_FADE,
+                        topFadePx = {
+                            val fullFade = PLAYER_LIST_EDGE_FADE.toPx()
+                            val heading = if (useSourceHeaders) {
+                                val headingIndex = upcomingStartIndex(tracks)
+                                listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == headingIndex }
+                            } else null
+                            // Keep the heading clear at its anchor, and restore the original
+                            // fade as the list moves away from it in either direction.
+                            if (heading == null) fullFade else {
+                                (QUEUE_PRIMARY_HEADING_TOP_PADDING.toPx() + abs(heading.offset.toFloat()))
+                                    .coerceAtMost(fullFade)
+                            }
+                        },
                     )
                     .then(
                         if (!reduceDynamicBlur) {

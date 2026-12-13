@@ -431,11 +431,11 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
     return (
       <MenuItem
         icon={
-          <span className="text-key">
+          <span className="text-primary">
             <DownloadProgressRing fraction={downloading} size={17} />
           </span>
         }
-        trailing={pct ? <span className="type-caption-1 font-semibold text-key tabular-nums">{pct}</span> : undefined}
+        trailing={pct ? <span className="type-caption-1 font-semibold text-primary tabular-nums">{pct}</span> : undefined}
         onSelect={() => cancelDownload(track.videoId)}
       >
         Downloading
@@ -460,11 +460,11 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
     return (
       <MenuItem
         icon={
-          <span className="text-key">
+          <span className="text-primary">
             <DownloadedIcon size={17} />
           </span>
         }
-        trailing={<span className="type-caption-1 font-medium text-key">Delete</span>}
+        trailing={<span className="type-caption-1 font-medium text-primary">Delete</span>}
         onSelect={() => {
           onClose();
           void removeDownloadedTrack(track.videoId);

@@ -32,11 +32,25 @@ export interface ListContext {
   fallbackArtists?: ArtistRef[] | undefined;
 }
 
-export function prepareTracks(tracks: Track[], { fallbackArtwork, fallbackArtists }: Pick<ListContext, 'fallbackArtwork' | 'fallbackArtists'>): Track[] {
-  return tracks.map((t) => {
-    const withArt = toTrack(t, fallbackArtwork);
-    return withArt.artists.length || !fallbackArtists ? withArt : { ...withArt, artists: fallbackArtists };
-  });
+export function prepareTrack(
+  t: Track,
+  { fallbackArtwork, fallbackArtists, source }: Partial<Pick<ListContext, 'fallbackArtwork' | 'fallbackArtists' | 'source'>>,
+): Track {
+  let track = toTrack(t, fallbackArtwork);
+  if (!track.artists.length && fallbackArtists?.length) {
+    track = { ...track, artists: fallbackArtists };
+  }
+  if (!track.album && source?.type === 'album' && source.id) {
+    track = { ...track, album: { id: source.id, name: source.title } };
+  }
+  return track;
+}
+
+export function prepareTracks(
+  tracks: Track[],
+  context: Partial<Pick<ListContext, 'fallbackArtwork' | 'fallbackArtists' | 'source'>>,
+): Track[] {
+  return tracks.map((t) => prepareTrack(t, context));
 }
 
 /** An album, playlist or list of songs, from [startIndex]: the list becomes the queue's context. */

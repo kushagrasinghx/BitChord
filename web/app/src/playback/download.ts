@@ -2,13 +2,15 @@ import { create } from 'zustand';
 import { proxied } from '@/addons/media';
 import { addonStreamFor, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
 import { isLossless } from '@/addons/format';
+import { fetchTrackLinks } from '@/data/music/api';
 import type { Track } from '@/data/music/types';
 import { desktop } from '@/desktop';
 import { writeLrc } from '@/lyrics/lrc';
-import { lookupLyrics } from '@/lyrics/repository';
+import { lookupLyrics, type LyricsResult } from '@/lyrics/repository';
 import { useLyricsUi } from '@/lyrics/useLyrics';
 import { fetchTrackAudio } from '@/playback/automix/fetchAudio';
 import { fetchManifestAudio } from '@/playback/manifestFile';
+import { fetchTrackCover, tagAudioFile } from '@/playback/mediaTagger';
 import { premiumRouteActive } from '@/playback/youtube/premium';
 import { trackLog } from '@/playback/trackLog';
 import { usePlayer } from '@/state/player';
@@ -259,18 +261,60 @@ function baseNameOfPath(path: string, fallback: string): string {
   return dot > 0 ? file.slice(0, dot) : fallback;
 }
 
-async function saveActiveLyrics(track: Track, savedPath: string, fallbackName: string): Promise<void> {
-  const saveLyrics = desktop?.downloads?.saveLyrics;
-  if (!saveLyrics) return;
-  try {
-    const np = usePlayer.getState().nowPlaying;
-    const pickedMap = useLyricsUi.getState().picked;
-    const only =
-      pickedMap[track.videoId] ??
-      (np && (np.videoId === track.videoId || np.aliasVideoIds?.includes(track.videoId)) ? pickedMap[np.videoId] : undefined);
-    const artist = track.artists.map((a) => a.name).join(', ');
-    const durationSec = track.durationSec || (np?.videoId === track.videoId ? np.durationSec : 0);
-    const lyrics = await lookupLyrics(
+const METADATA_TIMEOUT_MS = 4_000;
+
+function mergeTrackMeta(base: Track, patch: Partial<Track> | null | undefined): Track {
+  if (!patch) return base;
+  return {
+    ...base,
+    artists: base.artists.length ? base.artists : (patch.artists?.length ? patch.artists : base.artists),
+    album: base.album?.name ? base.album : (patch.album ?? base.album),
+    thumbnail: base.thumbnail ?? patch.thumbnail ?? null,
+    durationSec: base.durationSec || patch.durationSec || 0,
+    index: base.index ?? patch.index ?? null,
+  };
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
+
+async function enrichTrackMetadata(track: Track): Promise<Track> {
+  const np = usePlayer.getState().nowPlaying;
+  let resolved =
+    np && (np.videoId === track.videoId || np.aliasVideoIds?.includes(track.videoId))
+      ? mergeTrackMeta(track, np)
+      : track;
+
+  if ((!resolved.album?.name || !resolved.thumbnail || !resolved.artists.length) && !isAddonKey(track.videoId)) {
+    const linked = await withTimeout(fetchTrackLinks(track.videoId).catch(() => null), METADATA_TIMEOUT_MS, null);
+    resolved = mergeTrackMeta(resolved, linked);
+  }
+  return resolved;
+}
+
+async function resolveActiveLyrics(track: Track): Promise<LyricsResult | null> {
+  const np = usePlayer.getState().nowPlaying;
+  const pickedMap = useLyricsUi.getState().picked;
+  const only =
+    pickedMap[track.videoId] ??
+    (np && (np.videoId === track.videoId || np.aliasVideoIds?.includes(track.videoId)) ? pickedMap[np.videoId] : undefined);
+  const artist = track.artists.map((a) => a.name).join(', ');
+  const durationSec = track.durationSec || (np?.videoId === track.videoId ? np.durationSec : 0);
+  return withTimeout(
+    lookupLyrics(
       {
         videoId: track.videoId,
         title: track.title,
@@ -279,8 +323,21 @@ async function saveActiveLyrics(track: Track, savedPath: string, fallbackName: s
         album: track.album?.name ?? null,
       },
       only ? { only } : undefined,
-    );
-    if (!lyrics || !lyrics.lines.length) return;
+    ),
+    METADATA_TIMEOUT_MS,
+    null,
+  );
+}
+
+async function saveResolvedLyrics(
+  track: Track,
+  lyrics: LyricsResult | null,
+  savedPath: string,
+  fallbackName: string,
+): Promise<void> {
+  const saveLyrics = desktop?.downloads?.saveLyrics;
+  if (!saveLyrics || !lyrics || !lyrics.lines.length) return;
+  try {
     const useTtml = lyrics.rawFormat === 'ttml' || (!lyrics.lrc && Boolean(lyrics.ttml));
     const ext: 'ttml' | 'lrc' = useTtml ? 'ttml' : 'lrc';
     const content = useTtml ? lyrics.ttml : (lyrics.lrc ?? writeLrc(lyrics.lines));
@@ -295,13 +352,19 @@ async function saveActiveLyrics(track: Track, savedPath: string, fallbackName: s
   }
 }
 
-async function save(name: string, ext: string, bytes: Uint8Array, track: Track): Promise<void> {
+async function save(
+  name: string,
+  ext: string,
+  bytes: Uint8Array,
+  track: Track,
+  lyrics: LyricsResult | null,
+): Promise<void> {
   if (desktop?.downloads) {
     const path = await desktop.downloads.save(name, ext, bytes);
     if (!path) throw new Error('the app refused the file');
     setDownloadedPath(track.videoId, path);
     toast(`Downloaded “${name}”`, { label: 'Show', run: () => void desktop!.downloads!.reveal(path) }, 5000);
-    await saveActiveLyrics(track, path, name);
+    await saveResolvedLyrics(track, lyrics, path, name);
     return;
   }
   const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
@@ -323,11 +386,17 @@ export async function downloadTrack(track: Track): Promise<void> {
   const abort = new AbortController();
   controllers.set(id, abort);
   const { quality } = useDownloadSettings.getState();
-  const artists = track.artists.map((a) => a.name).join(', ');
-  const name = artists ? `${artists} - ${track.title}` : track.title;
+  const initialArtists = track.artists.map((a) => a.name).join(', ');
+  const fallbackName = initialArtists ? `${initialArtists} - ${track.title}` : track.title;
   setFailure(id, null);
   setProgress(id, 0);
   toast(`Downloading “${track.title}”…`);
+
+  // Fetch metadata and cover art alongside the audio transfer so embedding adds almost no delay.
+  const enrichedPromise = enrichTrackMetadata(track).catch(() => track);
+  const coverPromise = enrichedPromise.then((t) => fetchTrackCover(t.thumbnail).catch(() => null));
+  const lyricsPromise = enrichedPromise.then((t) => resolveActiveLyrics(t).catch(() => null));
+
   try {
     let file: { bytes: Uint8Array; ext: string } | null = null;
     const stream = await addonCopy(track, quality, abort.signal).catch((error: unknown) => {
@@ -356,8 +425,29 @@ export async function downloadTrack(track: Track): Promise<void> {
       file = { bytes, ext: probeAudioExtension(bytes, extensionFor(audio.mime, null)) };
     }
     setProgress(id, 1);
-    await save(name, file.ext, file.bytes, track);
-    trackLog.i(`download: saved ${(file.bytes.byteLength / 1048576).toFixed(1)} MB .${file.ext}`, id);
+
+    const [enriched, cover, resolvedLyrics] = await Promise.all([enrichedPromise, coverPromise, lyricsPromise]);
+    if (abort.signal.aborted) return;
+
+    const artist = enriched.artists.map((a) => a.name).join(', ') || initialArtists;
+    const fileName = artist ? `${artist} - ${enriched.title}` : fallbackName;
+    const plainLyrics = resolvedLyrics?.lines.length
+      ? (resolvedLyrics.lrc ?? writeLrc(resolvedLyrics.lines))
+      : null;
+
+    const taggedBytes = tagAudioFile(file.bytes, file.ext, {
+      title: enriched.title,
+      artist,
+      album: enriched.album?.name ?? null,
+      albumArtist: artist || null,
+      trackNumber: enriched.index,
+      lyrics: plainLyrics,
+      cover: cover?.bytes ?? null,
+      coverIsPng: cover?.isPng ?? false,
+    });
+
+    await save(fileName, file.ext, taggedBytes, enriched, resolvedLyrics);
+    trackLog.i(`download: saved ${(taggedBytes.byteLength / 1048576).toFixed(1)} MB .${file.ext}`, id);
   } catch (error) {
     if (abort.signal.aborted) {
       trackLog.i('download cancelled', id);

@@ -16,7 +16,7 @@ import { releaseMemoryWhileHidden } from './memory';
 import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
-import { deleteDownload, downloadExists, handleLocalAudioRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
+import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
@@ -40,6 +40,7 @@ const RENDERER_DIR = join(__dirname, '..', 'renderer');
 
 const COVER_SCHEME = 'bitchord-cover';
 const LOCAL_SCHEME = 'bitchord-local';
+const THUMB_SCHEME = 'bitchord-thumb';
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -54,6 +55,10 @@ protocol.registerSchemesAsPrivileged([
   },
   {
     scheme: LOCAL_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+  },
+  {
+    scheme: THUMB_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
   },
 ]);
@@ -356,6 +361,7 @@ app.whenReady().then(async () => {
   serveAddonMedia(PAGE_ORIGIN);
   serveDownloadedCovers();
   protocol.handle(LOCAL_SCHEME, (request) => handleLocalAudioRequest(request));
+  protocol.handle(THUMB_SCHEME, (request) => handleLocalThumbRequest(request));
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
@@ -373,6 +379,9 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle('bitchord-downloads:save-animated-art', (event, name: unknown, extension: unknown, bytes: unknown) =>
     fromPage(event) ? saveAnimatedArt(name, extension, bytes) : null,
+  );
+  ipcMain.handle('bitchord-downloads:find-animated-art', (event, query: unknown) =>
+    fromPage(event) ? findAnimatedArt(query) : null,
   );
   ipcMain.handle('bitchord-downloads:exists', (event, path: unknown) => (fromPage(event) ? downloadExists(path) : false));
   ipcMain.handle('bitchord-downloads:list', (event) => (fromPage(event) ? listDownloads() : []));

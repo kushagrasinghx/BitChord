@@ -21,6 +21,7 @@ import { MotionArtwork } from '@/components/music/MotionArtwork';
 import { VideoSurface } from '@/components/music/VideoSurface';
 import { useTrackMotion } from '@/data/apple/motionArt';
 import { highestArtwork, sizedArtwork } from '@/lib/artwork';
+import { useDownloads } from '@/playback/downloadedStore';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { desktop } from '@/desktop';
@@ -293,17 +294,19 @@ function LyricsPrewarmer() {
 }
 
 function DeferredMotionArtwork({
+  videoId,
   title,
   artist,
   album,
   playing,
 }: {
+  videoId: string | undefined;
   title: string | undefined;
   artist: string | undefined;
   album: string | undefined;
   playing: boolean;
 }) {
-  const motion = useTrackMotion(title, artist, album);
+  const motion = useTrackMotion(title, artist, album, videoId);
   if (!motion) return null;
   return (
     <MotionArtwork
@@ -333,6 +336,9 @@ export function FullScreenPlayer() {
     const entry = s.queue[s.index]?.track;
     return entry && entry.videoId === s.nowPlaying?.videoId ? entry : null;
   });
+  const downloadedAlbum = useDownloads((s) =>
+    s.meta[nowPlaying?.videoId ?? '']?.track.album?.name ?? undefined,
+  );
   const { pathname } = useLocation();
   const openedAt = useRef(pathname);
   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
@@ -916,9 +922,10 @@ export function FullScreenPlayer() {
                 )}
                 {blurReady && !isClosing && !video && (
                   <DeferredMotionArtwork
+                    videoId={nowPlaying.videoId}
                     title={nowPlaying.title}
                     artist={nowPlaying.artist}
-                    album={track?.album?.name}
+                    album={track?.album?.name ?? downloadedAlbum}
                     playing={playing}
                   />
                 )}

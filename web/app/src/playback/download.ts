@@ -5,6 +5,7 @@ import { isLossless } from '@/addons/format';
 import { fetchTrackLinks } from '@/data/music/api';
 import type { Track } from '@/data/music/types';
 import { desktop } from '@/desktop';
+import { queryClient } from '@/lib/queryClient';
 import { writeLrc } from '@/lyrics/lrc';
 import { lookupLyrics, type LyricsResult } from '@/lyrics/repository';
 import { useLyricsUi } from '@/lyrics/useLyrics';
@@ -471,19 +472,83 @@ async function saveResolvedLyrics(
   return null;
 }
 
+type ResolvedAnimatedArtSidecar =
+  | { kind: 'downloaded'; art: DownloadedAnimatedArt; albumName: string | null }
+  | { kind: 'existing'; ext: string };
+
+const inFlightAlbumArt = new Map<string, Promise<DownloadedAnimatedArt | null>>();
+
+function albumArtKey(track: Track): string | null {
+  const album = track.album?.name?.trim().toLowerCase().replace(/\s+/g, ' ');
+  return album || null;
+}
+
+async function resolveAnimatedArtSidecar(
+  track: Track,
+  signal: AbortSignal,
+): Promise<ResolvedAnimatedArtSidecar | null> {
+  const albumName = track.album?.name?.trim() || null;
+  const artist = track.artists.map((a) => a.name).join(', ');
+
+  // Reuse an already-saved album (or single) animated cover on disk before downloading again.
+  const existing = await desktop?.downloads
+    ?.findAnimatedArt?.({ songPath: null, title: track.title, artist, album: albumName })
+    .catch(() => null);
+  if (existing) return { kind: 'existing', ext: existing.ext };
+  if (signal.aborted) return null;
+
+  const key = albumArtKey(track);
+  if (key) {
+    let pending = inFlightAlbumArt.get(key);
+    if (!pending) {
+      pending = downloadAnimatedSongArt(track, signal).finally(() => {
+        if (inFlightAlbumArt.get(key) === pending) inFlightAlbumArt.delete(key);
+      });
+      inFlightAlbumArt.set(key, pending);
+    }
+    const art = await pending;
+    return art ? { kind: 'downloaded', art, albumName } : null;
+  }
+
+  const art = await downloadAnimatedSongArt(track, signal);
+  return art ? { kind: 'downloaded', art, albumName: null } : null;
+}
+
 async function saveAnimatedArtSidecar(
   track: Track,
-  art: DownloadedAnimatedArt | null,
+  resolved: ResolvedAnimatedArtSidecar | null,
   savedPath: string,
   fallbackName: string,
 ): Promise<string | null> {
+  if (!resolved) return null;
+  if (resolved.kind === 'existing') return resolved.ext;
+
   const saveArt = desktop?.downloads?.saveAnimatedArt;
-  if (!saveArt || !art || !art.bytes.byteLength) return null;
+  const { art, albumName } = resolved;
+  if (!saveArt || !art.bytes.byteLength) return null;
   try {
-    const baseName = baseNameOfPath(savedPath, fallbackName);
-    const savedArtPath = await saveArt(baseName, art.ext, art.bytes);
+    const artist = track.artists.map((a) => a.name).join(', ');
+    if (albumName) {
+      // Another concurrent download for the same album may have finished writing first.
+      const existing = await desktop?.downloads
+        ?.findAnimatedArt?.({ songPath: null, title: track.title, artist, album: albumName })
+        .catch(() => null);
+      if (existing) return existing.ext;
+    }
+
+    const baseName = albumName
+      ? (artist ? `${artist} - ${albumName}` : albumName)
+      : baseNameOfPath(savedPath, fallbackName);
+    const bytes = tagAudioFile(art.bytes, art.ext, {
+      title: albumName || track.title,
+      artist,
+      album: albumName,
+      albumArtist: artist || null,
+    });
+    const savedArtPath = await saveArt(baseName, art.ext, bytes);
     if (savedArtPath) {
       trackLog.i(`download: saved animated art (.${art.ext})`, track.videoId);
+      void queryClient.invalidateQueries({ queryKey: ['apple', 'motion'] });
       return art.ext;
     }
   } catch (error) {
@@ -498,7 +563,7 @@ async function save(
   bytes: Uint8Array,
   track: Track,
   lyrics: LyricsResult | null,
-  animatedArt: DownloadedAnimatedArt | null,
+  animatedArt: ResolvedAnimatedArtSidecar | null,
   silent = false,
 ): Promise<void> {
   const now = Date.now();
@@ -543,7 +608,7 @@ export interface DownloadTrackOptions {
 }
 
 const STANDARD_MAX_BITRATE = 160_000;
-const ANIMATED_ART_TIMEOUT_MS = 15_000;
+const ANIMATED_ART_TIMEOUT_MS = 35_000;
 
 export async function downloadTrack(track: Track, options?: DownloadTrackOptions): Promise<boolean> {
   const id = track.videoId;
@@ -573,7 +638,14 @@ export async function downloadTrack(track: Track, options?: DownloadTrackOptions
   const animatedArtPromise =
     downloadAnimatedArt && desktop?.downloads?.saveAnimatedArt
       ? enrichedPromise.then((t) =>
-          withTimeout(downloadAnimatedSongArt(t, abort.signal), ANIMATED_ART_TIMEOUT_MS, null),
+          withTimeout(
+            resolveAnimatedArtSidecar(t, abort.signal).catch((error) => {
+              trackLog.w(`download: animated art failed: ${String(error)}`, id);
+              return null;
+            }),
+            ANIMATED_ART_TIMEOUT_MS,
+            null,
+          ),
         )
       : Promise.resolve(null);
 

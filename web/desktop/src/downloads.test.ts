@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
 }));
 
 import { APP_SUBFOLDERS, ensureAppFolders } from './appPaths';
-import { cleanFileName, deleteDownload, downloadExists, handleLocalAudioRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
+import { cleanFileName, deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 
 beforeEach(() => {
   musicRoot = mkdtempSync(join(tmpdir(), 'bitchord-dl-test-'));
@@ -180,5 +180,56 @@ describe('desktop downloads storage', () => {
     });
 
     expect(await readLyrics(join(musicRoot, 'outside.m4a'))).toBeNull();
+  });
+
+  it('finds shared album animated art across songs with matching album metadata and serves bitchord-thumb:// ranges', async () => {
+    const atom = (type: string, body: Buffer) => {
+      const hdr = Buffer.alloc(8);
+      hdr.writeUInt32BE(8 + body.byteLength, 0);
+      hdr.write(type, 4, 'ascii');
+      return Buffer.concat([hdr, body]);
+    };
+    const dataAtom = (val: string) => {
+      const payload = Buffer.from(val, 'utf8');
+      const hdr = Buffer.alloc(8);
+      hdr.writeUInt32BE(1, 0);
+      return atom('data', Buffer.concat([hdr, payload]));
+    };
+    const ilst = atom('ilst', Buffer.concat([
+      atom('©alb', dataAtom('Shared Album')),
+      atom('©ART', dataAtom('Album Artist')),
+    ]));
+    const metaBody = Buffer.concat([Buffer.alloc(4), ilst]);
+    const mp4 = Buffer.concat([
+      atom('ftyp', Buffer.from('mp42\0\0\0\0', 'ascii')),
+      atom('moov', atom('udta', atom('meta', metaBody))),
+      atom('mdat', Buffer.from([1, 2, 3, 4])),
+    ]);
+
+    const song1 = (await saveDownload('Track One', 'm4a', mp4))!;
+    const song2 = (await saveDownload('Track Two', 'm4a', mp4))!;
+    await saveAnimatedArt('Custom Named Clip', 'mp4', mp4);
+
+    // Both tracks (and an album lookup without songPath) resolve the same shared album MP4 by embedded album metadata.
+    const hit1 = await findAnimatedArt({ songPath: song1 });
+    const hit2 = await findAnimatedArt({ songPath: song2 });
+    const hitByAlbum = await findAnimatedArt({ album: 'Shared Album', artist: 'Featured Artist' });
+    expect(hit1?.url).toBe('bitchord-thumb://track/Custom%20Named%20Clip.mp4');
+    expect(hit2?.url).toBe(hit1?.url);
+    expect(hitByAlbum?.url).toBe(hit1?.url);
+
+    const listed = await listDownloads();
+    expect(listed.every((item) => item.animatedArtExt === 'mp4')).toBe(true);
+
+    const thumbRes = await handleLocalThumbRequest(new Request(hit1!.url));
+    expect(thumbRes.status).toBe(200);
+    expect(thumbRes.headers.get('content-type')).toBe('video/mp4');
+    expect(Buffer.from(await thumbRes.arrayBuffer())).toEqual(mp4);
+
+    // Deleting one song keeps the shared album animated art alive for Track Two; deleting Track Two cleans it up.
+    await deleteDownload(song1);
+    expect(await findAnimatedArt({ songPath: song2 })).not.toBeNull();
+    await deleteDownload(song2);
+    expect(await findAnimatedArt({ album: 'Shared Album' })).toBeNull();
   });
 });

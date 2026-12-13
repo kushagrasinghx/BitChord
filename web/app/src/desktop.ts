@@ -120,6 +120,13 @@ interface DesktopApi {
     readLyrics?(path: string): Promise<{ ext: 'ttml' | 'lrc'; content: string } | null>;
     /** Saves animated cover art (`.mp4` / `.ts`) into Music/BitChord/thumbnails; the full path, or null when refused. */
     saveAnimatedArt?(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
+    /** Looks up saved animated art in Music/BitChord/thumbnails by song path, album, or title/artist. */
+    findAnimatedArt?(query: {
+      songPath?: string | null;
+      title?: string | null;
+      artist?: string | null;
+      album?: string | null;
+    }): Promise<{ fileName: string; ext: string; url: string } | null>;
     /** Whether a saved song file still exists on disk. */
     exists?(path: string): Promise<boolean>;
     /** Lists saved songs on disk inside Music/BitChord/songs. */

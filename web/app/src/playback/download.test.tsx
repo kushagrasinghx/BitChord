@@ -15,6 +15,7 @@ import { assembleFlacFromCmaf, parseDashSegments, parseHlsSegments } from './man
 const mockDesktopSave = vi.fn();
 const mockDesktopSaveLyrics = vi.fn();
 const mockDesktopSaveAnimatedArt = vi.fn();
+const mockDesktopFindAnimatedArt = vi.fn();
 const mockDesktopExists = vi.fn().mockResolvedValue(true);
 const mockDesktopRemove = vi.fn().mockResolvedValue(true);
 const mockDesktopReveal = vi.fn();
@@ -33,6 +34,7 @@ vi.mock('@/desktop', () => ({
       save: (...args: unknown[]) => mockDesktopSave(...args),
       saveLyrics: (...args: unknown[]) => mockDesktopSaveLyrics(...args),
       saveAnimatedArt: (...args: unknown[]) => mockDesktopSaveAnimatedArt(...args),
+      findAnimatedArt: (...args: unknown[]) => mockDesktopFindAnimatedArt(...args),
       exists: (...args: unknown[]) => mockDesktopExists(...args),
       remove: (...args: unknown[]) => mockDesktopRemove(...args),
       reveal: (...args: unknown[]) => mockDesktopReveal(...args),
@@ -233,6 +235,8 @@ beforeEach(() => {
   mockDesktopSave.mockReset();
   mockDesktopSaveLyrics.mockReset();
   mockDesktopSaveAnimatedArt.mockReset();
+  mockDesktopFindAnimatedArt.mockReset();
+  mockDesktopFindAnimatedArt.mockResolvedValue(null);
   mockDesktopExists.mockResolvedValue(true);
   mockDesktopRemove.mockResolvedValue(true);
   mockDesktopReveal.mockReset();
@@ -603,7 +607,7 @@ describe('TrackMenu download UI lifecycle', () => {
     expect(mockDesktopSaveLyrics).not.toHaveBeenCalled();
     expect(mockDownloadAnimatedSongArt).not.toHaveBeenCalled();
 
-    // Lossless quality passes requireLossless: true; Animated art ON saves .mp4 into thumbnails.
+    // Lossless quality passes requireLossless: true; Animated art ON saves one tagged MP4 per album into thumbnails.
     useDownloads.setState({ downloaded: {} });
     setDownloadSettings({ quality: 'lossless', downloadLyrics: true, downloadAnimatedArt: true });
     mockDownloadAnimatedSongArt.mockResolvedValue({ bytes: new Uint8Array([0, 0, 0, 12]), ext: 'mp4' });
@@ -615,10 +619,28 @@ describe('TrackMenu download UI lifecycle', () => {
     );
     expect(mockDesktopSaveLyrics).toHaveBeenCalled();
     expect(mockDesktopSaveAnimatedArt).toHaveBeenCalledWith(
-      'Rick Astley - Never Gonna Give You Up',
+      'Rick Astley - Whenever You Need Somebody',
       'mp4',
       expect.any(Uint8Array),
     );
+
+    // Downloading another track from the same album reuses the saved album animated art without re-downloading.
+    mockDownloadAnimatedSongArt.mockClear();
+    mockDesktopSaveAnimatedArt.mockClear();
+    mockDesktopFindAnimatedArt.mockResolvedValue({
+      fileName: 'Rick Astley - Whenever You Need Somebody.mp4',
+      ext: 'mp4',
+      url: 'bitchord-thumb://track/Rick%20Astley%20-%20Whenever%20You%20Need%20Somebody.mp4',
+    });
+    const secondAlbumTrack: Track = {
+      ...track,
+      videoId: 'vid-same-album-2',
+      title: 'Together Forever',
+    };
+    await downloadTrack(secondAlbumTrack);
+    expect(mockDownloadAnimatedSongArt).not.toHaveBeenCalled();
+    expect(mockDesktopSaveAnimatedArt).not.toHaveBeenCalled();
+    expect(useDownloads.getState().meta['vid-same-album-2']?.animatedArtExt).toBe('mp4');
   });
 
   it('renders DownloadsSettingsPage with Download Lyrics ON and Animated Song Art OFF by default', () => {

@@ -841,7 +841,18 @@ object YtMusicRepository {
     suspend fun radio(videoId: String, preferVideo: Boolean = false): Result<List<Song>> =
         call("radio:$videoId:$preferVideo") {
             val queue = InnertubeParser.parseWatchQueue(Innertube.next(videoId), preferVideo = preferVideo)
-            if (queue.size < 2) queue else queue.take(1) + com.music.bitchord.data.aifilter.AiSongs.keep(queue.drop(1)) { it.videoId }
+            if (queue.size < 2) queue else {
+                // Radio = official/original full songs: catalogue audio
+                // (not video/UGC uploads), no covers/karaoke/sped edits,
+                // nothing under 90s (1:07 cover clips). Seed stays first.
+                val reject = listOf("cover", "karaoke", "tribute", "sped up", "slowed", "nightcore", "8d audio", "lyric video", "lyrics video")
+                val clean = queue.drop(1).filter { song ->
+                    (preferVideo || !song.isVideo) &&
+                        (TrackMatcher.secondsOf(song.durationText)?.let { it >= 90 } ?: true) &&
+                        reject.none { song.title.lowercase().contains(it) }
+                }
+                queue.take(1) + com.music.bitchord.data.aifilter.AiSongs.keep(clean) { it.videoId }
+            }
         }
 
     /**

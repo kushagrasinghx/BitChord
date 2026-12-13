@@ -5375,6 +5375,12 @@ class PlaybackService : MediaLibraryService() {
             ) {
                 return@launch
             }
+            if (AppSettings.preferClearerLocalAudio.value &&
+                LocalMediaRepository.hasStoragePermission(this@PlaybackService) &&
+                trySwapToClearerLocalCopy(mediaId, playingSeconds)
+            ) {
+                return@launch
+            }
             val better = withContext(Dispatchers.IO) {
                 QualityUpgrade.lookAgain(mediaId, playingSeconds)
             } ?: return@launch
@@ -5575,6 +5581,65 @@ class PlaybackService : MediaLibraryService() {
      * playback URI differs, so an item rebuilt identically would be accepted
      * and quietly keep playing the old stream.
      */
+    private suspend fun trySwapToClearerLocalCopy(
+        mediaId: String,
+        playingSeconds: Int?,
+    ): Boolean {
+        val currentItem = withContext(Dispatchers.Main) {
+            player?.takeIf { it.currentMediaItem?.mediaId == mediaId }?.currentMediaItem
+        } ?: return false
+        val song = currentItem.toSong() ?: return false
+        val streamBitrateKbps = withContext(Dispatchers.Main) {
+            player?.audioFormat?.bitrate?.takeIf { it != Format.NO_VALUE && it > 0 }?.div(1000)
+        }
+        val streamIsLossless = NerdStats.current.value?.isLossless == true
+        val localSongs = withContext(Dispatchers.IO) {
+            LocalMediaRepository.getLocalMusic(this@PlaybackService)
+        }
+        val match = LocalAudioMatcher.findClearerLocalMatch(
+            target = song,
+            targetDurationSec = playingSeconds,
+            streamBitrateKbps = streamBitrateKbps,
+            streamIsLossless = streamIsLossless,
+            localLibrary = localSongs,
+        ) ?: return false
+        val localUri = match.localUri ?: return false
+
+        withContext(Dispatchers.Main) { crossfade?.msSinceTransition() }?.let { since ->
+            if (since < UPGRADE_AFTER_CROSSFADE_MS) {
+                delay(UPGRADE_AFTER_CROSSFADE_MS - since)
+            }
+        }
+
+        return withContext(Dispatchers.Main) {
+            if (crossfade?.isTransitioning() == true) return@withContext false
+            val now = swapPointFor(mediaId) ?: return@withContext false
+            val exoPlayer = player ?: return@withContext false
+            if (now.duration > 0 && now.duration - now.position < UPGRADE_MIN_REMAINING_MS) {
+                return@withContext false
+            }
+            swappingMediaId = mediaId
+            swapCutAt = SystemClock.elapsedRealtime()
+            val upgradedMetadata = now.item.mediaMetadata.buildUpon()
+                .setExtras(Bundle(now.item.mediaMetadata.extras ?: Bundle()).apply {
+                    putBoolean(EXTRA_QUALITY_UPGRADED, true)
+                })
+                .build()
+            exoPlayer.replaceMediaItem(
+                exoPlayer.currentMediaItemIndex,
+                now.item.buildUpon()
+                    .setUri(localUri)
+                    .setMediaMetadata(upgradedMetadata)
+                    .build(),
+            )
+            exoPlayer.seekTo(exoPlayer.currentMediaItemIndex, now.position)
+            exoPlayer.prepare()
+            NerdStats.recordSource(mediaId, "Local Music")
+            TrackLog.d("BitChord", "swapped $mediaId to clearer local file $localUri at ${now.position}ms", about = mediaId)
+            true
+        }
+    }
+
     private suspend fun swapIn(mediaId: String, stream: SourceStream) {
         // A search or a shelved proof can outlive the ceiling it was made
         // under — see [onCeilingLowered]. Asked again here, where it decides

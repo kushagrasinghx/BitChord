@@ -1498,4 +1498,6 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="prefer_clearer_local_audio" translatable="false">Prefer clearer local audio in playlists</string>
+    <string name="prefer_clearer_local_audio_subtitle" translatable="false">Automatically swap playlist streams for higher-quality local files on this device</string>
 </resources>

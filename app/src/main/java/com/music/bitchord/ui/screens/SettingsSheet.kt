@@ -291,6 +291,7 @@ fun SettingsScreen(
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
+    val preferClearerLocalAudio by AppSettings.preferClearerLocalAudio.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
@@ -791,6 +792,21 @@ fun SettingsScreen(
                         onClick = { AppSettings.setLoudnessNormalization(!loudnessNormalization) },
                     )
                 }
+            }
+            val preferClearerLocalTitle = stringResource(R.string.prefer_clearer_local_audio)
+            row(preferClearerLocalTitle, "local", "flac", "quality", "playlist", "clearer") {
+                SettingsRow(
+                    icon = SfIcons.LibraryMusic,
+                    title = preferClearerLocalTitle,
+                    subtitle = stringResource(R.string.prefer_clearer_local_audio_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = preferClearerLocalAudio,
+                            onCheckedChange = AppSettings::setPreferClearerLocalAudio,
+                        )
+                    },
+                    onClick = { AppSettings.setPreferClearerLocalAudio(!preferClearerLocalAudio) },
+                )
             }
             val loudnessSpeakerTitle = stringResource(R.string.loudness_off_on_speaker)
             row(loudnessSpeakerTitle, "loudness", "speaker", "normalize") {

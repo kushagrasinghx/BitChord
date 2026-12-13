@@ -51,6 +51,18 @@ object MonochromeProvider {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * tracks.monochrome.st only serves FLAC to its own web origin:
+     * search answers anyone, but /track/{id} without Origin/Referer
+     * is HTTP 401 (magic={"er...}) — search worked, stream never did.
+     * The same headers must ride the player fetch, not just the probe.
+     */
+    val HEADERS = mapOf(
+        "User-Agent" to USER_AGENT,
+        "Origin" to "https://monochrome.st",
+        "Referer" to "https://monochrome.st/",
+    )
+
     /** Reachability for the sources screen; one tiny search, no stream probe. */
     suspend fun reachable(): Boolean = runCatching {
         search("test", limit = 1).isNotEmpty()
@@ -61,7 +73,7 @@ object MonochromeProvider {
         val response = NetHttp.execute(
             HttpRequest(
                 url = url,
-                headers = mapOf("Accept" to "application/json", "User-Agent" to USER_AGENT),
+                headers = HEADERS + ("Accept" to "application/json"),
                 callTimeoutMs = 8_000L,
             ),
         )
@@ -111,7 +123,7 @@ object MonochromeProvider {
             NetHttp.execute(
                 HttpRequest(
                     url = url,
-                    headers = mapOf("User-Agent" to USER_AGENT, "Range" to "bytes=0-41"),
+                    headers = HEADERS + ("Range" to "bytes=0-41"),
                     callTimeoutMs = 6_000L,
                 ),
             )
@@ -121,7 +133,7 @@ object MonochromeProvider {
             TrackLog.w(TAG, "Monochrome track $trackId probe: HTTP ${probe.code}, magic=$magic")
             return@withContext null
         }
-        LosslessStream(url = url, format = StreamFormat(codec = "flac"))
+        LosslessStream(url = url, format = StreamFormat(codec = "flac"), headers = HEADERS)
     }
 
     private fun JsonObject.str(name: String): String =

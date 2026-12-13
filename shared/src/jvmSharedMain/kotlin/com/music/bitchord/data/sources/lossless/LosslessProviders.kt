@@ -40,7 +40,13 @@ data class LosslessTrack(
 )
 
 /** [transport] is `dash` when [url] is a manifest rather than the file itself. */
-data class LosslessStream(val url: String, val format: StreamFormat, val transport: String? = null)
+data class LosslessStream(
+    val url: String,
+    val format: StreamFormat,
+    val transport: String? = null,
+    /** Headers the player fetch must carry (Monochrome origin gate). */
+    val headers: Map<String, String> = emptyMap(),
+)
 
 /**
  * The built-in Tidal and Qobuz sources: catalogue search against each service's own public web

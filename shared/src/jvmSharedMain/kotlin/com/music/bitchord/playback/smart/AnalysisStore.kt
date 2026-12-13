@@ -1,5 +1,6 @@
 package com.music.bitchord.playback.smart
 
+import com.music.bitchord.data.settings.AutomixModelProfile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -76,8 +77,11 @@ class AnalysisStore(
         encodeDefaults = true
     }
 
-    /** Reads [trackId]'s stored analysis, or null when there isn't one. */
-    fun load(trackId: String): TrackAnalysis? {
+    /** Reads [trackId]'s stored analysis, or null when missing or below [minProfile]. */
+    fun load(
+        trackId: String,
+        minProfile: AutomixModelProfile = AutomixModelProfile.STANDARD_INT8,
+    ): TrackAnalysis? {
         if (trackId.isBlank()) return null
         if (known[trackId] == false) return null
         val file = File(directory, fileNameFor(trackId))
@@ -91,6 +95,11 @@ class AnalysisStore(
             // way, and a wrong beat grid is worse than none — so it is dropped
             // and re-earned rather than migrated.
             require(stored.version == SCHEMA_VERSION) { "schema ${stored.version}" }
+            if (minProfile == AutomixModelProfile.HIGH_PRECISION_FP16 &&
+                stored.modelProfile != AutomixModelProfile.HIGH_PRECISION_FP16.name
+            ) {
+                return null
+            }
             stored.toAnalysis(trackId)
         }
             .onFailure {
@@ -109,7 +118,11 @@ class AnalysisStore(
      * tempo: a failure is cheap to rediscover and worth rediscovering, since
      * the reason for it is usually missing bytes rather than the track itself.
      */
-    fun save(trackId: String, analysis: TrackAnalysis) {
+    fun save(
+        trackId: String,
+        analysis: TrackAnalysis,
+        modelProfile: AutomixModelProfile = AutomixModelProfile.STANDARD_INT8,
+    ) {
         if (trackId.isBlank() || !analysis.isUsable) return
         runCatching {
             directory.mkdirs()
@@ -118,7 +131,7 @@ class AnalysisStore(
             // rather than a truncated one.
             val temporary = File(directory, file.name + ".tmp")
             try {
-                temporary.writeText(json.encodeToString(Stored.serializer(), Stored.of(analysis)))
+                temporary.writeText(json.encodeToString(Stored.serializer(), Stored.of(analysis, modelProfile)))
                 moveInto(temporary, file)
             } finally {
                 // A no-op once the move has taken it.
@@ -177,6 +190,7 @@ class AnalysisStore(
     @Serializable
     private data class Stored(
         val version: Int = SCHEMA_VERSION,
+        val modelProfile: String = AutomixModelProfile.STANDARD_INT8.name,
         val duration: Double = 0.0,
         val bpm: Double = 0.0,
         val beatInterval: Double = 0.0,
@@ -236,7 +250,11 @@ class AnalysisStore(
         )
 
         companion object {
-            fun of(analysis: TrackAnalysis) = Stored(
+            fun of(
+                analysis: TrackAnalysis,
+                modelProfile: AutomixModelProfile = AutomixModelProfile.STANDARD_INT8,
+            ) = Stored(
+                modelProfile = modelProfile.name,
                 duration = analysis.duration,
                 bpm = analysis.bpm,
                 beatInterval = analysis.beatInterval,

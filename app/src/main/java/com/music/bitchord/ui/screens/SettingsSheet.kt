@@ -164,6 +164,7 @@ import com.music.bitchord.data.settings.OutputPcmMode
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
+import com.music.bitchord.data.settings.AutomixModelProfile
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.playback.smart.AutomixModels
 import com.music.bitchord.R
@@ -237,6 +238,7 @@ fun SettingsScreen(
     val crossfade by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
+    val automixProfile by AppSettings.automixModelProfile.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
@@ -870,9 +872,21 @@ fun SettingsScreen(
             // AutomixModels): switching Automix on fetches them by itself,
             // and this row lets them be fetched ahead of time, retried after
             // a failure, or removed to free the space.
+            val automixProfileTitle = stringResource(R.string.automix_model_profile)
+            row(automixProfileTitle, "automix", "model", "int8", "fp16", "precision", "quality") {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.Performance,
+                        title = automixProfileTitle,
+                        subtitle = stringResource(R.string.automix_model_profile_subtitle),
+                        value = automixProfile.localizedLabel(),
+                        onClick = { onOpenChoice(SettingsChoiceKind.AUTOMIX_MODEL_PROFILE) },
+                    )
+                }
+            }
             val automixModelTitle = stringResource(R.string.automix_model)
             row(automixModelTitle, "automix", "model", "download", "storage", "free space") {
-                val modelMb = (AutomixModels.totalBytes / 1_000_000).toInt()
+                val modelMb = (AutomixModels.bundleFor(automixProfile).totalBytes / 1_000_000).toInt()
                 when (val model = automixModels) {
                     is AutomixModels.State.Downloading -> SettingsRow(
                         icon = SfIcons.Download,
@@ -894,7 +908,7 @@ fun SettingsScreen(
                                 stringResource(R.string.retry),
                             )
                         },
-                        onClick = AutomixModels::download,
+                        onClick = { AutomixModels.download(automixProfile) },
                         trailing = {},
                     )
                     AutomixModels.State.Ready -> SettingsRow(
@@ -919,7 +933,7 @@ fun SettingsScreen(
                                 stringResource(R.string.automix_model_download, modelMb),
                             )
                         },
-                        onClick = AutomixModels::download,
+                        onClick = { AutomixModels.download(automixProfile) },
                         trailing = {},
                     )
                 }
@@ -2017,7 +2031,7 @@ fun SettingsScreen(
                 Text(
                     stringResource(
                         R.string.automix_model_delete_warning,
-                        (AutomixModels.totalBytes / 1_000_000).toInt(),
+                        (AutomixModels.bundleFor(automixProfile).totalBytes / 1_000_000).toInt(),
                     ),
                 )
             },
@@ -2025,7 +2039,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     confirmDeleteAutomixModel = false
                     AppSettings.setSmartFadeEnabled(false)
-                    AutomixModels.delete()
+                    AutomixModels.delete(automixProfile)
                 }) {
                     Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                 }
@@ -2301,6 +2315,14 @@ private fun AutomixPerformanceMode.localizedLabel(): String = stringResource(
         AutomixPerformanceMode.EFFICIENT -> R.string.automix_mode_efficient
         AutomixPerformanceMode.BALANCED -> R.string.automix_mode_balanced
         AutomixPerformanceMode.PERFORMANCE -> R.string.automix_mode_performance
+    },
+)
+
+@Composable
+private fun AutomixModelProfile.localizedLabel(): String = stringResource(
+    when (this) {
+        AutomixModelProfile.STANDARD_INT8 -> R.string.automix_profile_standard_int8
+        AutomixModelProfile.HIGH_PRECISION_FP16 -> R.string.automix_profile_high_fp16
     },
 )
 
@@ -3087,6 +3109,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUDIO_QUALITY_WIFI(R.string.on_wifi),
     AUDIO_QUALITY_CELLULAR(R.string.on_mobile_data),
     DOWNLOAD_QUALITY(R.string.download_quality),
+    AUTOMIX_MODEL_PROFILE(R.string.automix_model_profile),
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
@@ -3166,6 +3189,32 @@ fun SettingsChoicePage(
                     footer = stringResource(R.string.download_quality_dialog_subtitle),
                 ) { quality ->
                     AppSettings.setDownloadQuality(quality)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.AUTOMIX_MODEL_PROFILE -> {
+                val selected by AppSettings.automixModelProfile.collectAsStateWithLifecycle()
+                val modelsState by AutomixModels.state.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = AutomixModelProfile.entries,
+                    selected = selected,
+                    label = { it.localizedLabel() },
+                    detail = { profile ->
+                        val mb = (AutomixModels.bundleFor(profile).totalBytes / 1_000_000).toInt()
+                        val downloaded = remember(profile, modelsState) { AutomixModels.isProfileReady(profile) }
+                        val base = stringResource(
+                            when (profile) {
+                                AutomixModelProfile.STANDARD_INT8 -> R.string.automix_profile_standard_int8_subtitle
+                                AutomixModelProfile.HIGH_PRECISION_FP16 -> R.string.automix_profile_high_fp16_subtitle
+                            },
+                            mb,
+                        )
+                        if (downloaded) "$base · ${stringResource(R.string.downloaded)}" else base
+                    },
+                    footer = stringResource(R.string.automix_model_profile_warning),
+                ) { profile ->
+                    AppSettings.setAutomixModelProfile(profile)
                     onChosen()
                 }
             }

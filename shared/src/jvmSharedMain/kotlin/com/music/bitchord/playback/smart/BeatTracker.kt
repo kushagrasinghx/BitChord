@@ -72,18 +72,22 @@ class BeatTracker(
 
     @Volatile private var session: OrtSession? = null
     @Volatile private var sessionThreads = 0
+    @Volatile private var sessionPath: String? = null
     private val lock = Any()
 
     /** Parsing the graph is far too expensive to repeat per track, so one session is kept. */
     private fun session(): OrtSession? {
         val threads = inferenceThreads()
-        session?.takeIf { sessionThreads == threads }?.let { return it }
+        val path = runCatching { File(modelPath()).absolutePath }
+            .onFailure { AnalysisLog.warn("Beat model unavailable; falling back to no grid", it) }
+            .getOrNull() ?: return null
+        session?.takeIf { sessionThreads == threads && sessionPath == path }?.let { return it }
         synchronized(lock) {
-            session?.takeIf { sessionThreads == threads }?.let { return it }
+            session?.takeIf { sessionThreads == threads && sessionPath == path }?.let { return it }
             runCatching { session?.close() }
             session = null
+            sessionPath = null
             return runCatching {
-                val path = File(modelPath()).absolutePath
                 // The Android runtime is built with only the operators this model needs (see
                 // native/onnxruntime). ALL_OPT fuses nodes into contrib operators that are listed
                 // there too; should one ever be missing, BASIC_OPT keeps the graph to the model's
@@ -97,6 +101,7 @@ class BeatTracker(
                     .also {
                         session = it
                         sessionThreads = threads
+                        sessionPath = path
                     }
             }.onFailure { AnalysisLog.warn("Beat model unavailable; falling back to no grid", it) }
                 .getOrNull()
@@ -224,6 +229,7 @@ class BeatTracker(
             runCatching { session?.close() }
             session = null
             sessionThreads = 0
+            sessionPath = null
         }
     }
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.AutomixModelProfile
 import com.music.bitchord.data.settings.TvSettings
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.tv.TvAppMark
@@ -73,6 +74,7 @@ fun TvSettingsScreen(
 
     val automix by AppSettings.smartFadeEnabled.collectAsState()
     val automixModels by com.music.bitchord.playback.smart.AutomixModels.state.collectAsState()
+    val automixProfile by AppSettings.automixModelProfile.collectAsState()
     val crossfade by AppSettings.crossfadeSeconds.collectAsState()
     val autoplay by AppSettings.autoplay.collectAsState()
     val skipSilence by AppSettings.skipSilence.collectAsState()
@@ -157,6 +159,23 @@ fun TvSettingsScreen(
                     },
                     onFocused = { blurb = "Blends one song into the next, matched to their tempo." },
                     onClick = { AppSettings.setSmartFadeEnabled(!automix) },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "Automix Model",
+                    value = when (automixProfile) {
+                        AutomixModelProfile.STANDARD_INT8 -> "Standard (INT8)"
+                        AutomixModelProfile.HIGH_PRECISION_FP16 -> "High Precision (FP16)"
+                    },
+                    onFocused = { blurb = "Choose lightweight INT8 or higher-precision FP16 models for Automix." },
+                    onClick = {
+                        val next = when (automixProfile) {
+                            AutomixModelProfile.STANDARD_INT8 -> AutomixModelProfile.HIGH_PRECISION_FP16
+                            AutomixModelProfile.HIGH_PRECISION_FP16 -> AutomixModelProfile.STANDARD_INT8
+                        }
+                        AppSettings.setAutomixModelProfile(next)
+                    },
                 )
             }
             item {

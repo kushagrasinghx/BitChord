@@ -299,6 +299,9 @@ object AppSettings {
 
     /** The CPU budget used by Beat This! and vocal analysis for Automix. */
     val automixPerformanceMode = MutableStateFlow(AutomixPerformanceMode.BALANCED)
+
+    /** Weight precision profile (lightweight INT8 vs high-precision FP16) for Automix. */
+    val automixModelProfile = MutableStateFlow(AutomixModelProfile.STANDARD_INT8)
     val skipSilence = MutableStateFlow(false)
 
     /** Requested PCM representation at the Android AudioTrack boundary. */
@@ -1066,6 +1069,11 @@ object AppSettings {
                 prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
             )
         }.getOrDefault(AutomixPerformanceMode.BALANCED)
+        automixModelProfile.value = runCatching {
+            AutomixModelProfile.valueOf(
+                prefs.getString(KEY_AUTOMIX_MODEL_PROFILE, null) ?: AutomixModelProfile.STANDARD_INT8.name,
+            )
+        }.getOrDefault(AutomixModelProfile.STANDARD_INT8)
         skipSilence.value = prefs.getBoolean(KEY_SKIP_SILENCE, false)
         outputPcmMode.value = runCatching {
             OutputPcmMode.valueOf(
@@ -1428,6 +1436,12 @@ object AppSettings {
     fun setAutomixPerformanceMode(value: AutomixPerformanceMode) {
         automixPerformanceMode.value = value
         prefs.edit().putString(KEY_AUTOMIX_PERFORMANCE_MODE, value.name).apply()
+    }
+
+    fun setAutomixModelProfile(value: AutomixModelProfile) {
+        if (automixModelProfile.value == value) return
+        automixModelProfile.value = value
+        prefs.edit().putString(KEY_AUTOMIX_MODEL_PROFILE, value.name).apply()
     }
 
     fun setSkipSilence(value: Boolean) {
@@ -2420,6 +2434,7 @@ object AppSettings {
     private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
     private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
     private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
+    private const val KEY_AUTOMIX_MODEL_PROFILE = "automix_model_profile"
     private const val KEY_SKIP_SILENCE = "skip_silence"
     private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"
     private const val KEY_PREFER_USB_DAC = "prefer_usb_dac"

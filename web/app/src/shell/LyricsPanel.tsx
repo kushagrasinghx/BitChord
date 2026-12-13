@@ -10,7 +10,12 @@ import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
 import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
 import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
-import { enabledSources } from '@/lyrics/settings';
+import {
+  adjustedLyricsPositionMs,
+  adjustedLyricsSeekTargetSec,
+  enabledSources,
+  useLyricsSettings,
+} from '@/lyrics/settings';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { useIsDarkTheme } from '@/lib/usePageTint';
@@ -193,6 +198,9 @@ function LyricsView({
   const mixing = usePlayer((s) => s.mixing);
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
   const videoId = trackId ?? liveVideoId;
+  const offsetMs = useLyricsSettings((s) => s.offsetMs);
+  const offsetRef = useRef(offsetMs);
+  const offsetEpochRef = useRef(0);
   const [elReady, setElReady] = useState(false);
   const [romanization, setRomanization] = useState(false);
   const [translation, setTranslation] = useState(false);
@@ -227,7 +235,9 @@ function LyricsView({
     }
     const onLineClick = (event: Event) => {
       const timestamp = (event as CustomEvent<{ timestamp: number }>).detail?.timestamp;
-      if (typeof timestamp === 'number') usePlayer.getState().seek(timestamp / 1000);
+      if (typeof timestamp === 'number') {
+        usePlayer.getState().seek(adjustedLyricsSeekTargetSec(timestamp, offsetRef.current));
+      }
     };
     el.addEventListener('line-click', onLineClick);
     host.current?.append(el);
@@ -264,7 +274,7 @@ function LyricsView({
       }
       if (unmounted.signal.aborted || appliedTtml.current !== initialTtml) return;
       const initialSec = getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0;
-      el.currentTime = Math.trunc(initialSec * 1000);
+      el.currentTime = adjustedLyricsPositionMs(Math.trunc(initialSec * 1000), offsetRef.current);
       setElReady(true);
       if (full) {
         revealRaf = requestAnimationFrame(() => {
@@ -301,7 +311,8 @@ function LyricsView({
       await Promise.resolve(el.updateComplete);
       await Promise.resolve(el.updateComplete);
       if (cancelled || element.current !== el) return;
-      const ms = Math.trunc((getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) * 1000);
+      const rawMs = Math.trunc((getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) * 1000);
+      const ms = adjustedLyricsPositionMs(rawMs, offsetRef.current);
       // Force _onTimeChanged even when restarting at 0ms from a previous track at 0ms.
       if (el.currentTime === ms) el.currentTime = -1;
       el.currentTime = ms;
@@ -324,12 +335,26 @@ function LyricsView({
   }, [isLightPanel]);
 
   useEffect(() => {
+    if (offsetRef.current !== offsetMs) {
+      offsetRef.current = offsetMs;
+      offsetEpochRef.current += 1;
+    }
+    const el = element.current;
+    if (!elReady || paused || !el) return;
+    const audio = getAudio();
+    if (!audio || (audio.paused && !mixing)) {
+      const sec = getPlayhead()?.sec ?? audio?.currentTime ?? 0;
+      el.currentTime = adjustedLyricsPositionMs(Math.trunc(sec * 1000), offsetMs);
+    }
+  }, [offsetMs, elReady, paused, mixing]);
+
+  useEffect(() => {
     const el = element.current;
     if (!elReady || paused || !el) return;
     const audio = getAudio();
     if (!audio) {
       const held = getPlayhead();
-      if (held) el.currentTime = Math.trunc(held.sec * 1000);
+      if (held) el.currentTime = adjustedLyricsPositionMs(Math.trunc(held.sec * 1000), offsetRef.current);
       return;
     }
     if (mixing) {
@@ -337,7 +362,7 @@ function LyricsView({
       // follow the mix's playhead, which loops and moves at the ramped tempo.
       // A loop's wrap (or the handover) is a jump on purpose, not drift to steer out.
       const start = getPlayhead()?.sec ?? audio.currentTime;
-      const clock = new LyricClock(start * 1000);
+      const clock = new LyricClock(adjustedLyricsPositionMs(start * 1000, offsetRef.current));
       let discontinuity = 0;
       let last = start;
       let frame = 0;
@@ -346,24 +371,34 @@ function LyricsView({
         const sec = getPlayhead()?.sec ?? last;
         if (sec < last - 0.15 || sec > last + 1) discontinuity++;
         last = sec;
-        el.currentTime = clock.frame(now, Math.trunc(sec * 1000), now, discontinuity);
+        el.currentTime = clock.frame(
+          now,
+          adjustedLyricsPositionMs(Math.trunc(sec * 1000), offsetRef.current),
+          now,
+          discontinuity + offsetEpochRef.current,
+        );
         frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
     }
-    const clock = new LyricClock(audio.currentTime * 1000);
+    const clock = new LyricClock(adjustedLyricsPositionMs(audio.currentTime * 1000, offsetRef.current));
     let discontinuity = 0;
     let frame = 0;
     const tick = () => {
       const now = performance.now();
       // The reading and its stamp are taken together.
-      el.currentTime = clock.frame(now, Math.trunc(audio.currentTime * 1000), now, discontinuity);
+      el.currentTime = clock.frame(
+        now,
+        adjustedLyricsPositionMs(Math.trunc(audio.currentTime * 1000), offsetRef.current),
+        now,
+        discontinuity + offsetEpochRef.current,
+      );
       frame = requestAnimationFrame(tick);
     };
     const hold = () => {
       cancelAnimationFrame(frame);
-      const ms = audio.currentTime * 1000;
+      const ms = adjustedLyricsPositionMs(audio.currentTime * 1000, offsetRef.current);
       clock.hold(ms, performance.now());
       el.currentTime = ms;
     };

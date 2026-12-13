@@ -24,6 +24,7 @@ import {
   RemoveFromPlaylistIcon,
   ShareIcon,
   SleepTimerIcon,
+  SlidersIcon,
   UpgradeIcon,
   VideoIcon,
 } from '@/components/icons/MenuIcons';
@@ -60,6 +61,13 @@ import {
   verifyDownloadedTrack,
 } from '@/playback/download';
 import type { QueueSource } from '@/playback/queue/timeline';
+import {
+  formatLyricsOffset,
+  LYRICS_OFFSET_STEP_MS,
+  MAX_LYRICS_OFFSET_MS,
+  MIN_LYRICS_OFFSET_MS,
+  useLyricsSettings,
+} from '@/lyrics/settings';
 import {
   cancelSleepTimer,
   CUSTOM_MAX,
@@ -238,6 +246,124 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: () 
           Turn off timer
         </MenuItem>
       )}
+    </>
+  );
+}
+
+/** Android's LyricsOffsetSheet as a subpage of the player's three-dot menu. */
+function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+  const offsetMs = useLyricsSettings((s) => s.offsetMs);
+  const setOffsetMs = useLyricsSettings((s) => s.setOffsetMs);
+  const [dragging, setDragging] = useState(false);
+
+  const fraction =
+    (offsetMs - MIN_LYRICS_OFFSET_MS) / (MAX_LYRICS_OFFSET_MS - MIN_LYRICS_OFFSET_MS);
+
+  const updateFromClientX = (clientX: number, rect: DOMRect) => {
+    if (rect.width <= 0) return;
+    const f = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const raw = MIN_LYRICS_OFFSET_MS + f * (MAX_LYRICS_OFFSET_MS - MIN_LYRICS_OFFSET_MS);
+    setOffsetMs(Math.round(raw / LYRICS_OFFSET_STEP_MS) * LYRICS_OFFSET_STEP_MS);
+  };
+
+  return (
+    <>
+      <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
+        Back
+      </MenuItem>
+      <MenuSeparator />
+      <div className="px-2.5 pt-1 pb-2">
+        <div className="type-[700_15px/19px] text-primary">Lyrics offset</div>
+        <p className="mt-0.5 type-caption-1 text-secondary">Positive values show lyrics later</p>
+
+        <div className="mt-3 rounded-[14px] bg-quinary px-2.5 py-3 text-center">
+          <div className="type-[600_21px/26px] tabular-nums text-primary" data-testid="lyrics-offset-readout">
+            {formatLyricsOffset(offsetMs)}
+          </div>
+          <div className="mt-2.5 flex items-center gap-1.5">
+            <button
+              type="button"
+              className="grid size-7 flex-none place-items-center rounded-full text-primary/85 transition-colors hover:bg-quaternary disabled:opacity-25"
+              aria-label="Decrease lyrics offset"
+              disabled={offsetMs <= MIN_LYRICS_OFFSET_MS}
+              onClick={() => setOffsetMs(offsetMs - LYRICS_OFFSET_STEP_MS)}
+            >
+              <Minus size={14} strokeWidth={2.2} />
+            </button>
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label="Lyrics offset"
+              aria-valuemin={MIN_LYRICS_OFFSET_MS}
+              aria-valuemax={MAX_LYRICS_OFFSET_MS}
+              aria-valuenow={offsetMs}
+              aria-valuetext={formatLyricsOffset(offsetMs)}
+              data-dragging={dragging || undefined}
+              className="group/offset flex h-7 flex-1 cursor-pointer touch-none items-center outline-none"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                setDragging(true);
+                updateFromClientX(e.clientX, e.currentTarget.getBoundingClientRect());
+              }}
+              onPointerMove={(e) => {
+                if (dragging) updateFromClientX(e.clientX, e.currentTarget.getBoundingClientRect());
+              }}
+              onPointerUp={() => setDragging(false)}
+              onPointerCancel={() => setDragging(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  setOffsetMs(offsetMs - LYRICS_OFFSET_STEP_MS);
+                } else if (e.key === 'ArrowRight') {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  setOffsetMs(offsetMs + LYRICS_OFFSET_STEP_MS);
+                } else if (e.key === 'Home') {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  setOffsetMs(MIN_LYRICS_OFFSET_MS);
+                } else if (e.key === 'End') {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  setOffsetMs(MAX_LYRICS_OFFSET_MS);
+                }
+              }}
+            >
+              <div className="relative h-1.5 w-full overflow-hidden rounded-pill bg-quaternary transition-[height] duration-120 ease-out group-hover/offset:h-2.5 group-data-dragging/offset:h-2.5">
+                <div
+                  className="h-full rounded-pill bg-primary/90"
+                  style={{ width: `${Math.max(4, fraction * 100)}%` }}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              className="grid size-7 flex-none place-items-center rounded-full text-primary/85 transition-colors hover:bg-quaternary disabled:opacity-25"
+              aria-label="Increase lyrics offset"
+              disabled={offsetMs >= MAX_LYRICS_OFFSET_MS}
+              onClick={() => setOffsetMs(offsetMs + LYRICS_OFFSET_STEP_MS)}
+            >
+              <Plus size={14} strokeWidth={2.2} />
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2.5 flex justify-center">
+          <button
+            type="button"
+            disabled={offsetMs === 0}
+            className={`rounded-pill px-4 py-1.5 type-caption-1 font-medium transition-colors ${
+              offsetMs === 0
+                ? 'cursor-default text-primary/35'
+                : 'cursor-pointer text-primary/85 hover:bg-quinary'
+            }`}
+            onClick={() => setOffsetMs(0)}
+          >
+            Reset
+          </button>
+        </div>
+      </div>
     </>
   );
 }
@@ -494,9 +620,10 @@ function TrackMenuItems({
   source?: QueueSource | null;
   onClose: () => void;
 }) {
-  const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer'>('main');
+  const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer' | 'lyrics-offset'>('main');
   const signedIn = useSignedIn();
   const automix = usePlayer((s) => s.automix);
+  const lyricsOffsetMs = useLyricsSettings((s) => s.offsetMs);
   const sleepEndsAt = useSleepTimer((s) => s.endsAt);
   const sleepAfterTrack = useSleepTimer((s) => s.afterTrack);
   const navigate = useNavigate();
@@ -508,6 +635,9 @@ function TrackMenuItems({
   }
   if (view === 'sleep-timer') {
     return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
+  }
+  if (view === 'lyrics-offset') {
+    return <LyricsOffsetChoices onBack={() => setView('main')} />;
   }
 
   const { playNext, addToQueue, startRadio } = usePlayer.getState();
@@ -634,6 +764,14 @@ function TrackMenuItems({
         <>
           <MenuSeparator />
           <MenuItem
+            icon={<SlidersIcon size={17} />}
+            description={lyricsOffsetMs !== 0 ? formatLyricsOffset(lyricsOffsetMs) : null}
+            trailing={<ChevronRight size={14} />}
+            onSelect={() => setView('lyrics-offset')}
+          >
+            Lyrics offset
+          </MenuItem>
+          <MenuItem
             icon={<SleepTimerIcon size={17} />}
             description={sleepEndsAt !== null ? 'On' : sleepAfterTrack ? 'After this song' : null}
             trailing={<ChevronRight size={14} />}
@@ -658,7 +796,7 @@ function TrackMenuItems({
 /**
  * The ⋯ button for a track: `'now-playing'` (miniplayer & full-screen player)
  * or `'outside'` (track rows, cards, and search results), matching Android's
- * SongActionsMenu without "Remove from cache" or "Lyrics offset".
+ * SongActionsMenu without "Remove from cache".
  */
 export function TrackMenu({
   track,

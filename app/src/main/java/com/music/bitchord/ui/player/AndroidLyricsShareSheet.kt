@@ -112,7 +112,12 @@ internal fun AndroidLyricsShareSheet(
     // first frame; the other source fills in when its search comes back.
     var clips by remember(request) {
         mutableStateOf(
-            CanvasRepository.cached(request.song)?.let { mapOf(it.source to it) }.orEmpty(),
+            // A listener-attached canvas is not one of the provider clips this
+            // sheet offers as a share background.
+            CanvasRepository.cached(request.song)
+                ?.takeIf { it.source == CanvasSource.APPLE || it.source == CanvasSource.SPOTIFY || it.source == CanvasSource.OTHER }
+                ?.let { mapOf(it.source to it) }
+                .orEmpty(),
         )
     }
     LaunchedEffect(request) {

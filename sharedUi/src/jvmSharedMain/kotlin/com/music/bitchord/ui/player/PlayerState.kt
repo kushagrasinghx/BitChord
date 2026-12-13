@@ -30,6 +30,7 @@ import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.model.PLAYER_ART_MEMORY_CACHE_KEY_EXTRA
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.isLocalPlayback
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +43,11 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
+    // Read before the local-file return below so the composition always takes
+    // the same state reads: a track that becomes local mid-session still
+    // recomposes when the preference changes.
+    val canvasPreferenceChanges by PlayerPlatform.host.canvasPreferenceChanges.collectAsStateWithLifecycle()
+    val customArtworkChanges by PlayerPlatform.host.customArtworkChanges.collectAsStateWithLifecycle()
     val canvasEnabled by PlayerSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOverCellular by PlayerSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val disableSpotifyCanvas by PlayerSettings.disableSpotifyCanvas.collectAsStateWithLifecycle()
@@ -51,6 +57,12 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // over cellular" case — see [PlayerSettings.canvasOverCellular] for why a
     // clip's own loop makes that worth guarding separately from a still image.
     val canvasAllowedNow = canvasEnabled && (meteredConnection != true || canvasOverCellular)
+    val preferApple = remember(song, canvasPreferenceChanges) {
+        PlayerPlatform.host.isAppleCanvasPreferred(song)
+    }
+    // Animated artwork is for the catalogue copy. A local track — a file in
+    // the device's library or a finished download — keeps its still cover.
+    if (song.isLocalPlayback) return null
     // Keyed on the song's identity rather than its videoId: a version switch
     // swaps the videoId for another cut of the *same* song, and a canvas is
     // searched for by title and artist — resetting here threw the clip out
@@ -59,10 +71,26 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // clean; the same-titled-impostor case is guarded where the clip is
     // adopted, by [CanvasArtwork.matches].
     var canvas by remember(song.title, song.artist) { mutableStateOf<CanvasArtwork?>(null) }
-    LaunchedEffect(song.videoId, song.albumName, canvasAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+    LaunchedEffect(
+        song.videoId,
+        song.albumName,
+        canvasAllowedNow,
+        prioritizeSpotifyCanvas,
+        disableSpotifyCanvas,
+        preferApple,
+        customArtworkChanges,
+    ) {
         if (!canvasAllowedNow) {
             canvas = null
             return@LaunchedEffect
+        }
+        // Asking for Apple means the Spotify clip comes off now, not after
+        // the replacement has been found.
+        if (preferApple && canvas?.source == CanvasSource.SPOTIFY) canvas = null
+        // A custom canvas that has just been removed must not survive as the
+        // "preserved" clip below; the store is the only side that knows.
+        if (canvas?.source == CanvasSource.CUSTOM && !PlayerPlatform.host.hasCustomCanvas(song)) {
+            canvas = null
         }
         // Anything already settled for this track paints immediately: a
         // reopened player, or a track coming round again in the queue.
@@ -74,7 +102,8 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         // clip from being a different song's that happens to share a title.
         canvas = PlayerPlatform.host.cachedCanvas(song)
             ?: canvas?.takeIf {
-                (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
+                (!preferApple || it.source != CanvasSource.SPOTIFY) &&
+                    (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
                     it.matches(song.title, song.artist, song.albumName)
             }
 
@@ -87,10 +116,15 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         if (canvas == null && song.albumName == null) delay(ALBUM_SETTLE_MS)
         // Keep what an earlier pass found if this one comes back empty, rather
         // than pulling a playing clip out from under itself.
-        canvas = PlayerPlatform.host.canvasFor(song) ?: canvas
+        canvas = PlayerPlatform.host.canvasFor(song)
+            ?: canvas?.takeIf { !preferApple || it.source != CanvasSource.SPOTIFY }
     }
 
-    return canvas?.takeIf { canvasAllowedNow && (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) }
+    return canvas?.takeIf {
+        canvasAllowedNow &&
+            (!preferApple || it.source != CanvasSource.SPOTIFY) &&
+            (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY)
+    }
 }
 
 /**
@@ -368,4 +402,3 @@ internal fun rememberPlayerVolume(): PlayerVolume {
 
     return volume
 }
-

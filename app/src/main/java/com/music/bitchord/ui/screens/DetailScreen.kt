@@ -145,6 +145,8 @@ import dev.chrisbanes.haze.materials.HazeMaterials
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.canvas.CanvasRepository
+import com.music.bitchord.data.canvas.CustomArtworkEntry
+import com.music.bitchord.data.canvas.CustomArtworkStore
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.CARD_ART_PX
@@ -159,6 +161,7 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.model.playingRowMatcher
+import com.music.bitchord.data.model.isLocalPlayback
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.DownloadedBadge
 import com.music.bitchord.ui.components.ExplicitSongTitle
@@ -273,6 +276,9 @@ private val ABOUT_LOGO_HEIGHT = 56.dp
 /** A signature is drawn at this share of a title logo's size. */
 private const val SIGNATURE_SCALE = 0.7f
 private const val ARTIST_LOGO_MAX_HEIGHT = 0.30f
+
+/** A listener-attached album logo, sized like a title lockup rather than a sleeve. */
+private val ALBUM_LOGO_MAX_HEIGHT = 76.dp
 
 private const val LOGO_RETRIES = 2
 private const val LOGO_RETRY_DELAY_MS = 800L
@@ -413,14 +419,26 @@ fun DetailScreen(
     val signatureEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
     val signatureBaseUrl by AppSettings.signatureApiUrl.collectAsStateWithLifecycle()
     val signatureUpdates by ArtistSignatureRepository.updates.collectAsStateWithLifecycle()
+    val customArtworkVersion by CustomArtworkStore.updates.collectAsStateWithLifecycle()
+    val customSignature = remember(page.title, isArtist, customArtworkVersion) {
+        if (isArtist) CustomArtworkStore.artistSignature(page.title)?.toArtistSignature() else null
+    }
     var signature by remember(page.browseId) { mutableStateOf<ArtistSignature?>(null) }
     // Opened from a track, the title is the whole credit ("A, B & C") until the
     // page loads and swaps in the one artist's name. Searching a credit finds
     // nobody, so a title that reads as several artists waits for that swap; any
     // other name starts the moment the page opens.
     val nameSettled = !page.title.looksLikeCredit() || page.songs !is UiState.Loading
-    LaunchedEffect(page.browseId, page.title, nameSettled, signatureEnabled, signatureBaseUrl, signatureUpdates) {
-        if (!isArtist || !nameSettled) return@LaunchedEffect
+    LaunchedEffect(
+        page.browseId,
+        page.title,
+        nameSettled,
+        signatureEnabled,
+        signatureBaseUrl,
+        signatureUpdates,
+        customSignature,
+    ) {
+        if (!isArtist || !nameSettled || customSignature != null) return@LaunchedEffect
         val base = ArtistSignatureRepository.effectiveBaseUrl(signatureEnabled, signatureBaseUrl)
         if (base == null) {
             signature = null
@@ -501,13 +519,41 @@ fun DetailScreen(
     // services are concerned. A browse card's subtitle sometimes omits it, in
     // which case the tracks themselves know who it is.
     val credit = page.headerLines(songs.size).first.ifBlank { songs.firstOrNull()?.artist.orEmpty() }
+    // A page read off this device — a local folder, or a release every track of
+    // which is a file — gets no animated artwork at all, the same rule the
+    // player follows. Custom logos and signatures are still images and stay.
+    val localPage = page.browseId.startsWith("local:") ||
+        (songs.isNotEmpty() && songs.all { it.isLocalPlayback })
+    val customAlbumLogo = remember(page.title, credit, isArtist, customArtworkVersion) {
+        if (!isArtist && page.type == BrowseType.ALBUM) {
+            CustomArtworkStore.albumLogo(page.title, credit)
+        } else {
+            null
+        }
+    }
     var canvas by remember(page.browseId) { mutableStateOf<CanvasArtwork?>(null) }
-    LaunchedEffect(page.browseId, page.title, credit, canvasEnabled, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+    LaunchedEffect(
+        page.browseId,
+        page.title,
+        credit,
+        canvasEnabled,
+        prioritizeSpotifyCanvas,
+        disableSpotifyCanvas,
+        localPage,
+        customArtworkVersion,
+    ) {
         // An artist's clip is set below, by the lookup that finds it.
         if (isArtist) return@LaunchedEffect
-        if (!canvasEnabled || page.type != BrowseType.ALBUM) {
+        if (!canvasEnabled || page.type != BrowseType.ALBUM || localPage) {
             canvas = null
             return@LaunchedEffect
+        }
+        // A canvas removed from Settings must not survive as "the clip already
+        // playing" below.
+        if (canvas?.source == CanvasSource.CUSTOM &&
+            CustomArtworkStore.albumCanvas(page.title, credit) == null
+        ) {
+            canvas = null
         }
         // As on the player: the credit fills in once the tracks load, so this
         // can run twice. Keep a clip that is already playing if the second
@@ -517,8 +563,10 @@ fun DetailScreen(
     }
     // An artist's clip comes with the same Apple lookup as its photograph.
     val artistVideo = appleArt?.videoUrl
-    LaunchedEffect(artistVideo, canvasEnabled) {
-        if (isArtist) canvas = artistVideo?.takeIf { canvasEnabled }?.let { CanvasArtwork(url = it) }
+    LaunchedEffect(artistVideo, canvasEnabled, localPage) {
+        if (isArtist) {
+            canvas = artistVideo?.takeIf { canvasEnabled && !localPage }?.let { CanvasArtwork(url = it) }
+        }
     }
     val visibleCanvas = canvas?.takeIf { !disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY }
 
@@ -594,7 +642,14 @@ fun DetailScreen(
                 ) {
             item(key = "header") {
                 if (isArtist) {
-                    ArtistHeader(page = page, palette = palette, artHeight = artHeight, appleArt = appleArt, signature = signature)
+                    ArtistHeader(
+                        page = page,
+                        palette = palette,
+                        artHeight = artHeight,
+                        appleArt = appleArt,
+                        signature = signature,
+                        customSignature = customSignature,
+                    )
                 } else {
                     ReleaseHeader(
                         page = page,
@@ -602,6 +657,7 @@ fun DetailScreen(
                         sleeveSize = sleeveSize,
                         fullBleed = fullBleedSleeve,
                         canvas = visibleCanvas,
+                        albumLogo = customAlbumLogo,
                         songs = songs,
                         onPlay = { onPlay(songs) },
                         onShuffle = { onShuffle(songs) },
@@ -670,7 +726,8 @@ fun DetailScreen(
             val hasStats = isArtist &&
                 (page.subscriberCountText != null || page.monthlyListenerCount != null)
             // The header holds Apple's logo here, so the ink goes at the foot of the page instead.
-            val aboutSignature = if (isArtist && appleArt?.logoUrl != null) signature else null
+            val aboutSignature =
+                if (isArtist && appleArt?.logoUrl != null && customSignature == null) signature else null
             val showAbout = (!description.isNullOrBlank() &&
                 (page.type == BrowseType.ALBUM || isArtist)) || hasStats || aboutSignature != null
             fun LazyListScope.aboutItem() {
@@ -932,6 +989,8 @@ private fun ReleaseHeader(
      */
     fullBleed: Boolean,
     canvas: CanvasArtwork?,
+    /** A logo the listener attached, shown instead of the release title. */
+    albumLogo: CustomArtworkEntry?,
     songs: List<Song>,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
@@ -1057,15 +1116,23 @@ private fun ReleaseHeader(
         }
 
         Spacer(Modifier.height(20.dp))
-        Text(
-            text = page.title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = palette.onBackground,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = HEADER_GUTTER),
-        )
+        if (albumLogo != null) {
+            CustomAlbumLogo(
+                entry = albumLogo,
+                title = page.title,
+                palette = palette,
+            )
+        } else {
+            Text(
+                text = page.title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = palette.onBackground,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+            )
+        }
         if (credit.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(
@@ -1339,6 +1406,51 @@ internal fun List<Song>.matching(query: String): List<IndexedValue<Song>> {
 }
 
 /**
+ * A release title the listener replaced with their own logo.
+ *
+ * Sized from the logo's aspect in layout rather than by a fixed box, so a
+ * wordmark and a square emblem both keep their own shape; a failed decode
+ * leaves the ordinary title underneath rather than an empty gap.
+ */
+@Composable
+private fun CustomAlbumLogo(
+    entry: CustomArtworkEntry,
+    title: String,
+    palette: ArtworkPalette,
+) {
+    var failed by remember(entry.id) { mutableStateOf(false) }
+    if (failed) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            color = palette.onBackground,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+        )
+        return
+    }
+    val aspect = entry.aspect.coerceIn(0.2f, 8f)
+    AsyncImage(
+        model = entry.fileUri,
+        contentDescription = title,
+        contentScale = ContentScale.Fit,
+        onState = { if (it is AsyncImagePainter.State.Error) failed = true },
+        modifier = Modifier
+            .padding(horizontal = HEADER_GUTTER)
+            .layout { measurable, constraints ->
+                val widest = (constraints.maxWidth * 0.76f).roundToInt()
+                val tallest = ALBUM_LOGO_MAX_HEIGHT.roundToPx()
+                val width = minOf(widest, (tallest * aspect).roundToInt()).coerceAtLeast(1)
+                val height = (width / aspect).roundToInt().coerceAtLeast(1)
+                val placeable = measurable.measure(Constraints.fixed(width, height))
+                layout(width, height) { placeable.place(0, 0) }
+            },
+    )
+}
+
+/**
  * An artist: their name across the foot of the photo [PageBackground] is
  * drawing behind this.
  *
@@ -1354,18 +1466,22 @@ private fun ArtistHeader(
     artHeight: Dp,
     appleArt: AppleArtistArt?,
     signature: ArtistSignature?,
+    customSignature: ArtistSignature?,
 ) {
     Box(Modifier.fillMaxWidth()) {
         Spacer(Modifier.fillMaxWidth().height(artHeight + HEADER_DROP - ARTIST_HEADER_LIFT))
-        val logoUrl = appleArt?.logoUrl
-        // Secondary provider: drawn only when Apple has no title logo.
-        val signatureUrl = signature?.imageUrl.takeIf { logoUrl == null }
+        // The listener's own ink comes before both providers. With one attached,
+        // Apple's title logo is not drawn at all; without one, it keeps the
+        // priority it always had over the signature API.
+        val activeSignature = customSignature ?: signature
+        val logoUrl = appleArt?.logoUrl.takeIf { customSignature == null }
+        val signatureUrl = activeSignature?.imageUrl.takeIf { logoUrl == null }
         val imageUrl = logoUrl ?: signatureUrl
         // Signature vectors are dark ink on transparency — over a dark artist
         // photo they vanish, so they are tinted white like the web UI's
         // inverted plate. Scanned photos (jpeg/png) keep their own pixels:
         // tinting an opaque light scan would flatten it into a white blob.
-        val tint = if (logoUrl == null && signature?.format == "svg") {
+        val tint = if (logoUrl == null && activeSignature?.format == "svg") {
             ColorFilter.tint(Color.White)
         } else {
             null
@@ -1378,12 +1494,12 @@ private fun ArtistHeader(
             val context = LocalPlatformContext.current
             var attempt by remember(imageUrl) { mutableIntStateOf(0) }
             var failed by remember(imageUrl) { mutableStateOf(false) }
-            val isSignatureSvg = logoUrl == null && signature?.format == "svg"
+            val isSignatureSvg = logoUrl == null && activeSignature?.format == "svg"
             // Scanned paper (jpeg/png) goes through the ink transformation
             // (white paper to transparency, strokes to white); vectors are
             // tinted at draw time instead.
-            val isSignatureScan = logoUrl == null && signature != null && !isSignatureSvg
-            val aspect = (if (logoUrl != null) appleArt?.logoAspect else signature?.aspect)
+            val isSignatureScan = logoUrl == null && activeSignature != null && !isSignatureSvg
+            val aspect = (if (logoUrl != null) appleArt?.logoAspect else activeSignature?.aspect)
                 ?.coerceIn(0.4f, 6f) ?: 1f
             // Remembered, and at the size the URL already names: nothing about the
             // load waits on layout to decide how big to decode, and a recomposition
@@ -1414,7 +1530,7 @@ private fun ArtistHeader(
             // lines is nearly square, and by width alone it would swallow the
             // photograph it is meant to sit on. A signature is a panoramic ink
             // strip and reads best smaller than a title logo.
-            val isSignature = logoUrl == null && signature != null
+            val isSignature = logoUrl == null && activeSignature != null
             val sizeFactor = if (isSignature) SIGNATURE_SCALE else 1f
             val maxLogoHeight = artHeight * ARTIST_LOGO_MAX_HEIGHT * sizeFactor
             Column(

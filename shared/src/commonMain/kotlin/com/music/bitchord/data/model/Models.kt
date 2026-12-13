@@ -211,6 +211,18 @@ data class Song(
 }
 
 /**
+ * Whether this track plays from a file on this device — a local library track
+ * or a finished download.
+ *
+ * Animated artwork is never shown for one of these: a downloaded copy still
+ * carries a YouTube id, so without this it would keep asking the canvas
+ * providers about a file the listener already owns. Static artwork, signatures
+ * and logos are unaffected.
+ */
+val Song.isLocalPlayback: Boolean
+    get() = localUri != null || localPath != null
+
+/**
  * Artwork at a given pixel size.
  *
  * YouTube serves every size from one URL via a `w<n>-h<n>` hint, so the size

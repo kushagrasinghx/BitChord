@@ -321,6 +321,8 @@ import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickKind
 import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.ui.artistRadioTarget
+import com.music.bitchord.data.canvas.CanvasSourcePreference
+import com.music.bitchord.data.model.isLocalPlayback
 import com.music.bitchord.ui.screens.MoodGridPage
 import com.music.bitchord.ui.player.NowPlayingScreen
 import com.music.bitchord.ui.player.rememberMiniAutoMixArtwork
@@ -817,6 +819,8 @@ private fun BitChordApp(
         browseActions = target
     }
     val autoplay by AppSettings.autoplay.collectAsStateWithLifecycle()
+    val animatedCanvasEnabled by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
+    val applePreferredSongs by CanvasSourcePreference.preferred.collectAsStateWithLifecycle()
     val partyState by ListenTogether.state.collectAsStateWithLifecycle()
     // The same answer the playback service acts on, rather than a second one
     // derived here — see [autoplayEnabledFor]. Drawing the local preference in
@@ -4939,6 +4943,17 @@ private fun BitChordApp(
                 } else {
                     null
                 },
+                // The per-song fallback from Spotify Canvas to Apple's motion
+                // artwork. Only the track playing now has a canvas to swap,
+                // and a local file has none at all.
+                onToggleAppleArtwork = if (
+                    fromPlayer && !fromQueue && animatedCanvasEnabled && !song.isLocalPlayback
+                ) {
+                    { CanvasSourcePreference.toggle(song) }
+                } else {
+                    null
+                },
+                appleArtworkPreferred = CanvasSourcePreference.key(song) in applePreferredSongs,
             )
         }
         // ---- Now Playing ----

@@ -57,6 +57,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
@@ -1101,7 +1102,14 @@ internal fun mimeTypeOf(url: String): String? {
 internal fun newCanvasDecoder(context: Context): ExoPlayer {
     val player = ExoPlayer.Builder(context)
         .setMediaSourceFactory(
-            DefaultMediaSourceFactory(CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client))),
+            // The default data source keeps file:// and content:// working for
+            // a canvas the listener attached from device storage, while the
+            // OkHttp upstream still covers the provider clips.
+            DefaultMediaSourceFactory(
+                CanvasCache.dataSourceFactory(
+                    DefaultDataSource.Factory(context, OkHttpDataSource.Factory(Http.client)),
+                ),
+            ),
         )
         .build()
     try {

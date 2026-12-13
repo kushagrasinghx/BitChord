@@ -74,6 +74,9 @@ object ArtistSignatureRepository {
     }
 
     fun cached(artistName: String, baseUrl: String?): ArtistSignature? {
+        // A signature the listener attached is not a provider lookup, so it
+        // answers even when the API is off or unconfigured.
+        CustomArtworkStore.artistSignature(artistName)?.let { return it.toArtistSignature() }
         if (baseUrl.isNullOrEmpty()) return null
         val key = cacheKey(artistName, baseUrl) ?: return null
         return synchronized(cache) { cache[key] }?.signature
@@ -81,6 +84,7 @@ object ArtistSignatureRepository {
 
     /** The best signature for [artistName], or null. Never throws. */
     suspend fun signatureFor(artistName: String, baseUrl: String?): ArtistSignature? {
+        CustomArtworkStore.artistSignature(artistName)?.let { return it.toArtistSignature() }
         if (baseUrl.isNullOrEmpty()) return null
         val key = cacheKey(artistName, baseUrl) ?: return null
         synchronized(cache) { cache[key] }?.let {

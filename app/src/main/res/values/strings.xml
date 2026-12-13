@@ -409,6 +409,29 @@
     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
     <string name="artist_signatures_unconfigured">Not configured — tap to set the API URL</string>
     <string name="artist_signatures_test_failed">Could not reach the API at that URL</string>
+    <!-- Custom artwork is new in this fork; translations are added separately. -->
+    <string name="custom_artwork" translatable="false">Custom artwork</string>
+    <string name="custom_artwork_add" translatable="false">Add artwork</string>
+    <string name="custom_artwork_saved" translatable="false">Saved artwork</string>
+    <string name="custom_artwork_empty" translatable="false">Nothing attached yet</string>
+    <string name="custom_artwork_song_canvas" translatable="false">Song canvas</string>
+    <string name="custom_artwork_song_canvas_subtitle" translatable="false">A looping video for one track</string>
+    <string name="custom_artwork_album_canvas" translatable="false">Album canvas</string>
+    <string name="custom_artwork_album_canvas_subtitle" translatable="false">A looping video for one release</string>
+    <string name="custom_artwork_artist_signature" translatable="false">Artist signature</string>
+    <string name="custom_artwork_artist_signature_subtitle" translatable="false">Ink drawn in place of the artist name</string>
+    <string name="custom_artwork_album_logo" translatable="false">Album logo</string>
+    <string name="custom_artwork_album_logo_subtitle" translatable="false">A wordmark drawn over the album title</string>
+    <string name="custom_artwork_song_title" translatable="false">Song title</string>
+    <string name="custom_artwork_album" translatable="false">Album</string>
+    <string name="custom_artwork_artist" translatable="false">Artist</string>
+    <string name="custom_artwork_choose_video" translatable="false">Choose video</string>
+    <string name="custom_artwork_choose_image" translatable="false">Choose image</string>
+    <string name="custom_artwork_local_note" translatable="false">Local and downloaded files never show animated artwork. These canvases apply to streamed tracks.</string>
+    <string name="custom_artwork_remove_title" translatable="false">Remove this artwork?</string>
+    <string name="custom_artwork_remove_message" translatable="false">“%1$s” will stop using this custom %2$s.</string>
+    <string name="custom_artwork_save_failed" translatable="false">Couldn’t attach that file: %1$s</string>
+    <string name="prefer_apple_artwork" translatable="false">Prefer Apple Music artwork</string>
     <string name="synced_lyrics">Synced lyrics</string>
     <string name="synced_lyrics_subtitle">Lights up the words on the player as they’re sung</string>
     <string name="hide_lyrics_preview">Hide Lyrics Preview</string>
@@ -432,6 +455,7 @@
     <string name="show_queue_history_subtitle">Show up to 25 previously played songs above Now playing in the queue</string>
     <string name="hide_song_status_subtitle">Hides the “Playing from” or “Played by” text in the main player</string>
     <string name="off">Off</string>
+    <string name="on" translatable="false">On</string>
     <string name="low">Low</string>
     <string name="medium">Medium</string>
     <string name="high">High</string>

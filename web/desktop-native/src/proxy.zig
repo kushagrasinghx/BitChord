@@ -191,16 +191,83 @@ fn handle(client: *std.http.Client, alloc: Allocator, request: *std.http.Server.
     var fwd: std.ArrayList(Header) = .empty;
     try buildForwardHeaders(alloc, route, method, target, host, path, req_headers, &fwd);
 
-    const status, const resp_headers, const resp_body = fetchUpstream(client, alloc, method, upstream_url, body, fwd.items) catch |err| {
-        std.debug.print("proxy {s} {s} -> upstream error {any}\n", .{ @tagName(route), host, err });
-        try request.respond("", .{ .status = .bad_gateway, .extra_headers = &.{cors_header} });
+    // Stream the upstream response: headers go out as soon as the
+    // upstream sends them and body chunks are piped straight through.
+    // Buffering the whole body first (the old path) made every media
+    // segment wait for its complete download before the player saw a
+    // single byte — the dominant track-start latency in this shell.
+    const bare_path = std.mem.sliceTo(path, '?');
+    const upstream_fail = struct {
+        fn respond502(req: *std.http.Server.Request, route_: Route, host_: []const u8, path_: []const u8) void {
+            std.debug.print("proxy {s} {s}{s} -> upstream error\n", .{ @tagName(route_), host_, path_ });
+            req.respond("", .{ .status = .bad_gateway, .extra_headers = &.{cors_header} }) catch {};
+        }
+    };
+    const uri = std.Uri.parse(upstream_url) catch {
+        upstream_fail.respond502(request, route, host, bare_path);
         return;
     };
-    const bare_path = std.mem.sliceTo(path, '?');
-    std.debug.print("proxy {s} {s}{s} -> {d}\n", .{ @tagName(route), host, bare_path, @intFromEnum(status) });
+    var req = client.request(method, uri, .{
+        .extra_headers = fwd.items,
+        .headers = .{ .accept_encoding = .omit },
+        .redirect_behavior = if (method == .GET or method == .HEAD) @enumFromInt(3) else .unhandled,
+    }) catch {
+        upstream_fail.respond502(request, route, host, bare_path);
+        return;
+    };
+    defer req.deinit();
+    if (method.requestHasBody()) {
+        req.transfer_encoding = .{ .content_length = body.len };
+        var bw = req.sendBodyUnflushed(&.{}) catch {
+            upstream_fail.respond502(request, route, host, bare_path);
+            return;
+        };
+        bw.writer.writeAll(body) catch {
+            upstream_fail.respond502(request, route, host, bare_path);
+            return;
+        };
+        bw.end() catch {
+            upstream_fail.respond502(request, route, host, bare_path);
+            return;
+        };
+        req.connection.?.flush() catch {
+            upstream_fail.respond502(request, route, host, bare_path);
+            return;
+        };
+    } else {
+        req.sendBodiless() catch {
+            upstream_fail.respond502(request, route, host, bare_path);
+            return;
+        };
+    }
+    var redirect_buf: [8192]u8 = undefined;
+    var resp = req.receiveHead(&redirect_buf) catch {
+        upstream_fail.respond502(request, route, host, bare_path);
+        return;
+    };
+    const status = resp.head.status;
+    const upstream_len = resp.head.content_length;
+    const is_identity = resp.head.content_encoding == .identity;
+    var resp_headers: std.ArrayList(Header) = .empty;
+    var hit = std.http.HeaderIterator.init(resp.head.bytes);
+    while (hit.next()) |h| {
+        try resp_headers.append(alloc, .{ .name = try alloc.dupe(u8, h.name), .value = try alloc.dupe(u8, h.value) });
+    }
+    const decompress_buffer: []u8 = switch (resp.head.content_encoding) {
+        .identity => &.{},
+        .zstd => try alloc.alloc(u8, std.compress.zstd.default_window_len),
+        .deflate, .gzip => try alloc.alloc(u8, std.compress.flate.max_window_len),
+        .compress => {
+            try request.respond("", .{ .status = .bad_gateway, .extra_headers = &.{cors_header} });
+            return;
+        },
+    };
+    var transfer_buffer: [64]u8 = undefined;
+    var decompress: std.http.Decompress = undefined;
+    const reader = resp.readerDecompressing(&transfer_buffer, &decompress, decompress_buffer);
 
     var out_headers: std.ArrayList(Header) = .empty;
-    for (resp_headers) |h| {
+    for (resp_headers.items) |h| {
         if (eqlIgnoreCase(h.name, "content-length") or eqlIgnoreCase(h.name, "transfer-encoding") or
             eqlIgnoreCase(h.name, "connection") or eqlIgnoreCase(h.name, "content-encoding") or
             std.ascii.startsWithIgnoreCase(h.name, "access-control-"))
@@ -216,7 +283,22 @@ fn handle(client: *std.http.Client, alloc: Allocator, request: *std.http.Server.
             .value = "Content-Length, Content-Range, Content-Type, Accept-Ranges",
         });
     }
-    try request.respond(resp_body, .{ .status = status, .extra_headers = out_headers.items });
+    var bw_buffer: [16384]u8 = undefined;
+    var bw = request.respondStreaming(&bw_buffer, .{
+        .content_length = if (method == .HEAD or is_identity) upstream_len else null,
+        .respond_options = .{ .status = status, .extra_headers = out_headers.items },
+    }) catch return;
+    var chunk: [65536]u8 = undefined;
+    var total: usize = 0;
+    while (true) {
+        const n = reader.readSliceShort(&chunk) catch break;
+        if (n == 0) break;
+        total += n;
+        bw.writer.writeAll(chunk[0..n]) catch break;
+        bw.flush() catch break;
+    }
+    bw.end() catch {};
+    std.debug.print("proxy {s} {s}{s} -> {d} ({d} bytes)\n", .{ @tagName(route), host, bare_path, @intFromEnum(status), total });
 }
 
 fn buildForwardHeaders(

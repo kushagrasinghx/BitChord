@@ -185,6 +185,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
@@ -217,6 +219,12 @@ import java.util.UUID
 
 /** Session command used by both the player UI and the media notification. */
 const val ACTION_TOGGLE_AUTOPLAY = "com.music.bitchord.action.TOGGLE_AUTOPLAY"
+
+/** Display-only copy of the current service's repeat-all stash, never part of the timeline. */
+internal data class PausedAutoplayPreview(val partyCode: String?, val songs: List<Song>)
+
+private val mutablePausedAutoplayPreview = MutableStateFlow<PausedAutoplayPreview?>(null)
+internal val pausedAutoplayPreview = mutablePausedAutoplayPreview.asStateFlow()
 
 /** Backoff before each retry of a failed bounded continuation page. */
 private val BOUNDED_CONTINUATION_RETRIES_MS = longArrayOf(2_000L, 5_000L, 15_000L)
@@ -1176,6 +1184,12 @@ class PlaybackService : MediaLibraryService() {
      * should leave the queue where it found it.
      */
     private var repeatAllStash: List<MediaItem> = emptyList()
+        set(value) {
+            field = value
+            mutablePausedAutoplayPreview.value = if (value.isEmpty()) null else {
+                PausedAutoplayPreview(ListenTogether.state.value.code, value.map(MediaItem::toSong))
+            }
+        }
 
     /**
      * The track that was playing when [repeatAllStash] was taken. The stash
@@ -4030,6 +4044,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Clears local bounded state before a non-context queue replaces the player. */
     private fun clearBoundedContext() {
+        mutablePausedAutoplayPreview.value = null
         boundedEditState = BoundedQueueEdits.invalidateContext(boundedEditState)
         boundedContextRequest?.handoffToken?.let(BoundedContextRequests::discard)
         boundedCanonicalJob?.cancel()
@@ -9262,6 +9277,7 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        mutablePausedAutoplayPreview.value = null
         runCatching { unregisterReceiver(carConnectionReceiver) }
         crossfade?.cancelAutoMixVisual()
         invalidateQueueUndo()

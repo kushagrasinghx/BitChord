@@ -407,6 +407,7 @@ internal fun InlineQueue(
     playbackControls: (@Composable () -> Unit)? = null,
     repeatMode: Int = RepeatModes.OFF,
     shuffleEnabled: Boolean = false,
+    pausedAutoplay: List<Song> = emptyList(),
 ) {
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -430,9 +431,19 @@ internal fun InlineQueue(
     val selectionState = selection ?: remember { QueueSelectionState() }
     val canAddAll = onAddAllToPlaylist != null
     val useSourceHeaders = playbackControls != null
+    val pausedTracks = remember(queue, currentIndex, autoplayEnabled, repeatMode, pausedAutoplay) {
+        if (!autoplayEnabled || repeatMode != RepeatModes.ALL || currentIndex !in queue.indices || pausedAutoplay.isEmpty()) {
+            emptyList()
+        } else {
+            // Don't show a second copy of something already in the live queue.
+            val seen = queue.mapTo(HashSet()) { it.videoId }
+            pausedAutoplay.filter { seen.add(it.videoId) }
+        }
+    }
+    val hasAutoplayTracks = tracks.autoplay.isNotEmpty() || pausedTracks.isNotEmpty()
     val showEmptyHeader = useSourceHeaders &&
-        tracks.user.isEmpty() && tracks.context.isEmpty() && tracks.autoplay.isEmpty()
-    val showAutoplaySection = !showEmptyHeader && (autoplayEnabled || tracks.autoplay.isNotEmpty())
+        tracks.user.isEmpty() && tracks.context.isEmpty() && !hasAutoplayTracks
+    val showAutoplaySection = !showEmptyHeader && (autoplayEnabled || hasAutoplayTracks)
     val primarySection = when {
         tracks.user.isNotEmpty() -> QueueSection.USER
         tracks.context.isNotEmpty() -> QueueSection.CONTEXT
@@ -723,11 +734,17 @@ internal fun InlineQueue(
                     val actions: @Composable () -> Unit = {
                         if (!selectionState.active) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (selectInHeader && primarySection == QueueSection.AUTOPLAY) {
+                                if (selectInHeader && primarySection == QueueSection.AUTOPLAY &&
+                                    (pausedTracks.isEmpty() || tracks.autoplay.isNotEmpty())
+                                ) {
                                     QueueSelectButton(controlsLocked, selectionState::start)
                                 }
-                                if (canAddAll && tracks.autoplay.isNotEmpty()) {
-                                    QueueAddAllButton(controlsLocked) { addAll(tracks.autoplay) }
+                                if (canAddAll && hasAutoplayTracks) {
+                                    QueueAddAllButton(controlsLocked) {
+                                        if (!selectionState.active) {
+                                            onAddAllToPlaylist?.invoke(tracks.autoplay.map { it.song } + pausedTracks)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -760,6 +777,10 @@ internal fun InlineQueue(
                 if (showAutoplaySection) {
                     queueSection(tracks.autoplay, QueueSection.AUTOPLAY, drag, controlsLocked, jumpTo, onSongMenu,
                         swipesEnabled, reduceAnimation, canCommitSwipe, commitSwipe, selectionState)
+                    // These songs have no timeline indices while the queue is repeating.
+                    items(pausedTracks, key = { "paused-autoplay_${it.videoId}" }) { song ->
+                        InlineQueueRow(song = song, onClick = {}, locked = true)
+                    }
                 }
             }
             // The held row, drawn over the list where the finger is. Positioned

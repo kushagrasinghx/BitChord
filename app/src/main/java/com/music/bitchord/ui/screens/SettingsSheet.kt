@@ -267,6 +267,7 @@ fun SettingsScreen(
     val showTotalDuration by AppSettings.showTotalDuration.collectAsStateWithLifecycle()
     val playerTheme by AppSettings.playerTheme.collectAsStateWithLifecycle()
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
+    val bluetoothCarLyrics by AppSettings.bluetoothCarLyrics.collectAsStateWithLifecycle()
     val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
@@ -1428,6 +1429,21 @@ fun SettingsScreen(
                             )
                         },
                         onClick = { AppSettings.setLyricsBlur(!lyricsBlur) },
+                    )
+                }
+                val carLyricsTitle = stringResource(R.string.bluetooth_car_lyrics)
+                row(carLyricsTitle, "bluetooth", "car", "avrcp", "lyrics", "stereo") {
+                    SettingsRow(
+                        icon = SfIcons.Lyrics,
+                        title = carLyricsTitle,
+                        subtitle = stringResource(R.string.bluetooth_car_lyrics_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = bluetoothCarLyrics,
+                                onCheckedChange = AppSettings::setBluetoothCarLyrics,
+                            )
+                        },
+                        onClick = { AppSettings.setBluetoothCarLyrics(!bluetoothCarLyrics) },
                     )
                 }
                 val lyricsSourcesTitle = stringResource(R.string.lyrics_sources)

@@ -978,6 +978,7 @@ class PlaybackService : MediaLibraryService() {
     private var serviceLyricsJob: Job? = null
     private var serviceLyrics: List<LyricLine>? = null
     private var lastPublishedSubtitle: String? = null
+    private var lastPublishedAvrcpTitle: String? = null
     private var lyricsTickerJob: Job? = null
 
     /**
@@ -2057,7 +2058,9 @@ class PlaybackService : MediaLibraryService() {
         lockedTransport = { playing -> partySync?.onLockedTransport(playing) == true },
         cast = speakers,
         onShuffleRequest = ::toggleShuffleFromSession,
-    ) { lastPublishedSubtitle }
+        getSubtitle = { lastPublishedSubtitle },
+        getAvrcpTitle = { lastPublishedAvrcpTitle },
+    )
 
     /**
      * Moves the controller-visible facade to the new deck. MediaSession keeps
@@ -8112,6 +8115,9 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch {
+            AppSettings.bluetoothCarLyrics.drop(1).collect { updateLyricSubtitle() }
+        }
+        scope.launch {
             AppSettings.bitPerfectMode.drop(1).collect { requestOutputReconfiguration(rebuild = true) }
         }
         scope.launch {
@@ -8826,20 +8832,22 @@ class PlaybackService : MediaLibraryService() {
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
         val lines = serviceLyrics
         val pos = crossfade?.loopPositionMs() ?: exoPlayer.currentPosition
-        val subtitleText = if (lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
+        val activeLyric = if (lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
             val idx = lines.indexOfLast { it.timeMs <= pos }
-            val currentLine = lines.getOrNull(idx)
-            if (currentLine != null && !currentLine.isGap && currentLine.text.isNotBlank()) {
-                "♪ ${currentLine.text}"
-            } else {
-                currentSong.artist
-            }
+            lines.getOrNull(idx)?.takeIf { !it.isGap && it.text.isNotBlank() }?.text
         } else {
-            currentSong.artist
+            null
         }
+        val subtitleText = activeLyric?.let { "♪ $it" } ?: currentSong.artist
+        val avrcpTitle = resolveAvrcpTitle(
+            activeLyric = activeLyric,
+            carLyricsEnabled = AppSettings.bluetoothCarLyrics.value,
+            isPlaying = exoPlayer.isPlaying,
+        )
 
-        if (subtitleText != lastPublishedSubtitle) {
+        if (subtitleText != lastPublishedSubtitle || avrcpTitle != lastPublishedAvrcpTitle) {
             lastPublishedSubtitle = subtitleText
+            lastPublishedAvrcpTitle = avrcpTitle
             // buildUpon() off the metadata that's already playing, not a fresh
             // Builder() — a synced lyric line can advance every second or two,
             // and re-stating setArtworkUri() on every tick made media3 treat
@@ -8848,10 +8856,11 @@ class PlaybackService : MediaLibraryService() {
             // crashing with "cannot use a recycled source in createBitmap".
             // Carrying the existing artwork field forward keeps that field
             // untouched while still firing onMediaMetadataChanged for the
-            // subtitle itself.
+            // subtitle/title itself.
             exoPlayer.playlistMetadata = exoPlayer.mediaMetadata
                 .buildUpon()
                 .setSubtitle(subtitleText)
+                .setTitle(avrcpTitle ?: currentSong.title)
                 .build()
         }
     }
@@ -8906,6 +8915,7 @@ class PlaybackService : MediaLibraryService() {
         /** Flips the app's own shuffle — the queue edit in [QueueShuffle]. */
         private val onShuffleRequest: () -> Unit,
         private val getSubtitle: () -> String?,
+        private val getAvrcpTitle: () -> String? = { null },
     ) : ForwardingPlayer(player), CastSink {
 
         // The listeners registered through this wrapper, kept so the receiver's
@@ -9430,11 +9440,12 @@ class PlaybackService : MediaLibraryService() {
         override fun getMediaMetadata(): MediaMetadata {
             val base = wrappedPlayer.mediaMetadata
             val subtitle = getSubtitle()
-            return if (!subtitle.isNullOrBlank()) {
-                base.buildUpon().setSubtitle(subtitle).build()
-            } else {
-                base
-            }
+            val titleOverride = getAvrcpTitle()
+            if (subtitle.isNullOrBlank() && titleOverride.isNullOrBlank()) return base
+            return base.buildUpon().apply {
+                if (!subtitle.isNullOrBlank()) setSubtitle(subtitle)
+                if (!titleOverride.isNullOrBlank()) setTitle(titleOverride)
+            }.build()
         }
 
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
@@ -10994,4 +11005,10 @@ internal fun isControllerAllowed(
     automotive ||
     autoCompanion ||
     packageName in TRUSTED_CONTROLLER_PACKAGES
+
+internal fun resolveAvrcpTitle(
+    activeLyric: String?,
+    carLyricsEnabled: Boolean,
+    isPlaying: Boolean,
+): String? = activeLyric?.takeIf { carLyricsEnabled && isPlaying && it.isNotBlank() }
 

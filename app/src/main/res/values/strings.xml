@@ -1498,4 +1498,6 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="sponsor_block" translatable="false">SponsorBlock</string>
+    <string name="sponsor_block_subtitle" translatable="false">Automatically skip non-music intros, outros, and sponsor segments on YouTube</string>
 </resources>

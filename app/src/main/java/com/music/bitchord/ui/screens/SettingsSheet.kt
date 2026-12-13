@@ -291,6 +291,7 @@ fun SettingsScreen(
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
+    val sponsorBlock by AppSettings.sponsorBlock.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
@@ -791,6 +792,21 @@ fun SettingsScreen(
                         onClick = { AppSettings.setLoudnessNormalization(!loudnessNormalization) },
                     )
                 }
+            }
+            val sponsorBlockTitle = stringResource(R.string.sponsor_block)
+            row(sponsorBlockTitle, "sponsorblock", "skip", "intro", "outro", "non-music") {
+                SettingsRow(
+                    icon = SfIcons.PlayCircle,
+                    title = sponsorBlockTitle,
+                    subtitle = stringResource(R.string.sponsor_block_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = sponsorBlock,
+                            onCheckedChange = AppSettings::setSponsorBlock,
+                        )
+                    },
+                    onClick = { AppSettings.setSponsorBlock(!sponsorBlock) },
+                )
             }
             val loudnessSpeakerTitle = stringResource(R.string.loudness_off_on_speaker)
             row(loudnessSpeakerTitle, "loudness", "speaker", "normalize") {

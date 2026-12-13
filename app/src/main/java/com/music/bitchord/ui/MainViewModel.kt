@@ -1915,6 +1915,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+            val lbToken = AppSettings.listenBrainzToken.value
+            if (AppSettings.listenBrainzEnabled.value && lbToken.isNotBlank()) {
+                launch {
+                    val playlists = withContext(Dispatchers.IO) {
+                        com.music.bitchord.data.scrobbling.ListenBrainzJams.fetchCreatedForPlaylists(lbToken)
+                    }
+                    if (playlists.isNotEmpty() && isCurrentHomeLoad(identity, generation)) {
+                        val shelf = HomeShelf(
+                            title = text(R.string.listenbrainz_jams_shelf),
+                            subtitle = text(R.string.listenbrainz_jams_subtitle),
+                            items = playlists.map { pl ->
+                                ShelfItem(
+                                    title = pl.title,
+                                    subtitle = pl.kindLabel,
+                                    thumbnailUrl = null,
+                                    videoId = null,
+                                    browseId = "${com.music.bitchord.data.scrobbling.LISTENBRAINZ_PLAYLIST_PREFIX}${pl.mbid}",
+                                )
+                            },
+                        )
+                        publishHomeShelves(listOf(shelf))
+                    }
+                }
+            }
         }
     }
 
@@ -2892,6 +2916,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             openSpotifyPage(browseId, title, subtitle, thumbnailUrl)
             return
         }
+        if (browseId.startsWith(com.music.bitchord.data.scrobbling.LISTENBRAINZ_PLAYLIST_PREFIX)) {
+            openListenBrainzPage(browseId, title, subtitle, thumbnailUrl)
+            return
+        }
         val resolved = browseTypeOf(browseId, type)
         _detailStack.value += DetailPage(
             browseId = browseId,
@@ -3064,6 +3092,66 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * then arrive in order and swap the rows in place, so the page is usable
      * before the last song has been found.
      */
+    private fun openListenBrainzPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?) {
+        _detailStack.value += DetailPage(
+            browseId = browseId,
+            title = title,
+            subtitle = subtitle,
+            thumbnailUrl = thumbnailUrl,
+            songs = UiState.Loading,
+            type = BrowseType.PLAYLIST,
+        )
+        viewModelScope.launch {
+            val mbid = browseId.removePrefix(com.music.bitchord.data.scrobbling.LISTENBRAINZ_PLAYLIST_PREFIX)
+            val token = AppSettings.listenBrainzToken.value
+            val entries = withContext(Dispatchers.IO) {
+                com.music.bitchord.data.scrobbling.ListenBrainzJams.fetchPlaylistTracks(token, mbid)
+            }
+            if (entries.isEmpty()) {
+                _detailStack.value = _detailStack.value.map {
+                    if (it.browseId == browseId) it.copy(songs = UiState.Error(text(R.string.failed))) else it
+                }
+                return@launch
+            }
+            val gate = Semaphore(4)
+            val resolved = arrayOfNulls<Song>(entries.size)
+            coroutineScope {
+                entries.forEachIndexed { index, entry ->
+                    launch {
+                        gate.withPermit {
+                            if (_detailStack.value.none { it.browseId == browseId }) return@withPermit
+                            val results = YtMusicRepository.search("${entry.artist} ${entry.title}", SearchFilter.SONGS)
+                                .getOrNull()
+                                .orEmpty()
+                            val match = results.firstNotNullOfOrNull { result ->
+                                when (result) {
+                                    is SearchResult.Track -> result.song
+                                    is SearchResult.TopTrack -> result.song
+                                    is SearchResult.Browse -> null
+                                }
+                            }
+                            if (match != null) {
+                                resolved[index] = match
+                            }
+                        }
+                    }
+                }
+            }
+            val songs = resolved.filterNotNull()
+            _detailStack.value = _detailStack.value.map { page ->
+                if (page.browseId != browseId) return@map page
+                if (songs.isEmpty()) {
+                    page.copy(songs = UiState.Error(text(R.string.failed)))
+                } else {
+                    page.copy(
+                        songs = UiState.Success(songs),
+                        thumbnailUrl = page.thumbnailUrl ?: songs.firstOrNull()?.thumbnailUrl,
+                    )
+                }
+            }
+        }
+    }
+
     private fun openSpotifyPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?) {
         _detailStack.value += DetailPage(
             browseId = browseId,

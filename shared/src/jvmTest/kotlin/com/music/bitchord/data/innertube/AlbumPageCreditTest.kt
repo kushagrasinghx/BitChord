@@ -60,6 +60,13 @@ class AlbumPageCreditTest {
     }
 
     @Test
+    fun `a localized release year supplies no artist`() {
+        val page = legacyPage("""{"text":"アルバム • 2012年"}""")
+
+        assertEquals("Unknown artist", InnertubeParser.collectSongsDeep(page).single().artist)
+    }
+
+    @Test
     fun `English legacy headers still supply credits without a release playlist ID`() {
         val page = legacyPage("""{"text":"Single · YUI · 2012"}""", playlistId = "")
 

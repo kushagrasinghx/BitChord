@@ -1094,8 +1094,11 @@ object YtMusicRepository {
     }
 
     /** Verify one playlist page, probing at most one cursor to distinguish Suggestions. */
-    suspend fun playlistEntriesAfterRemoval(browseId: String): Result<Map<String, String>?> = call("playlist:after-remove") {
-        InnertubeParser.completeSinglePagePlaylistEntries(Innertube.browse(browseId, language = "en"), browseId) { token ->
+    suspend fun playlistEntriesAfterRemoval(
+        browseId: String,
+        onCountMismatch: () -> Unit = {},
+    ): Result<Map<String, String>?> = call("playlist:after-remove") {
+        InnertubeParser.completeSinglePagePlaylistEntries(Innertube.browse(browseId, language = "en"), browseId, onCountMismatch) { token ->
             Innertube.browseContinuation(token, language = "en")
         }
     }

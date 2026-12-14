@@ -1341,8 +1341,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (listener != null && listener == listenerKey()) {
                         val pending = Downloads.notePlaylistRemoval(request)
                         if (pending.isNotEmpty()) {
-                            val entries = YtMusicRepository.playlistEntriesAfterRemoval(browseId).getOrNull()
-                            if (listener == listenerKey()) Downloads.hideRemovedPlaylistSong(request, pending, entries)
+                            var countMismatched = false
+                            var verification = YtMusicRepository.playlistEntriesAfterRemoval(browseId) { countMismatched = true }
+                            if (verification.isSuccess && countMismatched && listener == listenerKey()) {
+                                // The count and rows may settle separately. Never apply the mismatched read.
+                                delay(1_500)
+                                if (listener == listenerKey()) verification = YtMusicRepository.playlistEntriesAfterRemoval(browseId)
+                            }
+                            if (listener == listenerKey()) Downloads.hideRemovedPlaylistSong(request, pending, verification.getOrNull())
                         }
                     }
                 }

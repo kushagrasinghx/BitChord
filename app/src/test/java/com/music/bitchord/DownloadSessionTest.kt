@@ -407,6 +407,36 @@ class DownloadSessionTest {
     }
 
     @Test
+    fun `verified original removal changes only the matching on device playlist`() {
+        val removed = onDisk("a")
+        val kept = onDisk("b")
+        Downloads.rememberCollection(DownloadTarget(id = "VLPL1", title = "Original", playlist = true), listOf(removed, kept))
+        Downloads.rememberCollection(DownloadTarget(id = "PL2", title = "Other", playlist = true), listOf(removed))
+        val disk = onDiskMap("a", "b")
+        val fileIndex = Downloads.saved.value
+        val request = Downloads.beginPlaylistRemoval("PL1", "a", "SET1")
+        try {
+            val pending = Downloads.notePlaylistRemoval(request)
+            Downloads.hideRemovedPlaylistSong(request, pending, null)
+            assertEquals(listOf("a", "b"), Downloads.savedReleases(disk).single { it.id == "VLPL1" }.videoIds)
+
+            Downloads.hideRemovedPlaylistSong(request, pending, mapOf("SET2" to "b"))
+            val cards = Downloads.savedReleases(disk).associate { it.id to it.videoIds }
+            assertEquals(mapOf("VLPL1" to listOf("b"), "PL2" to listOf("a")), cards)
+            val detail = Downloads.collectionsAmong(listOf(removed, kept)).associate { it.id to it.songs.map(Song::videoId) }
+            assertEquals(cards, detail)
+            val record = Downloads.collections.value.getValue("VLPL1")
+            val serializer = SavedCollection.serializer()
+            val restored = Json.decodeFromString(serializer, Json.encodeToString(serializer, record))
+            assertEquals(listOf("b"), restored.offlineOrder)
+            assertEquals(listOf("a", "b"), restored.videoIds)
+            assertEquals(fileIndex, Downloads.saved.value)
+        } finally {
+            Downloads.endPlaylistRemoval(request)
+        }
+    }
+
+    @Test
     fun `add acknowledgement invalidates an older negative removal read`() {
         val track = song("a")
         Downloads.rememberCollection(DownloadTarget(id = "PL1", title = "Drive", playlist = true), listOf(track))

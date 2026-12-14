@@ -147,7 +147,17 @@ class AudioPipelineTest {
         assertEquals("Vorbis", NerdStats.codecLabel("audio/vorbis"))
         assertEquals("E-AC-3 JOC", NerdStats.codecLabel("audio/eac3-joc"))
         assertEquals("E-AC-3", NerdStats.codecLabel("audio/eac3"))
+        assertEquals("AC-4", NerdStats.codecLabel("audio/ac4"))
         assertNull(NerdStats.codecLabel(null))
+    }
+
+    @Test
+    fun `AC-4 carries the Dolby Atmos tag like E-AC-3`() {
+        assertTrue(NerdStats.isDolbyAtmosMime("audio/eac3-joc"))
+        assertTrue(NerdStats.isDolbyAtmosMime("audio/eac3"))
+        assertTrue(NerdStats.isDolbyAtmosMime("audio/ac4"))
+        assertFalse(NerdStats.isDolbyAtmosMime("audio/flac"))
+        assertFalse(NerdStats.isDolbyAtmosMime(null))
     }
 
     // ── Authoritative Source Tracking ──────────────────────────────────────

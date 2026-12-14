@@ -116,7 +116,7 @@ object LrcLib {
                     // and punctuation between two words belong to the line, and
                     // re-joining the words with single spaces would quietly rewrite
                     // a line that never had them.
-                    text = text.replace(WORD_STAMP, "").trim(),
+                    text = EnhancedLrc.decodeEntities(text.replace(WORD_STAMP, "")).trim(),
                     words = parseWordRuns(text),
                     alignment = alignment,
                 )
@@ -194,7 +194,7 @@ object LrcLib {
         // writes a word whose syllables were timed apart.
         return wordsFromRuns(
             runs.mapIndexed { index, (startMs, text) ->
-                TimedRun(startMs, runs.getOrNull(index + 1)?.first ?: startMs, text)
+                TimedRun(startMs, runs.getOrNull(index + 1)?.first ?: startMs, EnhancedLrc.decodeEntities(text))
             },
         )
     }

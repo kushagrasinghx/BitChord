@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">ऑटोमिक्स · यह गाना: %1$s · अगला: %2$s</string>
     <string name="automix_not_supported_video">वीडियो गानों पर Automix समर्थित नहीं है</string>
     <string name="automix_stopped_in_party">Automix: साथ में सुनें के दौरान बंद</string>
+    <string name="automix_stopped_karaoke">Automix: कराओके चालू रहने तक रुका है</string>
+    <string name="automix_waiting_cool">Automix: फ़ोन के ठंडा होने का इंतज़ार</string>
     <string name="autoplay">ऑटोप्ले</string>
     <string name="autoplay_empty_description">मिलता-जुलता संगीत चलता रहेगा</string>
     <string name="autoplay_off">ऑटोप्ले बंद</string>
@@ -120,6 +122,16 @@
     <string name="shuffle_on">शफ़ल चालू</string>
     <string name="stereo">स्टीरियो</string>
     <string name="translate_lyrics">लिरिक्स का अनुवाद करें</string>
+    <string name="karaoke_start">साथ गाएँ: आवाज़ धीमी करें</string>
+    <string name="karaoke_stop">साथ गाना बंद करें</string>
+    <string name="karaoke_preparing">आवाज़ तैयार की जा रही है</string>
+    <string name="karaoke_not_on_output">कराओके इस आउटपुट पर ऑडियो नहीं बदल सकता</string>
+    <string name="karaoke_failed">कराओके यह गाना नहीं पढ़ सका</string>
+    <string name="karaoke_stem_vocals">आवाज़</string>
+    <string name="karaoke_stem_drums">ड्रम</string>
+    <string name="karaoke_stem_bass">बेस</string>
+    <string name="karaoke_stem_other">वाद्य</string>
+    <string name="karaoke_device_too_slow">कराओके के लिए हाई-परफ़ॉर्मेंस फ़ोन चाहिए। यह फ़ोन इसे आसानी से चलाने के लिए काफ़ी तेज़ नहीं है।</string>
     <string name="translating_lyrics_to">%1$s में अनुवाद हो रहा है…</string>
     <string name="up_next">आगे बजेगा</string>
     <string name="upgrading_quality">क्वालिटी अपग्रेड हो रही है</string>
@@ -171,6 +183,7 @@
     <string name="shelf_from_your_library">आपकी लाइब्रेरी से</string>
     <string name="shelf_hits_today">आज के हिट्स</string>
     <string name="shelf_listen_again">फिर से सुनें</string>
+    <string name="speed_dial">स्पीड डायल</string>
     <string name="shelf_mixed_for_you">आपके लिए मिक्स</string>
     <string name="shelf_new_releases">नई रिलीज़</string>
     <string name="shelf_quick_picks">त्वरित चयन</string>
@@ -209,4 +222,5 @@
     <string name="queue_add_all_to_playlist">सभी को प्लेलिस्ट में जोड़ें</string>
     <string name="mixes_yours">आपके मिक्स</string>
     <string name="mixes_none">अभी कोई मिक्स नहीं है। सुनते रहें, YouTube Music आपके लिए मिक्स बनाएगा।</string>
+    <string name="home_chip_empty">अभी यहाँ कुछ नहीं है।</string>
 </resources>

@@ -621,9 +621,10 @@ private fun RichPresencePreview(
             }
         }
 
+        // The label Discord will actually show: the same fill-in, trim and
+        // 32-character cut the presence itself uses.
         val resolved = { text: String, fallback: String ->
-            val chosen = text.ifEmpty { fallback }
-            if (song != null) DiscordRPC.resolveVariables(chosen, song) else chosen
+            if (song != null) DiscordRPC.buttonLabel(text, fallback, song) else text.ifEmpty { fallback }
         }
         if (button1Visible) {
             Spacer(Modifier.height(12.dp))

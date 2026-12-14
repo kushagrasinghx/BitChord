@@ -1,6 +1,6 @@
 /**
- * Lyric providers and Apple artwork hosts the page can't reach itself: hosts
- * that send no CORS headers (KuGou, Genius, Apple's catalogue search), and
+ * Lyric providers the page can't reach itself (prompt §10.1): hosts that send
+ * no CORS headers (KuGou, Genius, Apple's catalogue search), and
  * a fallback for the ones that only allow some origins (BetterLyrics allows
  * localhost but not an arbitrary production domain).
  *

@@ -39,7 +39,7 @@ object WebDavConfig {
     fun cleartextRefusal(url: String, cleartextAllowed: Boolean): String? {
         val normalized = normalizeUrl(url)
         if (!cleartextAllowed && normalized.startsWith("http://", ignoreCase = true)) {
-            return "WebDAV requires an HTTPS address; plain HTTP is blocked by this build's network policy"
+            return "WebDAV requires an HTTPS address; plain HTTP only works for a server on your local network (like 192.168.x.x)"
         }
         return null
     }

@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">Automix · canción actual: %1$s · siguiente: %2$s</string>
     <string name="automix_not_supported_video">Automix no es compatible con canciones en formato de vídeo</string>
     <string name="automix_stopped_in_party">Automix: detenido en Escuchar juntos</string>
+    <string name="automix_stopped_karaoke">Automix: en pausa mientras el karaoke está activado</string>
+    <string name="automix_waiting_cool">Automix: esperando a que el teléfono se enfríe</string>
     <string name="autoplay">Reproducción automática</string>
     <string name="autoplay_empty_description">Seguirá reproduciéndose música similar</string>
     <string name="autoplay_off">AutoPlay desactivado</string>
@@ -120,6 +122,16 @@
     <string name="shuffle_on">Orden aleatorio activado</string>
     <string name="stereo">Estéreo</string>
     <string name="translate_lyrics">Traducir letra</string>
+    <string name="karaoke_start">Cantar: bajar las voces</string>
+    <string name="karaoke_stop">Dejar de cantar</string>
+    <string name="karaoke_preparing">Preparando las voces</string>
+    <string name="karaoke_not_on_output">El karaoke no puede cambiar el audio en esta salida</string>
+    <string name="karaoke_failed">El karaoke no ha podido leer esta canción</string>
+    <string name="karaoke_stem_vocals">Voces</string>
+    <string name="karaoke_stem_drums">Batería</string>
+    <string name="karaoke_stem_bass">Bajo</string>
+    <string name="karaoke_stem_other">Instrumentos</string>
+    <string name="karaoke_device_too_slow">El karaoke necesita un teléfono de alto rendimiento. Este no es lo bastante rápido para que funcione con fluidez.</string>
     <string name="translating_lyrics_to">Traduciendo al %1$s…</string>
     <string name="up_next">A continuación</string>
     <string name="upgrading_quality">Mejorando la calidad</string>
@@ -171,6 +183,7 @@
     <string name="shelf_from_your_library">De tu biblioteca</string>
     <string name="shelf_hits_today">Éxitos de hoy</string>
     <string name="shelf_listen_again">Escuchar de nuevo</string>
+    <string name="speed_dial">Marcación rápida</string>
     <string name="shelf_mixed_for_you">Mixes para ti</string>
     <string name="shelf_new_releases">Novedades</string>
     <string name="shelf_quick_picks">Selección rápida</string>
@@ -209,4 +222,5 @@
     <string name="queue_add_all_to_playlist">Añadir todas a la lista</string>
     <string name="mixes_yours">Tus mixes</string>
     <string name="mixes_none">Aún no hay mixes. Sigue escuchando y YouTube Music creará algunos para ti.</string>
+    <string name="home_chip_empty">Ahora mismo no hay nada aquí.</string>
 </resources>

@@ -8,11 +8,11 @@ import com.music.bitchord.ui.components.ExplicitSongTitle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,10 +26,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -59,7 +61,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.withFrameNanos
@@ -69,13 +74,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -93,6 +101,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -102,6 +113,7 @@ import androidx.compose.ui.unit.Velocity
 import coil3.compose.AsyncImage
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueEntryIdentity
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
@@ -151,21 +163,50 @@ internal fun keepScrollInList(listState: LazyListState) = object : NestedScrollC
  * newly current row and the AutoPlay heading trade places, and a low-stiffness
  * spring is still visibly settling that trade long after the track changed.
  */
-private val QUEUE_ROW_MOTION = tween<IntOffset>(durationMillis = 200, easing = FastOutSlowInEasing)
+private val QUEUE_ROW_MOTION = queueHeadingTween<IntOffset>()
+
+/** Keep a receding deck from pulling the current scroll back towards the start. */
+@Composable
+private fun queueDeckScrollInset(listState: LazyListState, visibleInset: Dp): Dp {
+    val liveInset by rememberUpdatedState(visibleInset)
+    var retainedInset by remember(listState) { mutableStateOf(visibleInset) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to liveInset }.collectLatest { (scrolling, inset) ->
+            if (inset >= retainedInset) {
+                retainedInset = inset
+            } else if (!scrolling) {
+                // Let the list settle to its true end gradually. A new scroll or
+                // deck measurement interrupts this from its current value.
+                animate(
+                    initialValue = retainedInset.value,
+                    targetValue = inset.value,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                ) { value, _ -> retainedInset = value.dp }
+            }
+        }
+    }
+    return maxOf(visibleInset, retainedInset)
+}
+
+private val PLAYER_LIST_EDGE_FADE = 28.dp
+private val QUEUE_PRIMARY_HEADING_TOP_PADDING = 2.dp
 
 /** Softens the list where it meets the header and the scrubber. */
-internal fun Modifier.fadingEdges(bottomInset: Dp = 0.dp): Modifier = this
+internal fun Modifier.fadingEdges(
+    bottomInset: Dp = 0.dp,
+    topFadePx: DrawScope.() -> Float = { PLAYER_LIST_EDGE_FADE.toPx() },
+): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         val bottom = (size.height - bottomInset.toPx()).coerceAtLeast(0f)
         clipRect(bottom = bottom) {
             this@drawWithContent.drawContent()
-            val fade = 28.dp.toPx()
+            val fade = PLAYER_LIST_EDGE_FADE.toPx()
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(Color.Transparent, Color.Black),
                     startY = 0f,
-                    endY = fade,
+                    endY = topFadePx(),
                 ),
                 blendMode = BlendMode.DstIn,
             )
@@ -271,28 +312,29 @@ internal fun splitQueue(queue: List<Song>, currentIndex: Int, showHistory: Boole
 }
 
 /** Heading visibility is owned by its live slot, never a detached lazy exit layer. */
-private fun LazyItemScope.queueMotion(reduceAnimation: Boolean, heading: Boolean = false): Modifier =
+private fun LazyItemScope.queueMotion(reduceAnimation: Boolean, animatePlacement: Boolean): Modifier =
     if (reduceAnimation) Modifier else Modifier.animateItem(
-        fadeInSpec = if (heading) null else tween(160),
+        fadeInSpec = queueHeadingTween(),
         fadeOutSpec = null,
-        placementSpec = QUEUE_ROW_MOTION,
+        placementSpec = if (animatePlacement) QUEUE_ROW_MOTION else null,
     )
 
 /**
  * Keep hidden headings only after a visible section. Zero-height leading slots
  * make the visible start differ from the lazy list's logical scroll boundary.
- * The first heading is full-height and unanimated, even when promoted during a
- * transition. Later headings keep their live visibility/height animations, not
- * detached lazy exit layers that can outlive the section (including its buttons).
+ * Keep the primary/history anchors in real slots. Standalone leading headings
+ * keep a slot only while visible or transitioning. Later headings keep their
+ * live visibility/height animations, never detached lazy exits.
  */
 private fun LazyListScope.queueHeadingItem(
     key: String,
     visible: Boolean,
     reduceAnimation: Boolean,
     hasPreviousSection: Boolean,
+    visibility: MutableTransitionState<Boolean>? = null,
     content: @Composable () -> Unit,
 ) {
-    if (!hasPreviousSection) {
+    if (!hasPreviousSection && visibility == null) {
         if (visible) {
             item(key = key) {
                 Box(Modifier.bleedHorizontally(PLAYER_GUTTER)) {
@@ -302,18 +344,24 @@ private fun LazyListScope.queueHeadingItem(
         }
         return
     }
+    if (!hasPreviousSection && !visible && visibility?.isIdle != false) return
     item(key = key) {
-        AnimatedVisibility(
-            visible = visible,
-            // Keep outward-aligned actions inside the heading's animated clip.
-            modifier = queueMotion(reduceAnimation, heading = true).bleedHorizontally(PLAYER_GUTTER),
-            enter = if (reduceAnimation) EnterTransition.None else
-                fadeIn(tween(160)) + expandVertically(tween(160), expandFrom = Alignment.Top),
-            exit = if (reduceAnimation) ExitTransition.None else
-                fadeOut(tween(140)) + shrinkVertically(tween(140), shrinkTowards = Alignment.Top),
-            label = key,
-        ) {
-            Box(Modifier.padding(horizontal = PLAYER_GUTTER)) { content() }
+        // Keep outward-aligned actions inside the heading's animated clip.
+        val bleed = Modifier.bleedHorizontally(PLAYER_GUTTER)
+        if (visibility != null) {
+            AnimatedVisibility(visibility, bleed, queueHeadingEnter, queueHeadingExit, label = key) {
+                Box(Modifier.padding(horizontal = PLAYER_GUTTER)) { content() }
+            }
+        } else {
+            AnimatedVisibility(
+                visible = visible,
+                modifier = bleed,
+                enter = if (reduceAnimation) EnterTransition.None else queueHeadingEnter,
+                exit = if (reduceAnimation) ExitTransition.None else queueHeadingExit,
+                label = key,
+            ) {
+                Box(Modifier.padding(horizontal = PLAYER_GUTTER)) { content() }
+            }
         }
     }
 }
@@ -325,13 +373,14 @@ private fun LazyListScope.queueHeadingItem(
  * keeps a slot (zero-height while hidden); a lazy list skips zero-height leading
  * items, so this targets the first heading that is actually shown.
  */
-private fun upcomingStartIndex(tracks: QueueTracks): Int {
+private fun upcomingStartIndex(tracks: QueueTracks, useSourceHeaders: Boolean): Int {
     if (tracks.history.isEmpty()) return 0
     val userHeading = 1 + tracks.history.size
+    if (useSourceHeaders) return userHeading // The stable Continue Playing item.
     if (tracks.user.isNotEmpty()) return userHeading
     val contextHeading = userHeading + 1
     if (tracks.context.isNotEmpty()) return contextHeading
-    // Autoplay heading; with nothing upcoming the list clamps to its end.
+    // The last heading slot holds AutoPlay or the player's empty state.
     return contextHeading + 1
 }
 
@@ -371,10 +420,28 @@ internal fun InlineQueue(
     onRevealPlayer: () -> Unit = {},
     onHidePlayer: () -> Unit = {},
     modifier: Modifier = Modifier,
+    /** Android player only; standalone queues keep their current header. */
+    playbackControls: (@Composable () -> Unit)? = null,
+    repeatMode: Int = RepeatModes.OFF,
+    presentationPending: Boolean = false,
+    queueVisit: Int? = null,
 ) {
-    val listState = rememberLazyListState()
+    val showHistory by PlayerSettings.showQueueHistory.collectAsStateWithLifecycle()
+    val liveTracks = remember(queue, currentIndex, showHistory) { splitQueue(queue, currentIndex, showHistory) }
+    val candidate = Triple(liveTracks, repeatMode, autoplayEnabled)
+    val lastPresentation = remember { arrayOf(candidate) }
+    val (tracks, headerRepeatMode, headerAutoplayEnabled) = if (presentationPending) lastPresentation[0] else candidate
+    SideEffect { if (!presentationPending) lastPresentation[0] = candidate }
+    val latestPresentationPending by rememberUpdatedState(presentationPending)
+    val useSourceHeaders = playbackControls != null
+    // The embedded queue stays mounted while closed. A new visit gets a fresh
+    // scroll state at the same upcoming-section anchor used by the live list.
+    val listState = if (queueVisit == null) rememberLazyListState() else remember(queueVisit) {
+        LazyListState(firstVisibleItemIndex = upcomingStartIndex(tracks, useSourceHeaders))
+    }
     val density = LocalDensity.current
     var footerHeight by remember { mutableStateOf(0.dp) }
+    val scrollDeckInset = if (collapsePlayerOnScroll) queueDeckScrollInset(listState, playerDeckInset) else playerDeckInset
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.collect(onScrollingChange)
@@ -385,23 +452,38 @@ internal fun InlineQueue(
         onReveal = onRevealPlayer,
         onHide = onHidePlayer,
     )
-    val showHistory by PlayerSettings.showQueueHistory.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val swipeToPlayNext by AppUi.host.swipeToPlayNext.collectAsStateWithLifecycle()
-    val tracks = remember(queue, currentIndex, showHistory) { splitQueue(queue, currentIndex, showHistory) }
     // A host that hands in no selection gets no Select button; this one just stays inactive.
     val selectionState = selection ?: remember { QueueSelectionState() }
     val canAddAll = onAddAllToPlaylist != null
+    val showEmptyHeader = useSourceHeaders &&
+        tracks.user.isEmpty() && tracks.context.isEmpty() && tracks.autoplay.isEmpty()
+    val showAutoplaySection = !showEmptyHeader && (headerAutoplayEnabled || tracks.autoplay.isNotEmpty())
+    val primarySection = when {
+        tracks.user.isNotEmpty() -> QueueSection.USER
+        tracks.context.isNotEmpty() -> QueueSection.CONTEXT
+        showAutoplaySection -> QueueSection.AUTOPLAY
+        else -> null
+    }
     val allTracks = remember(tracks) { tracks.rows }
     val latestTracks by rememberUpdatedState(tracks)
-    val drag = rememberQueueDrag(listState, tracks, onMove, onDragActiveChange)
+    val drag = rememberQueueDrag(listState, liveTracks, { from, to ->
+        if (!latestPresentationPending) onMove(from, to)
+    }, onDragActiveChange)
+    // Reorder still uses the visible edge, not the temporary scroll reserve.
+    drag.bottomReservePx = with(density) {
+        (footerHeight + scrollDeckInset).roundToPx() - (footerHeight + playerDeckInset).roundToPx()
+    }
     LaunchedEffect(tracks, selectionState.active) {
         selectionState.retain(allTracks)
         if (selectionState.active) drag.held?.let { drag.end(it.key) }
     }
     val swipesEnabled = !controlsLocked && !selectionState.active && gesturesEnabled && drag.held == null
     fun addAll(rows: List<QueueTrack>) {
-        if (!selectionState.active && rows.isNotEmpty()) onAddAllToPlaylist?.invoke(rows.map { it.song })
+        if (!latestPresentationPending && !selectionState.active && rows.isNotEmpty()) {
+            onAddAllToPlaylist?.invoke(rows.map { it.song })
+        }
     }
     fun resolveSwipeTrack(original: QueueTrack): QueueTrack? {
         val live = tracks.history.firstOrNull { it.key == original.key }
@@ -415,7 +497,7 @@ internal fun InlineQueue(
     val canCommitSwipe: (QueueTrack, QueueSwipeAction) -> Boolean = { original, action ->
         val live = resolveSwipeTrack(original)
         val destination = if (swipeToPlayNext) tracks.user.firstOrNull() else tracks.user.lastOrNull()
-        swipesEnabled && live != null &&
+        !latestPresentationPending && swipesEnabled && live != null &&
             (action == QueueSwipeAction.REMOVE || (onSwipeToQueue != null &&
                 live.key != destination?.key))
     }
@@ -446,20 +528,17 @@ internal fun InlineQueue(
     }
     val nowPlaying = tracks.nowPlaying
     val contextSong = tracks.context.firstOrNull()?.song
-    val contextTitle = contextSong?.playbackSource?.takeIf { it.isNotBlank() }
-        ?: contextSong?.albumName?.takeIf { it.isNotBlank() }
-        ?: nowPlaying?.song?.playbackSource?.takeIf { it.isNotBlank() }
-        ?: nowPlaying?.song?.albumName?.takeIf { it.isNotBlank() }
 
     // Start at what plays next; history stays above, reachable by scrolling up.
     // Include the entry key because trimming history can leave the index unchanged.
-    var hasScrolledOnce by remember { mutableStateOf(false) }
+    var hasScrolledOnce by remember(listState) { mutableStateOf(false) }
     // A tapped row becomes Now playing and leaves the list. Its successors take
     // its place on screen instead of the list scrolling back to the top. Plain
     // holders: written from a click and from apply, never read by composition.
-    val pendingTap = remember { arrayOfNulls<QueueTap>(1) }
-    val anchoredTapKey = remember { arrayOfNulls<String>(1) }
-    val jumpTo: (Int) -> Unit = { index ->
+    val pendingTap = remember(listState) { arrayOfNulls<QueueTap>(1) }
+    val anchoredTapKey = remember(listState) { arrayOfNulls<String>(1) }
+    val jumpTo: (Int) -> Unit = jump@{ index ->
+        if (latestPresentationPending) return@jump
         val row = latestTracks.rows.firstOrNull { it.timelineIndex == index }
         val offset = row?.let { r -> listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == r.key }?.offset }
         pendingTap[0] = if (row != null && offset != null) {
@@ -480,10 +559,10 @@ internal fun InlineQueue(
         // at the end of history; the rows on screen keep their keys and stay put.
         if (tap.fromHistory) return@SideEffect
         // Hidden history leaves nothing above, so this clamps to the top.
-        listState.requestScrollToItem(upcomingStartIndex(tracks), -tap.viewportOffset)
+        listState.requestScrollToItem(upcomingStartIndex(tracks, useSourceHeaders), -tap.viewportOffset)
     }
-    LaunchedEffect(currentIndex, nowPlaying?.key, showHistory) {
-        val target = upcomingStartIndex(latestTracks)
+    LaunchedEffect(listState, currentIndex, nowPlaying?.key, showHistory) {
+        val target = upcomingStartIndex(latestTracks, useSourceHeaders)
         val scrolledAway = listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset != 0
         val anchoredByTap = nowPlaying != null && anchoredTapKey[0] == nowPlaying.key
         anchoredTapKey[0] = null
@@ -501,42 +580,102 @@ internal fun InlineQueue(
         }
     }
 
-    Column(modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (selectionState.active) {
-                    stringResource(Res.string.queue_selected_count, selectionState.selected(allTracks).size)
-                } else stringResource(Res.string.queue),
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                modifier = Modifier.weight(1f),
+    val selectInHeader = useSourceHeaders && selection != null && !selectionState.active
+    // A measured heading/section resize already moves following items on each frame.
+    // Don't feed those offsets into a second lazy placement animation. Keep placement
+    // for queue order edits within an unchanged set of headings (including Shuffle).
+    val headingGeometry = listOf(
+        tracks.history.isNotEmpty(), tracks.user.isNotEmpty(), tracks.context.isNotEmpty(), tracks.autoplay.isNotEmpty(),
+        contextSourceName(contextSong, nowPlaying?.song), showAutoplaySection, headerRepeatMode, headerAutoplayEnabled,
+        selectionState.active, canAddAll,
+    )
+    val lastLayout = remember(listState) { arrayOf(tracks to headingGeometry) }
+    val animateRowPlacement = remember(listState, tracks, headingGeometry) {
+        val (previousTracks, previousGeometry) = lastLayout[0]
+        previousTracks !== tracks && previousGeometry == headingGeometry
+    } || drag.held != null
+    SideEffect { lastLayout[0] = tracks to headingGeometry }
+    val sectionRows = key(listState, nowPlaying?.key) {
+        mapOf(
+            QueueSection.USER to rememberQueueSectionRows(tracks.user, reduceAnimation),
+            QueueSection.CONTEXT to rememberQueueSectionRows(tracks.context, reduceAnimation),
+            QueueSection.AUTOPLAY to rememberQueueSectionRows(
+                tracks.autoplay, reduceAnimation,
+                animateExit = headerRepeatMode == RepeatModes.ALL || !headerAutoplayEnabled,
+            ),
+        )
+    }
+    val visibleHeadings = QueueSection.entries.associateWith { section ->
+        (if (section == QueueSection.AUTOPLAY) showAutoplaySection else tracks[section].isNotEmpty()) &&
+            (!useSourceHeaders || section != primarySection)
+    }
+    val standaloneVisibility = if (!useSourceHeaders && !reduceAnimation) {
+        remember(listState) { visibleHeadings.mapValues { MutableTransitionState(it.value) } }
+            .also { states -> states.forEach { (section, state) -> state.targetState = visibleHeadings.getValue(section) } }
+    } else emptyMap()
+    val sectionHeading: @Composable (QueueSection?, Boolean, Boolean) -> Unit = { section, primary, visible ->
+        val rows = section?.let { tracks[it] }.orEmpty()
+        val actionable = visible && !selectionState.active
+        val userSection = section == QueueSection.USER
+        val actions: @Composable (Boolean) -> Unit = { animate ->
+            QueueSectionHeadingActions(
+                select = actionable && primary && selectInHeader && rows.isNotEmpty(),
+                clear = actionable && userSection && rows.isNotEmpty(),
+                add = actionable && canAddAll && rows.isNotEmpty(),
+                reserveAddSpace = userSection && canAddAll,
+                locked = controlsLocked,
+                enabled = !presentationPending,
+                animate = animate,
+                onSelect = selectionState::start,
+                onClear = onClear,
+                onAdd = { addAll(rows) },
             )
-            if (selectionState.active) {
-                TextButton(
-                    onClick = { selectionState.selectAll(allTracks) },
-                    enabled = !selectionState.busy && allTracks.isNotEmpty(),
-                ) {
-                    Text(stringResource(Res.string.queue_select_all), color = Color.White)
-                }
-                IconButton(onClick = selectionState::clear) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.queue_close_selection), tint = Color.White)
-                }
-            } else if (selection != null) {
-                Text(
-                    text = stringResource(Res.string.queue_select),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White.copy(alpha = if (controlsLocked) 0.25f else 0.75f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(percent = 50))
-                        .clickable(enabled = !controlsLocked, onClick = selectionState::start)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
         }
-        Spacer(Modifier.height(4.dp))
+        if (useSourceHeaders) {
+            val source = when (section) {
+                QueueSection.USER -> stringResource(Res.string.queue_from_queue)
+                QueueSection.CONTEXT -> contextSourceName(contextSong, nowPlaying?.song)?.let {
+                    stringResource(Res.string.queue_from_source, it)
+                } ?: stringResource(Res.string.queue_from_queue)
+                QueueSection.AUTOPLAY -> stringResource(when (if (primary) headerRepeatMode else RepeatModes.OFF) {
+                    RepeatModes.ALL -> Res.string.queue_from_autoplay_repeat_all
+                    RepeatModes.ONE -> Res.string.queue_from_autoplay_repeat_one
+                    else -> Res.string.queue_from_autoplay
+                })
+                null -> stringResource(if (nowPlaying != null && headerAutoplayEnabled && headerRepeatMode == RepeatModes.ALL) {
+                    Res.string.queue_from_autoplay_repeat_all
+                } else Res.string.queue_is_empty)
+            }
+            QueueSourceHeading(
+                source = retainVisibleHeading(source, visible),
+                primary = primary,
+                reduceAnimation = reduceAnimation,
+                trailing = actions,
+                clearAtEnd = userSection && !canAddAll,
+                subtitleMaxLines = if (section == null || section == QueueSection.AUTOPLAY) Int.MAX_VALUE else 2,
+            )
+        } else if (section == QueueSection.AUTOPLAY) {
+            StandaloneAutoplayHeading(retainVisibleHeading(rows.isNotEmpty(), visible), reduceAnimation, trailing = actions)
+        } else {
+            val contextTitle = contextSong?.playbackSource?.takeIf { it.isNotBlank() }
+                ?: contextSong?.albumName?.takeIf { it.isNotBlank() }
+                ?: nowPlaying?.song?.playbackSource?.takeIf { it.isNotBlank() }
+                ?: nowPlaying?.song?.albumName?.takeIf { it.isNotBlank() }
+            val title = if (userSection) stringResource(Res.string.next_in_queue)
+                else if (contextTitle != null) stringResource(Res.string.next_from, contextTitle)
+                else stringResource(Res.string.queue)
+            QueueHeading(
+                title = retainVisibleHeading(title, visible),
+                reduceAnimation = reduceAnimation,
+                modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
+                clearAtEnd = userSection && !canAddAll,
+                trailing = actions,
+            )
+        }
+    }
+    Column(modifier.fillMaxWidth()) {
+        playbackControls?.invoke()
+        QueueSelectionHeading(!useSourceHeaders, selection, selectionState, allTracks, controlsLocked, reduceAnimation)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -548,7 +687,22 @@ internal fun InlineQueue(
                 // Keep queue content at its scroll bounds without a separate elastic translation.
                 overscrollEffect = null,
                 modifier = (if (collapsePlayerOnScroll) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                    .fadingEdges(bottomInset = playerDeckInset)
+                    .fadingEdges(
+                        bottomInset = playerDeckInset,
+                        topFadePx = {
+                            val fullFade = PLAYER_LIST_EDGE_FADE.toPx()
+                            val heading = if (useSourceHeaders) {
+                                val headingIndex = upcomingStartIndex(tracks, useSourceHeaders)
+                                listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == headingIndex }
+                            } else null
+                            // Keep the heading clear at its anchor, and restore the original
+                            // fade as the list moves away from it in either direction.
+                            if (heading == null) fullFade else {
+                                (QUEUE_PRIMARY_HEADING_TOP_PADDING.toPx() + abs(heading.offset.toFloat()))
+                                    .coerceAtMost(fullFade)
+                            }
+                        },
+                    )
                     .then(
                         if (!reduceDynamicBlur) {
                             // Composite queue rows above the sibling player artwork.
@@ -559,7 +713,7 @@ internal fun InlineQueue(
                     // drag on itself and slides the whole player away.
                     .nestedScroll(keepScroll)
                     .then(if (collapsePlayerOnScroll) Modifier.nestedScroll(controlsOnScroll) else Modifier),
-                contentPadding = PaddingValues(start = PLAYER_GUTTER, end = PLAYER_GUTTER, bottom = footerHeight + playerDeckInset),
+                contentPadding = PaddingValues(start = PLAYER_GUTTER, end = PLAYER_GUTTER, bottom = footerHeight + scrollDeckInset),
             ) {
                 queueHeadingItem(
                     "header-history", tracks.history.isNotEmpty(), reduceAnimation,
@@ -567,9 +721,12 @@ internal fun InlineQueue(
                 ) {
                     QueueHeading(
                         title = stringResource(Res.string.previously_played),
+                        reduceAnimation = reduceAnimation,
                         modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
-                    ) {
-                        if (!selectionState.active) if (canAddAll) QueueAddAllButton(controlsLocked) { addAll(tracks.history) }
+                    ) { animate ->
+                        QueueHeadingAction(!selectionState.active && canAddAll, animate) { interactive ->
+                            QueueAddAllButton(controlsLocked, interactive && !presentationPending) { addAll(tracks.history) }
+                        }
                     }
                 }
                 if (tracks.history.isNotEmpty()) {
@@ -580,77 +737,42 @@ internal fun InlineQueue(
                             onLongPress = { onSongMenu(track.timelineIndex, track.song) },
                             locked = controlsLocked,
                             selection = selectionState,
+                            ready = !presentationPending,
                             swipesEnabled = swipesEnabled,
                             reduceAnimation = reduceAnimation,
                             canCommitSwipe = canCommitSwipe,
                             commitSwipe = commitSwipe,
-                            modifier = queueMotion(reduceAnimation),
+                            modifier = queueMotion(reduceAnimation, animateRowPlacement),
                         )
                     }
                 }
-                queueHeadingItem(
-                    "header-user-queue", tracks.user.isNotEmpty(), reduceAnimation,
-                    hasPreviousSection = tracks.history.isNotEmpty(),
-                ) {
-                    QueueHeading(
-                        title = stringResource(Res.string.next_in_queue),
-                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
-                        hasClearAction = true,
-                    ) {
-                        if (!selectionState.active) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (canAddAll) {
-                                    QueueAddAllButton(controlsLocked) { addAll(tracks.user) }
-                                    Spacer(Modifier.width(4.dp))
-                                }
-                                QueueClearButton(MaterialTheme.typography.labelLarge, controlsLocked, onClear)
-                            }
-                        }
+                if (useSourceHeaders) {
+                    queueHeadingItem("header-primary", true, reduceAnimation, hasPreviousSection = false) {
+                        sectionHeading(primarySection, true, true)
                     }
                 }
-                if (tracks.user.isNotEmpty()) {
-                    queueSection(tracks.user, QueueSection.USER, drag, controlsLocked, jumpTo, onSongMenu,
-                        swipesEnabled, reduceAnimation, canCommitSwipe, commitSwipe, selectionState)
-                }
-                queueHeadingItem(
-                    "header-context", tracks.context.isNotEmpty(), reduceAnimation,
-                    hasPreviousSection = tracks.history.isNotEmpty() || tracks.user.isNotEmpty(),
-                ) {
-                    QueueHeading(
-                        title = if (contextTitle != null) {
-                            stringResource(Res.string.next_from, contextTitle)
-                        } else {
-                            stringResource(Res.string.queue)
-                        },
-                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
-                    ) {
-                        if (!selectionState.active) if (canAddAll) QueueAddAllButton(controlsLocked) { addAll(tracks.context) }
+                var hasPreviousSection = useSourceHeaders || tracks.history.isNotEmpty()
+                for (section in QueueSection.entries) {
+                    val visible = visibleHeadings.getValue(section)
+                    queueHeadingItem("header-${section.name}", visible, reduceAnimation, hasPreviousSection,
+                        visibility = standaloneVisibility[section]) {
+                        sectionHeading(section, false, visible)
                     }
-                }
-                if (tracks.context.isNotEmpty()) {
-                    queueSection(tracks.context, QueueSection.CONTEXT, drag, controlsLocked, jumpTo, onSongMenu,
-                        swipesEnabled, reduceAnimation, canCommitSwipe, commitSwipe, selectionState)
-                }
-                queueHeadingItem(
-                    "autoplay-heading", autoplayEnabled || tracks.autoplay.isNotEmpty(), reduceAnimation,
-                    hasPreviousSection = tracks.history.isNotEmpty() || tracks.user.isNotEmpty() || tracks.context.isNotEmpty(),
-                ) {
-                    AutoplayHeading(hasTracks = tracks.autoplay.isNotEmpty()) {
-                        if (canAddAll && !selectionState.active && tracks.autoplay.isNotEmpty()) {
-                            QueueAddAllButton(controlsLocked) { addAll(tracks.autoplay) }
-                        }
-                    }
-                }
-                if (autoplayEnabled || tracks.autoplay.isNotEmpty()) {
-                    queueSection(tracks.autoplay, QueueSection.AUTOPLAY, drag, controlsLocked, jumpTo, onSongMenu,
-                        swipesEnabled, reduceAnimation, canCommitSwipe, commitSwipe, selectionState)
+                    queueSection(sectionRows.getValue(section), section, drag, controlsLocked, jumpTo, onSongMenu,
+                        swipesEnabled, reduceAnimation, animateRowPlacement, canCommitSwipe, commitSwipe,
+                        selectionState, ready = !presentationPending)
+                    hasPreviousSection = hasPreviousSection || visible
                 }
             }
             // The held row, drawn over the list where the finger is. Positioned
             // from the finger alone, so nothing the list does underneath — a
             // swap, a relayout, a scroll — can move it.
             drag.held?.let { held ->
-                Box(Modifier.matchParentSize().padding(horizontal = PLAYER_GUTTER)) {
+                Box(
+                    Modifier.matchParentSize()
+                        .then(if (playbackControls != null) Modifier.clipToBounds() else Modifier)
+                        .padding(horizontal = PLAYER_GUTTER),
+                ) {
                     InlineQueueRow(
                         song = held.song,
                         onClick = {},
@@ -671,7 +793,7 @@ internal fun InlineQueue(
                 undoNotice(hazeState)
                 QueueSelectionBar(
                     selectionState,
-                    allTracks,
+                    liveTracks.rows,
                     queue,
                     reduceAnimation,
                     onBulkAction,
@@ -690,7 +812,7 @@ internal fun InlineQueue(
  * [InlineQueue].
  */
 private fun LazyListScope.queueSection(
-    rows: List<QueueTrack>,
+    rows: QueueSectionRows,
     section: QueueSection,
     drag: QueueDrag,
     locked: Boolean,
@@ -698,11 +820,26 @@ private fun LazyListScope.queueSection(
     onSongMenu: (Int, Song) -> Unit,
     swipesEnabled: Boolean,
     reduceAnimation: Boolean,
+    animateRowPlacement: Boolean,
     canCommitSwipe: (QueueTrack, QueueSwipeAction) -> Boolean,
     commitSwipe: suspend (QueueTrack, QueueSwipeAction) -> Boolean,
     selection: QueueSelectionState,
+    ready: Boolean,
 ) {
-    items(rows, key = { it.key }) { track ->
+    items(rows.rendered, key = { it.key }) { track ->
+        val presence = if (rows.changing) Modifier.queueSectionPresence(rows.presence) else Modifier
+        if (rows.retiring) {
+            InlineQueueRow(
+                song = track.song,
+                onClick = {},
+                locked = locked,
+                draggable = !locked && !selection.active,
+                selectionChecked = if (selection.active) selection.isSelected(track) else null,
+                interactive = false,
+                modifier = presence.clearAndSetSemantics {},
+            )
+            return@items
+        }
         val held = drag.held?.key == track.key
         if (held) {
             // Scrolled far enough to be disposed, the row takes its gesture
@@ -715,6 +852,7 @@ private fun LazyListScope.queueSection(
             onLongPress = { onSongMenu(track.timelineIndex, track.song) },
             locked = locked,
             selection = selection,
+            ready = ready,
             draggable = !locked,
             onDragStart = { drag.start(track.key, section) },
             onDrag = drag::drag,
@@ -723,9 +861,39 @@ private fun LazyListScope.queueSection(
             reduceAnimation = reduceAnimation,
             canCommitSwipe = canCommitSwipe,
             commitSwipe = commitSwipe,
-            modifier = if (held) Modifier.alpha(0f) else queueMotion(reduceAnimation),
+            modifier = when {
+                held -> Modifier.alpha(0f)
+                rows.changing -> presence
+                else -> queueMotion(reduceAnimation, animateRowPlacement)
+            },
         )
     }
+}
+
+private data class QueueSectionRows(
+    val rendered: List<QueueTrack>,
+    val presence: State<Float>,
+    val changing: Boolean,
+    val retiring: Boolean,
+)
+
+@Composable
+private fun rememberQueueSectionRows(
+    rows: List<QueueTrack>,
+    reduceAnimation: Boolean,
+    animateExit: Boolean = false,
+): QueueSectionRows {
+    if (reduceAnimation) return QueueSectionRows(rows, remember { mutableStateOf(1f) }, false, false)
+    val live = rows.isNotEmpty()
+    val presence = animateFloatAsState(if (live) 1f else 0f, queueHeadingRowsTween(entering = live), label = "queue section rows")
+    val hasHeight by remember(presence) { derivedStateOf { presence.value > 0f } }
+    val fullyVisible by remember(presence) { derivedStateOf { presence.value >= 1f } }
+    // Repeat/AutoPlay can take away a full tail. A gesture already animates its own removal;
+    // do not bring a swiped row back just to fade it out a second time.
+    val lastRows = remember { arrayOf(emptyList<QueueTrack>()) }
+    val retiring = !live && animateExit && hasHeight
+    SideEffect { if (!retiring) lastRows[0] = rows }
+    return QueueSectionRows(if (retiring) lastRows[0] else rows, presence, !live || !fullyVisible, retiring)
 }
 
 /** The wrapper owns swipe motion; the original row and its handle detector stay intact. */
@@ -741,6 +909,7 @@ private fun SwipeableQueueRow(
     commitSwipe: suspend (QueueTrack, QueueSwipeAction) -> Boolean,
     modifier: Modifier = Modifier,
     selection: QueueSelectionState? = null,
+    ready: Boolean = true,
     draggable: Boolean = false,
     onDragStart: () -> Unit = {},
     onDrag: (Float) -> Unit = {},
@@ -751,6 +920,7 @@ private fun SwipeableQueueRow(
             song = track.song,
             onClick = { selection.toggle(track) },
             locked = locked || selection.busy,
+            interactive = ready,
             selectionChecked = selection.isSelected(track),
             modifier = modifier,
         )
@@ -766,7 +936,7 @@ private fun SwipeableQueueRow(
     ) { interactive ->
         // The handle survives ordinary recomposition; swipe visibility also
         // gates its detector. Its callbacks read live gates, not captured ones.
-        val currentInteractive by rememberUpdatedState(interactive)
+        val currentInteractive by rememberUpdatedState(interactive && ready)
         val currentDragStart by rememberUpdatedState(onDragStart)
         val currentDrag by rememberUpdatedState(onDrag)
         val currentDragEnd by rememberUpdatedState(onDragEnd)
@@ -776,6 +946,7 @@ private fun SwipeableQueueRow(
             onClick = { if (interactive) onClick() },
             onLongPress = { if (interactive) onLongPress() },
             locked = locked,
+            interactive = ready,
             controlsVisible = interactive,
             draggable = draggable,
             onDragStart = {
@@ -794,31 +965,183 @@ private fun SwipeableQueueRow(
 @Composable
 private fun QueueHeading(
     title: String,
+    reduceAnimation: Boolean,
     modifier: Modifier = Modifier,
-    hasClearAction: Boolean = false,
-    trailing: @Composable () -> Unit = {},
+    clearAtEnd: Boolean = false,
+    trailing: @Composable (Boolean) -> Unit,
 ) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    QueueHeadingLayout(modifier.fillMaxWidth(), reduceAnimation, actions = { animate ->
+        QueueHeadingActions(clearAtEnd = clearAtEnd, animate = animate) { trailing(animate) }
+    }) { width ->
+        QueueHeadingText(title, width, MaterialTheme.typography.titleMedium, Color.White.copy(alpha = 0.75f), reduceAnimation)
+    }
+}
+
+/** Only borrow a current-track display name when its recorded origin is the same. */
+private fun contextSourceName(first: Song?, current: Song?): String? {
+    if (first == null || first.playbackSourceType == PlaybackSourceType.QUEUE) return null
+    fun displayName(song: Song): String? =
+        song.playbackSource?.takeIf { it.isNotBlank() && it != song.playbackSourceId }
+    val sourceId = first.playbackSourceId?.takeIf { it.isNotBlank() }
+    return displayName(first) ?: current?.takeIf {
+        sourceId != null && it.playbackSourceId == sourceId &&
+            it.playbackSourceType == first.playbackSourceType
+    }?.let(::displayName)
+}
+
+/** Keep the last visible copy during exit instead of animating through a fallback. */
+@Composable
+private fun <T> retainVisibleHeading(value: T, visible: Boolean): T {
+    var last by remember { mutableStateOf(value) }
+    SideEffect { if (visible) last = value }
+    return if (visible) value else last
+}
+
+@Composable
+private fun QueueSelectionHeading(
+    standalone: Boolean,
+    selection: QueueSelectionState?,
+    state: QueueSelectionState,
+    tracks: List<QueueTrack>,
+    locked: Boolean,
+    reduceAnimation: Boolean,
+) {
+    val visible = standalone || state.active
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (reduceAnimation) EnterTransition.None else queueHeadingEnter,
+        exit = if (reduceAnimation) ExitTransition.None else queueHeadingExit,
+        label = "queue selection heading",
+    ) {
+        QueueHeadingLayout(Modifier.fillMaxWidth().padding(bottom = 4.dp), reduceAnimation, actions = { animate ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                QueueHeadingAction(state.active, animate) { interactive ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { state.selectAll(tracks) }, enabled = interactive && !state.busy && tracks.isNotEmpty()) {
+                            Text(stringResource(Res.string.queue_select_all), color = Color.White)
+                        }
+                        IconButton(onClick = state::clear, enabled = interactive) {
+                            Icon(Icons.Rounded.Close, stringResource(Res.string.queue_close_selection), tint = Color.White)
+                        }
+                    }
+                }
+                QueueHeadingAction(standalone && !state.active && selection != null, animate) { interactive ->
+                    QueueSelectButton(locked, state::start, interactive)
+                }
+            }
+        }) { width ->
+            val title = if (state.active) stringResource(Res.string.queue_selected_count, state.selected(tracks).size)
+            else stringResource(Res.string.queue)
+            QueueHeadingText(retainVisibleHeading(title, visible), width, MaterialTheme.typography.titleLarge, Color.White, reduceAnimation)
+        }
+    }
+}
+
+/** The large heading belongs only to the first upcoming group, never to history. */
+@Composable
+private fun QueueSourceHeading(
+    source: String,
+    primary: Boolean,
+    reduceAnimation: Boolean,
+    clearAtEnd: Boolean = false,
+    subtitleMaxLines: Int = 2,
+    trailing: @Composable (Boolean) -> Unit,
+) {
+    QueueHeadingLayout(
+        modifier = Modifier.fillMaxWidth().padding(
+            top = if (primary) QUEUE_PRIMARY_HEADING_TOP_PADDING else 12.dp,
+            bottom = 6.dp,
+        ),
+        reduceAnimation = reduceAnimation,
+        textEndGap = 8.dp,
+        anchorTextToTop = primary,
+        actions = { animate -> QueueHeadingActions(clearAtEnd = clearAtEnd, animate = animate) { trailing(animate) } },
+    ) { width ->
+        Column {
+            if (primary) {
+                QueueHeadingText(
+                    text = stringResource(Res.string.queue_continue_playing),
+                    width = width,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    reduceAnimation = reduceAnimation,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            QueueHeadingText(
+                text = source,
+                width = width,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.62f),
+                reduceAnimation = reduceAnimation,
+                maxLines = subtitleMaxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueueSectionHeadingActions(
+    select: Boolean,
+    clear: Boolean,
+    add: Boolean,
+    reserveAddSpace: Boolean,
+    locked: Boolean,
+    enabled: Boolean,
+    animate: Boolean,
+    onSelect: () -> Unit,
+    onClear: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        QueueHeadingAction(select, animate) { interactive ->
+            QueueSelectButton(locked, onSelect, interactive && enabled)
+        }
+        QueueHeadingAction(clear, animate, if (reserveAddSpace) Modifier.weight(1f, fill = false) else Modifier) { interactive ->
+            val modifier = if (reserveAddSpace) Modifier.widthIn(max = 88.dp) else Modifier
+            QueueClearButton(MaterialTheme.typography.labelLarge, locked, onClear, modifier, interactive && enabled)
+        }
+        QueueHeadingAction(add, animate) { interactive ->
+            Box(if (reserveAddSpace) Modifier.padding(start = 4.dp) else Modifier) {
+                QueueAddAllButton(locked, interactive && enabled, onAdd)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueSelectButton(locked: Boolean, onSelect: () -> Unit, interactive: Boolean = true) {
+    Box(
+        modifier = Modifier.widthIn(max = 88.dp).heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .clickable(enabled = !locked && interactive, role = Role.Button, onClick = onSelect)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White.copy(alpha = 0.75f),
-            modifier = Modifier.weight(1f),
+            text = stringResource(Res.string.queue_select),
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
-        QueueHeadingActions(hasClearAction = hasClearAction, content = trailing)
     }
 }
 
 /** Align the visible action edge without changing its touch target or a pair's spacing. */
 @Composable
 private fun QueueHeadingActions(
-    hasClearAction: Boolean = false,
+    clearAtEnd: Boolean = false,
+    animate: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // Match the row's 20.dp handle: a 4.dp slot, relative offset, and 4/24 vector inset.
     val handleOffset = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 4.dp else (-4).dp
     val handleEndInset = 4.dp - handleOffset + 20.dp * (4f / 24f)
-    val actionEndInset = if (hasClearAction) {
+    val actionEndInset = if (clearAtEnd) {
         8.dp
     } else {
         // The add-all vector ends 3/24 inside its 20.dp box, centered in the button.
@@ -826,12 +1149,15 @@ private fun QueueHeadingActions(
         val buttonSize = if (minimumSize.value > 40f) minimumSize else 40.dp
         (buttonSize - 20.dp) / 2 + 20.dp * (3f / 24f)
     }
-    Box(Modifier.offset(x = actionEndInset - handleEndInset)) { content() }
+    val targetOffset = actionEndInset - handleEndInset
+    val offset = if (animate) animateDpAsState(targetOffset, queueHeadingTween(), label = "queue action edge").value
+    else targetOffset
+    Box(Modifier.offset(x = offset)) { content() }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueAddAllButton(locked: Boolean, onClick: () -> Unit) {
+private fun QueueAddAllButton(locked: Boolean, interactive: Boolean, onClick: () -> Unit) {
     val label = stringResource(Res.string.queue_add_all_to_playlist)
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
@@ -842,9 +1168,9 @@ private fun QueueAddAllButton(locked: Boolean, onClick: () -> Unit) {
         },
         state = rememberTooltipState(),
         focusable = false,
-        enableUserInput = !locked,
+        enableUserInput = !locked && interactive,
     ) {
-        IconButton(onClick = onClick, enabled = !locked) {
+        IconButton(onClick = onClick, enabled = !locked && interactive) {
             Icon(
                 Icons.AutoMirrored.Rounded.PlaylistAdd,
                 contentDescription = label,
@@ -856,28 +1182,26 @@ private fun QueueAddAllButton(locked: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> Unit) {
+private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> Unit, modifier: Modifier, interactive: Boolean) {
     Text(
         text = stringResource(Res.string.clear),
         style = style,
         color = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(percent = 50))
-            .clickable(enabled = !locked, onClick = onClear)
+            .clickable(enabled = !locked && interactive, onClick = onClear)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
 
 @Composable
-private fun AutoplayHeading(
+private fun StandaloneAutoplayHeading(
     hasTracks: Boolean,
-    modifier: Modifier = Modifier,
-    trailing: @Composable () -> Unit = {},
+    reduceAnimation: Boolean,
+    trailing: @Composable (Boolean) -> Unit,
 ) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -887,21 +1211,23 @@ private fun AutoplayHeading(
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(Res.string.autoplay),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-            )
-            Text(
-                text = stringResource(
-                    if (hasTracks) Res.string.autoplay_queue_description else Res.string.autoplay_empty_description,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.55f),
-            )
+        QueueHeadingLayout(Modifier.weight(1f), reduceAnimation, actions = { animate ->
+            QueueHeadingActions { trailing(animate) }
+        }) { width ->
+            Column {
+                QueueHeadingText(stringResource(Res.string.autoplay), width, MaterialTheme.typography.titleMedium,
+                    Color.White, reduceAnimation)
+                QueueHeadingText(
+                    text = stringResource(
+                        if (hasTracks) Res.string.autoplay_queue_description else Res.string.autoplay_empty_description,
+                    ),
+                    width = width,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.55f),
+                    reduceAnimation = reduceAnimation,
+                )
+            }
         }
-        QueueHeadingActions(content = trailing)
     }
 }
 
@@ -1007,6 +1333,7 @@ private class QueueDrag(private val listState: LazyListState) {
     /** [QUEUE_EDGE_SCROLL_ZONE] and [QUEUE_EDGE_SCROLL_SPEED], in pixels. */
     var edgeZone = 0f
     var edgeSpeed = 0f
+    var bottomReservePx = 0
 
     /** The row being moved; null at rest. */
     var held by mutableStateOf<QueueTrack?>(null)
@@ -1074,7 +1401,7 @@ private class QueueDrag(private val listState: LazyListState) {
         heldCenter = center
         val top = center - half
         val minTop = info.viewportStartOffset.toFloat()
-        val viewportEnd = info.viewportEndOffset - info.afterContentPadding
+        val viewportEnd = info.viewportEndOffset - info.afterContentPadding + bottomReservePx
         heldTop = top.coerceIn(minTop, (viewportEnd - heldSize).toFloat().coerceAtLeast(minTop))
 
         // Its slot is out of view: nothing to swap against until the list brings it back.
@@ -1112,7 +1439,7 @@ private class QueueDrag(private val listState: LazyListState) {
             top = top,
             bottom = top + heldSize,
             viewportStart = info.viewportStartOffset,
-            viewportEnd = info.viewportEndOffset - info.afterContentPadding,
+            viewportEnd = info.viewportEndOffset - info.afterContentPadding + bottomReservePx,
             zone = edgeZone,
             speed = edgeSpeed,
         )
@@ -1160,6 +1487,7 @@ private fun InlineQueueRow(
     onDragStart: () -> Unit = {},
     onDrag: (Float) -> Unit = {},
     onDragEnd: () -> Unit = {},
+    interactive: Boolean = true,
 ) {
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
 
@@ -1174,8 +1502,8 @@ private fun InlineQueueRow(
                     .alpha(if (controlsVisible) 1f else 0f)
                     .then(if (controlsVisible) Modifier else Modifier.clearAndSetSemantics {})
                     .offset(x = if (ltr) 4.dp else (-4).dp)
-                    .pointerInput(controlsVisible) {
-                        if (!controlsVisible) return@pointerInput
+                    .pointerInput(controlsVisible, interactive) {
+                        if (!controlsVisible || !interactive) return@pointerInput
                         detectDragGestures(
                             onDragStart = { onDragStart() },
                             onDragEnd = { onDragEnd() },
@@ -1200,7 +1528,8 @@ private fun InlineQueueRow(
             // Disabled rather than ignored: a tap that ripples and then does
             // nothing reads as the app having missed it.
             .then(
-                if (selectionChecked != null) Modifier.clickable(enabled = !locked, onClick = onClick)
+                if (!interactive) Modifier
+                else if (selectionChecked != null) Modifier.clickable(enabled = !locked, onClick = onClick)
                 else Modifier.longPressMenuClickable(enabled = !locked, onClick = onClick, onLongClick = onLongPress),
             )
             .padding(vertical = 6.dp),
@@ -1210,7 +1539,7 @@ private fun InlineQueueRow(
             Checkbox(
                 checked = selectionChecked,
                 onCheckedChange = { onClick() },
-                enabled = !locked,
+                enabled = !locked && interactive,
                 modifier = Modifier.size(32.dp),
             )
         } else if (!preview && !ltr) {

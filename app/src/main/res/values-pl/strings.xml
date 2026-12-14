@@ -1757,4 +1757,6 @@
     <string name="auto_play_on_bluetooth_connection_subtitle">Wznawia odtwarzanie po połączeniu słuchawek lub głośnika Bluetooth, chyba że sam je wstrzymałeś</string>
     <string name="disable_artist_video">Wyłącz zapętlone wideo wykonawcy</string>
     <string name="disable_artist_video_subtitle">Pokazuje zdjęcie zamiast zapętlonego wideo na stronach wykonawców i w najlepszych propozycjach na stronie głównej</string>
+    <string name="keep_screen_on">Nie wygaszaj ekranu</string>
+    <string name="keep_screen_on_subtitle">Utrzymuje włączony ekran, gdy otwarty jest ekran odtwarzania; czas wygaszania urządzenia się nie zmienia</string>
 </resources>

@@ -1676,4 +1676,6 @@
     <string name="auto_play_on_bluetooth_connection_subtitle">Melanjutkan pemutaran saat headphone atau speaker Bluetooth tersambung, kecuali Anda menjedanya sendiri</string>
     <string name="disable_artist_video">Nonaktifkan video berulang artis</string>
     <string name="disable_artist_video_subtitle">Menampilkan foto diam sebagai ganti video berulang di halaman artis dan pilihan teratas Beranda</string>
+    <string name="keep_screen_on">Biarkan layar menyala</string>
+    <string name="keep_screen_on_subtitle">Menjaga layar tetap menyala selama Sedang Diputar terbuka; batas waktu layar perangkat tidak berubah</string>
 </resources>

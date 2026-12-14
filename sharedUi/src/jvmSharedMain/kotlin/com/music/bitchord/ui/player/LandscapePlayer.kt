@@ -511,7 +511,7 @@ internal fun LandscapeCredits(
         // guest — but a device file is liked on the device, which needs none.
         // An in-app YouTube download keeps its account identity.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (signedIn || song.usesDeviceLikes()) {
+            if (signedIn || song.usesDeviceLikes(signedIn)) {
                 val liked = likeStatus == LikeStatus.LIKE
                 CircleGlyph(
                     icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,

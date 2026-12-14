@@ -4287,7 +4287,7 @@ fun NowPlayingScreen(
                             // song using the device's Liked playlist, which needs no
                             // account. YouTube downloads keep their account identity.
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (signedIn || song.usesDeviceLikes()) {
+                                if (signedIn || song.usesDeviceLikes(signedIn)) {
                                     val liked = likeStatus == LikeStatus.LIKE
                                     CircleGlyph(
                                         icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,

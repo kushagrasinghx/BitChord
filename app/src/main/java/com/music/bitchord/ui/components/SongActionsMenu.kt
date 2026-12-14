@@ -206,7 +206,7 @@ fun SongActionsMenu(
     val liked = likeStatus == LikeStatus.LIKE
     val disliked = likeStatus == LikeStatus.DISLIKE
     // This is about the rating identity, not whether local bytes exist.
-    val isOffline = song.usesDeviceLikes()
+    val isOffline = song.usesDeviceLikes(signedIn)
 
     val rows: @Composable ColumnScope.() -> Unit = {
         // Groups are drawn as they turn out to have something in them, and the

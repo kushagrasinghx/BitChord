@@ -63,6 +63,11 @@ data class Song(
      */
     val isVideoOrigin: Boolean = isVideo,
     /**
+     * A podcast episode rather than music, by the type YouTube's own row
+     * states. Replay leaves these off its charts and counts only their minutes.
+     */
+    val isPodcast: Boolean = false,
+    /**
      * This track's identity *within one playlist*, which is not its [videoId]:
      * the same song added twice is two entries with two set-video-ids, and
      * removing one of them is only expressible in those terms. Present only on
@@ -420,6 +425,9 @@ const val NOTIFICATION_ART_PX = 544
  */
 const val PLAYER_ART_PX = 1200
 
+/** Memory-cache namespace shared by the player and same-resolution widgets. */
+const val PLAYER_ART_MEMORY_CACHE_KEY_EXTRA = "bitchord_player_art_px"
+
 enum class BrowseType { ALBUM, ARTIST, PLAYLIST, OTHER }
 
 /** A queue-level origin shown above Now Playing, in the style of Spotify. */
@@ -479,6 +487,13 @@ data class ShelfItem(
      */
     val isVideo: Boolean = false,
 )
+
+/**
+ * A "Mixed for you" card and its English title, which is what says what kind
+ * of mix it is whatever language [item] is shown in — see
+ * [com.music.bitchord.data.YtMusicRepository.mixedForYouKeyed].
+ */
+data class KeyedMix(val item: ShelfItem, val englishTitle: String)
 
 /** How a shelf's items are laid out — the web player's `ShelfLayout`, by the same rules. */
 enum class ShelfLayout {
@@ -591,6 +606,18 @@ private fun HomeShelf.browseKeys(): Set<String> = items.mapNotNullTo(HashSet()) 
 data class HomeFeed(
     val shelves: List<HomeShelf>,
     val continuation: String?,
+    /** The mood chips across the top of YouTube Music's Home; only the first page has them. */
+    val chips: List<HomeChip> = emptyList(),
+)
+
+/**
+ * One of the chips across the top of YouTube Music's Home: Energize, Workout,
+ * Relax, Podcasts and the rest. They're the server's own, named in the
+ * listener's language. [params] asks FEmusic_home for that chip's feed.
+ */
+data class HomeChip(
+    val title: String,
+    val params: String,
 )
 
 /** One server-defined group of the buttons shown on Explore. */

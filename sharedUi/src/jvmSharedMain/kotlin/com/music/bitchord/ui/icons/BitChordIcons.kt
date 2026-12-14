@@ -6,7 +6,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
@@ -78,6 +80,41 @@ object BitChordIcons {
                     lineTo(x, 11f)
                     close()
                 }
+            }
+        }.build()
+    }
+
+    /** Bluetooth audio output with the two radio arcs either side. */
+    val BluetoothBroadcast: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_bluetooth_broadcast",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(7f, 8f)
+                lineTo(17f, 16f)
+                lineTo(12f, 21f)
+                lineTo(12f, 3f)
+                lineTo(17f, 8f)
+                lineTo(7f, 16f)
+            }
+            path(
+                stroke = stroke,
+                strokeLineWidth = STROKE,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(4f, 8f)
+                curveTo(1.2f, 10f, 1.2f, 14f, 4f, 16f)
+                moveTo(20f, 8f)
+                curveTo(22.8f, 10f, 22.8f, 14f, 20f, 16f)
             }
         }.build()
     }
@@ -195,6 +232,25 @@ object BitChordIcons {
         )
     }
 
+    val TabRadio: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_tab_radio",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).addPath(
+            pathData = addPathNodes(
+                "M0,12C0,14.94 1.09,17.67 3.02,19.7C3.4,20.11 3.98,20.1 4.31,19.71C4.64,19.36 4.58,18.84 4.21,18.44C2.6,16.75 1.73,14.48 1.73,12C1.73,9.52 2.6,7.25 4.21,5.56C4.58,5.16 4.64,4.64 4.31,4.28C3.98,3.9 3.4,3.89 3.02,4.3C1.09,6.34 0,9.06 0,12Z" +
+                    "M3.26,12C3.26,14.1 4,16.08 5.35,17.55C5.74,17.98 6.34,17.99 6.68,17.59C7.01,17.22 6.94,16.73 6.56,16.31C5.53,15.14 4.98,13.65 4.98,12C4.98,10.36 5.53,8.86 6.56,7.69C6.94,7.27 7.01,6.79 6.68,6.41C6.34,6.01 5.74,6.01 5.35,6.45C4,7.92 3.26,9.9 3.26,12Z" +
+                    "M6.51,12C6.51,13.19 6.91,14.33 7.62,15.24C7.98,15.71 8.62,15.72 8.98,15.32C9.31,14.96 9.21,14.51 8.88,14.04C8.46,13.48 8.24,12.79 8.24,12C8.24,11.21 8.46,10.52 8.88,9.96C9.21,9.49 9.31,9.04 8.98,8.68C8.62,8.28 7.98,8.29 7.62,8.76C6.91,9.66 6.51,10.81 6.51,12Z" +
+                    "M17.49,12C17.49,10.81 17.09,9.66 16.38,8.76C16.02,8.29 15.38,8.28 15.02,8.68C14.69,9.04 14.78,9.49 15.12,9.96C15.54,10.52 15.76,11.21 15.76,12C15.76,12.79 15.54,13.48 15.12,14.04C14.78,14.51 14.69,14.96 15.02,15.32C15.38,15.72 16.02,15.71 16.38,15.24C17.09,14.33 17.49,13.19 17.49,12Z" +
+                    "M20.74,12C20.74,9.9 20,7.92 18.65,6.45C18.26,6.01 17.66,6.01 17.32,6.41C16.98,6.79 17.05,7.27 17.43,7.69C18.47,8.86 19.02,10.36 19.02,12C19.02,13.65 18.47,15.14 17.43,16.31C17.05,16.73 16.98,17.22 17.32,17.59C17.66,17.99 18.26,17.98 18.65,17.55C20,16.08 20.74,14.1 20.74,12Z" +
+                    "M24,12C24,9.06 22.91,6.34 20.98,4.3C20.6,3.89 20.02,3.9 19.69,4.28C19.36,4.64 19.41,5.16 19.79,5.56C21.39,7.25 22.27,9.52 22.27,12C22.27,14.48 21.39,16.75 19.79,18.44C19.41,18.84 19.36,19.36 19.69,19.71C20.02,20.1 20.6,20.11 20.98,19.7C22.91,17.67 24,14.94 24,12Z" +
+                    "M10.24,12.02C10.24,12.96 11.06,13.75 12.02,13.75C12.97,13.75 13.76,12.96 13.76,12C13.76,11.03 12.99,10.23 12.02,10.23C11.04,10.23 10.24,11.05 10.24,12.02Z",
+            ),
+            fill = stroke,
+        ).build()
+    }
+
     /** A filled glyph outline in the 512-unit em box — see [TabExplore]. */
     private fun fontGlyph(name: String, pathData: String): ImageVector =
         ImageVector.Builder(
@@ -277,6 +333,73 @@ object BitChordIcons {
 
     val Repeat: ImageVector by lazy { repeatLoop("bc_repeat") }
 
+    internal val QueueRepeat: ImageVector by lazy { queueRepeatGlyph("bc_queue_repeat", one = false) }
+    internal val QueueRepeatOne: ImageVector by lazy { queueRepeatGlyph("bc_queue_repeat_one", one = true) }
+
+    /**
+     * The queue's glyphs share one weight and footprint with [Infinity] and
+     * [QueueAutoMix] beside them: about 18 x 13 including the stroke, at
+     * [QUEUE_MODE_STROKE]. Shuffle and repeat carry more lines than the
+     * lemniscate, so at the family's [STROKE] they read heavier than it.
+     */
+    private const val QUEUE_MODE_STROKE = 2f
+
+    /** [Shuffle] drawn to the queue's playback-mode footprint and weight. */
+    internal val QueueShuffle: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_queue_shuffle",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = QUEUE_MODE_STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // Strand that crosses downwards, with its arrow head
+                moveTo(4f, 8.4f); lineTo(7.4f, 8.4f); lineTo(15.6f, 15.6f); lineTo(20f, 15.6f)
+                moveTo(17.9f, 13.5f); lineTo(20f, 15.6f); lineTo(17.9f, 17.7f)
+                // Strand that crosses upwards, broken around the intersection
+                moveTo(4f, 15.6f); lineTo(7.4f, 15.6f); lineTo(9.9f, 13.4f)
+                moveTo(13.1f, 10.6f); lineTo(15.6f, 8.4f); lineTo(20f, 8.4f)
+                moveTo(17.9f, 6.3f); lineTo(20f, 8.4f); lineTo(17.9f, 10.5f)
+            }
+        }.build()
+    }
+
+    /** The queue's rounded counter-running arrows; One shortens the top run for the numeral. */
+    private fun queueRepeatGlyph(name: String, one: Boolean): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            val upperTip = if (one) 15.6f else 19.5f
+            val upperShoulder = upperTip - 2.2f
+            path(
+                stroke = stroke,
+                strokeLineWidth = QUEUE_MODE_STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(4.5f, 11.2f)
+                curveTo(4.5f, 9.4f, 5.9f, 8f, 7.7f, 8f)
+                lineTo(upperTip, 8f)
+                moveTo(upperShoulder, 5.8f); lineTo(upperTip, 8f); lineTo(upperShoulder, 10.2f)
+
+                moveTo(19.5f, 12.8f)
+                curveTo(19.5f, 14.6f, 18.1f, 16f, 16.3f, 16f)
+                lineTo(4.5f, 16f)
+                moveTo(6.7f, 13.8f); lineTo(4.5f, 16f); lineTo(6.7f, 18.2f)
+            }
+            if (one) {
+                path(stroke = stroke, strokeLineWidth = 1.6f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                    moveTo(18.1f, 6.6f); lineTo(19.6f, 5.6f); lineTo(19.6f, 10.4f)
+                }
+            }
+        }.build()
+
     /**
      * Two straight runs joined by semicircles, with the arrow heads lying flat
      * at the ends of the straights. Putting them on the curves instead — as a
@@ -326,6 +449,30 @@ object BitChordIcons {
                 curveTo(13.9f, 9.1f, 15.3f, 8f, 16.9f, 8f)
                 arcToRelative(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 0f, 8f)
                 curveTo(15.3f, 16f, 13.9f, 14.9f, 12f, 12f)
+            }
+        }.build()
+    }
+
+    /** Outlined disc behind a solid disc with a center hole, for the queue's AutoMix control. */
+    internal val QueueAutoMix: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_queue_automix",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(stroke = stroke, strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
+                moveTo(11.7f, 16.5f)
+                arcToRelative(5.65f, 5.65f, 0f, isMoreThanHalf = true, isPositiveArc = true, 0f, -9f)
+            }
+            path(fill = stroke, pathFillType = PathFillType.EvenOdd) {
+                moveTo(9.4f, 12f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 11.6f, 0f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, -11.6f, 0f)
+                close()
+                moveTo(13.8f, 12f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 2.8f, 0f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, -2.8f, 0f)
+                close()
             }
         }.build()
     }
@@ -472,7 +619,8 @@ object BitChordIcons {
     /**
      * Favorite, the way Apple Music draws it: a five-point star whose tips
      * are softened by the round stroke join rather than cut to a point.
-     * Filled when set, for the reason [Heart] gives.
+     * Filled when set, for the reason [Heart] gives. Lighter than the family's
+     * [STROKE]: at the player's 25dp the full weight reads heavy beside the title.
      */
     val Star: ImageVector by lazy { star("bc_star", filled = false) }
 
@@ -486,7 +634,7 @@ object BitChordIcons {
         ).apply {
             path(
                 stroke = stroke,
-                strokeLineWidth = STROKE,
+                strokeLineWidth = PLAYER_TOP_STROKE,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
                 fill = if (filled) stroke else null,
@@ -506,6 +654,46 @@ object BitChordIcons {
                 close()
             }
         }.build()
+
+    /** The weight of the glyphs beside the player's title: [Star] and [Share]. */
+    private const val PLAYER_TOP_STROKE = 1.6f
+
+    /**
+     * Share: a tray open at the top with an arrow rising out of it, at the
+     * [Star]'s weight so the two sit together beside the player's title.
+     */
+    val Share: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_share",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = PLAYER_TOP_STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // The tray, with a gap in its top edge where the arrow leaves.
+                moveTo(9f, 9.2f)
+                lineTo(7.6f, 9.2f)
+                curveTo(6.3f, 9.2f, 5.3f, 10.2f, 5.3f, 11.5f)
+                lineTo(5.3f, 18.4f)
+                curveTo(5.3f, 19.7f, 6.3f, 20.7f, 7.6f, 20.7f)
+                lineTo(16.4f, 20.7f)
+                curveTo(17.7f, 20.7f, 18.7f, 19.7f, 18.7f, 18.4f)
+                lineTo(18.7f, 11.5f)
+                curveTo(18.7f, 10.2f, 17.7f, 9.2f, 16.4f, 9.2f)
+                lineTo(15f, 9.2f)
+                // The arrow: shaft, then head.
+                moveTo(12f, 14.6f)
+                lineTo(12f, 3.6f)
+                moveTo(8.9f, 6.7f)
+                lineTo(12f, 3.6f)
+                lineTo(15.1f, 6.7f)
+            }
+        }.build()
+    }
 
     /** Adding something — a new playlist, on the library shelf. */
     val Plus: ImageVector by lazy {
@@ -790,4 +978,56 @@ object BitChordIcons {
             }
         }.build()
     }
+    /**
+     * AirPlay: three open rings over a solid triangle, the mark for sending the
+     * sound somewhere else. Apple's outlines, a touch heavier to sit with the
+     * Material glyphs beside it: each ring is stroked over its own fill, and
+     * the triangle's stroke rounds its corners.
+     */
+    val AirPlay: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_airplay",
+            defaultWidth = 24.dp,
+            defaultHeight = (24f * AIRPLAY_HEIGHT / AIRPLAY_WIDTH).dp,
+            viewportWidth = AIRPLAY_WIDTH,
+            viewportHeight = AIRPLAY_HEIGHT,
+        ).apply {
+            // Inset by the strokes' reach, so the outer ring isn't shaved at the edge.
+            group(translationX = AIRPLAY_INSET, translationY = AIRPLAY_INSET) {
+                listOf(
+                    "M0 12.8125C0 16.5137 1.5918 19.8535 4.12109 22.1777C4.25781 22.3145 4.41406 22.3047 4.53125 22.168L5.04883 21.6016C5.16602 21.4453 5.15625 21.3086 5.01953 21.1816C2.77344 19.0918 1.33789 16.1035 1.33789 12.8125C1.33789 6.55273 6.52344 1.35742 12.8027 1.35742C19.0918 1.35742 24.2676 6.55273 24.2676 12.8125C24.2676 16.1133 22.8223 19.1113 20.5664 21.1914C20.4297 21.3281 20.4199 21.4648 20.5371 21.6113L21.0547 22.1875C21.1719 22.3242 21.3281 22.334 21.4551 22.1973C24.0039 19.873 25.6055 16.5234 25.6055 12.8125C25.6055 5.79102 19.873 0 12.8027 0C5.74219 0 0 5.79102 0 12.8125Z",
+                    "M3.67188 12.8125C3.67188 15.4199 4.77539 17.7637 6.5625 19.4238C6.69922 19.5605 6.85547 19.541 6.97266 19.4043L7.48047 18.8574C7.61719 18.7207 7.59766 18.5645 7.4707 18.418C5.9668 17.0215 5.01953 15.0195 5.01953 12.8125C5.01953 8.55469 8.53516 5.0293 12.8027 5.0293C17.0801 5.0293 20.5859 8.55469 20.5859 12.8125C20.5859 15.0293 19.6387 17.041 18.125 18.4277C17.998 18.5742 17.9785 18.7305 18.1055 18.8672L18.623 19.4336C18.7402 19.5703 18.8965 19.5801 19.0332 19.4434C20.8203 17.7832 21.9434 15.4297 21.9434 12.8125C21.9434 7.80273 17.8418 3.67188 12.8027 3.67188C7.76367 3.67188 3.67188 7.80273 3.67188 12.8125Z",
+                    "M7.33398 12.8125C7.33398 14.3164 7.97852 15.6836 8.99414 16.6406C9.12109 16.7773 9.27734 16.7773 9.4043 16.6309L9.92188 16.0938C10.0586 15.9473 10.0488 15.8008 9.93164 15.6543C9.16992 14.9512 8.69141 13.9258 8.69141 12.8125C8.69141 10.5664 10.5566 8.69141 12.8027 8.69141C15.0488 8.69141 16.9238 10.5664 16.9238 12.8125C16.9238 13.9355 16.4355 14.9707 15.6543 15.6738C15.5371 15.8203 15.5273 15.9668 15.6641 16.1133L16.1914 16.6602C16.3184 16.7969 16.4648 16.7969 16.5918 16.6602C17.627 15.7031 18.2715 14.3262 18.2715 12.8125C18.2715 9.81445 15.8203 7.34375 12.8027 7.34375C9.79492 7.34375 7.33398 9.81445 7.33398 12.8125Z",
+                ).forEach { data ->
+                    addPath(
+                        pathData = PathParser().parsePathString(data).toNodes(),
+                        fill = stroke,
+                        stroke = stroke,
+                        strokeLineWidth = AIRPLAY_RING_STROKE,
+                        strokeLineJoin = StrokeJoin.Round,
+                    )
+                }
+                addPath(
+                    pathData = PathParser().parsePathString(
+                        "M5.07812 25.2148L20.4883 25.2148C21.0059 25.2148 21.2012 24.668 20.8789 24.2969L13.2715 15.6934C13.0176 15.4004 12.5586 15.4004 12.3047 15.6934L4.69727 24.2969C4.36523 24.6777 4.57031 25.2148 5.07812 25.2148Z",
+                    ).toNodes(),
+                    fill = stroke,
+                    stroke = stroke,
+                    strokeLineWidth = AIRPLAY_TRIANGLE_STROKE,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            }
+        }.build()
+    }
+
+    /** How much each ring is thickened, in the glyph's own units (about 26 to its width). */
+    private const val AIRPLAY_RING_STROKE = 0.6f
+
+    /** The triangle's, which rounds its corners by half this. */
+    private const val AIRPLAY_TRIANGLE_STROKE = 1.6f
+
+    /** Half the widest stroke, so nothing reaches past the box. */
+    private const val AIRPLAY_INSET = AIRPLAY_TRIANGLE_STROKE / 2f
+    private const val AIRPLAY_WIDTH = 25.9668f + AIRPLAY_INSET * 2f
+    private const val AIRPLAY_HEIGHT = 25.6348f + AIRPLAY_INSET * 2f
 }

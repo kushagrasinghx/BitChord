@@ -36,6 +36,7 @@ export default function AlbumPage() {
     <>
       <DetailHeader
         info={data}
+        source={context.source}
         canPlay={tracks.length > 0}
         motion={motion}
         onPlay={() => playList(tracks, 0, context)}

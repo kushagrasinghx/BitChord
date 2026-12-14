@@ -2,6 +2,7 @@ package party
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/KabirSinghBhatia/BitChord/backend/codes"
@@ -33,7 +34,7 @@ func TestPartyCreationAndJoin(t *testing.T) {
 	}
 
 	avatar := "https://example.com/a.png"
-	m1, err := p.Join("user1", "device1", "Alice", &avatar)
+	m1, err := p.Join("user1", "device1", "Alice", &avatar, "")
 	if err != nil {
 		t.Fatalf("Join failed: %v", err)
 	}
@@ -41,17 +42,19 @@ func TestPartyCreationAndJoin(t *testing.T) {
 		t.Errorf("First member should be host")
 	}
 
-	// Re-join with same deviceId should return existing member with fresh token
+	// Re-join with the same device id and its token returns the same member. The
+	// token deliberately stays put: rotating it would make a retry after a lost
+	// response fail with the token the client still holds.
 	oldToken := m1.Token
-	m1Again, err := p.Join("user1", "device1", "Alice New", &avatar)
+	m1Again, err := p.Join("user1", "device1", "Alice New", &avatar, m1.Token)
 	if err != nil {
 		t.Fatalf("Re-join failed: %v", err)
 	}
 	if m1Again.MemberId != m1.MemberId {
 		t.Errorf("Re-join should maintain same memberId")
 	}
-	if m1Again.Token == oldToken {
-		t.Errorf("Re-join should issue a fresh token")
+	if m1Again.Token != oldToken {
+		t.Errorf("Re-join must not rotate the token; a lost response would lock the device out")
 	}
 	if m1Again.DisplayName != "Alice New" {
 		t.Errorf("Re-join should update displayName")
@@ -61,14 +64,14 @@ func TestPartyCreationAndJoin(t *testing.T) {
 func TestPartyCapacityLimit(t *testing.T) {
 	p := NewParty("TEST12")
 	for i := 0; i < config.MaxMembers; i++ {
-		_, err := p.Join(fmt.Sprintf("u%d", i), fmt.Sprintf("d%d", i), fmt.Sprintf("User%d", i), nil)
+		_, err := p.Join(fmt.Sprintf("u%d", i), fmt.Sprintf("d%d", i), fmt.Sprintf("User%d", i), nil, "")
 		if err != nil {
 			t.Fatalf("Join %d failed: %v", i, err)
 		}
 	}
 
 	// Joining beyond capacity must be rejected
-	_, err := p.Join("u_extra", "d_extra", "Extra", nil)
+	_, err := p.Join("u_extra", "d_extra", "Extra", nil, "")
 	if err == nil {
 		t.Fatalf("Expected party_full error when joining past MaxMembers")
 	}
@@ -331,11 +334,11 @@ func TestQueueOperationsDoNotIncrementPlaybackSeq(t *testing.T) {
 
 func TestHostOnlyControlIsHostOnly(t *testing.T) {
 	p := NewParty("TEST13")
-	host, err := p.Join("u1", "d1", "Host", nil)
+	host, err := p.Join("u1", "d1", "Host", nil, "")
 	if err != nil {
 		t.Fatalf("host join failed: %v", err)
 	}
-	listener, err := p.Join("u2", "d2", "Listener", nil)
+	listener, err := p.Join("u2", "d2", "Listener", nil, "")
 	if err != nil {
 		t.Fatalf("listener join failed: %v", err)
 	}
@@ -360,8 +363,8 @@ func TestHostOnlyControlIsHostOnly(t *testing.T) {
 
 func TestMayControlFollowsTheSetting(t *testing.T) {
 	p := NewParty("TEST14")
-	host, _ := p.Join("u1", "d1", "Host", nil)
-	listener, _ := p.Join("u2", "d2", "Listener", nil)
+	host, _ := p.Join("u1", "d1", "Host", nil, "")
+	listener, _ := p.Join("u2", "d2", "Listener", nil, "")
 
 	// Every party starts as the shared free-for-all this feature shipped as.
 	if !p.MayControl(listener) {
@@ -388,8 +391,8 @@ func TestMayControlFollowsTheSetting(t *testing.T) {
 
 func TestHostOnlyControlPassesToTheNewHost(t *testing.T) {
 	p := NewParty("TEST15")
-	host, _ := p.Join("u1", "d1", "Host", nil)
-	listener, _ := p.Join("u2", "d2", "Listener", nil)
+	host, _ := p.Join("u1", "d1", "Host", nil, "")
+	listener, _ := p.Join("u2", "d2", "Listener", nil, "")
 	if err := p.SetHostOnlyControl(host, true); err != nil {
 		t.Fatalf("host was refused: %v", err)
 	}
@@ -410,7 +413,7 @@ func TestHostOnlyControlPassesToTheNewHost(t *testing.T) {
 
 func TestHostOnlyControlTravelsOnTheSnapshot(t *testing.T) {
 	p := NewParty("TEST16")
-	host, _ := p.Join("u1", "d1", "Host", nil)
+	host, _ := p.Join("u1", "d1", "Host", nil, "")
 
 	if wire := p.ToWire(); wire["hostOnlyControl"] != false {
 		t.Errorf("a new party must report itself unlocked, got %v", wire["hostOnlyControl"])
@@ -483,4 +486,52 @@ func TestQueueIndexPrefersTheCopyAtTheNeedle(t *testing.T) {
 	if ps.QueueIndex != 3 {
 		t.Fatalf("expected b at 3 despite a stale index, got %d", ps.QueueIndex)
 	}
+}
+
+func TestQueueRemoveAndMoveActOnTheUpcomingCopy(t *testing.T) {
+	ps := NewPlaybackState()
+	x := &Track{VideoId: "x"}
+	a := &Track{VideoId: "a"}
+	b := &Track{VideoId: "b"}
+	// x has played and is queued again: [x, a, x, b] with a current.
+	ps.SetTrack(nil, a, 0, true, nil, nil)
+	ps.SetQueue(nil, []*Track{x, a, x, b}, 1)
+
+	// Moving x to the end takes the upcoming copy, not the one in history.
+	if !ps.MoveUpcoming(nil, 2, 3, "x") {
+		t.Fatalf("moving the upcoming x should succeed")
+	}
+	if got := videoIds(ps.Queue); got != "x,a,b,x" {
+		t.Fatalf("expected x,a,b,x after the move, got %s", got)
+	}
+
+	// Removing x drops the upcoming copy; the one already played stays put.
+	if !ps.RemoveUpcoming(nil, "x") {
+		t.Fatalf("removing the upcoming x should succeed")
+	}
+	if got := videoIds(ps.Queue); got != "x,a,b" || ps.QueueIndex != 1 {
+		t.Fatalf("expected x,a,b with a at 1, got %s at %d", got, ps.QueueIndex)
+	}
+
+	// Only the played copy is left, so there is nothing upcoming to remove.
+	if ps.RemoveUpcoming(nil, "x") {
+		t.Fatalf("a track that is only in history should not be removable")
+	}
+
+	// With two upcoming copies, dragging the second one moves that copy.
+	ps.SetQueue(nil, []*Track{a, x, b, x}, 0)
+	if !ps.MoveUpcoming(nil, 3, 1, "x") {
+		t.Fatalf("moving the second upcoming x should succeed")
+	}
+	if got := videoIds(ps.Queue); got != "a,x,x,b" {
+		t.Fatalf("expected a,x,x,b after moving the second x, got %s", got)
+	}
+}
+
+func videoIds(queue []*Track) string {
+	ids := make([]string, len(queue))
+	for i, item := range queue {
+		ids[i] = item.VideoId
+	}
+	return strings.Join(ids, ",")
 }

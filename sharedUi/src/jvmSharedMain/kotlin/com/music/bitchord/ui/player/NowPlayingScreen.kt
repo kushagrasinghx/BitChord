@@ -187,7 +187,6 @@ import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import com.music.bitchord.data.lyrics.canSing
 
 
 /** Collapsed-header geometry, shared by the layout and its animation. */
@@ -1190,10 +1189,6 @@ fun NowPlayingScreen(
     LaunchedEffect(queueOpen, controlsLocked) {
         if (!queueOpen || controlsLocked) queueSelection.clear()
     }
-    // Karaoke cuts only a track whose lyrics are timed word by word; the service hears which.
-    LaunchedEffect(song.videoId, lyrics) {
-        PlayerSettings.setKaraokeSingableTrack(song.videoId.takeIf { lyrics.orEmpty().canSing })
-    }
     var lyricsOpen by remember {
         mutableStateOf(restoredPlayerScreen == LastPlayerScreen.LYRICS)
     }
@@ -1225,6 +1220,9 @@ fun NowPlayingScreen(
     var lyricsControlsOpen by remember {
         mutableStateOf(restoredPlayerScreen == LastPlayerScreen.LYRICS)
     }
+    val karaokeFeature by PlayerSettings.karaokeFeature.collectAsStateWithLifecycle()
+    // Each tap or slide on Karaoke's controls, which restarts the wait before they hide.
+    var lyricsControlsTouches by remember { mutableIntStateOf(0) }
     var queueControlsOpen by remember { mutableStateOf(true) }
     var queuePaneMounted by remember { mutableStateOf(false) }
     LaunchedEffect(queueSelection.active) {
@@ -1499,8 +1497,16 @@ fun NowPlayingScreen(
     // Never while a finger is on the scrubber or the volume bar: those are the
     // two controls that are *being used* while nothing else on screen moves,
     // and timing out underneath them would take the thing away mid-gesture.
-    LaunchedEffect(lyricsOpen, lyricsControlsOpen, scrub.scrubbing, volume.dragging) {
-        if (lyricsOpen && lyricsControlsOpen && !scrub.scrubbing && !volume.dragging) {
+    // Nor while Karaoke's mic is spinning: the wait starts once it is ready, so
+    // the stem sliders are there to be reached when it is. Touching those
+    // restarts it, as scrolling up does.
+    val karaokeOn by PlayerSettings.karaokeEnabled.collectAsStateWithLifecycle()
+    val karaokeStatus by PlayerSettings.karaokeStatus.collectAsStateWithLifecycle()
+    val karaokePreparing = karaokeOn && karaokeStatus == KaraokeStatus.Preparing
+    LaunchedEffect(
+        lyricsOpen, lyricsControlsOpen, scrub.scrubbing, volume.dragging, karaokePreparing, lyricsControlsTouches,
+    ) {
+        if (lyricsOpen && lyricsControlsOpen && !scrub.scrubbing && !volume.dragging && !karaokePreparing) {
             delay(LYRICS_CONTROLS_IDLE_MS)
             lyricsControlsOpen = false
         }
@@ -2635,24 +2641,10 @@ fun NowPlayingScreen(
                                 )
                             },
                             romanizationToggle = {
-                                RomanizationToggleButton(
-                                    state = lyricsTranslation.romanizationState,
-                                    showingRomanization = lyricsTranslation.showingRomanization,
-                                    enabled = !lyrics.isNullOrEmpty(),
-                                    onClick = lyricsTranslation.toggleRomanization,
-                                )
+                                LyricsToggles(lyricsTranslation, lyrics, karaokeFeature, left = true)
                             },
                             translationToggle = {
-                                Row(verticalAlignment = Alignment.Top) {
-                                    KaraokeControl(lyrics)
-                                    Spacer(Modifier.width(8.dp))
-                                    TranslationToggleButton(
-                                        state = lyricsTranslation.translationState,
-                                        showingTranslation = lyricsTranslation.showingTranslation,
-                                        enabled = !lyrics.isNullOrEmpty(),
-                                        onClick = lyricsTranslation.toggleTranslation,
-                                    )
-                                }
+                                LyricsToggles(lyricsTranslation, lyrics, karaokeFeature, left = false)
                             },
                         ) { panelModifier ->
                             LyricsTranslationMotion(
@@ -4400,11 +4392,11 @@ fun NowPlayingScreen(
                                         .align(Alignment.BottomStart)
                                         .graphicsLayer { alpha = translateFade },
                                 ) {
-                                    RomanizationToggleButton(
-                                        state = lyricsTranslation.romanizationState,
-                                        showingRomanization = lyricsTranslation.showingRomanization,
-                                        enabled = translateShown && !lyrics.isNullOrEmpty(),
-                                        onClick = lyricsTranslation.toggleRomanization,
+                                    // Not tappable on the way out: a disc at 20%
+                                    // opacity is on its way to gone, not a target.
+                                    LyricsToggles(
+                                        lyricsTranslation, lyrics, karaokeFeature, left = true,
+                                        enabled = translateShown,
                                     )
                                 }
                                 Box(
@@ -4412,18 +4404,10 @@ fun NowPlayingScreen(
                                         .align(Alignment.BottomEnd)
                                         .graphicsLayer { alpha = translateFade },
                                 ) {
-                                    Row(verticalAlignment = Alignment.Top) {
-                                        KaraokeControl(lyrics, enabled = translateShown)
-                                        Spacer(Modifier.width(8.dp))
-                                        TranslationToggleButton(
-                                            state = lyricsTranslation.translationState,
-                                            showingTranslation = lyricsTranslation.showingTranslation,
-                                            // Not tappable on the way out: a disc at 20%
-                                            // opacity is on its way to gone, not a target.
-                                            enabled = translateShown && !lyrics.isNullOrEmpty(),
-                                            onClick = lyricsTranslation.toggleTranslation,
-                                        )
-                                    }
+                                    LyricsToggles(
+                                        lyricsTranslation, lyrics, karaokeFeature, left = false,
+                                        enabled = translateShown, onKaraokeTouch = { lyricsControlsTouches++ },
+                                    )
                                 }
                             }
                             // The bar arrives and leaves without a transition of its own:

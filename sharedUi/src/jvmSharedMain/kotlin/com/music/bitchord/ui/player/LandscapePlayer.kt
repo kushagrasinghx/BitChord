@@ -595,9 +595,12 @@ internal fun LandscapeLyricsPane(
                 .padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Fixed slots either side whether or not the toggles are drawn, so
-            // the status line stays centred as lyrics arrive.
-            Box(Modifier.size(34.dp)) { if (hasLyrics) romanizationToggle() }
+            // Slots either side, two buttons wide whether or not the toggles are
+            // drawn, so the status line stays centred as lyrics arrive. Karaoke, on
+            // the right, is there with lyrics or without: it splits the audio itself.
+            Box(Modifier.height(34.dp).widthIn(min = LYRICS_TOGGLE_SLOT), contentAlignment = Alignment.CenterStart) {
+                if (hasLyrics) romanizationToggle()
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -609,8 +612,13 @@ internal fun LandscapeLyricsPane(
                     onStatusClick = onStatusClick,
                 )
             }
-            Box(Modifier.size(34.dp)) { if (hasLyrics) translationToggle() }
+            Box(Modifier.height(34.dp).widthIn(min = LYRICS_TOGGLE_SLOT), contentAlignment = Alignment.CenterEnd) {
+                translationToggle()
+            }
         }
         }
     }
 }
+
+/** Two 34dp lyrics toggles and the gap between them: romanization and translation on the left. */
+private val LYRICS_TOGGLE_SLOT = 76.dp

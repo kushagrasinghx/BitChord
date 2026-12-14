@@ -219,6 +219,7 @@ import com.music.bitchord.playback.QueueBuilder
 import com.music.bitchord.playback.QueueCoordinator
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
 import com.music.bitchord.playback.QueueShuffle
+import com.music.bitchord.ui.screens.isSpeedDialSource
 import com.music.bitchord.playback.QueueSource
 import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.data.model.QueueTier
@@ -967,14 +968,7 @@ private fun BitChordApp(
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
     val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
     val addonResults by viewModel.addonResults.collectAsStateWithLifecycle()
-    // Collected rather than read once, so addon rows in search re-dim the
-    // moment the quality setting, the connection or the watch's cap moves.
-    val addonCeiling = AppSettings.ceilingFor(
-        wifi = AppSettings.audioQualityWifi.collectAsStateWithLifecycle().value,
-        cellular = AppSettings.audioQualityCellular.collectAsStateWithLifecycle().value,
-        metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
-        override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
-    )
+    val addonCeiling = collectAddonCeiling()
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
     val incomingJamInvite by JamInviteLink.pending.collectAsStateWithLifecycle()
     var activeJamInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
@@ -6902,6 +6896,20 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
  * JVM's 64 KB method-size limit: every remembered key and string resource read
  * there costs bytecode in that one method.
  */
+/**
+ * The stream ceiling addon rows in search are dimmed against. Collected rather
+ * than read once, so they re-dim the moment the quality setting, the connection
+ * or the watch's cap moves. Its own composable to keep [BitChordApp] under the
+ * JVM's limit on the size of one method.
+ */
+@Composable
+private fun collectAddonCeiling() = AppSettings.ceilingFor(
+    wifi = AppSettings.audioQualityWifi.collectAsStateWithLifecycle().value,
+    cellular = AppSettings.audioQualityCellular.collectAsStateWithLifecycle().value,
+    metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
+    override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
+)
+
 @Composable
 private fun HomeLayoutEditorHost(
     state: UiState<List<HomeShelf>>,
@@ -6915,7 +6923,10 @@ private fun HomeLayoutEditorHost(
     val topPicksTitle = stringResource(R.string.home_section_top_picks)
     val moodsTitle = stringResource(R.string.find_your_mood)
     val recentsTitle = stringResource(R.string.shelf_recents)
-    val sections = remember(state, includeTopPicks, includeMoods, topPicksTitle, moodsTitle, recentsTitle) {
+    val speedDialTitle = stringResource(R.string.speed_dial)
+    // Read here rather than passed in, to keep [BitChordApp] under its size limit.
+    val speedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
+    val sections = remember(state, includeTopPicks, includeMoods, speedDial, topPicksTitle, moodsTitle, recentsTitle, speedDialTitle) {
         homeSectionsFor(
             state = state,
             topPicksTitle = topPicksTitle,
@@ -6923,6 +6934,7 @@ private fun HomeLayoutEditorHost(
             recentsTitle = recentsTitle,
             includeTopPicks = includeTopPicks,
             includeMoods = includeMoods,
+            speedDialTitle = speedDialTitle.takeIf { speedDial },
         )
     }
     BackHandler(onBack = onDismiss)
@@ -6943,12 +6955,25 @@ private fun homeSectionsFor(
     recentsTitle: String,
     includeTopPicks: Boolean,
     includeMoods: Boolean,
+    /**
+     * Speed dial's title while it is switched on, else null. Its shelf is then
+     * listed under that name, as Home shows it, rather than YouTube's.
+     */
+    speedDialTitle: String? = null,
 ): List<HomeSectionPref> = buildList {
     if (includeTopPicks) add(HomeSectionPref(HomeLayout.TOP_PICKS, topPicksTitle))
     val shelves = (state as? UiState.Success)?.data.orEmpty()
+    val speedDialShelf = speedDialTitle?.let {
+        shelves.firstOrNull { shelf -> isSpeedDialSource(shelf.title) && shelf.items.isNotEmpty() }
+    }
     shelves.forEachIndexed { index, shelf ->
         val key = HomeLayout.keyForShelf(shelf.title, YtMusicRepository.RECENT_TITLE)
-        add(HomeSectionPref(key, if (key == HomeLayout.RECENTS) recentsTitle else shelf.title))
+        val title = when {
+            key == HomeLayout.RECENTS -> recentsTitle
+            shelf === speedDialShelf -> speedDialTitle
+            else -> shelf.title
+        }
+        add(HomeSectionPref(key, title))
         if (index == 0 && includeMoods) {
             add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
         }

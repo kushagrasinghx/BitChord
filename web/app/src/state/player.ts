@@ -513,8 +513,11 @@ export async function karaokeRoute() {
 
 // Karaoke's session (playback/karaoke) loads the first time it is turned on.
 let stopKaraoke: (() => void) | null = null;
+/** The song Karaoke was switched on for: it is a choice for one song, as on the phone. */
+let karaokeSong: string | null = null;
 useKaraoke.subscribe((state, before) => {
   if (state.on === before.on) return;
+  karaokeSong = state.on ? (usePlayer.getState().nowPlaying?.videoId ?? null) : null;
   stopKaraoke?.();
   stopKaraoke = null;
   if (!state.on) return;
@@ -1904,3 +1907,11 @@ export async function prefetchRestoredTrack(): Promise<void> {
     }
   }
 }
+
+// Another song starting switches Karaoke off; the same one again (repeat one) keeps it.
+usePlayer.subscribe((state, before) => {
+  const song = state.nowPlaying?.videoId ?? null;
+  if (song === (before.nowPlaying?.videoId ?? null) || !useKaraoke.getState().on) return;
+  if (karaokeSong === null) karaokeSong = song;
+  else if (song !== null && song !== karaokeSong) useKaraoke.setState({ on: false });
+});

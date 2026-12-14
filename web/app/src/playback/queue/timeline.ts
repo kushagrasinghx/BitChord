@@ -29,6 +29,8 @@ export interface QueueEntry {
   /** Assigned once when the track enters the queue and never changed (QueueTimeline.asQueueEntry). */
   entryId: string;
   track: Track;
+  /** Original videoIds before Prefer Music Only / Convert to Audio/Video swapped the track. */
+  aliasVideoIds?: string[];
   tier: QueueTier;
   source: QueueSource | null;
 }

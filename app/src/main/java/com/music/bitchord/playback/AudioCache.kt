@@ -1685,6 +1685,13 @@ object AudioCache {
         return "$key holds ${total / 1024}kB in ${spans.size} spans: $ranges"
     }
 
+    /** Total cached bytes currently on disk for [uri]'s rendition key. */
+    fun cachedBytesFor(uri: Uri): Long {
+        if (!::cache.isInitialized) return 0L
+        val key = keyFactory.buildCacheKey(DataSpec(uri))
+        return cache.getCachedSpans(key).filter { it.isCached }.sumOf { it.length }
+    }
+
     suspend fun warmRange(uri: Uri, position: Long, length: Long) {
         val key = keyFactory.buildCacheKey(DataSpec(uri))
         fetch(key, uri, position, length)

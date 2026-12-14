@@ -552,7 +552,7 @@ object SourceResolver {
             request,
             waitForAll = true,
             strictLength = true,
-            requireSharedArtist = true,
+            requireSharedArtist = false,
             driftSec = upgradeSlackSec(),
         ) { candidate, stream ->
             worthSwapping(stream.format, playing).also { worth ->

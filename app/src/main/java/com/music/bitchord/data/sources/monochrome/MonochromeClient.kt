@@ -351,12 +351,22 @@ class MonochromeClient(
             QUALITY_HIGH -> "high"
             else -> "lossless"
         }
+        val listenUrl = tracksEndpoint(base, listOf("listen", trackId), mapOf("q" to q))
+            .let { url -> attachSessionIfPresent(url, base) }
         val playUrl = tracksEndpoint(base, listOf("play", trackId), mapOf("q" to q))
             .let { url -> attachSessionIfPresent(url, base) }
-        val playError = try {
-            when (val playResult = fetchJsonOrAudioStream(playUrl, base, q)) {
-                is PlayOrDirect.Json -> return parseTracksPlayResponse(base, playResult.root, q)
-                is PlayOrDirect.Audio -> return playResult.stream
+
+        // Real monochrome.st deployments and `x:` IDs route natively through `/listen/{id}` (faster multi-source CDN);
+        // keep `/play/{id}` first for mock/custom tracks-API servers on numeric IDs.
+        val preferListen = tracksApiUsesDynamicEndpoints || ':' in trackId
+        val firstError = try {
+            if (preferListen) {
+                return probeDirectAudioStream(listenUrl, q)
+            } else {
+                when (val playResult = fetchJsonOrAudioStream(playUrl, base, q)) {
+                    is PlayOrDirect.Json -> return parseTracksPlayResponse(base, playResult.root, q)
+                    is PlayOrDirect.Audio -> return playResult.stream
+                }
             }
         } catch (e: MonochromeAuthRequiredException) {
             MonochromeSession.markNeedsVerification()
@@ -367,18 +377,22 @@ class MonochromeClient(
             e
         }
 
-        // Newer catalog IDs (`x:...`) and upstream `source-picker.js` serve audio from `/listen/{id}`.
-        val listenUrl = tracksEndpoint(base, listOf("listen", trackId), mapOf("q" to q))
-            .let { url -> attachSessionIfPresent(url, base) }
         return try {
-            probeDirectAudioStream(listenUrl, q)
+            if (preferListen) {
+                when (val playResult = fetchJsonOrAudioStream(playUrl, base, q)) {
+                    is PlayOrDirect.Json -> parseTracksPlayResponse(base, playResult.root, q)
+                    is PlayOrDirect.Audio -> playResult.stream
+                }
+            } else {
+                probeDirectAudioStream(listenUrl, q)
+            }
         } catch (e: MonochromeAuthRequiredException) {
             MonochromeSession.markNeedsVerification()
             throw MonochromeException("Monochrome verification required — tap Verify Monochrome in Sources", e)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
-            throw playError
+            throw firstError
         }
     }
 

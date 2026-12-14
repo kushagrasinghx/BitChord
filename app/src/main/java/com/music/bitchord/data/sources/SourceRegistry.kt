@@ -354,6 +354,22 @@ object SourceRegistry {
     }
 
     /**
+     * True when an enabled, verified Monochrome source outranks YouTube on the
+     * current playback ladder and should get a short start-of-track head-start.
+     */
+    fun hasVerifiedMonochromeAboveYouTube(): Boolean {
+        val playback = activeForPlayback()
+        val ytIndex = playback.indexOfFirst { it.kind == SourceKind.YOUTUBE }
+        if (ytIndex <= 0) return false
+        return playback.take(ytIndex).any { source ->
+            if (source.kind != SourceKind.MONOCHROME) return@any false
+            val cfg = config(source.configId) ?: return@any false
+            if (!MonochromeClient.isMonochromeStBase(cfg.baseUrl)) return@any true
+            !(MonochromeSession.needsVerification.value && MonochromeSession.currentSession() == null)
+        }
+    }
+
+    /**
      * Whether a stream [configId] served may still be played under the ceiling
      * in force — the same test as [activeForPlayback], asked of a stream that
      * was found earlier, under whatever ceiling applied then.

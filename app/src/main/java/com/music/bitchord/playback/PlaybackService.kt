@@ -5925,11 +5925,20 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         val warmedThrough: Long?
+        val upgradedUriParsed = Uri.parse(upgradedUri)
         try {
             warmedThrough = withTimeoutOrNull(UPGRADE_AUDITION_MS) {
                 while (true) {
+                    val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+                    val cachedBytes = AudioCache.cachedBytesFor(upgradedUriParsed)
                     val verdict = withContext(Dispatchers.Main) {
-                        auditionVerdict(audition, at.duration, stream, meter.bytes.get())
+                        auditionVerdict(
+                            audition,
+                            at.duration,
+                            stream,
+                            meter.bytes.get() + cachedBytes,
+                            elapsedMs,
+                        )
                     }
                     when (verdict) {
                         is Audition.Ready -> return@withTimeoutOrNull verdict.bufferedTo
@@ -6010,6 +6019,7 @@ class PlaybackService : MediaLibraryService() {
         previousDuration: Long,
         stream: SourceStream,
         bytesLoaded: Long,
+        elapsedMs: Long,
     ): Audition {
         audition.playerError?.let {
             return Audition.Rejected("${it.errorCodeName} opening ${stream.format.summary}")
@@ -6024,18 +6034,16 @@ class PlaybackService : MediaLibraryService() {
         }
         if (audition.playbackState != Player.STATE_READY) return Audition.Waiting
         val length = audition.duration
-        if (length <= 0) return Audition.Waiting
-        if (previousDuration > 0 && abs(length - previousDuration) > upgradeLengthSlackMs) {
-            return Audition.Rejected("replacement is ${length}ms against ${previousDuration}ms")
-        }
-        // What the decoder was actually configured with, against what the
-        // source said it was sending. The one failure mode a claim cannot
-        // catch, because the claim is the thing that is wrong: a catalogue
-        // advertising FLAC and serving a transcode buys a break in the audio
-        // for no gain whatsoever.
         val mime = audition.audioFormat?.sampleMimeType
         if (mime != null && stream.format.isLossless == true && !NerdStats.isLosslessMime(mime)) {
             return Audition.Rejected("promised ${stream.format.summary}, decoder was handed $mime")
+        }
+        if (length > 0) {
+            if (previousDuration > 0 && abs(length - previousDuration) > upgradeLengthSlackMs + 1_000L) {
+                return Audition.Rejected("replacement is ${length}ms against ${previousDuration}ms")
+            }
+        } else if (elapsedMs < UNBOUNDED_LENGTH_GRACE_MS || !NerdStats.isLosslessMime(mime)) {
+            return Audition.Waiting
         }
         val buffered = audition.bufferedPosition
         // Aimed at where the listener will be, not where they were when this
@@ -6287,6 +6295,7 @@ class PlaybackService : MediaLibraryService() {
         // are still looking — [lookup.isActive] below is what tells those
         // apart, which is the question the old head start answered by timing
         // out rather than by asking.
+        val startedAt = SystemClock.elapsedRealtime()
         val quick: SourceStream? = select {
             lookup.onAwait { it }
             // A fallback that finished without a URL has not won anything.
@@ -6300,6 +6309,15 @@ class PlaybackService : MediaLibraryService() {
             // running. Exactly the case in the report — an age-gated track that
             // YouTube would never serve and a catalogue that had it all along.
             fallback.onAwait { resolved -> if (resolved.isSuccess) null else lookup.await() }
+        } ?: if (lookup.isActive &&
+            fallback.isCompleted &&
+            runCatching { fallback.getCompleted().isSuccess }.getOrDefault(false) &&
+            SourceRegistry.hasVerifiedMonochromeAboveYouTube()
+        ) {
+            val graceLeft = (MONOCHROME_HEAD_START_MS - (SystemClock.elapsedRealtime() - startedAt)).coerceAtLeast(0L)
+            if (graceLeft > 0L) withTimeoutOrNull(graceLeft) { lookup.await() } else null
+        } else {
+            null
         }
 
         // A manifest cannot be substituted here, however good it is. This
@@ -10651,6 +10669,8 @@ class PlaybackService : MediaLibraryService() {
          * enough that a dead server costs a pause rather than a stall.
          */
         const val SUBSTITUTE_TIMEOUT_MS = 20_000L
+        private const val MONOCHROME_HEAD_START_MS = 2_500L
+        private const val UNBOUNDED_LENGTH_GRACE_MS = 4_000L
 
         /**
          * How much of a track has to be left for a mid-track quality swap to
@@ -10745,7 +10765,7 @@ class PlaybackService : MediaLibraryService() {
          * put the swap point back on the network. Twelve seconds is comfortably
          * more than either.
          */
-        const val UPGRADE_PREBUFFER_MS = 12_000L
+        const val UPGRADE_PREBUFFER_MS = 4_000L
 
         /**
          * How much of the upgraded file's opening is fetched before the
@@ -10757,7 +10777,7 @@ class PlaybackService : MediaLibraryService() {
          * the first audio frame routinely run to hundreds of kilobytes, and a
          * range that stops short of the first frame buys nothing at all.
          */
-        const val UPGRADE_HEADER_BYTES = 1L * 1024 * 1024
+        const val UPGRADE_HEADER_BYTES = 256L * 1024
 
         /** Loaded media bytes an audition needs before its buffered position is believed. */
         const val MIN_PROVEN_LOAD_BYTES = UPGRADE_HEADER_BYTES

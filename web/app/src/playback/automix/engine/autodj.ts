@@ -9,14 +9,16 @@
 // 12-second equal-power crossfade. The handoff to the incoming track happens
 // at the blend's midpoint, where the phone's CrossfadeController hands over.
 import type { TrackAnalysis } from '../analysis/types';
+import { classifyOutro, type AutomixOutroMode } from '../analysis/outroClassifier';
 import { collectGarbage } from '@/lib/gc';
 import { analyzer } from '../analysis/analyzer';
 import type { Deck } from './deck';
 import type { Candidate } from './selector';
-import { scheduleTransition, plannedBars, MIN_GRID_CONFIDENCE, type TransitionPlan } from './transition-scheduler';
+import { scheduleTransition, scheduleGaplessTransition, plannedBars, MIN_GRID_CONFIDENCE, type TransitionPlan } from './transition-scheduler';
 import { asOutgoing, gridOf, phraseAtOrBefore } from './grid';
 import type { LoopDeck } from './loopDeck';
 import {
+  findActiveAudioBounds,
   IN_REGION_SEC,
   mixBeatPhaseAt,
   mixPositionAt,
@@ -36,6 +38,28 @@ export interface QueuedTrack {
   videoId: string;
   title: string;
   artist: string;
+  albumId?: string | null;
+  albumName?: string | null;
+  trackIndex?: number | null;
+  sourceType?: string | null;
+  shuffled?: boolean;
+}
+
+/** True when two queued tracks are consecutive songs from the same album played in order. */
+export function shouldGaplessAlbumTransition(from: QueuedTrack, to: QueuedTrack): boolean {
+  if (from.shuffled || to.shuffled) return false;
+  const sameAlbumId = !!from.albumId && !!to.albumId && from.albumId === to.albumId;
+  const sameAlbumName =
+    !!from.albumName &&
+    !!to.albumName &&
+    from.albumName.trim().toLowerCase() === to.albumName.trim().toLowerCase() &&
+    from.sourceType === 'album' &&
+    to.sourceType === 'album';
+  if (!sameAlbumId && !sameAlbumName) return false;
+  if (typeof from.trackIndex === 'number' && typeof to.trackIndex === 'number') {
+    return to.trackIndex === from.trackIndex + 1;
+  }
+  return from.sourceType === 'album' && to.sourceType === 'album';
 }
 
 /** What the player gives the mix loop: its decks and its queue. */
@@ -48,6 +72,8 @@ export interface AutomixHost {
   current(): QueuedTrack | null;
   /** What the queue plays next on its own (repeat and AutoPlay applied), or null at the end. */
   next(): QueuedTrack | null;
+  /** Up to [limit] upcoming tracks after the current one, for background pre-analysis. */
+  upcoming?(limit: number): QueuedTrack[];
   /** Loads [videoId] onto the back deck, paused. Resolves false if it can't play. */
   loadBack(videoId: string): Promise<boolean>;
   /** The blend's midpoint: the incoming track becomes the one playing, as far as the app knows. */
@@ -97,6 +123,7 @@ export interface MixWindow {
   videoId: string;
   startSec: number;
   endSec: number;
+  reason?: string | null;
 }
 
 const PRELOAD_WINDOW_SEC = 60;
@@ -115,6 +142,27 @@ const EMERGENCY_REMAINING_SEC = 10;
  */
 export class AutoDJ {
   transitionBars = 16;
+  private _outroMode: AutomixOutroMode = 'smart';
+
+  get outroMode(): AutomixOutroMode {
+    return this._outroMode;
+  }
+
+  set outroMode(mode: AutomixOutroMode) {
+    if (this._outroMode === mode) return;
+    this._outroMode = mode;
+    this.invalidateOutroPlan();
+  }
+
+  /** Re-evaluates any prepared loop mix or mix window when outro rules change mid-track. */
+  invalidateOutroPlan(videoId?: string): void {
+    if (videoId && this.currentKey && this.currentKey !== videoId) return;
+    this.loopPlan = null;
+    this.loopPreparing = null;
+    this.window = null;
+    if (this.state === 'playing') void this.tick();
+    else this.push();
+  }
 
   private state: AutoDJState = 'idle';
   private history: string[] = [];
@@ -138,6 +186,7 @@ export class AutoDJ {
   private loopTimes: LoopMixTimes | null = null;
   private loopDecks: [LoopDeck, LoopDeck] | null = null;
   private beatSec: number | null = null;
+  private trimBounds: { key: string; outTrimEndSec: number | null; inTrimStartSec: number | null } | null = null;
 
   constructor(
     private host: AutomixHost,
@@ -328,6 +377,31 @@ export class AutoDJ {
       analyzer.request(queued.videoId, tags(queued), true);
       // and the playing track ahead of it, if it's still waiting: its mix-out comes first
       analyzer.request(playing.videoId, tags(playing), true);
+      // Pre-analyze 3-5 tracks ahead in the queue at background priority.
+      const ahead = this.host.upcoming?.(5) ?? [];
+      for (const track of ahead.slice(1)) {
+        if (track.videoId !== playing.videoId && track.videoId !== queued.videoId) {
+          analyzer.request(track.videoId, tags(track), false);
+        }
+      }
+
+      // Apple Music behavior: consecutive album tracks played in order use gapless playback.
+      if (shouldGaplessAlbumTransition(playing, queued)) {
+        this.bothAnalyzed = false;
+        this.window = null;
+        this.beatSec = null;
+        this.loopPlan = null;
+        const remaining = this.trackRemaining();
+        if (this.nextKey && this.nextLoadedKey !== this.nextKey && remaining < PRELOAD_WINDOW_SEC) {
+          await this.loadNext(this.nextKey);
+        }
+        const ready = this.nextKey !== null && this.nextLoadedKey === this.nextKey;
+        if (ready && remaining < SCHEDULE_WINDOW_SEC) {
+          this.scheduleGapless(playing, queued);
+        }
+        this.push();
+        return;
+      }
 
       // BitChord, as the phone: only with both songs analysed is there a mix
       // to plan. Until then nothing is drawn on the seek bar, and if they
@@ -338,7 +412,8 @@ export class AutoDJ {
       const cur = asOutgoing(
         this.bothAnalyzed ? this.currentAnalysis()! : stubAnalysis(playing, front.durationSec),
       );
-      if (this.bothAnalyzed && !this.loopPlan && this.trackRemaining() < LOOP_PREPARE_SEC) {
+      const outroProfile = this.bothAnalyzed ? classifyOutro(cur, cur.durationSec, this.outroMode) : null;
+      if (this.bothAnalyzed && !outroProfile?.preserveOutro && !this.loopPlan && this.trackRemaining() < LOOP_PREPARE_SEC) {
         void this.prepareLoopMix(cur, analyzer.get(queued.videoId)!);
       }
       const remaining = this.timeToMixOut(cur);
@@ -376,10 +451,13 @@ export class AutoDJ {
       return t0 === null ? 0 : Math.max(0, t0 - now);
     }
     if (this.loopPlan) this.loopPlan = null; // the playhead went past it
+    const outroProfile = classifyOutro(cur, cur.durationSec, this.outroMode);
     const grid = gridOf(cur);
     if (!grid || cur.gridConfidence < MIN_GRID_CONFIDENCE) {
-      const target = (cur.outroStartSec ?? cur.durationSec) - 12;
-      this.window = { videoId: cur.fileKey, startSec: Math.max(0, target), endSec: Math.max(0, target) + 12 };
+      const anchor = outroProfile.preserveOutro ? outroProfile.mixOutAnchorSec : (cur.outroStartSec ?? cur.durationSec);
+      const len = outroProfile.preserveOutro && outroProfile.archetype === 'cold-ending' ? 4 : 12;
+      const target = Math.max(0, anchor - len);
+      this.window = { videoId: cur.fileKey, startSec: target, endSec: target + len, reason: outroProfile.reason };
       this.beatSec = null;
       return Math.max(0, target - pos);
     }
@@ -387,12 +465,14 @@ export class AutoDJ {
     const effBpm = grid.bpm * outRate;
     const next = this.nextKey ? analyzer.get(this.nextKey) : null;
     // the same length the scheduler will choose for this pair (a filter mix runs longer than a weak-grid blend)
-    const bars = plannedBars(this.transitionBars, cur, next ?? null, outRate);
+    const bars = plannedBars(this.transitionBars, cur, next ?? null, outRate, this.outroMode);
     const blendOutputSec = bars * 4 * (60 / effBpm);
     const blendInputSec = blendOutputSec * outRate;
-    let mixOut = phraseAtOrBefore(grid, (cur.outroStartSec ?? cur.durationSec) - blendInputSec);
-    mixOut = Math.min(mixOut, phraseAtOrBefore(grid, cur.durationSec - blendInputSec - grid.barSec));
-    this.window = { videoId: cur.fileKey, startSec: mixOut, endSec: mixOut + blendInputSec };
+    const anchor = outroProfile.preserveOutro ? outroProfile.mixOutAnchorSec : (cur.outroStartSec ?? cur.durationSec);
+    const latestBase = outroProfile.preserveOutro ? cur.durationSec : cur.durationSec - grid.barSec;
+    let mixOut = phraseAtOrBefore(grid, anchor - blendInputSec);
+    mixOut = Math.min(mixOut, phraseAtOrBefore(grid, latestBase - blendInputSec));
+    this.window = { videoId: cur.fileKey, startSec: mixOut, endSec: mixOut + blendInputSec, reason: outroProfile.reason };
     this.beatSec = grid.beatSec / outRate;
     const t0 = front.timeline.ctxTimeAt(mixOut, now);
     return t0 === null ? 0 : Math.max(0, t0 - now);
@@ -422,6 +502,8 @@ export class AutoDJ {
     to.lock(from);
     to.setVolume(1);
     to.eq.reset();
+    const pairKey = `${cur.fileKey}>${next.fileKey}`;
+    const trim = this.trimBounds?.key === pairKey ? this.trimBounds : null;
     this.plan = scheduleTransition({
       from,
       to,
@@ -429,19 +511,51 @@ export class AutoDJ {
       toAnalysis: next,
       bars: this.transitionBars,
       forceNow,
+      outTrimEndSec: trim?.outTrimEndSec ?? null,
+      inTrimStartSec: trim?.inTrimStartSec ?? null,
+      outroMode: this.outroMode,
     });
     this.blend = { from, to, handedOff: false };
     const outRate = from.timeline.rateAt(this.host.ctx.currentTime) || 1;
+    const outroProfile = classifyOutro(cur, trim?.outTrimEndSec ?? cur.durationSec, this.outroMode);
     this.window = {
       videoId: cur.fileKey,
       startSec: this.plan.mixOutTrackTime,
       endSec: this.plan.mixOutTrackTime + this.plan.durationSec * outRate,
+      reason: this.plan.reason ?? outroProfile.reason,
     };
     if (!this.bothAnalyzed) this.window = null;
     const grid = this.plan.style === 'crossfade' ? null : gridOf(cur);
     this.beatSec = grid ? grid.beatSec / outRate : null;
     this.state = 'scheduled';
     this.onTransition?.(cur, next, this.plan, this.transitionBars);
+  }
+
+  private scheduleGapless(playing: QueuedTrack, queued: QueuedTrack): void {
+    if (!this.nextKey) return;
+    const from = this.host.front();
+    const to = this.host.back();
+    const cur = this.currentAnalysis() ?? stubAnalysis(playing, from.durationSec);
+    const next = analyzer.get(queued.videoId) ?? stubAnalysis(queued, to.durationSec);
+    const pairKey = `${cur.fileKey}>${next.fileKey}`;
+    const trim = this.trimBounds?.key === pairKey ? this.trimBounds : null;
+    to.lock(from);
+    to.setVolume(1);
+    to.eq.reset();
+    this.plan = scheduleGaplessTransition({
+      from,
+      to,
+      fromAnalysis: cur,
+      toAnalysis: next,
+      bars: 0,
+      outTrimEndSec: trim?.outTrimEndSec ?? null,
+      inTrimStartSec: trim?.inTrimStartSec ?? null,
+    });
+    this.blend = { from, to, handedOff: false };
+    this.window = null;
+    this.beatSec = null;
+    this.state = 'scheduled';
+    this.onTransition?.(cur, next, this.plan, 0);
   }
 
   /**
@@ -475,8 +589,11 @@ export class AutoDJ {
       if (!stillWanted()) return;
       const inRegion = regionOf(await ctx.decodeAudioData(inBytes.slice(0)), 0, Math.min(next.durationSec, IN_REGION_SEC));
       if (!stillWanted()) return;
+      const outBounds = findActiveAudioBounds(outRegion);
+      const inBounds = findActiveAudioBounds(inRegion);
+      this.trimBounds = { key, outTrimEndSec: outBounds.endSec, inTrimStartSec: inBounds.startSec };
       const pos = this.host.front().expectedTrackTime ?? 0;
-      const plan = planLoopMix(outGrid, outRegion, next, inRegion, pos + LOOP_SETUP_SEC, { out: outSung, in: inSung });
+      const plan = planLoopMix(outGrid, outRegion, next, inRegion, pos + LOOP_SETUP_SEC, { out: outSung, in: inSung }, 0.12);
       if (!plan) return;
       const [outDeck, inDeck] = this.loopDecks;
       await outDeck.load(cur.fileKey, outRegion);

@@ -2,6 +2,8 @@
 // AGPL-3.0-only: see ./LICENSE and ./NOTICE.md in playback/automix.
 
 import type { TrackAnalysis } from '../analysis/types';
+import { camelotScore, formatCamelot } from '../analysis/camelot';
+import { classifyOutro, hasVocalOverlap, type AutomixOutroMode } from '../analysis/outroClassifier';
 import type { Deck } from './deck';
 import { gridOf, phraseAtOrBefore, phraseAtOrAfter, downbeatAtOrAfter, BEATS_PER_BAR } from './grid';
 
@@ -14,6 +16,12 @@ export interface TransitionRequest {
   bars: number;
   /** Start at the outgoing track's next downbeat instead of its natural mix-out point. */
   forceNow?: boolean;
+  /** Trimmed end of active audio on outgoing track (skips trailing silence < -40 dB). */
+  outTrimEndSec?: number | null;
+  /** Trimmed start of active audio on incoming track (skips leading silence < -40 dB). */
+  inTrimStartSec?: number | null;
+  /** Outro preservation style ('smart' | 'full-outros' | 'club-mix'). */
+  outroMode?: AutomixOutroMode;
 }
 
 export interface TransitionPlan {
@@ -32,11 +40,32 @@ export interface TransitionPlan {
   /**
    * BitChord: how the blend is played. 'blend' is AutoMix's beatmatch;
    * 'filter' the phone's DJ_FILTER for a pair that can't be beatmatched;
-   * 'crossfade' AutoMix's fallback.
+   * 'crossfade' AutoMix's fallback; 'gapless' for consecutive album tracks.
    */
-  style: 'blend' | 'filter' | 'crossfade' | 'loop';
+  style: 'blend' | 'filter' | 'crossfade' | 'loop' | 'gapless';
   /** BitChord: why a pair wasn't beatmatched, for stats for nerds. */
   reason: string | null;
+}
+
+export const MIN_KEY_CONFIDENCE = 0.4;
+
+/**
+ * Harmonic compatibility gate using the Camelot wheel: when both tracks have
+ * confident key detections, require Camelot distance <= 2 (score > 0).
+ */
+export function isHarmonicCompatible(
+  from: Pick<TrackAnalysis, 'camelot' | 'keyConfidence'>,
+  to: Pick<TrackAnalysis, 'camelot' | 'keyConfidence'>,
+): { ok: boolean; reason: string | null } {
+  if (!from.camelot || !to.camelot) return { ok: true, reason: null };
+  if (from.keyConfidence < MIN_KEY_CONFIDENCE || to.keyConfidence < MIN_KEY_CONFIDENCE) {
+    return { ok: true, reason: null };
+  }
+  if (camelotScore(from.camelot, to.camelot) > 0) return { ok: true, reason: null };
+  return {
+    ok: false,
+    reason: `keys ${formatCamelot(from.camelot)} → ${formatCamelot(to.camelot)} clash`,
+  };
 }
 
 // Below this, a beat-lock is more likely confidently WRONG than right (a
@@ -62,6 +91,11 @@ export function effectiveBlendBars(
   toConfidence: number,
 ): number {
   const conf = Math.min(fromConfidence, toConfidence);
+  if (requestedBars <= 0) {
+    if (conf >= 0.75) return 16;
+    if (conf >= 0.45) return 8;
+    return 4;
+  }
   if (conf >= 0.6) return requestedBars;
   if (conf >= 0.45) return Math.min(requestedBars, 8);
   return Math.min(requestedBars, 4);
@@ -99,6 +133,11 @@ export function scheduleTransition(req: TransitionRequest): TransitionPlan {
   }
   if (!gridsUsable) return scheduleFilterMix(req, earliest, fromGrid, null, 'next song has no beat grid');
 
+  const harmonic = isHarmonicCompatible(fromAnalysis, toAnalysis);
+  if (!harmonic.ok) {
+    return scheduleFallback(req, earliest, harmonic.reason);
+  }
+
   const outRate = from.timeline.rateAt(now) || 1;
   const effectiveFromBpm = fromGrid.bpm * outRate;
   // fold half/double-time so the stretch stays near 1 (64 vs 128 BPM still beat-locks)
@@ -106,31 +145,54 @@ export function scheduleTransition(req: TransitionRequest): TransitionPlan {
   const rate = [rawRate, rawRate / 2, rawRate * 2].reduce((best, r) =>
     Math.abs(r - 1) < Math.abs(best - 1) ? r : best,
   );
-  // tempo gap too wide to beatmatch musically. BitChord: the next song slowed
-  // at most 10% or sped up at most 25% (stretchAllowed) rather than AutoMix's
-  // 8%; past it, a filter mix.
+  // tempo gap too wide to beatmatch musically (±12% cap); past it, a filter mix.
   if (!stretchAllowed(rate)) {
     return scheduleFilterMix(req, earliest, fromGrid, toGrid, `tempos ${Math.round(Math.abs(rate - 1) * 100)}% apart`);
   }
+  const effectiveOutEnd = Math.min(fromAnalysis.durationSec, req.outTrimEndSec ?? fromAnalysis.durationSec);
+  const effectiveInStart = Math.max(0, req.inTrimStartSec ?? 0);
+  const outroProfile = classifyOutro(fromAnalysis, effectiveOutEnd, req.outroMode ?? 'smart');
+
   // blend length measured in output seconds at the outgoing tempo
-  const effBars = effectiveBlendBars(bars, fromAnalysis.gridConfidence, toAnalysis.gridConfidence);
+  let effBars = effectiveBlendBars(bars, fromAnalysis.gridConfidence, toAnalysis.gridConfidence);
+  if (outroProfile.maxBlendBars !== null) effBars = Math.min(effBars, outroProfile.maxBlendBars);
   const durationSec = effBars * BEATS_PER_BAR * (60 / effectiveFromBpm);
+
+  // --- incoming mix-in point (track time) ---
+  const introEnd = Math.max(effectiveInStart, toAnalysis.introEndSec ?? 0);
+  const fullEnergyPhrase = phraseAtOrAfter(toGrid, Math.max(introEnd, toGrid.downbeatSec));
+  let mixInTrackTime = fullEnergyPhrase - durationSec * rate;
+  const minInStart = Math.max(toGrid.downbeatSec, effectiveInStart);
+  if (mixInTrackTime < minInStart) mixInTrackTime = minInStart;
 
   // --- outgoing mix-out point (track time) ---
   let mixOutTrackTime: number;
   const fromPos = from.expectedTrackTime ?? 0;
+  const blendInputSec = durationSec * outRate;
   if (forceNow) {
     const earliestTrack = from.timeline.trackTimeAt(earliest) ?? fromPos;
     mixOutTrackTime = downbeatAtOrAfter(fromGrid, earliestTrack);
   } else {
-    const outro = fromAnalysis.outroStartSec ?? fromAnalysis.durationSec;
-    const blendInputSec = durationSec * outRate;
+    const outro = outroProfile.preserveOutro
+      ? outroProfile.mixOutAnchorSec
+      : Math.min(effectiveOutEnd, fromAnalysis.outroStartSec ?? effectiveOutEnd);
     mixOutTrackTime = phraseAtOrBefore(fromGrid, outro - blendInputSec);
-    const latestStart = fromAnalysis.durationSec - blendInputSec - fromGrid.barSec;
+    const latestBase = outroProfile.preserveOutro ? effectiveOutEnd : effectiveOutEnd - fromGrid.barSec;
+    const latestStart = latestBase - blendInputSec;
     mixOutTrackTime = Math.min(mixOutTrackTime, phraseAtOrBefore(fromGrid, latestStart));
     if (mixOutTrackTime < fromPos) {
       // too late for the natural point — go at the next phrase instead
       mixOutTrackTime = phraseAtOrAfter(fromGrid, from.timeline.trackTimeAt(earliest) ?? fromPos);
+    }
+    // Avoid singing-over-singing clashes when shifting forward 1-2 bars stays inside the track.
+    if (hasVocalOverlap(fromAnalysis.vocals, mixOutTrackTime, toAnalysis.vocals, mixInTrackTime, durationSec * rate)) {
+      for (let shift = 1; shift <= 2; shift++) {
+        const candidateOut = mixOutTrackTime + shift * fromGrid.barSec;
+        if (candidateOut + blendInputSec <= effectiveOutEnd && !hasVocalOverlap(fromAnalysis.vocals, candidateOut, toAnalysis.vocals, mixInTrackTime, durationSec * rate)) {
+          mixOutTrackTime = candidateOut;
+          break;
+        }
+      }
     }
   }
 
@@ -140,12 +202,6 @@ export function scheduleTransition(req: TransitionRequest): TransitionPlan {
     t0 = from.timeline.ctxTimeAt(mixOutTrackTime, now);
     if (t0 === null) return scheduleFallback(req, earliest);
   }
-
-  // --- incoming mix-in point (track time) ---
-  const introEnd = toAnalysis.introEndSec ?? 0;
-  const fullEnergyPhrase = phraseAtOrAfter(toGrid, Math.max(introEnd, toGrid.downbeatSec));
-  let mixInTrackTime = fullEnergyPhrase - durationSec * rate;
-  if (mixInTrackTime < toGrid.downbeatSec) mixInTrackTime = toGrid.downbeatSec;
 
   // --- schedule transport ---
   to.playAt({ ctxTime: t0, trackTime: mixInTrackTime, rate });
@@ -173,7 +229,7 @@ export function scheduleTransition(req: TransitionRequest): TransitionPlan {
   });
   glideRateToUnity(to, rate, tEnd);
 
-  return { t0, durationSec, mixInTrackTime, mixOutTrackTime, rate, fallback: false, style: 'blend', reason: null };
+  return { t0, durationSec, mixInTrackTime, mixOutTrackTime, rate, fallback: false, style: 'blend', reason: outroProfile.preserveOutro ? outroProfile.reason : null };
 }
 
 /**
@@ -187,30 +243,30 @@ export function plannedBars(
   fromAnalysis: TrackAnalysis,
   toAnalysis: TrackAnalysis | null,
   outRate: number,
+  outroMode: AutomixOutroMode = 'smart',
 ): number {
+  const outroProfile = classifyOutro(fromAnalysis, fromAnalysis.durationSec, outroMode);
+  const cap = (bars: number) => (outroProfile.maxBlendBars !== null ? Math.min(bars, outroProfile.maxBlendBars) : bars);
   const fromGrid = gridOf(fromAnalysis);
   const toGrid = toAnalysis ? gridOf(toAnalysis) : null;
-  if (!toAnalysis) return effectiveBlendBars(requestedBars, fromAnalysis.gridConfidence, 1);
-  if (!fromGrid || !toGrid || toAnalysis.gridConfidence < MIN_GRID_CONFIDENCE) return Math.min(requestedBars, FILTER_MAX_BARS);
+  const filterCap = requestedBars <= 0 ? (fromAnalysis.gridConfidence >= 0.6 ? FILTER_MAX_BARS : 4) : Math.min(requestedBars, FILTER_MAX_BARS);
+  if (!toAnalysis) return cap(effectiveBlendBars(requestedBars, fromAnalysis.gridConfidence, 1));
+  if (!fromGrid || !toGrid || toAnalysis.gridConfidence < MIN_GRID_CONFIDENCE) return cap(filterCap);
+  if (!isHarmonicCompatible(fromAnalysis, toAnalysis).ok) return cap(effectiveBlendBars(requestedBars, fromAnalysis.gridConfidence, toAnalysis.gridConfidence));
   const raw = (fromGrid.bpm * outRate) / toGrid.bpm;
   const rate = [raw, raw / 2, raw * 2].reduce((best, r) => (Math.abs(r - 1) < Math.abs(best - 1) ? r : best));
-  if (!stretchAllowed(rate)) return Math.min(requestedBars, FILTER_MAX_BARS);
-  return effectiveBlendBars(requestedBars, fromAnalysis.gridConfidence, toAnalysis.gridConfidence);
+  if (!stretchAllowed(rate)) return cap(filterCap);
+  return cap(effectiveBlendBars(requestedBars, fromAnalysis.gridConfidence, toAnalysis.gridConfidence));
 }
 
 /**
- * BitChord: how far the element blend may stretch the incoming song (the
- * user's call, 2026-10-23; the phone's STRETCH_WINDOW is 0.9..1.1). [rate] is
- * the incoming song's playback rate, outgoing BPM over incoming BPM:
- * - below 1, the incoming song is slowed down: at most 10%;
- * - above 1, it is sped up: at most 25%.
- * The loop mix ramps any gap; this is for the blend it falls back on.
+ * Symmetric ±12% tempo stretch gate after 1x/2x/0.5x folding.
  */
 export function stretchAllowed(rate: number): boolean {
-  return rate >= 1 ? rate - 1 <= MAX_SPEED_UP : 1 - rate <= MAX_SLOW_DOWN;
+  return rate >= 1 ? rate - 1 <= MAX_SPEED_UP + 1e-6 : 1 - rate <= MAX_SLOW_DOWN + 1e-6;
 }
-const MAX_SLOW_DOWN = 0.1;
-const MAX_SPEED_UP = 0.25;
+const MAX_SLOW_DOWN = 0.12;
+const MAX_SPEED_UP = 0.12;
 /** BitChord: a filter mix is at most this many outgoing bars (the phone's DJ_FILTER length). */
 const FILTER_MAX_BARS = 8;
 
@@ -234,7 +290,14 @@ function scheduleFilterMix(
   const now = ctx.currentTime;
   const outRate = from.timeline.rateAt(now) || 1;
   const barOutSec = fromGrid.barSec / outRate;
-  let bars = Math.min(req.bars, FILTER_MAX_BARS);
+  const outroProfile = classifyOutro(
+    fromAnalysis,
+    Math.min(fromAnalysis.durationSec, req.outTrimEndSec ?? fromAnalysis.durationSec),
+    req.outroMode ?? 'smart',
+  );
+  const requested = req.bars <= 0 ? (fromAnalysis.gridConfidence >= 0.6 ? FILTER_MAX_BARS : 4) : req.bars;
+  let bars = Math.min(requested, FILTER_MAX_BARS);
+  if (outroProfile.maxBlendBars !== null) bars = Math.min(bars, outroProfile.maxBlendBars);
   let durationSec = bars * barOutSec;
   let blendInputSec = durationSec * outRate;
 
@@ -243,10 +306,27 @@ function scheduleFilterMix(
   if (forceNow) {
     mixOutTrackTime = downbeatAtOrAfter(fromGrid, from.timeline.trackTimeAt(earliest) ?? fromPos);
   } else {
-    const outro = fromAnalysis.outroStartSec ?? fromAnalysis.durationSec;
+    const outro = outroProfile.preserveOutro
+      ? outroProfile.mixOutAnchorSec
+      : (fromAnalysis.outroStartSec ?? fromAnalysis.durationSec);
     mixOutTrackTime = phraseAtOrBefore(fromGrid, outro - blendInputSec);
-    mixOutTrackTime = Math.min(mixOutTrackTime, phraseAtOrBefore(fromGrid, fromAnalysis.durationSec - blendInputSec - fromGrid.barSec));
+    const latestBase = outroProfile.preserveOutro ? fromAnalysis.durationSec : fromAnalysis.durationSec - fromGrid.barSec;
+    mixOutTrackTime = Math.min(mixOutTrackTime, phraseAtOrBefore(fromGrid, latestBase - blendInputSec));
     if (mixOutTrackTime < fromPos) mixOutTrackTime = phraseAtOrAfter(fromGrid, from.timeline.trackTimeAt(earliest) ?? fromPos);
+    const inHint = mixInTrackTimeHint(toAnalysis, toGrid, req.inTrimStartSec);
+    const effectiveOutEnd = Math.min(fromAnalysis.durationSec, req.outTrimEndSec ?? fromAnalysis.durationSec);
+    if (hasVocalOverlap(fromAnalysis.vocals, mixOutTrackTime, toAnalysis.vocals, inHint, durationSec)) {
+      for (let shift = 1; shift <= 2; shift++) {
+        const candidateOut = mixOutTrackTime + shift * fromGrid.barSec;
+        if (
+          candidateOut + blendInputSec <= effectiveOutEnd &&
+          !hasVocalOverlap(fromAnalysis.vocals, candidateOut, toAnalysis.vocals, inHint, durationSec)
+        ) {
+          mixOutTrackTime = candidateOut;
+          break;
+        }
+      }
+    }
   }
   let t0 = from.timeline.ctxTimeAt(mixOutTrackTime, now);
   if (t0 === null || t0 < earliest) {
@@ -264,7 +344,7 @@ function scheduleFilterMix(
   }
 
   // the incoming track from its first downbeat (its intro is what a filter mix is for)
-  const mixInTrackTime = toGrid ? toGrid.downbeatSec : Math.min(toAnalysis.introEndSec ?? 0, 1);
+  const mixInTrackTime = mixInTrackTimeHint(toAnalysis, toGrid, req.inTrimStartSec);
   to.playAt({ ctxTime: t0, trackTime: mixInTrackTime, rate: 1 });
   from.pauseAt(t0 + durationSec + 0.05);
   applyEqualPowerCross(from.gain.gain, to.gain.gain, t0, durationSec);
@@ -303,13 +383,27 @@ const FILTER_HP_END_HZ = 1800;
 /** Where the incoming low-pass starts: kick and bass only, the rest arriving as it opens. */
 const FILTER_LP_START_HZ = 350;
 
-/** No usable grid: plain equal-power volume fade, no beatmatch, no EQ moves. */
+function mixInTrackTimeHint(
+  toAnalysis: TrackAnalysis,
+  toGrid: ReturnType<typeof gridOf>,
+  inTrimStartSec?: number | null,
+): number {
+  return toGrid ? toGrid.downbeatSec : Math.max(inTrimStartSec ?? 0, Math.min(toAnalysis.introEndSec ?? 0, 1));
+}
+
+/** No usable grid or incompatible keys: plain equal-power volume fade, no beatmatch, no EQ moves. */
 function scheduleFallback(req: TransitionRequest, earliest: number, reason: string | null = null): TransitionPlan {
-  const { from, to, toAnalysis } = req;
+  const { from, to, fromAnalysis, toAnalysis } = req;
   const ctx = from.ctx;
-  const durationSec = 12;
+  const effectiveOutEnd = Math.min(fromAnalysis.durationSec, req.outTrimEndSec ?? fromAnalysis.durationSec);
+  const outroProfile = classifyOutro(fromAnalysis, effectiveOutEnd, req.outroMode ?? 'smart');
+  const durationSec = outroProfile.preserveOutro
+    ? outroProfile.archetype === 'cold-ending'
+      ? 4
+      : 6
+    : 12;
   const t0 = earliest;
-  const mixInTrackTime = toAnalysis.introEndSec ?? 0;
+  const mixInTrackTime = Math.max(req.inTrimStartSec ?? 0, toAnalysis.introEndSec ?? 0);
   to.playAt({ ctxTime: t0, trackTime: mixInTrackTime, rate: 1 });
   from.pauseAt(t0 + durationSec + 0.05);
   applyEqualPowerCross(from.gain.gain, to.gain.gain, t0, durationSec);
@@ -325,7 +419,39 @@ function scheduleFallback(req: TransitionRequest, earliest: number, reason: stri
     rate: 1,
     fallback: true,
     style: 'crossfade',
-    reason,
+    reason: reason ?? (outroProfile.preserveOutro ? outroProfile.reason : null),
+  };
+}
+
+/** Gapless transition for consecutive album tracks played in order. */
+export function scheduleGaplessTransition(req: TransitionRequest): TransitionPlan {
+  const { from, to, fromAnalysis } = req;
+  const ctx = from.ctx;
+  const now = ctx.currentTime;
+  const earliest = now + Math.max(from.scheduleAhead, to.scheduleAhead) + 0.1;
+  const outEnd = Math.min(fromAnalysis.durationSec, req.outTrimEndSec ?? fromAnalysis.durationSec);
+  const mixOutTrackTime = Math.max(from.expectedTrackTime ?? 0, outEnd - 0.04);
+  let t0 = from.timeline.ctxTimeAt(mixOutTrackTime, now);
+  if (t0 === null || t0 < earliest) t0 = earliest;
+  const mixInTrackTime = Math.max(0, req.inTrimStartSec ?? 0);
+  const durationSec = 0.04;
+
+  to.playAt({ ctxTime: t0, trackTime: mixInTrackTime, rate: 1 });
+  from.pauseAt(t0 + durationSec + 0.02);
+  applyEqualPowerCross(from.gain.gain, to.gain.gain, t0, durationSec);
+  scheduleAfter(ctx, t0 + durationSec + 0.1, () => {
+    from.eq.reset();
+    from.setVolume(1);
+  });
+  return {
+    t0,
+    durationSec,
+    mixInTrackTime,
+    mixOutTrackTime,
+    rate: 1,
+    fallback: false,
+    style: 'gapless',
+    reason: 'consecutive album tracks',
   };
 }
 

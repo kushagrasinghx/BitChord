@@ -10,7 +10,7 @@ import { ensureAppFolders } from './appPaths';
  * and only files inside that folder can be revealed.
  */
 const MAX_BYTES = 1024 * 1024 * 1024;
-const AUDIO_EXTENSIONS = new Set(['.flac', '.m4a', '.mp3', '.opus', '.ogg', '.webm', '.wav', '.aac', '.alac', '.mp4']);
+const AUDIO_EXTENSIONS = new Set(['.flac', '.m4a', '.mp3', '.opus', '.ogg', '.webm', '.wav', '.aac', '.alac', '.mp4', '.lrc']);
 
 function downloadsDir(): string {
   return join(ensureAppFolders(), 'downloads');

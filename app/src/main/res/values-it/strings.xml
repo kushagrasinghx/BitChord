@@ -881,6 +881,7 @@
     <string name="listen_together_top_bar_fallback">Riserva · %1$s</string>
 
     <string name="vietnamese">Vietnamita</string>
+    <string name="swedish">Svedese</string>
 
     <string name="miscellaneous_footer">Quando attivo, chiudere l\'app dalla schermata delle app recenti interrompe anche la riproduzione musicale.</string>
 
@@ -1646,4 +1647,8 @@
     <string name="source_proxy_test">Verifica il proxy di questa fonte</string>
     <string name="auto_play_on_bluetooth_connection">Riproduzione automatica alla connessione Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Riprende la riproduzione quando si collegano cuffie o un altoparlante Bluetooth, a meno che tu non l\'abbia messa in pausa</string>
+    <string name="disable_artist_video">Disattiva il video in loop dell\'artista</string>
+    <string name="disable_artist_video_subtitle">Mostra una foto fissa al posto del video in loop nelle pagine degli artisti e nelle scelte top della Home</string>
+    <string name="keep_screen_on">Mantieni lo schermo acceso</string>
+    <string name="keep_screen_on_subtitle">Mantiene lo schermo acceso mentre In riproduzione è aperto; il timeout del dispositivo resta invariato</string>
 </resources>

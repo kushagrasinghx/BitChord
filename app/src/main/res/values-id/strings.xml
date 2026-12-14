@@ -800,6 +800,7 @@
     <string name="listen_together_top_bar_fallback">Cadangan · %1$s</string>
 
     <string name="vietnamese">Vietnam</string>
+    <string name="swedish">Swedia</string>
 
     <string name="miscellaneous_footer">Jika diaktifkan, menutup aplikasi dari layar aplikasi terbaru juga akan menghentikan pemutaran musik.</string>
 
@@ -1673,4 +1674,8 @@
     <string name="source_proxy_test">Uji proksi sumber ini</string>
     <string name="auto_play_on_bluetooth_connection">Putar otomatis saat Bluetooth tersambung</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Melanjutkan pemutaran saat headphone atau speaker Bluetooth tersambung, kecuali Anda menjedanya sendiri</string>
+    <string name="disable_artist_video">Nonaktifkan video berulang artis</string>
+    <string name="disable_artist_video_subtitle">Menampilkan foto diam sebagai ganti video berulang di halaman artis dan pilihan teratas Beranda</string>
+    <string name="keep_screen_on">Biarkan layar menyala</string>
+    <string name="keep_screen_on_subtitle">Menjaga layar tetap menyala selama Sedang Diputar terbuka; batas waktu layar perangkat tidak berubah</string>
 </resources>

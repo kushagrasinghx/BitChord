@@ -800,6 +800,7 @@
     <string name="listen_together_top_bar_fallback">備用 · %1$s</string>
 
     <string name="vietnamese">越南語</string>
+    <string name="swedish">瑞典語</string>
 
     <string name="miscellaneous_footer">啟用後，從最近任務介面關閉應用也會停止音樂播放。</string>
 
@@ -1673,4 +1674,8 @@
     <string name="source_proxy_test">測試此來源的代理</string>
     <string name="auto_play_on_bluetooth_connection">連接藍牙時自動播放</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">藍牙耳機或喇叭連接時繼續播放，除非是你自己暫停的</string>
+    <string name="disable_artist_video">關閉藝人循環影片</string>
+    <string name="disable_artist_video_subtitle">在藝人頁面和首頁精選推薦中顯示靜態照片，而非循環影片</string>
+    <string name="keep_screen_on">保持螢幕開啟</string>
+    <string name="keep_screen_on_subtitle">開啟「正在播放」時保持螢幕開啟；裝置的螢幕逾時設定不變</string>
 </resources>

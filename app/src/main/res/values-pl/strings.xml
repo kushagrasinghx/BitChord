@@ -856,6 +856,7 @@
     <string name="listen_together_top_bar_fallback">Zapasowy · %1$s</string>
 
     <string name="vietnamese">Wietnamski</string>
+    <string name="swedish">Szwedzki</string>
 
     <string name="miscellaneous_footer">Po włączeniu, zamknięcie aplikacji z listy ostatnio używanych aplikacji zatrzyma odtwarzanie muzyki.</string>
 
@@ -1754,4 +1755,8 @@
     <string name="source_proxy_test">Testuj proxy tego źródła</string>
     <string name="auto_play_on_bluetooth_connection">Autoodtwarzanie po połączeniu Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Wznawia odtwarzanie po połączeniu słuchawek lub głośnika Bluetooth, chyba że sam je wstrzymałeś</string>
+    <string name="disable_artist_video">Wyłącz zapętlone wideo wykonawcy</string>
+    <string name="disable_artist_video_subtitle">Pokazuje zdjęcie zamiast zapętlonego wideo na stronach wykonawców i w najlepszych propozycjach na stronie głównej</string>
+    <string name="keep_screen_on">Nie wygaszaj ekranu</string>
+    <string name="keep_screen_on_subtitle">Utrzymuje włączony ekran, gdy otwarty jest ekran odtwarzania; czas wygaszania urządzenia się nie zmienia</string>
 </resources>

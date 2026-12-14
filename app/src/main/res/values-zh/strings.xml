@@ -800,6 +800,7 @@
     <string name="listen_together_top_bar_fallback">备用 · %1$s</string>
 
     <string name="vietnamese">越南语</string>
+    <string name="swedish">瑞典语</string>
 
     <string name="miscellaneous_footer">启用后，从最近任务界面关闭应用也会停止音乐播放。</string>
 
@@ -1673,4 +1674,8 @@
     <string name="source_proxy_test">测试此源的代理</string>
     <string name="auto_play_on_bluetooth_connection">连接蓝牙时自动播放</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">蓝牙耳机或音箱连接时继续播放，除非是你自己暂停的</string>
+    <string name="disable_artist_video">关闭艺人循环视频</string>
+    <string name="disable_artist_video_subtitle">在艺人页面和首页精选推荐中显示静态照片，而不是循环视频</string>
+    <string name="keep_screen_on">保持屏幕常亮</string>
+    <string name="keep_screen_on_subtitle">打开“正在播放”时保持屏幕常亮；设备的息屏时间不变</string>
 </resources>

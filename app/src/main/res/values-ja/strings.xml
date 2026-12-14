@@ -800,6 +800,7 @@
     <string name="listen_together_top_bar_fallback">フォールバック · %1$s</string>
 
     <string name="vietnamese">ベトナム語</string>
+    <string name="swedish">スウェーデン語</string>
 
     <string name="miscellaneous_footer">オンにすると、最近のアプリ画面からアプリを終了した際に音楽の再生も停止します。</string>
 
@@ -1674,4 +1675,8 @@
     <string name="source_proxy_test">このソースのプロキシをテスト</string>
     <string name="auto_play_on_bluetooth_connection">Bluetooth接続時に自動再生</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Bluetoothのヘッドホンやスピーカーが接続されたら再生を再開します（自分で一時停止した場合を除く）</string>
+    <string name="disable_artist_video">アーティストのループ動画をオフ</string>
+    <string name="disable_artist_video_subtitle">アーティストページとホームのトップピックで、ループ動画の代わりに静止画を表示します</string>
+    <string name="keep_screen_on">画面をオンのままにする</string>
+    <string name="keep_screen_on_subtitle">再生画面を開いている間は画面をオンのままにします。端末のスリープ設定は変わりません</string>
 </resources>

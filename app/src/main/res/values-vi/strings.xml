@@ -202,6 +202,7 @@
     <string name="turkish">Tiếng Thổ Nhĩ Kỳ</string>
     <string name="korean">Tiếng Hàn</string>
     <string name="vietnamese">Tiếng Việt</string>
+    <string name="swedish">Tiếng Thụy Điển</string>
     <string name="show_all">Xem tất cả</string>
     <string name="grid_view">Lưới</string>
     <string name="list_view">Danh sách</string>
@@ -1613,4 +1614,8 @@
     <string name="source_proxy_test">Kiểm tra proxy của nguồn này</string>
     <string name="auto_play_on_bluetooth_connection">Tự động phát khi kết nối Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Tiếp tục phát khi tai nghe hoặc loa Bluetooth kết nối, trừ khi bạn tự tạm dừng</string>
+    <string name="disable_artist_video">Tắt video lặp của nghệ sĩ</string>
+    <string name="disable_artist_video_subtitle">Hiển thị ảnh tĩnh thay cho video lặp trên trang nghệ sĩ và mục đề xuất hàng đầu ở Trang chủ</string>
+    <string name="keep_screen_on">Giữ màn hình luôn bật</string>
+    <string name="keep_screen_on_subtitle">Giữ màn hình bật khi màn hình Đang phát mở; thời gian chờ của thiết bị không thay đổi</string>
 </resources>

@@ -846,6 +846,7 @@
     <string name="listen_together_top_bar_fallback">Резерв · %1$s</string>
 
     <string name="vietnamese">Вьетнамский</string>
+    <string name="swedish">Шведский</string>
 
     <string name="miscellaneous_footer">При включении закрытие приложения из недавних также останавливает воспроизведение музыки.</string>
 
@@ -1746,4 +1747,8 @@
     <string name="source_proxy_test">Проверить прокси этого источника</string>
     <string name="auto_play_on_bluetooth_connection">Автовоспроизведение при подключении Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Возобновляет воспроизведение при подключении Bluetooth-наушников или колонки, если вы не ставили паузу сами</string>
+    <string name="disable_artist_video">Отключить зацикленное видео исполнителя</string>
+    <string name="disable_artist_video_subtitle">Показывает статичное фото вместо зацикленного видео на страницах исполнителей и в лучших подборках на главной</string>
+    <string name="keep_screen_on">Не выключать экран</string>
+    <string name="keep_screen_on_subtitle">Экран не гаснет, пока открыт экран воспроизведения; тайм-аут экрана устройства не меняется</string>
 </resources>

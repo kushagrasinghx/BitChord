@@ -820,6 +820,7 @@
     <string name="listen_together_top_bar_fallback">फ़ॉलबैक · %1$s</string>
 
     <string name="vietnamese">वियतनामी</string>
+    <string name="swedish">स्वीडिश</string>
 
     <string name="miscellaneous_footer">चालू होने पर, हाल के ऐप्स स्क्रीन से ऐप बंद करने पर संगीत प्लेबैक भी रुक जाएगा।</string>
 
@@ -1702,4 +1703,8 @@
     <string name="source_proxy_test">इस स्रोत की प्रॉक्सी जांचें</string>
     <string name="auto_play_on_bluetooth_connection">Bluetooth कनेक्ट होने पर ऑटो-प्ले</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Bluetooth हेडफ़ोन या स्पीकर कनेक्ट होने पर प्लेबैक फिर से शुरू करता है, जब तक आपने इसे खुद रोका न हो</string>
+    <string name="disable_artist_video">कलाकार का लूपिंग वीडियो बंद करें</string>
+    <string name="disable_artist_video_subtitle">कलाकार पेज और होम की टॉप पिक्स पर लूपिंग वीडियो की जगह स्थिर फ़ोटो दिखाता है</string>
+    <string name="keep_screen_on">स्क्रीन चालू रखें</string>
+    <string name="keep_screen_on_subtitle">नाउ प्लेइंग खुला रहने तक स्क्रीन चालू रखता है; आपके डिवाइस का टाइमआउट नहीं बदलता</string>
 </resources>

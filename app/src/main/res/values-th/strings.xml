@@ -1126,6 +1126,7 @@
 
 
     <string name="vietnamese">Vietnamese</string>
+    <string name="swedish">สวีเดน</string>
 
 
     <string name="miscellaneous_footer">When enabled, closing the app from the recent apps screen will also stop music playback.</string>
@@ -1679,4 +1680,8 @@
     <string name="source_proxy_test">ทดสอบพร็อกซีของแหล่งนี้</string>
     <string name="auto_play_on_bluetooth_connection">เล่นอัตโนมัติเมื่อเชื่อมต่อบลูทูธ</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">เล่นต่อเมื่อหูฟังหรือลำโพงบลูทูธเชื่อมต่อ เว้นแต่คุณหยุดชั่วคราวเอง</string>
+    <string name="disable_artist_video">ปิดวิดีโอวนซ้ำของศิลปิน</string>
+    <string name="disable_artist_video_subtitle">แสดงภาพนิ่งแทนวิดีโอวนซ้ำในหน้าศิลปินและรายการแนะนำยอดนิยมในหน้าแรก</string>
+    <string name="keep_screen_on">เปิดหน้าจอค้างไว้</string>
+    <string name="keep_screen_on_subtitle">เปิดหน้าจอค้างไว้ขณะที่หน้ากำลังเล่นเปิดอยู่ ระยะหมดเวลาหน้าจอของอุปกรณ์ไม่เปลี่ยนแปลง</string>
 </resources>

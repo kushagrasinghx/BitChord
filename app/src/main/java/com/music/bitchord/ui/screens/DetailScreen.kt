@@ -576,7 +576,7 @@ fun DetailScreen(
                     PageBackground(
                         page = page,
                         palette = palette,
-                        canvas = visibleCanvas.takeUnless { disableArtistVideo },
+                        canvas = visibleCanvas,
                         artHeight = artHeight,
                         listState = listState,
                         heroUrl = appleArt?.heroUrl,

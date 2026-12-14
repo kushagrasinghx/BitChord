@@ -2,7 +2,6 @@ package com.music.bitchord.ui.player
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
@@ -13,8 +12,6 @@ import com.music.bitchord.data.model.CreditSegment
 import com.music.bitchord.data.model.creditSegments
 import com.music.bitchord.sharedui.resources.*
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
@@ -30,11 +27,9 @@ import androidx.compose.animation.AnimatedVisibility
 import org.jetbrains.compose.resources.DrawableResource
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -48,6 +43,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +53,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Spacer
@@ -83,28 +80,33 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.compose.resources.painterResource
@@ -112,8 +114,10 @@ import org.jetbrains.compose.resources.vectorResource
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
@@ -121,6 +125,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.ui.components.LINE_FADE
@@ -434,6 +439,11 @@ private fun NerdStatsLines(song: Song) {
     val inParty by remember {
         PlayerPlatform.host.party.map { it.inParty }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = PlayerPlatform.host.party.value.inParty)
+    // Karaoke holds the mix and the analysis the same way.
+    val karaokeOn by PlayerSettings.karaokeEnabled.collectAsStateWithLifecycle()
+    // And a phone that's too hot starts no analysis until it cools: "waiting" alone
+    // would read as stuck.
+    val cooling by PlayerSettings.automixCooling.collectAsStateWithLifecycle()
     // A plain white line reads fine over the usual dark tile, but a light
     // stretch of an animated cover — sky, snow, a pale sleeve — washes it out
     // entirely. The shadow costs nothing on a dark background and is what
@@ -470,8 +480,13 @@ private fun NerdStatsLines(song: Song) {
                     // not, so naming the video limitation there would describe
                     // a rule that is not the one in force.
                     inParty -> stringResource(Res.string.automix_stopped_in_party)
+                    karaokeOn -> stringResource(Res.string.automix_stopped_karaoke)
                     song.isVideoOrigin ->
                         stringResource(Res.string.automix_not_supported_video)
+                    cooling && (
+                        smartAnalysis.current == TrackAnalysisState.WAITING ||
+                            smartAnalysis.next == TrackAnalysisState.WAITING
+                        ) -> stringResource(Res.string.automix_waiting_cool)
                     // The detailed line once the controller has one: each song's
                     // grid, then the planned mix — the loops and what cleared them.
                     automixDetail != null -> automixDetail!!
@@ -763,25 +778,16 @@ internal fun VolumeRow(
     }
 }
 
-/**
- * Lyrics, the capsule, and the queue — the row both layouts end on.
- *
- * The capsule swaps: output and party normally, the three playback modes while
- * the queue is up, since that is when they are what you are about to reach for.
- * It stays centred between the two glyphs either way.
- */
+/** Lyrics, output (and party when shown), and queue in every player pane. */
 @Composable
 internal fun PlayerActionRow(
     lyricsOpen: Boolean,
     queueOpen: Boolean,
-    shuffleEnabled: Boolean,
     repeatMode: Int,
-    autoplayEnabled: Boolean,
+    shuffleEnabled: Boolean,
+    queueRepeatBadgePresence: State<Float>,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onToggleAutoplay: () -> Unit,
     onOpenOutput: () -> Unit,
     onListenTogether: () -> Unit,
     /** Opens [ListenTogetherMembersSheet] rather than settings directly. */
@@ -790,13 +796,10 @@ internal fun PlayerActionRow(
     val showPartyButton by PlayerSettings.showListenTogetherButton.collectAsStateWithLifecycle()
     val inParty = rememberPartyBadge().inParty
     // Just the output glyph in the middle.
-    val compact = !queueOpen && !showPartyButton && !inParty
+    val compact = !showPartyButton && !inParty
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Sized for the wider of the two capsules — the three-up one — whether
-        // that or the output/party one is up, so the lyrics and queue glyphs
-        // hold still as they swap. A lone output glyph is spaced as though the
-        // two-up capsule held it — closer in, without crowding — and they part
-        // again as the queue opens to make room.
+        // Keep the original output/party spacing and the closer inset for a
+        // lone output glyph. Only party visibility changes the spacing now.
         val edgeInset = ((maxWidth - BOTTOM_ACTION_SIZE * 2 - pillWidth(3)) / 4).coerceAtLeast(0.dp)
         val compactInset = ((maxWidth - BOTTOM_ACTION_SIZE * 2 - pillWidth(2)) / 4).coerceAtLeast(0.dp)
         val closeIn = compactInset - edgeInset
@@ -828,76 +831,34 @@ internal fun PlayerActionRow(
                     vibrant = true,
                 )
             }
-            AnimatedContent(
-                targetState = queueOpen,
-                transitionSpec = {
-                    (fadeIn(tween(180, delayMillis = 140)) togetherWith fadeOut(tween(140)))
-                        // Unclipped: the capsule's own rounded ends are what
-                        // the eye follows through the width change, and the
-                        // default clip cuts them square while it happens.
-                        .using(SizeTransform(clip = false) { _, _ -> tween(220) })
-                },
-                label = "playerBottomPill",
-            ) { showQueueModes ->
-                if (showQueueModes) {
-                    // Spaced the same as the output/party capsule, so the two
-                    // read as one control growing a segment.
-                    Pill {
-                        PillSegment(
-                            icon = BitChordIcons.Shuffle,
-                            contentDescription = stringResource(
-                                if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off,
-                            ),
-                            onClick = onToggleShuffle,
-                            highlighted = shuffleEnabled,
-                            haptic = if (shuffleEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
-                            tapWindowMs = SHUFFLE_TAP_WINDOW_MS,
-                        )
-                        PillDivider()
-                        PillSegment(
-                            icon = if (repeatMode == RepeatModes.ONE) null else BitChordIcons.Repeat,
-                            label = if (repeatMode == RepeatModes.ONE) "1" else null,
-                            contentDescription = when (repeatMode) {
-                                RepeatModes.ONE -> stringResource(Res.string.repeat_one)
-                                RepeatModes.ALL -> stringResource(Res.string.repeat_all)
-                                else -> stringResource(Res.string.repeat_off)
-                            },
-                            onClick = onCycleRepeat,
-                            highlighted = repeatMode != RepeatModes.OFF,
-                            // Three states, so the buzz tracks the edges of the
-                            // cycle: leaving off rises, returning to off falls,
-                            // and the step between the two repeat modes is just
-                            // a selection.
-                            haptic = when (repeatMode) {
-                                RepeatModes.OFF -> Haptic.ToggleOn
-                                RepeatModes.ONE -> Haptic.ToggleOff
-                                else -> Haptic.Select
-                            },
-                        )
-                        PillDivider()
-                        PillSegment(
-                            icon = BitChordIcons.Infinity,
-                            contentDescription = stringResource(
-                                if (autoplayEnabled) Res.string.autoplay_on else Res.string.autoplay_off,
-                            ),
-                            onClick = onToggleAutoplay,
-                            highlighted = autoplayEnabled,
-                            haptic = if (autoplayEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
-                            tapWindowMs = AUTOPLAY_TAP_WINDOW_MS,
-                        )
-                    }
-                } else {
-                    OutputPartyPill(
-                        onOutput = onOpenOutput,
-                        onParty = onListenTogether,
-                        onOpenMembers = onOpenListenTogetherMembers,
-                    )
-                }
+            OutputPartyPill(
+                onOutput = onOpenOutput,
+                onParty = onListenTogether,
+                onOpenMembers = onOpenListenTogetherMembers,
+            )
+            val (badgeIcon, badgeStatus) = when {
+                repeatMode == RepeatModes.ONE -> BitChordIcons.QueueRepeatOne to Res.string.repeat_one
+                shuffleEnabled -> BitChordIcons.Shuffle to Res.string.shuffle_on
+                repeatMode == RepeatModes.ALL -> BitChordIcons.QueueRepeat to Res.string.repeat_all
+                else -> null to null
             }
+            // Keep the glyphs' shared artwork blend, but lay the press disc
+            // behind that layer so its translucency isn't dodged with the ink.
+            val blendInParent = badgeIcon != null && LocalPlayerChrome.current
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .offset { IntOffset(-(closeIn.toPx() * compactness.value).roundToInt(), 0) },
+                    .offset { IntOffset(-(closeIn.toPx() * compactness.value).roundToInt(), 0) }
+                    .then(if (badgeIcon != null) Modifier.queueRepeatDisc(queueRepeatBadgePresence) else Modifier)
+                    .then(
+                        when {
+                            blendInParent && queueOpen && !BOTTOM_ROW_BRIGHT -> Modifier.additiveChrome(true)
+                            blendInParent -> Modifier.brightRowChrome(blendInParent)
+                            // Even in plain mode, the cut-out must erase only queue ink.
+                            badgeIcon != null -> Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            else -> Modifier
+                        },
+                    ),
             ) {
                 BottomGlyph(
                     icon = BitChordIcons.Queue,
@@ -906,8 +867,205 @@ internal fun PlayerActionRow(
                     highlighted = queueOpen,
                     haptic = if (queueOpen) Haptic.Tap else Haptic.Expand,
                     vibrant = true,
+                    statusDescription = if (!queueOpen && badgeStatus != null) stringResource(badgeStatus) else null,
+                    blendInParent = blendInParent,
                 )
+                if (badgeIcon != null) {
+                    // Draw above the selected cut-out, not into it. This overlay
+                    // measures only after the unchanged button fixes the size.
+                    QueueRepeatBadge(badgeIcon, queueRepeatBadgePresence, blendInParent, Modifier.matchParentSize())
+                }
             }
+        }
+    }
+}
+
+@Composable
+internal fun rememberQueueRepeatBadgePresence(queueOpen: Boolean, repeatMode: Int, shuffleEnabled: Boolean): State<Float> {
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val showBadge = !queueOpen && (shuffleEnabled || repeatMode == RepeatModes.ALL || repeatMode == RepeatModes.ONE)
+    // Follow selection rather than deck visibility. Keep the animation above the
+    // deck so it can be in flight when the deck reappears on Back from the queue.
+    val target = if (showBadge) 1f else 0f
+    if (reduceAnimation) return rememberUpdatedState(target)
+    return animateFloatAsState(
+        targetValue = target,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "queueRepeatBadge",
+    )
+}
+
+@Composable
+private fun QueueRepeatBadge(icon: ImageVector, presence: State<Float>, chrome: Boolean, modifier: Modifier) {
+    val ink = if (chrome) brightRowInk() else chromeWhite(0.95f)
+    Box(
+        // Knock the overlapping list stroke out before adding the repeat ink.
+        modifier = modifier.queueRepeatDisc(presence, cutout = true)
+            .absolutePadding(top = QueueRepeatBadgeInset, right = QueueRepeatBadgeInset),
+        contentAlignment = AbsoluteAlignment.TopRight,
+    ) {
+        Box(
+            modifier = Modifier.size(QueueRepeatBadgeSize)
+                .graphicsLayer {
+                    val shown = presence.value
+                    alpha = shown
+                    val scale = queueRepeatBadgeScale(shown)
+                    scaleX = scale
+                    scaleY = scale
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(13.dp))
+        }
+    }
+}
+
+private val QueueRepeatBadgeInset = 4.dp
+private val QueueRepeatBadgeSize = 17.dp
+private fun queueRepeatBadgeScale(shown: Float) = 0.8f + 0.2f * shown
+
+private fun Modifier.queueRepeatDisc(presence: State<Float>, cutout: Boolean = false): Modifier = drawWithCache {
+    val radius = QueueRepeatBadgeSize.roundToPx() / 2f
+    val inset = QueueRepeatBadgeInset.roundToPx()
+    val center = Offset(size.width - inset - radius, inset + radius)
+    val brush = if (cutout) playerPressCircleBrush(Color.Black, center, radius, alpha = 1f)
+    else playerPressCircleBrush(Color.White, center, radius)
+    val blendMode = if (cutout) BlendMode.DstOut else BlendMode.SrcOver
+    onDrawBehind {
+        val shown = presence.value
+        if (shown > 0f) {
+            scale(queueRepeatBadgeScale(shown), pivot = center) {
+                drawCircle(brush, radius, center, alpha = shown, blendMode = blendMode)
+            }
+        }
+    }
+}
+
+/** The queue's playback modes; the caller keeps this above the list viewport. */
+@Composable
+internal fun QueuePlaybackControls(
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    autoplayEnabled: Boolean,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleAutoplay: () -> Unit,
+    autoMixControl: (@Composable (Modifier) -> Unit)?,
+) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            QueuePlaybackPill(
+                icon = BitChordIcons.Shuffle,
+                label = stringResource(Res.string.queue_shuffle),
+                state = stringResource(if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off),
+                active = shuffleEnabled,
+                haptic = if (shuffleEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
+                onClick = onToggleShuffle,
+                modifier = Modifier.weight(1f),
+                tapWindowMs = SHUFFLE_TAP_WINDOW_MS,
+            )
+            QueuePlaybackPill(
+                icon = if (repeatMode == RepeatModes.ONE) BitChordIcons.QueueRepeatOne else BitChordIcons.QueueRepeat,
+                label = stringResource(Res.string.queue_repeat),
+                state = when (repeatMode) {
+                    RepeatModes.ONE -> stringResource(Res.string.repeat_one)
+                    RepeatModes.ALL -> stringResource(Res.string.repeat_all)
+                    else -> stringResource(Res.string.repeat_off)
+                },
+                active = repeatMode != RepeatModes.OFF,
+                haptic = when (repeatMode) {
+                    RepeatModes.OFF -> Haptic.ToggleOn
+                    RepeatModes.ONE -> Haptic.ToggleOff
+                    else -> Haptic.Select
+                },
+                onClick = onCycleRepeat,
+                modifier = Modifier.weight(1f),
+            )
+            QueuePlaybackPill(
+                icon = BitChordIcons.Infinity,
+                label = stringResource(Res.string.autoplay),
+                state = stringResource(if (autoplayEnabled) Res.string.autoplay_on else Res.string.autoplay_off),
+                active = autoplayEnabled,
+                haptic = if (autoplayEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
+                onClick = onToggleAutoplay,
+                modifier = Modifier.weight(1f),
+                tapWindowMs = AUTOPLAY_TAP_WINDOW_MS,
+            )
+            autoMixControl?.invoke(Modifier.weight(1f))
+        }
+    }
+}
+
+/** Uses the queue treatment without taking ownership of the platform setting. */
+@Composable
+fun QueueAutoMixPill(checked: Boolean, enabled: Boolean, onToggle: () -> Unit, modifier: Modifier) {
+    QueuePlaybackPill(
+        icon = BitChordIcons.QueueAutoMix,
+        label = stringResource(Res.string.queue_automix),
+        state = stringResource(if (checked) Res.string.queue_automix_on else Res.string.queue_automix_off),
+        active = checked,
+        haptic = if (checked) Haptic.ToggleOff else Haptic.ToggleOn,
+        onClick = onToggle,
+        modifier = modifier,
+        enabled = enabled,
+    )
+}
+
+@Composable
+private fun QueuePlaybackPill(
+    icon: ImageVector,
+    label: String,
+    state: String,
+    active: Boolean,
+    haptic: Haptic,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    tapWindowMs: Long = 0L,
+    enabled: Boolean = true,
+) {
+    // Both fills tint the live player backdrop, so they follow its palette and
+    // transitions without extracting a second color or introducing a fixed accent.
+    val fill by animateColorAsState(Color.White.copy(alpha = if (active) 0.76f else 0.14f), label = "queuePillFill")
+    val ink by animateColorAsState(if (active) Color.Black.copy(alpha = 0.9f) else Color.White, label = "queuePillInk")
+    val haptics = rememberHaptics()
+    val lastTap = remember { mutableLongStateOf(-tapWindowMs) }
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .alpha(if (enabled) 1f else 0.38f)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+            ) {
+                val now = uptimeMillis()
+                if (now - lastTap.longValue >= tapWindowMs) {
+                    lastTap.longValue = now
+                    haptics.play(haptic)
+                    onClick()
+                }
+            }
+            .semantics {
+                contentDescription = label
+                stateDescription = state
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Keep the full touch target; center and clip press feedback to the slimmer capsule.
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .height(36.dp)
+                .clip(CircleShape)
+                .background(fill)
+                .indication(interaction, ripple(bounded = false, color = ink)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -995,12 +1153,9 @@ private fun sliderInk(): SliderInk? =
     }
 
 /**
- * Translucent circular button used for the track menu and the like control.
+ * Circular hit target used for the track menu and the like control.
  *
- * [active] brightens the disc rather than only the glyph: this sits on album
- * artwork of any colour, and a white icon on a white-ish sleeve has no tint
- * change left to make. The filled star carries the state as a shape too —
- * see [BitChordIcons.StarFilled].
+ * [showDisc] controls the optional disc and rim without changing the hit target.
  */
 @Composable
 internal fun CircleGlyph(
@@ -1010,6 +1165,8 @@ internal fun CircleGlyph(
     active: Boolean = false,
     haptic: Haptic = Haptic.Tap,
     modifier: Modifier = Modifier,
+    showDisc: Boolean = true,
+    iconSize: androidx.compose.ui.unit.Dp = 19.dp,
 ) {
     val haptics = rememberHaptics()
     val discAlpha by animateFloatAsState(
@@ -1030,17 +1187,19 @@ internal fun CircleGlyph(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // The disc carries the blend, dodged as the bottom row's glyphs are, and
-        // the glyph sits on it in plain white. The ink is mixed in at a few times
-        // the plain disc's strength: a dodge laid on this thinly is next to nothing.
-        Box(
-            Modifier
-                .matchParentSize()
-                .vibrantChrome(chrome)
-                .background(discFill(chrome, discAlpha)),
-        )
-        // Outside the blend: the rim is light catching the edge, not ink.
-        Box(Modifier.matchParentSize().glassRim(CircleShape))
+        if (showDisc) {
+            // The disc carries the blend, dodged as the bottom row's glyphs are, and
+            // the glyph sits on it in plain white. The ink is mixed in at a few times
+            // the plain disc's strength: a dodge laid on this thinly is next to nothing.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .vibrantChrome(chrome)
+                    .background(discFill(chrome, discAlpha)),
+            )
+            // Outside the blend: the rim is light catching the edge, not ink.
+            Box(Modifier.matchParentSize().glassRim(CircleShape))
+        }
         Crossfade(
             targetState = icon,
             animationSpec = tween(durationMillis = 180),
@@ -1050,7 +1209,7 @@ internal fun CircleGlyph(
                 imageVector = glyph,
                 contentDescription = contentDescription,
                 tint = Color.White,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
     }
@@ -1095,44 +1254,6 @@ internal fun Modifier.glassFrost(hazeState: HazeState?, flat: Boolean): Modifier
     } else {
         liveMenuFrost(hazeState, MenuFrostDark, alpha = GLASS_SLAB_ALPHA)
     }
-
-/**
- * The star and ⋯ discs beside the credits, behind one frost between them.
- *
- * One blur, cut to both circles, rather than one per disc: the two always move
- * together (a skip's slide, the collapse), and each would otherwise be blurred
- * again on every frame of it, side by side, from the same source.
- */
-@Composable
-internal fun GlassDiscPair(
-    hazeState: HazeState?,
-    /** See [BestPartPill]'s, which goes flat for the same reason. */
-    overlayOpen: () -> Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val autoMixHold = rememberAutoMixFrostHold()
-    Box(modifier) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .clip(DiscPairShape)
-                .glassFrost(hazeState, flat = reduceDynamicBlur || overlayOpen() || autoMixHold()),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, content = content)
-    }
-}
-
-/**
- * A disc at each end of a row as tall as one: both glyphs, or the ⋯ alone
- * (a row no wider than it is tall) for a guest, who gets no star.
- */
-private val DiscPairShape = GenericShape { size, _ ->
-    val d = size.height
-    addOval(Rect(0f, 0f, d, d))
-    if (size.width >= d * 1.5f) addOval(Rect(size.width - d, 0f, size.width, d))
-}
 
 /**
  * Glass's edge: a hairline rim, brighter along the top where the light would
@@ -1258,12 +1379,10 @@ private val BOTTOM_ACTION_SIZE = 44.dp
 private val BOTTOM_ICON_SIZE = 26.dp
 
 /**
- * The lit lyrics/queue tile, measured off Apple Music's: the glyph fills about
- * three quarters of it, its corners about a fifth, and it is the tint at a
- * little over half strength so the artwork still colours it.
+ * The lit lyrics/queue disc: the glyph fills about three quarters of it, and
+ * the tint lets the artwork still colour it.
  */
 private val BOTTOM_ACTIVE_TILE_SIZE = 35.dp
-private val BOTTOM_ACTIVE_TILE_CORNER = 7.dp
 private const val BOTTOM_ACTIVE_TILE_ALPHA = 0.62f
 
 /**
@@ -1319,9 +1438,7 @@ private fun pillWidth(segments: Int): Dp =
  * A row of controls joined into one capsule.
  *
  * The join is a hairline rather than a gap, which is what makes several
- * controls read as a single object — the shape the player uses for a set of
- * choices that all answer the same question. There are two: where the sound is
- * going, and how the queue is played.
+ * controls read as a single object — the output and party choices in the player.
  */
 @Composable
 private fun Pill(
@@ -1697,6 +1814,8 @@ private fun BottomGlyph(
     tapWindowMs: Long = 0L,
     /** Dodged rather than added, for the bottom row's glyphs — see [vibrantChrome]. */
     vibrant: Boolean = false,
+    statusDescription: String? = null,
+    blendInParent: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     // Read only from the click handler, never during composition, so writing it
@@ -1711,31 +1830,26 @@ private fun BottomGlyph(
     Box(
         modifier = Modifier
             .size(BOTTOM_ACTION_SIZE)
-            // Lit, Apple's way: a rounded tile with the glyph cut out of it, the
+            // Lit: a circular fill with the glyph cut out of it, the
             // artwork showing through. The glyph is drawn first and the tile over
             // it with SrcOut, which keeps the tile only where the glyph is not.
             // Offscreen only while lit, so an unlit glyph costs no extra layer.
-            // The blend's own layer serves as that offscreen when it is on.
+            // A local blend isolates the tile; a shared blend needs a separate
+            // cut-out layer so SrcOut never sees the repeat badge.
             .then(
                 if (highlighted) {
                     (
-                        if (tileDodged) {
-                            Modifier.vibrantChrome(true)
-                        } else if (tileChrome) {
-                            Modifier.additiveChrome(true)
-                        } else {
-                            Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        when {
+                            !blendInParent && tileDodged -> Modifier.vibrantChrome(true)
+                            !blendInParent && tileChrome -> Modifier.additiveChrome(true)
+                            else -> Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         }
                     )
                         .drawWithContent {
                             drawContent()
-                            val side = BOTTOM_ACTIVE_TILE_SIZE.toPx()
-                            val corner = BOTTOM_ACTIVE_TILE_CORNER.toPx()
-                            drawRoundRect(
+                            drawCircle(
                                 color = tileColor,
-                                topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f),
-                                size = Size(side, side),
-                                cornerRadius = CornerRadius(corner, corner),
+                                radius = BOTTOM_ACTIVE_TILE_SIZE.toPx() / 2f,
                                 blendMode = BlendMode.SrcOut,
                             )
                         }
@@ -1754,7 +1868,10 @@ private fun BottomGlyph(
                     onClick()
                 }
             }
-            .semantics { this.contentDescription = contentDescription },
+            .semantics {
+                this.contentDescription = contentDescription
+                if (statusDescription != null) stateDescription = statusDescription
+            },
         contentAlignment = Alignment.Center,
     ) {
         // Not while lit: the tile's cut-out needs the glyph drawn plainly in the
@@ -1765,7 +1882,11 @@ private fun BottomGlyph(
             highlighted -> Color.White
             else -> chromeWhite(0.75f)
         }
-        val glyphChrome = if (vibrant) Modifier.vibrantChrome(chrome) else Modifier.additiveChrome(chrome)
+        val glyphChrome = when {
+            blendInParent -> Modifier
+            vibrant -> Modifier.vibrantChrome(chrome)
+            else -> Modifier.additiveChrome(chrome)
+        }
         if (icon != null) {
             Icon(
                 imageVector = icon,

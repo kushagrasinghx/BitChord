@@ -330,18 +330,28 @@ internal fun Modifier.playerPressCircle(
         // box. Enlarge drawing only, never the glyph, layout, or hit target.
         val circleSize = minOf(diameter.toPx(), glyphSize.toPx() * SkipMotion.CircleDiameter)
         val radius = circleSize / 2f
-        val fill = tint.copy(alpha = tint.alpha * SkipMotion.CircleAlpha)
-        val brush = Brush.radialGradient(
-            0f to fill,
-            SkipMotion.CircleFeatherStart to fill,
-            1f to tint.copy(alpha = 0f),
-            center = Offset(size.width / 2f, size.height / 2f),
-            radius = radius,
-        )
+        val brush = playerPressCircleBrush(tint, Offset(size.width / 2f, size.height / 2f), radius)
         onDrawBehind {
             if (enabled && foreground && !reduceMotion) {
                 drawCircle(brush, radius = radius, alpha = opacity.value)
             }
         }
     }
+}
+
+/** The transport's translucent press disc, without press or animation state. */
+internal fun playerPressCircleBrush(
+    tint: Color,
+    center: Offset,
+    radius: Float,
+    alpha: Float = SkipMotion.CircleAlpha,
+): Brush {
+    val fill = tint.copy(alpha = tint.alpha * alpha)
+    return Brush.radialGradient(
+        0f to fill,
+        SkipMotion.CircleFeatherStart to fill,
+        1f to tint.copy(alpha = 0f),
+        center = center,
+        radius = radius,
+    )
 }

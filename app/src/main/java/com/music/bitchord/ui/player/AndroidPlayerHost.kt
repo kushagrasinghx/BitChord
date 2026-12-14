@@ -105,6 +105,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val showListenTogetherButton get() = AppSettings.showListenTogetherButton
         override val smartAnalysis get() = AppSettings.smartAnalysis
         override val automixDetail get() = AppSettings.automixDetail
+        override val automixCooling get() = AppSettings.automixCooling
         override val smartFadeEnabled get() = AppSettings.smartFadeEnabled
         override val autoMixArtwork get() = AppSettings.autoMixArtwork
         override val smartMixInProgress get() = AppSettings.smartMixInProgress
@@ -120,16 +121,18 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
         override fun setLastPlayerScreen(value: LastPlayerScreen) = AppSettings.setLastPlayerScreen(value)
         override fun setLyricsOffsetMs(value: Int) = AppSettings.setLyricsOffsetMs(value)
+        override val karaokeFeature get() = AppSettings.karaokeFeature
         override val karaokeEnabled get() = AppSettings.karaokeEnabled
-        override val karaokeVocalLevel get() = AppSettings.karaokeVocalLevel
+        override val karaokeMix get() = AppSettings.karaokeMix
         override val karaokeStatus get() = AppSettings.karaokeStatus
+        override val karaokeUnsupported get() = com.music.bitchord.playback.karaoke.KaraokeDevice.unsupported
         override fun setKaraokeEnabled(on: Boolean) {
-            AppSettings.karaokeEnabled.value = on
+            // A phone that can't run it never switches it on; the button says why instead.
+            AppSettings.karaokeEnabled.value = on && AppSettings.karaokeFeature.value &&
+                !com.music.bitchord.playback.karaoke.KaraokeDevice.unsupported.value
         }
-        override fun setKaraokeVocalLevel(value: Float) = AppSettings.setKaraokeVocalLevel(value)
-        override fun setKaraokeSingableTrack(mediaId: String?) {
-            AppSettings.karaokeSingableTrack.value = mediaId
-        }
+        override fun setKaraokeLevel(stem: com.music.bitchord.ui.player.KaraokeStem, value: Float) =
+            AppSettings.setKaraokeLevel(stem, value)
         override fun setMixViewOpen(open: Boolean) {
             AppSettings.mixViewOpen.value = open
         }

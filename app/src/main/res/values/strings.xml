@@ -253,6 +253,7 @@
     <string name="turkish">Turkish</string>
     <string name="thai">Thai</string>
     <string name="korean">Korean</string>
+    <string name="persian">Persian</string>
     <string name="show_all">Show all</string>
     <string name="grid_view">Grid</string>
     <string name="list_view">List</string>
@@ -271,7 +272,7 @@
     <string name="blocking">Blocking</string>
     <string name="crossfade">Crossfade</string>
     <string name="crossfade_subtitle">Blends one track into the next</string>
-    <string name="automix">Automix [BETA]</string>
+    <string name="automix">Automix</string>
     <string name="automix_art_transition">Art transition</string>
     <string name="automix_art_transition_subtitle">Smoothly blends cover art between tracks during AutoMix.</string>
     <string name="automix_mini_art_transition">Mini-player art transition</string>
@@ -295,6 +296,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">Speed dial</string>
+    <string name="speed_dial_subtitle">Show YouTube\'s Listen again as a grid at the top of Home</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Customize Home</string>
@@ -406,6 +409,8 @@
     <string name="player_theme_simple_subtitle">A soft blur of the cover behind the whole player</string>
     <string name="player_theme_legacy_subtitle">Brings back the drifting colour blobs behind the player from v1.5</string>
     <string name="animated_cover_art">Animated cover art</string>
+    <string name="disable_artist_video">Disable artist\'s looping video</string>
+    <string name="disable_artist_video_subtitle">Shows a still photo instead of the looping video on artist pages and Home top picks</string>
     <string name="artist_signatures">Artist signatures</string>
     <string name="artist_signatures_subtitle">Shows a handwritten signature when Apple Music has no title logo</string>
     <string name="artist_signatures_url">Signature API URL</string>
@@ -428,6 +433,8 @@
     <string name="stop_music_on_close_subtitle">Stops playback when swiped away from recent apps</string>
     <string name="hide_volume_bar">Hide volume bar</string>
     <string name="hide_volume_bar_subtitle">Removes the volume slider from the main player</string>
+    <string name="hide_player_handle">Hide player handle</string>
+    <string name="hide_player_handle_subtitle">Removes the dash at the top of the main player</string>
     <string name="hide_status_bar_in_player">Hide status bar in player</string>
     <string name="hide_status_bar_in_player_subtitle">Hides the clock, battery and notification icons while the main player is open</string>
     <string name="hide_song_status">Hide Song Status</string>
@@ -444,6 +451,7 @@
     <string name="light">Light</string>
     <string name="dark">Dark</string>
     <string name="full_screen_cover_art_subtitle">Runs the cover to the edges of the player instead of a square sleeve</string>
+    <string name="portrait_cover_art">4:3 cover art</string>
     <string name="full_screen_detail_cover">Full-screen album/playlist cover</string>
     <string name="full_screen_detail_cover_subtitle">Runs album and playlist covers to the edges of the page instead of a framed sleeve</string>
     <string name="show_total_duration">Show total duration</string>
@@ -717,7 +725,7 @@
     <string name="resonance_api_key">API key</string>
     <string name="resonance_enter_details">Enter your server and API key</string>
     <string name="resonance_invalid">That server, username or API key was rejected. Check each one and try again.</string>
-    <string name="resonance_https_required">Use an https:// address. Android blocks plain http:// connections.</string>
+    <string name="resonance_https_required">Use an https:// address. Plain http:// only works for a server on your local network.</string>
     <string name="resonance_threshold">Scrobble threshold</string>
     <string name="resonance_threshold_subtitle">Scrobble once this much of the track has played</string>
     <string name="rich_presence_footer">Show what you are playing on your Discord profile.</string>
@@ -951,14 +959,20 @@
     <string name="version_cut_aligned">aligned</string>
     <string name="automix_enabled_subtitle">Times and blends every transition from the tracks themselves. Turn it off if the phone gets hot or playback stutters.</string>
     <string name="automix_disabled_subtitle">Times and blends transitions automatically, without a slider. Performance may vary on slower devices.</string>
-    <string name="automix_models_downloading">Downloading Automix (%1$d MB)… %2$d%%. Songs crossfade normally until it finishes.</string>
-    <string name="automix_model">Automix model</string>
-    <string name="automix_model_missing">Not downloaded. Automix fetches it when you turn it on, or download it now.</string>
+    <string name="automix_models_downloading">Downloading models (%1$d MB)… %2$d%%. Songs crossfade normally until it finishes.</string>
+    <string name="automix_model">Automix and Karaoke models</string>
+    <string name="automix_model_missing">Not all downloaded. Automix and Karaoke fetch what they need when you turn them on, or download everything now.</string>
     <string name="automix_model_download">Download (%1$d MB)</string>
     <string name="automix_model_ready">Downloaded, using %1$d MB on this device.</string>
-    <string name="automix_models_failed">Couldn\'t download the model. Check your connection and retry.</string>
-    <string name="automix_model_delete_title">Delete Automix model?</string>
-    <string name="automix_model_delete_warning">This frees %1$d MB and turns Automix off. Turning Automix on again downloads the model again.</string>
+    <string name="automix_models_failed">Couldn\'t download the models. Check your connection and retry.</string>
+    <string name="automix_model_delete_title">Delete Automix and Karaoke models?</string>
+    <string name="automix_model_delete_warning">This frees %1$d MB and turns Automix and Karaoke off. Turning either on again downloads what it needs.</string>
+    <string name="karaoke_setting">Karaoke</string>
+    <string name="karaoke_setting_subtitle">A mic in the lyrics turns the vocals, drums, bass and instruments up or down</string>
+    <string name="karaoke_setting_unsupported">This phone isn\'t fast enough to run Karaoke</string>
+    <string name="karaoke_enable_title">Turn on Karaoke?</string>
+    <string name="karaoke_enable_warning">Automix stops while Karaoke is on. Karaoke separates each song on your phone as it plays, so your phone may get hot, and it may not work on mid-range or budget phones.</string>
+    <string name="karaoke_enable">Turn on</string>
     <string name="advanced_automix">Advanced Automix</string>
     <string name="advanced_automix_subtitle">Mixes like a DJ: keeps the beats locked, makes each move on the beat, and cuts between songs that won\'t blend. No extra processing.</string>
     <string name="no_lyrics_sources_enabled">None. Lyrics will not be fetched.</string>
@@ -1117,6 +1131,10 @@
     <string name="listen_together_top_bar_fallback">Fallback · %1$s</string>
 
     <string name="vietnamese">Vietnamese</string>
+    <string name="swedish">Swedish</string>
+
+    <string name="keep_screen_on">Keep screen on</string>
+    <string name="keep_screen_on_subtitle">Keeps the screen awake while Now Playing is open; your device timeout stays unchanged</string>
 
     <string name="miscellaneous_footer">When enabled, closing the app from the recent apps screen will also stop music playback.</string>
 

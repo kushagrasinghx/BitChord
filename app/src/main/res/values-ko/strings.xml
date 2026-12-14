@@ -234,6 +234,7 @@
     <string name="turkish">터키어</string>
     <string name="thai">태국어</string>
     <string name="korean">한국어</string>
+    <string name="persian">페르시아어</string>
     <string name="show_all">모두 표시</string>
     <string name="grid_view">격자</string>
     <string name="list_view">목록</string>
@@ -252,7 +253,7 @@
     <string name="blocking">차단 중</string>
     <string name="crossfade">크로스페이드</string>
     <string name="crossfade_subtitle">현재 곡과 다음 곡을 부드럽게 연결합니다</string>
-    <string name="automix">Automix [베타]</string>
+    <string name="automix">Automix</string>
     <string name="automix_overview">Automix 개요</string>
     <string name="automix_performance">Automix 성능</string>
     <string name="automix_performance_subtitle">백그라운드 분석에 사용할 CPU 자원을 설정합니다</string>
@@ -271,6 +272,8 @@
     <string name="hide_home_videos">홈에서 동영상 숨기기</string>
     <string name="hide_home_videos_subtitle">동영상으로만 구성된 섹션도 숨깁니다. 검색, 아티스트 및 재생목록에서는 계속 표시됩니다</string>
     <string name="hide_top_picks">회원님을 위한 추천 숨기기</string>
+    <string name="speed_dial">스피드 다이얼</string>
+    <string name="speed_dial_subtitle">YouTube의 \'다시 듣기\'를 홈 맨 위에 그리드로 표시합니다</string>
     <string name="hide_home_chips">카테고리 칩 숨기기</string>
     <string name="hide_home_moods">분위기 찾기 숨기기</string>
     <string name="customize_home">홈 맞춤설정</string>
@@ -380,6 +383,8 @@
     <string name="stop_music_on_close_subtitle">최근 앱 화면에서 앱을 밀어 닫으면 재생을 중지합니다</string>
     <string name="hide_volume_bar">음량 막대 숨김</string>
     <string name="hide_volume_bar_subtitle">메인 플레이어에서 음량 슬라이더를 제거합니다</string>
+    <string name="hide_player_handle">플레이어 핸들 숨김</string>
+    <string name="hide_player_handle_subtitle">메인 플레이어 상단의 막대를 제거합니다</string>
     <string name="hide_status_bar_in_player">플레이어에서 상태 표시줄 숨기기</string>
     <string name="hide_status_bar_in_player_subtitle">메인 플레이어를 열었을 때 시계, 배터리, 알림 아이콘을 숨깁니다</string>
     <string name="hide_song_status">음악 상태 숨김</string>
@@ -396,6 +401,7 @@
     <string name="light">밝게</string>
     <string name="dark">어둡게</string>
     <string name="full_screen_cover_art_subtitle">커버를 정사각형 영역에 제한하지 않고 화면 가장자리까지 확대합니다</string>
+    <string name="portrait_cover_art">4:3 앨범 아트</string>
     <string name="full_screen_detail_cover">앨범/재생목록 전체화면 커버</string>
     <string name="full_screen_detail_cover_subtitle">앨범과 재생목록 커버를 페이지 가장자리까지 확대하여 표시합니다</string>
     <string name="animated_cover_art_subtitle">반복 재생되는 영상이 제공되는 음원은 정적인 커버 대신 해당 영상을 재생합니다</string>
@@ -888,14 +894,20 @@
     <string name="version_cut_aligned">정렬됨</string>
     <string name="automix_enabled_subtitle">모든 음악 간의 전환을 타이밍에 맞춰 자연스럽게 연결합니다. 휴대전화가 뜨거워지거나 재생이 끊기면 설정을 끄세요.</string>
     <string name="automix_disabled_subtitle">슬라이더 없이 자연스러운 타이밍에 전환을 시도합니다. 저사양 기기에서는 성능이 떨어질 수 있습니다.</string>
-    <string name="automix_models_downloading">Automix 다운로드 중(%1$d MB)… %2$d%%. 완료될 때까지 곡은 일반 크로스페이드로 넘어갑니다.</string>
-    <string name="automix_model">Automix 모델</string>
-    <string name="automix_model_missing">다운로드되지 않았습니다. Automix를 켜면 받아오며, 지금 다운로드할 수도 있습니다.</string>
+    <string name="automix_models_downloading">모델 다운로드 중(%1$d MB)… %2$d%%. 완료될 때까지 곡은 평소처럼 크로스페이드됩니다.</string>
+    <string name="automix_model">Automix 및 노래방 모델</string>
+    <string name="automix_model_missing">모두 다운로드되지 않았습니다. Automix와 노래방은 켤 때 필요한 것을 받아오며, 지금 모두 다운로드할 수도 있습니다.</string>
     <string name="automix_model_download">다운로드 (%1$d MB)</string>
     <string name="automix_model_ready">다운로드됨, 이 기기에서 %1$d MB 사용 중.</string>
     <string name="automix_models_failed">모델을 다운로드하지 못했습니다. 연결을 확인하고 다시 시도하세요.</string>
-    <string name="automix_model_delete_title">Automix 모델을 삭제할까요?</string>
-    <string name="automix_model_delete_warning">%1$d MB가 확보되고 Automix가 꺼집니다. Automix를 다시 켜면 모델을 다시 다운로드합니다.</string>
+    <string name="automix_model_delete_title">Automix 및 노래방 모델을 삭제할까요?</string>
+    <string name="automix_model_delete_warning">%1$d MB를 확보하고 Automix와 노래방을 끕니다. 다시 켜면 필요한 것을 다시 다운로드합니다.</string>
+    <string name="karaoke_setting">노래방</string>
+    <string name="karaoke_setting_subtitle">가사 화면의 마이크로 보컬, 드럼, 베이스, 악기 볼륨을 조절합니다</string>
+    <string name="karaoke_setting_unsupported">이 휴대전화는 노래방을 실행하기에 충분히 빠르지 않습니다</string>
+    <string name="karaoke_enable_title">노래방을 켤까요?</string>
+    <string name="karaoke_enable_warning">노래방이 켜져 있는 동안 Automix가 멈춥니다. 노래방은 재생 중인 곡을 휴대전화에서 직접 분리하므로 기기가 뜨거워질 수 있으며, 중급형이나 보급형 휴대전화에서는 작동하지 않을 수 있습니다.</string>
+    <string name="karaoke_enable">켜기</string>
     <string name="advanced_automix">고급 Automix</string>
     <string name="advanced_automix_subtitle">DJ처럼 믹싱합니다. 비트에 맞춰 전환하며, 자연스럽게 섞기 어려운 곡은 바로 전환합니다. 별도의 추가 처리가 필요하지 않습니다.</string>
     <string name="no_lyrics_sources_enabled">없음. 가사를 가져오지 않습니다.</string>
@@ -1050,6 +1062,7 @@
     <string name="listen_together_top_bar_fallback">폴백 · %1$s</string>
 
     <string name="vietnamese">베트남어</string>
+    <string name="swedish">스웨덴어</string>
 
     <string name="miscellaneous_footer">켠 경우 최근 앱 화면에서 앱을 닫으면 음악 재생도 멈춥니다.</string>
 
@@ -1539,4 +1552,8 @@
     <string name="source_proxy_test">이 소스의 프록시 테스트</string>
     <string name="auto_play_on_bluetooth_connection">블루투스 연결 시 자동 재생</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">블루투스 헤드폰이나 스피커가 연결되면 재생을 다시 시작합니다. 직접 일시정지한 경우는 제외됩니다</string>
+    <string name="disable_artist_video">아티스트 반복 동영상 끄기</string>
+    <string name="disable_artist_video_subtitle">아티스트 페이지와 홈의 추천 항목에서 반복 동영상 대신 정지 사진을 표시합니다</string>
+    <string name="keep_screen_on">화면 켜짐 유지</string>
+    <string name="keep_screen_on_subtitle">재생 화면이 열려 있는 동안 화면을 켜 둡니다. 기기의 화면 자동 꺼짐 설정은 바뀌지 않습니다</string>
 </resources>

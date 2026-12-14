@@ -186,6 +186,7 @@
     <string name="turkish">Turc</string>
     <string name="thai">Thaï</string>
     <string name="korean">Coréen</string>
+    <string name="persian">Persan</string>
     <string name="show_all">Tout afficher</string>
     <string name="grid_view">Grille</string>
     <string name="list_view">Liste</string>
@@ -204,7 +205,7 @@
     <string name="blocking">Bloquant</string>
     <string name="crossfade">Fondu enchaîné</string>
     <string name="crossfade_subtitle">Fait fondre une piste dans la suivante</string>
-    <string name="automix">Automix [BÊTA]</string>
+    <string name="automix">Automix</string>
     <string name="automix_overview">Vue d\'ensemble d\'Automix</string>
     <string name="skip_silence">Ignorer les silences</string>
     <string name="skip_silence_subtitle">Coupe les silences de plus d\'une seconde</string>
@@ -236,6 +237,8 @@
     <string name="stop_music_on_close_subtitle">Arrête la lecture lorsque l\'application est retirée des récents</string>
     <string name="hide_volume_bar">Masquer la barre de volume</string>
     <string name="hide_volume_bar_subtitle">Retire le curseur de volume du lecteur principal</string>
+    <string name="hide_player_handle">Masquer la poignée du lecteur</string>
+    <string name="hide_player_handle_subtitle">Retire le trait en haut du lecteur principal</string>
     <string name="hide_status_bar_in_player">Masquer la barre d\'état dans le lecteur</string>
     <string name="hide_status_bar_in_player_subtitle">Masque l\'heure, la batterie et les icônes de notification tant que le lecteur principal est ouvert</string>
     <string name="hide_song_status">Masquer le statut du titre</string>
@@ -250,6 +253,7 @@
     <string name="light">Clair</string>
     <string name="dark">Sombre</string>
     <string name="full_screen_cover_art_subtitle">Étend la pochette jusqu\'aux bords du lecteur au lieu d\'un carré</string>
+    <string name="portrait_cover_art">Pochette 4:3</string>
     <string name="full_screen_detail_cover">Pochette d\'album/playlist plein écran</string>
     <string name="full_screen_detail_cover_subtitle">Étend les pochettes d\'albums et de playlists jusqu\'aux bords de la page au lieu d\'un cadre</string>
     <string name="animated_cover_art_subtitle">Lit la vidéo en boucle que proposent certaines sorties au lieu d\'une pochette fixe</string>
@@ -669,14 +673,20 @@
     <string name="version_cut_aligned">aligné</string>
     <string name="automix_enabled_subtitle">Chronomètre et mélange chaque transition à partir des morceaux eux-mêmes. Désactivez-le si le téléphone chauffe ou si la lecture saccade.</string>
     <string name="automix_disabled_subtitle">Chronomètre et mélange les transitions automatiquement, sans curseur. Les performances peuvent varier sur les appareils plus lents.</string>
-    <string name="automix_models_downloading">Téléchargement d\'Automix (%1$d Mo)… %2$d%%. Les morceaux s\'enchaînent en fondu normal jusqu\'à la fin.</string>
-    <string name="automix_model">Modèle Automix</string>
-    <string name="automix_model_missing">Non téléchargé. Automix le récupère quand vous l\'activez, ou téléchargez-le maintenant.</string>
+    <string name="automix_models_downloading">Téléchargement des modèles (%1$d Mo)… %2$d %%. Les morceaux s\'enchaînent normalement d\'ici là.</string>
+    <string name="automix_model">Modèles Automix et karaoké</string>
+    <string name="automix_model_missing">Pas tout téléchargé. Automix et le karaoké récupèrent ce qu\'il leur faut quand vous les activez, ou téléchargez tout maintenant.</string>
     <string name="automix_model_download">Télécharger (%1$d Mo)</string>
     <string name="automix_model_ready">Téléchargé, occupe %1$d Mo sur cet appareil.</string>
-    <string name="automix_models_failed">Impossible de télécharger le modèle. Vérifiez votre connexion et réessayez.</string>
-    <string name="automix_model_delete_title">Supprimer le modèle Automix ?</string>
-    <string name="automix_model_delete_warning">Cela libère %1$d Mo et désactive Automix. Le réactiver téléchargera à nouveau le modèle.</string>
+    <string name="automix_models_failed">Impossible de télécharger les modèles. Vérifiez votre connexion et réessayez.</string>
+    <string name="automix_model_delete_title">Supprimer les modèles Automix et karaoké ?</string>
+    <string name="automix_model_delete_warning">Cela libère %1$d Mo et désactive Automix et le karaoké. Les réactiver retélécharge ce dont ils ont besoin.</string>
+    <string name="karaoke_setting">Karaoké</string>
+    <string name="karaoke_setting_subtitle">Un micro dans les paroles monte ou baisse la voix, la batterie, la basse et les instruments</string>
+    <string name="karaoke_setting_unsupported">Ce téléphone n\'est pas assez rapide pour le karaoké</string>
+    <string name="karaoke_enable_title">Activer le karaoké ?</string>
+    <string name="karaoke_enable_warning">Automix s\'arrête tant que le karaoké est activé. Le karaoké sépare chaque morceau sur votre téléphone pendant la lecture : il peut chauffer, et le karaoké peut ne pas fonctionner sur les téléphones milieu ou entrée de gamme.</string>
+    <string name="karaoke_enable">Activer</string>
     <string name="advanced_automix">Automix avancé</string>
     <string name="advanced_automix_subtitle">Mixe comme un DJ : garde les temps calés, place chaque changement sur le temps et coupe entre les morceaux qui ne se mélangent pas. Aucun traitement supplémentaire.</string>
     <string name="no_lyrics_sources_enabled">Aucune. Les paroles ne seront pas récupérées.</string>
@@ -813,6 +823,7 @@
     <string name="listen_together_top_bar_fallback">Secours · %1$s</string>
 
     <string name="vietnamese">Vietnamien</string>
+    <string name="swedish">Suédois</string>
 
     <string name="miscellaneous_footer">Une fois activé, fermer l\'application depuis les applications récentes arrête aussi la musique.</string>
 
@@ -1118,6 +1129,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">Numérotation rapide</string>
+    <string name="speed_dial_subtitle">Affiche « À réécouter » de YouTube sous forme de grille en haut de l\'accueil</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Personnaliser l\'accueil</string>
@@ -1698,4 +1711,8 @@
     <string name="source_proxy_test">Tester le proxy de cette source</string>
     <string name="auto_play_on_bluetooth_connection">Lecture auto à la connexion Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Reprend la lecture quand un casque ou une enceinte Bluetooth se connecte, sauf si vous l\'avez mise en pause vous-même</string>
+    <string name="disable_artist_video">Désactiver la vidéo en boucle de l\'artiste</string>
+    <string name="disable_artist_video_subtitle">Affiche une photo fixe au lieu de la vidéo en boucle sur les pages d\'artiste et dans les meilleurs choix de l\'accueil</string>
+    <string name="keep_screen_on">Garder l\'écran allumé</string>
+    <string name="keep_screen_on_subtitle">Garde l\'écran allumé tant que la lecture en cours est ouverte ; la mise en veille de l\'appareil reste inchangée</string>
 </resources>

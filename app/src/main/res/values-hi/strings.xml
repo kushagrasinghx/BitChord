@@ -185,6 +185,7 @@
     <string name="turkish">तुर्की</string>
     <string name="thai">थाई</string>
     <string name="korean">कोरियाई</string>
+    <string name="persian">फ़ारसी</string>
     <string name="show_all">सभी देखें</string>
     <string name="grid_view">ग्रिड</string>
     <string name="list_view">लिस्ट</string>
@@ -203,7 +204,7 @@
     <string name="blocking">रोक रहा है</string>
     <string name="crossfade">क्रॉसफ़ेड</string>
     <string name="crossfade_subtitle">एक ट्रैक को अगले में मिलाता है</string>
-    <string name="automix">ऑटोमिक्स [BETA]</string>
+    <string name="automix">ऑटोमिक्स</string>
     <string name="automix_overview">ऑटोमिक्स का अवलोकन</string>
     <string name="skip_silence">खामोशी छोड़ें</string>
     <string name="skip_silence_subtitle">एक सेकंड से लंबे गैप को काटता है</string>
@@ -235,6 +236,8 @@
     <string name="stop_music_on_close_subtitle">ऐप को हाल के ऐप्स से हटाने पर प्लेबैक रोक देता है</string>
     <string name="hide_volume_bar">वॉल्यूम बार छिपाएं</string>
     <string name="hide_volume_bar_subtitle">मुख्य प्लेयर से वॉल्यूम स्लाइडर हटा देता है</string>
+    <string name="hide_player_handle">प्लेयर हैंडल छिपाएं</string>
+    <string name="hide_player_handle_subtitle">मुख्य प्लेयर के ऊपर की पट्टी हटा देता है</string>
     <string name="hide_status_bar_in_player">प्लेयर में स्टेटस बार छिपाएं</string>
     <string name="hide_status_bar_in_player_subtitle">मुख्य प्लेयर खुला रहने पर घड़ी, बैटरी और नोटिफ़िकेशन आइकन छिपा देता है</string>
     <string name="hide_song_status">गाने का स्टेटस छिपाएँ</string>
@@ -249,6 +252,7 @@
     <string name="light">लाइट</string>
     <string name="dark">डार्क</string>
     <string name="full_screen_cover_art_subtitle">चौकोर स्लीव के बजाय कवर को प्लेयर के किनारों तक ले जाता है</string>
+    <string name="portrait_cover_art">4:3 कवर आर्ट</string>
     <string name="full_screen_detail_cover">फ़ुल-स्क्रीन एल्बम/प्लेलिस्ट कवर</string>
     <string name="full_screen_detail_cover_subtitle">एल्बम और प्लेलिस्ट कवर को फ़्रेम के बजाय पेज के किनारों तक ले जाता है</string>
     <string name="animated_cover_art_subtitle">स्थिर स्लीव के बजाय कुछ रिलीज़ में मौजूद लूपिंग वीडियो चलाता है</string>
@@ -668,14 +672,20 @@
     <string name="version_cut_aligned">अलाइन हो गया</string>
     <string name="automix_enabled_subtitle">ट्रैक्स से खुद हर ट्रांज़िशन का समय और मिश्रण तय करता है। फ़ोन गर्म होने या प्लेबैक अटकने पर इसे बंद कर दें।</string>
     <string name="automix_disabled_subtitle">बिना स्लाइडर के, ट्रांज़िशन का समय और मिश्रण अपने आप तय करता है। धीमे डिवाइस पर परफ़ॉर्मेंस अलग हो सकती है।</string>
-    <string name="automix_models_downloading">Automix डाउनलोड हो रहा है (%1$d MB)… %2$d%%. पूरा होने तक गाने सामान्य क्रॉसफ़ेड से बदलेंगे।</string>
-    <string name="automix_model">Automix मॉडल</string>
-    <string name="automix_model_missing">डाउनलोड नहीं हुआ। Automix चालू करने पर यह अपने आप आ जाएगा, या अभी डाउनलोड करें।</string>
+    <string name="automix_models_downloading">मॉडल डाउनलोड हो रहे हैं (%1$d MB)… %2$d%%. तब तक गाने सामान्य रूप से क्रॉसफ़ेड होंगे।</string>
+    <string name="automix_model">Automix और कराओके मॉडल</string>
+    <string name="automix_model_missing">सब कुछ डाउनलोड नहीं हुआ है। Automix और कराओके चालू करने पर ज़रूरी मॉडल ख़ुद ले लेते हैं, या अभी सब डाउनलोड करें।</string>
     <string name="automix_model_download">डाउनलोड करें (%1$d MB)</string>
     <string name="automix_model_ready">डाउनलोड हो गया, इस डिवाइस पर %1$d MB ले रहा है।</string>
-    <string name="automix_models_failed">मॉडल डाउनलोड नहीं हो सका। अपना कनेक्शन जांचें और फिर से कोशिश करें।</string>
-    <string name="automix_model_delete_title">Automix मॉडल हटाएं?</string>
-    <string name="automix_model_delete_warning">इससे %1$d MB खाली होंगे और Automix बंद हो जाएगा। Automix फिर से चालू करने पर मॉडल दोबारा डाउनलोड होगा।</string>
+    <string name="automix_models_failed">मॉडल डाउनलोड नहीं हो सके। अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
+    <string name="automix_model_delete_title">Automix और कराओके मॉडल हटाएँ?</string>
+    <string name="automix_model_delete_warning">इससे %1$d MB खाली होगा और Automix व कराओके बंद हो जाएँगे। दोबारा चालू करने पर ज़रूरी मॉडल फिर डाउनलोड होंगे।</string>
+    <string name="karaoke_setting">कराओके</string>
+    <string name="karaoke_setting_subtitle">लिरिक्स में माइक से आवाज़, ड्रम, बेस और वाद्य की आवाज़ कम-ज़्यादा करें</string>
+    <string name="karaoke_setting_unsupported">यह फ़ोन कराओके चलाने के लिए काफ़ी तेज़ नहीं है</string>
+    <string name="karaoke_enable_title">कराओके चालू करें?</string>
+    <string name="karaoke_enable_warning">कराओके चालू रहने पर Automix रुक जाता है। कराओके हर गाने को बजते समय आपके फ़ोन पर ही अलग करता है, इसलिए फ़ोन गर्म हो सकता है, और मिड-रेंज या बजट फ़ोन पर यह शायद काम न करे।</string>
+    <string name="karaoke_enable">चालू करें</string>
     <string name="advanced_automix">एडवांस्ड ऑटोमिक्स</string>
     <string name="advanced_automix_subtitle">DJ की तरह मिक्स करता है: बीट्स को मिलाए रखता है, हर बदलाव बीट पर करता है और जो गाने मेल नहीं खाते उनके बीच कट करता है। कोई अतिरिक्त प्रोसेसिंग नहीं।</string>
     <string name="no_lyrics_sources_enabled">कोई नहीं। लिरिक्स नहीं लिए जाएंगे।</string>
@@ -812,6 +822,7 @@
     <string name="listen_together_top_bar_fallback">फ़ॉलबैक · %1$s</string>
 
     <string name="vietnamese">वियतनामी</string>
+    <string name="swedish">स्वीडिश</string>
 
     <string name="miscellaneous_footer">चालू होने पर, हाल के ऐप्स स्क्रीन से ऐप बंद करने पर संगीत प्लेबैक भी रुक जाएगा।</string>
 
@@ -1117,6 +1128,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">स्पीड डायल</string>
+    <string name="speed_dial_subtitle">YouTube की \'फिर से सुनें\' को होम के सबसे ऊपर ग्रिड के रूप में दिखाएं</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">होम को अनुकूलित करें</string>
@@ -1692,4 +1705,8 @@
     <string name="source_proxy_test">इस स्रोत की प्रॉक्सी जांचें</string>
     <string name="auto_play_on_bluetooth_connection">Bluetooth कनेक्ट होने पर ऑटो-प्ले</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Bluetooth हेडफ़ोन या स्पीकर कनेक्ट होने पर प्लेबैक फिर से शुरू करता है, जब तक आपने इसे खुद रोका न हो</string>
+    <string name="disable_artist_video">कलाकार का लूपिंग वीडियो बंद करें</string>
+    <string name="disable_artist_video_subtitle">कलाकार पेज और होम की टॉप पिक्स पर लूपिंग वीडियो की जगह स्थिर फ़ोटो दिखाता है</string>
+    <string name="keep_screen_on">स्क्रीन चालू रखें</string>
+    <string name="keep_screen_on_subtitle">नाउ प्लेइंग खुला रहने तक स्क्रीन चालू रखता है; आपके डिवाइस का टाइमआउट नहीं बदलता</string>
 </resources>

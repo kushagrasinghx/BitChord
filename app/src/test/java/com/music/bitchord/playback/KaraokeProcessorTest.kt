@@ -2,7 +2,8 @@ package com.music.bitchord.playback
 
 import androidx.media3.common.C
 import com.music.bitchord.playback.audio.AudioBlock
-import com.music.bitchord.playback.karaoke.VocalCut
+import com.music.bitchord.playback.karaoke.StemCut
+import com.music.bitchord.playback.karaoke.StemSeparator
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,6 +13,9 @@ import kotlin.math.sin
 
 class KaraokeProcessorTest {
     private val rate = 48_000
+
+    /** Every stem all the way out; anything but all-1 levels makes the cut ask for shares. */
+    private fun silenced() = FloatArray(StemSeparator.STEMS) { 0f }
 
     private fun block(frames: Int, from: Int) = AudioBlock(channelCount = 2, capacityFrames = frames).apply {
         reset(frames)
@@ -42,11 +46,11 @@ class KaraokeProcessorTest {
 
     @Test
     fun `on without masks is the input exactly, a fixed latency later`() {
-        val karaoke = KaraokeProcessor().apply { configure(rate, 2); enabled = true; level = 0f }
+        val karaoke = KaraokeProcessor().apply { configure(rate, 2); enabled = true; levels = silenced() }
         val out = karaoke.feed(20)
         val expected = input(20)
-        for (i in VocalCut.LATENCY * 2 until out.size) assertEquals(expected[i - VocalCut.LATENCY * 2], out[i], 0f)
-        assertEquals(VocalCut.LATENCY * 1_000_000L / rate, karaoke.latencyUs)
+        for (i in StemCut.LATENCY * 2 until out.size) assertEquals(expected[i - StemCut.LATENCY * 2], out[i], 0f)
+        assertEquals(StemCut.LATENCY * 1_000_000L / rate, karaoke.latencyUs)
     }
 
     @Test
@@ -55,13 +59,13 @@ class KaraokeProcessorTest {
         val karaoke = KaraokeProcessor().apply {
             configure(rate, 2)
             enabled = true
-            level = 0f
+            levels = silenced()
             setSources(current = { sample, sampleRate, _, _ -> asked += sample; assertEquals(rate, sampleRate); false }, upcoming = null)
         }
         karaoke.feed(10, startUs = 2_000_000)
         assertTrue(asked.isNotEmpty())
         // The first frame is centred half a window before the first full hop's end.
-        assertEquals(2L * rate + VocalCut.HOP - VocalCut.FFT / 2, asked.first())
+        assertEquals(2L * rate + StemCut.HOP - StemCut.FFT / 2, asked.first())
     }
 
     @Test
@@ -71,7 +75,7 @@ class KaraokeProcessorTest {
         val karaoke = KaraokeProcessor().apply {
             configure(rate, 2)
             enabled = true
-            level = 0f
+            levels = silenced()
             setSources(current = { _, _, _, _ -> current++; false }, upcoming = { _, _, _, _ -> upcoming++; false })
         }
         karaoke.feed(10)
@@ -83,11 +87,11 @@ class KaraokeProcessorTest {
     }
 
     @Test
-    fun `a mask turns the audio down and mono is left alone`() {
+    fun `stems turned all the way down silence the audio, and mono is left alone`() {
         val karaoke = KaraokeProcessor().apply {
             configure(rate, 2)
             enabled = true
-            level = 0f
+            levels = silenced()
             setSources(current = { _, _, _, into -> into.fill(1f); true }, upcoming = null)
         }
         val out = karaoke.feed(40)

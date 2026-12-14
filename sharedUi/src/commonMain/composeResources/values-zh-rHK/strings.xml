@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">自動混音 · 當前歌曲：%1$s · 下一首：%2$s</string>
     <string name="automix_not_supported_video">影片類歌曲不支援 Automix</string>
     <string name="automix_stopped_in_party">Automix：一起聽期間已停止</string>
+    <string name="automix_stopped_karaoke">Automix：卡拉 OK 開啟時暫停</string>
+    <string name="automix_waiting_cool">Automix：等待手機降溫</string>
     <string name="autoplay">AutoPlay</string>
     <string name="autoplay_empty_description">相似音樂將繼續播放</string>
     <string name="autoplay_off">AutoPlay 已關閉</string>
@@ -123,10 +125,13 @@
     <string name="karaoke_start">跟唱：調低人聲</string>
     <string name="karaoke_stop">停止跟唱</string>
     <string name="karaoke_preparing">正在準備人聲</string>
-    <string name="karaoke_vocal_level">人聲音量</string>
     <string name="karaoke_not_on_output">卡拉 OK 無法變更此輸出的音訊</string>
     <string name="karaoke_failed">卡拉 OK 無法讀取這首歌</string>
-    <string name="karaoke_mix_paused">唱歌時自動混音和交叉淡入淡出會暫停</string>
+    <string name="karaoke_stem_vocals">人聲</string>
+    <string name="karaoke_stem_drums">鼓</string>
+    <string name="karaoke_stem_bass">低音結他</string>
+    <string name="karaoke_stem_other">樂器</string>
+    <string name="karaoke_device_too_slow">卡拉 OK 需要高效能手機。這部手機速度不夠，未能流暢運行。</string>
     <string name="translating_lyrics_to">正在翻譯為%1$s…</string>
     <string name="up_next">接下來播放</string>
     <string name="upgrading_quality">正在升級音質</string>
@@ -178,6 +183,7 @@
     <string name="shelf_from_your_library">來自你的媒體庫</string>
     <string name="shelf_hits_today">今日熱門</string>
     <string name="shelf_listen_again">再次收聽</string>
+    <string name="speed_dial">快速撥號</string>
     <string name="shelf_mixed_for_you">為你精選</string>
     <string name="shelf_new_releases">最新發行</string>
     <string name="shelf_quick_picks">快速選擇</string>

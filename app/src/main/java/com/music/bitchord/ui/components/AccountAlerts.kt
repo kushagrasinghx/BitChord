@@ -226,10 +226,12 @@ fun ResonanceLoginDialog(hazeState: HazeState, onClose: () -> Unit) {
                     val server = serverInput.trim()
                     val username = usernameInput.trim()
                     val apiKey = apiKeyInput.trim()
-                    // The app allows no cleartext traffic, so a plain-http
-                    // server could never be reached. Say so, rather than
-                    // reporting the credentials as rejected.
-                    if (server.startsWith("http://", ignoreCase = true)) {
+                    // Plain http is allowed only to the local network (see
+                    // cleartextPermitted). Say so for any other server, rather
+                    // than reporting the credentials as rejected.
+                    if (server.startsWith("http://", ignoreCase = true) &&
+                        !com.music.bitchord.data.sources.cleartextPermitted(server)
+                    ) {
                         error = context.getString(R.string.resonance_https_required)
                         return@launch
                     }

@@ -201,7 +201,9 @@
     <string name="italian">Tiếng Ý</string>
     <string name="turkish">Tiếng Thổ Nhĩ Kỳ</string>
     <string name="korean">Tiếng Hàn</string>
+    <string name="persian">Tiếng Ba Tư</string>
     <string name="vietnamese">Tiếng Việt</string>
+    <string name="swedish">Tiếng Thụy Điển</string>
     <string name="show_all">Xem tất cả</string>
     <string name="grid_view">Lưới</string>
     <string name="list_view">Danh sách</string>
@@ -220,7 +222,7 @@
     <string name="blocking">Đang chặn</string>
     <string name="crossfade">Chuyển bài mượt (Crossfade)</string>
     <string name="crossfade_subtitle">Hòa quyện bài hát hiện tại vào bài tiếp theo</string>
-    <string name="automix">Automix [BETA]</string>
+    <string name="automix">Automix</string>
     <string name="automix_overview">Tổng quan Automix</string>
     <string name="automix_performance">Hiệu năng Automix</string>
     <string name="automix_performance_subtitle">Đặt mức sử dụng CPU cho phân tích nền</string>
@@ -271,6 +273,8 @@
     <string name="stop_music_on_close_subtitle">Dừng phát nhạc khi vuốt đóng khỏi danh sách ứng dụng gần đây</string>
     <string name="hide_volume_bar">Ẩn thanh âm lượng</string>
     <string name="hide_volume_bar_subtitle">Bỏ thanh trượt âm lượng khỏi trình phát chính</string>
+    <string name="hide_player_handle">Ẩn tay kéo trình phát</string>
+    <string name="hide_player_handle_subtitle">Bỏ gạch ở đầu trình phát chính</string>
     <string name="hide_status_bar_in_player">Ẩn thanh trạng thái trong trình phát</string>
     <string name="hide_status_bar_in_player_subtitle">Ẩn đồng hồ, pin và biểu tượng thông báo khi trình phát chính đang mở</string>
     <string name="hide_song_status">Ẩn trạng thái bài hát</string>
@@ -285,6 +289,7 @@
     <string name="light">Sáng</string>
     <string name="dark">Tối</string>
     <string name="full_screen_cover_art_subtitle">Mở rộng ảnh bìa ra các cạnh của trình phát thay vì khung vuông</string>
+    <string name="portrait_cover_art">Ảnh bìa 4:3</string>
     <string name="full_screen_detail_cover">Ảnh bìa album/danh sách phát toàn màn hình</string>
     <string name="full_screen_detail_cover_subtitle">Mở rộng ảnh bìa album và danh sách phát ra các cạnh trang thay vì khung</string>
     <string name="animated_cover_art_subtitle">Phát video vòng lặp mà một số bản phát hành cung cấp thay vì ảnh tĩnh</string>
@@ -698,14 +703,20 @@
     <string name="version_cut_aligned">đã khớp</string>
     <string name="automix_enabled_subtitle">Tự động căn thời gian và hòa âm từng đoạn chuyển bài dựa trên bản nhạc. Tắt đi nếu điện thoại nóng lên hoặc nhạc bị giật lag.</string>
     <string name="automix_disabled_subtitle">Tự động căn thời gian và hòa âm đoạn chuyển bài mà không cần thanh trượt. Hiệu năng có thể khác nhau trên các thiết bị yếu hơn.</string>
-    <string name="automix_models_downloading">Đang tải Automix (%1$d MB)… %2$d%%. Cho đến khi xong, bài hát chuyển bằng crossfade thông thường.</string>
-    <string name="automix_model">Mô hình Automix</string>
-    <string name="automix_model_missing">Chưa tải xuống. Automix sẽ tải khi bạn bật, hoặc tải ngay bây giờ.</string>
+    <string name="automix_models_downloading">Đang tải mô hình (%1$d MB)… %2$d%%. Trong lúc đó bài hát vẫn chuyển tiếp bình thường.</string>
+    <string name="automix_model">Mô hình Automix và Karaoke</string>
+    <string name="automix_model_missing">Chưa tải đủ. Automix và Karaoke sẽ tải thứ chúng cần khi bạn bật, hoặc tải tất cả ngay bây giờ.</string>
     <string name="automix_model_download">Tải xuống (%1$d MB)</string>
     <string name="automix_model_ready">Đã tải xuống, dùng %1$d MB trên thiết bị này.</string>
     <string name="automix_models_failed">Không thể tải mô hình. Hãy kiểm tra kết nối và thử lại.</string>
-    <string name="automix_model_delete_title">Xóa mô hình Automix?</string>
-    <string name="automix_model_delete_warning">Thao tác này giải phóng %1$d MB và tắt Automix. Bật lại Automix sẽ tải lại mô hình.</string>
+    <string name="automix_model_delete_title">Xóa mô hình Automix và Karaoke?</string>
+    <string name="automix_model_delete_warning">Thao tác này giải phóng %1$d MB và tắt Automix cùng Karaoke. Bật lại sẽ tải về những gì cần thiết.</string>
+    <string name="karaoke_setting">Karaoke</string>
+    <string name="karaoke_setting_subtitle">Micro trong lời bài hát giúp tăng hoặc giảm giọng hát, trống, bass và nhạc cụ</string>
+    <string name="karaoke_setting_unsupported">Điện thoại này không đủ nhanh để chạy Karaoke</string>
+    <string name="karaoke_enable_title">Bật Karaoke?</string>
+    <string name="karaoke_enable_warning">Automix sẽ dừng khi Karaoke đang bật. Karaoke tách từng bài hát ngay trên điện thoại khi phát, nên điện thoại có thể nóng lên và có thể không hoạt động trên điện thoại tầm trung hoặc giá rẻ.</string>
+    <string name="karaoke_enable">Bật</string>
     <string name="advanced_automix">Automix nâng cao</string>
     <string name="advanced_automix_subtitle">Trộn nhạc như DJ: giữ nhịp khớp nhau, chuyển bài đúng phách và cắt giữa những bài không hòa hợp. Không xử lý thêm.</string>
     <string name="no_lyrics_sources_enabled">Không có. Sẽ không tải lời bài hát.</string>
@@ -865,6 +876,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">Quay số nhanh</string>
+    <string name="speed_dial_subtitle">Hiển thị Nghe lại của YouTube dạng lưới ở đầu Trang chủ</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Tùy chỉnh Trang chủ</string>
@@ -1603,4 +1616,8 @@
     <string name="source_proxy_test">Kiểm tra proxy của nguồn này</string>
     <string name="auto_play_on_bluetooth_connection">Tự động phát khi kết nối Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Tiếp tục phát khi tai nghe hoặc loa Bluetooth kết nối, trừ khi bạn tự tạm dừng</string>
+    <string name="disable_artist_video">Tắt video lặp của nghệ sĩ</string>
+    <string name="disable_artist_video_subtitle">Hiển thị ảnh tĩnh thay cho video lặp trên trang nghệ sĩ và mục đề xuất hàng đầu ở Trang chủ</string>
+    <string name="keep_screen_on">Giữ màn hình luôn bật</string>
+    <string name="keep_screen_on_subtitle">Giữ màn hình bật khi màn hình Đang phát mở; thời gian chờ của thiết bị không thay đổi</string>
 </resources>

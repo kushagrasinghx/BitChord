@@ -1568,4 +1568,6 @@
     <string name="swedish">Svenska</string>
     <string name="hide_player_handle">Dölj spelarens handtag</string>
     <string name="hide_player_handle_subtitle">Tar bort strecket högst upp i huvudspelaren</string>
+    <string name="disable_artist_video">Inaktivera artistens loopvideo</string>
+    <string name="disable_artist_video_subtitle">Visar ett stillbildsfoto i stället för loopvideon på artistsidor och bland toppvalen på Hem</string>
 </resources>

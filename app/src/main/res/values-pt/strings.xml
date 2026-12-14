@@ -1713,4 +1713,6 @@
     <string name="source_proxy_test">Testar o proxy desta fonte</string>
     <string name="auto_play_on_bluetooth_connection">Reprodução automática ao conectar Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Retoma a reprodução quando fones ou uma caixa de som Bluetooth se conectam, a menos que você tenha pausado</string>
+    <string name="disable_artist_video">Desativar vídeo em loop do artista</string>
+    <string name="disable_artist_video_subtitle">Mostra uma foto estática em vez do vídeo em loop nas páginas de artistas e nas principais escolhas do Início</string>
 </resources>

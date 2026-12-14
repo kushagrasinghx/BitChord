@@ -1674,4 +1674,6 @@
     <string name="source_proxy_test">测试此源的代理</string>
     <string name="auto_play_on_bluetooth_connection">连接蓝牙时自动播放</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">蓝牙耳机或音箱连接时继续播放，除非是你自己暂停的</string>
+    <string name="disable_artist_video">关闭艺人循环视频</string>
+    <string name="disable_artist_video_subtitle">在艺人页面和首页精选推荐中显示静态照片，而不是循环视频</string>
 </resources>

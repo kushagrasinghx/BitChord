@@ -1755,4 +1755,6 @@
     <string name="source_proxy_test">Testuj proxy tego źródła</string>
     <string name="auto_play_on_bluetooth_connection">Autoodtwarzanie po połączeniu Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Wznawia odtwarzanie po połączeniu słuchawek lub głośnika Bluetooth, chyba że sam je wstrzymałeś</string>
+    <string name="disable_artist_video">Wyłącz zapętlone wideo wykonawcy</string>
+    <string name="disable_artist_video_subtitle">Pokazuje zdjęcie zamiast zapętlonego wideo na stronach wykonawców i w najlepszych propozycjach na stronie głównej</string>
 </resources>

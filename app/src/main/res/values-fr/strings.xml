@@ -1709,4 +1709,6 @@
     <string name="source_proxy_test">Tester le proxy de cette source</string>
     <string name="auto_play_on_bluetooth_connection">Lecture auto à la connexion Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Reprend la lecture quand un casque ou une enceinte Bluetooth se connecte, sauf si vous l\'avez mise en pause vous-même</string>
+    <string name="disable_artist_video">Désactiver la vidéo en boucle de l\'artiste</string>
+    <string name="disable_artist_video_subtitle">Affiche une photo fixe au lieu de la vidéo en boucle sur les pages d\'artiste et dans les meilleurs choix de l\'accueil</string>
 </resources>

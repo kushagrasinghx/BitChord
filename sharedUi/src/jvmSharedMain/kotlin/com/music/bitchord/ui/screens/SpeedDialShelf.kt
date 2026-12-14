@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,8 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.SearchPlayingBars
+import com.music.bitchord.ui.components.SectionHeaderSkeleton
+import com.music.bitchord.ui.components.ShimmerBox
 import com.music.bitchord.ui.components.ShelfRow
 import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.components.longPressMenuClickable
@@ -135,6 +139,35 @@ internal fun SpeedDialShelf(
                                 onLongPress = onItemLongPress?.let { { it(item) } },
                                 showPlaying = isCurrentItem(item) && isPlaying,
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Speed dial's place at the head of Home while the feed loads, to the grid's
+ * own metrics so the covers land where the tiles stood. Four columns: the
+ * three in view and the sliver of the next.
+ */
+fun LazyListScope.speedDialSkeleton() {
+    item(key = "skeleton:speed-dial") {
+        Column(Modifier.padding(bottom = 26.dp)) {
+            SectionHeaderSkeleton()
+            BoxWithConstraints {
+                val tile = speedDialTileSize(maxWidth)
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                    horizontalArrangement = Arrangement.spacedBy(SPEED_DIAL_GAP),
+                    userScrollEnabled = false,
+                ) {
+                    items(4) {
+                        Column(verticalArrangement = Arrangement.spacedBy(SPEED_DIAL_GAP)) {
+                            repeat(SPEED_DIAL_ROWS) {
+                                ShimmerBox(Modifier.size(tile), SPEED_DIAL_TILE_SHAPE)
+                            }
                         }
                     }
                 }

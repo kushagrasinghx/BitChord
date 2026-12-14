@@ -246,6 +246,11 @@ fun HomeScreen(
                     HomeChipRow(chips, selectedChip, onChipSelect)
                 }
             }
+            // Speed dial leads Home once the feed lands (see
+            // [withSpeedDialLeading]), so its grid holds that place meanwhile.
+            if (state is UiState.Loading && speedDialOn && !chipFeed) {
+                speedDialSkeleton()
+            }
             // Top Picks can paint before the feed lands. Once it has, every
             // row — Top Picks, moods and shelves alike — is drawn in the
             // listener's own order by [homeRows].

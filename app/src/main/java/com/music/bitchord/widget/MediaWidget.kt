@@ -14,6 +14,8 @@ import android.view.View
 import android.widget.RemoteViews
 import com.music.bitchord.MainActivity
 import com.music.bitchord.R
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.WidgetControlsMode
 import com.music.bitchord.playback.PlayerDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,12 +69,18 @@ abstract class MediaWidget : AppWidgetProvider() {
 
     /** A widget that has been dragged off the home screen has no last cover. */
     override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) lastArt.remove(id)
+        for (id in ids) {
+            lastArt.remove(id)
+            lastArtRemoveBlur.remove(id)
+            WidgetToggleAnimator.clear(id)
+        }
     }
 
     override fun onDisabled(context: Context) {
         MediaWidgetArt.clear()
         lastArt.clear()
+        lastArtRemoveBlur.clear()
+        WidgetToggleAnimator.clearAll()
     }
 
     /**
@@ -188,23 +196,13 @@ abstract class MediaWidget : AppWidgetProvider() {
             fallbackWidthDp: Int,
         ) {
             val size = measure(context, manager, id, fallbackWidthDp)
-            val cached = MediaWidgetArt.peek(key, size.widthPx, size.heightPx, size.bandPx)
+            val layout = if (size.wide) R.layout.widget_media_wide else R.layout.widget_media_compact
+            WidgetToggleAnimator.recordLayout(id, layout)
+            val removeBlur = AppSettings.widgetRemoveBlur.value
+            val cached = MediaWidgetArt.peek(key, size.widthPx, size.heightPx, size.bandPx, removeBlur)
             if (cached == null) {
-                // The picture still has to be drawn, and that can mean a network
-                // fetch. Push the transport now so a tap is answered in a frame;
-                // the artwork catches up below.
-                //
-                // With the cover this widget last drew, not with nothing. A
-                // RemoteViews replaces the whole tree, so leaving widget_art
-                // unset does not leave it alone — it clears it, and the layout's
-                // placeholder background shows through. That is only correct if
-                // the render below then succeeds; when it fails, or times out, or
-                // never gets a turn, the wipe is all that happens and the widget
-                // sits on a gradient until something else refreshes it. Holding
-                // the old cover for the fraction of a second the new one takes is
-                // the smaller wrong: it is briefly the wrong picture rather than
-                // durably no picture.
-                manager.push(id, views(context, snapshot, size, lastArt[id]))
+                val placeholder = if (lastArtRemoveBlur[id] == removeBlur) lastArt[id] else null
+                manager.push(id, views(context, snapshot, size, placeholder))
             }
             val art = cached ?: MediaWidgetArt.render(
                 context = context,
@@ -214,9 +212,20 @@ abstract class MediaWidget : AppWidgetProvider() {
                 bandPx = size.bandPx,
                 key = key,
                 cornerRadiusPx = size.cornerRadiusPx,
+                removeBlur = removeBlur,
             )
             lastArt[id] = art
-            manager.push(id, views(context, snapshot, size, art))
+            lastArtRemoveBlur[id] = removeBlur
+            val visibleControls = when (AppSettings.widgetControlsMode.value) {
+                WidgetControlsMode.ALWAYS -> true
+                WidgetControlsMode.WHILE_PLAYING -> snapshot.isPlaying
+                WidgetControlsMode.INVISIBLE -> false
+            }
+            val flipFrom = WidgetToggleAnimator.consumeFlip(id, snapshot.hasTrack, snapshot.isPlaying, visibleControls)
+            manager.push(id, views(context, snapshot, size, art, flipFrom))
+            if (flipFrom != null) {
+                WidgetToggleAnimator.animateFlip(context, manager, id, layout, flipFrom, snapshot.isPlaying)
+            }
         }
 
         // ---- views ----
@@ -226,6 +235,7 @@ abstract class MediaWidget : AppWidgetProvider() {
             snapshot: MediaWidgetSnapshot,
             size: WidgetSize,
             art: Bitmap?,
+            flipFromPlaying: Boolean? = null,
         ): RemoteViews {
             val layout =
                 if (size.wide) R.layout.widget_media_wide else R.layout.widget_media_compact
@@ -250,16 +260,8 @@ abstract class MediaWidget : AppWidgetProvider() {
                 )
             }
 
-            views.setImageViewResource(
-                R.id.widget_toggle,
-                if (snapshot.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
-            )
-            views.setContentDescription(
-                R.id.widget_toggle,
-                context.getString(
-                    if (snapshot.isPlaying) R.string.widget_pause else R.string.widget_play,
-                ),
-            )
+            val toggleIsPlaying = flipFromPlaying ?: snapshot.isPlaying
+            WidgetToggleAnimator.applyToggleAppearance(views, context, snapshot.hasTrack, toggleIsPlaying)
 
             // On the root, not on widget_art: the root is the last view offered a
             // touch, so this catches every pixel that isn't a button — including
@@ -268,8 +270,19 @@ abstract class MediaWidget : AppWidgetProvider() {
             val open = openPlayer(context)
             views.setOnClickPendingIntent(R.id.widget_root, open)
 
+            val showVisibleControls = when (AppSettings.widgetControlsMode.value) {
+                WidgetControlsMode.ALWAYS -> true
+                WidgetControlsMode.WHILE_PLAYING -> snapshot.isPlaying
+                WidgetControlsMode.INVISIBLE -> false
+            }
+            views.setViewVisibility(R.id.widget_transport_row, if (showVisibleControls) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_tap_zones, if (showVisibleControls) View.GONE else View.VISIBLE)
+
             if (snapshot.hasTrack) {
-                views.setImageAlpha(R.id.widget_toggle, ALPHA_ENABLED)
+                views.setImageAlpha(
+                    R.id.widget_toggle,
+                    if (flipFromPlaying != null) 140 else ALPHA_ENABLED,
+                )
                 // Dimmed at the ends of the queue, matching what the media
                 // notification does with the same commands unavailable.
                 views.setImageAlpha(
@@ -280,18 +293,15 @@ abstract class MediaWidget : AppWidgetProvider() {
                     R.id.widget_next,
                     if (snapshot.hasNext) ALPHA_ENABLED else ALPHA_DISABLED,
                 )
-                views.setOnClickPendingIntent(
-                    R.id.widget_toggle,
-                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_TOGGLE),
-                )
-                views.setOnClickPendingIntent(
-                    R.id.widget_previous,
-                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_PREVIOUS),
-                )
-                views.setOnClickPendingIntent(
-                    R.id.widget_next,
-                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_NEXT),
-                )
+                val toggleIntent = MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_TOGGLE)
+                val prevIntent = MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_PREVIOUS)
+                val nextIntent = MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_NEXT)
+                views.setOnClickPendingIntent(R.id.widget_toggle, toggleIntent)
+                views.setOnClickPendingIntent(R.id.widget_previous, prevIntent)
+                views.setOnClickPendingIntent(R.id.widget_next, nextIntent)
+                views.setOnClickPendingIntent(R.id.widget_zone_toggle, toggleIntent)
+                views.setOnClickPendingIntent(R.id.widget_zone_previous, prevIntent)
+                views.setOnClickPendingIntent(R.id.widget_zone_next, nextIntent)
             } else {
                 // Nothing has ever played, so there is nothing to control. Dim the
                 // transport and send every button to the app: a control that opens
@@ -299,6 +309,9 @@ abstract class MediaWidget : AppWidgetProvider() {
                 for (button in TRANSPORT) {
                     views.setImageAlpha(button, ALPHA_DISABLED)
                     views.setOnClickPendingIntent(button, open)
+                }
+                for (zone in TAP_ZONES) {
+                    views.setOnClickPendingIntent(zone, open)
                 }
             }
             return views
@@ -422,6 +435,9 @@ abstract class MediaWidget : AppWidgetProvider() {
         private val TRANSPORT =
             intArrayOf(R.id.widget_previous, R.id.widget_toggle, R.id.widget_next)
 
+        private val TAP_ZONES =
+            intArrayOf(R.id.widget_zone_previous, R.id.widget_zone_toggle, R.id.widget_zone_next)
+
         /**
          * Renders run on a process-wide scope rather than one tied to a receiver:
          * a provider instance lives only for the duration of one `onReceive`, and
@@ -449,6 +465,7 @@ abstract class MediaWidget : AppWidgetProvider() {
          * is on screen, and dropped when the widget is.
          */
         private val lastArt = ConcurrentHashMap<Int, Bitmap>()
+        private val lastArtRemoveBlur = ConcurrentHashMap<Int, Boolean>()
 
         private const val MAX_BITMAP_PX = 1_200f
 

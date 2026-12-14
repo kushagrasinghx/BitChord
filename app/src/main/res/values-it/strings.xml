@@ -1651,4 +1651,14 @@
     <string name="disable_artist_video_subtitle">Mostra una foto fissa al posto del video in loop nelle pagine degli artisti e nelle scelte top della Home</string>
     <string name="keep_screen_on">Mantieni lo schermo acceso</string>
     <string name="keep_screen_on_subtitle">Mantiene lo schermo acceso mentre In riproduzione è aperto; il timeout del dispositivo resta invariato</string>
+    <string name="widget_remove_blur">Rimuovi sfocatura widget</string>
+    <string name="widget_remove_blur_subtitle">Mostra la copertina nitida a schermo intero senza sfocatura né ombra inferiore</string>
+    <string name="widget_controls">Controlli del widget</string>
+    <string name="widget_controls_always">Sempre visibili</string>
+    <string name="widget_controls_always_subtitle">Mostra sempre i pulsanti di riproduzione sui widget</string>
+    <string name="widget_controls_while_playing">Solo in riproduzione</string>
+    <string name="widget_controls_while_playing_subtitle">Nasconde i pulsanti in pausa; le aree tattili invisibili restano attive</string>
+    <string name="widget_controls_invisible">Controlli invisibili</string>
+    <string name="widget_controls_invisible_subtitle">Solo copertina e titolo; tocca i bordi per saltare, in basso per pausa e al centro per aprire</string>
+    <string name="widget_controls_footer">Valido per widget 2×2, 4×2 e 4×1. Con i tasti nascosti, il centro apre l’app, i bordi saltano e il basso mette in pausa.</string>
 </resources>

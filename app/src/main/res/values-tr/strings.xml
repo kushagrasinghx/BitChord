@@ -260,6 +260,8 @@
     <string name="stop_music_on_close_subtitle">Uygulama son kullanılanlardan kaydırılarak kapatıldığında çalmayı durdurur</string>
     <string name="hide_volume_bar">Ses çubuğunu gizle</string>
     <string name="hide_volume_bar_subtitle">Ses kaydırıcısını ana oynatıcıdan kaldırır</string>
+    <string name="hide_player_handle">Oynatıcı tutamacını gizle</string>
+    <string name="hide_player_handle_subtitle">Ana oynatıcının üstündeki çizgiyi kaldırır</string>
     <string name="hide_status_bar_in_player">Oynatıcıda durum çubuğunu gizle</string>
     <string name="hide_status_bar_in_player_subtitle">Ana oynatıcı açıkken saat, pil ve bildirim simgelerini gizler</string>
     <string name="hide_song_status">Şarkı durumunu gizle</string>

@@ -271,6 +271,8 @@
     <string name="stop_music_on_close_subtitle">Dừng phát nhạc khi vuốt đóng khỏi danh sách ứng dụng gần đây</string>
     <string name="hide_volume_bar">Ẩn thanh âm lượng</string>
     <string name="hide_volume_bar_subtitle">Bỏ thanh trượt âm lượng khỏi trình phát chính</string>
+    <string name="hide_player_handle">Ẩn tay kéo trình phát</string>
+    <string name="hide_player_handle_subtitle">Bỏ gạch ở đầu trình phát chính</string>
     <string name="hide_status_bar_in_player">Ẩn thanh trạng thái trong trình phát</string>
     <string name="hide_status_bar_in_player_subtitle">Ẩn đồng hồ, pin và biểu tượng thông báo khi trình phát chính đang mở</string>
     <string name="hide_song_status">Ẩn trạng thái bài hát</string>

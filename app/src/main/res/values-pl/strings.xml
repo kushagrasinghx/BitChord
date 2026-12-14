@@ -233,6 +233,8 @@
     <string name="stop_music_on_close_subtitle">Zatrzymuje odtwarzanie po usunięciu z listy ostatnich aplikacji</string>
     <string name="hide_volume_bar">Ukryj pasek głośności</string>
     <string name="hide_volume_bar_subtitle">Usuwa suwak głośności z głównego odtwarzacza</string>
+    <string name="hide_player_handle">Ukryj uchwyt odtwarzacza</string>
+    <string name="hide_player_handle_subtitle">Usuwa kreskę u góry głównego odtwarzacza</string>
     <string name="hide_status_bar_in_player">Ukryj pasek stanu w odtwarzaczu</string>
     <string name="hide_status_bar_in_player_subtitle">Ukrywa zegar, baterię i ikony powiadomień, gdy główny odtwarzacz jest otwarty</string>
     <string name="hide_song_status">Ukryj status utworu</string>

@@ -235,6 +235,8 @@
     <string name="stop_music_on_close_subtitle">ऐप को हाल के ऐप्स से हटाने पर प्लेबैक रोक देता है</string>
     <string name="hide_volume_bar">वॉल्यूम बार छिपाएं</string>
     <string name="hide_volume_bar_subtitle">मुख्य प्लेयर से वॉल्यूम स्लाइडर हटा देता है</string>
+    <string name="hide_player_handle">प्लेयर हैंडल छिपाएं</string>
+    <string name="hide_player_handle_subtitle">मुख्य प्लेयर के ऊपर की पट्टी हटा देता है</string>
     <string name="hide_status_bar_in_player">प्लेयर में स्टेटस बार छिपाएं</string>
     <string name="hide_status_bar_in_player_subtitle">मुख्य प्लेयर खुला रहने पर घड़ी, बैटरी और नोटिफ़िकेशन आइकन छिपा देता है</string>
     <string name="hide_song_status">गाने का स्टेटस छिपाएँ</string>

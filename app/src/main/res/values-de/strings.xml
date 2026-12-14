@@ -235,6 +235,8 @@
     <string name="stop_music_on_close_subtitle">Stoppt die Wiedergabe, wenn die App aus den letzten Apps entfernt wird</string>
     <string name="hide_volume_bar">Lautstärkeleiste ausblenden</string>
     <string name="hide_volume_bar_subtitle">Entfernt den Lautstärkeregler aus dem Hauptplayer</string>
+    <string name="hide_player_handle">Player-Griff ausblenden</string>
+    <string name="hide_player_handle_subtitle">Entfernt den Strich oben im Hauptplayer</string>
     <string name="hide_status_bar_in_player">Statusleiste im Player ausblenden</string>
     <string name="hide_status_bar_in_player_subtitle">Blendet Uhr, Akku und Benachrichtigungssymbole aus, solange der Hauptplayer geöffnet ist</string>
     <string name="hide_song_status">Songstatus ausblenden</string>

@@ -245,6 +245,8 @@
     <string name="stop_music_on_close_subtitle">Останавливает воспроизведение при удалении приложения из недавних</string>
     <string name="hide_volume_bar">Скрыть полосу громкости</string>
     <string name="hide_volume_bar_subtitle">Убирает ползунок громкости с главного плеера</string>
+    <string name="hide_player_handle">Скрыть ручку плеера</string>
+    <string name="hide_player_handle_subtitle">Убирает полоску вверху главного плеера</string>
     <string name="hide_status_bar_in_player">Скрывать строку состояния в плеере</string>
     <string name="hide_status_bar_in_player_subtitle">Скрывает часы, батарею и значки уведомлений, пока открыт главный плеер</string>
     <string name="hide_song_status">Скрыть статус песни</string>

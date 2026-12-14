@@ -237,6 +237,8 @@
     <string name="stop_music_on_close_subtitle">Interrompe a reprodução ao remover o app dos recentes</string>
     <string name="hide_volume_bar">Ocultar barra de volume</string>
     <string name="hide_volume_bar_subtitle">Remove o controle de volume do player principal</string>
+    <string name="hide_player_handle">Ocultar alça do player</string>
+    <string name="hide_player_handle_subtitle">Remove o traço no topo do player principal</string>
     <string name="hide_status_bar_in_player">Ocultar barra de status no player</string>
     <string name="hide_status_bar_in_player_subtitle">Oculta o relógio, a bateria e os ícones de notificação enquanto o player principal está aberto</string>
     <string name="hide_song_status">Ocultar status da música</string>

@@ -236,6 +236,8 @@
     <string name="stop_music_on_close_subtitle">עוצר את ההשמעה כשמחליקים את האפליקציה החוצה ממסך האפליקציות האחרונות</string>
     <string name="hide_volume_bar">הסתרת סרגל עוצמת הקול</string>
     <string name="hide_volume_bar_subtitle">מסיר את מחוון עוצמת הקול מהנגן הראשי</string>
+    <string name="hide_player_handle">הסתרת ידית הנגן</string>
+    <string name="hide_player_handle_subtitle">מסיר את הקו בראש הנגן הראשי</string>
     <string name="hide_status_bar_in_player">הסתרת שורת המצב בנגן</string>
     <string name="hide_status_bar_in_player_subtitle">מסתיר את השעון, הסוללה וסמלי ההתראות כשהנגן הראשי פתוח</string>
     <string name="hide_song_status">הסתרת סטטוס השיר</string>

@@ -230,6 +230,8 @@
     <string name="stop_music_on_close_subtitle">アプリを最近のアプリから消すと再生を停止します</string>
     <string name="hide_volume_bar">音量バーを隠す</string>
     <string name="hide_volume_bar_subtitle">メインプレイヤーから音量スライダーを削除します</string>
+    <string name="hide_player_handle">プレイヤーのハンドルを隠す</string>
+    <string name="hide_player_handle_subtitle">メインプレイヤー上部のバーを削除します</string>
     <string name="hide_status_bar_in_player">プレイヤーでステータスバーを隠す</string>
     <string name="hide_status_bar_in_player_subtitle">メインプレイヤーを開いている間、時計・バッテリー・通知アイコンを非表示にします</string>
     <string name="hide_song_status">曲のステータスを隠す</string>

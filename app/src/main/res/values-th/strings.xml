@@ -254,6 +254,8 @@
     <string name="stop_music_on_close_subtitle">หยุดการเล่นเมื่อปัดแอปออกจากหน้าแอปล่าสุด</string>
     <string name="hide_volume_bar">ซ่อนแถบระดับเสียง</string>
     <string name="hide_volume_bar_subtitle">เอาแถบเลื่อนระดับเสียงออกจากเครื่องเล่นหลัก</string>
+    <string name="hide_player_handle">ซ่อนแถบจับของเครื่องเล่น</string>
+    <string name="hide_player_handle_subtitle">เอาขีดด้านบนของเครื่องเล่นหลักออก</string>
     <string name="hide_status_bar_in_player">ซ่อนแถบสถานะในเครื่องเล่น</string>
     <string name="hide_status_bar_in_player_subtitle">ซ่อนนาฬิกา แบตเตอรี่ และไอคอนการแจ้งเตือนขณะเปิดเครื่องเล่นหลัก</string>
     <string name="hide_song_status">ซ่อนสถานะเพลง</string>

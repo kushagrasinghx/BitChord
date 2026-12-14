@@ -230,6 +230,8 @@
     <string name="stop_music_on_close_subtitle">從最近任務中划走應用時停止播放</string>
     <string name="hide_volume_bar">隱藏音量條</string>
     <string name="hide_volume_bar_subtitle">從主播放器中移除音量滑塊</string>
+    <string name="hide_player_handle">隱藏播放器拉桿</string>
+    <string name="hide_player_handle_subtitle">移除主播放器頂部的橫條</string>
     <string name="hide_status_bar_in_player">在播放器中隱藏狀態列</string>
     <string name="hide_status_bar_in_player_subtitle">主播放器開啟時隱藏時鐘、電量和通知圖示</string>
     <string name="hide_song_status">隱藏歌曲狀態</string>

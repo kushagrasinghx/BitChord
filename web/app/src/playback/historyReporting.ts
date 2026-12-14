@@ -199,7 +199,16 @@ function sample(): void {
   const { nowPlaying, status } = usePlayer.getState();
   const videoId = nowPlaying?.videoId ?? null;
   if (session && session.videoId !== videoId) close();
-  if (!videoId || status !== 'playing') return;
+  if (!videoId) return;
+  if (status === 'paused') {
+    if (session && session.videoId === videoId) {
+      const audio = getAudio();
+      if (audio) session.heard = Math.max(session.heard, audio.currentTime);
+      void flush(session, session.heard);
+    }
+    return;
+  }
+  if (status !== 'playing') return;
 
   if (!session) {
     if (opening === videoId || !VIDEO_ID.test(videoId)) return;
@@ -253,13 +262,20 @@ export function startHistoryReporting(): () => void {
   const onHide = () => {
     if (document.visibilityState === 'hidden' && session) void flush(session, session.heard);
   };
+  const onUnload = () => {
+    const audio = getAudio();
+    if (session && audio) session.heard = Math.max(session.heard, audio.currentTime);
+    close();
+  };
   document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('beforeunload', onUnload);
   return () => {
     offPlayer();
     offSettings();
     offEnded();
     clearInterval(timer);
     document.removeEventListener('visibilitychange', onHide);
+    window.removeEventListener('beforeunload', onUnload);
     close();
   };
 }

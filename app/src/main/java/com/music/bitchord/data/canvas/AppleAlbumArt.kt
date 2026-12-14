@@ -236,7 +236,7 @@ internal class AppleAlbumArtRepository(private val get: suspend (String) -> Stri
 
         private suspend fun fetch(url: String): String = suspendCancellableCoroutine { continuation ->
             val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-            val call = Http.client.newCall(request)
+            val call = Http.transportClient.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {

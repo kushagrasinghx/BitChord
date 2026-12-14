@@ -36,6 +36,8 @@
 -keep class org.jsoup.** { *; }
 -keep class com.metrolist.** { *; }
 -keep class com.dokar.quickjs.** { *; }
+# QuackJS: InnerTubeX's pure-Kotlin engine for the player's signature and n code.
+-keep class meow.nyx.quackjs.** { *; }
 
 # ---- Native and crypto --------------------------------------------------------
 # ONNX Runtime and QuickJS are called from JNI, which R8 cannot see. SMBJ picks

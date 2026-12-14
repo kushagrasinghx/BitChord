@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">自动混音 · 当前歌曲：%1$s · 下一首：%2$s</string>
     <string name="automix_not_supported_video">视频类歌曲不支持 Automix</string>
     <string name="automix_stopped_in_party">Automix：一起听期间已停止</string>
+    <string name="automix_stopped_karaoke">Automix：卡拉 OK 开启时暂停</string>
+    <string name="automix_waiting_cool">Automix：等待手机降温</string>
     <string name="autoplay">AutoPlay</string>
     <string name="autoplay_empty_description">相似音乐将继续播放</string>
     <string name="autoplay_off">AutoPlay 已关闭</string>
@@ -120,6 +122,16 @@
     <string name="shuffle_on">随机播放已开启</string>
     <string name="stereo">立体声</string>
     <string name="translate_lyrics">翻译歌词</string>
+    <string name="karaoke_start">跟唱：调低人声</string>
+    <string name="karaoke_stop">停止跟唱</string>
+    <string name="karaoke_preparing">正在准备人声</string>
+    <string name="karaoke_not_on_output">卡拉 OK 无法更改此输出的音频</string>
+    <string name="karaoke_failed">卡拉 OK 无法读取这首歌</string>
+    <string name="karaoke_stem_vocals">人声</string>
+    <string name="karaoke_stem_drums">鼓</string>
+    <string name="karaoke_stem_bass">贝斯</string>
+    <string name="karaoke_stem_other">乐器</string>
+    <string name="karaoke_device_too_slow">卡拉 OK 需要高性能手机。这台手机速度不够，无法流畅运行。</string>
     <string name="translating_lyrics_to">正在翻译为%1$s…</string>
     <string name="up_next">接下来播放</string>
     <string name="upgrading_quality">正在升级音质</string>
@@ -171,6 +183,7 @@
     <string name="shelf_from_your_library">来自你的媒体库</string>
     <string name="shelf_hits_today">今日热门</string>
     <string name="shelf_listen_again">再次收听</string>
+    <string name="speed_dial">快速拨号</string>
     <string name="shelf_mixed_for_you">为你精选</string>
     <string name="shelf_new_releases">最新发行</string>
     <string name="shelf_quick_picks">快速选择</string>
@@ -209,4 +222,5 @@
     <string name="queue_add_all_to_playlist">全部添加到播放列表</string>
     <string name="mixes_yours">你的混音</string>
     <string name="mixes_none">暂无混音。继续收听，YouTube Music 会为你生成混音。</string>
+    <string name="home_chip_empty">这里暂时没有内容。</string>
 </resources>

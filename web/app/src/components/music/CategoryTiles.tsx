@@ -38,7 +38,7 @@ function useNearViewport<T extends HTMLElement>(rootMargin = '600px') {
 }
 
 const tile =
-  'relative flex aspect-video items-end overflow-hidden rounded-artwork-lg bg-[radial-gradient(120%_90%_at_100%_0%,color-mix(in_srgb,var(--tile-color)_70%,#fff)_0%,transparent_70%),linear-gradient(160deg,var(--tile-color),color-mix(in_srgb,var(--tile-color)_55%,#000))] px-3.5 py-3 text-white transition-[scale] duration-200 ease-panel hover:scale-[1.015]';
+  'relative isolate flex aspect-video items-end overflow-hidden rounded-artwork-lg bg-[radial-gradient(120%_90%_at_100%_0%,color-mix(in_srgb,var(--tile-color)_70%,#fff)_0%,transparent_70%),linear-gradient(160deg,var(--tile-color),color-mix(in_srgb,var(--tile-color)_55%,#000))] px-3.5 py-3 text-white [contain:layout_style_paint] transition-[scale] duration-200 ease-panel hover:scale-[1.015]';
 
 function CategoryTile({ category }: { category: Category }) {
   const { ready } = useYouTubeReady();
@@ -57,7 +57,7 @@ function CategoryTile({ category }: { category: Category }) {
     transition: 'opacity 300ms ease',
   } as React.CSSProperties;
   return (
-    <li ref={ref}>
+    <li ref={ref} className="[content-visibility:auto] [contain-intrinsic-size:auto_160px]">
       <PrefetchLink to={browseHref(category.link)} className={tile} style={{ '--tile-color': category.color } as React.CSSProperties}>
         {artwork && (
           <>

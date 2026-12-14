@@ -28,6 +28,9 @@ import {
   fetchSuggestions,
   setListSaved,
   setTrackLiked,
+  setTrackDisliked,
+  removeFromPlaylist,
+  removeFromHistory,
   type LikeStatus,
   type Paged,
 } from './api';
@@ -224,6 +227,46 @@ export function useSetLiked() {
       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', LIKED_MUSIC_PLAYLIST] });
       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
     },
+  });
+}
+
+/** Dislike or take it back, shown at once and put back if YouTube refuses. */
+export function useSetDisliked() {
+  return useMutation({
+    mutationFn: ({ videoId, disliked }: { videoId: string; disliked: boolean }) => setTrackDisliked(videoId, disliked),
+    onMutate: ({ videoId, disliked }) => {
+      const previous = queryClient.getQueryData<LikeStatus>(likeKey(videoId));
+      queryClient.setQueryData<LikeStatus>(likeKey(videoId), disliked ? 'DISLIKE' : 'INDIFFERENT');
+      return { previous };
+    },
+    onError: (_error, { videoId }, context) => queryClient.setQueryData(likeKey(videoId), context?.previous),
+    onSettled: () => {
+      // A disliked song leaves Liked Music if it was there.
+      void queryClient.invalidateQueries({ queryKey: ['music', 'library', 'songs'] });
+      void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', LIKED_MUSIC_PLAYLIST] });
+      void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
+    },
+  });
+}
+
+/** "Remove from this playlist": the playlist's pages are fetched again once YouTube has it. */
+export function useRemoveFromPlaylist() {
+  return useMutation({
+    mutationFn: ({ playlistId, videoId, setVideoId }: { playlistId: string; videoId: string; setVideoId: string }) =>
+      removeFromPlaylist(playlistId, videoId, setVideoId),
+    onSettled: (_data, _error, { playlistId }) => {
+      const bare = playlistId.replace(/^VL/, '');
+      void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', bare] });
+      void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${bare}`] });
+    },
+  });
+}
+
+/** "Remove from history": History is fetched again once YouTube has it. */
+export function useRemoveFromHistory() {
+  return useMutation({
+    mutationFn: ({ token }: { token: string }) => removeFromHistory(token),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['music', 'library'] }),
   });
 }
 

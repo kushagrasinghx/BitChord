@@ -1,3 +1,9 @@
+# wavr desktop: Poster player style (shared with phone 1.11.34)
+
+- Poster player theme mirrored from the phone build (Settings -> Player theme -> Poster on portrait windows; landscape/tablet/video/lyrics/queue keep the existing player). Adapted from ReChord's Poster style (GPL-3.0), based on the Poster concept from Mochy Music by @realidkroo; credited in NOTICE.
+
+---
+
 # wavr desktop PRERELEASE: Fix 7 to Fix 10 (UNTESTED, compile-checked in CI only)
 
 Prerelease for testing only. Not the recommended Windows download; build 25 (1.0.7) stays the current one. Nothing here has been run on a real Windows PC.

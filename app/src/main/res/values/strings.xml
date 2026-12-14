@@ -398,9 +398,11 @@
     <string name="player_theme">Player theme</string>
     <string name="player_theme_default">Default</string>
     <string name="player_theme_legacy">Legacy</string>
+    <string name="player_theme_poster">Poster</string>
     <string name="player_theme_simple">Simple</string>
     <string name="player_theme_default_subtitle">The cover\'s own colours carry on below it</string>
     <string name="player_theme_simple_subtitle">A soft blur of the cover behind the whole player</string>
+    <string name="player_theme_poster_subtitle">Full-bleed cover, curved edge, big lyric line and a side rail</string>
     <string name="player_theme_legacy_subtitle">Brings back the drifting colour blobs behind the player from v1.5</string>
     <string name="animated_cover_art">Animated cover art</string>
     <string name="artist_signatures">Artist signatures</string>

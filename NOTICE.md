@@ -8,6 +8,8 @@ wavr is free software, released under the GNU General Public License v3.0 (see t
 - Modifications Copyright (C) 2026 flamex111 and the wavr contributors: the wavr interface and brand, Spotify login and playlist import, the Classipod interface, and the changes applied by the `Build wavr APK` workflow.
 - The Windows desktop module (branch `desktop-krishna`, `desktop/`) is the work of Krishna Vijay. It is not merged into this branch and is published separately under the same GPL-3.0 licence.
 
+- The Poster player style is adapted from the Poster style in [ReChord](https://github.com/dabestakoh/ReChord) (GPL-3.0), itself based on the Poster concept from Mochy Music by @realidkroo (GPL-3.0); wavr's implementation is its own subset against wavr's player controls, with no SF Pro fonts. See NOTICE.md.
+
 ## Fonts and bundled components
 
 - Vazirmatn font: SIL Open Font License 1.1. The licence text is in `sharedUi/src/commonMain/composeResources/files/OFL-Vazirmatn.txt`.

@@ -93,6 +93,7 @@ See [desktop/README.md](desktop/README.md) for packaging details.
 
 - [BitChord](https://github.com/kushagrasinghx/BitChord) by kushagrasinghx is the upstream project. See [NOTICE-BITCHORD.md](NOTICE-BITCHORD.md) and the original [LICENSE](LICENSE).
 - BitChord also credits Convx, Kyant0/backdrop, am-lyrics, lrc.red, BetterLyrics and others. See its README and `ADDITIONAL.md` in this repository.
+- The Poster player style is adapted from the Poster style in [ReChord](https://github.com/dabestakoh/ReChord) (GPL-3.0), itself based on the Poster concept from Mochy Music by @realidkroo (GPL-3.0); wavr's implementation is its own subset against wavr's player controls, with no SF Pro fonts. See NOTICE.md.
 - wavr is released under the **GNU General Public License v3.0**, the same as BitChord. Anything you build from this repository must stay under GPL-3.0 and keep these credits.
 
 <a id="support"></a>

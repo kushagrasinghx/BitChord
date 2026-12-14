@@ -2090,6 +2090,14 @@ fun NowPlayingScreen(
     // Tablet-sized players use the full-cover blur in all three states, and so
     // does the phone under the simple theme — see the backdrop.
     val tabletArtworkBackdrop = tabletSizedPlayer(windowWidth)
+    // Poster style (see PosterPlayer): replaces only the main portrait
+    // presentation. Landscape/tablet, a music video, and the lyrics or
+    // queue panels all fall back to the existing player untouched, so
+    // video/canvas/panel behaviour cannot regress under it. Animated
+    // canvas art is not mounted in Poster (static poster artwork).
+    val posterActive = playerTheme == PlayerTheme.POSTER && !landscape &&
+        !tabletArtworkBackdrop && !videoMode && !lyricsOpen && !queueOpen &&
+        !fullscreenInPlace
     // Owned by the song-level player composition, not by any one screen state.
     // Opening lyrics/queue, and rotating into or out of landscape, therefore
     // reuse the same tiny pre-blurred bitmap instead of running a screen-sized
@@ -2795,6 +2803,41 @@ fun NowPlayingScreen(
                     },
                 )
             }
+        } else if (posterActive) {
+            PosterPlayer(
+                song = song,
+                artworkUrl = remoteArt,
+                isPlaying = isPlaying,
+                isLoading = isLoading || audioVersionSwitching,
+                shown = shown,
+                durationMs = durationMs,
+                lyrics = lyricsTranslation.displayedLyrics,
+                lyricPositionMs = { lyricsPlayhead.positionMs },
+                likeStatus = likeStatus,
+                signedIn = signedIn,
+                previousEnabled = !controlsLocked && (hasPrevious || pastRestartPoint),
+                nextEnabled = !controlsLocked && hasNext,
+                onToggleLike = onToggleLike,
+                onOpenMenu = onOpenMenu,
+                onPrevious = onPrevious,
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+                onSeekFraction = onSeekFraction,
+                onOpenLyrics = openLyrics,
+                actions = playerActions,
+                scrubber = {
+                    PlayerScrubber(
+                        shown = shown,
+                        durationMs = durationMs,
+                        loading = audioVersionSwitching,
+                        mixing = mixing && !scrub.scrubbing,
+                        transitionWindow = null,
+                        onScrub = onScrub,
+                        onScrubFinished = onScrubFinished,
+                    )
+                },
+                modifier = Modifier.then(dockHost),
+            )
         } else {
             Box(
                 modifier = Modifier

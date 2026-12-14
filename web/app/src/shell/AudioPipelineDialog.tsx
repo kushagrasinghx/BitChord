@@ -1,9 +1,11 @@
-import { AudioLines, Cpu, FileText, SlidersHorizontal, Volume2 } from 'lucide-react';
+import { AudioLines, Check, Copy, Cpu, FileText, Puzzle, SlidersHorizontal, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getLastAddonLookupReport } from '@/addons/resolve';
 import { useUpgrades } from '@/addons/upgrade';
 import { config } from '@/config';
 import { desktop } from '@/desktop';
+import { formatDiagnosticsReport } from '@/playback/trackLog';
 import { getAudioPipelineRuntime, usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { buildAudioPipeline, calculateStageActivation, type PipelineStageId } from './audioPipeline';
@@ -14,6 +16,7 @@ const ICON_CENTER_X = 28; // 16px left padding + 12px half of 24px icon slot
 
 const STAGE_ICONS: Record<PipelineStageId, typeof FileText> = {
   track: FileText,
+  addons: Puzzle,
   decoder: Cpu,
   resampler: SlidersHorizontal,
   dsp: AudioLines,
@@ -223,9 +226,31 @@ function AudioPipelineModal() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const mixing = usePlayer((s) => s.mixing);
+  const eqEnabled = usePlayer((s) => s.eqEnabled);
+  const eqPreset = usePlayer((s) => s.eqPreset);
+  const crossfeed = usePlayer((s) => s.crossfeed);
+  const spatialStage = usePlayer((s) => s.spatialStage);
+  const nightMode = usePlayer((s) => s.nightMode);
+  const vocalReduction = usePlayer((s) => s.vocalReduction);
+  const bitPerfectMode = usePlayer((s) => s.bitPerfectMode);
   const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
 
   const [runtime, setRuntime] = useState(() => getAudioPipelineRuntime());
+  const [copied, setCopied] = useState(false);
+
+  const copyDiagnostics = () => {
+    const report = formatDiagnosticsReport({
+      title: nowPlaying?.title,
+      artist: nowPlaying?.artist,
+      streamInfo: nowPlaying?.streamInfo,
+      spectralStatus: runtime.spectralStatus,
+      platform: desktop?.platform ?? 'web',
+    });
+    void navigator.clipboard?.writeText(report).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    }).catch(() => {});
+  };
 
   useEffect(() => {
     pushModalDepth();
@@ -251,23 +276,27 @@ function AudioPipelineModal() {
 
   const outputDeviceLabel = useOutputDeviceLabel(true, runtime.sinkId);
 
+  const addonLookup = useMemo(() => getLastAddonLookupReport(), [nowPlaying?.videoId, runtime]);
+
   const model = useMemo(
     () =>
       buildAudioPipeline({
         nowPlaying,
         upgrading,
         runtime,
+        addonLookup,
         volume,
         muted,
         crossfadeSec,
         automix,
         automixBars,
         mixing,
+        dsp: { eqEnabled, eqPreset, crossfeed, spatialStage, nightMode, vocalReduction, bitPerfectMode },
         outputDeviceLabel,
         platform: desktop?.platform ?? null,
         isDesktop: config.desktop,
       }),
-    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing, outputDeviceLabel],
+    [nowPlaying, upgrading, runtime, addonLookup, volume, muted, crossfadeSec, automix, automixBars, mixing, eqEnabled, eqPreset, crossfeed, spatialStage, nightMode, vocalReduction, bitPerfectMode, outputDeviceLabel],
   );
 
   // Refs for measuring the 5 stage icon centers and driving canvas + label activation without React re-renders.
@@ -586,14 +615,24 @@ function AudioPipelineModal() {
         </div>
 
         <div className="h-px bg-white/16" />
-        <button
-          type="button"
-          onClick={close}
-          autoFocus
-          className="w-full cursor-pointer py-3.5 text-[16px] leading-[22px] font-semibold text-white transition-colors hover:bg-white/8 focus-visible:bg-white/10 focus-visible:outline-none active:bg-white/12"
-        >
-          Done
-        </button>
+        <div className="grid grid-cols-2 divide-x divide-white/16">
+          <button
+            type="button"
+            onClick={copyDiagnostics}
+            className="flex cursor-pointer items-center justify-center gap-1.5 py-3.5 text-[14px] leading-[22px] font-medium text-white/82 transition-colors hover:bg-white/8 focus-visible:bg-white/10 focus-visible:outline-none active:bg-white/12"
+          >
+            {copied ? <Check className="size-3.5 text-emerald-300" /> : <Copy className="size-3.5" />}
+            <span>{copied ? 'Copied' : 'Copy Diagnostics'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={close}
+            autoFocus
+            className="cursor-pointer py-3.5 text-[16px] leading-[22px] font-semibold text-white transition-colors hover:bg-white/8 focus-visible:bg-white/10 focus-visible:outline-none active:bg-white/12"
+          >
+            Done
+          </button>
+        </div>
       </div>
     </div>,
     document.body,

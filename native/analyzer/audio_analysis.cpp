@@ -216,7 +216,9 @@ double FindMixOutTime(
   for (size_t start = 0; start < samples.size(); start += window_size) {
     const size_t end = std::min(samples.size(), start + window_size);
     double sum = 0;
-    for (size_t index = start; index < end; ++index) sum += samples[index] * samples[index];
+    for (size_t index = start; index < end; ++index) {
+      sum += static_cast<double>(samples[index]) * samples[index];
+    }
     levels.push_back(std::sqrt(sum / std::max<size_t>(1, end - start)));
   }
   if (levels.empty()) return envelope.content_end;

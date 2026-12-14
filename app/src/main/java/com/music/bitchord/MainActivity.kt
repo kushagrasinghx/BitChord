@@ -36,6 +36,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -574,9 +575,6 @@ private fun BitChordApp(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val hazeState = remember { HazeState() }
-    // Recording the backdrop layer costs a draw pass, so it only runs when a
-    // liquid-glass surface (the nav bar or artwork-page back button) can sample it.
-    val glassActive = LocalLiquidGlassEnabled.current && isGlassSupported()
     // "Reduce dynamic blur" keeps the glass bar's *shape* — the folding
     // now-playing-and-tabs component is a layout, not an effect, and dropping
     // back to the two stacked bars would be answering a question about material
@@ -585,7 +583,7 @@ private fun BitChordApp(
     // below goes with them, which is the part that costs a draw pass.
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val progressiveBlur by AppSettings.progressiveBlur.collectAsStateWithLifecycle()
-    val glassSamplesBackdrop = glassActive && !reduceDynamicBlur
+
     // What folds [GlassNavBar] between its expanded and inline shapes. Held here
     // rather than inside the bar because the page's scroll is what drives it,
     // and the page is a sibling of the bar rather than a child.
@@ -2987,7 +2985,7 @@ private fun BitChordApp(
         if (!navigator.pop() && !viewModel.closeMoodGenre()) selectedTab = TAB_HOME
     }
 
-    Box(
+    BitChordAppLayout(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -3003,6 +3001,12 @@ private fun BitChordApp(
                 if (!coveredByPlayer) drawContent()
             },
     ) {
+        // Read the preference in the layout that uses it, so the bar and its
+        // page capture switch together instead of retaining the old layout mode.
+        val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+        val glassActive = liquidGlassEnabled && isGlassSupported()
+        val glassSamplesBackdrop = glassActive && !reduceDynamicBlur
+
         // A pushed page replaces the tab content but leaves the tab bar and
         // mini player in place.
         //
@@ -3092,17 +3096,8 @@ private fun BitChordApp(
                         .then(
                             if (glassActive) {
                                 Modifier
-                                    // Not under "reduce dynamic blur": nothing
-                                    // samples the layer then, and recording a
-                                    // whole page into one for no reader is the
-                                    // cost that setting exists to remove.
-                                    .then(
-                                        if (glassSamplesBackdrop) {
-                                            Modifier.layerBackdrop(appBackdrop)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
+                                    // Skip the page recording when no glass can sample it.
+                                    .then(if (glassSamplesBackdrop) Modifier.layerBackdrop(appBackdrop) else Modifier)
                                     // Every page's scroll passes through here, so
                                     // the glass bar collapses on all of them
                                     // without each one having to know about it.
@@ -6393,6 +6388,12 @@ private fun BitChordApp(
         }
 
     }
+}
+
+/** Keep the render tree out of BitChordApp's JVM method; Compose's Box is inline. */
+@Composable
+private fun BitChordAppLayout(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier = modifier, content = content)
 }
 
 /**

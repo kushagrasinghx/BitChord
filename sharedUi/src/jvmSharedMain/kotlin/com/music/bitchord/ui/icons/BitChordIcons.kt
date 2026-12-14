@@ -84,6 +84,41 @@ object BitChordIcons {
         }.build()
     }
 
+    /** Bluetooth audio output with the two radio arcs either side. */
+    val BluetoothBroadcast: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_bluetooth_broadcast",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(7f, 8f)
+                lineTo(17f, 16f)
+                lineTo(12f, 21f)
+                lineTo(12f, 3f)
+                lineTo(17f, 8f)
+                lineTo(7f, 16f)
+            }
+            path(
+                stroke = stroke,
+                strokeLineWidth = STROKE,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(4f, 8f)
+                curveTo(1.2f, 10f, 1.2f, 14f, 4f, 16f)
+                moveTo(20f, 8f)
+                curveTo(22.8f, 10f, 22.8f, 14f, 20f, 16f)
+            }
+        }.build()
+    }
+
     val Play: ImageVector by lazy {
         ImageVector.Builder(
             name = "bc_play",
@@ -298,6 +333,36 @@ object BitChordIcons {
 
     val Repeat: ImageVector by lazy { repeatLoop("bc_repeat") }
 
+    internal val QueueRepeat: ImageVector by lazy { queueRepeatGlyph("bc_queue_repeat", one = false) }
+    internal val QueueRepeatOne: ImageVector by lazy { queueRepeatGlyph("bc_queue_repeat_one", one = true) }
+
+    /** The queue's rounded counter-running arrows; One shortens the top run for the numeral. */
+    private fun queueRepeatGlyph(name: String, one: Boolean): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            val upperTip = if (one) 16.1f else 19.4f
+            val upperShoulder = upperTip - 2.7f
+            path(stroke = stroke, strokeLineWidth = 2.6f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(4f, 11.1f)
+                curveTo(4f, 8.8f, 5.8f, 7f, 8f, 7f)
+                lineTo(upperTip, 7f)
+                moveTo(upperShoulder, 4.3f); lineTo(upperTip, 7f); lineTo(upperShoulder, 9.7f)
+
+                moveTo(20f, 12.9f)
+                curveTo(20f, 15.2f, 18.2f, 17f, 16f, 17f)
+                lineTo(4.6f, 17f)
+                moveTo(7.3f, 14.3f); lineTo(4.6f, 17f); lineTo(7.3f, 19.7f)
+            }
+            if (one) {
+                path(stroke = stroke, strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                    moveTo(18.9f, 6.2f); lineTo(20.6f, 5.1f); lineTo(20.6f, 10.1f)
+                }
+            }
+        }.build()
+
     /**
      * Two straight runs joined by semicircles, with the arrow heads lying flat
      * at the ends of the straights. Putting them on the curves instead — as a
@@ -347,6 +412,30 @@ object BitChordIcons {
                 curveTo(13.9f, 9.1f, 15.3f, 8f, 16.9f, 8f)
                 arcToRelative(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 0f, 8f)
                 curveTo(15.3f, 16f, 13.9f, 14.9f, 12f, 12f)
+            }
+        }.build()
+    }
+
+    /** Outlined disc behind a solid disc with a center hole, for the queue's AutoMix control. */
+    internal val QueueAutoMix: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_queue_automix",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(stroke = stroke, strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
+                moveTo(11.7f, 16.5f)
+                arcToRelative(5.65f, 5.65f, 0f, isMoreThanHalf = true, isPositiveArc = true, 0f, -9f)
+            }
+            path(fill = stroke, pathFillType = PathFillType.EvenOdd) {
+                moveTo(9.4f, 12f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 11.6f, 0f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, -11.6f, 0f)
+                close()
+                moveTo(13.8f, 12f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 2.8f, 0f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, -2.8f, 0f)
+                close()
             }
         }.build()
     }

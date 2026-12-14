@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-thumbar-update"
+description = "Enables the thumbar_update command without any pre-configured scope."
+commands.allow = ["thumbar_update"]
+
+[[permission]]
+identifier = "deny-thumbar-update"
+description = "Denies the thumbar_update command without any pre-configured scope."
+commands.deny = ["thumbar_update"]

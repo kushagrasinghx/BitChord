@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-playback-save-now"
+description = "Enables the playback_save_now command without any pre-configured scope."
+commands.allow = ["playback_save_now"]
+
+[[permission]]
+identifier = "deny-playback-save-now"
+description = "Denies the playback_save_now command without any pre-configured scope."
+commands.deny = ["playback_save_now"]

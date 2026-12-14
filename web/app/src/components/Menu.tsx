@@ -4,9 +4,13 @@ import { createPortal } from 'react-dom';
 
 export type MenuPlacement = 'above-start' | 'above-end' | 'below-start' | 'below-end';
 
+/** Where the menu opens from: an element, or the point a right-click landed
+ * on — the cursor menus open at the pointer, like a native context menu. */
+export type MenuAnchor = HTMLElement | { x: number; y: number };
+
 interface MenuProps {
-  /** The element the menu opens from. */
-  anchor: HTMLElement;
+  /** The element the menu opens from, or the point it opens at. */
+  anchor: MenuAnchor;
   placement?: MenuPlacement;
   onClose: () => void;
   label: string;
@@ -19,6 +23,10 @@ interface MenuProps {
 
 const MENU_RADIUS = 16;
 
+/** A cursor menu keeps the panel inside the window even when the pointer sits
+ * at the right edge: the panel's own minimum width plus the window pad. */
+const POINT_PANEL_WIDTH = 193;
+
 function originFor(placement: MenuPlacement): string {
   if (placement === 'above-start') return 'bottom left';
   if (placement === 'above-end') return 'bottom right';
@@ -26,7 +34,7 @@ function originFor(placement: MenuPlacement): string {
   return 'top right';
 }
 
-function anchorRadiusPx(anchor: HTMLElement, rect: DOMRect): number {
+function anchorRadiusPx(anchor: HTMLElement, rect: { width: number; height: number }): number {
   const raw = parseFloat(getComputedStyle(anchor).borderRadius) || 0;
   const maxR = Math.min(rect.width, rect.height) / 2;
   return Math.min(maxR, raw > 0 ? raw : 10);
@@ -50,9 +58,19 @@ export function Menu({
   const [closing, setClosing] = useState(false);
 
   // Anchor the menu's corner directly onto the trigger button so the circle expands out of its exact spot.
-  const [position] = useState<React.CSSProperties>(() => {
-    const rect = anchor.getBoundingClientRect();
+  // A cursor menu lands provisionally at the pointer (hidden — it may still
+  // flip above it); the layout effect places it with the panel's real height
+  // before anything paints.
+  const [position, setPosition] = useState<React.CSSProperties>(() => {
     const pad = 8;
+    if (!(anchor instanceof HTMLElement)) {
+      return {
+        left: Math.min(Math.max(pad, anchor.x), Math.max(pad, window.innerWidth - POINT_PANEL_WIDTH)),
+        top: anchor.y,
+        visibility: 'hidden',
+      };
+    }
+    const rect = anchor.getBoundingClientRect();
     const width = matchWidth ? { minWidth: rect.width } : {};
     if (placement === 'above-start') {
       const bottom = Math.max(pad, window.innerHeight - rect.bottom);
@@ -79,15 +97,18 @@ export function Menu({
       const inner = content.current;
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (!el || reducedMotion) {
-        anchor.style.opacity = '';
+        if (anchor instanceof HTMLElement) anchor.style.opacity = '';
         onClose();
-        if (refocus) anchor.focus();
+        if (refocus && anchor instanceof HTMLElement) anchor.focus();
         return;
       }
 
       const menuRect = el.getBoundingClientRect();
-      const anchorRect = anchor.getBoundingClientRect();
-      const targetR = anchorRadiusPx(anchor, anchorRect);
+      const elementAnchor = anchor instanceof HTMLElement ? anchor : null;
+      const anchorRect = elementAnchor?.getBoundingClientRect() ?? null;
+      const targetR = elementAnchor && anchorRect ? anchorRadiusPx(elementAnchor, anchorRect) : 0;
+      // A point anchor closes back into the click itself: a zero-size target.
+      const anchorSize = anchorRect ?? { width: 0, height: 0 };
 
       // Lock inner width so items don't wrap while collapsing.
       if (inner) {
@@ -104,8 +125,8 @@ export function Menu({
       el.style.willChange = 'width, height, border-radius, opacity';
       el.style.transition =
         'width 0.3s var(--spring-close), height 0.3s var(--spring-close), border-radius 0.26s ease-out, opacity 0.1s ease-out 0.2s';
-      el.style.width = `${anchorRect.width}px`;
-      el.style.height = `${anchorRect.height}px`;
+      el.style.width = `${anchorSize.width}px`;
+      el.style.height = `${anchorSize.height}px`;
       el.style.borderRadius = `${targetR}px`;
       el.style.opacity = '0';
 
@@ -116,12 +137,12 @@ export function Menu({
       }
 
       revealAnchorTimer.current = setTimeout(() => {
-        anchor.style.opacity = '';
+        if (anchor instanceof HTMLElement) anchor.style.opacity = '';
       }, 190);
 
       closeTimer.current = setTimeout(() => {
         onClose();
-        if (refocus) anchor.focus();
+        if (refocus && anchor instanceof HTMLElement) anchor.focus();
       }, 310);
     },
     [anchor, onClose],
@@ -133,15 +154,35 @@ export function Menu({
     if (!el) return;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const prevAnchorTransition = anchor.style.transition;
+    const isPoint = !(anchor instanceof HTMLElement);
+    let prevAnchorTransition = '';
 
-    anchor.style.transition = 'none';
-    anchor.style.opacity = '0';
+    if (isPoint) {
+      // A cursor menu is placed before paint with the panel's measured
+      // height: it opens at the pointer, clamped inside the window, and
+      // flips above the pointer when it doesn't fit below — the left edge
+      // stays at the pointer either way (a native context menu's manners).
+      const pad = 8;
+      const gap = 6;
+      const height = el.offsetHeight;
+      const left = Math.min(Math.max(pad, anchor.x), Math.max(pad, window.innerWidth - POINT_PANEL_WIDTH));
+      if (height <= window.innerHeight - anchor.y - 2 * gap) {
+        setPosition({ left, top: anchor.y + gap, maxHeight: window.innerHeight - anchor.y - gap - pad, visibility: 'visible' });
+      } else {
+        setPosition({ left, bottom: window.innerHeight - anchor.y + gap, maxHeight: anchor.y - gap - pad, visibility: 'visible' });
+      }
+    } else {
+      prevAnchorTransition = anchor.style.transition;
+      anchor.style.transition = 'none';
+      anchor.style.opacity = '0';
+    }
 
     if (reducedMotion) {
       return () => {
-        anchor.style.opacity = '';
-        anchor.style.transition = prevAnchorTransition;
+        if (anchor instanceof HTMLElement) {
+          anchor.style.opacity = '';
+          anchor.style.transition = prevAnchorTransition;
+        }
       };
     }
 
@@ -155,8 +196,10 @@ export function Menu({
 
     const fullW = el.offsetWidth;
     const fullH = el.offsetHeight;
-    const anchorRect = anchor.getBoundingClientRect();
-    const startR = anchorRadiusPx(anchor, anchorRect);
+    // A point anchor has no element to read a rect from: the panel morphs
+    // out of the click itself — a zero-size start at the cursor, radius 0.
+    const anchorRect = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : { width: 0, height: 0 };
+    const startR = anchor instanceof HTMLElement ? anchorRadiusPx(anchor, anchorRect) : 0;
 
     if (inner) {
       inner.style.width = `${inner.offsetWidth}px`;
@@ -218,8 +261,10 @@ export function Menu({
         inner.style.opacity = '';
         inner.style.transform = '';
       }
-      anchor.style.opacity = '';
-      anchor.style.transition = prevAnchorTransition;
+      if (anchor instanceof HTMLElement) {
+        anchor.style.opacity = '';
+        anchor.style.transition = prevAnchorTransition;
+      }
     };
   }, [anchor]);
 

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-playback-get"
+description = "Enables the playback_get command without any pre-configured scope."
+commands.allow = ["playback_get"]
+
+[[permission]]
+identifier = "deny-playback-get"
+description = "Denies the playback_get command without any pre-configured scope."
+commands.deny = ["playback_get"]

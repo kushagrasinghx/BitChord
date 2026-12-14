@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-root"
+description = "Enables the app_root command without any pre-configured scope."
+commands.allow = ["app_root"]
+
+[[permission]]
+identifier = "deny-app-root"
+description = "Denies the app_root command without any pre-configured scope."
+commands.deny = ["app_root"]

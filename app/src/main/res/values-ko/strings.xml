@@ -400,6 +400,7 @@
     <string name="light">밝게</string>
     <string name="dark">어둡게</string>
     <string name="full_screen_cover_art_subtitle">커버를 정사각형 영역에 제한하지 않고 화면 가장자리까지 확대합니다</string>
+    <string name="portrait_cover_art">4:3 앨범 아트</string>
     <string name="full_screen_detail_cover">앨범/재생목록 전체화면 커버</string>
     <string name="full_screen_detail_cover_subtitle">앨범과 재생목록 커버를 페이지 가장자리까지 확대하여 표시합니다</string>
     <string name="animated_cover_art_subtitle">반복 재생되는 영상이 제공되는 음원은 정적인 커버 대신 해당 영상을 재생합니다</string>

@@ -980,6 +980,8 @@ fun NowPlayingScreen(
      */
     onLiveCanvasChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    artworkMorph: Modifier = Modifier,
+    controlsMorph: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -3723,6 +3725,11 @@ fun NowPlayingScreen(
                                     scaleY = scale
                                     translationX = swipeSettle.value * (1f - p()) * (1f - share) * t
                                 }
+                                .then(
+                                    if (dock == null && !sideways && !videoMode && canvas == null &&
+                                        pair == null && !playerSubviewOpen
+                                    ) artworkMorph else Modifier,
+                                )
                                 // Haze must observe the drawable layer itself, the
                                 // banner included — a source on the surrounding layout
                                 // only captured its mesh backdrop.
@@ -4173,6 +4180,7 @@ fun NowPlayingScreen(
                                     ) { placeable.placeRelative(start, 0) }
                                 }
                                 .height(HEADER_HEIGHT)
+                                .then(controlsMorph)
                                 // Where the dismiss band ends — see its top on the
                                 // artwork above. Taken from the row rather than added up
                                 // from the sleeve so the gap between the two is inside
@@ -4550,7 +4558,7 @@ fun NowPlayingScreen(
                     ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.onSizeChanged { size ->
+                        modifier = controlsMorph.onSizeChanged { size ->
                             if (spotifyCanvasPresentation) {
                                 val measuredHeight = with(density) { size.height.toDp() }
                                 if (measuredHeight != spotifyCanvasDeckHeight) {

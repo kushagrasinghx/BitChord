@@ -411,6 +411,7 @@ private fun GlassNowPlaying(
             Box(
                 modifier = Modifier
                     .size(width = artWidth, height = ACCESSORY_ART_SIZE)
+                    .then(capture?.artworkModifier() ?: Modifier)
                     .clip(RoundedCornerShape(ACCESSORY_ART_CORNER))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {

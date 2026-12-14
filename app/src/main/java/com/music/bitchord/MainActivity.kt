@@ -2661,6 +2661,8 @@ private fun BitChordApp(
             }
         NowPlayingScreen(
             song = displayedSong,
+            artworkMorph = activeMorph?.artworkModifier() ?: Modifier,
+            controlsMorph = activeMorph?.controlsModifier() ?: Modifier,
             playedBy = playedBy,
             accountName = account?.name,
             windowWidth = windowWidth,
@@ -4971,7 +4973,7 @@ private fun BitChordApp(
                 !showUpdateDialog && !showListenBrainzLogin && !showLastfmLogin && discordDialog == null &&
                 editingSource == null && choosingSourceQuality == null && !editingPartyServer && !editingSignatureApi,
         )
-        if (playerSong != null && (playerRaised || (!reducePlayerMotion && playerMorph.drawSheet))) {
+        if (playerSong != null && showNowPlaying) {
             val playerContent: @Composable (Modifier) -> Unit = { modifier ->
                 val playerMenuHaze = remember { HazeState() }
                 Box(modifier) {

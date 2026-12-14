@@ -13,7 +13,6 @@ import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationEndReason
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -44,7 +42,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.lerp as lerpRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -61,6 +59,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -79,16 +78,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
-import kotlin.math.tanh
 
-private const val MINI_FADE_END = 0.3f
 private const val LAYER_HANDOFF = 0.2f
-private const val PAGE_APPEAR_START = 0.1f
-private const val PAGE_APPEAR_END = 0.6f
 private const val FLING_THRESHOLD_PX = 250f
 private const val FLING_DECELERATION = 0.998f
-private const val SHEET_STIFFNESS = 380f
-private const val COLLAPSE_DAMPING = 0.90f
+// Critically damped: about half the remaining travel in 80 ms, 99% in 320 ms.
+private const val SHEET_FREQUENCY = 21f
 private const val PREDICTIVE_BACK_TRAVEL = 0.35f
 private const val SCREEN_CORNER_BAND = 0.02f
 
@@ -105,9 +100,12 @@ internal class PlayerContainerMorph(
     private val scope: CoroutineScope,
     private val expandedLayer: GraphicsLayer,
 ) : MiniPlayerPull {
-    private val position = Animatable(0f).apply { updateBounds(lowerBound = 0f) }
-    private val landing = Animatable(0f)
-    private var landingActive by mutableStateOf(false)
+    private val position = Animatable(0f).apply { updateBounds(lowerBound = 0f, upperBound = 1f) }
+    // Only a flight from the full player has a fold anchor. Keep it on
+    // interruption: changing paths mid-flight would jump the moving cover.
+    private var fullSizeAt by mutableStateOf<Float?>(null)
+    private var sheetCoordinates by mutableStateOf<LayoutCoordinates?>(null)
+    private var sleeveCoordinates by mutableStateOf<LayoutCoordinates?>(null)
     private var dragOwner by mutableStateOf<DragOwner?>(null)
     private var gestureToken by mutableStateOf<Any?>(null)
     private var settle: Job? = null
@@ -126,7 +124,6 @@ internal class PlayerContainerMorph(
     val progress: Float get() = position.value.coerceIn(0f, 1f)
     // At either endpoint or when the input owner changes; do not recompose the app per frame.
     val shown by derivedStateOf { targetOpen || progress > 0f || dragOwner != null }
-    val drawSheet by derivedStateOf { shown || landingActive }
     val miniOwnsInput by derivedStateOf {
         dragOwner == DragOwner.Mini || (dragOwner == null && !targetOpen && progress <= LAYER_HANDOFF)
     }
@@ -220,7 +217,7 @@ internal class PlayerContainerMorph(
         dragOwner = null
         gestureToken = null
         targetOpen = open
-        landingActive = false
+        fullSizeAt = null
         expandingFrom = null
         updateBackCallback()
         snapPosition(if (open) 1f else 0f)
@@ -240,8 +237,8 @@ internal class PlayerContainerMorph(
     private fun beginDrag(owner: DragOwner): Any {
         if (owner != DragOwner.Back) revision++
         settle?.cancel()
-        landingActive = false
-        if (owner == DragOwner.Mini) expandingFrom = miniPose()
+        if (owner == DragOwner.Mini && expandingFrom == null) expandingFrom = miniPose()
+        if (owner == DragOwner.Back && expanded) fullSizeAt = 1f
         dragOwner = owner
         updateBackCallback()
         return Any().also { gestureToken = it }
@@ -250,6 +247,9 @@ internal class PlayerContainerMorph(
     private fun move(delta: Float, token: Any) {
         if (gestureToken !== token || travelPx <= 0f) return
         val next = (progress - delta / travelPx).coerceIn(0f, 1f)
+        // Pull the intact sheet first. Freeze this anchor on release, or start
+        // folding under the finger on a long drag so it can reach the pill.
+        if (dragOwner == DragOwner.Full) fullSizeAt = next.coerceAtLeast(0.5f)
         snapPosition(next)
     }
 
@@ -283,7 +283,7 @@ internal class PlayerContainerMorph(
         revision++
         val incoming = velocity ?: position.velocity
         settle?.cancel()
-        landingActive = false
+        if (!open && expanded) fullSizeAt = 1f
         if (captureStart && progress == 0f) expandingFrom = miniPose()
         dragOwner = null
         gestureToken = null
@@ -295,23 +295,20 @@ internal class PlayerContainerMorph(
             if (open && progress == 0f && expandingFrom != null) {
                 withTimeoutOrNull(300L) { snapshotFlow { expandedReady }.first { it } }
             }
-            val result = position.animateTo(
+            position.animateTo(
                 targetValue = if (open) 1f else 0f,
                 animationSpec = spring(
-                    dampingRatio = if (!open && miniPose() != null) COLLAPSE_DAMPING else Spring.DampingRatioNoBouncy,
-                    stiffness = SHEET_STIFFNESS,
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = SHEET_FREQUENCY * SHEET_FREQUENCY,
                     visibilityThreshold = threshold,
                 ),
-                initialVelocity = incoming,
-            ) { if (!open && value > 0f && expandedReady && !landingActive) landingActive = miniPose() != null }
+                // Limit the velocity by the remaining travel, not a fixed px/s
+                // cap. A fast flick must not hit a bound and start a second bounce.
+                initialVelocity = incoming.coerceIn(-SHEET_FREQUENCY * progress, SHEET_FREQUENCY * (1f - progress)),
+            )
             updateBackCallback()
             expandingFrom = null
-            val impact = result.endState.velocity
-            if (!open && landingActive && result.endReason == AnimationEndReason.BoundReached && impact < 0f) {
-                landing.snapTo(0f)
-                landing.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 280f), initialVelocity = impact)
-            }
-            landingActive = false
+            fullSizeAt = null
         }
     }
 
@@ -341,17 +338,20 @@ internal class PlayerContainerMorph(
         val title = capture.title?.takeIf { it.isAttached }?.let {
             coordinates.localBoundingBoxOf(it, clipBounds = false)
         }
-        return MiniPose(capture, bounds, title)
+        val art = capture.artwork?.takeIf { it.isAttached }?.let {
+            coordinates.localBoundingBoxOf(it, clipBounds = false)
+        }?.takeUnless { it.isEmpty || !it.isFinite }
+        return MiniPose(capture, bounds, title, art)
     }
 
     private fun overlayPose(): MiniPose? {
         if (!enabled) return null
         val p = progress
-        if (p == 0f && landingActive) return miniPose()
         if (p <= 0f || p >= 1f || !expandedReady) return null
         // A pull and the resulting settle use the same anchor, even while the bar lifts.
-        return expandingFrom?.takeIf { !it.capture.content.isReleased && !it.capture.surface.isReleased }
-            ?: miniPose()
+        return expandingFrom?.takeIf {
+            it.capture.coordinates?.isAttached == true && !it.capture.content.isReleased && !it.capture.surface.isReleased
+        } ?: miniPose()
     }
 
     internal fun drawMiniInPlace(): Boolean = overlayPose() == null
@@ -361,10 +361,12 @@ internal class PlayerContainerMorph(
         val corner = screenCornerRadius()
         val fullControlsAvailable = expanded && dragOwner == null
         if (shown) {
-            DisposableEffect(Unit) { onDispose { expandedReady = false } }
-            val cornerExpansion = remember { Animatable(if (expanded) 1f else 0f) }
-            LaunchedEffect(expanded) {
-                cornerExpansion.animateTo(if (expanded) 1f else 0f, spring(dampingRatio = 1f, stiffness = 550f))
+            DisposableEffect(Unit) {
+                onDispose {
+                    expandedReady = false
+                    sheetCoordinates = null
+                    sleeveCoordinates = null
+                }
             }
             Box(
                 Modifier.fillMaxSize()
@@ -379,8 +381,7 @@ internal class PlayerContainerMorph(
                             miniOwnsInput -> size.height
                             else -> 0f
                         }
-                        val cornerBand = ((p - (1f - SCREEN_CORNER_BAND)) / SCREEN_CORNER_BAND).coerceIn(0f, 1f)
-                        val radius = lerp(16.dp.toPx(), corner.toPx(), p) * (1f - cornerExpansion.value * cornerBand)
+                        val radius = sheetRadius(16.dp.toPx(), corner.toPx(), p)
                         if (!hasOverlay && p > 0f && radius > 0.5f) {
                             shape = RoundedCornerShape(topStart = radius.toDp(), topEnd = radius.toDp())
                             clip = true
@@ -388,6 +389,7 @@ internal class PlayerContainerMorph(
                     }
                     .then(if (!miniOwnsInput) fullDrag() else Modifier)
                     .then(if (fullControlsAvailable) Modifier else Modifier.clearAndSetSemantics {})
+                    .onPlaced { sheetCoordinates = it }
                     .drawWithContent {
                         expandedLayer.record { this@drawWithContent.drawContent() }
                         if (!expandedReady) expandedReady = expandedLayer.size.width > 0 && expandedLayer.size.height > 0
@@ -418,31 +420,32 @@ internal class PlayerContainerMorph(
                 val pose = overlayPose() ?: return@onDrawBehind
                 val p = progress
                 val mini = pose.bounds
-                val travel = mini.center.y - size.height / 2f
-                val maxDip = 6.dp.toPx()
-                val dip = if (p == 0f && maxDip > 0f) maxDip * tanh(-landing.value.coerceAtMost(0f) * travel / maxDip) else 0f
-                val box = if (p == 0f) {
-                    val squash = if (maxDip > 0f) (dip / maxDip).coerceIn(-1f, 1f) else 0f
-                    val width = mini.width * (1f + 0.015f * squash)
-                    val height = mini.height * (1f - 0.04f * squash)
-                    Rect(mini.center.x - width / 2f, mini.bottom + dip - height, mini.center.x + width / 2f, mini.bottom + dip)
-                } else {
-                    Rect(lerp(mini.left, 0f, p), lerp(mini.top, 0f, p), lerp(mini.right, size.width, p), lerp(mini.bottom, size.height, p))
-                }
-                val radius = if (p == 0f) box.height / 2f else lerp(mini.height / 2f, corner.toPx(), p)
+                val fold = foldFraction()
+                // The edge-to-edge cover leads into the bar, then settles a
+                // little past its resting Y. Keep that dip inside this flight,
+                // never in a second animation after handing input back.
+                val sleeve = sleeveBounds()
+                val bleed = if (fullSizeAt != null && sleeve != null) {
+                    phase(sleeve.width / size.width, 0.94f, 1f)
+                } else 0f
+                val remaining = 1f - fold
+                val dip = bleed * mini.height * 4f * fold * remaining * remaining * remaining
+                val top = mini.top * (1f - lerp(p, p * fold, bleed)) + dip
+                val box = Rect(
+                    lerp(mini.left, 0f, fold), top, lerp(mini.right, size.width, fold),
+                    minOf(size.height, lerp(mini.bottom, size.height, fold) + dip),
+                )
+                val radius = sheetRadius(mini.height / 2f, corner.toPx(), p)
                 path.reset()
                 path.addRoundRect(RoundRect(box, CornerRadius(radius, radius)))
-                val background = cubic((p / LAYER_HANDOFF).coerceIn(0f, 1f))
                 clipPath(path) {
-                    translate(left = box.left, top = box.top) {
-                        if (p < MINI_FADE_END) drawMini(pose, box, p, 1f - background)
-                        if (p > 0f) {
-                            drawRect(color = Color(0xFF0A0A0A), size = box.size, alpha = background)
-                            val page = cubic(((p - PAGE_APPEAR_START) / (PAGE_APPEAR_END - PAGE_APPEAR_START)).coerceIn(0f, 1f))
-                            expandedLayer.alpha = maxOf(background, page)
-                            val pageScale = box.width / size.width
-                            scale(pageScale, pivot = Offset.Zero) { drawLayer(expandedLayer) }
-                        }
+                    // A single source-over blend keeps the aligned covers visible
+                    // and lets the mini transport outlast its title.
+                    val alpha = phase(fold, 0f, 0.65f)
+                    if (alpha < 1f) drawMini(pose, box, sleeve)
+                    if (alpha > 0f) {
+                        expandedLayer.alpha = alpha
+                        translate(top = box.top) { drawLayer(expandedLayer) }
                     }
                 }
             }
@@ -474,41 +477,116 @@ internal class PlayerContainerMorph(
 
     private enum class DragOwner { Mini, Full, Back }
     private class BackGesture(val revision: Long, var previewStart: Float? = null)
-    private data class MiniPose(val capture: MiniCapture, val bounds: Rect, val title: Rect?)
+    private data class MiniPose(val capture: MiniCapture, val bounds: Rect, val title: Rect?, val art: Rect?)
 
-    private fun DrawScope.drawMini(pose: MiniPose, box: Rect, progress: Float, surfaceAlpha: Float) {
+    private fun foldFraction() = (progress / (fullSizeAt ?: 1f)).coerceIn(0f, 1f)
+
+    // Measuring relative to the sheet excludes input parking but includes
+    // the sleeve's pause scale. Never infer the cover from display dimensions.
+    private fun sleeveBounds(): Rect? {
+        val sheet = sheetCoordinates?.takeIf { it.isAttached } ?: return null
+        val sleeve = sleeveCoordinates?.takeIf { it.isAttached } ?: return null
+        return sheet.localBoundingBoxOf(sleeve, clipBounds = false).takeUnless { it.isEmpty || !it.isFinite }
+    }
+
+    // X is page-local; Y is relative to the moving top of the sheet.
+    private fun MiniPose.artworkBounds(full: Rect): Rect? {
+        val thumb = art ?: return null
+        val layer = capture.content.size
+        if (layer.width <= 0 || layer.height <= 0) return null
+        val sx = bounds.width / layer.width
+        val sy = bounds.height / layer.height
+        val start = Rect(
+            bounds.left + thumb.left * sx, thumb.top * sy,
+            bounds.left + thumb.right * sx, thumb.bottom * sy,
+        )
+        return lerpRect(start, full, foldFraction())
+    }
+
+    fun artworkModifier(): Modifier = Modifier.onPlaced { sleeveCoordinates = it }.drawWithContent {
+        val pose = overlayPose()
+        val full = if (pose != null) sleeveBounds() else null
+        val target = if (full != null) pose?.artworkBounds(full) else null
+        if (full == null || target == null) {
+            drawContent()
+        } else {
+            val dx = (target.left - full.left) * size.width / full.width
+            val dy = (target.top - full.top) * size.height / full.height
+            translate(dx, dy) {
+                // Uniform even for a tall, feathered full-bleed sleeve.
+                scale(target.width / full.width, pivot = Offset.Zero) { this@drawWithContent.drawContent() }
+            }
+        }
+    }
+
+    fun controlsModifier(): Modifier = Modifier.graphicsLayer {
+        // The full deck is still dim at 80% of travel and brightens on approach.
+        val t = if (overlayPose() == null) 1f else foldFraction()
+        val square = t * t
+        alpha = square * square * square * t
+    }
+
+    internal fun miniTitleAlpha() = if (drawMiniInPlace()) 1f else 1f - phase(foldFraction(), 0f, 0.4f)
+
+    private fun DrawScope.drawMini(pose: MiniPose, box: Rect, sleeve: Rect?) {
         val mini = pose.bounds
         val surface = pose.capture.surface
         val content = pose.capture.content
-        if (surfaceAlpha > 0f && surface.size.width > 0 && surface.size.height > 0) {
-            surface.alpha = surfaceAlpha
-            scale(box.width / surface.size.width, box.height / surface.size.height, Offset.Zero) { drawLayer(surface) }
+        if (surface.size.width > 0 && surface.size.height > 0) {
+            translate(box.left, box.top) {
+                scale(box.width / surface.size.width, box.height / surface.size.height, Offset.Zero) { drawLayer(surface) }
+            }
         }
-        if (progress >= MINI_FADE_END || content.size.width <= 0 || content.size.height <= 0) return
-        content.alpha = cubic(1f - (progress / MINI_FADE_END).coerceIn(0f, 1f))
-        if (progress == 0f) {
-            scale(box.width / content.size.width, box.height / content.size.height, Offset.Zero) { drawLayer(content) }
-            return
-        }
+        if (content.size.width <= 0 || content.size.height <= 0) return
         val sx = mini.width / content.size.width
         val sy = mini.height / content.size.height
+        val thumb = pose.art
+        val target = sleeve?.let { pose.artworkBounds(it) }
         val title = pose.title
-        fun DrawScope.drawAt(x: Float) = translate(left = x) {
-            scale(sx, sy, Offset.Zero) { drawLayer(content) }
+        val ltr = layoutDirection == LayoutDirection.Ltr
+        val rowLeft = if (ltr) box.right - mini.width else box.left
+        val rowY = box.top
+        if (thumb == null || target == null || title == null || title.isEmpty) {
+            translate(rowLeft, rowY) { scale(sx, sy, Offset.Zero) { drawLayer(content) } }
+            return
         }
-        if (title == null || title.isEmpty) {
-            drawAt(0f)
-        } else {
-            val left = mini.left - box.left
-            val right = mini.right - box.right
-            val split = (if (layoutDirection == LayoutDirection.Ltr) title.right else title.left) * sx
-            clipRect(right = left + split) { drawAt(left) }
-            clipRect(left = split - right) { drawAt(-right) }
+
+        // Clip in source coordinates. Moving the title must neither duplicate
+        // the thumbnail nor pull the transport away from the trailing edge.
+        translate(target.left, rowY + target.top) {
+            scale(target.width / thumb.width, pivot = Offset.Zero) {
+                translate(-thumb.left, -thumb.top) {
+                    clipRect(thumb.left, thumb.top, thumb.right, thumb.bottom) { drawLayer(content) }
+                }
+            }
+        }
+        val split = if (ltr) title.right else title.left
+        val edge = rowLeft + split * sx
+        val titleX = if (ltr) target.right - thumb.right * sx else target.left - thumb.left * sx
+        clipRect(left = if (ltr) box.left else edge, right = if (ltr) edge else box.right) {
+            translate(titleX, rowY) {
+                scale(sx, sy, Offset.Zero) {
+                    clipRect(left = title.left, right = title.right) { drawLayer(content) }
+                }
+            }
+        }
+        translate(rowLeft, rowY) {
+            scale(sx, sy, Offset.Zero) {
+                clipRect(left = if (ltr) split else 0f, right = if (ltr) content.size.width.toFloat() else split) {
+                    drawLayer(content)
+                }
+            }
         }
     }
 }
 
-private fun cubic(fraction: Float): Float = fraction * fraction * fraction
+private fun phase(progress: Float, start: Float, end: Float): Float {
+    val t = ((progress - start) / (end - start)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+private fun sheetRadius(pill: Float, screen: Float, progress: Float): Float =
+    lerp(pill, screen, progress) * (1f - phase(progress, 1f - SCREEN_CORNER_BAND, 1f))
 
 @Composable
 internal fun rememberMiniMorphCapture(morph: PlayerContainerMorph?, inline: Boolean = false): MiniCapture? {
@@ -535,6 +613,8 @@ internal class MiniCapture(
         private set
     var title by mutableStateOf<LayoutCoordinates?>(null)
         private set
+    var artwork by mutableStateOf<LayoutCoordinates?>(null)
+        private set
     var ready by mutableStateOf(false)
         private set
 
@@ -555,7 +635,10 @@ internal class MiniCapture(
         }
     }
 
+    fun artworkModifier(): Modifier = Modifier.onPlaced { artwork = it }
+
     fun titleModifier(): Modifier = Modifier.onGloballyPositioned { title = it }
+        .graphicsLayer { alpha = morph.miniTitleAlpha() }
 }
 
 @Composable

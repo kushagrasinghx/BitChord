@@ -174,6 +174,8 @@ function Transport() {
         className={skip}
         disabled={!hasTrack}
         aria-label="Previous"
+        title="Previous (⌘/Ctrl+←)"
+        aria-keyshortcuts="Control+ArrowLeft"
         onClick={previous}
       >
         <BackwardIcon size={40} pulse={prevPulse} />
@@ -182,6 +184,8 @@ function Transport() {
         className={`${transportButton} size-14 text-primary`}
         disabled={!hasTrack}
         aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'}
+        title={`${loading ? 'Loading' : playing ? 'Pause' : 'Play'} (Space)`}
+        aria-keyshortcuts="Space"
         onClick={togglePlay}
       >
         {loading ? <PillLoader size={30} /> : <PlayPauseIcon playing={playing} size={48} />}
@@ -190,6 +194,8 @@ function Transport() {
         className={skip}
         disabled={!hasTrack || !hasNext}
         aria-label="Next"
+        title="Next (⌘/Ctrl+→)"
+        aria-keyshortcuts="Control+ArrowRight"
         onClick={next}
       >
         <ForwardIcon size={40} pulse={nextPulse} />

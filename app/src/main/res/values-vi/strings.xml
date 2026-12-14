@@ -1616,4 +1616,6 @@
     <string name="auto_play_on_bluetooth_connection_subtitle">Tiếp tục phát khi tai nghe hoặc loa Bluetooth kết nối, trừ khi bạn tự tạm dừng</string>
     <string name="disable_artist_video">Tắt video lặp của nghệ sĩ</string>
     <string name="disable_artist_video_subtitle">Hiển thị ảnh tĩnh thay cho video lặp trên trang nghệ sĩ và mục đề xuất hàng đầu ở Trang chủ</string>
+    <string name="keep_screen_on">Giữ màn hình luôn bật</string>
+    <string name="keep_screen_on_subtitle">Giữ màn hình bật khi màn hình Đang phát mở; thời gian chờ của thiết bị không thay đổi</string>
 </resources>

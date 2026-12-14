@@ -1711,4 +1711,6 @@
     <string name="auto_play_on_bluetooth_connection_subtitle">Reprend la lecture quand un casque ou une enceinte Bluetooth se connecte, sauf si vous l\'avez mise en pause vous-même</string>
     <string name="disable_artist_video">Désactiver la vidéo en boucle de l\'artiste</string>
     <string name="disable_artist_video_subtitle">Affiche une photo fixe au lieu de la vidéo en boucle sur les pages d\'artiste et dans les meilleurs choix de l\'accueil</string>
+    <string name="keep_screen_on">Garder l\'écran allumé</string>
+    <string name="keep_screen_on_subtitle">Garde l\'écran allumé tant que la lecture en cours est ouverte ; la mise en veille de l\'appareil reste inchangée</string>
 </resources>

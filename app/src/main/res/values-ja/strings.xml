@@ -1677,4 +1677,6 @@
     <string name="auto_play_on_bluetooth_connection_subtitle">Bluetoothのヘッドホンやスピーカーが接続されたら再生を再開します（自分で一時停止した場合を除く）</string>
     <string name="disable_artist_video">アーティストのループ動画をオフ</string>
     <string name="disable_artist_video_subtitle">アーティストページとホームのトップピックで、ループ動画の代わりに静止画を表示します</string>
+    <string name="keep_screen_on">画面をオンのままにする</string>
+    <string name="keep_screen_on_subtitle">再生画面を開いている間は画面をオンのままにします。端末のスリープ設定は変わりません</string>
 </resources>

@@ -1222,6 +1222,7 @@ object AppSettings {
         _autoMixArtwork.value = AutoMixArtworkPreferences(
             artTransition = prefs.getBoolean(KEY_AUTOMIX_ART_TRANSITION, false),
             miniPlayerTransition = prefs.getBoolean(KEY_AUTOMIX_MINI_ART_TRANSITION, false),
+            animatedOnly = prefs.getBoolean(KEY_EXTEND_ANIMATED_ARTWORK, false),
         )
         sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
         automixPerformanceMode.value = runCatching {
@@ -2107,6 +2108,9 @@ object AppSettings {
 
     fun setExtendAnimatedArtwork(value: Boolean) {
         extendAnimatedArtwork.value = value
+        _autoMixArtwork.value = _autoMixArtwork.value.withAnimatedOnly(
+            value, AutoMixVisualFeed.state.value?.generation ?: 0L,
+        )
         prefs.edit().putBoolean(KEY_EXTEND_ANIMATED_ARTWORK, value).apply()
     }
 

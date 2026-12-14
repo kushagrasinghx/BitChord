@@ -868,7 +868,7 @@ fun SettingsScreen(
                             subtitle = stringResource(R.string.automix_art_transition_subtitle),
                             checked = artwork.artTransition,
                             onCheckedChange = AppSettings::setAutoMixArtTransition,
-                            enabled = !bitPerfectReady,
+                            enabled = !bitPerfectReady && !extendAnimatedArtwork,
                             subtitleEndPadding = 12.dp,
                         )
                         SettingsSubRow(
@@ -876,10 +876,18 @@ fun SettingsScreen(
                             subtitle = stringResource(R.string.automix_mini_art_transition_subtitle),
                             checked = artwork.miniPlayerTransition,
                             onCheckedChange = AppSettings::setAutoMixMiniPlayerTransition,
-                            enabled = !bitPerfectReady,
+                            enabled = !bitPerfectReady && !extendAnimatedArtwork,
                             titleMaxLines = 2,
                             subtitleEndPadding = 12.dp,
                         )
+                        if (extendAnimatedArtwork) {
+                            Text(
+                                text = stringResource(R.string.automix_animated_artwork_warning),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -1378,15 +1386,13 @@ fun SettingsScreen(
                     icon = SfIcons.Fullscreen,
                     title = fullScreenDetailCoverTitle,
                     subtitle = stringResource(R.string.full_screen_detail_cover_subtitle),
-                    enabled = !extendAnimatedArtwork,
                     trailing = {
                         IosSwitch(
                             checked = fullBleedDetailArtwork,
-                            enabled = !extendAnimatedArtwork,
                             onCheckedChange = AppSettings::setFullBleedDetailArtwork,
                         )
                     },
-                    onClick = if (extendAnimatedArtwork) null else ({ AppSettings.setFullBleedDetailArtwork(!fullBleedDetailArtwork) }),
+                    onClick = { AppSettings.setFullBleedDetailArtwork(!fullBleedDetailArtwork) },
                 )
             }
             val extendAnimatedArtworkTitle = stringResource(R.string.extend_animated_artwork)

@@ -10,7 +10,7 @@ import { playList } from './play';
 
 // Arrow buttons (report §2): 28×52 glass pills, only ≥1000px, shown on shelf hover.
 const arrow =
-  'absolute top-1/2 z-3 hidden h-13 w-7 -translate-y-1/2 place-items-center rounded-pill bg-thin-material text-secondary opacity-0 transition-[opacity,background-color,color] duration-(--duration-arrow) ease-linear [backdrop-filter:saturate(180%)_blur(60px)] hover:text-primary disabled:pointer-events-none lg:grid lg:enabled:group-hover/shelf:opacity-100';
+  'absolute top-1/2 z-3 hidden h-13 w-7 -translate-y-1/2 place-items-center rounded-pill bg-thin-material text-secondary opacity-0 transition-[opacity,background-color,color] duration-(--duration-arrow) ease-linear hover:text-primary disabled:pointer-events-none lg:grid lg:enabled:group-hover/shelf:opacity-100 lg:enabled:group-hover/shelf:[backdrop-filter:saturate(180%)_blur(16px)]';
 
 function renderItem(shelf: Shelf, item: MusicItem): ReactNode {
   switch (shelf.layout) {
@@ -25,39 +25,60 @@ function renderItem(shelf: Shelf, item: MusicItem): ReactNode {
   }
 }
 
-/**
- * A shelf's scrolling row with Apple's hover arrows (report §2), around any
- * list items: the shelves below, and the artist page's Top Songs.
- */
-export function ShelfScroller({ kind, children }: { kind: ShelfKind; children: ReactNode }) {
-  const list = useRef<HTMLUListElement>(null);
+export function useShelfScroll<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const rafRef = useRef<number>(0);
   const [edges, setEdges] = useState({ start: true, end: true });
 
   const measure = useCallback(() => {
-    const el = list.current;
+    const el = ref.current;
     if (!el) return;
-    setEdges({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
+    const start = el.scrollLeft <= 2;
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
   }, []);
+
+  const onScroll = useCallback(() => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      measure();
+    });
+  }, [measure]);
 
   useEffect(() => {
     measure();
-    const el = list.current;
+    const el = ref.current;
     if (!el) return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    };
   }, [measure]);
 
   /** Pages by one viewport of columns, as Apple's arrows do. */
-  const page = (direction: 1 | -1) => {
-    const el = list.current;
+  const page = useCallback((direction: 1 | -1) => {
+    const el = ref.current;
     if (!el) return;
     const gutter = Number.parseFloat(getComputedStyle(el).paddingInlineStart) || 0;
     el.scrollBy({ left: direction * (el.clientWidth - gutter * 2), behavior: 'smooth' });
-  };
+  }, []);
 
+  return { ref, edges, onScroll, page };
+}
+
+export function ShelfArrows({
+  edges,
+  page,
+}: {
+  edges: { start: boolean; end: boolean };
+  page: (direction: 1 | -1) => void;
+}) {
   return (
-    <div className="group/shelf relative">
+    <>
       <button
         className={`${arrow} left-1.5`}
         aria-label="Previous Page"
@@ -66,9 +87,6 @@ export function ShelfScroller({ kind, children }: { kind: ShelfKind; children: R
       >
         <ChevronLeft size={20} strokeWidth={2.4} />
       </button>
-      <ul ref={list} className={`${shelfList} ${shelfKinds[kind]}`} onScroll={measure}>
-        {children}
-      </ul>
       <button
         className={`${arrow} right-1.5`}
         aria-label="Next Page"
@@ -77,14 +95,39 @@ export function ShelfScroller({ kind, children }: { kind: ShelfKind; children: R
       >
         <ChevronRight size={20} strokeWidth={2.4} />
       </button>
+    </>
+  );
+}
+
+/**
+ * A shelf's scrolling row with Apple's hover arrows (report §2), around any
+ * list items: the shelves below, and the artist page's Top Songs.
+ */
+export function ShelfScroller({
+  kind,
+  className = '',
+  children,
+}: {
+  kind: ShelfKind;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { ref, edges, onScroll, page } = useShelfScroll<HTMLUListElement>();
+
+  return (
+    <div className="group/shelf relative">
+      <ul ref={ref} className={`${shelfList} ${shelfKinds[kind]} ${className}`} onScroll={onScroll}>
+        {children}
+      </ul>
+      <ShelfArrows edges={edges} page={page} />
     </div>
   );
 }
 
 /** A shelf's title, a link with a chevron when there's a page behind it. */
-function ShelfTitle({ title, to }: { title: string; to?: string | null }) {
+export function ShelfTitle({ title, to, className }: { title: string; to?: string | null; className?: string }) {
   return (
-    <div className={shelfHeader}>
+    <div className={className ?? shelfHeader}>
       <h2 className="type-title-2-emphasized">
         {to ? (
           <PrefetchLink to={to} className="group/title inline-flex items-center gap-0.5">
@@ -116,7 +159,17 @@ export const trackItem = (track: Track): MusicItem => ({
  * Songs in four rows, as the phone's Top Songs and Recently Played: any one
  * plays the whole shelf from there.
  */
-export function TrackShelf({ title, to, tracks, source }: { title: string; to?: string | null; tracks: Track[]; source: QueueSource }) {
+export function TrackShelf({
+  title,
+  to,
+  tracks,
+  source,
+}: {
+  title: string;
+  to?: string | null;
+  tracks: Track[];
+  source: QueueSource;
+}) {
   return (
     <section className={shelfSection} aria-label={title}>
       <ShelfTitle title={title} to={to} />

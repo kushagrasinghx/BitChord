@@ -43,7 +43,7 @@ kotlin {
                 // YouTube stream resolution, as the phone does it: InnerTubeX's
                 // client catalog and cipher tiers, NewPipe as the fallback. NewPipe
                 // is compile-only because the phone ships a trimmed jar of it.
-                api("com.github.MetrolistGroup.innertubex:innertubex:v0.7.0")
+                api("com.github.MetrolistGroup.innertubex:innertubex:v0.13.2")
                 compileOnly("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
             }
         }
@@ -66,4 +66,10 @@ kotlin {
 android {
     namespace = "com.music.bitchord.shared"
     compileSdk = 36
+    // Without a minSdk the library's manifest has no <uses-sdk>, which the
+    // manifest merger reads as targetSdk < 4 and answers by granting every app
+    // that depends on it READ_PHONE_STATE — a permission nothing here uses.
+    defaultConfig {
+        minSdk = 26
+    }
 }

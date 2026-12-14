@@ -41,21 +41,37 @@
   --animate-fade: fade 0.15s ease-out;
   --animate-zoom: zoom 0.2s ease-out;
   --animate-fade-in: fade-in 0.4s ease;
+  --animate-column-in: column-in 0.56s var(--spring-soft) 0.06s backwards;
   --animate-enter: enter 0.3s var(--ease-out-panel);
   --animate-morph: morph 0.32s var(--ease-out-panel);
   --animate-spin: spin 1s linear infinite;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
   --animate-matching: matching 1.4s ease-in-out infinite alternate;
+  --animate-pill-wave: pill-wave 0.96s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  --animate-skip-in: skip-in 0.52s var(--spring-soft) both;
+  --animate-skip-mid: skip-mid 0.52s var(--spring-soft) both;
+  --animate-skip-out: skip-out 0.42s ease-out both;
+  --animate-repeat-spin: repeat-spin 0.58s var(--spring-hero) both;
+  --animate-repeat-badge: repeat-badge 0.5s var(--spring-hero) 0.15s both;
+  --animate-shuffle-draw: shuffle-draw 0.48s var(--ease-out-panel) both;
+  --animate-shuffle-head: shuffle-head 0.42s var(--spring-hero) both;
+  /* The player's quality badge (the phone's ShimmerText, upgrading wave and pulse). */
+  --animate-badge-shine: badge-shine 3s linear infinite;
+  --animate-badge-pulse: badge-pulse 0.9s ease-in-out infinite alternate;
+  --animate-lossless-wave: lossless-wave 1.6s cubic-bezier(0.4, 0, 0.25, 1) infinite;
+  --animate-lossless-resolve: lossless-resolve 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-lossless-seal: lossless-seal 0.18s ease-out 0.44s both;
+  --animate-lossless-bloom: lossless-bloom 0.42s var(--spring-hero) 0.36s both;
 
   @keyframes menu-in {
     from {
       opacity: 0;
-      transform: scale(0.97);
+      transform: translate3d(0, 0, 0) scale(0.97);
     }
   }
   @keyframes slide-in {
     from {
-      transform: translateX(100%);
+      transform: translate3d(100%, 0, 0);
     }
   }
   @keyframes fade {
@@ -65,7 +81,7 @@
   }
   @keyframes zoom {
     from {
-      transform: scale(0.97);
+      transform: translate3d(0, 0, 0) scale(0.97);
     }
   }
   @keyframes fade-in {
@@ -73,10 +89,16 @@
       opacity: 0;
     }
   }
+  @keyframes column-in {
+    from {
+      opacity: 0;
+      transform: translate3d(28px, 0, 0) scale(0.98);
+    }
+  }
   @keyframes enter {
     from {
       opacity: 0;
-      transform: scale(1.02);
+      transform: translate3d(0, 0, 0) scale(1.02);
     }
   }
   /* One label melting into the next, as the quality switcher's text changes. */
@@ -84,7 +106,7 @@
     from {
       opacity: 0;
       filter: blur(5px);
-      transform: scale(0.74);
+      transform: translate3d(0, 0, 0) scale(0.74);
     }
   }
   @keyframes spin {
@@ -94,12 +116,148 @@
   }
   @keyframes shimmer {
     to {
-      transform: translateX(100%);
+      transform: translate3d(100%, 0, 0);
     }
   }
   @keyframes matching {
     to {
       opacity: 0.7;
+    }
+  }
+  @keyframes pill-wave {
+    0%,
+    100% {
+      opacity: 0.42;
+      transform: scaleY(0.38);
+    }
+    50% {
+      opacity: 1;
+      transform: scaleY(1);
+    }
+  }
+  @keyframes pill-catch {
+    0% {
+      transform: translate3d(0, 2.5px, 0) scale(0.982);
+    }
+    40% {
+      transform: translate3d(0, -0.8px, 0) scale(1.007);
+    }
+    74% {
+      transform: translate3d(0, 0.2px, 0) scale(0.999);
+    }
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+  @keyframes skip-in {
+    from {
+      opacity: 0;
+      transform: translate3d(-6px, 0, 0) scale(0.2);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+  @keyframes skip-mid {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(11.795px, 0, 0);
+    }
+  }
+  @keyframes skip-out {
+    from {
+      opacity: 1;
+      transform: translate3d(11.795px, 0, 0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translate3d(18px, 0, 0) scale(0.2);
+    }
+  }
+  @keyframes repeat-spin {
+    from {
+      transform: rotate(-180deg);
+    }
+    to {
+      transform: rotate(0deg);
+    }
+  }
+  @keyframes repeat-badge {
+    from {
+      opacity: 0;
+      transform: scale(0.2);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes shuffle-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes shuffle-head {
+    from {
+      opacity: 0;
+      transform: translate3d(-3px, 0, 0) scale(0.45);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+  /* A highlight band crossing the word, left to right, then a rest. */
+  @keyframes badge-shine {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: -50% 0;
+    }
+  }
+  @keyframes badge-pulse {
+    to {
+      opacity: 0.35;
+    }
+  }
+  @keyframes lossless-wave {
+    0% {
+      stroke-dashoffset: 0.96;
+    }
+    100% {
+      stroke-dashoffset: -1.04;
+    }
+  }
+  @keyframes lossless-resolve {
+    from {
+      stroke-dashoffset: 0.52;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes lossless-seal {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes lossless-bloom {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    45% {
+      transform: scale(1.09);
     }
   }
 }
@@ -218,33 +376,55 @@
   backdrop-filter: var(--glassMaterialBackdropFilter);
 }
 
-/* The player pill's glass: blurred fill and drop shadow (::before), 0.5px inner stroke (::after). */
+/* The player pill and floating sidebar glass with 0.5px inner stroke. */
 @utility glass-pill {
-  isolation: isolate;
+  background-color: var(--glassMaterialBackground);
+  backdrop-filter: saturate(2.2) blur(16px);
+  box-shadow: 0 10px 40px var(--glassMaterialShadowColor);
 
-  &::before,
   &::after {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
-  }
-
-  &::before {
-    z-index: -1;
-    background-color: var(--glassMaterialBackground);
-    backdrop-filter: saturate(2.2) blur(16px);
-    box-shadow: 0 10px 40px var(--glassMaterialShadowColor);
-  }
-
-  &::after {
     box-shadow:
       inset 0.5px 0.5px 0 var(--glassMaterialInnerStroke),
       inset 0.5px -0.5px 0 var(--glassMaterialInnerStroke),
       inset -0.5px 0.5px 0 var(--glassMaterialInnerStroke),
       inset -0.5px -0.5px 0 var(--glassMaterialInnerStroke);
     opacity: var(--glassMaterialInnerStrokeAlpha);
+  }
+}
+
+/* Floating liquid-glass controls: almost fully clear, with a thin specular
+   rim and a soft lens blur so the artwork tint behind it shows through. */
+@utility liquid-glass {
+  background-color: var(--liquidGlassTint);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, #fff 7%, transparent),
+    color-mix(in srgb, #fff 1%, transparent) 45%,
+    transparent
+  );
+  backdrop-filter: blur(4px) saturate(170%) brightness(1.04);
+  box-shadow:
+    inset 0 0.5px 0 color-mix(in srgb, #fff 45%, transparent),
+    inset 0 -0.5px 0 color-mix(in srgb, #000 5%, transparent),
+    0 4px 14px color-mix(in srgb, var(--glassMaterialShadowColor) 55%, transparent);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      120% 70% at 50% -20%,
+      color-mix(in srgb, #fff 14%, transparent),
+      transparent 60%
+    );
+    opacity: 0.45;
   }
 }
 
@@ -308,6 +488,11 @@
   *::before,
   *::after {
     box-sizing: border-box;
+    scrollbar-width: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
   }
 
   html,
@@ -389,6 +574,78 @@
   :focus,
   :focus-visible {
     outline: none;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.28s;
+    animation-timing-function: ease;
+  }
+
+  /* Full-screen player enter and exit transitions. */
+  [data-fs-phase='entering'] [data-fs-controls],
+  [data-fs-phase='entering'] [data-fs-column],
+  [data-fs-phase='entering'] [data-fs-corner] {
+    opacity: 0;
+    transition: none !important;
+  }
+  [data-fs-phase='entering'] [data-fs-controls] {
+    transform: translate3d(0, 42px, 0) scale(0.93);
+  }
+  [data-fs-phase='entering'] [data-fs-column] {
+    transform: translate3d(0, 56px, 0) scale(0.96);
+  }
+  [data-fs-phase='entering'] [data-fs-corner] {
+    transform: scale(0.84);
+  }
+
+  [data-fs-phase='open'] [data-fs-controls] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition:
+      transform 0.62s var(--spring-soft) 0.04s,
+      opacity 0.28s ease-out 0.06s;
+  }
+  [data-fs-phase='open'] [data-fs-column] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition:
+      transform 0.64s var(--spring-soft) 0.07s,
+      opacity 0.32s ease-out 0.09s;
+  }
+  [data-fs-phase='open'] [data-fs-corner] {
+    transform: scale(1);
+    transition:
+      transform 0.54s var(--spring-soft) 0.08s,
+      opacity 0.24s ease-out 0.1s,
+      background-color 0.1s ease-in,
+      color 0.1s ease-in;
+  }
+
+  [data-fs-phase='closing'] [data-fs-controls] {
+    opacity: 0;
+    transform: translate3d(0, 36px, 0) scale(0.93);
+    transition:
+      transform 0.24s ease-in,
+      opacity 0.18s ease-in;
+  }
+  [data-fs-phase='closing'] [data-fs-column] {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0) scale(0.96);
+    transition:
+      transform 0.2s ease-in,
+      opacity 0.15s ease-in;
+  }
+  [data-fs-phase='closing'] [data-fs-corner] {
+    opacity: 0 !important;
+    transform: scale(0.84);
+    transition:
+      transform 0.18s ease-in,
+      opacity 0.14s ease-in;
+  }
+
+  [data-pill-catching] {
+    animation: pill-catch 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   @media (prefers-reduced-motion: reduce) {

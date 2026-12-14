@@ -1,0 +1,46 @@
+{
+ "id": "com.unified.music.quality",
+ "name": "Unified (P user)",
+ "version": "7.wspr.unified",
+ "description": "Unified addon — Tidal + Qobuz. Mode: Quality First. Dolby Atmos on request (?atmos=auto; codec selectable: E-AC-3 JOC or AC-4).",
+ "icon": "https://zerounified.env.pm/icon.png",
+ "resources": [
+  "search",
+  "stream",
+  "catalog",
+  "isrc",
+  "resolve",
+  "settings"
+ ],
+ "types": [
+  "track",
+  "album",
+  "artist",
+  "playlist"
+ ],
+ "contentType": "music",
+ "settings": [
+  {
+   "key": "atmos_codec",
+   "type": "select",
+   "label": "Dolby Atmos",
+   "help": "Off keeps the stereo mix. Picking a codec asks for Atmos: E-AC-3 JOC for speakers/TV, AC-4 for headphones/binaural on supported devices. Falls back to stereo when no mix exists.",
+   "default": "off",
+   "options": [
+    {
+     "value": "off",
+     "label": "Off (stereo)"
+    },
+    {
+     "value": "eac3_joc",
+     "label": "E-AC-3 JOC (speakers/TV)"
+    },
+    {
+     "value": "ac4",
+     "label": "AC-4 (headphones/binaural)"
+    }
+   ]
+  }
+ ],
+ "checkValidLossless": 1
+}

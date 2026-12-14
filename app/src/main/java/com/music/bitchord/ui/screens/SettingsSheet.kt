@@ -275,6 +275,7 @@ fun SettingsScreen(
     val proxyHost by AppSettings.proxyHost.collectAsStateWithLifecycle()
     val proxyPort by AppSettings.proxyPort.collectAsStateWithLifecycle()
     val fullBleedArtwork by AppSettings.fullBleedArtwork.collectAsStateWithLifecycle()
+    val portraitCoverArt by AppSettings.portraitCoverArt.collectAsStateWithLifecycle()
     val fullBleedDetailArtwork by AppSettings.fullBleedDetailArtwork.collectAsStateWithLifecycle()
     val showTotalDuration by AppSettings.showTotalDuration.collectAsStateWithLifecycle()
     val playerTheme by AppSettings.playerTheme.collectAsStateWithLifecycle()
@@ -1350,6 +1351,19 @@ fun SettingsScreen(
                         },
                         onClick = { AppSettings.setFullBleedArtwork(!fullBleedArtwork) },
                     )
+                }
+                // Qualifies the full-screen cover rather than standing on its
+                // own, so one line under it and only while it is on: a card
+                // sleeve has no banner to reshape.
+                if (fullBleedArtwork) {
+                    val portraitCoverArtTitle = stringResource(R.string.portrait_cover_art)
+                    row(portraitCoverArtTitle, "4:3", "3:4", "portrait", "artwork", "cover", divided = false) {
+                        SettingsSubRow(
+                            title = portraitCoverArtTitle,
+                            checked = portraitCoverArt,
+                            onCheckedChange = AppSettings::setPortraitCoverArt,
+                        )
+                    }
                 }
             }
             // Listed at every width: the page itself keeps the framed sleeve

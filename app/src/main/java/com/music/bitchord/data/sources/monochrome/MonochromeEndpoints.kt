@@ -26,9 +26,10 @@ import java.util.Locale
  */
 object MonochromeEndpoints {
 
-    const val DEFAULT_API_ROOT = "https://search-api.monochrome.st"
+    const val DEFAULT_API_ROOT = "https://apiv2.monochrome.st"
     const val DEFAULT_CHALLENGE_ORIGIN = "https://monochrome.st"
     const val DEFAULT_SESSION_ENDPOINT = "$DEFAULT_API_ROOT/session"
+    private const val LEGACY_SEARCH_API_ROOT = "https://search-api.monochrome.st"
 
     internal const val SOURCE_PICKER_RAW_URL =
         "https://raw.githubusercontent.com/monochrome-music/monochrome/main/js/source-picker.js"
@@ -46,6 +47,8 @@ object MonochromeEndpoints {
     private val STATIC_HOSTS = setOf(
         "monochrome.st",
         "www.monochrome.st",
+        "apiv2.monochrome.st",
+        "apiv2n2.monochrome.st",
         "search-api.monochrome.st",
         "tracks.monochrome.st",
         "senl.monochrome.st",
@@ -73,9 +76,12 @@ object MonochromeEndpoints {
             "bitchord_monochrome_endpoints_plain",
         )
         prefs = store
-        cachedApiRoot = store.getString(KEY_API_ROOT, null)?.let(::validHttpsBase) ?: DEFAULT_API_ROOT
+        cachedApiRoot = store.getString(KEY_API_ROOT, null)?.let(::validHttpsBase)
+            ?.takeUnless { it == LEGACY_SEARCH_API_ROOT }
+            ?: DEFAULT_API_ROOT
         cachedChallengeOrigin = store.getString(KEY_CHALLENGE_ORIGIN, null)?.let(::validHttpsBase) ?: DEFAULT_CHALLENGE_ORIGIN
         cachedSessionEndpoint = store.getString(KEY_SESSION_ENDPOINT, null)?.let(::validHttpsBase)
+            ?.takeUnless { it == "$LEGACY_SEARCH_API_ROOT/session" }
             ?: "$cachedApiRoot/session"
     }
 

@@ -273,28 +273,38 @@ object Downloader {
             // Awaited rather than executed: this runs inside the download
             // lookup's race, which has a deadline to keep, and a blocking call
             // would hold that race open past it on a server that stalled.
-            Http.client.newCall(request).awaitResponse().use { response ->
-                if (response.code !in 200..299) {
-                    Log.w(TAG, "probe refused (HTTP ${response.code})")
-                    return@use null
+            for (attempt in 0..1) {
+                if (attempt > 0) kotlinx.coroutines.delay(250L)
+                val probe = Http.client.newCall(request).awaitResponse().use { response ->
+                    if (response.code in TRANSIENT_PROBE_CODES && attempt == 0) {
+                        return@use TransientRetry
+                    }
+                    if (response.code !in 200..299) {
+                        Log.w(TAG, "probe refused (HTTP ${response.code})")
+                        return@use null
+                    }
+                    // A 206 states the whole length after the slash; a 200 is a
+                    // server that ignored the range and is sending all of it.
+                    val total = if (response.code == 206) {
+                        response.header("Content-Range")?.substringAfter('/', "")?.toLongOrNull()
+                    } else {
+                        response.header("Content-Length")?.toLongOrNull()
+                    }?.takeIf { it > 0 }
+                    val source = response.body?.source() ?: return@use null
+                    source.request(PROBE_BYTES.toLong())
+                    val head = source.buffer.readByteArray(minOf(source.buffer.size, PROBE_BYTES.toLong()))
+                    sniff(head, response.header("Content-Type").orEmpty(), statedCodec, total)
                 }
-                // A 206 states the whole length after the slash; a 200 is a
-                // server that ignored the range and is sending all of it.
-                val total = if (response.code == 206) {
-                    response.header("Content-Range")?.substringAfter('/', "")?.toLongOrNull()
-                } else {
-                    response.header("Content-Length")?.toLongOrNull()
-                }?.takeIf { it > 0 }
-                val source = response.body?.source() ?: return@use null
-                source.request(PROBE_BYTES.toLong())
-                val head = source.buffer.readByteArray(minOf(source.buffer.size, PROBE_BYTES.toLong()))
-                sniff(head, response.header("Content-Type").orEmpty(), statedCodec, total)
+                if (probe !== TransientRetry) return@runCatching probe as Probe?
             }
+            null
         }.onFailure {
             if (it is CancellationException) throw it
             Log.w(TAG, "could not probe source file: ${it.message}")
         }.getOrNull()
     }
+
+    private object TransientRetry
 
     /** [Call.execute], but given up on — and the call cancelled — when the coroutine is. */
     private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { continuation ->
@@ -334,7 +344,11 @@ object Downloader {
             // An ID3 tag can run to megabytes of artwork, so what follows it is
             // usually out of reach. MP3 is what nearly always sits behind one;
             // a source that said AAC gets the benefit of the doubt.
-            at(0, "ID3") -> if (statedCodec.equals("aac", ignoreCase = true)) Container.ADTS else Container.MP3
+            at(0, "ID3") -> when {
+                statedCodec.equals("flac", ignoreCase = true) -> Container.FLAC
+                statedCodec.equals("aac", ignoreCase = true) -> Container.ADTS
+                else -> Container.MP3
+            }
             head.size >= 2 && head[0] == 0xFF.toByte() -> {
                 val second = head[1].toInt() and 0xFF
                 when {
@@ -389,4 +403,5 @@ object Downloader {
     }
 
     private val REFUSAL_CODES = setOf(403, 404, 410)
+    private val TRANSIENT_PROBE_CODES = setOf(429, 502, 503, 504)
 }

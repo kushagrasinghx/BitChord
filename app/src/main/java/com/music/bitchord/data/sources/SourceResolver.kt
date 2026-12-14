@@ -694,6 +694,7 @@ object SourceResolver {
         val youtubeId = active.firstOrNull { it.kind == SourceKind.YOUTUBE }?.configId
         val ranked = rankedAbove(youtubeId.orEmpty(), active)
         val strictLength = target.durationSec != null
+        val downloadDriftSec = maxOf(UPGRADE_DRIFT_SEC, upgradeSlackSec())
 
         // Who is in the bit-exact walk, and who is left to the race below it.
         //
@@ -727,6 +728,7 @@ object SourceResolver {
                 StreamRequest.Best,
                 waitForAll = true,
                 strictLength = strictLength,
+                driftSec = downloadDriftSec,
                 refine = { _, stream -> keep(stream) },
                 timeoutMs = budgetMs,
             ) { source, stream ->
@@ -757,6 +759,7 @@ object SourceResolver {
                     request,
                     waitForAll = true,
                     strictLength = strictLength,
+                    driftSec = downloadDriftSec,
                 )?.let { keep(it) }
             }
         }
@@ -1124,7 +1127,11 @@ object SourceResolver {
         checkFileLength: Boolean = false,
     ): SourceStream? {
         var matchOn = target
-        for (query in TrackMatcher.queries(target)) {
+        val queries = buildList {
+            addAll(TrackMatcher.queries(target))
+            TrackMatcher.secondaryArtistQuery(target)?.takeIf { it !in this }?.let(::add)
+        }
+        for (query in queries) {
             val candidates = attempt(source) {
                 source.search(
                     query,

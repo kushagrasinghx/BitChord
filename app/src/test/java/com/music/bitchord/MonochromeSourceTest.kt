@@ -11,6 +11,7 @@ import com.music.bitchord.data.sources.SourceHealth
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.StreamRequest
+import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.data.sources.addon.DetectedFormat
 import com.music.bitchord.data.sources.addon.SourceFormats
 import com.music.bitchord.data.sources.monochrome.MonochromeClient
@@ -447,7 +448,7 @@ class MonochromeSourceTest {
     }
 
     @Test
-    fun `circuit breaker skips monochrome immediately during outage until health resets`() = runBlocking {
+    fun `circuit breaker skips monochrome after consecutive failures until cooldown elapses`() = runBlocking {
         routes["/catalog/search/tracks"] = { MockResponse().setResponseCode(503) }
         routes["/default/search/tracks"] = { MockResponse().setResponseCode(503) }
 
@@ -463,15 +464,21 @@ class MonochromeSourceTest {
             client = client,
         )
 
-        // First failed call triggers fallback endpoints (2 calls) and opens cooldown.
-        assertTrue(s.search("song a", limit = 5, waitForAll = false, request = StreamRequest.Lossless, target = null).isEmpty())
+        // A single failed track/search does not blackhole subsequent songs.
+        assertTrue(s.search("song 1", limit = 5, waitForAll = false, request = StreamRequest.Lossless, target = null).isEmpty())
+        assertFalse(client.isCoolingDown())
+        assertTrue(s.search("song 2", limit = 5, waitForAll = false, request = StreamRequest.Lossless, target = null).isEmpty())
+        assertFalse(client.isCoolingDown())
+
+        // Reaching DEFAULT_COOLDOWN_THRESHOLD consecutive failures opens cooldown.
+        assertTrue(s.search("song 3", limit = 5, waitForAll = false, request = StreamRequest.Lossless, target = null).isEmpty())
         assertTrue(client.isCoolingDown())
-        val callsAfterFailure = synchronized(seen) { seen.size }
+        val callsAfterThreshold = synchronized(seen) { seen.size }
 
         // Next track skips immediately with zero network requests while cooling down.
-        assertTrue(s.search("song b", limit = 5, waitForAll = false, request = StreamRequest.Lossless, target = null).isEmpty())
+        assertTrue(s.search("song 4", limit = 5, waitForAll = false, request = StreamRequest.Lossless, target = null).isEmpty())
         assertNull(s.stream("123", StreamRequest.Lossless))
-        assertEquals(callsAfterFailure, synchronized(seen) { seen.size })
+        assertEquals(callsAfterThreshold, synchronized(seen) { seen.size })
 
         // Once upstream recovers after cooldown elapses, search works again.
         now += MonochromeClient.COOLDOWN_MS + 1L
@@ -479,9 +486,83 @@ class MonochromeSourceTest {
         routes["/catalog/search/tracks"] = {
             jsonResponse("""{"tracks":[{"trackId":"42","title":"Recovered","artistNames":["Artist"],"duration":200000,"playable":true}]}""")
         }
-        val recovered = s.search("song c", limit = 5, waitForAll = false, request = StreamRequest.Lossless, target = null)
+        val recovered = s.search("song 5", limit = 5, waitForAll = false, request = StreamRequest.Lossless, target = null)
         assertEquals(1, recovered.size)
         assertEquals("Recovered", recovered.first().title)
+    }
+
+    @Test
+    fun `tracks search merges default native IDs ahead of catalog x IDs and topResults`() = runBlocking {
+        routes["/catalog/search/tracks"] = {
+            jsonResponse(
+                """
+                {
+                  "topResults": [
+                    {"entityType":"track","trackId":"x:abc","title":"Kesariya","artistNames":["Arijit Singh"],"duration":268000,"playable":true}
+                  ],
+                  "tracks": [
+                    {"trackId":"x:def","title":"Apna Bana Le","artistNames":["Sachin-Jigar"],"duration":261000,"playable":true}
+                  ]
+                }
+                """.trimIndent(),
+            )
+        }
+        routes["/default/search/tracks"] = {
+            jsonResponse(
+                """
+                {
+                  "tracks": [
+                    {"trackId":"168077969254801408","title":"Kesariya","artistNames":["Pritam","Arijit Singh"],"duration":268000,"playable":true}
+                  ]
+                }
+                """.trimIndent(),
+            )
+        }
+
+        val client = MonochromeClient(baseUrl(), useTracksApi = true)
+        val s = MonochromeSource(
+            SourceConfig(id = "mono-st", kind = SourceKind.MONOCHROME, label = "Monochrome", baseUrl = baseUrl()),
+            client = client,
+        )
+        val songs = s.search("kesariya", limit = 10, waitForAll = false, request = null, target = null)
+        assertEquals(3, songs.size)
+        assertEquals(SourceRegistry.trackKey("mono-st", "168077969254801408"), songs.first().videoId)
+    }
+
+    @Test
+    fun `stream falls back to listen endpoint for direct FLAC audio when play misses`() = runBlocking {
+        MonochromeSession.save("sess-listen", 9999999999L)
+        routes["/play/x:track1"] = { MockResponse().setResponseCode(404) }
+        routes["/listen/x:track1"] = { req ->
+            assertEquals("sess-listen", req.requestUrl?.queryParameter("s"))
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Type", "audio/flac")
+                .setHeader("X-Lossless", "true")
+                .setBody("fLaCmockbytes")
+        }
+
+        val client = MonochromeClient(baseUrl(), useTracksApi = true)
+        val s = MonochromeSource(
+            SourceConfig(id = "mono-st", kind = SourceKind.MONOCHROME, label = "Monochrome", baseUrl = baseUrl()),
+            client = client,
+        )
+        val stream = s.stream("x:track1", StreamRequest.Lossless)
+        assertNotNull(stream)
+        assertEquals("${baseUrl()}/listen/x:track1?q=lossless&s=sess-listen", stream!!.url)
+        assertEquals("flac", stream.format.codec)
+        assertEquals(true, stream.format.isLossless)
+    }
+
+    @Test
+    fun `TrackMatcher secondaryArtistQuery and trailing noise strip improve YouTube matches`() {
+        val target = TrackMatcher.Target(
+            title = "Kesariya Remastered (From \"Brahmastra\") | Visualizer",
+            artist = "Pritam, Arijit Singh",
+            durationSec = 268,
+        )
+        assertEquals(listOf("kesariya pritam", "kesariya"), TrackMatcher.queries(target))
+        assertEquals("kesariya arijit singh", TrackMatcher.secondaryArtistQuery(target))
     }
 
     @Test

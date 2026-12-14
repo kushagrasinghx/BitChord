@@ -51,8 +51,11 @@ fun MonochromeVerificationHost(hazeState: HazeState) {
     val verified by MonochromeSession.verified.collectAsStateWithLifecycle()
     val verifyRequested by MonochromeSession.verifyRequested.collectAsStateWithLifecycle()
     var promptedThisLaunch by rememberSaveable { mutableStateOf(false) }
+    var lastNeedsVerify by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(sourceConfigs, needsVerify, verified) {
+        val newlyExpired = needsVerify && !lastNeedsVerify
+        lastNeedsVerify = needsVerify
         val hasActiveMonochromeSt = sourceConfigs.any {
             it.enabled &&
                 it.kind == SourceKind.MONOCHROME &&
@@ -60,7 +63,7 @@ fun MonochromeVerificationHost(hazeState: HazeState) {
         }
         if (!hasActiveMonochromeSt) return@LaunchedEffect
         val missingOrExpired = needsVerify || MonochromeSession.currentSession() == null
-        if (missingOrExpired && !promptedThisLaunch && !verifyRequested) {
+        if (missingOrExpired && (!promptedThisLaunch || newlyExpired) && !verifyRequested) {
             promptedThisLaunch = true
             MonochromeSession.requestVerification()
         }

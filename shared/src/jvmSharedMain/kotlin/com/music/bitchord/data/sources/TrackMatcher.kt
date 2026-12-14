@@ -110,6 +110,18 @@ object TrackMatcher {
         return primary.takeUnless { it in YOUTUBE_TYPE_LABELS }.orEmpty()
     }
 
+    /** Fallback query pairing the title with the second credited artist when primary misses. */
+    fun secondaryArtistQuery(target: Target): String? {
+        val title = searchableTitle(target.title, target.artist)
+        if (title.isBlank()) return null
+        val artists = normalize(target.artist).split(ARTIST_SEPARATORS)
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it !in YOUTUBE_TYPE_LABELS }
+        val primary = artists.firstOrNull() ?: return null
+        val secondary = artists.drop(1).firstOrNull { it != primary } ?: return null
+        return "$title $secondary"
+    }
+
     /** Whether both credits name at least one of the same artists. */
     fun sharesArtist(wanted: String, got: String): Boolean {
         val want = artistNames(wanted)
@@ -1020,6 +1032,7 @@ object TrackMatcher {
     /** Trailing labels an upload hangs on a title with no brackets to hold them. */
     private val TRAILING_NOISE = setOf(
         "song", "songs", "video", "audio", "lyrics", "lyric", "lyrical",
+        "visualizer", "mv", "remaster", "remastered",
         "official", "full", "hd", "hq", "4k", "mp3", "ost", "soundtrack",
     )
 

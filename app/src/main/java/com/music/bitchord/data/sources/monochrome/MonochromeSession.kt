@@ -42,6 +42,8 @@ object MonochromeSession {
     private const val RENEW_MARGIN_SECS = 30L * 60L
 
     private val PROTECTED_HOSTS = setOf(
+        "apiv2.monochrome.st",
+        "apiv2n2.monochrome.st",
         "search-api.monochrome.st",
         "tracks.monochrome.st",
         "senl.monochrome.st",

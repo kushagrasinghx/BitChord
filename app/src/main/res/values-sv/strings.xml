@@ -396,6 +396,7 @@
     <string name="light">Ljust</string>
     <string name="dark">Mörkt</string>
     <string name="full_screen_cover_art_subtitle">Drar omslaget till kanterna på spelaren istället för en kvadratisk fodral</string>
+    <string name="portrait_cover_art">4:3-omslag</string>
     <string name="animated_cover_art_subtitle">Spelar den loopande video som vissa utgåvor levererar istället för ett stilla omslag</string>
     <string name="dont_repeat_songs_subtitle">AutoPlay föreslår inte en låt som redan spelats eller föreslagits den här sessionen</string>
     <string name="download_quality_subtitle">%1$s per spår, oavsett anslutning</string>

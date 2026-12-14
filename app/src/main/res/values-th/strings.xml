@@ -1126,6 +1126,7 @@
 
 
     <string name="vietnamese">Vietnamese</string>
+    <string name="swedish">สวีเดน</string>
 
 
     <string name="miscellaneous_footer">When enabled, closing the app from the recent apps screen will also stop music playback.</string>

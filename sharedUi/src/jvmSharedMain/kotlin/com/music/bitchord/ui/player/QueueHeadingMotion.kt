@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +85,10 @@ internal fun QueueHeadingLayout(
     actions: @Composable (animate: Boolean) -> Unit,
     text: @Composable (width: QueueHeadingWidths) -> Unit,
 ) {
+    // A full-height action button: the line an anchored heading centres on, so
+    // the text lines up with the buttons without following their in/out motion.
+    val minimumTouch = LocalMinimumInteractiveComponentSize.current
+    val actionLine = if (minimumTouch.value > 40f) minimumTouch else 40.dp
     SubcomposeLayout(modifier) { constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val actionStrip = subcompose("actions") { Box { actions(!reduceAnimation) } }.single().measure(loose)
@@ -97,9 +102,22 @@ internal fun QueueHeadingLayout(
         // The live width is a paint gate, not a text constraint or a moving clip.
         val widths = QueueHeadingWidths(target = textWidth, available = visibleWidth)
         val copy = subcompose("text") { Box { text(widths) } }.single().measure(loose)
+        if (anchorTextToTop) {
+            // Centre both on a fixed line rather than on each other: the actions'
+            // height animates as they come and go, and the title must not ride it.
+            val center = maxOf(copy.height, actionLine.roundToPx()) / 2
+            val textY = (center - copy.height / 2).coerceAtLeast(0)
+            val actionY = (center - actionStrip.height / 2).coerceAtLeast(0)
+            val height = maxOf(textY + copy.height, actionY + actionStrip.height)
+                .coerceIn(constraints.minHeight, constraints.maxHeight)
+            return@SubcomposeLayout layout(constraints.maxWidth, height) {
+                copy.placeRelative(0, textY)
+                actionStrip.placeRelative(constraints.maxWidth - actionStrip.width, actionY)
+            }
+        }
         val height = maxOf(copy.height, actionStrip.height).coerceIn(constraints.minHeight, constraints.maxHeight)
         layout(constraints.maxWidth, height) {
-            copy.placeRelative(0, if (anchorTextToTop) 0 else (height - copy.height) / 2)
+            copy.placeRelative(0, (height - copy.height) / 2)
             actionStrip.placeRelative(constraints.maxWidth - actionStrip.width, (height - actionStrip.height) / 2)
         }
     }

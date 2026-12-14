@@ -67,7 +67,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1930,13 +1929,16 @@ fun NowPlayingScreen(
     // layouts end on, and the only thing in the landscape player's left column
     // besides the sleeve.
     val queueRepeatBadgePresence = rememberQueueRepeatBadgePresence(queueOpen, repeatMode, shuffleEnabled)
+    val queueAutoplayBadgePresence = rememberQueueAutoplayBadgePresence(queueOpen, autoplayEnabled)
     val playerActions: @Composable () -> Unit = {
         PlayerActionRow(
             lyricsOpen = lyricsOpen,
             queueOpen = queueOpen,
             repeatMode = repeatMode,
             shuffleEnabled = shuffleEnabled,
+            autoplayEnabled = autoplayEnabled,
             queueRepeatBadgePresence = queueRepeatBadgePresence,
+            queueAutoplayBadgePresence = queueAutoplayBadgePresence,
             onToggleLyrics = toggleLyrics,
             onToggleQueue = toggleQueue,
             onOpenOutput = openAudioOutput,
@@ -4348,7 +4350,7 @@ fun NowPlayingScreen(
                                     icon = when {
                                         showRevertCue -> Icons.AutoMirrored.Rounded.Undo
                                         lyricsShareGlyphVisible && lyricPicker.picking -> Icons.Rounded.Close
-                                        lyricsShareGlyphVisible -> Icons.Rounded.IosShare
+                                        lyricsShareGlyphVisible -> BitChordIcons.Share
                                         else -> Icons.Rounded.MoreHoriz
                                     },
                                     contentDescription = stringResource(

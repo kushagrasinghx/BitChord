@@ -2,20 +2,23 @@ package com.music.bitchord.playback
 
 import androidx.media3.common.C
 import com.music.bitchord.playback.audio.AudioBlock
-import com.music.bitchord.playback.karaoke.VocalCut
+import com.music.bitchord.playback.karaoke.StemCut
+import com.music.bitchord.playback.karaoke.StemSeparator
 
-/** One track's vocal masks; see [com.music.bitchord.playback.karaoke.KaraokeMasks]. */
+/** One track's stems; see [com.music.bitchord.playback.karaoke.KaraokeMasks]. */
 fun interface KaraokeMaskSource {
     /**
-     * Fills [into] with [VocalCut.BINS] mask values for [channel] of the frame centred on
-     * [trackSample] of a [sampleRate] stream, or returns false while that part isn't ready.
+     * Fills [into] with each stem's share of every bin ([StemSeparator.STEMS] runs of
+     * [StemSeparator.BINS]) for [channel] of the frame centred on [trackSample] of a
+     * [sampleRate] stream, or returns false while that part isn't ready.
      */
-    fun maskAt(trackSample: Long, sampleRate: Int, channel: Int, into: FloatArray): Boolean
+    fun sharesAt(trackSample: Long, sampleRate: Int, channel: Int, into: FloatArray): Boolean
 }
 
 /**
- * Karaoke's stage of the [com.music.bitchord.playback.audio.DspChain]: the vocal turned down
- * by its mask ([VocalCut]), first in the chain so the cut works on the track as decoded.
+ * Karaoke's stage of the [com.music.bitchord.playback.audio.DspChain]: drums, bass, other
+ * and vocals each set to their own level ([StemCut]), first in the chain so the cut works on
+ * the track as decoded.
  *
  * While [enabled] the output is the input [latencyUs] later, masks or none, so a mask
  * arriving (or the slider moving) never shifts the audio; the sink takes the same amount
@@ -29,8 +32,8 @@ fun interface KaraokeMaskSource {
 class KaraokeProcessor {
     @Volatile var enabled = false
 
-    /** The slider: 1 is the original vocal, 0 as much of it out as the mask finds. */
-    @Volatile var level = 1f
+    /** The sliders, in [StemSeparator]'s stem order: 1 as recorded, 0 as much out as the stems find. */
+    @Volatile var levels: FloatArray = FloatArray(StemSeparator.STEMS) { 1f }
 
     /** Track time of the next block, in µs, or [C.TIME_UNSET] when the sink can't say. */
     var blockTrackUs = C.TIME_UNSET
@@ -41,7 +44,7 @@ class KaraokeProcessor {
 
     private var sampleRate = 0
     private var channels = 0
-    private var cut: VocalCut? = null
+    private var cut: StemCut? = null
     private var fed = 0L
     private var trackOffset = 0L
     private var scratch = FloatArray(0)
@@ -52,7 +55,7 @@ class KaraokeProcessor {
 
     /** How far behind the input the output runs; 0 while not cutting. */
     val latencyUs: Long
-        get() = if (cut != null && sampleRate > 0) VocalCut.LATENCY * 1_000_000L / sampleRate else 0L
+        get() = if (cut != null && sampleRate > 0) StemCut.LATENCY * 1_000_000L / sampleRate else 0L
 
     /** The playing track's masks and the next one's. Called on every track change. */
     fun setSources(current: KaraokeMaskSource?, upcoming: KaraokeMaskSource?) {
@@ -75,11 +78,11 @@ class KaraokeProcessor {
             return
         }
         running = true
-        val active = cut ?: VocalCut().also {
+        val active = cut ?: StemCut().also {
             cut = it
             fed = 0
         }
-        active.level = level
+        levels.copyInto(active.levels)
         // Rounded: block times are whole µs, and truncating would jitter the mapping by a sample.
         if (blockTrackUs != C.TIME_UNSET) trackOffset = (blockTrackUs * sampleRate + 500_000L) / 1_000_000L - fed
         if (scratch.size < frames * 2) scratch = FloatArray(frames * 2)
@@ -88,7 +91,7 @@ class KaraokeProcessor {
         val offset = trackOffset
         active.process(scratch, frames, block.samples) { centre, channel, into ->
             val sample = centre + offset
-            source != null && sample >= 0 && source.maskAt(sample, sampleRate, channel, into)
+            source != null && sample >= 0 && source.sharesAt(sample, sampleRate, channel, into)
         }
         fed += frames
     }

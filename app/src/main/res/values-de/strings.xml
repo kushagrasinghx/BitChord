@@ -204,7 +204,7 @@
     <string name="blocking">Blockierend</string>
     <string name="crossfade">Überblendung</string>
     <string name="crossfade_subtitle">Blendet einen Track in den nächsten über</string>
-    <string name="automix">Automix [BETA]</string>
+    <string name="automix">Automix</string>
     <string name="automix_overview">Automix-Übersicht</string>
     <string name="skip_silence">Stille überspringen</string>
     <string name="skip_silence_subtitle">Kürzt Pausen länger als eine Sekunde</string>
@@ -236,6 +236,8 @@
     <string name="stop_music_on_close_subtitle">Stoppt die Wiedergabe, wenn die App aus den letzten Apps entfernt wird</string>
     <string name="hide_volume_bar">Lautstärkeleiste ausblenden</string>
     <string name="hide_volume_bar_subtitle">Entfernt den Lautstärkeregler aus dem Hauptplayer</string>
+    <string name="hide_player_handle">Player-Griff ausblenden</string>
+    <string name="hide_player_handle_subtitle">Entfernt den Strich oben im Hauptplayer</string>
     <string name="hide_status_bar_in_player">Statusleiste im Player ausblenden</string>
     <string name="hide_status_bar_in_player_subtitle">Blendet Uhr, Akku und Benachrichtigungssymbole aus, solange der Hauptplayer geöffnet ist</string>
     <string name="hide_song_status">Songstatus ausblenden</string>
@@ -669,14 +671,20 @@
     <string name="version_cut_aligned">ausgerichtet</string>
     <string name="automix_enabled_subtitle">Timing und Überblendung jedes Übergangs werden direkt aus den Titeln bestimmt. Schalte dies aus, wenn das Telefon heiß wird oder die Wiedergabe stockt.</string>
     <string name="automix_disabled_subtitle">Timing und Überblendung von Übergängen erfolgen automatisch, ohne Regler. Die Leistung kann auf langsameren Geräten variieren.</string>
-    <string name="automix_models_downloading">Automix wird heruntergeladen (%1$d MB)… %2$d%%. Bis dahin werden Titel normal überblendet.</string>
-    <string name="automix_model">Automix-Modell</string>
-    <string name="automix_model_missing">Nicht heruntergeladen. Automix lädt es beim Einschalten, oder lade es jetzt herunter.</string>
+    <string name="automix_models_downloading">Modelle werden geladen (%1$d MB) … %2$d %%. Bis dahin werden Songs normal überblendet.</string>
+    <string name="automix_model">Automix- und Karaoke-Modelle</string>
+    <string name="automix_model_missing">Nicht alles heruntergeladen. Automix und Karaoke laden, was sie brauchen, wenn du sie einschaltest – oder lade jetzt alles herunter.</string>
     <string name="automix_model_download">Herunterladen (%1$d MB)</string>
     <string name="automix_model_ready">Heruntergeladen, belegt %1$d MB auf diesem Gerät.</string>
-    <string name="automix_models_failed">Das Modell konnte nicht heruntergeladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
-    <string name="automix_model_delete_title">Automix-Modell löschen?</string>
-    <string name="automix_model_delete_warning">Dadurch werden %1$d MB frei und Automix wird ausgeschaltet. Beim erneuten Einschalten wird das Modell wieder heruntergeladen.</string>
+    <string name="automix_models_failed">Die Modelle konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="automix_model_delete_title">Automix- und Karaoke-Modelle löschen?</string>
+    <string name="automix_model_delete_warning">Dadurch werden %1$d MB frei und Automix und Karaoke ausgeschaltet. Beim erneuten Einschalten wird das Benötigte wieder geladen.</string>
+    <string name="karaoke_setting">Karaoke</string>
+    <string name="karaoke_setting_subtitle">Ein Mikrofon im Songtext regelt Gesang, Schlagzeug, Bass und Instrumente lauter oder leiser</string>
+    <string name="karaoke_setting_unsupported">Dieses Handy ist nicht schnell genug für Karaoke</string>
+    <string name="karaoke_enable_title">Karaoke einschalten?</string>
+    <string name="karaoke_enable_warning">Automix pausiert, solange Karaoke an ist. Karaoke zerlegt jeden Song beim Abspielen auf deinem Handy, daher kann es heiß werden, und auf Mittelklasse- oder Einsteigerhandys funktioniert es eventuell nicht.</string>
+    <string name="karaoke_enable">Einschalten</string>
     <string name="advanced_automix">Erweiterter Automix</string>
     <string name="advanced_automix_subtitle">Mischt wie ein DJ: hält die Beats synchron, setzt jeden Übergang auf den Beat und schneidet zwischen Songs, die nicht zusammenpassen. Keine zusätzliche Verarbeitung.</string>
     <string name="no_lyrics_sources_enabled">Keine. Songtexte werden nicht abgerufen.</string>
@@ -813,6 +821,7 @@
     <string name="listen_together_top_bar_fallback">Fallback · %1$s</string>
 
     <string name="vietnamese">Vietnamesisch</string>
+    <string name="swedish">Schwedisch</string>
 
     <string name="miscellaneous_footer">Wenn aktiviert, stoppt das Schließen der App aus den letzten Apps auch die Musikwiedergabe.</string>
 
@@ -1118,6 +1127,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">Kurzwahl</string>
+    <string name="speed_dial_subtitle">YouTubes „Nochmal anhören“ als Raster oben auf der Startseite zeigen</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Startseite anpassen</string>
@@ -1693,4 +1704,8 @@
     <string name="source_proxy_test">Proxy dieser Quelle testen</string>
     <string name="auto_play_on_bluetooth_connection">Automatisch abspielen bei Bluetooth-Verbindung</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Setzt die Wiedergabe fort, wenn sich Bluetooth-Kopfhörer oder ein Lautsprecher verbinden – außer du hast selbst pausiert</string>
+    <string name="disable_artist_video">Loop-Video des Künstlers deaktivieren</string>
+    <string name="disable_artist_video_subtitle">Zeigt auf Künstlerseiten und in den Top-Empfehlungen auf der Startseite ein Standbild statt des Loop-Videos</string>
+    <string name="keep_screen_on">Bildschirm anlassen</string>
+    <string name="keep_screen_on_subtitle">Hält den Bildschirm wach, solange „Wird gespielt“ geöffnet ist; die Bildschirm-Zeitüberschreitung deines Geräts bleibt unverändert</string>
 </resources>

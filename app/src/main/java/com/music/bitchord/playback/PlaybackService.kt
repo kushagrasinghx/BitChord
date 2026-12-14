@@ -143,6 +143,7 @@ import com.music.bitchord.data.innertube.PlayerClient
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.usesDeviceLikes
 import com.music.bitchord.data.model.isUnresolvedSpotify
 import com.music.bitchord.data.remote.RemoteArtworkStore
 import com.music.bitchord.data.scrobbling.LastFM
@@ -860,8 +861,8 @@ class PlaybackService : MediaLibraryService() {
         if (activeFilter === transitionFilterA) karaokeA else karaokeB
 
     /**
-     * Points Karaoke at the session player's track and the next one. Only the session
-     * player's deck cuts: under Karaoke nothing is mixed, so the spare never plays.
+     * Points Karaoke at the session player's track. Only the session player's deck cuts:
+     * under Karaoke nothing is mixed, so the spare never plays.
      *
      * The cut stays in the chain for as long as Karaoke is on, and a track the lyrics view
      * hasn't found word-timed lyrics for plays at level 1, which is the original exactly.
@@ -879,21 +880,35 @@ class PlaybackService : MediaLibraryService() {
         if (!on) {
             active.setSources(null, null)
             karaokeTrack = null
+            karaokeSongId = null
             karaokeMasks.stop()
             return
         }
         val item = exoPlayer.currentMediaItem
-        val singable = item != null && item.mediaId == AppSettings.karaokeSingableTrack.value
-        active.level = if (singable) AppSettings.karaokeVocalLevel.value else 1f
-        val nextIndex = exoPlayer.nextMediaItemIndex
-        val next = if (nextIndex == C.INDEX_UNSET) null else exoPlayer.getMediaItemAt(nextIndex)
-        val (current, upcoming) = karaokeMasks.follow(
-            item?.karaokeItem(exoPlayer.duration),
-            next?.karaokeItem(C.TIME_UNSET),
-        )
+        if (karaokeSongId == null) karaokeSongId = item?.mediaId
+        active.levels = AppSettings.karaokeMix.value.stemLevels()
+        // Nothing for the next track: Karaoke goes off when it starts (see karaokeSongId),
+        // and its stems are the expensive part of the whole feature.
+        val (current, upcoming) = karaokeMasks.follow(item?.karaokeItem(exoPlayer.duration), null)
         karaokeTrack = current
         active.setSources(current, upcoming)
     }
+
+    /**
+     * The song Karaoke was switched on for. Karaoke is a choice made for one song: when a
+     * different one starts, [onTrackBecameCurrent] switches it off rather than carry the
+     * cut on into whatever plays next. The same song again (repeat one) keeps it.
+     */
+    private var karaokeSongId: String? = null
+
+    /** The sliders in the stem separator's order. */
+    private fun com.music.bitchord.ui.player.KaraokeMix.stemLevels(): FloatArray =
+        FloatArray(com.music.bitchord.playback.karaoke.StemSeparator.STEMS).also {
+            it[com.music.bitchord.playback.karaoke.StemSeparator.DRUMS] = drums
+            it[com.music.bitchord.playback.karaoke.StemSeparator.BASS] = bass
+            it[com.music.bitchord.playback.karaoke.StemSeparator.OTHER] = other
+            it[com.music.bitchord.playback.karaoke.StemSeparator.VOCALS] = vocals
+        }
 
     private fun MediaItem.karaokeItem(durationMs: Long): KaraokeMasks.Item? {
         val uri = localConfiguration?.uri ?: return null
@@ -1745,17 +1760,19 @@ class PlaybackService : MediaLibraryService() {
         // Karaoke on and off, its slider, and the lyrics view's word on the track; while
         // on, the masks are kept ahead of the playhead and the button told what is happening.
         scope.launch {
-            combine(
-                AppSettings.karaokeEnabled,
-                AppSettings.karaokeVocalLevel,
-                AppSettings.karaokeSingableTrack,
-            ) { _, _, _ -> }.collectLatest {
+            combine(AppSettings.karaokeEnabled, AppSettings.karaokeMix) { _, _ -> }.collectLatest {
                 syncKaraoke()
                 while (AppSettings.karaokeEnabled.value) {
                     publishKaraoke()
                     delay(KARAOKE_TICK_MS)
                 }
                 AppSettings.karaokeStatus.value = KaraokeStatus.Off
+            }
+        }
+        // A phone found too slow for Karaoke on its first song: off, and the button says why.
+        scope.launch {
+            com.music.bitchord.playback.karaoke.KaraokeDevice.unsupported.collect { unsupported ->
+                if (unsupported) AppSettings.karaokeEnabled.value = false
             }
         }
         // Signing in or out adds or removes Like everywhere at once.
@@ -2613,16 +2630,17 @@ class PlaybackService : MediaLibraryService() {
     /**
      * Whether Like is offered for [item] — the player's own rule, so no surface
      * shows a heart the player doesn't: there has to be an account to record it
-     * against, unless it is a local file or a download, which is liked into the
+     * against, unless it uses device likes, which are kept in the
      * device's own Liked playlist instead (see [OfflinePlaylists]).
      */
     private fun canLike(item: MediaItem?): Boolean =
-        item != null && (item.toSong().localUri != null || SignedIn.state(this).value)
+        item != null && (SignedIn.state(this).value || item.toSong().usesDeviceLikes(signedIn = false))
 
     /** Whether [item] is liked, by whichever of the two records owns it. */
     private fun isLiked(item: MediaItem?): Boolean {
         val song = item?.toSong() ?: return false
-        return if (song.localUri != null) {
+        // Downloaded YouTube tracks retain their account identity.
+        return if (song.usesDeviceLikes(SignedIn.state(this).value)) {
             OfflinePlaylists.isLiked(song)
         } else {
             LikeState.overrides.value[song.videoId] == LikeStatus.LIKE
@@ -4795,6 +4813,10 @@ class PlaybackService : MediaLibraryService() {
         alreadyAudible: Boolean = false,
     ) {
         val exoPlayer = player ?: return
+        // Another song: Karaoke goes off, and [syncKaraoke] below takes the cut out.
+        if (AppSettings.karaokeEnabled.value && karaokeSongId != null && mediaItem?.mediaId != karaokeSongId) {
+            AppSettings.karaokeEnabled.value = false
+        }
         syncKaraoke()
         syncBoundedContextCursor(exoPlayer, mediaItem)
         if (boundedContextWindow != null && !ListenTogether.state.value.inParty) {
@@ -7460,7 +7482,7 @@ class PlaybackService : MediaLibraryService() {
         // started from the widget or a restart has none until something seeds
         // it. Unknown is not "not liked", so keep what was last published for
         // this same track rather than emptying a heart that was right.
-        val liked = (if (song.localUri != null) OfflinePlaylists.isLiked(song) else null)
+        val liked = (if (song.usesDeviceLikes(SignedIn.state(this).value)) OfflinePlaylists.isLiked(song) else null)
             ?: LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
             ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
             ?: false
@@ -9521,8 +9543,7 @@ class PlaybackService : MediaLibraryService() {
      * So every skip tells [CrossfadeController] to drop whatever is in flight
      * and then moves the queue plainly.
      *
-     * Command availability is deliberately untouched — mutating it through a
-     * [ForwardingPlayer] means intercepting listener callbacks too. The one
+     * Transport command availability follows the underlying player. The one
      * consequence is the first track of a queue, where ExoPlayer withholds
      * `COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM` for want of a previous item: back
      * stays inert on those surfaces, exactly as it already was. In the app it
@@ -9603,12 +9624,16 @@ class PlaybackService : MediaLibraryService() {
 
         private fun dacVolume(): Int = ((DacVolume.level.value ?: 0f) * 100).roundToInt()
 
+        // Media3 creates a fixed-volume provider for remote routes without
+        // adjustment commands, even when the player implements the setters.
+        private val hasRemoteVolume: Boolean get() = cast.active || dac
+
         override fun getAvailableCommands(): Player.Commands =
-            if (dac) super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
+            if (hasRemoteVolume) super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
             else super.getAvailableCommands()
 
         override fun isCommandAvailable(command: Int): Boolean =
-            (dac && command in DEVICE_VOLUME_COMMANDS) || super.isCommandAvailable(command)
+            (hasRemoteVolume && command in DEVICE_VOLUME_COMMANDS) || super.isCommandAvailable(command)
 
         /**
          * The DAC volume came or went ([routeChanged]), or moved. Told by the
@@ -9617,10 +9642,6 @@ class PlaybackService : MediaLibraryService() {
         fun onDacVolumeChanged(routeChanged: Boolean) {
             if (cast.active) return
             if (routeChanged) {
-                val commands = availableCommands
-                listeners.forEach { it.onAvailableCommandsChanged(commands) }
-                val events = Player.Events(FlagSet.Builder().add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED).build())
-                listeners.forEach { it.onEvents(this, events) }
                 onRemoteRouteChanged()
             } else {
                 onRemoteVolumeChanged()
@@ -9822,9 +9843,17 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onRemoteRouteChanged() {
             onQueueUndoRouteChanged()
+            // Publish capabilities before Media3 rebuilds the volume provider.
+            val commands = availableCommands
+            listeners.forEach { it.onAvailableCommandsChanged(commands) }
             val info = getDeviceInfo()
             listeners.forEach { it.onDeviceInfoChanged(info) }
-            val events = Player.Events(FlagSet.Builder().add(Player.EVENT_DEVICE_INFO_CHANGED).build())
+            val events = Player.Events(
+                FlagSet.Builder()
+                    .add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+                    .add(Player.EVENT_DEVICE_INFO_CHANGED)
+                    .build()
+            )
             listeners.forEach { it.onEvents(this, events) }
             onRemoteVolumeChanged()
         }
@@ -10329,9 +10358,8 @@ class PlaybackService : MediaLibraryService() {
                     ?.takeIf(::canLike)
                     ?.let { item ->
                         val song = item.toSong()
-                        if (song.localUri != null) {
-                            // On the device and nowhere else: nothing to
-                            // reconcile, and the button follows [OfflinePlaylists.liked].
+                        // Device likes do not send a YouTube rating.
+                        if (song.usesDeviceLikes(SignedIn.state(this@PlaybackService).value)) {
                             OfflinePlaylists.toggleLike(song)
                         } else {
                             toggleFavoriteFromNotification(item.mediaId)
@@ -11800,6 +11828,7 @@ class PlaybackService : MediaLibraryService() {
     private companion object {
         /** How often Karaoke's masks hear the playhead and its button its status. */
         const val KARAOKE_TICK_MS = 250L
+
         const val MEDIA_ROOT_ID = "root"
         const val MEDIA_RECENTS_ID = "recents"
         const val MEDIA_QUICK_PICKS_ID = "quick_picks"
@@ -12432,4 +12461,3 @@ internal fun isControllerAllowed(
     automotive ||
     autoCompanion ||
     packageName in TRUSTED_CONTROLLER_PACKAGES
-

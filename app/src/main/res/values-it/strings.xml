@@ -231,7 +231,7 @@
     <string name="blocking">Bloccante</string>
     <string name="crossfade">Dissolvenza incrociata</string>
     <string name="crossfade_subtitle">Sfuma un brano nel successivo</string>
-    <string name="automix">Automix [BETA]</string>
+    <string name="automix">Automix</string>
     <string name="automix_overview">Panoramica di Automix</string>
     <string name="automix_performance">Prestazioni Automix</string>
     <string name="automix_performance_subtitle">Imposta quanta CPU può usare l\'analisi in background</string>
@@ -275,6 +275,8 @@
     <string name="stop_music_on_close_subtitle">Interrompe la riproduzione quando l\'app viene rimossa dalle app recenti</string>
     <string name="hide_volume_bar">Nascondi barra volume</string>
     <string name="hide_volume_bar_subtitle">Rimuove il cursore del volume dal player principale</string>
+    <string name="hide_player_handle">Nascondi maniglia del player</string>
+    <string name="hide_player_handle_subtitle">Rimuove il trattino in alto nel player principale</string>
     <string name="hide_status_bar_in_player">Nascondi barra di stato nel player</string>
     <string name="hide_status_bar_in_player_subtitle">Nasconde orologio, batteria e icone delle notifiche mentre il player principale è aperto</string>
     <string name="hide_song_status">Nascondi stato del brano</string>
@@ -713,14 +715,20 @@
     <string name="version_cut_aligned">allineato</string>
     <string name="automix_enabled_subtitle">Calcola i tempi e fonde ogni transizione dai brani stessi. Disattivalo se il telefono si scalda o la riproduzione si blocca.</string>
     <string name="automix_disabled_subtitle">Calcola i tempi e fonde le transizioni automaticamente, senza un cursore. Le prestazioni possono variare sui dispositivi più lenti.</string>
-    <string name="automix_models_downloading">Download di Automix (%1$d MB)… %2$d%%. Fino al termine i brani usano la normale dissolvenza.</string>
-    <string name="automix_model">Modello Automix</string>
-    <string name="automix_model_missing">Non scaricato. Automix lo scarica quando lo attivi, oppure scaricalo ora.</string>
+    <string name="automix_models_downloading">Download dei modelli (%1$d MB)… %2$d%%. Fino ad allora i brani sfumano normalmente.</string>
+    <string name="automix_model">Modelli di Automix e karaoke</string>
+    <string name="automix_model_missing">Non è tutto scaricato. Automix e il karaoke scaricano ciò che serve quando li attivi, oppure scarica tutto ora.</string>
     <string name="automix_model_download">Scarica (%1$d MB)</string>
     <string name="automix_model_ready">Scaricato, occupa %1$d MB su questo dispositivo.</string>
-    <string name="automix_models_failed">Impossibile scaricare il modello. Controlla la connessione e riprova.</string>
-    <string name="automix_model_delete_title">Eliminare il modello Automix?</string>
-    <string name="automix_model_delete_warning">Libera %1$d MB e disattiva Automix. Riattivando Automix il modello verrà scaricato di nuovo.</string>
+    <string name="automix_models_failed">Impossibile scaricare i modelli. Controlla la connessione e riprova.</string>
+    <string name="automix_model_delete_title">Eliminare i modelli di Automix e karaoke?</string>
+    <string name="automix_model_delete_warning">Libera %1$d MB e disattiva Automix e il karaoke. Riattivandoli verrà scaricato di nuovo ciò che serve.</string>
+    <string name="karaoke_setting">Karaoke</string>
+    <string name="karaoke_setting_subtitle">Un microfono nel testo alza o abbassa voce, batteria, basso e strumenti</string>
+    <string name="karaoke_setting_unsupported">Questo telefono non è abbastanza veloce per il karaoke</string>
+    <string name="karaoke_enable_title">Attivare il karaoke?</string>
+    <string name="karaoke_enable_warning">Automix si ferma finché il karaoke è attivo. Il karaoke separa ogni brano sul telefono mentre suona, quindi il telefono può scaldarsi e potrebbe non funzionare su telefoni di fascia media o economica.</string>
+    <string name="karaoke_enable">Attiva</string>
     <string name="advanced_automix">Automix avanzato</string>
     <string name="advanced_automix_subtitle">Mixa come un DJ: tiene i battiti allineati, fa ogni passaggio sul tempo e taglia tra i brani che non si fondono. Nessuna elaborazione aggiuntiva.</string>
     <string name="no_lyrics_sources_enabled">Nessuna. I testi non verranno recuperati.</string>
@@ -874,6 +882,7 @@
     <string name="listen_together_top_bar_fallback">Riserva · %1$s</string>
 
     <string name="vietnamese">Vietnamita</string>
+    <string name="swedish">Svedese</string>
 
     <string name="miscellaneous_footer">Quando attivo, chiudere l\'app dalla schermata delle app recenti interrompe anche la riproduzione musicale.</string>
 
@@ -1057,6 +1066,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">Selezione rapida</string>
+    <string name="speed_dial_subtitle">Mostra «Ascolta di nuovo» di YouTube come griglia in cima alla Home</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Personalizza Home</string>
@@ -1637,4 +1648,8 @@
     <string name="source_proxy_test">Verifica il proxy di questa fonte</string>
     <string name="auto_play_on_bluetooth_connection">Riproduzione automatica alla connessione Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Riprende la riproduzione quando si collegano cuffie o un altoparlante Bluetooth, a meno che tu non l\'abbia messa in pausa</string>
+    <string name="disable_artist_video">Disattiva il video in loop dell\'artista</string>
+    <string name="disable_artist_video_subtitle">Mostra una foto fissa al posto del video in loop nelle pagine degli artisti e nelle scelte top della Home</string>
+    <string name="keep_screen_on">Mantieni lo schermo acceso</string>
+    <string name="keep_screen_on_subtitle">Mantiene lo schermo acceso mentre In riproduzione è aperto; il timeout del dispositivo resta invariato</string>
 </resources>

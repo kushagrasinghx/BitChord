@@ -199,7 +199,7 @@
     <string name="blocking">正在阻止</string>
     <string name="crossfade">交叉淡入淡出</string>
     <string name="crossfade_subtitle">将一首曲目渐变过渡到下一首</string>
-    <string name="automix">Automix [测试版]</string>
+    <string name="automix">Automix</string>
     <string name="automix_overview">Automix 概览</string>
     <string name="skip_silence">跳过静音</string>
     <string name="skip_silence_subtitle">裁剪超过一秒的静音间隙</string>
@@ -231,6 +231,8 @@
     <string name="stop_music_on_close_subtitle">从最近任务中划走应用时停止播放</string>
     <string name="hide_volume_bar">隐藏音量条</string>
     <string name="hide_volume_bar_subtitle">从主播放器中移除音量滑块</string>
+    <string name="hide_player_handle">隐藏播放器拉手</string>
+    <string name="hide_player_handle_subtitle">移除主播放器顶部的横条</string>
     <string name="hide_status_bar_in_player">在播放器中隐藏状态栏</string>
     <string name="hide_status_bar_in_player_subtitle">主播放器打开时隐藏时钟、电量和通知图标</string>
     <string name="hide_song_status">隐藏歌曲状态</string>
@@ -650,14 +652,20 @@
     <string name="version_cut_aligned">已对齐</string>
     <string name="automix_enabled_subtitle">根据曲目本身自动把控每次过渡的时机与混合效果。如果手机发热或播放卡顿，请将其关闭。</string>
     <string name="automix_disabled_subtitle">自动把控过渡的时机与混合效果，无需手动调节。在性能较弱的设备上效果可能有所不同。</string>
-    <string name="automix_models_downloading">正在下载 Automix（%1$d MB）… %2$d%%。完成前歌曲将使用普通淡入淡出。</string>
-    <string name="automix_model">Automix 模型</string>
-    <string name="automix_model_missing">尚未下载。开启 Automix 时会自动下载，也可以现在下载。</string>
+    <string name="automix_models_downloading">正在下载模型（%1$d MB）… %2$d%%。完成前歌曲将正常交叉淡入淡出。</string>
+    <string name="automix_model">Automix 和卡拉 OK 模型</string>
+    <string name="automix_model_missing">尚未全部下载。Automix 和卡拉 OK 会在开启时下载所需内容，你也可以现在全部下载。</string>
     <string name="automix_model_download">下载 (%1$d MB)</string>
     <string name="automix_model_ready">已下载，在此设备上占用 %1$d MB。</string>
     <string name="automix_models_failed">无法下载模型。请检查网络连接后重试。</string>
-    <string name="automix_model_delete_title">删除 Automix 模型？</string>
-    <string name="automix_model_delete_warning">这将释放 %1$d MB 并关闭 Automix。再次开启 Automix 时会重新下载模型。</string>
+    <string name="automix_model_delete_title">删除 Automix 和卡拉 OK 模型？</string>
+    <string name="automix_model_delete_warning">这将释放 %1$d MB，并关闭 Automix 和卡拉 OK。再次开启时会重新下载所需内容。</string>
+    <string name="karaoke_setting">卡拉 OK</string>
+    <string name="karaoke_setting_subtitle">歌词界面中的麦克风可调高或调低人声、鼓、贝斯和乐器</string>
+    <string name="karaoke_setting_unsupported">这台手机速度不够，无法运行卡拉 OK</string>
+    <string name="karaoke_enable_title">要开启卡拉 OK 吗？</string>
+    <string name="karaoke_enable_warning">开启卡拉 OK 时 Automix 会停止。卡拉 OK 会在播放时于手机上分离每首歌，因此手机可能发热，在中端或入门手机上可能无法使用。</string>
+    <string name="karaoke_enable">开启</string>
     <string name="advanced_automix">高级自动混音</string>
     <string name="advanced_automix_subtitle">像 DJ 一样混音：保持节拍同步，每次切换都踩在拍子上，并在不搭的歌曲之间直接切换。无需额外处理。</string>
     <string name="no_lyrics_sources_enabled">无。将不会获取歌词。</string>
@@ -793,6 +801,7 @@
     <string name="listen_together_top_bar_fallback">备用 · %1$s</string>
 
     <string name="vietnamese">越南语</string>
+    <string name="swedish">瑞典语</string>
 
     <string name="miscellaneous_footer">启用后，从最近任务界面关闭应用也会停止音乐播放。</string>
 
@@ -1097,6 +1106,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">快速拨号</string>
+    <string name="speed_dial_subtitle">在首页顶部以网格显示 YouTube 的“再听一次”</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">自定义首页</string>
@@ -1664,4 +1675,8 @@
     <string name="source_proxy_test">测试此源的代理</string>
     <string name="auto_play_on_bluetooth_connection">连接蓝牙时自动播放</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">蓝牙耳机或音箱连接时继续播放，除非是你自己暂停的</string>
+    <string name="disable_artist_video">关闭艺人循环视频</string>
+    <string name="disable_artist_video_subtitle">在艺人页面和首页精选推荐中显示静态照片，而不是循环视频</string>
+    <string name="keep_screen_on">保持屏幕常亮</string>
+    <string name="keep_screen_on_subtitle">打开“正在播放”时保持屏幕常亮；设备的息屏时间不变</string>
 </resources>

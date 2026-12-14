@@ -214,7 +214,7 @@
     <string name="blocking">Блокирует</string>
     <string name="crossfade">Кроссфейд</string>
     <string name="crossfade_subtitle">Плавно переходит от одного трека к другому</string>
-    <string name="automix">Автомикс [БЕТА]</string>
+    <string name="automix">Автомикс</string>
     <string name="automix_overview">Обзор автомикса</string>
     <string name="skip_silence">Пропускать тишину</string>
     <string name="skip_silence_subtitle">Обрезает паузы длиннее секунды</string>
@@ -246,6 +246,8 @@
     <string name="stop_music_on_close_subtitle">Останавливает воспроизведение при удалении приложения из недавних</string>
     <string name="hide_volume_bar">Скрыть полосу громкости</string>
     <string name="hide_volume_bar_subtitle">Убирает ползунок громкости с главного плеера</string>
+    <string name="hide_player_handle">Скрыть ручку плеера</string>
+    <string name="hide_player_handle_subtitle">Убирает полоску вверху главного плеера</string>
     <string name="hide_status_bar_in_player">Скрывать строку состояния в плеере</string>
     <string name="hide_status_bar_in_player_subtitle">Скрывает часы, батарею и значки уведомлений, пока открыт главный плеер</string>
     <string name="hide_song_status">Скрыть статус песни</string>
@@ -694,14 +696,20 @@
     <string name="version_cut_aligned">выровнено</string>
     <string name="automix_enabled_subtitle">Рассчитывает время и смешивает каждый переход на основе самих треков. Отключите, если телефон нагревается или воспроизведение прерывается.</string>
     <string name="automix_disabled_subtitle">Автоматически рассчитывает время и смешивает переходы без ползунка. Производительность может отличаться на медленных устройствах.</string>
-    <string name="automix_models_downloading">Загрузка Automix (%1$d МБ)… %2$d%%. До завершения треки сменяются обычным кроссфейдом.</string>
-    <string name="automix_model">Модель Automix</string>
-    <string name="automix_model_missing">Не загружена. Automix скачает её при включении, или загрузите сейчас.</string>
+    <string name="automix_models_downloading">Загрузка моделей (%1$d МБ)… %2$d%%. Пока она идёт, треки сменяются обычным кроссфейдом.</string>
+    <string name="automix_model">Модели Automix и караоке</string>
+    <string name="automix_model_missing">Загружено не всё. Automix и караоке скачивают нужное при включении — или загрузите всё сейчас.</string>
     <string name="automix_model_download">Скачать (%1$d МБ)</string>
     <string name="automix_model_ready">Загружена, занимает %1$d МБ на этом устройстве.</string>
-    <string name="automix_models_failed">Не удалось скачать модель. Проверьте подключение и повторите попытку.</string>
-    <string name="automix_model_delete_title">Удалить модель Automix?</string>
-    <string name="automix_model_delete_warning">Будет освобождено %1$d МБ, а Automix выключится. При повторном включении модель скачается снова.</string>
+    <string name="automix_models_failed">Не удалось загрузить модели. Проверьте подключение и повторите попытку.</string>
+    <string name="automix_model_delete_title">Удалить модели Automix и караоке?</string>
+    <string name="automix_model_delete_warning">Будет освобождено %1$d МБ, а Automix и караоке выключатся. При повторном включении нужное загрузится снова.</string>
+    <string name="karaoke_setting">Караоке</string>
+    <string name="karaoke_setting_subtitle">Микрофон в тексте песни делает вокал, ударные, бас и инструменты громче или тише</string>
+    <string name="karaoke_setting_unsupported">Этот телефон недостаточно быстрый для караоке</string>
+    <string name="karaoke_enable_title">Включить караоке?</string>
+    <string name="karaoke_enable_warning">Пока караоке включено, Automix не работает. Караоке разделяет каждую песню прямо на телефоне во время воспроизведения, поэтому телефон может нагреваться, а на телефонах среднего и бюджетного класса караоке может не работать.</string>
+    <string name="karaoke_enable">Включить</string>
     <string name="advanced_automix">Расширенный автомикс</string>
     <string name="advanced_automix_subtitle">Сводит как диджей: держит биты синхронно, делает каждый переход в долю и режет между треками, которые не сочетаются. Без дополнительной обработки.</string>
     <string name="no_lyrics_sources_enabled">Ничего. Текст песен не будет загружаться.</string>
@@ -839,6 +847,7 @@
     <string name="listen_together_top_bar_fallback">Резерв · %1$s</string>
 
     <string name="vietnamese">Вьетнамский</string>
+    <string name="swedish">Шведский</string>
 
     <string name="miscellaneous_footer">При включении закрытие приложения из недавних также останавливает воспроизведение музыки.</string>
 
@@ -1146,6 +1155,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">Быстрый набор</string>
+    <string name="speed_dial_subtitle">Показывать «Слушать снова» из YouTube сеткой вверху главной</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Настроить главную</string>
@@ -1737,4 +1748,8 @@
     <string name="source_proxy_test">Проверить прокси этого источника</string>
     <string name="auto_play_on_bluetooth_connection">Автовоспроизведение при подключении Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Возобновляет воспроизведение при подключении Bluetooth-наушников или колонки, если вы не ставили паузу сами</string>
+    <string name="disable_artist_video">Отключить зацикленное видео исполнителя</string>
+    <string name="disable_artist_video_subtitle">Показывает статичное фото вместо зацикленного видео на страницах исполнителей и в лучших подборках на главной</string>
+    <string name="keep_screen_on">Не выключать экран</string>
+    <string name="keep_screen_on_subtitle">Экран не гаснет, пока открыт экран воспроизведения; тайм-аут экрана устройства не меняется</string>
 </resources>

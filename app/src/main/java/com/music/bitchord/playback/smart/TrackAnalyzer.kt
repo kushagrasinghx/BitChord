@@ -98,11 +98,16 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * an uncached track a megabyte fetched over the same connection the party's
      * own sync is sharing.
      *
+     * Karaoke holds the mix the same way, and its own stem model needs every bit of
+     * the CPU it can get to stay ahead of playback; a pass running beside it would
+     * make it fall behind for a transition that cannot happen either.
+     *
      * Read fresh at every entry point and between the stages of a pass in
      * flight, rather than latched when the party starts, so joining one stops
      * the work already running instead of only the work not yet queued.
      */
-    private val stopped: Boolean get() = ListenTogether.state.value.inParty
+    private val stopped: Boolean
+        get() = ListenTogether.state.value.inParty || AppSettings.karaokeEnabled.value
 
     /** The last thermal status the system reported; see [overheated]. */
     @Volatile private var thermalStatus = 0
@@ -114,8 +119,8 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     private val thermalWatch by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             context.getSystemService(PowerManager::class.java)?.let { power ->
-                thermalStatus = power.currentThermalStatus
-                power.addThermalStatusListener(Runnable::run) { thermalStatus = it }
+                noteThermal(power.currentThermalStatus)
+                power.addThermalStatusListener(Runnable::run) { noteThermal(it) }
             }
         }
     }
@@ -129,10 +134,15 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * left unmeasured gets a plain crossfade, and is measured on a later tick
      * once the phone has cooled. A pass already running finishes.
      */
+    private fun noteThermal(status: Int) {
+        thermalStatus = status
+        AppSettings.automixCooling.value = status >= PowerManager.THERMAL_STATUS_SEVERE
+    }
+
     private val overheated: Boolean
         get() {
             thermalWatch
-            return thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+            return AppSettings.automixCooling.value
         }
 
     /**

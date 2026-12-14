@@ -1082,6 +1082,7 @@
     <string name="listen_together_status_all_offline">هر دو سرور سفارشی و پیش‌فرض آفلاین هستند</string>
     <string name="listen_together_top_bar_fallback">پشتیبان · %1$s</string>
     <string name="vietnamese">ویتنامی</string>
+    <string name="swedish">سوئدی</string>
     <string name="miscellaneous_footer">هنگام فعال بودن، بستن برنامه از صفحهٔ برنامه‌های اخیر پخش موسیقی را نیز متوقف می‌کند.</string>
     <string name="export_compatible_downloads">خروجی گرفتن از دانلودهای سازگار</string>
     <string name="sync_downloaded_playlists">به‌روز نگه داشتن لیست‌های پخش</string>
@@ -1472,4 +1473,8 @@
     <string name="karaoke_enable_title">کارائوکه روشن شود؟</string>
     <string name="karaoke_enable_warning">تا زمانی که کارائوکه روشن است، اتومیکس متوقف می‌شود. کارائوکه هر آهنگ را هنگام پخش روی گوشی شما جداسازی می‌کند، پس ممکن است گوشی گرم شود و روی گوشی‌های میان‌رده یا اقتصادی کار نکند.</string>
     <string name="karaoke_enable">روشن کردن</string>
+    <string name="disable_artist_video">غیرفعال کردن ویدیوی تکرارشوندهٔ هنرمند</string>
+    <string name="disable_artist_video_subtitle">در صفحه‌های هنرمند و پیشنهادهای برتر خانه، به‌جای ویدیوی تکرارشونده یک عکس ثابت نشان می‌دهد</string>
+    <string name="keep_screen_on">روشن نگه داشتن صفحه</string>
+    <string name="keep_screen_on_subtitle">تا وقتی صفحهٔ در حال پخش باز است، صفحه روشن می‌ماند؛ زمان خاموش شدن صفحهٔ دستگاه تغییری نمی‌کند</string>
 </resources>

@@ -2553,8 +2553,7 @@ fun NowPlayingScreen(
                                     onOpenMenu = onOpenMenu,
                                     onOpenAlbum = onOpenAlbum,
                                     onOpenArtist = onOpenArtist,
-                                    hazeState = playerHaze,
-                                    overlayOpen = { overlayOpen.value },
+                                    iconSize = 25.dp,
                                 )
                             },
                             lyricStrip = if (syncedLyricsEnabled && !hideLyricsPreview) {
@@ -4257,11 +4256,7 @@ fun NowPlayingScreen(
                             // there's no account to record it against — except on a
                             // local file or a finished download, whose star is the
                             // device's own Liked playlist and needs no account.
-                            // One frost behind both discs — see [GlassDiscPair].
-                            GlassDiscPair(
-                                hazeState = playerHaze,
-                                overlayOpen = { overlayOpen.value },
-                            ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (signedIn || song.localUri != null) {
                                     val liked = likeStatus == LikeStatus.LIKE
                                     CircleGlyph(
@@ -4272,6 +4267,8 @@ fun NowPlayingScreen(
                                         onClick = onToggleLike,
                                         active = liked,
                                         haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
+                                        showDisc = false,
+                                        iconSize = 25.dp,
                                     )
                                     Spacer(Modifier.width(8.dp))
                                 }
@@ -4315,6 +4312,8 @@ fun NowPlayingScreen(
                                         Haptic.Tap
                                     },
                                     modifier = Modifier.menuAnchor(),
+                                    showDisc = false,
+                                    iconSize = 25.dp,
                                 )
                             }
                         }

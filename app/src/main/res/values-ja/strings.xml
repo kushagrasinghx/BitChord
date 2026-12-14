@@ -1675,4 +1675,6 @@
     <string name="source_proxy_test">このソースのプロキシをテスト</string>
     <string name="auto_play_on_bluetooth_connection">Bluetooth接続時に自動再生</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Bluetoothのヘッドホンやスピーカーが接続されたら再生を再開します（自分で一時停止した場合を除く）</string>
+    <string name="disable_artist_video">アーティストのループ動画をオフ</string>
+    <string name="disable_artist_video_subtitle">アーティストページとホームのトップピックで、ループ動画の代わりに静止画を表示します</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.music.bitchord.data.innertube
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,7 +40,7 @@ class PlaylistContinuationTest {
     """)
 
     @Test
-    fun `a complete removal read preserves two occurrences of one song`() {
+    fun `a complete removal read preserves two occurrences of one song`() = runBlocking {
         val first = row("aaaaaaaaaaa", "SET1")
         val second = row("aaaaaaaaaaa", "SET2")
         assertEquals(mapOf("SET1" to "aaaaaaaaaaa", "SET2" to "aaaaaaaaaaa"),
@@ -49,7 +50,7 @@ class PlaylistContinuationTest {
     }
 
     @Test
-    fun `a parent cursor an unreadable row or a foreign playlist cannot prove absence`() {
+    fun `a parent cursor an unreadable row or a foreign playlist cannot prove absence`() = runBlocking {
         val cursor = ",\"continuations\":[{\"nextContinuationData\":{\"continuation\":\"NEXT\"}}]"
         assertNull(InnertubeParser.completeSinglePagePlaylistEntries(removalPage("", cursor), "VLPLone"))
         assertNull(InnertubeParser.completeSinglePagePlaylistEntries(removalPage("{}"), "VLPLone"))
@@ -57,7 +58,7 @@ class PlaylistContinuationTest {
     }
 
     @Test
-    fun `a declared larger playlist is incomplete even without a cursor`() {
+    fun `a declared larger playlist is incomplete even without a cursor`() = runBlocking {
         val header = """ ,"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{
             "targetId":"VLPLone_header","contents":[{"musicResponsiveHeaderRenderer":{
               "secondSubtitle":{"runs":[{"text":"2 tracks"}]}
@@ -67,6 +68,41 @@ class PlaylistContinuationTest {
         assertNull(InnertubeParser.completeSinglePagePlaylistEntries(page, "VLPLone"))
         val complete = removalPage(row("aaaaaaaaaaa", "SET1"), header = header.replace("2 tracks", "1 track"))
         assertEquals(mapOf("SET1" to "aaaaaaaaaaa"), InnertubeParser.completeSinglePagePlaylistEntries(complete, "VLPLone"))
+    }
+
+    @Test
+    fun `a counted playlist ending in suggestions is complete but more playlist rows are not`() = runBlocking {
+        val cursor = ""","continuations":[{"nextContinuationData":{"continuation":"NEXT"}}]"""
+        val header = ""","tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{
+            "targetId":"VLPLone_header","contents":[{"musicResponsiveHeaderRenderer":{
+              "secondSubtitle":{"runs":[{"text":"2 tracks"}]}
+            }}]
+        }}}}]"""
+        val suggestions = Json.parseToJsonElement("""
+            {"continuationContents":{"sectionListContinuation":{"contents":[{
+              "musicShelfRenderer":{"title":{"runs":[{"text":"Suggestions"}]},"contents":[
+                {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"bbbbbbbbbbb"}}}
+              ],"continuations":[{"reloadContinuationData":{"continuation":"REFRESH"}}]}
+            }]}}}
+        """)
+        val first = row("aaaaaaaaaaa", "SET1")
+        val second = row("aaaaaaaaaaa", "SET2")
+        val page = removalPage("$first,$second", cursor, header = header)
+        val entries = InnertubeParser.completeSinglePagePlaylistEntries(page, "VLPLone") { token ->
+            assertEquals("NEXT", token)
+            suggestions
+        }
+        assertEquals(mapOf("SET1" to "aaaaaaaaaaa", "SET2" to "aaaaaaaaaaa"), entries)
+        assertNull(InnertubeParser.completeSinglePagePlaylistEntries(page, "VLPLone") { appendedPage })
+        val mixed = Json.parseToJsonElement(suggestions.toString().replace(
+            "\"videoId\"", "\"playlistSetVideoId\":\"SET3\",\"videoId\"",
+        ))
+        assertNull(InnertubeParser.completeSinglePagePlaylistEntries(page, "VLPLone") { mixed })
+        assertNull(InnertubeParser.completeSinglePagePlaylistEntries(page, "VLPLone"))
+        val partial = removalPage(first, cursor, header = header)
+        assertNull(InnertubeParser.completeSinglePagePlaylistEntries(partial, "VLPLone") { suggestions })
+        val uncounted = removalPage(first, cursor)
+        assertNull(InnertubeParser.completeSinglePagePlaylistEntries(uncounted, "VLPLone") { suggestions })
     }
 
     @Test

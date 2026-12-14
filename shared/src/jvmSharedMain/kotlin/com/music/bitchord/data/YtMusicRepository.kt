@@ -1093,9 +1093,11 @@ object YtMusicRepository {
         Innertube.removeFromPlaylist(playlistId, entries)
     }
 
-    /** A single, optional read after an in-app removal; never walks a continuation. */
+    /** Verify one playlist page, probing at most one cursor to distinguish Suggestions. */
     suspend fun playlistEntriesAfterRemoval(browseId: String): Result<Map<String, String>?> = call("playlist:after-remove") {
-        InnertubeParser.completeSinglePagePlaylistEntries(Innertube.browse(browseId, language = "en"), browseId)
+        InnertubeParser.completeSinglePagePlaylistEntries(Innertube.browse(browseId, language = "en"), browseId) { token ->
+            Innertube.browseContinuation(token, language = "en")
+        }
     }
 
     /**

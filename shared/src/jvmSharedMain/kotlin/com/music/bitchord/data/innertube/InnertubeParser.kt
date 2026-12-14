@@ -656,7 +656,11 @@ object InnertubeParser {
     }
 
     /** Exact occurrence IDs, only when the opening playlist shelf is complete on its own. */
-    internal fun completeSinglePagePlaylistEntries(response: JsonElement, browseId: String): Map<String, String>? {
+    internal suspend fun completeSinglePagePlaylistEntries(
+        response: JsonElement,
+        browseId: String,
+        readContinuation: suspend (String) -> JsonElement? = { null },
+    ): Map<String, String>? {
         val root = response as? JsonObject ?: return null
         if (listOf("continuationContents", "onResponseReceivedActions", "onResponseReceivedEndpoints").any { it in root }) return null
         val layout = root.o("contents").o("twoColumnBrowseResultsRenderer") ?: return null
@@ -667,10 +671,14 @@ object InnertubeParser {
         val expected = browseId.removePrefix("VL")
         if (item.size != 1 || expected.isBlank() || shelf.s("playlistId")?.removePrefix("VL") != expected) return null
         if (listOf(section, shelf).any { "targetId" in it && it.s("targetId")?.removePrefix("VL") != expected }) return null
-        if (listOf(root, layout, column, section, shelf).any {
+        if (listOf(root, layout, column).any {
                 "continuations" in it && it.a("continuations")?.isEmpty() != true
-            } || collectRenderers(column, "continuationItemRenderer").isNotEmpty() || continuationToken(column) != null
+            } || collectRenderers(column, "continuationItemRenderer").isNotEmpty()
         ) return null
+        val cursors = listOf(section, shelf).flatMap { owner ->
+            if ("continuations" !in owner) emptyList() else owner.a("continuations") ?: return null
+        }
+        if (collectRenderers(column, "nextContinuationData").size != cursors.size) return null
         val rows = shelf.a("contents") ?: return null
         val entries = mutableMapOf<String, String>()
         for (row in rows) {
@@ -694,7 +702,31 @@ object InnertubeParser {
             count.matchEntire(it.s("text").orEmpty())?.groupValues?.get(1)?.replace(",", "")
         }
         if (counts.any { it.toIntOrNull() != entries.size }) return null
+        // Even a short owned playlist can page into Suggestions. Accept that boundary
+        // only when every declared occurrence is accounted for and the cursor proves it.
+        if (cursors.isNotEmpty()) {
+            if (counts.size != 1) return null
+            val cursor = cursors.singleOrNull() as? JsonObject ?: return null
+            if (cursor.size != 1) return null
+            val token = cursor.o("nextContinuationData").s("continuation")
+                ?.takeIf { it.isNotBlank() } ?: return null
+            val next = readContinuation(token) as? JsonObject ?: return null
+            if (!isSuggestionsOnly(next)) return null
+        }
         return entries
+    }
+
+    private fun isSuggestionsOnly(response: JsonObject): Boolean {
+        if (listOf("contents", "onResponseReceivedActions", "onResponseReceivedEndpoints").any { it in response }) return false
+        val continuation = response.o("continuationContents") ?: return false
+        if (continuation.size != 1) return false
+        val section = continuation.o("sectionListContinuation") ?: return false
+        if ("continuations" in section && section.a("continuations")?.isEmpty() != true) return false
+        val item = section.a("contents")?.singleOrNull() as? JsonObject ?: return false
+        val shelf = item.o("musicShelfRenderer") ?: return false
+        return item.size == 1 && shelf.o("title").runs() == "Suggestions" && shelf.a("contents") != null &&
+            collectRenderers(section, "playlistItemData").none { "playlistSetVideoId" in it } &&
+            collectRenderers(section, "continuationItemRenderer").isEmpty() && continuationToken(section) == null
     }
 
     /** One page of saved library cards, plus the token for the next page. */

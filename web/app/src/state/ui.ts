@@ -42,6 +42,8 @@ interface UiState {
   /** Monotonic token bumped by keyboard volume/mute shortcuts to briefly slide out the VolumeControl. */
   volumeRevealToken: number;
   revealVolume: () => void;
+  pipOpen: boolean;
+  setPipOpen: (open: boolean) => void;
 }
 
 const BANNER_KEY = 'bitchord:install-banner-dismissed';
@@ -134,6 +136,8 @@ export const useUi = create<UiState>()((set) => ({
   setAudioPipelineOpen: (audioPipelineOpen) => set({ audioPipelineOpen }),
   volumeRevealToken: 0,
   revealVolume: () => set((s) => ({ volumeRevealToken: s.volumeRevealToken + 1 })),
+  pipOpen: false,
+  setPipOpen: (pipOpen) => set({ pipOpen }),
 }));
 
 darkMedia.addEventListener('change', () => {

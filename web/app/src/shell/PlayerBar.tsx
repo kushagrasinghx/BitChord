@@ -20,6 +20,7 @@ import { useUi } from '@/state/ui';
 import { preloadFullScreenPlayer } from './fullScreenLoader';
 import { Lcd } from './Lcd';
 import { warmMeshBackdrop } from './MeshBackdrop';
+import { PictureInPictureButton } from './PictureInPicture';
 import { fadeForVolume, VOLUME_LEAVE_GRACE_MS, VolumeControl } from './VolumeControl';
 
 const control = 'grid place-items-center rounded-[6px] transition-colors disabled:opacity-40';
@@ -258,6 +259,7 @@ export function PlayerBar() {
           >
             <UpNextIcon size={18} />
           </button>
+          <PictureInPictureButton className={fading} iconSize={18} />
           <VolumeControl
             open={volumeOpen}
             onOpen={() => {

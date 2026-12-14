@@ -35,6 +35,7 @@ import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { QualityBadge } from './QualityBadge';
 import { useScrubber } from './useScrubber';
 import { VideoQuality } from './VideoQuality';
+import { PictureInPictureButton } from './PictureInPicture';
 import { VOLUME_LEAVE_GRACE_MS, VolumeControl } from './VolumeControl';
 
 /**
@@ -1074,6 +1075,7 @@ export function FullScreenPlayer() {
         >
           <UpNextIcon size={18} />
         </button>
+        <PictureInPictureButton className={`${chromeStyle} aria-pressed:text-primary`} iconSize={18} />
       </div>
       </div>
     </>

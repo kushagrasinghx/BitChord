@@ -276,6 +276,17 @@ object Innertube {
     private var channelOverride: ChannelSelection? = null
 
     /**
+     * Who requests are made as: the signed-in [cookie], plus the channel when one
+     * was chosen. Null exactly when [cookie] is. Switching profile keeps the cookie
+     * and changes only the channel, so anything keyed on the cookie alone (the car's
+     * cached lists, its browse rows) could not tell two profiles apart. The session
+     * scope fetched in the background is left out on purpose: it fills in after the
+     * first request, which would make every earlier key look like another account.
+     */
+    val identity: String?
+        get() = cookie?.let { c -> channelOverride?.let { "$c|${it.pageId}|${it.dataSyncId}" } ?: c }
+
+    /**
      * Act as this channel from now on; both null goes back to the shell's
      * default. Takes effect on the next request — nothing is cached from it.
      */

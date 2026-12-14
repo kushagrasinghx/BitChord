@@ -399,8 +399,9 @@ int dst_decoder_decode(dst_decoder_t *decoder,
 
     if (gb->error || build_filter(decoder->filter, &decoder->fsets) < 0) return AVERROR_INVALIDDATA;
 
+    size_t output_len = (size_t)nb_samples * (size_t)channels;
     memset(decoder->status, 0xAA, sizeof(decoder->status));
-    memset(dsd_output, 0, nb_samples * channels);
+    memset(dsd_output, 0, output_len);
 
     ac_get(ac, gb, prob_dst_x_bit(decoder->fsets.coeff[0][0]), &dst_x_bit);
 
@@ -437,6 +438,6 @@ int dst_decoder_decode(dst_decoder_t *decoder,
     }
 
     if (gb->error) return AVERROR_INVALIDDATA;
-    *dsd_output_len = nb_samples * channels;
+    *dsd_output_len = output_len;
     return 0;
 }

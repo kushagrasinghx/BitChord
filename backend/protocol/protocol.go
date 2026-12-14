@@ -37,6 +37,7 @@ const (
 	ActionQueueRemove = "queueRemove"
 	ActionQueueClear  = "queueClear"
 	ActionQueueMove   = "queueMove"
+	ActionQueueVote   = "queueVote"
 	ActionNext        = "next"
 	ActionPrevious    = "previous"
 	ActionKick        = "kick"
@@ -59,6 +60,7 @@ var ControlActions = map[string]bool{
 	ActionQueueRemove: true,
 	ActionQueueClear:  true,
 	ActionQueueMove:   true,
+	ActionQueueVote:   true,
 	ActionNext:        true,
 	ActionPrevious:    true,
 	ActionSetAutoplay: true,

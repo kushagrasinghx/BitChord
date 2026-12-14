@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Check, Copy, Crown, LogOut, UserMinus } from 'lucide-react';
+import { Check, Copy, Crown, LogOut, ThumbsUp, UserMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
@@ -274,6 +274,39 @@ function InParty() {
         )}
       </section>
       {locked && <p className={settingsUi.footer}>The host controls the music in this party. You can still pause your own device.</p>}
+
+      {state.queue.items.length > state.queue.index + 1 && (
+        <>
+          <h2 className={settingsUi.sectionHeader}>Up Next · Vote</h2>
+          <section className={settingsUi.group}>
+            {state.queue.items.slice(Math.max(0, state.queue.index + 1)).map((track) => {
+              const voters = state.queue.votes?.[track.videoId] ?? [];
+              const voted = !!state.you?.memberId && voters.includes(state.you.memberId);
+              return (
+                <div key={track.videoId} className={settingsUi.row}>
+                  <span className={settingsUi.rowText}>
+                    <span className="truncate">{track.title}</span>
+                    {track.artist && <span className={`${settingsUi.rowDetail} truncate`}>{track.artist}</span>}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => party.queueVote(track.videoId)}
+                    aria-pressed={voted}
+                    title={voted ? 'Remove vote' : 'Vote to play next'}
+                    className={`inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1 type-callout-emphasized transition-colors disabled:opacity-45 ${
+                      voted ? 'bg-key-bg text-white' : 'bg-quaternary text-secondary hover:text-primary'
+                    }`}
+                  >
+                    <ThumbsUp size={13} />
+                    <span>{voters.length}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </section>
+        </>
+      )}
 
       {state.activity.length > 0 && (
         <>

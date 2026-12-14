@@ -1651,4 +1651,6 @@
     <string name="disable_artist_video_subtitle">Mostra una foto fissa al posto del video in loop nelle pagine degli artisti e nelle scelte top della Home</string>
     <string name="keep_screen_on">Mantieni lo schermo acceso</string>
     <string name="keep_screen_on_subtitle">Mantiene lo schermo acceso mentre In riproduzione è aperto; il timeout del dispositivo resta invariato</string>
+    <string name="hide_trending">Nascondi i consigli di tendenza</string>
+    <string name="hide_trending_subtitle">Rimuove i brani di tendenza e le playlist della community dalla Home</string>
 </resources>

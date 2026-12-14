@@ -1678,4 +1678,6 @@
     <string name="disable_artist_video_subtitle">在艺人页面和首页精选推荐中显示静态照片，而不是循环视频</string>
     <string name="keep_screen_on">保持屏幕常亮</string>
     <string name="keep_screen_on_subtitle">打开“正在播放”时保持屏幕常亮；设备的息屏时间不变</string>
+    <string name="hide_trending">隐藏热门趋势推荐</string>
+    <string name="hide_trending_subtitle">从主页移除热门趋势歌曲和社区播放列表</string>
 </resources>

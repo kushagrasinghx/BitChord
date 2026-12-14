@@ -598,6 +598,7 @@ object AppSettings {
 
     /** Home's Find Your Mood shelf. Explore's moods are a page the listener opened, so they stay. */
     val hideHomeMoods = MutableStateFlow(false)
+    val hideTrending = MutableStateFlow(false)
 
     /**
      * The listener's own order and visibility for Home's rows. An empty layout
@@ -1298,6 +1299,7 @@ object AppSettings {
                 runCatching { homeLayoutJson.decodeFromString(HomeLayout.serializer(), stored) }.getOrNull()
             }
             ?: HomeLayout.Default
+        hideTrending.value = prefs.getBoolean(KEY_HIDE_TRENDING, false)
         squareVideoThumbnails.value = prefs.getBoolean(KEY_SQUARE_VIDEO_THUMBNAILS, false)
         VideoThumbnails.square = squareVideoThumbnails.value
         smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
@@ -1872,6 +1874,10 @@ object AppSettings {
 
     fun resetHomeLayout() = setHomeLayout(HomeLayout.Default)
 
+    fun setHideTrending(value: Boolean) {
+        hideTrending.value = value
+        prefs.edit().putBoolean(KEY_HIDE_TRENDING, value).apply()
+    }
     fun setSquareVideoThumbnails(value: Boolean) {
         squareVideoThumbnails.value = value
         VideoThumbnails.square = value
@@ -2770,6 +2776,7 @@ object AppSettings {
     private const val KEY_HIDE_HOME_CHIPS = "hide_home_chips"
     private const val KEY_HOME_LAYOUT = "home_layout"
     private const val KEY_HIDE_HOME_MOODS = "hide_home_moods"
+    private const val KEY_HIDE_TRENDING = "hide_trending"
     private const val KEY_SQUARE_VIDEO_THUMBNAILS = "square_video_thumbnails"
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"

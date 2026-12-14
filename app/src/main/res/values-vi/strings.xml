@@ -1618,4 +1618,6 @@
     <string name="disable_artist_video_subtitle">Hiển thị ảnh tĩnh thay cho video lặp trên trang nghệ sĩ và mục đề xuất hàng đầu ở Trang chủ</string>
     <string name="keep_screen_on">Giữ màn hình luôn bật</string>
     <string name="keep_screen_on_subtitle">Giữ màn hình bật khi màn hình Đang phát mở; thời gian chờ của thiết bị không thay đổi</string>
+    <string name="hide_trending">Ẩn đề xuất thịnh hành</string>
+    <string name="hide_trending_subtitle">Xóa bài hát thịnh hành và danh sách phát cộng đồng khỏi Trang chủ</string>
 </resources>

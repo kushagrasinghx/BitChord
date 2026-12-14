@@ -1678,4 +1678,6 @@
     <string name="disable_artist_video_subtitle">在藝人頁面和首頁精選推薦中顯示靜態相片，而非循環影片</string>
     <string name="keep_screen_on">保持螢幕開啟</string>
     <string name="keep_screen_on_subtitle">開啟「正在播放」時保持螢幕開啟；裝置的螢幕逾時設定不變</string>
+    <string name="hide_trending">隱藏熱門趨勢推薦</string>
+    <string name="hide_trending_subtitle">從首頁移除熱門趨勢歌曲和社群播放清單</string>
 </resources>

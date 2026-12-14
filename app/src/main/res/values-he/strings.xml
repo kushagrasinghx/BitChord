@@ -1717,4 +1717,6 @@
     <string name="disable_artist_video_subtitle">מציג תמונת סטילס במקום סרטון הלולאה בדפי אמנים ובבחירות המובילות בדף הבית</string>
     <string name="keep_screen_on">השארת המסך דלוק</string>
     <string name="keep_screen_on_subtitle">משאיר את המסך דלוק כל עוד מסך הניגון פתוח; זמן הכיבוי של המכשיר לא משתנה</string>
+    <string name="hide_trending">הסתר המלצות פופולריות</string>
+    <string name="hide_trending_subtitle">מסיר שירים פופולריים ופלייליסטים קהילתיים מדף הבית</string>
 </resources>

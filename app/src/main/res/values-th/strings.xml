@@ -1684,4 +1684,6 @@
     <string name="disable_artist_video_subtitle">แสดงภาพนิ่งแทนวิดีโอวนซ้ำในหน้าศิลปินและรายการแนะนำยอดนิยมในหน้าแรก</string>
     <string name="keep_screen_on">เปิดหน้าจอค้างไว้</string>
     <string name="keep_screen_on_subtitle">เปิดหน้าจอค้างไว้ขณะที่หน้ากำลังเล่นเปิดอยู่ ระยะหมดเวลาหน้าจอของอุปกรณ์ไม่เปลี่ยนแปลง</string>
+    <string name="hide_trending">ซ่อนการแนะนำที่กำลังเป็นกระแส</string>
+    <string name="hide_trending_subtitle">ลบเพลงที่กำลังมาแรงและเพลย์ลิสต์ของชุมชนออกจากหน้าแรก</string>
 </resources>

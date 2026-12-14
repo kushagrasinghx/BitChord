@@ -1587,4 +1587,6 @@
     <string name="source_proxy_test">Test this source\'s proxy</string>
     <string name="auto_play_on_bluetooth_connection">Auto-play on Bluetooth connection</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Resumes playback when Bluetooth headphones or a speaker connect, unless you paused it yourself</string>
+    <string name="hide_trending">Hide Trending recommendations</string>
+    <string name="hide_trending_subtitle">Removes trending songs and community shelves from Home</string>
 </resources>

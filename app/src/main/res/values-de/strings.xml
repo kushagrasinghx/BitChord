@@ -1707,4 +1707,6 @@
     <string name="disable_artist_video_subtitle">Zeigt auf Künstlerseiten und in den Top-Empfehlungen auf der Startseite ein Standbild statt des Loop-Videos</string>
     <string name="keep_screen_on">Bildschirm anlassen</string>
     <string name="keep_screen_on_subtitle">Hält den Bildschirm wach, solange „Wird gespielt“ geöffnet ist; die Bildschirm-Zeitüberschreitung deines Geräts bleibt unverändert</string>
+    <string name="hide_trending">Trends ausblenden</string>
+    <string name="hide_trending_subtitle">Entfernt Trends und Community-Playlists von der Startseite</string>
 </resources>

@@ -1759,4 +1759,6 @@
     <string name="disable_artist_video_subtitle">Pokazuje zdjęcie zamiast zapętlonego wideo na stronach wykonawców i w najlepszych propozycjach na stronie głównej</string>
     <string name="keep_screen_on">Nie wygaszaj ekranu</string>
     <string name="keep_screen_on_subtitle">Utrzymuje włączony ekran, gdy otwarty jest ekran odtwarzania; czas wygaszania urządzenia się nie zmienia</string>
+    <string name="hide_trending">Ukryj rekomendacje z trendów</string>
+    <string name="hide_trending_subtitle">Usuwa utwory z trendów i playlisty społeczności ze strony głównej</string>
 </resources>

@@ -1717,4 +1717,6 @@
     <string name="disable_artist_video_subtitle">Mostra uma foto estática em vez do vídeo em loop nas páginas de artistas e nas principais escolhas do Início</string>
     <string name="keep_screen_on">Manter a tela ligada</string>
     <string name="keep_screen_on_subtitle">Mantém a tela ligada enquanto Tocando agora está aberto; o tempo limite do dispositivo não muda</string>
+    <string name="hide_trending">Ocultar recomendações em alta</string>
+    <string name="hide_trending_subtitle">Remove músicas em alta e playlists da comunidade da página inicial</string>
 </resources>

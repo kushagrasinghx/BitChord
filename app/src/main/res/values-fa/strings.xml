@@ -1462,4 +1462,14 @@
     <string name="source_proxy_test">آزمایش پراکسی این منبع</string>
     <string name="auto_play_on_bluetooth_connection">پخش خودکار هنگام اتصال بلوتوث</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">هنگام اتصال هدفون یا بلندگوی بلوتوثی پخش را ادامه می‌دهد، مگر اینکه خودتان متوقفش کرده باشید</string>
+    <string name="speed_dial">شمارهٔ سریع</string>
+    <string name="speed_dial_subtitle">بخش «دوباره گوش دهید» یوتیوب را به‌صورت شبکه‌ای در بالای خانه نشان می‌دهد</string>
+    <string name="hide_player_handle">پنهان کردن دستگیرهٔ پخش‌کننده</string>
+    <string name="hide_player_handle_subtitle">خط کوتاه بالای پخش‌کنندهٔ اصلی را حذف می‌کند</string>
+    <string name="karaoke_setting">کارائوکه</string>
+    <string name="karaoke_setting_subtitle">یک میکروفون در متن آهنگ، صدای خواننده، درام، باس و سازها را کم یا زیاد می‌کند</string>
+    <string name="karaoke_setting_unsupported">این گوشی برای اجرای کارائوکه به اندازهٔ کافی سریع نیست</string>
+    <string name="karaoke_enable_title">کارائوکه روشن شود؟</string>
+    <string name="karaoke_enable_warning">تا زمانی که کارائوکه روشن است، اتومیکس متوقف می‌شود. کارائوکه هر آهنگ را هنگام پخش روی گوشی شما جداسازی می‌کند، پس ممکن است گوشی گرم شود و روی گوشی‌های میان‌رده یا اقتصادی کار نکند.</string>
+    <string name="karaoke_enable">روشن کردن</string>
 </resources>

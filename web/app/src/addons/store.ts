@@ -25,7 +25,11 @@ export interface AddonConfig {
 }
 
 export type AddonHealth =
-  | { kind: 'ok'; detail: string | null }
+  | { kind: 'ok'; detail: string | null; avgLatencyMs?: number | null }
+  /** Answering, but slowly or after recent failures. */
+  | { kind: 'degraded'; detail: string | null; reason: string }
+  /** Circuit open after repeated failures; skipped until cooldown expires. */
+  | { kind: 'cooldown'; untilMs: number; reason: string }
   /** Wrong in a way retrying won't fix: a bad URL, a refused verification. */
   | { kind: 'rejected'; reason: string }
   /** Down for now; still used, and asked again next track. */
@@ -307,6 +311,10 @@ export function duplicateOf(raw: string, exceptId?: string): AddonConfig | null 
  */
 export async function checkHealth(source: AddonConfig): Promise<AddonHealth> {
   const client = clientFor(source);
+  const snap = client.getCircuitSnapshot();
+  if (snap.state === 'open') {
+    return { kind: 'cooldown', untilMs: snap.cooldownUntil, reason: snap.lastError ?? 'Repeated failures' };
+  }
   try {
     const manifest = await client.manifest();
     recordPolicy(source.id, manifest);
@@ -318,17 +326,41 @@ export async function checkHealth(source: AddonConfig): Promise<AddonHealth> {
         return error instanceof AddonRejected ? { kind: 'rejected', reason } : { kind: 'unreachable', reason };
       }
     }
+    const versionDetail = manifest.version ? `v${manifest.version}` : null;
+    if (source.baseUrl.includes('bitchord-ext.local/ext/')) {
+      try {
+        await client.probeSearch();
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        return error instanceof AddonRejected
+          ? { kind: 'rejected', reason }
+          : { kind: 'degraded', detail: versionDetail, reason };
+      }
+    }
+    const after = client.getCircuitSnapshot();
+    if (after.avgLatencyMs !== null && after.avgLatencyMs > 2500) {
+      return { kind: 'degraded', detail: versionDetail, reason: `Slow (${(after.avgLatencyMs / 1000).toFixed(1)}s avg)` };
+    }
     // The name is the row's title already; the version is what's new here.
-    return { kind: 'ok', detail: manifest.version ? `v${manifest.version}` : null };
+    return { kind: 'ok', detail: versionDetail, avgLatencyMs: after.avgLatencyMs };
   } catch (failure) {
     if (failure instanceof AddonRejected) recordPolicy(source.id, null);
     try {
       await client.probeSearch();
-      return { kind: 'ok', detail: 'no manifest, search works' };
+      return { kind: 'ok', detail: 'no manifest, search works', avgLatencyMs: client.getCircuitSnapshot().avgLatencyMs };
     } catch {
       // The manifest's failure is the one to show.
+    }
+    const after = client.getCircuitSnapshot();
+    if (after.state === 'open') {
+      return { kind: 'cooldown', untilMs: after.cooldownUntil, reason: after.lastError ?? 'Repeated failures' };
     }
     const reason = failure instanceof Error ? failure.message : 'Couldn’t reach the addon';
     return failure instanceof AddonRejected ? { kind: 'rejected', reason } : { kind: 'unreachable', reason };
   }
+}
+
+export function addonCircuitOf(id: string) {
+  const source = addonById(id);
+  return source ? clientFor(source).getCircuitSnapshot() : null;
 }

@@ -88,11 +88,11 @@ export const statesNothingLossy = (f: StreamFormat) => isLossless(f) === null &&
 
 /**
  * Whether this app's audio element can play [f] at all. Chromium has no
- * E-AC-3 or ALAC decoder, so an immersive or ALAC answer is refused and the
- * next source is tried (ModuleSource.unplayable, with the desktop's codecs).
+ * E-AC-3 or ALAC decoder, so Dolby Atmos is refused; ALAC is only refused when
+ * desktop FFmpeg transcoding is unavailable (ModuleSource.unplayable).
  */
-export function unplayable(f: StreamFormat): string | null {
+export function unplayable(f: StreamFormat, allowDesktopTranscode = false): string | null {
   if (isDolbyAtmos(f)) return 'this computer can’t decode Dolby Atmos';
-  if (f.codec === 'alac') return 'this computer can’t decode ALAC';
+  if (f.codec === 'alac' && !allowDesktopTranscode) return 'this computer can’t decode ALAC';
   return null;
 }

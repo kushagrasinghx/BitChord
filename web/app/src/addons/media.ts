@@ -9,9 +9,23 @@ import { config } from '@/config';
  */
 export const MEDIA_SCHEME = 'bitchord-media';
 
-export function proxied(url: string): string {
-  if (!config.desktop || !url.startsWith('https://')) return url;
-  return `${MEDIA_SCHEME}://${url.slice('https://'.length)}`;
+export function proxied(url: string, headers?: Record<string, string> | null): string {
+  if (!config.desktop) return url;
+  const isHttps = url.startsWith('https://');
+  const isHttp = url.startsWith('http://');
+  if (!isHttps && !isHttp) return url;
+  const rest = isHttps ? url.slice('https://'.length) : url.slice('http://'.length);
+  const parsed = new URL(`${MEDIA_SCHEME}://${rest}`);
+  if (isHttp) parsed.searchParams.set('_bc_scheme', 'http');
+  if (headers && Object.keys(headers).length > 0) {
+    const json = JSON.stringify(headers);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    parsed.searchParams.set('_bc_hdrs', b64);
+  }
+  return parsed.toString();
 }
 
 /** The MIME type to hand Shaka for a stream, from its transport and codec; undefined to let Shaka ask. */

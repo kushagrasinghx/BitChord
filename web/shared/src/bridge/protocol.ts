@@ -16,7 +16,7 @@ export const BRIDGE_CHANNEL = 'bitchord-bridge';
 export const EVENTS_PORT = 'bitchord-events';
 
 /** What the installed extension can do; `ping` reports it. */
-export type Capability = 'yt' | 'yt.auth' | 'yt.stats' | 'addon' | 'lyrics' | 'spotify' | 'discord';
+export type Capability = 'yt' | 'yt.auth' | 'yt.stats' | 'addon' | 'lyrics' | 'spotify' | 'discord' | 'audio';
 
 export type BrowserFamily = 'chromium' | 'firefox';
 
@@ -118,6 +118,43 @@ export interface SpotifyPage<T> {
   raw: number;
 }
 
+/** A friend's live listening entry from Spotify Friend Activity. */
+export interface SpotifyFriendActivity {
+  userId: string;
+  name: string;
+  avatarUrl: string | null;
+  track: {
+    id: string;
+    title: string;
+    artist: string;
+    album: string | null;
+    imageUrl: string | null;
+    contextName?: string | null;
+    contextUri?: string | null;
+  };
+  timestampMs: number;
+}
+
+/** A Spotify user search hit. */
+export interface SpotifyUserSummary {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  followersCount?: number | null;
+}
+
+/** A Spotify user's public profile with playlists and recent artists. */
+export interface SpotifyUserProfile {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  followersCount: number;
+  followingCount: number;
+  isFollowing: boolean;
+  publicPlaylists: SpotifyPlaylist[];
+  recentlyPlayedArtists: { id: string; name: string; imageUrl: string | null }[];
+}
+
 /** Discord rich presence (prompt §7.2), when the build includes it. */
 export interface DiscordState {
   /** This build can publish a presence at all (the DISCORD_PRESENCE flag). */
@@ -180,6 +217,19 @@ export interface AddonAuthState {
   problem: string | null;
 }
 
+/** Native OS audio hardware status (macOS CoreAudio HAL). */
+export interface AudioHardwareStatus {
+  supported: boolean;
+  platform: string;
+  deviceId: number;
+  deviceName: string;
+  nominalSampleRateHz: number;
+  supportedSampleRates: number[];
+  exclusiveMode: boolean;
+  hardwareVolume: number | null;
+  error?: string | null;
+}
+
 /** Pushed by the extension over the event channel (`Bridge.subscribe`). */
 export type BridgeEvent =
   | { event: 'yt.authState'; data: YtAuthState }
@@ -209,6 +259,18 @@ export interface BridgeMethods {
     };
   };
   'yt.fetch': { params: YtFetchParams; result: HttpResponse };
+  /** Desktop-only `yt-dlp` fallback when InnerTube + Invidious both fail. */
+  'yt.resolveFallback': {
+    params: { videoId: string };
+    result: {
+      url: string;
+      title: string;
+      author: string;
+      durationSec: number;
+      codec: string | null;
+      bitrateKbps: number | null;
+    } | null;
+  };
   /** `refresh` re-reads the accounts from YouTube instead of the extension's short cache. */
   'yt.authState': { params: { refresh?: boolean }; result: YtAuthState };
   'yt.selectChannel': { params: { channelId: string }; result: YtAuthState };
@@ -225,6 +287,67 @@ export interface BridgeMethods {
   /** The configured addons, kept encrypted by the app (their URLs can hold private tokens). */
   'addon.loadSources': { params: Record<string, never>; result: { sources: unknown[] | null } };
   'addon.saveSources': { params: { sources: unknown[] }; result: Record<string, never> };
+  /** Install and start a .sflx / .spotiflac-ext JS extension package in the desktop runtime. */
+  'addon.installPackage': {
+    params: {
+      id: string;
+      name: string;
+      version?: string;
+      downloadUrl?: string;
+      archiveBase64?: string;
+      sha256?: string | null;
+      runtime?: 'js' | 'python' | 'http';
+    };
+    result: {
+      id: string;
+      name: string;
+      version: string;
+      baseUrl: string;
+      qualityOptions: { value: string; label: string }[];
+    };
+  };
+  /** Uninstall a locally installed .sflx / .spotiflac-ext package. */
+  'addon.uninstallPackage': { params: { id: string }; result: { removed: boolean } };
+  /** List locally installed .sflx / .spotiflac-ext packages and their loopback URLs. */
+  'addon.listPackages': {
+    params: Record<string, never>;
+    result: { packages: { id: string; name: string; version: string; baseUrl: string; running: boolean }[] };
+  };
+  /** Read declared settings schema and persisted values for an installed .sflx package. */
+  'addon.getPackageSettings': {
+    params: { id: string };
+    result: {
+      schema: {
+        key: string;
+        label: string;
+        type: string;
+        description?: string;
+        secret?: boolean;
+        defaultValue?: unknown;
+        options?: { value: string; label: string }[];
+      }[];
+      values: Record<string, unknown>;
+    };
+  };
+  /** Save settings values for an installed .sflx package. */
+  'addon.savePackageSettings': {
+    params: { id: string; values: Record<string, unknown> };
+    result: Record<string, never>;
+  };
+  /** WebDAV / NAS PROPFIND/GET request proxied through Electron net.fetch (bypasses CORS). */
+  'webdav.request': {
+    params: {
+      url: string;
+      method: 'PROPFIND' | 'GET' | 'HEAD';
+      headers?: Record<string, string>;
+      body?: string;
+    };
+    result: {
+      status: number;
+      headers: Record<string, string>;
+      body: string;
+    };
+  };
   /** A lyric provider the page can't reach itself; refused with `permission` until its host is granted. */
   'lyrics.fetch': { params: HttpRequest; result: HttpResponse };
   /** Which of these lyric origins the user has granted. */
@@ -247,6 +370,16 @@ export interface BridgeMethods {
   'spotify.searchTracks': { params: { query: string }; result: SpotifyTrack[] };
   /** The track's looping canvas video, or null when it has none. */
   'spotify.canvas': { params: { trackId: string }; result: { url: string | null } };
+  /** Friends' live listening activity from Spotify. */
+  'spotify.friendActivity': { params: Record<string, never>; result: SpotifyFriendActivity[] };
+  /** Search Spotify user profiles by name, username, or profile URL. */
+  'spotify.searchUsers': { params: { query: string }; result: SpotifyUserSummary[] };
+  /** Fetch a Spotify user's profile, public playlists, and recent artists. */
+  'spotify.userProfile': { params: { userId: string }; result: SpotifyUserProfile };
+  /** Fetch a Spotify user's followers or following list. */
+  'spotify.userConnections': { params: { userId: string; kind: 'followers' | 'following' }; result: SpotifyUserSummary[] };
+  /** Follow or unfollow a Spotify user so they appear in Friend Activity. */
+  'spotify.setFollowUser': { params: { userId: string; follow: boolean }; result: { following: boolean } };
   'discord.state': { params: Record<string, never>; result: DiscordState };
   /** Opens the extension's page that connects an account (asks for discord.com, reads the token there). */
   'discord.connect': { params: Record<string, never>; result: Record<string, never> };
@@ -258,6 +391,16 @@ export interface BridgeMethods {
     params: { track: DiscordNowPlaying | null; options: DiscordPresenceOptions };
     result: Record<string, never>;
   };
+  /** Query native OS audio output device status and supported sample rates. */
+  'audio.status': { params: Record<string, never>; result: AudioHardwareStatus };
+  /** Switch the OS output device's nominal sample rate to match the playing track. */
+  'audio.setSampleRate': { params: { sampleRateHz: number }; result: AudioHardwareStatus };
+  /** Claim or release exclusive CoreAudio DAC access (Hog Mode). */
+  'audio.setExclusiveMode': { params: { enabled: boolean }; result: AudioHardwareStatus };
+  /** Set hardware DAC scalar volume (0..1) when software gain is locked at unity. */
+  'audio.setHardwareVolume': { params: { volume: number }; result: AudioHardwareStatus };
+  /** Restore original OS sample rate and release exclusive mode. */
+  'audio.restore': { params: Record<string, never>; result: AudioHardwareStatus };
 }
 
 export type BridgeMethod = keyof BridgeMethods;

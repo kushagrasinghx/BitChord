@@ -35,7 +35,7 @@ function allowed(sender: Browser.runtime.MessageSender): boolean {
 
 const handle = createDispatcher({
   version: browser.runtime.getManifest().version,
-  browser: import.meta.env.FIREFOX ? 'firefox' : 'chromium',
+  browser: import.meta.env.SAFARI ? 'safari' : import.meta.env.FIREFOX ? 'firefox' : 'chromium',
   capabilities: CAPABILITIES,
   broadcast: (event) => broadcast(event),
 });
@@ -92,8 +92,9 @@ let lastPortTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** A sign-in or sign-out elsewhere in the browser: re-read the accounts and tell the open pages. */
 const onCookie = createCookieWatcher(broadcast);
-function onCookieChanged({ cookie }: Browser.cookies.CookieChangeInfo): void {
-  onCookie(cookie);
+function onCookieChanged(change?: Browser.cookies.CookieChangeInfo | null): void {
+  // Safari can report a session change without the changed cookie payload.
+  onCookie(change?.cookie);
 }
 
 export default defineBackground(() => {

@@ -17,7 +17,6 @@ object Megalobiz {
         val raw = LRC_BODY.find(page)?.groupValues?.get(1) ?: return@withContext null
         val lrc = raw.replace(Regex("""(?i)<br\s*/?>"""), "\n")
             .replace(Regex("""<[^>]+>"""), "")
-            .let(EnhancedLrc::decodeEntities)
         LrcLib.parseLrc(lrc).takeIf { lines -> lines.any { it.text.isNotBlank() } }
     }
 

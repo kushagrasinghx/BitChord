@@ -499,7 +499,11 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       shaka.net.NetworkingEngine.unregisterScheme('http');
       shaka.net.NetworkingEngine.unregisterScheme('https');
 
+      this.requestFilter = undefined;
+      this.responseFilter = undefined;
       this.player = null;
     }
+    this.cacheManager = undefined;
+    this.requestMetadataManager = undefined;
   }
 }

@@ -728,9 +728,19 @@ internal fun ellipsised(text: String, paint: Paint, width: Float): String {
  * share button.
  */
 internal class Fonts(context: Context) {
-    private val heavy = font(context, R.font.sf_pro_display_heavy) ?: Typeface.DEFAULT_BOLD
-    private val semibold = font(context, R.font.sf_pro_display_semibold) ?: Typeface.DEFAULT_BOLD
-    private val regular = font(context, R.font.sf_pro_display_regular) ?: Typeface.DEFAULT
+    private val isPersian = context.resources.configuration.locales.get(0)?.language == "fa"
+    private val heavy = font(
+        context,
+        if (isPersian) R.font.vazirmatn_extrabold else R.font.sf_pro_display_heavy,
+    ) ?: Typeface.DEFAULT_BOLD
+    private val semibold = font(
+        context,
+        if (isPersian) R.font.vazirmatn_semibold else R.font.sf_pro_display_semibold,
+    ) ?: Typeface.DEFAULT_BOLD
+    private val regular = font(
+        context,
+        if (isPersian) R.font.vazirmatn_regular else R.font.sf_pro_display_regular,
+    ) ?: Typeface.DEFAULT
 
     fun heading(size: Float, color: Int) = paint(heavy, size, color)
 
@@ -738,10 +748,10 @@ internal class Fonts(context: Context) {
         paint(if (bold) semibold else regular, size, color)
 
     fun label(size: Float, color: Int, tracking: Float = 0.10f) =
-        paint(semibold, size, color).apply { letterSpacing = tracking }
+        paint(semibold, size, color).apply { letterSpacing = if (isPersian) 0f else tracking }
 
     private fun paint(face: Typeface, size: Float, color: Int) =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = face
             textSize = size
             this.color = color

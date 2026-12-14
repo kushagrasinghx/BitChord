@@ -919,6 +919,13 @@ object AppSettings {
     val resonanceThresholdPercent = MutableStateFlow(DEFAULT_RESONANCE_THRESHOLD_PERCENT)
     val spotifySpdcToken = MutableStateFlow("")
 
+    /**
+     * Two-way likes with Spotify. Off until the listener asks for it: the
+     * Spotify library is a second copy of the heart, and writing to it is a
+     * decision rather than a side effect of pressing like.
+     */
+    val spotifyLikeSyncEnabled = MutableStateFlow(false)
+
     // ── Discord Rich Presence ───────────────────────────────────────────
 
     /**
@@ -1367,6 +1374,7 @@ object AppSettings {
             prefs.getInt(KEY_RESONANCE_THRESHOLD_PERCENT, DEFAULT_RESONANCE_THRESHOLD_PERCENT)
                 .coerceIn(MIN_RESONANCE_THRESHOLD_PERCENT, MAX_RESONANCE_THRESHOLD_PERCENT)
         spotifySpdcToken.value = secret(KEY_SPOTIFY_SPDC_TOKEN)
+        spotifyLikeSyncEnabled.value = prefs.getBoolean(KEY_SPOTIFY_LIKE_SYNC_ENABLED, false)
         replayGenres.value = prefs.getBoolean(KEY_REPLAY_GENRES, true)
         filterNonMusicAudio.value = prefs.getBoolean(KEY_FILTER_NON_MUSIC_AUDIO, true)
         localMusicSort.value = readLocalMusicSort(KEY_LOCAL_MUSIC_SORT)
@@ -2173,6 +2181,11 @@ object AppSettings {
         SpotifyToken.invalidate()
     }
 
+    fun setSpotifyLikeSyncEnabled(value: Boolean) {
+        spotifyLikeSyncEnabled.value = value
+        prefs.edit().putBoolean(KEY_SPOTIFY_LIKE_SYNC_ENABLED, value).apply()
+    }
+
     fun setLastfmScrobbleEnabled(value: Boolean) {
         lastfmScrobbleEnabled.value = value
         if (!value) lastfmNowPlaying.value = false
@@ -2845,6 +2858,7 @@ object AppSettings {
     private const val KEY_RESONANCE_PRIMARY_ARTIST_ONLY = "resonance_primary_artist_only"
     private const val KEY_RESONANCE_THRESHOLD_PERCENT = "resonance_threshold_percent"
     private const val KEY_SPOTIFY_SPDC_TOKEN = "spotify_spdc_token"
+    private const val KEY_SPOTIFY_LIKE_SYNC_ENABLED = "spotify_like_sync_enabled"
 
     private const val KEY_DISCORD_USERNAME = "discord_username"
     private const val KEY_DISCORD_NAME = "discord_name"

@@ -9,6 +9,7 @@ import com.music.bitchord.data.DebugLog as Log
 import androidx.core.content.ContextCompat
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.sources.SourceRegistry
@@ -134,6 +135,16 @@ object Downloads {
     private val pending = LinkedHashMap<String, Song>()
 
     private val lock = Any()
+
+    /**
+     * Serialises choosing a filename and reserving its destination.
+     *
+     * The check and the create have to be one step: two workers that both see
+     * `Title - Artist.mp3` free and then both create it would either collide
+     * in the staging file or silently replace one another on disk. The lock is
+     * held for the reservation only, never for the download itself.
+     */
+    private val destinationLock = Any()
 
     /**
      * The tracks taken off the queue and not yet finished, to the job fetching
@@ -352,13 +363,83 @@ object Downloads {
      * Touches the filesystem, so call it off the main thread.
      */
     suspend fun savedUri(context: Context, videoId: String): Uri? = withContext(Dispatchers.IO) {
-        val recorded = _saved.value[videoId] ?: return@withContext null
-        val uri = recorded.toUri()
-        if (DownloadStore.exists(context, uri)) return@withContext uri
-        Log.d(TAG, "$videoId was downloaded but the file is gone; forgetting it")
-        forget(videoId)
-        null
+        recordedUri(context, videoId, expected = null)
     }
+
+    /**
+     * As [savedUri], but also checks the file against the song that is about
+     * to be downloaded, so a stale record cannot make this download adopt
+     * another recording's file.
+     */
+    private fun adoptableSavedUri(context: Context, song: Song): Uri? =
+        recordedUri(context, song.videoId, expected = song)
+
+    private fun recordedUri(context: Context, videoId: String, expected: Song?): Uri? {
+        val recorded = _saved.value[videoId] ?: return null
+        val uri = recorded.toUri()
+        if (!DownloadStore.exists(context, uri)) {
+            Log.d(TAG, "$videoId was downloaded but the file is gone; forgetting it")
+            forget(videoId)
+            return null
+        }
+        if (recordIsWrong(context, videoId, uri, expected)) return null
+        return uri
+    }
+
+    /**
+     * Whether the record for [videoId] points at a different recording.
+     *
+     * The record used to be keyed by filename alone, so two songs with one
+     * title could both be filed under the first one's uri. Detect that from
+     * the file's own tags — a positive disagreement, never a missing tag — and
+     * drop only this id's claim. The file itself is left alone, and the other
+     * recording keeps it.
+     */
+    private fun recordIsWrong(
+        context: Context,
+        videoId: String,
+        uri: Uri,
+        expected: Song?,
+    ): Boolean {
+        val meta = _savedMetadata.value[videoId]
+        val conflictingAlias = meta != null && _savedMetadata.value.values.any { other ->
+            other.uri == meta.uri &&
+                other.videoId != meta.videoId &&
+                !sameRecordingMetadata(meta, other)
+        }
+        val tags = DownloadStore.tagsOf(context, uri)
+        val expectedConflict = tags != null && expected != null &&
+            DownloadStore.tagsConflict(tags, expected, considerDuration = false)
+        val tagConflict = tags != null && meta != null && DownloadStore.tagsConflict(
+            tags,
+            meta.asSong(),
+            considerDuration = false,
+        )
+        if (!conflictingAlias && !expectedConflict && !tagConflict) return false
+        Log.w(
+            TAG,
+            "$videoId is recorded against a file that does not belong to it; forgetting that claim",
+        )
+        forget(videoId)
+        return true
+    }
+
+    private fun sameRecordingMetadata(a: SavedSongMetadata, b: SavedSongMetadata): Boolean {
+        if (normalizeIdentityText(a.title) != normalizeIdentityText(b.title)) return false
+        if (!artistsCompatible(normalizeIdentityText(a.artist), normalizeIdentityText(b.artist))) return false
+        val albumA = normalizeIdentityText(a.albumName)
+        val albumB = normalizeIdentityText(b.albumName)
+        return albumA.isEmpty() || albumB.isEmpty() || albumA == albumB
+    }
+
+    private fun SavedSongMetadata.asSong(): Song = Song(
+        videoId = videoId,
+        title = title,
+        artist = artist,
+        thumbnailUrl = thumbnailUrl,
+        durationText = durationText,
+        albumName = albumName,
+    )
 
     /**
      * True when [uriString] names a `file://` path that is not there.
@@ -421,10 +502,14 @@ object Downloads {
 
     /** Delete the file saved for [videoId] and forget it. */
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(Dispatchers.IO) {
-        val uri = _saved.value[videoId]?.toUri() ?: return@withContext false
+        val uriString = _saved.value[videoId] ?: return@withContext false
+        val uri = uriString.toUri()
         val deleted = DownloadStore.delete(context, uri)
         val gone = deletionSettled(deleted, DownloadStore.exists(context, uri))
-        if (gone) forget(videoId)
+        if (gone) {
+            val aliases = _saved.value.filterValues { it == uriString }.keys + videoId
+            record(saved = { it - aliases }, meta = { it - aliases })
+        }
         gone
     }
 
@@ -774,7 +859,29 @@ object Downloads {
 
     /** Returns all downloaded songs whose files still exist on disk. */
     suspend fun getDownloadedSongs(context: Context): List<Song> = withContext(Dispatchers.IO) {
-        val metaMap = _savedMetadata.value
+        var metaMap = _savedMetadata.value
+        // Repair records written before filenames carried an artist. Two ids
+        // could both point at one file; if the file's tags confirm exactly one
+        // of them, drop the other claim. Nothing on disk is deleted: the real
+        // owner keeps the file and the other track becomes downloadable again
+        // under a name of its own.
+        metaMap.values.groupBy { it.uri }.forEach { (uriString, group) ->
+            if (group.size < 2) return@forEach
+            val uri = uriString.toUri()
+            if (!DownloadStore.exists(context, uri)) return@forEach
+            val tags = DownloadStore.tagsOf(context, uri) ?: return@forEach
+            val owner = group.filter { DownloadStore.tagsConfirm(tags, it.asSong()) }
+                .singleOrNull() ?: return@forEach
+            group.filter { it.videoId != owner.videoId }.forEach { other ->
+                Log.w(
+                    TAG,
+                    "${other.videoId} shares ${owner.videoId}'s file but its tags disagree; forgetting that claim",
+                )
+                forget(other.videoId)
+            }
+        }
+        metaMap = _savedMetadata.value
+
         val result = mutableListOf<Song>()
         val seenUris = mutableSetOf<String>()
         val migratedAddedByUri = mutableMapOf<String, Long>()
@@ -1043,13 +1150,17 @@ object Downloads {
         // or its AAC, and adopting the wrong one would quietly answer a request
         // for lossless with a transcode.
         //
+        // Only a recorded file is adopted. A same-named file with no record is
+        // not evidence that this song is already downloaded, and adopting one
+        // is how two different artists used to end up sharing a file.
+        //
         // Asked on every rung, not just Lossless: High keeps an addon's FLAC
         // when nothing lossy beats YouTube (see [SourceResolver.forDownload]),
         // and a FLAC already on disk is the song whatever the setting.
-        LOSSLESS_EXTENSIONS.firstNotNullOfOrNull { extension ->
-            DownloadStore.existing(context, DownloadStore.fileNameFor(track, extension))
-        }?.let { uri ->
-            return@withContext Prepared(song.videoId, track, route = null, alreadyAt = uri)
+        adoptableSavedUri(context, track)?.let { uri ->
+            if (DownloadStore.extensionOf(context, uri)?.let { it in LOSSLESS_EXTENSIONS } == true) {
+                return@withContext Prepared(song.videoId, track, route = null, alreadyAt = uri)
+            }
         }
 
         // Asked for from the Cached songs folder: the copy already on disk is
@@ -1114,6 +1225,22 @@ object Downloads {
         }
         val route = plan.route ?: error("Nothing to download")
 
+        // A recorded file is the only file adopted before writing. The filename
+        // is a label, not an identity: a same-named file with no record may be
+        // a different artist's recording, and used to be exactly how one
+        // replaced the other.
+        adoptableSavedUri(context, track)?.let { uri ->
+            if (DownloadStore.extensionOf(context, uri)
+                    ?.equals(route.extension, ignoreCase = true) == true
+            ) {
+                Log.d(TAG, "${DownloadStore.displayName(context, uri)} is already recorded for $id; adopting it")
+                remember(song, track, uri)
+                DownloadSession.done(id)
+                clear(id)
+                return
+            }
+        }
+
         var pending: DownloadStore.Pending? = null
         var lyrics: Deferred<LyricsTag.Embeddable?>? = null
         var artwork: Deferred<MediaTagger.Artwork?>? = null
@@ -1139,18 +1266,9 @@ object Downloads {
                     artwork = async { MediaTagger.artworkFor(context, track) }
                 }
 
-                val name = DownloadStore.fileNameFor(track, route.extension)
-                val alreadyThere = DownloadStore.existing(context, name)
-                if (alreadyThere != null) {
-                    Log.d(TAG, "$name is already in Music; adopting it")
-                    remember(song, track, alreadyThere)
-                    DownloadSession.done(id)
-                    clear(id)
-                    return@coroutineScope
-                }
-
                 val manifest = route.offlineHls
                 if (manifest != null) {
+                    val name = DownloadStore.fileNameFor(track, route.extension)
                     val onSegment: (Long, Long) -> Unit = { written, total ->
                         val fraction = written.toFloat() / total
                         _active.update { it + (id to DownloadState.Running(fraction)) }
@@ -1184,27 +1302,39 @@ object Downloads {
                     return@coroutineScope
                 }
 
-                val destination = DownloadStore.begin(context, name, route.mimeType)
-                pending = destination
-                destination.openStream().use { sink ->
-                    route.write(sink) { written, total ->
-                        val fraction = written.toFloat() / total
-                        _active.update { it + (id to DownloadState.Running(fraction)) }
-                        DownloadSession.running(id, fraction)
+                when (val reserved = reserveDestination(context, track, route)) {
+                    is Destination.Existing -> {
+                        Log.d(TAG, "${reserved.name} already belongs to this recording; adopting it")
+                        remember(song, track, reserved.uri)
+                        DownloadSession.done(id)
+                        clear(id)
+                        return@coroutineScope
+                    }
+                    is Destination.Ready -> {
+                        val name = reserved.name
+                        val destination = reserved.pending
+                        pending = destination
+                        destination.openStream().use { sink ->
+                            route.write(sink) { written, total ->
+                                val fraction = written.toFloat() / total
+                                _active.update { it + (id to DownloadState.Running(fraction)) }
+                                DownloadSession.running(id, fraction)
+                            }
+                        }
+                        val words = lyrics?.await()
+                        val cover = artwork?.await()
+                        // Publish only after metadata is part of the file. This keeps
+                        // concurrent album workers from exposing untagged tracks.
+                        MediaTagger.embed(context, destination.tagUri, track, route.extension, words, cover)
+                        val artworkUri = MediaTagger.persistArtwork(context, track.thumbnailUrl, cover)
+                        val savedUri = destination.commit()
+                        pending = null
+                        remember(song, track, savedUri, route.downloadFormat, artworkUri)
+                        DownloadSession.done(id)
+                        clear(id)
+                        Log.d(TAG, "saved $name")
                     }
                 }
-                val words = lyrics?.await()
-                val cover = artwork?.await()
-                // Publish only after metadata is part of the file. This keeps
-                // concurrent album workers from exposing untagged tracks.
-                MediaTagger.embed(context, destination.tagUri, track, route.extension, words, cover)
-                val artworkUri = MediaTagger.persistArtwork(context, track.thumbnailUrl, cover)
-                val savedUri = destination.commit()
-                pending = null
-                remember(song, track, savedUri, route.downloadFormat, artworkUri)
-                DownloadSession.done(id)
-                clear(id)
-                Log.d(TAG, "saved $name")
             }
         } catch (e: Throwable) {
             pending?.abort()
@@ -1218,6 +1348,109 @@ object Downloads {
             lyrics?.cancel()
             artwork?.cancel()
         }
+    }
+
+    /**
+     * What [reserveDestination] decided: write a new file, or adopt one this
+     * song already owns.
+     */
+    private sealed interface Destination {
+        class Ready(val name: String, val pending: DownloadStore.Pending) : Destination
+        class Existing(val name: String, val uri: Uri) : Destination
+    }
+
+    /**
+     * Pick a name that is not another recording's, and reserve it atomically
+     * enough for concurrent workers.
+     *
+     * The readable `Title - Artist` name wins whenever it is free. If it is
+     * taken, try the release-qualified name, then the source-id-qualified one,
+     * and only then a counter. A file found under a candidate is adopted only
+     * when its own tags confirm this song, or when the candidate itself carries
+     * this song's stable id. Anything else is somebody's file, and is left
+     * untouched.
+     */
+    private fun reserveDestination(
+        context: Context,
+        track: Song,
+        route: Route,
+    ): Destination = synchronized(destinationLock) {
+        val candidates = DownloadStore.fileNameCandidates(track, route.extension)
+        for (candidate in candidates) {
+            val found = DownloadStore.existing(context, candidate.name)
+            if (found == null) {
+                val pending = try {
+                    DownloadStore.begin(context, candidate.name, route.mimeType)
+                } catch (taken: DownloadStore.DestinationTaken) {
+                    // The provider found a holder for the name that the lookup
+                    // could not see — e.g. a case-only difference the store
+                    // folds. The empty reservation is already gone; try the
+                    // release- or id-qualified name instead of publishing the
+                    // provider's `(1)`.
+                    Log.d(TAG, "${taken.target} was taken while reserving it; trying a more specific name")
+                    continue
+                }
+                return@synchronized Destination.Ready(candidate.name, pending)
+            }
+            val tags = DownloadStore.tagsOf(context, found)
+            val adopt = shouldAdoptExistingCandidate(
+                candidateKind = candidate.kind,
+                track = track,
+                foundUri = found.toString(),
+                tags = tags,
+                hasContent = DownloadStore.hasContent(context, found),
+                savedUrisByVideoId = _saved.value,
+            )
+            if (adopt) {
+                val name = DownloadStore.displayName(context, found) ?: candidate.name
+                return@synchronized Destination.Existing(name, found)
+            }
+            Log.d(
+                TAG,
+                "${candidate.name} is taken by a different recording; trying a more specific name",
+            )
+        }
+
+        // A row with no usable id can exhaust every candidate. A counter is
+        // undeniably less readable, but it is better than a collision, and it
+        // still cannot overwrite: the existence check and the reservation are
+        // under the same lock.
+        val stem = candidates.first().name.substringBeforeLast('.')
+        val extension = candidates.first().name.substringAfterLast('.')
+        var number = 2
+        while (number < 1_000) {
+            val name = DownloadStore.disambiguatedName(stem, extension, number)
+            if (DownloadStore.existing(context, name) == null) {
+                val pending = try {
+                    DownloadStore.begin(context, name, route.mimeType)
+                } catch (_: DownloadStore.DestinationTaken) {
+                    number++
+                    continue
+                }
+                return@synchronized Destination.Ready(name, pending)
+            }
+            number++
+        }
+        error("Could not find a free filename for ${track.videoId}")
+    }
+
+    internal fun shouldAdoptExistingCandidate(
+        candidateKind: DownloadStore.NameKind,
+        track: Song,
+        foundUri: String,
+        tags: DownloadStore.AudioTags?,
+        hasContent: Boolean,
+        savedUrisByVideoId: Map<String, String>,
+    ): Boolean {
+        if (!hasContent) return false
+        val ownedByAnother = savedUrisByVideoId.any { (id, uri) ->
+            id != track.videoId && uri == foundUri
+        }
+        if (ownedByAnother) return false
+        val confirmed = tags != null && DownloadStore.tagsConfirm(tags, track)
+        val sameIdentity = candidateKind == DownloadStore.NameKind.VIDEO_ID &&
+            (tags == null || !DownloadStore.tagsConflict(tags, track))
+        return confirmed || sameIdentity
     }
 
     /**
@@ -1298,6 +1531,7 @@ object Downloads {
                 val mp3File = YtDlpDownloader.downloadMp3(
                     context = context,
                     videoId = track.videoId,
+                    expectedDurationMillis = track.durationMillis().takeIf { it > 0L },
                     onProgress = { fraction ->
                         onProgress((fraction * 100).toLong(), 100L)
                     },

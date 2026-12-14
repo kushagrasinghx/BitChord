@@ -10,7 +10,12 @@ import com.music.bitchord.download.DownloadStore
 import com.music.bitchord.download.Downloader
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.download.SavedSongMetadata
+import com.music.bitchord.download.artistsCompatible
+import com.music.bitchord.download.mediaStoreAssignedDifferentName
+import com.music.bitchord.download.normalizeIdentityText
+import com.music.bitchord.download.normalizeRelativePath
 import com.music.bitchord.download.resolvedDownloadDates
+import com.music.bitchord.download.selectMatchingMediaStoreRowId
 import com.music.bitchord.download.youtubeDownloadBadge
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -18,6 +23,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.text.Normalizer
 
 /**
  * The decisions a download makes before a byte is fetched: what the file is
@@ -120,9 +128,9 @@ class DownloadStoreTest {
     // ---- What the file is called -------------------------------------------
 
     @Test
-    fun `the name is title, and carries the extension asked for`() {
+    fun `the name is title and artist, and carries the extension asked for`() {
         assertEquals(
-            "Kesariya.flac",
+            "Kesariya - Arijit Singh.flac",
             DownloadStore.fileNameFor(song("Kesariya", "Arijit Singh"), "flac"),
         )
     }
@@ -130,13 +138,118 @@ class DownloadStoreTest {
     @Test
     fun `characters a volume or a shell would object to are replaced`() {
         val name = DownloadStore.fileNameFor(song("A/B: C?", "D|E"), "m4a")
-        assertEquals("A B C.m4a", name)
+        assertEquals("A B C - D E.m4a", name)
     }
 
     @Test
     fun `a row with no title falls back to artist then video id`() {
         assertEquals("D E.m4a", DownloadStore.fileNameFor(song("", "D|E", "xyz789"), "m4a"))
         assertEquals("xyz789.m4a", DownloadStore.fileNameFor(song("", "", "xyz789"), "m4a"))
+    }
+
+    @Test
+    fun `two artists with one title do not share a filename`() {
+        assertFalse(
+            DownloadStore.fileNameFor(song("Knockin' on Heaven's Door", "Bob Dylan", "v1"), "mp3") ==
+                DownloadStore.fileNameFor(song("Knockin' on Heaven's Door", "Guns N' Roses", "v2"), "mp3"),
+        )
+    }
+
+    @Test
+    fun `the same artist and title gains a release then an identity only when needed`() {
+        val row = song("Knockin' on Heaven's Door", "Bob Dylan", "dQw4w9WgXcQ")
+            .copy(albumName = "Pat Garrett & Billy the Kid")
+        val names = DownloadStore.fileNameCandidates(row, "mp3")
+        assertEquals(
+            listOf(
+                "Knockin' on Heaven's Door - Bob Dylan.mp3",
+                "Knockin' on Heaven's Door - Bob Dylan (Pat Garrett & Billy the Kid).mp3",
+                "Knockin' on Heaven's Door - Bob Dylan [dQw4w9WgXcQ].mp3",
+            ),
+            names.map { it.name },
+        )
+        assertEquals(
+            listOf(
+                DownloadStore.NameKind.BASE,
+                DownloadStore.NameKind.ALBUM,
+                DownloadStore.NameKind.VIDEO_ID,
+            ),
+            names.map { it.kind },
+        )
+    }
+
+    @Test
+    fun `invisible formatting characters never make two names look alike`() {
+        val name = DownloadStore.fileNameFor(
+            song("Song\u200B", "Artist\u200E", "v1"),
+            "mp3",
+        )
+        assertEquals("Song - Artist.mp3", name)
+        assertFalse(name.contains('\u200B'))
+        assertFalse(name.contains('\u200E'))
+    }
+
+    @Test
+    fun `a long unicode name is clipped in bytes and keeps its extension`() {
+        val long = "\u6771\u4EAC".repeat(120)
+        val name = DownloadStore.fileNameFor(song(long, long, "v1"), "flac")
+        assertTrue(name.toByteArray(Charsets.UTF_8).size <= 180)
+        assertTrue(name.endsWith(".flac"))
+        assertTrue(name.contains("\u6771\u4EAC"))
+    }
+
+    @Test
+    fun `even a long release qualifier cannot make an illegal-length name`() {
+        val row = song("Song", "Artist", "v1")
+            .copy(albumName = "An Extremely Long Album Title ".repeat(40))
+        DownloadStore.fileNameCandidates(row, "flac").forEach { candidate ->
+            assertTrue(
+                "${candidate.name} is too long",
+                candidate.name.toByteArray(Charsets.UTF_8).size <= 180,
+            )
+            assertTrue(candidate.name.endsWith(".flac"))
+        }
+    }
+
+    @Test
+    fun `a name a Windows volume would reserve is escaped`() {
+        assertEquals("_CON.mp3", DownloadStore.fileNameFor(song("CON", ""), "mp3"))
+    }
+
+    @Test
+    fun `tags confirm only when they name this song`() {
+        val row = song("Song", "Artist", "v1")
+        val matching = DownloadStore.AudioTags("Song", "Artist", null, durationMs = null)
+        val otherArtist = DownloadStore.AudioTags("Song", "Someone Else", null, durationMs = null)
+        val missingArtist = DownloadStore.AudioTags("Song", null, null, durationMs = null)
+
+        assertTrue(DownloadStore.tagsConfirm(matching, row))
+        assertTrue(DownloadStore.tagsConflict(otherArtist, row))
+        assertFalse(DownloadStore.tagsConfirm(otherArtist, row))
+        assertFalse(DownloadStore.tagsConfirm(missingArtist, row))
+    }
+
+    @Test
+    fun `duration is evidence for adopting a name but never for disowning a record`() {
+        val row = song("Song", "Artist", "v1").copy(durationText = "4:00")
+        val shorter = DownloadStore.AudioTags("Song", "Artist", null, durationMs = 120_000)
+
+        // A length difference says the same-named file is probably a different
+        // cut, so a download should not adopt it.
+        assertTrue(DownloadStore.tagsConflict(shorter, row))
+        // But a file this id already recorded is stronger evidence than a
+        // duration read back from a container; do not invalidate it over that.
+        assertFalse(DownloadStore.tagsConflict(shorter, row, considerDuration = false))
+    }
+
+    @Test
+    fun `identity normalization is case and whitespace insensitive but keeps words`() {
+        assertEquals(
+            "knockin' on heaven's door",
+            normalizeIdentityText("  Knockin'   on Heaven's Door "),
+        )
+        assertTrue(artistsCompatible("bob dylan", "bob dylan & the band"))
+        assertFalse(artistsCompatible("bob dylan", "bob marley"))
     }
 
     // ---- What quality is kept ----------------------------------------------
@@ -343,5 +456,224 @@ class DownloadStoreTest {
         assertTrue(Downloads.deletionSettled(deleted = false, stillExists = false))
         assertTrue(Downloads.deletionSettled(deleted = true, stillExists = true))
         assertTrue(Downloads.deletionSettled(deleted = true, stillExists = false))
+    }
+
+    // ---- Collision handling and recording identity -------------------------
+
+    @Test
+    fun `same title and artist with different albums does not adopt and picks album candidate`() {
+        val albumA = song("Knockin' on Heaven's Door", "Bob Dylan", "vidA")
+            .copy(albumName = "Pat Garrett & Billy the Kid")
+        val albumB = song("Knockin' on Heaven's Door", "Bob Dylan", "vidB")
+            .copy(albumName = "Before the Flood")
+
+        val tagsA = DownloadStore.AudioTags(
+            title = "Knockin' on Heaven's Door",
+            artist = "Bob Dylan",
+            album = "Pat Garrett & Billy the Kid",
+            durationMs = 152_000L,
+        )
+        assertFalse(DownloadStore.tagsConfirm(tagsA, albumB))
+        assertFalse(
+            Downloads.shouldAdoptExistingCandidate(
+                candidateKind = DownloadStore.NameKind.BASE,
+                track = albumB,
+                foundUri = "content://media/external/audio/media/101",
+                tags = tagsA,
+                hasContent = true,
+                savedUrisByVideoId = mapOf("vidA" to "content://media/external/audio/media/101"),
+            ),
+        )
+        val candidatesB = DownloadStore.fileNameCandidates(albumB, "mp3").map { it.name }
+        assertEquals("Knockin' on Heaven's Door - Bob Dylan.mp3", candidatesB[0])
+        assertEquals("Knockin' on Heaven's Door - Bob Dylan (Before the Flood).mp3", candidatesB[1])
+        assertEquals("Knockin' on Heaven's Door - Bob Dylan [vidB].mp3", candidatesB[2])
+        assertFalse(albumA.videoId == albumB.videoId)
+    }
+
+    @Test
+    fun `case-only filename differences match in MediaStore and directory scans`() {
+        assertTrue(
+            DownloadStore.sameFileName(
+                "Knockin' On Heaven's Door - Bob Dylan.mp3",
+                "Knockin' on Heaven's Door - Bob Dylan.mp3",
+            ),
+        )
+        val rows = sequenceOf(
+            DownloadStore.MediaStoreRow(
+                id = 42L,
+                displayName = "Knockin' On Heaven's Door - Bob Dylan.mp3",
+                relativePath = "Music/BitVinyl/",
+            ),
+        )
+        assertEquals(
+            42L,
+            selectMatchingMediaStoreRowId(
+                rows = rows,
+                requestedName = "Knockin' on Heaven's Door - Bob Dylan.mp3",
+            ),
+        )
+
+        val dir = Files.createTempDirectory("bitvinyl-case-test").toFile()
+        try {
+            val existing = File(dir, "Knockin' On Heaven's Door - Bob Dylan.mp3").apply { writeText("x") }
+            val matched = DownloadStore.findMatchingFile(dir, "Knockin' on Heaven's Door - Bob Dylan.mp3")
+            assertEquals(existing.name, matched?.name)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `unicode normalization differences match across NFC and NFD forms`() {
+        val nfc = Normalizer.normalize("Café - Zoë.mp3", Normalizer.Form.NFC)
+        val nfd = Normalizer.normalize("Café - Zoë.mp3", Normalizer.Form.NFD)
+        assertFalse(nfc == nfd)
+        assertTrue(DownloadStore.sameFileName(nfd, nfc))
+
+        val fromNfdSong = DownloadStore.fileNameFor(
+            song(
+                Normalizer.normalize("Café", Normalizer.Form.NFD),
+                Normalizer.normalize("Zoë", Normalizer.Form.NFD),
+                "vNfd",
+            ),
+            "mp3",
+        )
+        assertEquals(nfc, fromNfdSong)
+
+        val rows = sequenceOf(
+            DownloadStore.MediaStoreRow(id = 77L, displayName = nfd, relativePath = "Music/BitVinyl/"),
+        )
+        assertEquals(77L, selectMatchingMediaStoreRowId(rows, nfc))
+        assertEquals(
+            DownloadStore.destinationReservationKey("public", nfd),
+            DownloadStore.destinationReservationKey("public", nfc),
+        )
+    }
+
+    @Test
+    fun `same title with missing album never adopts another videoId recording`() {
+        val singleNoAlbum = song("Knockin' on Heaven's Door", "Bob Dylan", "vidNoAlbum")
+        val albumVersion = song("Knockin' on Heaven's Door", "Bob Dylan", "vidAlbum")
+            .copy(albumName = "Pat Garrett & Billy the Kid")
+
+        // When albumVersion is already saved at BASE, singleNoAlbum must not adopt it
+        val tagsAlbum = DownloadStore.AudioTags(
+            title = "Knockin' on Heaven's Door",
+            artist = "Bob Dylan",
+            album = "Pat Garrett & Billy the Kid",
+            durationMs = 152_000L,
+        )
+        assertFalse(DownloadStore.tagsConfirm(tagsAlbum, singleNoAlbum))
+        assertFalse(
+            Downloads.shouldAdoptExistingCandidate(
+                candidateKind = DownloadStore.NameKind.BASE,
+                track = singleNoAlbum,
+                foundUri = "content://media/external/audio/media/201",
+                tags = tagsAlbum,
+                hasContent = true,
+                savedUrisByVideoId = mapOf("vidAlbum" to "content://media/external/audio/media/201"),
+            ),
+        )
+        // And when singleNoAlbum is saved at BASE without an album tag, albumVersion must not adopt it either
+        val tagsNoAlbum = DownloadStore.AudioTags(
+            title = "Knockin' on Heaven's Door",
+            artist = "Bob Dylan",
+            album = null,
+            durationMs = 152_000L,
+        )
+        assertFalse(DownloadStore.tagsConfirm(tagsNoAlbum, albumVersion))
+        assertFalse(
+            Downloads.shouldAdoptExistingCandidate(
+                candidateKind = DownloadStore.NameKind.BASE,
+                track = albumVersion,
+                foundUri = "content://media/external/audio/media/202",
+                tags = tagsNoAlbum,
+                hasContent = true,
+                savedUrisByVideoId = mapOf("vidNoAlbum" to "content://media/external/audio/media/202"),
+            ),
+        )
+        // A VIDEO_ID candidate must not adopt a 0-byte empty file
+        assertFalse(
+            Downloads.shouldAdoptExistingCandidate(
+                candidateKind = DownloadStore.NameKind.VIDEO_ID,
+                track = singleNoAlbum,
+                foundUri = "content://media/external/audio/media/203",
+                tags = null,
+                hasContent = false,
+                savedUrisByVideoId = emptyMap(),
+            ),
+        )
+        // Missing-album fallback uses [videoId] when BASE is taken
+        assertEquals(
+            listOf(
+                "Knockin' on Heaven's Door - Bob Dylan.mp3",
+                "Knockin' on Heaven's Door - Bob Dylan [vidNoAlbum].mp3",
+            ),
+            DownloadStore.fileNameCandidates(singleNoAlbum, "mp3").map { it.name },
+        )
+    }
+
+    @Test
+    fun `concurrent reservations block case-folded duplicates within the same storage scope`() {
+        val publicKeyA = DownloadStore.destinationReservationKey("public", "Knockin' on Heaven's Door - Bob Dylan.mp3")
+        val publicKeyB = DownloadStore.destinationReservationKey("public", "Knockin' On Heaven's Door - Bob Dylan.mp3")
+        val safKey = DownloadStore.destinationReservationKey(
+            "saf:content://com.android.externalstorage.documents/tree/primary%3AMusic%2FCustom",
+            "Knockin' on Heaven's Door - Bob Dylan.mp3",
+        )
+        try {
+            assertTrue(DownloadStore.tryReserveName(publicKeyA))
+            assertFalse(DownloadStore.tryReserveName(publicKeyB))
+            // Different storage destination scope (SAF vs public) is independent
+            assertTrue(DownloadStore.tryReserveName(safKey))
+        } finally {
+            DownloadStore.releaseReservation(publicKeyA)
+            DownloadStore.releaseReservation(safKey)
+        }
+        // Released reservation can be acquired again
+        try {
+            assertTrue(DownloadStore.tryReserveName(publicKeyB))
+        } finally {
+            DownloadStore.releaseReservation(publicKeyB)
+        }
+    }
+
+    @Test
+    fun `media store auto-suffix detection and relative path scoping`() {
+        assertTrue(
+            mediaStoreAssignedDifferentName(
+                actualDisplayName = "Knockin' on Heaven's Door - Bob Dylan (1).mp3",
+                requestedName = "Knockin' on Heaven's Door - Bob Dylan.mp3",
+            ),
+        )
+        assertFalse(
+            mediaStoreAssignedDifferentName(
+                actualDisplayName = "Knockin' On Heaven's Door - Bob Dylan.mp3",
+                requestedName = "Knockin' on Heaven's Door - Bob Dylan.mp3",
+            ),
+        )
+        assertFalse(
+            mediaStoreAssignedDifferentName(
+                actualDisplayName = null,
+                requestedName = "Knockin' on Heaven's Door - Bob Dylan.mp3",
+            ),
+        )
+
+        // Unrelated folders whose names contain BitVinyl must not match, and
+        // Music/BitVinyl wins over legacy Music/BitChord.
+        assertEquals("music/bitvinyl", normalizeRelativePath("Music/BitVinyl/"))
+        val rows = sequenceOf(
+            DownloadStore.MediaStoreRow(1L, "Song - Artist.mp3", "Music/BitVinyl Backup/"),
+            DownloadStore.MediaStoreRow(2L, "Song - Artist.mp3", "Download/BitVinyl/"),
+            DownloadStore.MediaStoreRow(3L, "Song - Artist.mp3", "Music/BitChord/"),
+            DownloadStore.MediaStoreRow(4L, "song - artist.mp3", "Music/BitVinyl/"),
+        )
+        assertEquals(4L, selectMatchingMediaStoreRowId(rows, "Song - Artist.mp3"))
+
+        val onlyBackup = sequenceOf(
+            DownloadStore.MediaStoreRow(1L, "Song - Artist.mp3", "Music/BitVinyl Backup/"),
+        )
+        assertNull(selectMatchingMediaStoreRowId(onlyBackup, "Song - Artist.mp3"))
     }
 }

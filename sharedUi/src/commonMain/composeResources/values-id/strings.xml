@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">Automix · lagu ini: %1$s · berikutnya: %2$s</string>
     <string name="automix_not_supported_video">Automix tidak didukung pada lagu video</string>
     <string name="automix_stopped_in_party">Automix: dihentikan saat Dengar bersama</string>
+    <string name="automix_stopped_karaoke">Automix: dijeda selama Karaoke aktif</string>
+    <string name="automix_waiting_cool">Automix: menunggu ponsel dingin</string>
     <string name="autoplay">AutoPlay</string>
     <string name="autoplay_empty_description">Musik serupa akan terus diputar</string>
     <string name="autoplay_off">AutoPlay nonaktif</string>
@@ -120,6 +122,16 @@
     <string name="shuffle_on">Acak aktif</string>
     <string name="stereo">Stereo</string>
     <string name="translate_lyrics">Terjemahkan lirik</string>
+    <string name="karaoke_start">Bernyanyi: kecilkan vokal</string>
+    <string name="karaoke_stop">Berhenti bernyanyi</string>
+    <string name="karaoke_preparing">Menyiapkan vokal</string>
+    <string name="karaoke_not_on_output">Karaoke tidak dapat mengubah audio di output ini</string>
+    <string name="karaoke_failed">Karaoke tidak dapat membaca lagu ini</string>
+    <string name="karaoke_stem_vocals">Vokal</string>
+    <string name="karaoke_stem_drums">Drum</string>
+    <string name="karaoke_stem_bass">Bas</string>
+    <string name="karaoke_stem_other">Instrumen</string>
+    <string name="karaoke_device_too_slow">Karaoke memerlukan ponsel berperforma tinggi. Ponsel ini tidak cukup cepat untuk menjalankannya dengan lancar.</string>
     <string name="translating_lyrics_to">Menerjemahkan ke %1$s…</string>
     <string name="up_next">Berikutnya</string>
     <string name="upgrading_quality">Meningkatkan kualitas</string>
@@ -171,6 +183,7 @@
     <string name="shelf_from_your_library">Dari perpustakaan Anda</string>
     <string name="shelf_hits_today">Hits hari ini</string>
     <string name="shelf_listen_again">Dengarkan lagi</string>
+    <string name="speed_dial">Panggilan cepat</string>
     <string name="shelf_mixed_for_you">Campuran untuk Anda</string>
     <string name="shelf_new_releases">Rilisan baru</string>
     <string name="shelf_quick_picks">Pilihan cepat</string>
@@ -209,4 +222,5 @@
     <string name="queue_add_all_to_playlist">Tambahkan semua ke playlist</string>
     <string name="mixes_yours">Mix Anda</string>
     <string name="mixes_none">Belum ada mix. Terus dengarkan dan YouTube Music akan membuatkannya untuk Anda.</string>
+    <string name="home_chip_empty">Belum ada apa pun di sini.</string>
 </resources>

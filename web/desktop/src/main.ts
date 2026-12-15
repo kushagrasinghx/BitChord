@@ -33,6 +33,7 @@ import {
   startExclusivePlayback,
   stopExclusivePlayback,
 } from './exclusiveAudio';
+import { serveConnect } from './connect/ipc';
 
 
 /**
@@ -336,6 +337,8 @@ app.whenReady().then(async () => {
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
+  // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
+  serveConnect(() => mainWindow, fromPage);
 
   // The app's own folder in the user's Music directory, and its JSON config.
   ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));

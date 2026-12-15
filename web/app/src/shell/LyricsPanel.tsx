@@ -1,7 +1,7 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
 import { Check, ChevronDown, Languages, Minus, Settings2, Speech } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PillLoader } from '@/components/PillLoader';
 import { useCanvas } from '@/data/spotify/canvas';
 import { desktop } from '@/desktop';
@@ -14,7 +14,11 @@ import { enabledSources } from '@/lyrics/settings';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { useIsDarkTheme } from '@/lib/usePageTint';
-import { getAudio, getAudioOutputDelaySec, getPlayhead, usePlayer } from '@/state/player';
+import { isWordSynced } from '@/lyrics/model';
+import { parseTtml } from '@/lyrics/parse';
+import { setKaraokeSingable, useKaraoke } from '@/playback/karaoke/store';
+import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
+import { KaraokeControl, KaraokeNote } from './KaraokeControl';
 import { LyricsSettings } from './LyricsSettings';
 
 type AmLyricsElement = HTMLElement & {
@@ -327,6 +331,18 @@ function LyricsView({
     const el = element.current;
     if (!elReady || paused || !el) return;
     const audio = getAudio();
+    if (isRemote()) {
+      // A phone is playing (BitChord Connect): follow its playhead, run on between its reports.
+      const clock = new LyricClock((getPlayhead()?.sec ?? 0) * 1000);
+      let frame = 0;
+      const tick = () => {
+        const now = performance.now();
+        el.currentTime = clock.frame(now, Math.trunc((getPlayhead()?.sec ?? 0) * 1000), now, 0);
+        frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(frame);
+    }
     if (!audio) {
       const held = getPlayhead();
       if (held) el.currentTime = Math.trunc(held.sec * 1000);
@@ -352,6 +368,7 @@ function LyricsView({
       frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
     }
+    // What is heard: getPlayhead already holds back Karaoke's cut; the output (Bluetooth, mixer) adds its own delay.
     const initialAudibleSec = () => Math.max(0, (getPlayhead()?.sec ?? audio.currentTime) - getAudioOutputDelaySec());
     const clock = new LyricClock(initialAudibleSec() * 1000);
     let discontinuity = 0;
@@ -471,11 +488,13 @@ function ProviderPicker({
   full,
   videoId: trackId,
   flushTop = false,
+  singable,
 }: {
   current: LyricsSourceId | null;
   full: boolean;
   videoId?: string;
   flushTop?: boolean;
+  singable: boolean;
 }) {
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
   const videoId = trackId ?? liveVideoId;
@@ -512,6 +531,7 @@ function ProviderPicker({
           <span>{label}</span>
           <ChevronDown size={14} />
         </button>
+        <KaraokeControl singable={singable} />
         <button
           className="grid size-7 place-items-center rounded-pill text-secondary transition-colors hover:bg-quinary hover:text-primary"
           aria-label="Lyric settings"
@@ -693,6 +713,13 @@ export function LyricsPanel({
       (lyrics.isFetching && !displayResult) ||
       (Boolean(displayResult) && !fontReady));
   const full = variant === 'full';
+  // Karaoke is offered, and cuts, only where the playing song's lyrics are timed word by
+  // word: not the previous song's, held on screen while this one loads.
+  const singable = useMemo(
+    () => !holdingPrevious && !!lyrics.data && parseTtml(lyrics.data.ttml).some(isWordSynced),
+    [holdingPrevious, lyrics.data],
+  );
+  useEffect(() => setKaraokeSingable(singable ? videoId : null), [singable, videoId]);
   const isDarkTheme = useIsDarkTheme();
   const isLightPanel = !full && !canvas && !darkSurface && !isDarkTheme;
   const panelThemeClass = full
@@ -714,7 +741,14 @@ export function LyricsPanel({
       data-light-lyrics={isLightPanel ? '' : undefined}
     >
       {canvas && variant === 'panel' && !darkSurface && <CanvasBackdrop url={canvas} />}
-      <ProviderPicker current={displayResult?.source ?? null} full={full} videoId={displayVideoId} flushTop={darkSurface} />
+      <ProviderPicker
+        current={displayResult?.source ?? null}
+        full={full}
+        videoId={displayVideoId}
+        flushTop={darkSurface}
+        singable={singable}
+      />
+      <KaraokeNote singable={singable} />
       {/* Only worth raising when nothing was found: then the hosts behind the extension might have it. */}
       {!holdingPrevious && ungranted.length > 0 && !displayResult && !lyrics.isFetching && (
         <PermissionNotice origins={ungranted} />

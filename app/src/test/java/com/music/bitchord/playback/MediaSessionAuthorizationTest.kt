@@ -21,6 +21,13 @@ class MediaSessionAuthorizationTest {
     }
 
     @Test
+    fun `an app granted media control by the user is allowed`() {
+        // Dynamic Island / game-booster apps with notification access, which
+        // Media3 reports as untrusted under package visibility.
+        assertTrue(isControllerAllowed("app.island", "com.music.bitchord", false, false, false, mediaControlGranted = true))
+    }
+
+    @Test
     fun `an unknown third-party app is rejected`() {
         assertFalse(isControllerAllowed("com.example.malware", "com.music.bitchord", false, false, false))
     }

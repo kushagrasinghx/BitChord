@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">Automix · bài này: %1$s · tiếp theo: %2$s</string>
     <string name="automix_not_supported_video">Automix không được hỗ trợ trên các bài hát dạng video</string>
     <string name="automix_stopped_in_party">Automix: đã dừng trong Listen together</string>
+    <string name="automix_stopped_karaoke">Automix: tạm dừng khi Karaoke đang bật</string>
+    <string name="automix_waiting_cool">Automix: đang chờ điện thoại nguội bớt</string>
     <string name="autoplay">Tự động phát (AutoPlay)</string>
     <string name="autoplay_empty_description">Nhạc tương tự sẽ tiếp tục được phát</string>
     <string name="autoplay_off">Tắt tự động phát</string>
@@ -120,6 +122,16 @@
     <string name="shuffle_on">Bật trộn bài</string>
     <string name="stereo">Stereo</string>
     <string name="translate_lyrics">Translate lyrics</string>
+    <string name="karaoke_start">Hát theo: giảm giọng hát</string>
+    <string name="karaoke_stop">Dừng hát theo</string>
+    <string name="karaoke_preparing">Đang chuẩn bị giọng hát</string>
+    <string name="karaoke_not_on_output">Karaoke không thể thay đổi âm thanh trên đầu ra này</string>
+    <string name="karaoke_failed">Karaoke không thể đọc bài hát này</string>
+    <string name="karaoke_stem_vocals">Giọng hát</string>
+    <string name="karaoke_stem_drums">Trống</string>
+    <string name="karaoke_stem_bass">Bass</string>
+    <string name="karaoke_stem_other">Nhạc cụ</string>
+    <string name="karaoke_device_too_slow">Karaoke cần một điện thoại hiệu năng cao. Điện thoại này không đủ nhanh để chạy mượt mà.</string>
     <string name="translating_lyrics_to">Translating to %1$s…</string>
     <string name="up_next">Tiếp theo</string>
     <string name="upgrading_quality">Đang nâng cấp chất lượng</string>
@@ -171,6 +183,7 @@
     <string name="shelf_from_your_library">Từ thư viện của bạn</string>
     <string name="shelf_hits_today">Bản hit hôm nay</string>
     <string name="shelf_listen_again">Nghe lại</string>
+    <string name="speed_dial">Quay số nhanh</string>
     <string name="shelf_mixed_for_you">Dành riêng cho bạn</string>
     <string name="shelf_new_releases">Bản phát hành mới</string>
     <string name="shelf_quick_picks">Lựa chọn nhanh</string>
@@ -209,4 +222,5 @@
     <string name="queue_add_all_to_playlist">Thêm tất cả vào danh sách phát</string>
     <string name="mixes_yours">Mix của bạn</string>
     <string name="mixes_none">Chưa có mix nào. Hãy tiếp tục nghe và YouTube Music sẽ tạo mix cho bạn.</string>
+    <string name="home_chip_empty">Hiện chưa có gì ở đây.</string>
 </resources>

@@ -496,6 +496,8 @@
     <string name="sleep_timer">ตัวจับเวลาปิดเพลง</string>
     <string name="sleep_timer_custom">กำหนดเอง</string>
     <string name="start_sleep_timer">เริ่มตั้งเวลา</string>
+    <string name="sleep_timer_shorter">ลดลง %1$s</string>
+    <string name="sleep_timer_longer">เพิ่มขึ้น %1$s</string>
     <string name="sources_no_lossless">ไม่มีแหล่งข้อมูลที่เปิดใช้งานสามารถให้เสียงแบบไม่สูญเสียคุณภาพได้ เพิ่มแอดออนเพื่อเล่นไฟล์ไม่สูญเสียคุณภาพโดยไม่ต้องแปลงไฟล์</string>
     <string name="sources_order_footer">หากแหล่งข้อมูลหนึ่งไม่มีแทร็กหรือเชื่อมต่อไม่ได้ BitChord จะลองแหล่งถัดไป แหล่งข้อมูลที่อยู่เหนือ YouTube สามารถแทนที่การบันทึกของ YouTube ได้เมื่อให้เวอร์ชันที่ดีกว่า</string>
     <string name="sources_order_header">แหล่งข้อมูล เรียงตามลำดับที่ลอง</string>

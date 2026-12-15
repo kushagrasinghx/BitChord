@@ -73,9 +73,7 @@ import com.music.bitchord.playback.SleepTimer
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.theme.ArtworkPalette
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
  * Long-press menu for a track, in the shape music apps normally use.
@@ -832,14 +830,6 @@ private fun StepButton(
     }
 }
 
-/** "45 min", or "1h 25m" from an hour up. */
-@Composable
-private fun sleepDuration(minutes: Int): String = if (minutes >= 60) {
-    stringResource(R.string.hours_minutes_short, minutes / 60, minutes % 60)
-} else {
-    stringResource(R.string.minutes_short, minutes)
-}
-
 @Composable
 private fun SleepOption(
     label: String,
@@ -861,23 +851,6 @@ private fun SleepOption(
 private fun sleepTimerStatus(): String? {
     val afterTrack by SleepTimer.afterTrack.collectAsStateWithLifecycle()
     return sleepTimerCountdown() ?: stringResource(R.string.after_this_song).takeIf { afterTrack }
-}
-
-/** Live "m:ss" until the sleep timer fires, or null when none is running. */
-@Composable
-private fun sleepTimerCountdown(): String? {
-    val deadline by SleepTimer.deadline.collectAsStateWithLifecycle()
-    val remaining by produceState<Long?>(initialValue = SleepTimer.remainingMs(), deadline) {
-        while (deadline != null) {
-            value = SleepTimer.remainingMs()
-            delay(1_000)
-        }
-        value = null
-    }
-    return remaining?.let {
-        val seconds = it / 1000
-        "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
-    }
 }
 
 /**

@@ -1290,6 +1290,8 @@
     <string name="opened_file">열린 파일</string>
     <string name="sleep_timer_custom">사용자 지정</string>
     <string name="start_sleep_timer">타이머 시작</string>
+    <string name="sleep_timer_shorter">%1$s 줄이기</string>
+    <string name="sleep_timer_longer">%1$s 늘리기</string>
     <string name="replay_period_weekly">주간</string>
     <string name="replay_period_monthly">월간</string>
     <string name="replay_period_yearly">연간</string>

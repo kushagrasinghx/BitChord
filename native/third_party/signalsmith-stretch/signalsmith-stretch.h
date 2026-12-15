@@ -90,7 +90,10 @@ struct SignalsmithStretch {
 		formantMetric.resize(bands + 2);
 
 		tmpProcessBuffer.resize(blockSamples + intervalSamples);
-		tmpPreRollBuffer.resize(outputLatency()*channels);
+		tmpPreRollBuffer.resize(
+			static_cast<decltype(tmpPreRollBuffer)::size_type>(outputLatency())*
+			static_cast<decltype(tmpPreRollBuffer)::size_type>(channels)
+		);
 	}
 	// For querying the existing config
 	int blockSamples() const {

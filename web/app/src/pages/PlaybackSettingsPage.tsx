@@ -1,4 +1,4 @@
-import { AudioLines, AudioWaveform, Gauge, ListMusic, RefreshCw, Speaker, Usb } from 'lucide-react';
+import { AudioLines, AudioWaveform, Gauge, ListMusic, RefreshCw, Speaker } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
@@ -14,6 +14,7 @@ import {
 } from '@/desktop';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { useTurnOnAutomix } from '@/shell/AutomixWarning';
+import { BitPerfectMark } from '@/shell/QualityBadge';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
@@ -167,7 +168,7 @@ export default function PlaybackSettingsPage() {
                 detail={
                   'Bypass the Windows audio mixer and send native PCM directly to external speakers or USB DACs at the track’s original sample rate.'
                 }
-                icon={<Usb size={18} />}
+                icon={<BitPerfectMark className="h-3 w-[18px]" />}
                 checked={exclusiveOn}
                 disabled={!exclusiveSupported.data}
                 onChange={(on) => {

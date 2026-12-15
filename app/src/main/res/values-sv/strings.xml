@@ -1221,6 +1221,7 @@
     <string name="spotify_import_button">Importera</string>
     <string name="spotify_import_local_fallback">Kunde inte skapa den på YouTube Music, så ’%1$s’ sparades på den här enheten istället.</string>
     <string name="spotify_import_done">Importerade ’%1$s’</string>
+    <string name="spotify_import_partial">Importerade ’%1$s’, men %2$d låtar kunde inte läggas till</string>
     <string name="spotify_import_unmatched">%1$d låtar hittades inte på YouTube Music</string>
     <string name="local_playlist_subtitle">%1$d låtar · På den här enheten</string>
     <!-- Local Music's own playlists and folders: the offline player. -->

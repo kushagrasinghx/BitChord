@@ -1339,6 +1339,7 @@
     <string name="spotify_import_description">公開プレイリストのリンクを貼り付けます。楽曲は YouTube Music で照合されます。</string>
     <string name="spotify_import_description_local">公開プレイリストのリンクを貼り付けます。楽曲は YouTube Music で照合され、この端末に保存されます。</string>
     <string name="spotify_import_done">「%1$s」をインポートしました</string>
+    <string name="spotify_import_partial">「%1$s」をインポートしましたが、%2$d 曲を追加できませんでした</string>
     <string name="spotify_import_empty_playlist">このプレイリストに曲はありません</string>
     <string name="spotify_import_failed">プレイリストをインポートできませんでした: %1$s</string>
     <string name="spotify_import_fetching">Spotify のプレイリストを読み込んでいます…</string>

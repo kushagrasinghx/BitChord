@@ -1401,6 +1401,7 @@
     <string name="spotify_import_description">Wklej link do publicznej playlisty. Utwory są dopasowywane w YouTube Music.</string>
     <string name="spotify_import_description_local">Wklej link do publicznej playlisty. Utwory są dopasowywane w YouTube Music i zapisywane na tym urządzeniu.</string>
     <string name="spotify_import_done">Zaimportowano „%1$s”</string>
+    <string name="spotify_import_partial">Zaimportowano „%1$s”, ale nie udało się dodać utworów: %2$d</string>
     <string name="spotify_import_empty_playlist">Brak utworów w tej playliście</string>
     <string name="spotify_import_failed">Nie udało się zaimportować playlisty: %1$s</string>
     <string name="spotify_import_fetching">Odczytywanie playlisty Spotify…</string>

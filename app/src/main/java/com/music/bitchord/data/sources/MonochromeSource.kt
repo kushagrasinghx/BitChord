@@ -70,9 +70,10 @@ class MonochromeSource(
             TrackLog.w(TAG, "${config.displayName}: search failed — ${failure.message}")
             return@withContext emptyList()
         }
+        val effectiveLimit = if (target != null) maxOf(limit, MATCH_SEARCH_LIMIT) else limit
         tracks.asSequence()
             .filter { it.id.isNotBlank() && it.title.isNotBlank() }
-            .take(limit)
+            .take(effectiveLimit)
             .map { track ->
                 rows[track.id] = track
                 Song(
@@ -149,8 +150,10 @@ class MonochromeSource(
                 }
             }
 
+            val streamHeaders = (answer as? MonochromeStream.Direct)?.headers.orEmpty()
             SourceStream(
                 url = url,
+                headers = streamHeaders,
                 format = format,
                 durationSec = rows[trackId]?.durationSec,
             )
@@ -184,6 +187,7 @@ class MonochromeSource(
     companion object {
         private const val TAG = "BitChord"
         private const val MAX_ROWS = 256
+        private const val MATCH_SEARCH_LIMIT = 40
 
         val DEFAULT_QUALITY_OPTIONS: List<AddonQualityOption> = listOf(
             AddonQualityOption(MonochromeClient.QUALITY_HI_RES, "Hi-Res FLAC (up to 24-bit/192 kHz)"),

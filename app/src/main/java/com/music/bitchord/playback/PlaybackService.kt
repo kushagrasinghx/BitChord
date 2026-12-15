@@ -5909,8 +5909,10 @@ class PlaybackService : MediaLibraryService() {
             // from scratch after the swap, and it was reaching the network to do
             // it — the one read nothing can start without. Ahead of the audition
             // rather than beside it, since Media3 locks a cache entry to a
-            // single writer.
-            AudioCache.warmRange(Uri.parse(upgradedUri), 0, UPGRADE_HEADER_BYTES)
+            // single writer. Since the `#hifi` rendition slot was just cleared
+            // (or is already held by this audition alone), skip the 64 KB probe
+            // so slow upstream endpoints don't pay two cold round trips here.
+            AudioCache.warmRange(Uri.parse(upgradedUri), 0, UPGRADE_HEADER_BYTES, skipProbe = !renditionAlreadyFilled)
         }
         val audition = withContext(Dispatchers.Main) {
             buildAuditionPlayer(meter).apply {
@@ -10669,7 +10671,7 @@ class PlaybackService : MediaLibraryService() {
          * enough that a dead server costs a pause rather than a stall.
          */
         const val SUBSTITUTE_TIMEOUT_MS = 20_000L
-        private const val MONOCHROME_HEAD_START_MS = 2_500L
+        private const val MONOCHROME_HEAD_START_MS = 3_500L
         private const val UNBOUNDED_LENGTH_GRACE_MS = 4_000L
 
         /**
@@ -10777,7 +10779,7 @@ class PlaybackService : MediaLibraryService() {
          * the first audio frame routinely run to hundreds of kilobytes, and a
          * range that stops short of the first frame buys nothing at all.
          */
-        const val UPGRADE_HEADER_BYTES = 256L * 1024
+        const val UPGRADE_HEADER_BYTES = 128L * 1024
 
         /** Loaded media bytes an audition needs before its buffered position is believed. */
         const val MIN_PROVEN_LOAD_BYTES = UPGRADE_HEADER_BYTES

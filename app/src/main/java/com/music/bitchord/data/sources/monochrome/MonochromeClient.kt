@@ -11,7 +11,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -25,9 +27,12 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
 import java.net.UnknownHostException
 import java.util.Base64
@@ -35,6 +40,8 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** Permanent client/config problem — retrying will not fix it. */
 class MonochromeException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -79,6 +86,7 @@ sealed interface MonochromeStream {
         override val bitDepth: Int?,
         override val sampleRateHz: Int?,
         val bitrateKbps: Int? = null,
+        val headers: Map<String, String> = emptyMap(),
     ) : MonochromeStream
 
     data class DashMpd(
@@ -280,20 +288,47 @@ class MonochromeClient(
     private suspend fun fetchTracksSearchTracks(base: String, query: String, limit: Int): List<MonochromeTrack> =
         coroutineScope {
             val params = mapOf("q" to query, "limit" to limit.toString())
-            val catalogCall = async {
-                runCatching { getJson(tracksEndpoint(base, listOf("catalog", "search", "tracks"), params)) }
+            suspend fun fetchEndpoint(segment: String): Result<JsonObject> = try {
+                Result.success(getJson(tracksEndpoint(base, listOf(segment, "search", "tracks"), params)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Result.failure(t)
             }
-            val defaultCall = async {
-                runCatching { getJson(tracksEndpoint(base, listOf("default", "search", "tracks"), params)) }
+            val catalogCall = async { fetchEndpoint("catalog") }
+            val defaultCall = async { fetchEndpoint("default") }
+
+            val firstIsDefault = select {
+                defaultCall.onAwait { true }
+                catalogCall.onAwait { false }
             }
-            val catalogResult = catalogCall.await()
-            val defaultResult = defaultCall.await()
-            catalogResult.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-            defaultResult.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            val defaultResult: Result<JsonObject>
+            val catalogResult: Result<JsonObject>
+            if (firstIsDefault) {
+                defaultResult = defaultCall.await()
+                val hasDefault = defaultResult.getOrNull()?.let(::parseTracksApiSearch).orEmpty().isNotEmpty()
+                catalogResult = if (hasDefault) {
+                    withTimeoutOrNull(SEARCH_MERGE_GRACE_MS) { catalogCall.await() }
+                        ?: Result.failure(MonochromeUnavailable("Catalog search timed out behind fast default result"))
+                } else {
+                    catalogCall.await()
+                }
+            } else {
+                catalogResult = catalogCall.await()
+                val hasCatalog = catalogResult.getOrNull()?.let(::parseTracksApiSearch).orEmpty().isNotEmpty()
+                defaultResult = if (hasCatalog) {
+                    withTimeoutOrNull(SEARCH_MERGE_GRACE_MS) { defaultCall.await() }
+                        ?: Result.failure(MonochromeUnavailable("Default search timed out behind catalog result"))
+                } else {
+                    defaultCall.await()
+                }
+            }
+            catalogCall.cancel()
+            defaultCall.cancel()
 
             val defaultTracks = defaultResult.getOrNull()?.let(::parseTracksApiSearch).orEmpty()
             val catalogTracks = catalogResult.getOrNull()?.let(::parseTracksApiSearch).orEmpty()
-            if (defaultResult.isFailure && catalogResult.isFailure) {
+            if (defaultResult.isFailure && catalogResult.isFailure && defaultTracks.isEmpty() && catalogTracks.isEmpty()) {
                 throw catalogResult.exceptionOrNull() ?: defaultResult.exceptionOrNull()!!
             }
             mergeSearchTracks(defaultTracks, catalogTracks)
@@ -495,23 +530,26 @@ class MonochromeClient(
         url: String,
         base: String,
         requestedQ: String,
-    ): PlayOrDirect = withContext(Dispatchers.IO) {
+    ): PlayOrDirect {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json, audio/*;q=0.9")
             .header("User-Agent", USER_AGENT)
             .build()
 
-        requestClient.newCall(request).execute().use { response ->
+        return executeCancellable(requestClient.newCall(request)) { response ->
             if (!response.isSuccessful) {
                 throw httpError(response.code)
             }
             val contentType = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
-            val body = response.body ?: throw MonochromeUnavailable("Empty response")
+            val body = response.body
+            val resolvedAudioUrl = response.request.url.toString()
+                .takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                ?: attachSessionIfPresent(url, base)
             if (isAudioContentType(contentType)) {
-                return@use PlayOrDirect.Audio(
+                return@executeCancellable PlayOrDirect.Audio(
                     buildDirectStream(
-                        url = attachSessionIfPresent(url, base),
+                        url = resolvedAudioUrl,
                         contentType = contentType,
                         xLossless = response.header("X-Lossless"),
                         xBitrate = response.header("X-Bitrate"),
@@ -524,9 +562,9 @@ class MonochromeClient(
             source.request(PROBE_BYTES)
             val head = source.buffer.clone().readByteArray(minOf(source.buffer.size, PROBE_BYTES))
             if (isAudioMagic(head)) {
-                return@use PlayOrDirect.Audio(
+                return@executeCancellable PlayOrDirect.Audio(
                     buildDirectStream(
-                        url = attachSessionIfPresent(url, base),
+                        url = resolvedAudioUrl,
                         contentType = contentType,
                         xLossless = response.header("X-Lossless"),
                         xBitrate = response.header("X-Bitrate"),
@@ -551,30 +589,32 @@ class MonochromeClient(
         var lastError: Throwable? = null
         for (attempt in 0..1) {
             if (attempt > 0) delay(250L)
-            val result = withContext(Dispatchers.IO) {
-                val request = Request.Builder()
-                    .url(url)
-                    .header("Range", "bytes=0-${PROBE_BYTES - 1}")
-                    .header("Accept", "audio/*, */*;q=0.8")
-                    .header("User-Agent", USER_AGENT)
-                    .build()
+            val request = Request.Builder()
+                .url(url)
+                .header("Range", "bytes=0-${PROBE_BYTES - 1}")
+                .header("Accept", "audio/*, */*;q=0.8")
+                .header("User-Agent", USER_AGENT)
+                .build()
 
-                requestClient.newCall(request).execute().use { response ->
+            val result = try {
+                executeCancellable(requestClient.newCall(request)) { response ->
                     if (!response.isSuccessful) {
                         val err = httpError(response.code)
-                        return@use Result.failure<MonochromeStream.Direct>(err)
+                        return@executeCancellable Result.failure<MonochromeStream.Direct>(err)
                     }
                     val contentType = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
-                    val body = response.body ?: return@use Result.failure(MonochromeUnavailable("Empty stream response"))
-                    val source = body.source()
+                    val source = response.body.source()
                     source.request(PROBE_BYTES)
                     val head = source.buffer.readByteArray(minOf(source.buffer.size, PROBE_BYTES))
                     if ("text/html" in contentType || (!isAudioContentType(contentType) && !isAudioMagic(head))) {
-                        return@use Result.failure(MonochromeUnavailable("Non-audio response from /listen"))
+                        return@executeCancellable Result.failure(MonochromeUnavailable("Non-audio response from /listen"))
                     }
+                    val resolvedUrl = response.request.url.toString()
+                        .takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                        ?: url
                     Result.success(
                         buildDirectStream(
-                            url = url,
+                            url = resolvedUrl,
                             contentType = contentType,
                             xLossless = response.header("X-Lossless"),
                             xBitrate = response.header("X-Bitrate"),
@@ -583,10 +623,17 @@ class MonochromeClient(
                         ),
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Result.failure(t)
             }
             result.getOrNull()?.let { return it }
             val err = result.exceptionOrNull()!!
-            if (err is MonochromeAuthRequiredException || (err is MonochromeException && err.message == "HTTP 404")) {
+            if (err is MonochromeAuthRequiredException ||
+                err is java.io.InterruptedIOException ||
+                (err is MonochromeException && err.message == "HTTP 404")
+            ) {
                 throw err
             }
             lastError = err
@@ -600,15 +647,15 @@ class MonochromeClient(
         else -> MonochromeException("HTTP $code")
     }
 
-    private suspend fun getJson(url: String): JsonObject = withContext(Dispatchers.IO) {
+    private suspend fun getJson(url: String): JsonObject {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .header("User-Agent", USER_AGENT)
             .build()
 
-        requestClient.newCall(request).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+        return executeCancellable(requestClient.newCall(request)) { response ->
+            val raw = response.body.string()
             if (!response.isSuccessful) {
                 throw httpError(response.code)
             }
@@ -622,6 +669,27 @@ class MonochromeClient(
         }
     }
 
+    private suspend inline fun <T> executeCancellable(
+        call: Call,
+        crossinline parse: (Response) -> T,
+    ): T = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    val value = response.use { parse(it) }
+                    if (cont.isActive) cont.resume(value)
+                } catch (t: Throwable) {
+                    if (cont.isActive) cont.resumeWithException(t)
+                }
+            }
+        })
+    }
+
     companion object {
         private const val TAG = "BitChord"
         private const val USER_AGENT = "BitChord/1.0"
@@ -630,6 +698,7 @@ class MonochromeClient(
         private const val SEARCH_TTL_MS = 10 * 60_000L
         private const val STREAM_TTL_MS = 5 * 60_000L
         private const val CALL_TIMEOUT_SEC = 12L
+        private const val SEARCH_MERGE_GRACE_MS = 1_200L
         private const val PROBE_BYTES = 512L
         internal const val DEFAULT_COOLDOWN_THRESHOLD = 3
         internal const val COOLDOWN_MS = 60_000L
@@ -806,6 +875,7 @@ class MonochromeClient(
                 bitDepth = null,
                 sampleRateHz = null,
                 bitrateKbps = if (lossless) null else bitrateKbps,
+                headers = mapOf("User-Agent" to USER_AGENT),
             )
         }
 
@@ -848,6 +918,7 @@ class MonochromeClient(
                 bitDepth = null,
                 sampleRateHz = null,
                 bitrateKbps = if (lossless) null else bitrate,
+                headers = mapOf("User-Agent" to USER_AGENT),
             )
         }
 

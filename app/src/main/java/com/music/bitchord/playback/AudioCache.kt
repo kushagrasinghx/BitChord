@@ -1692,9 +1692,9 @@ object AudioCache {
         return cache.getCachedSpans(key).filter { it.isCached }.sumOf { it.length }
     }
 
-    suspend fun warmRange(uri: Uri, position: Long, length: Long) {
+    suspend fun warmRange(uri: Uri, position: Long, length: Long, skipProbe: Boolean = false) {
         val key = keyFactory.buildCacheKey(DataSpec(uri))
-        fetch(key, uri, position, length)
+        fetch(key, uri, position, length, skipProbe = skipProbe)
     }
 
     /**
@@ -2378,6 +2378,7 @@ object AudioCache {
         position: Long,
         length: Long,
         pinKey: Boolean = false,
+        skipProbe: Boolean = false,
     ) {
         if (upstreamFactory == null) return
         if (cache.getCachedBytes(cacheKey, position, length) >= length) return
@@ -2396,7 +2397,7 @@ object AudioCache {
         // time. A small probe reaches the same verdict for a fraction of
         // the cost, and only a probe that actually lands is worth following
         // with the rest of the range.
-        if (length > LOCK_PROBE_BYTES) {
+        if (!skipProbe && length > LOCK_PROBE_BYTES) {
             pull(cacheKey, uri, position, LOCK_PROBE_BYTES, pinKey)
             if (cache.getCachedBytes(cacheKey, position, LOCK_PROBE_BYTES) < LOCK_PROBE_BYTES) return
         }

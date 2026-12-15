@@ -106,7 +106,8 @@ object TrackMatcher {
 
     /** The first credited artist — who a catalogue is most likely to file the track under. */
     internal fun primaryArtist(artist: String): String {
-        val primary = normalize(artist).split(ARTIST_SEPARATORS).firstOrNull()?.trim().orEmpty()
+        val clean = normalize(artist).replace(TOPIC_SUFFIX, "").trim()
+        val primary = clean.split(ARTIST_SEPARATORS).firstOrNull()?.trim().orEmpty()
         return primary.takeUnless { it in YOUTUBE_TYPE_LABELS }.orEmpty()
     }
 
@@ -114,7 +115,8 @@ object TrackMatcher {
     fun secondaryArtistQuery(target: Target): String? {
         val title = searchableTitle(target.title, target.artist)
         if (title.isBlank()) return null
-        val artists = normalize(target.artist).split(ARTIST_SEPARATORS)
+        val clean = normalize(target.artist).replace(TOPIC_SUFFIX, "").trim()
+        val artists = clean.split(ARTIST_SEPARATORS)
             .map { it.trim() }
             .filter { it.isNotBlank() && it !in YOUTUBE_TYPE_LABELS }
         val primary = artists.firstOrNull() ?: return null
@@ -255,6 +257,14 @@ object TrackMatcher {
             (albumMarks intersect wanted.versions)
         if (wanted.versions != effectiveVersions) return null
 
+        val wantedLanguages = asideLanguages(target.title, target.album)
+        val gotLanguages = asideLanguages(candidate.title, candidate.albumName)
+        if (wantedLanguages.isNotEmpty() && gotLanguages.isNotEmpty() &&
+            (wantedLanguages intersect gotLanguages).isEmpty()
+        ) {
+            return null
+        }
+
         val creditedArtist = artistScore(target.artist, candidate.artist)
         val duration = durationScore(
             target.durationSec,
@@ -298,8 +308,13 @@ object TrackMatcher {
             }
             ?: return null
         val explicit = explicitScore(target.isExplicit, candidate.isExplicit) ?: return null
+        val language = when {
+            wantedLanguages.isNotEmpty() && (wantedLanguages intersect gotLanguages).isNotEmpty() -> LANGUAGE_EXACT
+            wantedLanguages.isEmpty() && gotLanguages.isNotEmpty() -> -LANGUAGE_UNASKED_PENALTY
+            else -> 0
+        }
         return BASE + artist + duration + albumScore(target.album, candidate.albumName) + explicit +
-                contextScore(wanted, got)
+                language + contextScore(wanted, got)
     }
 
     /**
@@ -718,9 +733,10 @@ object TrackMatcher {
         val want = artistNames(wanted)
         val have = artistNames(got)
         if (want.isEmpty() || have.isEmpty()) return 0
-        val shared = sharesArtist(wanted, got)
-        if (!shared) return null
-        return if (want == have) ARTIST_EXACT else ARTIST_SHARED
+        val matched = want.count { w -> have.any { h -> sameArtist(w, h) } }
+        if (matched == 0) return null
+        if (want == have) return ARTIST_EXACT
+        return ARTIST_SHARED + minOf(matched - 1, 3) * ARTIST_EXTRA_SHARED
     }
 
     /**
@@ -733,6 +749,7 @@ object TrackMatcher {
      * "A. R. Rahman" and a plain "AR Rahman" are the same person.
      */
     internal fun artistNames(value: String): Set<List<String>> = foldLatin(normalize(value))
+        .replace(TOPIC_SUFFIX, "")
         .split(ARTIST_SEPARATORS)
         .map { name ->
             name.split(WORD_SPLIT)
@@ -808,6 +825,50 @@ object TrackMatcher {
     internal fun albumVersionMarkers(album: String?): Set<String> =
         if (album.isNullOrBlank()) emptySet() else parseTitle(album).versions
 
+    /**
+     * Extracts explicit language edition markers from title asides (brackets /
+     * dash tails) and album text (asides or trailing language token). Used to
+     * prevent dubbed variants like `[TAMIL]` vs `[TELUGU]` from matching each other.
+     */
+    internal fun asideLanguages(title: String, album: String?): Set<String> {
+        val found = mutableSetOf<String>()
+        fun scanSegment(segment: String) {
+            segment.split(WORD_SPLIT)
+                .map { foldLatin(it).replace(NON_ALNUM, "") }
+                .filter { it in LANGUAGE_WORDS }
+                .forEach(found::add)
+        }
+        fun scanAsides(raw: String, scanTrailingWord: Boolean) {
+            if (raw.isBlank()) return
+            var text = normalize(raw)
+            repeat(BRACKET_PASSES) {
+                if (!BRACKETED.containsMatchIn(text)) return@repeat
+                text = BRACKETED.replace(text) { m ->
+                    scanSegment(m.groupValues[1])
+                    " "
+                }
+            }
+            text.indexOfFirst { it == '(' || it == '[' }.takeIf { it >= 0 }?.let { open ->
+                scanSegment(text.substring(open))
+                text = text.substring(0, open)
+            }
+            repeat(DASH_PASSES) {
+                val dash = DASH.find(text) ?: return@repeat
+                scanSegment(text.substring(dash.range.last + 1))
+                text = text.substring(0, dash.range.first)
+            }
+            if (scanTrailingWord) {
+                val lastWord = text.split(WORD_SPLIT)
+                    .map { foldLatin(it).replace(NON_ALNUM, "") }
+                    .lastOrNull { it.isNotEmpty() }
+                if (lastWord != null && lastWord in LANGUAGE_WORDS) found += lastWord
+            }
+        }
+        scanAsides(title, scanTrailingWord = false)
+        if (!album.isNullOrBlank()) scanAsides(album, scanTrailingWord = true)
+        return found
+    }
+
     /** Punctuation, spacing and a trailing edition label are catalogue formatting, not release identity. */
     private fun albumKey(value: String?): String? {
         var text = normalize(value.orEmpty()).trim()
@@ -838,6 +899,7 @@ object TrackMatcher {
     private const val BASE = 100
     private const val ARTIST_EXACT = 25
     private const val ARTIST_SHARED = 10
+    private const val ARTIST_EXTRA_SHARED = 3
 
     /**
      * Carried by a match the runtime vouched for rather than the credit. A
@@ -858,6 +920,8 @@ object TrackMatcher {
     private const val ALBUM_EXACT = 35
     private const val EXPLICIT_EXACT = 20
     private const val CONTEXT_SHARED = 20
+    private const val LANGUAGE_EXACT = 25
+    private const val LANGUAGE_UNASKED_PENALTY = 5
 
     /** Within this many seconds is the same master, allowing for trimmed silence. */
     private const val DURATION_TIGHT_SEC = 3
@@ -1013,6 +1077,16 @@ object TrackMatcher {
     /** Where YouTube Music prints a type instead of an artist: "… — Música". */
     private val YOUTUBE_TYPE_LABELS = setOf(
         "música", "musica", "vídeo", "video", "song", "album", "álbum", "artista", "artist",
+    )
+
+    private val TOPIC_SUFFIX = Regex("""\s*-\s*topic\s*$""", RegexOption.IGNORE_CASE)
+
+    private val LANGUAGE_WORDS = setOf(
+        "telugu", "tamil", "malayalam", "kannada", "hindi", "punjabi", "bengali",
+        "marathi", "gujarati", "odia", "assamese", "bhojpuri", "rajasthani", "haryanvi",
+        "urdu", "english", "japanese", "korean", "spanish", "french", "german",
+        "italian", "portuguese", "arabic", "turkish", "russian", "chinese", "mandarin",
+        "cantonese",
     )
 
     /** Packaging words, worth nothing as a tie-break because everything has them. */

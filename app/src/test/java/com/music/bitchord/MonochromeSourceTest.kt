@@ -591,4 +591,30 @@ class MonochromeSourceTest {
         // Explicit user search (request == null) still returns catalog results.
         assertEquals(1, s.search("song", limit = 5, waitForAll = false, request = null, target = null).size)
     }
+
+    @Test
+    fun `fast default search result is not blocked by stalled catalog endpoint`() = runBlocking {
+        routes["/default/search/tracks"] = {
+            jsonResponse(
+                """{"tracks":[{"trackId":"154014286732070912","title":"Blinding Lights","artistNames":["The Weeknd"],"duration":200040,"playable":true}]}""",
+            )
+        }
+        routes["/catalog/search/tracks"] = {
+            jsonResponse("""{"tracks":[{"trackId":"x:slow","title":"Blinding Lights","artistNames":["The Weeknd"],"duration":200040,"playable":true}]}""")
+                .setHeadersDelay(3_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+
+        val client = MonochromeClient(baseUrl(), useTracksApi = true)
+        val s = MonochromeSource(
+            SourceConfig(id = "mono-st", kind = SourceKind.MONOCHROME, label = "Monochrome", baseUrl = baseUrl()),
+            client = client,
+        )
+        val started = System.currentTimeMillis()
+        val songs = s.search("blinding lights the weeknd", limit = 10, waitForAll = false, request = null, target = null)
+        val elapsedMs = System.currentTimeMillis() - started
+
+        assertEquals(1, songs.size)
+        assertEquals(SourceRegistry.trackKey("mono-st", "154014286732070912"), songs.first().videoId)
+        assertTrue("expected fast return despite slow catalog, took ${elapsedMs}ms", elapsedMs < 3_000L)
+    }
 }

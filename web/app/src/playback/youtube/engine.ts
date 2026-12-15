@@ -182,6 +182,8 @@ export class YouTubeEngine {
     currentTimeSec: number;
     syncedAtMs: number;
     paused: boolean;
+    clockFlowing: boolean;
+    hasFlowSignal: boolean;
     sampleRateHz: number;
     bitDepth: number;
     channels: number;
@@ -211,8 +213,8 @@ export class YouTubeEngine {
 
   currentTimeSec(): number {
     if (!this.exclusiveSession) return this.audio.currentTime;
-    const { currentTimeSec, syncedAtMs, paused, durationSec } = this.exclusiveSession;
-    if (paused) return currentTimeSec;
+    const { currentTimeSec, syncedAtMs, paused, clockFlowing, durationSec } = this.exclusiveSession;
+    if (paused || !clockFlowing) return currentTimeSec;
     const elapsed = Math.min(0.25, Math.max(0, (performance.now() - syncedAtMs) / 1000));
     const next = currentTimeSec + elapsed;
     return durationSec > 0 ? Math.min(durationSec, next) : next;
@@ -227,7 +229,7 @@ export class YouTubeEngine {
     return this.exclusiveSession ? this.exclusiveSession.paused : this.audio.paused;
   }
 
-  syncExclusiveSnapshot(snap: { currentTimeSec: number; durationSec: number; paused: boolean }): void {
+  syncExclusiveSnapshot(snap: { currentTimeSec: number; durationSec: number; paused: boolean; clockFlowing?: boolean }): void {
     if (!this.exclusiveSession) return;
     const now = performance.now();
     if (this.lastExclusiveSeek) {
@@ -239,7 +241,11 @@ export class YouTubeEngine {
     }
     if (snap.durationSec > 0) this.exclusiveSession.durationSec = snap.durationSec;
     this.exclusiveSession.paused = snap.paused;
-    if (snap.paused) {
+    if (typeof snap.clockFlowing === 'boolean') {
+      this.exclusiveSession.hasFlowSignal = true;
+      this.exclusiveSession.clockFlowing = snap.clockFlowing;
+    }
+    if (snap.paused || !this.exclusiveSession.clockFlowing) {
       this.exclusiveSession.currentTimeSec = snap.currentTimeSec;
       this.exclusiveSession.syncedAtMs = now;
       return;
@@ -270,6 +276,7 @@ export class YouTubeEngine {
       this.exclusiveSession.currentTimeSec = this.currentTimeSec();
       this.exclusiveSession.syncedAtMs = performance.now();
       this.exclusiveSession.paused = true;
+      if (this.exclusiveSession.hasFlowSignal) this.exclusiveSession.clockFlowing = false;
       void desktop?.exclusiveAudio?.pause();
       return;
     }
@@ -282,6 +289,7 @@ export class YouTubeEngine {
     if (this.exclusiveSession) {
       this.exclusiveSession.currentTimeSec = clamped;
       this.exclusiveSession.syncedAtMs = performance.now();
+      if (this.exclusiveSession.hasFlowSignal) this.exclusiveSession.clockFlowing = false;
       this.lastExclusiveSeek = { atMs: performance.now(), sec: clamped };
       void desktop?.exclusiveAudio?.seek(clamped);
       this.audio.dispatchEvent(new Event('seeked'));
@@ -687,9 +695,9 @@ export class YouTubeEngine {
       if (this.generation !== baseGeneration) return true;
 
       const wasPlaying = !this.isPaused();
+      this.audio.pause();
       const handoffAt = this.currentTimeSec();
       await this.player?.unload();
-      this.audio.pause();
       this.proxyMedia = false;
 
       const exclusive = await openExclusivePreparedPayload(
@@ -721,6 +729,8 @@ export class YouTubeEngine {
         currentTimeSec: handoffAt,
         syncedAtMs: performance.now(),
         paused: !wasPlaying,
+        clockFlowing: nativeState.clockFlowing ?? true,
+        hasFlowSignal: typeof nativeState.clockFlowing === 'boolean',
         sampleRateHz: nativeState.sourceSampleRateHz || stream.format.sampleRateHz || 44100,
         bitDepth: nativeState.sourceBitDepth || stream.format.bitDepth || 16,
         channels: nativeState.sourceChannels || 2,
@@ -902,6 +912,8 @@ export class YouTubeEngine {
             currentTimeSec: startSec,
             syncedAtMs: performance.now(),
             paused: !autoplay,
+            clockFlowing: nativeState.clockFlowing ?? true,
+            hasFlowSignal: typeof nativeState.clockFlowing === 'boolean',
             sampleRateHz: nativeState.sourceSampleRateHz || resolved.format.sampleRateHz || 44100,
             bitDepth: nativeState.sourceBitDepth || resolved.format.bitDepth || 16,
             channels: nativeState.sourceChannels || 2,

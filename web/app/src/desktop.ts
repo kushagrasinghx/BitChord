@@ -48,6 +48,7 @@ export interface ExclusiveAudioState {
   paused: boolean;
   ended: boolean;
   deviceLost: boolean;
+  clockFlowing?: boolean;
   deviceId: string;
   deviceName: string;
   currentTimeSec: number;

@@ -375,6 +375,7 @@ struct ExclusiveStateSnapshot {
   bool paused = false;
   bool ended = false;
   bool deviceLost = false;
+  bool clockFlowing = false;
   std::string deviceId;
   std::string deviceName;
   double currentTimeSec = 0.0;
@@ -482,6 +483,50 @@ class PcmRingBuffer {
   bool eof_ = false;
 };
 
+static bool MemoryHasFlacSeektable(const std::vector<uint8_t>& buf) {
+  if (buf.size() < 8 || std::memcmp(buf.data(), "fLaC", 4) != 0) return false;
+  size_t pos = 4;
+  while (pos + 4 <= buf.size()) {
+    uint8_t hdr = buf[pos];
+    uint32_t len = (static_cast<uint32_t>(buf[pos + 1]) << 16) |
+                   (static_cast<uint32_t>(buf[pos + 2]) << 8) |
+                   static_cast<uint32_t>(buf[pos + 3]);
+    pos += 4;
+    if (pos + len > buf.size()) break;
+    if ((hdr & 0x7F) == 3 && len >= 18) return true;
+    pos += len;
+    if (hdr & 0x80) break;
+  }
+  return false;
+}
+
+static bool FileHasFlacSeektable(const std::wstring& path) {
+  HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  uint8_t magic[4]{};
+  DWORD read = 0;
+  bool ok = false;
+  if (ReadFile(h, magic, 4, &read, nullptr) && read == 4 && std::memcmp(magic, "fLaC", 4) == 0) {
+    uint8_t hdr[4]{};
+    while (ReadFile(h, hdr, 4, &read, nullptr) && read == 4) {
+      uint32_t len = (static_cast<uint32_t>(hdr[1]) << 16) |
+                     (static_cast<uint32_t>(hdr[2]) << 8) |
+                     static_cast<uint32_t>(hdr[3]);
+      if ((hdr[0] & 0x7F) == 3 && len >= 18) {
+        ok = true;
+        break;
+      }
+      if (hdr[0] & 0x80) break;
+      LARGE_INTEGER move{};
+      move.QuadPart = static_cast<LONGLONG>(len);
+      if (!SetFilePointerEx(h, move, nullptr, FILE_CURRENT)) break;
+    }
+  }
+  CloseHandle(h);
+  return ok;
+}
+
 class ExclusiveSession {
  public:
   ~ExclusiveSession() { stop(); }
@@ -508,6 +553,12 @@ class ExclusiveSession {
     clockFlowing_.store(false, std::memory_order_relaxed);
     clockSampleQpc_.store(0, std::memory_order_relaxed);
     firstSampleAligned_ = false;
+    readerPrimed_ = false;
+    isFlacStream_ = false;
+    hasFlacSeektable_ = false;
+    seqDecodedFrames_ = 0;
+    seqSkipTargetFrames_.store(-1, std::memory_order_relaxed);
+    skipUntilTs100ns_.store(-1, std::memory_order_relaxed);
     needHwAnchor_.store(true, std::memory_order_relaxed);
     QueryPerformanceFrequency(&qpcFreq_);
 
@@ -595,6 +646,7 @@ class ExclusiveSession {
     snap.paused = paused_.load(std::memory_order_relaxed);
     snap.ended = ended_.load(std::memory_order_relaxed);
     snap.deviceLost = deviceLost_.load(std::memory_order_relaxed);
+    snap.clockFlowing = clockFlowing_.load(std::memory_order_acquire) && !snap.paused && !snap.ended;
     if (snap.outputSampleRateHz > 0) {
       double sec = static_cast<double>(framesAudible_.load(std::memory_order_acquire)) / static_cast<double>(snap.outputSampleRateHz);
       if (clockFlowing_.load(std::memory_order_acquire) && !snap.paused && !snap.ended && qpcFreq_.QuadPart > 0) {
@@ -683,9 +735,21 @@ class ExclusiveSession {
     UINT32 srcRate = 0;
     UINT32 srcChannels = 0;
     UINT32 srcBits = 0;
+    GUID srcSubType = GUID_NULL;
+    nativeType->GetGUID(MF_MT_SUBTYPE, &srcSubType);
     nativeType->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &srcRate);
     nativeType->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &srcChannels);
     nativeType->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &srcBits);
+    isFlacStream_ = IsEqualGUID(srcSubType, MFAudioFormat_FLAC);
+    if (isFlacStream_) {
+      if (!memoryBytes_.empty()) {
+        hasFlacSeektable_ = MemoryHasFlacSeektable(memoryBytes_);
+      } else if (!filePath_.empty() && filePath_.rfind("http://", 0) != 0 && filePath_.rfind("https://", 0) != 0) {
+        hasFlacSeektable_ = FileHasFlacSeektable(Utf8ToWide(filePath_));
+      } else {
+        hasFlacSeektable_ = false;
+      }
+    }
 
     if (srcRate == 0 || srcChannels == 0) {
       errOut = "Unsupported audio stream sample rate or channel count";
@@ -876,6 +940,31 @@ class ExclusiveSession {
   void seekReaderAndArmSkip(double targetSec, uint32_t pcmRate) {
     if (!reader_) return;
     const double clampedSec = std::max(0.0, targetSec);
+    const uint64_t targetFrames = static_cast<uint64_t>(std::llround(clampedSec * static_cast<double>(pcmRate)));
+
+    // Windows MFFlacSource linearly guesses byte offsets and stamps fake sampleTs when a FLAC stream lacks
+    // a SEEKTABLE. Decode sequentially from frame 0 and count exact PCM frames instead of mis-seeking.
+    if (isFlacStream_ && !hasFlacSeektable_) {
+      if (readerPrimed_ || clampedSec <= 0.02) {
+        PROPVARIANT zeroVar;
+        PropVariantInit(&zeroVar);
+        zeroVar.vt = VT_I8;
+        zeroVar.hVal.QuadPart = 0;
+        reader_->SetCurrentPosition(GUID_NULL, zeroVar);
+        PropVariantClear(&zeroVar);
+      }
+      ring_.markEof(false);
+      seqDecodedFrames_ = 0;
+      skipUntilTs100ns_.store(-1, std::memory_order_release);
+      seqSkipTargetFrames_.store(clampedSec > 0.02 ? static_cast<int64_t>(targetFrames) : -1, std::memory_order_release);
+      framesRendered_.store(targetFrames, std::memory_order_relaxed);
+      framesAudible_.store(targetFrames, std::memory_order_release);
+      clockFlowing_.store(false, std::memory_order_release);
+      needHwAnchor_.store(true, std::memory_order_release);
+      firstSampleAligned_ = (clampedSec > 0.02);
+      return;
+    }
+
     if (!readerPrimed_ && clampedSec > 0.02) {
       // Windows MFFlacSource ignores SetCurrentPosition before the first ReadSample initializes decoder state.
       for (int i = 0; i < 4; ++i) {
@@ -895,8 +984,8 @@ class ExclusiveSession {
     reader_->SetCurrentPosition(GUID_NULL, posVar);
     PropVariantClear(&posVar);
     ring_.markEof(false);
+    seqSkipTargetFrames_.store(-1, std::memory_order_release);
     skipUntilTs100ns_.store(clampedSec > 0.02 ? target100ns : -1, std::memory_order_release);
-    const uint64_t targetFrames = static_cast<uint64_t>(std::llround(clampedSec * static_cast<double>(pcmRate)));
     framesRendered_.store(targetFrames, std::memory_order_relaxed);
     framesAudible_.store(targetFrames, std::memory_order_release);
     clockFlowing_.store(false, std::memory_order_release);
@@ -934,6 +1023,7 @@ class ExclusiveSession {
         readerPrimed_ = true;
         if (FAILED(hr) || (flags & MF_SOURCE_READERF_ENDOFSTREAM)) {
           skipUntilTs100ns_.store(-1, std::memory_order_release);
+          seqSkipTargetFrames_.store(-1, std::memory_order_release);
           ring_.markEof(true);
           std::this_thread::sleep_for(std::chrono::milliseconds(20));
           continue;
@@ -950,8 +1040,31 @@ class ExclusiveSession {
         if (SUCCEEDED(mbuf->Lock(&rawPtr, nullptr, &rawLen)) && rawPtr && rawLen > 0) {
           BYTE* writePtr = rawPtr;
           DWORD writeLen = rawLen;
+          const int64_t seqTarget = seqSkipTargetFrames_.load(std::memory_order_acquire);
           const LONGLONG skipUntil = skipUntilTs100ns_.load(std::memory_order_acquire);
-          if (skipUntil >= 0 && sampleTs >= 0) {
+          if (seqTarget >= 0) {
+            const size_t pcmFrameBytes = static_cast<size_t>(pcmChannels_) * pcmBytesPerSample_;
+            const size_t sampleFrames = pcmFrameBytes > 0 ? (static_cast<size_t>(rawLen) / pcmFrameBytes) : 0;
+            const uint64_t startFrame = seqDecodedFrames_;
+            const uint64_t endFrame = startFrame + sampleFrames;
+            seqDecodedFrames_ = endFrame;
+            if (endFrame <= static_cast<uint64_t>(seqTarget)) {
+              mbuf->Unlock();
+              continue;
+            }
+            if (startFrame < static_cast<uint64_t>(seqTarget) && sampleFrames > 0) {
+              const size_t trimFrames = static_cast<size_t>(static_cast<uint64_t>(seqTarget) - startFrame);
+              const size_t trimBytes = trimFrames * pcmFrameBytes;
+              writePtr += trimBytes;
+              writeLen -= static_cast<DWORD>(trimBytes);
+            }
+            const uint64_t alignedFrames = static_cast<uint64_t>(seqTarget);
+            framesRendered_.store(alignedFrames, std::memory_order_relaxed);
+            framesAudible_.store(alignedFrames, std::memory_order_release);
+            needHwAnchor_.store(true, std::memory_order_release);
+            seqSkipTargetFrames_.store(-1, std::memory_order_release);
+            firstSampleAligned_ = true;
+          } else if (skipUntil >= 0 && sampleTs >= 0) {
             const size_t pcmFrameBytes = static_cast<size_t>(pcmChannels_) * pcmBytesPerSample_;
             const size_t sampleFrames = pcmFrameBytes > 0 ? (static_cast<size_t>(rawLen) / pcmFrameBytes) : 0;
             const LONGLONG sampleDur100ns = pcmRate_ > 0
@@ -1004,8 +1117,9 @@ class ExclusiveSession {
     // Wait briefly so post-seek / initial PCM frames are buffered before hardware clock starts.
     const size_t pcmFrameBytes = static_cast<size_t>(pcmChannels_) * pcmBytesPerSample_;
     const size_t minPrefill = std::min<size_t>(pcmFrameBytes * bufferFrames_ * 2, pcmFrameBytes * pcmRate_ / 4);
-    for (int i = 0; i < 120 && !stopRequested_.load(std::memory_order_relaxed); ++i) {
-      const bool skipDone = skipUntilTs100ns_.load(std::memory_order_acquire) < 0;
+    for (int i = 0; i < 400 && !stopRequested_.load(std::memory_order_relaxed); ++i) {
+      const bool skipDone = skipUntilTs100ns_.load(std::memory_order_acquire) < 0 &&
+          seqSkipTargetFrames_.load(std::memory_order_acquire) < 0;
       if ((skipDone && ring_.availableRead() >= minPrefill) || ring_.isDrainedAndEof()) break;
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
@@ -1185,6 +1299,10 @@ class ExclusiveSession {
   std::atomic<bool> needHwAnchor_{true};
   bool firstSampleAligned_ = false;
   bool readerPrimed_ = false;
+  bool isFlacStream_ = false;
+  bool hasFlacSeektable_ = false;
+  uint64_t seqDecodedFrames_ = 0;
+  std::atomic<int64_t> seqSkipTargetFrames_{-1};
   std::atomic<LONGLONG> skipUntilTs100ns_{-1};
 
   std::mutex seekMu_;
@@ -1260,6 +1378,7 @@ static napi_value SnapshotToJs(napi_env env, const ExclusiveStateSnapshot& s) {
   napi_set_named_property(env, obj, "paused", MakeBool(env, s.paused));
   napi_set_named_property(env, obj, "ended", MakeBool(env, s.ended));
   napi_set_named_property(env, obj, "deviceLost", MakeBool(env, s.deviceLost));
+  napi_set_named_property(env, obj, "clockFlowing", MakeBool(env, s.clockFlowing));
   napi_set_named_property(env, obj, "deviceId", MakeString(env, s.deviceId));
   napi_set_named_property(env, obj, "deviceName", MakeString(env, s.deviceName));
   napi_set_named_property(env, obj, "currentTimeSec", MakeDouble(env, s.currentTimeSec));

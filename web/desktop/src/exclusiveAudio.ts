@@ -34,6 +34,7 @@ export interface ExclusiveState {
   paused: boolean;
   ended: boolean;
   deviceLost: boolean;
+  clockFlowing?: boolean;
   deviceId: string;
   deviceName: string;
   currentTimeSec: number;
@@ -95,6 +96,7 @@ export const EMPTY_EXCLUSIVE_STATE: ExclusiveState = {
   paused: false,
   ended: false,
   deviceLost: false,
+  clockFlowing: false,
   deviceId: '',
   deviceName: '',
   currentTimeSec: 0,

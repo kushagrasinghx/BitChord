@@ -153,7 +153,26 @@ function parseDflaBlocks(payload: Uint8Array): { type: number; body: Uint8Array 
   return out;
 }
 
-/** Assembles CMAF FLAC-in-MP4 (`fLaC`/`dfLa`) init + fragments into a seekable native `.flac` file. */
+function encodeFlacSeekTable(points: { sampleNumber: number; offset: number; samples: number }[]): Uint8Array {
+  const buf = new Uint8Array(points.length * 18);
+  const view = new DataView(buf.buffer);
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]!;
+    const base = i * 18;
+    const sampleHi = Math.floor(p.sampleNumber / 0x1_0000_0000) >>> 0;
+    const sampleLo = p.sampleNumber >>> 0;
+    const offsetHi = Math.floor(p.offset / 0x1_0000_0000) >>> 0;
+    const offsetLo = p.offset >>> 0;
+    view.setUint32(base, sampleHi, false);
+    view.setUint32(base + 4, sampleLo, false);
+    view.setUint32(base + 8, offsetHi, false);
+    view.setUint32(base + 12, offsetLo, false);
+    view.setUint16(base + 16, p.samples & 0xffff, false);
+  }
+  return buf;
+}
+
+/** Assembles CMAF FLAC-in-MP4 (`fLaC`/`dfLa`) init + fragments into a seekable native `.flac` file with a SEEKTABLE. */
 export function assembleFlacFromCmaf(init: Uint8Array, segments: Uint8Array[]): Uint8Array {
   const trak = findBox(init, 'moov', 'trak');
   if (!trak) throw new Error('Not an MP4 initialisation segment');
@@ -169,13 +188,19 @@ export function assembleFlacFromCmaf(init: Uint8Array, segments: Uint8Array[]): 
   if (entry?.type !== 'fLaC') throw new Error(`Stream is ${entry?.type ?? 'unknown'}, not FLAC`);
   const dfla = boxes(init, entry.content + 28, entry.end).find((b) => b.type === 'dfLa');
   if (!dfla) throw new Error('FLAC stream has no dfLa');
-  const blocks = parseDflaBlocks(init.slice(dfla.content + 4, dfla.end));
+  const blocks = parseDflaBlocks(init.slice(dfla.content + 4, dfla.end)).filter((b) => b.type !== 3);
+
+  const info = blocks[0]!.body;
+  const rate = ((info[10]! & 0xff) << 12) | ((info[11]! & 0xff) << 4) | ((info[12]! & 0xff) >> 4);
+  const seekStepSamples = Math.max(1, Math.round((rate || 44100) * 0.5));
 
   const trex = findBox(init, 'moov', 'mvex', 'trex');
   const trexDuration = trex ? readU32(init, trex.content + 12) : 0;
   const trexSize = trex ? readU32(init, trex.content + 16) : 0;
 
   const frameChunks: Uint8Array[] = [];
+  const seekPoints: { sampleNumber: number; offset: number; samples: number }[] = [];
+  let nextSeekSample = 0;
   let frameBytes = 0;
   let ticks = 0;
   for (const seg of segments) {
@@ -183,6 +208,13 @@ export function assembleFlacFromCmaf(init: Uint8Array, segments: Uint8Array[]): 
       const samples = extractMoofSamples(seg, moof, trackId, trexDuration, trexSize);
       if (!samples) throw new Error('Unreadable FLAC fragment');
       for (const sample of samples) {
+        const sampleOffset = timescale > 0 && rate > 0 && timescale !== rate ? Math.round((ticks * rate) / timescale) : ticks;
+        const frameSamples =
+          timescale > 0 && rate > 0 && timescale !== rate ? Math.round((sample.duration * rate) / timescale) : sample.duration;
+        if (sampleOffset >= nextSeekSample && frameSamples > 0 && frameSamples <= 0xffff) {
+          seekPoints.push({ sampleNumber: sampleOffset, offset: frameBytes, samples: frameSamples });
+          nextSeekSample = sampleOffset + seekStepSamples;
+        }
         frameChunks.push(seg.subarray(sample.offset, sample.offset + sample.size));
         frameBytes += sample.size;
         ticks += sample.duration;
@@ -191,8 +223,6 @@ export function assembleFlacFromCmaf(init: Uint8Array, segments: Uint8Array[]): 
   }
   if (ticks <= 0) throw new Error('Manifest held no audio');
 
-  const info = blocks[0]!.body;
-  const rate = ((info[10]! & 0xff) << 12) | ((info[11]! & 0xff) << 4) | ((info[12]! & 0xff) >> 4);
   const totalSamples = timescale > 0 && rate > 0 ? Math.round((ticks * rate) / timescale) : ticks;
   const hiSamples = Math.floor(totalSamples / 0x1_0000_0000);
   const loSamples = totalSamples >>> 0;
@@ -201,6 +231,10 @@ export function assembleFlacFromCmaf(init: Uint8Array, segments: Uint8Array[]): 
   info[15] = (loSamples >>> 16) & 0xff;
   info[16] = (loSamples >>> 8) & 0xff;
   info[17] = loSamples & 0xff;
+
+  if (seekPoints.length > 0) {
+    blocks.push({ type: 3, body: encodeFlacSeekTable(seekPoints) });
+  }
 
   const headerSize = 4 + blocks.reduce((sum, b) => sum + 4 + b.body.byteLength, 0);
   const out = new Uint8Array(headerSize + frameBytes);

@@ -1,10 +1,16 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueueEntry } from '@/playback/queue/timeline';
 import { usePlayer } from '@/state/player';
 import { UpNext } from './UpNext';
+
+/** UpNext reads desktop settings through react-query (the Bit-Perfect bypass). */
+function withQuery(node: ReactNode) {
+  return <QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>;
+}
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -46,7 +52,7 @@ afterEach(() => {
 
 describe('UpNext fullscreen pill scrollbar', () => {
   it('hides the native scrollbar in fullscreen and shows the vertical pill only when pointer moves near the scroll edge', () => {
-    act(() => root.render(<UpNext />));
+    act(() => root.render(withQuery(<UpNext />)));
 
     const scroller = host.querySelector<HTMLDivElement>('[data-fs-queue-scroll]');
     const track = host.querySelector<HTMLDivElement>('[data-fs-scrollbar-track]');
@@ -133,7 +139,7 @@ describe('UpNext fullscreen pill scrollbar', () => {
   });
 
   it('keeps the side panel scrollbar behavior untouched', () => {
-    act(() => root.render(<UpNext sidePanel />));
+    act(() => root.render(withQuery(<UpNext sidePanel />)));
     expect(host.querySelector('[data-fs-scrollbar-track]')).toBeNull();
   });
 });

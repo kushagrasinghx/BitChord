@@ -36,11 +36,7 @@ export function releaseMemoryWhileHidden(window: BrowserWindow): void {
  */
 function trimWorkingSets(): void {
   if (process.platform !== 'win32') return;
-  // Never page out Chromium's live Audio Service process while music may be playing.
-  const pids = app
-    .getAppMetrics()
-    .filter((m) => !/\baudio\b/i.test(m.name ?? '') && !/\baudio\b/i.test(m.serviceName ?? ''))
-    .map(({ pid }) => pid);
+  const pids = app.getAppMetrics().map(({ pid }) => pid);
   if (pids.length === 0) return;
   const script = `foreach ($id in ${pids.join(',')}) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p) { $p.MaxWorkingSet = $p.MaxWorkingSet } }`;
   // By full path: a bare name is looked up in the working directory and PATH first.

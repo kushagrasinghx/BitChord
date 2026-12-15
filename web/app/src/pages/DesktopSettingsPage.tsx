@@ -4,7 +4,7 @@ import { desktop, useDesktopSettings, useSetDesktopSettings } from '@/desktop';
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
-/** Desktop app window behaviour. */
+/** Desktop app window and tray/menu bar behaviour. */
 export default function DesktopSettingsPage() {
   const settings = useDesktopSettings();
   const set = useSetDesktopSettings();

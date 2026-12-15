@@ -9,6 +9,7 @@ import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { buildNativeAudio } from './build-native.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const appDir = fileURLToPath(new URL('../../app/', import.meta.url));
@@ -78,6 +79,8 @@ await build({
 });
 
 cpSync(`${root}src/tray.html`, `${root}out/tray.html`);
+
+buildNativeAudio();
 
 if (!existsSync(`${root}renderer/index.html`)) {
   console.warn('\nrenderer/ is empty: run with --with-app to build the site into it, or use `pnpm dev` against the Vite server.');

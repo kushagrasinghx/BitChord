@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { getAudio, getMixBeat, getPlayhead, usePlayer } from '@/state/player';
+import { getAudio as localAudio, getMixBeat, getPlayhead, isRemote, usePlayer } from '@/state/player';
+
+/** This computer's audio, or none while a phone is the one playing (BitChord Connect): then the playhead and length are the phone's. */
+const getAudio = () => (isRemote() ? null : localAudio());
 
 export function clock(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -77,6 +80,7 @@ export function useScrubber(pausedByHost = false) {
   const status = usePlayer((s) => s.status);
   const deck = usePlayer((s) => s.deck);
   const mixing = usePlayer((s) => s.mixing);
+  const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const seek = usePlayer((s) => s.seek);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -121,7 +125,7 @@ export function useScrubber(pausedByHost = false) {
         lastRemaining = nextRemaining;
         remaining.current.textContent = nextRemaining;
       }
-      if (!pausedByHost && audio && (!paused || dragging !== null || mix.active || beat)) {
+      if (!pausedByHost && (audio || isRemote()) && (!paused || dragging !== null || mix.active || beat)) {
         frame = requestAnimationFrame(draw);
       }
     };
@@ -151,7 +155,7 @@ export function useScrubber(pausedByHost = false) {
       audio.removeEventListener('seeked', onSeeked);
       resetMixStyles();
     };
-  }, [status, deck, dragging, mixing, pausedByHost, nowPlaying?.videoId, nowPlaying?.durationSec]);
+  }, [status, deck, dragging, mixing, exclusiveActive, pausedByHost, nowPlaying?.videoId, nowPlaying?.durationSec]);
 
   const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();

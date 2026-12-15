@@ -108,6 +108,9 @@ fun SpotifyLoginScreen(
                 // desktop user agent served the desktop layout scaled into a
                 // phone, where part of the page fell off screen.
                 settings.userAgentString = browserUserAgent(settings.userAgentString)
+                // The user agent alone no longer gets past the email step:
+                // client hints and X-Requested-With have to agree with it.
+                applySpotifySignInIdentity(this, settings)
                 setBackgroundColor(0xFF121212.toInt())
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)

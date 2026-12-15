@@ -224,6 +224,7 @@ function AudioPipelineModal() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const mixing = usePlayer((s) => s.mixing);
+  const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
   const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
 
   const [runtime, setRuntime] = useState(() => getAudioPipelineRuntime());
@@ -237,7 +238,7 @@ function AudioPipelineModal() {
     setRuntime(getAudioPipelineRuntime());
     const id = window.setInterval(() => setRuntime(getAudioPipelineRuntime()), 500);
     return () => window.clearInterval(id);
-  }, [nowPlaying?.videoId, status, mixing]);
+  }, [nowPlaying?.videoId, status, mixing, exclusiveActive]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

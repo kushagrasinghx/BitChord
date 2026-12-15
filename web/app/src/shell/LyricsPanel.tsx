@@ -1,7 +1,7 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
 import { Check, ChevronDown, Languages, Minus, Settings2, Speech } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PillLoader } from '@/components/PillLoader';
 import { useCanvas } from '@/data/spotify/canvas';
 import { desktop } from '@/desktop';
@@ -19,7 +19,11 @@ import {
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { useIsDarkTheme } from '@/lib/usePageTint';
-import { getAudio, getPlayhead, usePlayer } from '@/state/player';
+import { isWordSynced } from '@/lyrics/model';
+import { parseTtml } from '@/lyrics/parse';
+import { setKaraokeSingable, useKaraoke } from '@/playback/karaoke/store';
+import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
+import { KaraokeControl, KaraokeNote } from './KaraokeControl';
 import { LyricsSettings } from './LyricsSettings';
 
 type AmLyricsElement = HTMLElement & {
@@ -273,7 +277,7 @@ function LyricsView({
         }
       }
       if (unmounted.signal.aborted || appliedTtml.current !== initialTtml) return;
-      const initialSec = getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0;
+      const initialSec = Math.max(0, (getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) - getAudioOutputDelaySec());
       el.currentTime = adjustedLyricsPositionMs(Math.trunc(initialSec * 1000), offsetRef.current);
       setElReady(true);
       if (full) {
@@ -311,7 +315,7 @@ function LyricsView({
       await Promise.resolve(el.updateComplete);
       await Promise.resolve(el.updateComplete);
       if (cancelled || element.current !== el) return;
-      const rawMs = Math.trunc((getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) * 1000);
+      const rawMs = Math.trunc(Math.max(0, (getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) - getAudioOutputDelaySec()) * 1000);
       const ms = adjustedLyricsPositionMs(rawMs, offsetRef.current);
       // Force _onTimeChanged even when restarting at 0ms from a previous track at 0ms.
       if (el.currentTime === ms) el.currentTime = -1;
@@ -343,7 +347,7 @@ function LyricsView({
     if (!elReady || paused || !el) return;
     const audio = getAudio();
     if (!audio || (audio.paused && !mixing)) {
-      const sec = getPlayhead()?.sec ?? audio?.currentTime ?? 0;
+      const sec = Math.max(0, (getPlayhead()?.sec ?? audio?.currentTime ?? 0) - getAudioOutputDelaySec());
       el.currentTime = adjustedLyricsPositionMs(Math.trunc(sec * 1000), offsetMs);
     }
   }, [offsetMs, elReady, paused, mixing]);
@@ -352,6 +356,19 @@ function LyricsView({
     const el = element.current;
     if (!elReady || paused || !el) return;
     const audio = getAudio();
+    if (isRemote()) {
+      // A phone is playing (BitChord Connect): follow its playhead, run on between its reports.
+      const clock = new LyricClock(adjustedLyricsPositionMs((getPlayhead()?.sec ?? 0) * 1000, offsetRef.current));
+      let frame = 0;
+      const tick = () => {
+        const now = performance.now();
+        const ms = adjustedLyricsPositionMs(Math.trunc((getPlayhead()?.sec ?? 0) * 1000), offsetRef.current);
+        el.currentTime = clock.frame(now, ms, now, offsetEpochRef.current);
+        frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(frame);
+    }
     if (!audio) {
       const held = getPlayhead();
       if (held) el.currentTime = adjustedLyricsPositionMs(Math.trunc(held.sec * 1000), offsetRef.current);
@@ -382,23 +399,24 @@ function LyricsView({
       frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
     }
-    const clock = new LyricClock(adjustedLyricsPositionMs(audio.currentTime * 1000, offsetRef.current));
+    // What is heard: getPlayhead already holds back Karaoke's cut; the output (Bluetooth, mixer) adds its own delay.
+    const initialAudibleSec = () => Math.max(0, (getPlayhead()?.sec ?? audio.currentTime) - getAudioOutputDelaySec());
+    const clock = new LyricClock(adjustedLyricsPositionMs(initialAudibleSec() * 1000, offsetRef.current));
     let discontinuity = 0;
     let frame = 0;
+    let last = initialAudibleSec();
     const tick = () => {
       const now = performance.now();
+      const sec = initialAudibleSec();
+      if (sec < last - 0.15 || sec > last + 1.2) discontinuity++;
+      last = sec;
       // The reading and its stamp are taken together.
-      el.currentTime = clock.frame(
-        now,
-        adjustedLyricsPositionMs(Math.trunc(audio.currentTime * 1000), offsetRef.current),
-        now,
-        discontinuity + offsetEpochRef.current,
-      );
+      el.currentTime = clock.frame(now, adjustedLyricsPositionMs(Math.trunc(sec * 1000), offsetRef.current), now, discontinuity + offsetEpochRef.current);
       frame = requestAnimationFrame(tick);
     };
     const hold = () => {
       cancelAnimationFrame(frame);
-      const ms = adjustedLyricsPositionMs(audio.currentTime * 1000, offsetRef.current);
+      const ms = adjustedLyricsPositionMs(initialAudibleSec() * 1000, offsetRef.current);
       clock.hold(ms, performance.now());
       el.currentTime = ms;
     };
@@ -409,13 +427,13 @@ function LyricsView({
     };
     const onSeeking = () => {
       discontinuity++;
-      if (audio.paused) hold();
+      if (getPlayhead()?.paused ?? audio.paused) hold();
     };
     audio.addEventListener('seeking', onSeeking);
     audio.addEventListener('seeked', onSeeking);
     audio.addEventListener('pause', hold);
     audio.addEventListener('play', resume);
-    if (audio.paused) hold();
+    if (paused || (getPlayhead()?.paused ?? audio.paused)) hold();
     else resume();
     return () => {
       cancelAnimationFrame(frame);
@@ -501,11 +519,13 @@ function ProviderPicker({
   full,
   videoId: trackId,
   flushTop = false,
+  singable,
 }: {
   current: LyricsResultSource | null;
   full: boolean;
   videoId?: string;
   flushTop?: boolean;
+  singable: boolean;
 }) {
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
   const videoId = trackId ?? liveVideoId;
@@ -542,6 +562,7 @@ function ProviderPicker({
           <span>{label}</span>
           <ChevronDown size={14} />
         </button>
+        <KaraokeControl singable={singable} />
         <button
           className="grid size-7 place-items-center rounded-pill text-secondary transition-colors hover:bg-quinary hover:text-primary"
           aria-label="Lyric settings"
@@ -723,6 +744,13 @@ export function LyricsPanel({
       (lyrics.isFetching && !displayResult) ||
       (Boolean(displayResult) && !fontReady));
   const full = variant === 'full';
+  // Karaoke is offered, and cuts, only where the playing song's lyrics are timed word by
+  // word: not the previous song's, held on screen while this one loads.
+  const singable = useMemo(
+    () => !holdingPrevious && !!lyrics.data && parseTtml(lyrics.data.ttml).some(isWordSynced),
+    [holdingPrevious, lyrics.data],
+  );
+  useEffect(() => setKaraokeSingable(singable ? videoId : null), [singable, videoId]);
   const isDarkTheme = useIsDarkTheme();
   const isLightPanel = !full && !canvas && !darkSurface && !isDarkTheme;
   const panelThemeClass = full
@@ -744,7 +772,14 @@ export function LyricsPanel({
       data-light-lyrics={isLightPanel ? '' : undefined}
     >
       {canvas && variant === 'panel' && !darkSurface && <CanvasBackdrop url={canvas} />}
-      <ProviderPicker current={displayResult?.source ?? null} full={full} videoId={displayVideoId} flushTop={darkSurface} />
+      <ProviderPicker
+        current={displayResult?.source ?? null}
+        full={full}
+        videoId={displayVideoId}
+        flushTop={darkSurface}
+        singable={singable}
+      />
+      <KaraokeNote singable={singable} />
       {/* Only worth raising when nothing was found: then the hosts behind the extension might have it. */}
       {!holdingPrevious && ungranted.length > 0 && !displayResult && !lyrics.isFetching && (
         <PermissionNotice origins={ungranted} />

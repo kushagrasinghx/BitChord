@@ -607,16 +607,12 @@ describe('TrackMenu download UI lifecycle', () => {
     expect(mockDesktopSaveLyrics).not.toHaveBeenCalled();
     expect(mockDownloadAnimatedSongArt).not.toHaveBeenCalled();
 
-    // Lossless quality passes requireLossless: true; Animated art ON saves one tagged MP4 per album into thumbnails.
+    // Lossless quality asks the addons (and keeps only a lossless answer); Animated art ON saves one tagged MP4 per album into thumbnails.
     useDownloads.setState({ downloaded: {} });
     setDownloadSettings({ quality: 'lossless', downloadLyrics: true, downloadAnimatedArt: true });
     mockDownloadAnimatedSongArt.mockResolvedValue({ bytes: new Uint8Array([0, 0, 0, 12]), ext: 'mp4' });
     await downloadTrack(track);
-    expect(mockAddonStreamFor).toHaveBeenCalledWith(
-      expect.any(Object),
-      expect.any(AbortSignal),
-      expect.objectContaining({ forDownload: true, requireLossless: true }),
-    );
+    expect(mockAddonStreamFor).toHaveBeenCalledWith(expect.any(Object), expect.any(AbortSignal));
     expect(mockDesktopSaveLyrics).toHaveBeenCalled();
     expect(mockDesktopSaveAnimatedArt).toHaveBeenCalledWith(
       'Rick Astley - Whenever You Need Somebody',

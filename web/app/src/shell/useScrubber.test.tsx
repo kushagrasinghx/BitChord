@@ -33,6 +33,7 @@ vi.mock('@/state/player', async () => {
   return {
     usePlayer,
     getAudio: () => mockAudio,
+    isRemote: () => false,
     getPlayhead: () => ({ sec: mockAudio.currentTime, paused: mockAudio.paused }),
     getMixBeat: () => mockBeat,
   };

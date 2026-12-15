@@ -7,7 +7,18 @@ import { timed, trackLog } from '../trackLog';
 import { resolveLocalDownload, type ResolvedLocalDownload } from '../downloadedStore';
 import { botguard } from './botguard';
 import { config } from '@/config';
+import { desktop } from '@/desktop';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
+import {
+  clearExclusiveFallbackReason,
+  isEligibleAddonStreamForExclusive,
+  isExclusiveAudioRequested,
+  openExclusivePreparedPayload,
+  prepareExclusiveAddonPayload,
+  releaseExclusiveSession,
+  setActiveExclusivePlayhead,
+  startExclusiveForAddon,
+} from '@/playback/exclusiveTransport';
 import { isLossless, summary } from '@/addons/format';
 import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
 import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
@@ -101,8 +112,6 @@ export interface LoadOptions {
   youtubeOnly?: boolean;
   /** A music video, heard for its own audio: no addon stands in for it, then or later. */
   isVideo?: boolean;
-  /** True when preloading onto the spare deck while another track plays: defers mid-song upgrades until promoted. */
-  prefetch?: boolean;
 }
 
 /** One track's addon lookup, shared between the start of playback and its second look. */
@@ -168,15 +177,24 @@ export class YouTubeEngine {
   private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
   /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
   private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
-  /** Deferred second look for a track preloaded onto the back deck until it becomes active. */
-  private deferredSecondLook: {
-    videoId: string;
-    meta: TrackMeta;
-    kbps: number | null;
-    inFlight: Promise<ResolvedAddonStream | null> | null;
-  } | null = null;
   /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
   private localPlaying = false;
+  /** Native Bit-Perfect exclusive playback state when desktop exclusive output drives this deck directly. */
+  private exclusiveSession: {
+    durationSec: number;
+    currentTimeSec: number;
+    syncedAtMs: number;
+    paused: boolean;
+    clockFlowing: boolean;
+    hasFlowSignal: boolean;
+    sampleRateHz: number;
+    bitDepth: number;
+    channels: number;
+  } | null = null;
+  /** Guards against stale pre-seek IPC snapshots snapping the playhead backward right after seekControl(). */
+  private lastExclusiveSeek: { atMs: number; sec: number } | null = null;
+  /** Cancels any in-flight addon segment download for exclusive mode when superseded or stopped. */
+  private exclusiveFetchAbort: AbortController | null = null;
   /** Stops the loaded track's addon lookup and second look; a new load, a stop, or a revert ends them. */
   private trackAbort: AbortController | null = null;
   private preferredCodecs: string[];
@@ -187,6 +205,121 @@ export class YouTubeEngine {
   onRecovered: (track: LoadedTrack) => void = () => {};
   /** Optional dual-deck equal-power crossfade hook for upgrading seamlessly from normal to lossless. */
   onMergeSource: ((videoId: string, meta: TrackMeta, stream: ResolvedAddonStream) => Promise<SourceMergeResult>) | null = null;
+
+  isExclusiveActive(): boolean {
+    return this.exclusiveSession !== null;
+  }
+
+  isLoading(): boolean {
+    return this.loading;
+  }
+
+  currentTimeSec(): number {
+    if (!this.exclusiveSession) return this.audio.currentTime;
+    const { currentTimeSec, syncedAtMs, paused, clockFlowing, durationSec } = this.exclusiveSession;
+    if (paused || !clockFlowing) return currentTimeSec;
+    const elapsed = Math.min(0.25, Math.max(0, (performance.now() - syncedAtMs) / 1000));
+    const next = currentTimeSec + elapsed;
+    return durationSec > 0 ? Math.min(durationSec, next) : next;
+  }
+
+  durationSec(): number {
+    if (this.exclusiveSession) return this.exclusiveSession.durationSec;
+    return Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : 0;
+  }
+
+  isPaused(): boolean {
+    return this.exclusiveSession ? this.exclusiveSession.paused : this.audio.paused;
+  }
+
+  syncExclusiveSnapshot(snap: { currentTimeSec: number; durationSec: number; paused: boolean; clockFlowing?: boolean }): void {
+    if (!this.exclusiveSession) return;
+    const now = performance.now();
+    if (this.lastExclusiveSeek) {
+      const age = now - this.lastExclusiveSeek.atMs;
+      if (age < 350 && Math.abs(snap.currentTimeSec - this.lastExclusiveSeek.sec) > 0.35) {
+        return;
+      }
+      if (age >= 350) this.lastExclusiveSeek = null;
+    }
+    if (snap.durationSec > 0) this.exclusiveSession.durationSec = snap.durationSec;
+    this.exclusiveSession.paused = snap.paused;
+    if (typeof snap.clockFlowing === 'boolean') {
+      this.exclusiveSession.hasFlowSignal = true;
+      this.exclusiveSession.clockFlowing = snap.clockFlowing;
+    }
+    if (snap.paused || !this.exclusiveSession.clockFlowing) {
+      this.exclusiveSession.currentTimeSec = snap.currentTimeSec;
+      this.exclusiveSession.syncedAtMs = now;
+      return;
+    }
+    // Keep the interpolated playhead monotonic across minor IPC transit jitter so LyricClock stays locked at 1.0x.
+    const predicted = this.currentTimeSec();
+    const diff = snap.currentTimeSec - predicted;
+    if (diff < 0 && diff > -0.045) {
+      this.exclusiveSession.currentTimeSec = predicted * 0.85 + snap.currentTimeSec * 0.15;
+    } else {
+      this.exclusiveSession.currentTimeSec = snap.currentTimeSec;
+    }
+    this.exclusiveSession.syncedAtMs = now;
+  }
+
+  playControl(): Promise<void> {
+    if (this.exclusiveSession) {
+      this.exclusiveSession.paused = false;
+      this.exclusiveSession.syncedAtMs = performance.now();
+      return desktop?.exclusiveAudio?.resume() ?? Promise.resolve();
+    }
+    this.audio.muted = false;
+    return this.audio.play();
+  }
+
+  pauseControl(): void {
+    if (this.exclusiveSession) {
+      this.exclusiveSession.currentTimeSec = this.currentTimeSec();
+      this.exclusiveSession.syncedAtMs = performance.now();
+      this.exclusiveSession.paused = true;
+      if (this.exclusiveSession.hasFlowSignal) this.exclusiveSession.clockFlowing = false;
+      void desktop?.exclusiveAudio?.pause();
+      return;
+    }
+    this.audio.pause();
+  }
+
+  seekControl(seconds: number): void {
+    const limit = this.durationSec();
+    const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
+    if (this.exclusiveSession) {
+      this.exclusiveSession.currentTimeSec = clamped;
+      this.exclusiveSession.syncedAtMs = performance.now();
+      if (this.exclusiveSession.hasFlowSignal) this.exclusiveSession.clockFlowing = false;
+      this.lastExclusiveSeek = { atMs: performance.now(), sec: clamped };
+      void desktop?.exclusiveAudio?.seek(clamped);
+      this.audio.dispatchEvent(new Event('seeked'));
+      return;
+    }
+    this.audio.currentTime = clamped;
+  }
+
+  clearExclusiveSession(stopHardware = true): void {
+    this.exclusiveFetchAbort?.abort();
+    this.exclusiveFetchAbort = null;
+    this.lastExclusiveSeek = null;
+    if (!this.exclusiveSession) return;
+    this.exclusiveSession = null;
+    setActiveExclusivePlayhead(null);
+    if (stopHardware) void releaseExclusiveSession();
+  }
+
+  async clearExclusiveSessionAsync(stopHardware = true): Promise<void> {
+    this.exclusiveFetchAbort?.abort();
+    this.exclusiveFetchAbort = null;
+    this.lastExclusiveSeek = null;
+    if (!this.exclusiveSession) return;
+    this.exclusiveSession = null;
+    setActiveExclusivePlayhead(null);
+    if (stopHardware) await releaseExclusiveSession();
+  }
 
   constructor(audio: HTMLAudioElement) {
     this.audio = audio;
@@ -221,8 +354,7 @@ export class YouTubeEngine {
       // callback restarts streaming instead, which builds a fresh request.
       streaming: {
         bufferingGoal: 45,
-        rebufferingGoal: 0.5,
-        stallSkip: 0,
+        rebufferingGoal: 0.01,
         bufferBehind: 30,
         retryParameters: { maxAttempts: 1, baseDelay: 1000, backoffFactor: 1, fuzzFactor: 0.5, timeout: 30_000 },
         // A refusal is handled by moving to the next client (onShakaError);
@@ -255,7 +387,7 @@ export class YouTubeEngine {
    */
   async load(
     videoId: string,
-    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false, prefetch = false }: LoadOptions = {},
+    { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false }: LoadOptions = {},
   ): Promise<LoadedTrack> {
     const generation = ++this.generation;
     this.loading = true;
@@ -263,6 +395,9 @@ export class YouTubeEngine {
     const started = performance.now();
     trackLog.i(`loading at ${startSec.toFixed(1)}s`, videoId);
     try {
+      await this.clearExclusiveSessionAsync();
+      this.checkCurrent(generation);
+
       if (!youtubeOnly) {
         const local = await resolveLocalDownload(videoId).catch(() => null);
         this.checkCurrent(generation);
@@ -295,18 +430,30 @@ export class YouTubeEngine {
       // A YouTube Music track: its addon copy is looked for from the start
       // (SourceResolver). A track put back on YouTube's own copy isn't.
       const lookup = meta && config.desktop && !youtubeOnly && !isVideo && !isPinned(videoId) ? this.lookUp(meta) : null;
+      const exclusiveRequested = await isExclusiveAudioRequested();
+      this.checkCurrent(generation);
       const direct = useAddons.getState().directSourceStream && !inParty;
       let addonFailed = false;
       if (lookup && meta && direct) {
-        // Direct Source Stream: the addons are waited for, and YouTube is the fallback.
-        const resolved = await Promise.race([lookup.promise, sleep(LOOKUP_TIMEOUT_MS).then(() => null)]);
-        this.checkCurrent(generation);
-        if (resolved) {
-          const fromAddon = await this.playAddon(player, videoId, resolved, meta, startSec, autoplay, generation, started);
-          if (fromAddon) return fromAddon;
-          addonFailed = true;
-        } else if (!lookup.settled) {
-          trackLog.w(`no addon answered within ${LOOKUP_TIMEOUT_MS / 1000}s; starting on YouTube, still looking`, videoId);
+        if (exclusiveRequested) {
+          // Bit-Perfect mode: play immediately as usual until lossless finishes resolving & buffering,
+          // unless the addon copy already answered instantaneously.
+          if (lookup.settled && lookup.value) {
+            const fromAddon = await this.playAddon(player, videoId, lookup.value, meta, startSec, autoplay, generation, started);
+            if (fromAddon) return fromAddon;
+            addonFailed = true;
+          }
+        } else {
+          // Direct Source Stream: the addons are waited for, and YouTube is the fallback.
+          const resolved = await Promise.race([lookup.promise, sleep(LOOKUP_TIMEOUT_MS).then(() => null)]);
+          this.checkCurrent(generation);
+          if (resolved) {
+            const fromAddon = await this.playAddon(player, videoId, resolved, meta, startSec, autoplay, generation, started);
+            if (fromAddon) return fromAddon;
+            addonFailed = true;
+          } else if (!lookup.settled) {
+            trackLog.w(`no addon answered within ${LOOKUP_TIMEOUT_MS / 1000}s; starting on YouTube, still looking`, videoId);
+          }
         }
       }
       this.proxyMedia = false;
@@ -371,18 +518,7 @@ export class YouTubeEngine {
           if (meta && config.desktop && !isVideo) {
             this.onYouTube = { videoId, meta, kbps: track.stream.bitrateKbps };
             // Started on less than an addon may have: the second look, with the lookup still running handed over.
-            if (lookup && !addonFailed) {
-              if (prefetch) {
-                this.deferredSecondLook = {
-                  videoId,
-                  meta,
-                  kbps: track.stream.bitrateKbps,
-                  inFlight: lookup.promise,
-                };
-              } else {
-                void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
-              }
-            }
+            if (lookup && !addonFailed) void this.secondLook(videoId, meta, track.stream.bitrateKbps, lookup.promise, false);
           }
           return track;
         } catch (error) {
@@ -433,18 +569,10 @@ export class YouTubeEngine {
   private abandonTrack() {
     this.trackAbort?.abort();
     this.trackAbort = null;
-    this.deferredSecondLook = null;
+    this.exclusiveFetchAbort?.abort();
+    this.exclusiveFetchAbort = null;
     if (this.onYouTube) endUpgrade(this.onYouTube.videoId);
     this.onYouTube = null;
-  }
-
-  /** Starts any deferred mid-song addon upgrade check once a prefetched track starts playing in front. */
-  promotePrefetched(): void {
-    const pending = this.deferredSecondLook;
-    if (!pending) return;
-    this.deferredSecondLook = null;
-    if (this.onYouTube?.videoId !== pending.videoId) return;
-    void this.secondLook(pending.videoId, pending.meta, pending.kbps, pending.inFlight, false);
   }
 
   /** The addon's copy, played; null when it wouldn't play, so YouTube does (and no second look tries it again). */
@@ -526,7 +654,8 @@ export class YouTubeEngine {
     inFlight: Promise<ResolvedAddonStream | null> | null,
     signal: AbortSignal,
   ): Promise<ResolvedAddonStream | null> {
-    const playingSec = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? Math.round(this.audio.duration) : null;
+    const dur = this.durationSec();
+    const playingSec = dur > 0 ? Math.round(dur) : null;
     const durationSec = targetDuration(meta.durationSec, playingSec);
     const slack = lengthSlackSec();
     const refusal = (candidate: ResolvedAddonStream): string | null => {
@@ -579,8 +708,103 @@ export class YouTubeEngine {
     }
   }
 
+  /** Pre-buffers lossless addon audio while current playback continues, then smoothly transitions into WASAPI Exclusive. */
+  private async smoothSwapToExclusive(
+    key: string,
+    meta: TrackMeta | null,
+    stream: ResolvedAddonStream,
+    baseGeneration: number,
+  ): Promise<boolean> {
+    const fetchAbort = new AbortController();
+    this.exclusiveFetchAbort = fetchAbort;
+    try {
+      const payload = await prepareExclusiveAddonPayload(stream, fetchAbort.signal);
+      if (this.exclusiveFetchAbort === fetchAbort) this.exclusiveFetchAbort = null;
+      if (this.generation !== baseGeneration) return true;
+
+      const wasPlaying = !this.isPaused();
+      this.audio.pause();
+      const handoffAt = this.currentTimeSec();
+      await this.player?.unload();
+      this.proxyMedia = false;
+
+      const exclusive = await openExclusivePreparedPayload(
+        payload,
+        handoffAt,
+        wasPlaying,
+        () => this.generation === baseGeneration,
+      );
+      if (this.generation !== baseGeneration) {
+        if (exclusive?.ok) void releaseExclusiveSession();
+        return true;
+      }
+      if (!exclusive?.ok) {
+        // YouTube's copy is already unloaded: carry on from the same spot on it rather than fall silent.
+        trackLog.w(`WASAPI Exclusive transition skipped (${exclusive?.error ?? 'unavailable'}); back on shared audio`, key);
+        this.resumeOnYouTube(key, meta, handoffAt, wasPlaying);
+        return true;
+      }
+
+      this.adapter?.dispose();
+      this.adapter = null;
+      this.current = null;
+      this.direct = null;
+      this.onYouTube = null;
+      this.addonPlaying = { key, meta, retried: false };
+
+      const nativeState = exclusive.state;
+      const durationSec = meta?.durationSec ?? stream.durationSec ?? Math.round(nativeState.durationSec || 0);
+      this.exclusiveSession = {
+        durationSec: nativeState.durationSec || durationSec,
+        currentTimeSec: handoffAt,
+        syncedAtMs: performance.now(),
+        paused: !wasPlaying,
+        clockFlowing: nativeState.clockFlowing ?? true,
+        hasFlowSignal: typeof nativeState.clockFlowing === 'boolean',
+        sampleRateHz: nativeState.sourceSampleRateHz || stream.format.sampleRateHz || 44100,
+        bitDepth: nativeState.sourceBitDepth || stream.format.bitDepth || 16,
+        channels: nativeState.sourceChannels || 2,
+      };
+      setActiveExclusivePlayhead(() => (this.exclusiveSession ? this.currentTimeSec() : null));
+
+      const { format } = stream;
+      trackLog.i(`transitioned smoothly to ${stream.sourceName} ${summary(format)} (WASAPI Exclusive) at ${handoffAt.toFixed(1)}s`, key);
+      this.onRecovered({
+        videoId: key,
+        title: meta?.title ?? '',
+        author: meta?.artist ?? '',
+        durationSec,
+        thumbnails: meta?.artworkUrl ? [{ url: meta.artworkUrl, width: 0, height: 0 }] : [],
+        client: stream.sourceName,
+        addon: { configId: stream.configId, name: stream.sourceName },
+        format: summary(format),
+        stream: {
+          codec: format.codec?.toUpperCase() ?? null,
+          itag: null,
+          bitrateKbps: format.kbps,
+          sampleRateHz: this.exclusiveSession.sampleRateHz,
+          channels: this.exclusiveSession.channels,
+          bitDepth: this.exclusiveSession.bitDepth,
+          mode: 'addon',
+        },
+        loudnessDb: null,
+      });
+      return true;
+    } catch (error) {
+      if (this.exclusiveFetchAbort === fetchAbort) this.exclusiveFetchAbort = null;
+      if (error instanceof DOMException && error.name === 'AbortError') return true;
+      trackLog.w(`WASAPI Exclusive preload failed (${describe(error)})`, key);
+      return false;
+    }
+  }
+
   /** Merges or cuts over to [stream] where the track is. Back to YouTube, for good this launch, if it won't play. */
   private async swapIn(videoId: string, meta: TrackMeta, stream: ResolvedAddonStream): Promise<'swapped' | 'merged' | 'stopped'> {
+    const preferExclusiveCutover = isEligibleAddonStreamForExclusive(stream) && (await isExclusiveAudioRequested());
+    if (preferExclusiveCutover) {
+      const transitioned = await this.smoothSwapToExclusive(videoId, meta, stream, this.generation);
+      if (transitioned) return this.exclusiveSession ? 'merged' : 'stopped';
+    }
     if (this.onMergeSource) {
       const merged = await this.onMergeSource(videoId, meta, stream);
       if (merged === 'merged') {
@@ -594,8 +818,8 @@ export class YouTubeEngine {
       }
     }
 
-    const at = this.audio.currentTime;
-    const wasPlaying = !this.audio.paused;
+    const at = this.currentTimeSec();
+    const wasPlaying = !this.isPaused();
     const generation = ++this.generation;
     this.loading = true;
     trackLog.i(`upgrading to ${summary(stream.format)} from ${stream.sourceName} at ${at.toFixed(1)}s`, videoId);
@@ -654,7 +878,7 @@ export class YouTubeEngine {
     if (!playing || isAddonKey(playing.key) || this.loading) return false;
     pin(playing.key);
     trackLog.i('reverted to the original by hand', playing.key);
-    this.resumeOnYouTube(playing.key, playing.meta, this.audio.currentTime, !this.audio.paused);
+    this.resumeOnYouTube(playing.key, playing.meta, this.currentTimeSec(), !this.isPaused());
     return true;
   }
 
@@ -673,6 +897,8 @@ export class YouTubeEngine {
     autoplay: boolean,
     generation: number,
   ): Promise<LoadedTrack> {
+    await this.clearExclusiveSessionAsync();
+    this.checkCurrent(generation);
     await player.unload();
     this.adapter?.dispose();
     this.adapter = null;
@@ -685,12 +911,84 @@ export class YouTubeEngine {
     this.proxyMedia = true;
     this.onYouTube = null;
     this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
-    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
-    this.audio.muted = !autoplay;
 
-    await timed(`${resolved.sourceName} load`, key, () =>
-      player.load(proxied(resolved.url), startSec, mimeTypeFor(resolved.transport, resolved.format.codec)),
-    );
+    // Go directly into Bit-Perfect exclusive hardware output (URL or assembled DASH/HLS) when enabled,
+    // bypassing intermediate shared Shaka Hi-Res loading/crossfades.
+    const wantExclusive = isEligibleAddonStreamForExclusive(resolved) && (await isExclusiveAudioRequested());
+    if (wantExclusive) {
+      this.checkCurrent(generation);
+      const fetchAbort = new AbortController();
+      this.exclusiveFetchAbort = fetchAbort;
+      try {
+        const exclusive = await startExclusiveForAddon(
+          resolved,
+          startSec,
+          autoplay,
+          () => this.generation === generation,
+          fetchAbort.signal,
+        );
+        if (this.exclusiveFetchAbort === fetchAbort) this.exclusiveFetchAbort = null;
+        if (this.generation !== generation) {
+          if (exclusive?.ok) void releaseExclusiveSession();
+          throw new SupersededError('Replaced by a newer load');
+        }
+        if (exclusive?.ok) {
+          this.proxyMedia = false;
+          const nativeState = exclusive.state;
+          const durationSec = meta?.durationSec ?? resolved.durationSec ?? Math.round(nativeState.durationSec || 0);
+          this.exclusiveSession = {
+            durationSec: nativeState.durationSec || durationSec,
+            currentTimeSec: startSec,
+            syncedAtMs: performance.now(),
+            paused: !autoplay,
+            clockFlowing: nativeState.clockFlowing ?? true,
+            hasFlowSignal: typeof nativeState.clockFlowing === 'boolean',
+            sampleRateHz: nativeState.sourceSampleRateHz || resolved.format.sampleRateHz || 44100,
+            bitDepth: nativeState.sourceBitDepth || resolved.format.bitDepth || 16,
+            channels: nativeState.sourceChannels || 2,
+          };
+          setActiveExclusivePlayhead(() => (this.exclusiveSession ? this.currentTimeSec() : null));
+          const { format } = resolved;
+          return {
+            videoId: key,
+            title: meta?.title ?? '',
+            author: meta?.artist ?? '',
+            durationSec,
+            thumbnails: meta?.artworkUrl ? [{ url: meta.artworkUrl, width: 0, height: 0 }] : [],
+            client: resolved.sourceName,
+            addon: { configId: resolved.configId, name: resolved.sourceName },
+            format: summary(format),
+            stream: {
+              codec: format.codec?.toUpperCase() ?? null,
+              itag: null,
+              bitrateKbps: format.kbps,
+              sampleRateHz: this.exclusiveSession.sampleRateHz,
+              channels: this.exclusiveSession.channels,
+              bitDepth: this.exclusiveSession.bitDepth,
+              mode: 'addon',
+            },
+            loudnessDb: null,
+          };
+        }
+        if (exclusive?.error) {
+          trackLog.w(`WASAPI Exclusive skipped (${exclusive.error}); falling back to shared audio`, key);
+        }
+      } catch (err) {
+        if (err instanceof SupersededError) throw err;
+        trackLog.w(`WASAPI Exclusive preload failed (${describe(err)}); falling back to Shaka`, key);
+      }
+    }
+
+    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+    // Unmuted again once it's loaded (and paused): AutoMix and the crossfades play a preloaded deck themselves.
+    this.audio.muted = !autoplay;
+    try {
+      await timed(`${resolved.sourceName} load`, key, () =>
+        player.load(proxied(resolved.url), startSec, mimeTypeFor(resolved.transport, resolved.format.codec)),
+      );
+    } finally {
+      this.audio.muted = false;
+    }
     this.checkCurrent(generation);
 
     const length = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : player.seekRange().end;
@@ -784,6 +1082,9 @@ export class YouTubeEngine {
     generation: number,
   ): Promise<LoadedTrack> {
     const { videoId, client, info, signed } = resolved;
+    await this.clearExclusiveSessionAsync();
+    this.checkCurrent(generation);
+    clearExclusiveFallbackReason();
     await player.unload();
     this.adapter?.dispose();
     this.adapter = null;
@@ -791,8 +1092,6 @@ export class YouTubeEngine {
     this.direct = null;
     this.proxyMedia = false;
     this.addonPlaying = null;
-    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
-    this.audio.muted = !autoplay;
 
     const direct = hasDirectAudio(info);
     const manifest = direct ? await this.directManifest(resolved) : await this.sabrManifest(player, resolved);
@@ -1039,6 +1338,7 @@ export class YouTubeEngine {
   private clearLocalAudio(): void {
     if (!this.localPlaying) return;
     this.localPlaying = false;
+    this.audio.muted = false;
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
@@ -1104,9 +1404,10 @@ export class YouTubeEngine {
     if (startSec > 0 && (!durationSec || startSec < durationSec)) {
       audio.currentTime = startSec;
     }
+    // Loaded and (if not autoplaying) paused: unmuted now, as AutoMix and the crossfades play a preloaded deck themselves.
+    audio.muted = false;
 
     if (autoplay) {
-      audio.muted = false;
       await audio.play().catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'NotAllowedError') {
           trackLog.w('autoplay was blocked by the browser; waiting for a tap', videoId);
@@ -1166,10 +1467,19 @@ export class YouTubeEngine {
     this.current = null;
     this.direct = null;
     this.addonPlaying = null;
+    await this.clearExclusiveSessionAsync();
+    this.audio.muted = false;
     await this.player?.unload();
     this.clearLocalAudio();
+    const hadAdapter = this.adapter !== null;
     this.adapter?.dispose();
     this.adapter = null;
+    if (hadAdapter) {
+      // SabrStreamingAdapter.dispose() unregisters Shaka's global http/https schemes; restore them so another deck never loses network transport.
+      for (const scheme of ['http', 'https', MEDIA_SCHEME]) {
+        shaka.net.NetworkingEngine.registerScheme(scheme, shaka.net.HttpFetchPlugin.parse, shaka.net.NetworkingEngine.PluginPriority.FALLBACK);
+      }
+    }
     collectGarbage();
   }
 }

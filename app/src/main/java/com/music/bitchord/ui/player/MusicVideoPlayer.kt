@@ -148,6 +148,11 @@ object MusicVideoEngine {
         scope.launch {
             AppSettings.preferMusicOnly.drop(1).collect { refresh() }
         }
+        scope.launch {
+            // A held video that found no audio version settles as itself
+            // without a media item change, so its picture is asked for here.
+            MusicOnlyPlayback.pictureChanges.drop(1).collect { refresh() }
+        }
     }
 
     private val _shownVideoId = MutableStateFlow<String?>(null)

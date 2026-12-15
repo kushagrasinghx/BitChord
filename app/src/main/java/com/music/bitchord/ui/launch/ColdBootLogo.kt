@@ -1,8 +1,6 @@
 package com.music.bitchord.ui.launch
 
 import android.os.Build
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
@@ -106,7 +104,7 @@ internal fun ColdBootLogoOverlay(
     val startTint = if (nativeSplash) Color.White else logoTint
     val startBackground = if (nativeSplash) Color.Black else background
     var measuredOrigin by remember { mutableStateOf<Offset?>(null) }
-    var flyingToLogo by remember { mutableStateOf(false) }
+    var departureTarget by remember { mutableStateOf<Rect?>(null) }
     val density = LocalDensity.current
     val host = LocalView.current
     val painter = painterResource(Res.drawable.ic_logo)
@@ -127,19 +125,10 @@ internal fun ColdBootLogoOverlay(
         // Give the already laid-out Home its first draw before animating, as Storm does.
         withFrameNanos { }
         withFrameNanos { }
-        flyingToLogo = targetBounds.value != null
+        departureTarget = targetBounds.value
         val duration = if (withHomeRise) ColdBootChoreography.TotalMillis else ColdBootChoreography.FlightMillis
-        motion.time.animateTo(duration.toFloat(), tween(duration, easing = LinearEasing))
+        motion.play(duration)
         onFinished()
-    }
-
-    // If a gesture scrolls the real header out of layout during takeoff, don't
-    // redirect the moving mark to a made-up endpoint. Finish the Home reveal.
-    LaunchedEffect(flyingToLogo) {
-        if (flyingToLogo) {
-            snapshotFlow { targetBounds.value }.first { it == null }
-            if (!motion.landed) onFinished()
-        }
     }
 
     Box(
@@ -151,7 +140,7 @@ internal fun ColdBootLogoOverlay(
             Modifier
                 .fillMaxSize()
                 .drawBehind {
-                    val flight = ColdBootChoreography.flight(motion.time.value)
+                    val flight = ColdBootChoreography.flight(motion.millis)
                     val opacity = 1f - ColdBootChoreography.smoothstep(0.18f, 0.7f, flight)
                     if (opacity > 0f) drawRect(startBackground.copy(alpha = opacity))
                 },
@@ -177,8 +166,11 @@ internal fun ColdBootLogoOverlay(
                 modifier = Modifier
                     .size(with(density) { artWidth.toDp() + 64.dp }, with(density) { artHeight.toDp() + 64.dp })
                     .graphicsLayer {
-                        val millis = motion.time.value
-                        val destination = if (flyingToLogo) targetBounds.value else null
+                        val millis = motion.millis
+                        // A lazy header can detach during a feed update. Keep the measured
+                        // path, but dissolve if the slot stays absent; Home keeps rising.
+                        val liveTarget = departureTarget?.let { targetBounds.value }
+                        val destination = liveTarget ?: departureTarget
                         val move = ColdBootChoreography.move(millis)
                         val endX = destination?.center?.x?.minus(overlayOrigin.x) ?: startCenterX
                         val endY = destination?.center?.y?.minus(overlayOrigin.y) ?: startCenterY
@@ -190,8 +182,8 @@ internal fun ColdBootLogoOverlay(
                         scaleY = scaleX
                         val flight = ColdBootChoreography.flight(millis)
                         alpha = when {
-                            motion.landed || (flyingToLogo && destination == null) -> 0f
-                            destination != null -> 1f
+                            motion.landed -> 0f
+                            liveTarget != null -> 1f
                             else -> 1f - ColdBootChoreography.smoothstep(0.55f, 1f, flight)
                         }
                         val blur = (ColdBootChoreography.blur(flight) * 10.dp.toPx() * 2f).roundToInt()
@@ -202,7 +194,7 @@ internal fun ColdBootLogoOverlay(
                         }
                     }
                     .drawBehind {
-                        val flight = if (changesTint) ColdBootChoreography.flight(motion.time.value) else 0f
+                        val flight = if (changesTint) ColdBootChoreography.flight(motion.millis) else 0f
                         val tintProgress = ColdBootChoreography.smoothstep(0.18f, 0.7f, flight)
                         val tint = if (startTint == Color.White && tintProgress == 0f) null
                         else ColorFilter.tint(lerpColor(startTint, logoTint, tintProgress))

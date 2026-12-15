@@ -1,13 +1,18 @@
 package com.music.bitchord.ui.launch
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.coroutines.coroutineContext
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.CompletableDeferred
@@ -71,11 +76,28 @@ internal object ColdBootChoreography {
 
 @Stable
 internal class ColdBootMotion {
-    val time = Animatable(0f)
-    val landed get() = time.value >= ColdBootChoreography.FlightMillis
+    var millis by mutableFloatStateOf(0f)
+        private set
+    val landed get() = millis >= ColdBootChoreography.FlightMillis
+
+    suspend fun play(durationMillis: Int) {
+        val scale = coroutineContext[MotionDurationScale]
+        val end = durationMillis.toFloat()
+        var previous = withFrameNanos { it }
+        while (millis < end) {
+            withFrameNanos { now ->
+                // Keep real cadence down to 30 fps, but don't charge a startup stall
+                // to the flight or catch up by skipping the stagger on the next frame.
+                val step = ((now - previous) / 1_000_000f).coerceAtMost(1_000f / 30f)
+                previous = now
+                val factor = scale?.scaleFactor ?: 1f
+                millis = if (factor == 0f) end else minOf(end, millis + step / factor)
+            }
+        }
+    }
 
     fun rise(order: Int, distance: Dp = 56.dp): Modifier = Modifier.graphicsLayer {
-        val reveal = ColdBootChoreography.rise(time.value, order)
+        val reveal = ColdBootChoreography.rise(millis, order)
         alpha = reveal
         translationY = (1f - reveal) * distance.toPx()
         compositingStrategy = CompositingStrategy.ModulateAlpha

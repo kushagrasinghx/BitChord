@@ -1,11 +1,13 @@
 package com.music.bitchord.ui.launch
 
+import androidx.compose.runtime.MonotonicFrameClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,6 +15,31 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ColdBootChoreographyTest {
+    @Test
+    fun aStalledFrameCannotSkipTheFlightOrRevealHomeAllAtOnce() = runTest {
+        val motion = ColdBootMotion()
+        val poses = mutableListOf<Float>()
+        val clock = object : MonotonicFrameClock {
+            var nanos = 0L
+
+            override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R {
+                poses += motion.millis
+                check(poses.size < 100)
+                nanos += if (poses.size == 3) 1_000_000_000L else 16_000_000L
+                return onFrame(nanos)
+            }
+        }
+
+        withContext(clock) { motion.play(ColdBootChoreography.TotalMillis) }
+
+        assertEquals(16f, poses[2], 0.001f)
+        assertTrue(poses[3] > poses[2] && poses[3] < 80f)
+        assertEquals(16f, poses[4] - poses[3], 0.001f)
+        assertTrue(poses.any { it in 130f..230f })
+        assertTrue(poses.any { it in 660f..749f })
+        assertEquals(750f, motion.millis, 0f)
+    }
+
     @Test
     fun aLatePlatformExitStillLetsTheLogoTakeOffWhenItIsRemoved() = runTest {
         val exit = ColdBootSplashExit()

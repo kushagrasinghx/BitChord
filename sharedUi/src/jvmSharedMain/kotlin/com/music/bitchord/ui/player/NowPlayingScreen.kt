@@ -988,6 +988,7 @@ fun NowPlayingScreen(
     modifier: Modifier = Modifier,
     artworkMorph: Modifier = Modifier,
     controlsMorph: Modifier = Modifier,
+    heroMorph: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -2872,6 +2873,12 @@ fun NowPlayingScreen(
                     )
                 }
 
+                val playerSubviewOpen = lyricsOpen || queueOpen || lyricsOffsetOpen ||
+                    showAudioPipeline || showCast || showAudioOutput || showVideoQuality || showLyricsProviders ||
+                    lyricsShare != null
+                val morphCover = dock == null && !sideways && !videoMode && !spotifyCanvasOnPhone &&
+                    pair == null && !playerSubviewOpen
+
                 // Mount once, behind the controls. A known portrait aspect changes the
                 // invisible view to full-player bounds before its first frame is shown.
                 if ((heroMode && heroHeight > 0.dp) || incomingFullWindow || clipFullscreen) {
@@ -3042,6 +3049,7 @@ fun NowPlayingScreen(
                                     if (fullscreen || portrait) Modifier.fillMaxSize()
                                     else Modifier.fillMaxWidth().height(heroHeight),
                                 )
+                                .then(if (morphCover && !standby) heroMorph else Modifier)
                                 .hazeSource(playerHaze),
                         )
                     }
@@ -3052,9 +3060,6 @@ fun NowPlayingScreen(
                 // artwork, rather than changing the status-bar glyph colour per cover.
                 // A subview replaces that hero with the blurred artwork backdrop, so it gets
                 // only a modest floor rather than an opaque status-bar surface.
-                val playerSubviewOpen = lyricsOpen || queueOpen || lyricsOffsetOpen ||
-                    showAudioPipeline || showCast || showAudioOutput || showVideoQuality || showLyricsProviders ||
-                    lyricsShare != null
                 val topGradientAlpha = if (playerSubviewOpen) {
                     maxOf(artworkStatusScrimAlpha, SUBVIEW_STATUS_SCRIM_MIN_ALPHA)
                 } else {
@@ -3777,11 +3782,7 @@ fun NowPlayingScreen(
                                     scaleY = scale
                                     translationX = swipeSettle.value * (1f - p()) * (1f - share) * t
                                 }
-                                .then(
-                                    if (dock == null && !sideways && !videoMode && canvas == null &&
-                                        pair == null && !playerSubviewOpen
-                                    ) artworkMorph else Modifier,
-                                )
+                                .then(if (morphCover) artworkMorph else Modifier)
                                 // Haze must observe the drawable layer itself, the
                                 // banner included — a source on the surrounding layout
                                 // only captured its mesh backdrop.

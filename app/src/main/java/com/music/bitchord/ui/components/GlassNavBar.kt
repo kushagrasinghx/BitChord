@@ -343,7 +343,7 @@ private fun GlassNowPlaying(
     )
     val glyphSlot = if (isInline) 32.dp else 40.dp
     val glyphSize = if (isInline) 24.dp else EXPANDED_GLYPH_SIZE
-    val capture = rememberMiniMorphCapture(morph, inline = isInline)
+    val capture = rememberMiniMorphCapture(morph, ACCESSORY_ART_CORNER, inline = isInline)
 
     Box(
         // Inline, the accessory is stretched to the row's height by the tab bar
@@ -411,8 +411,8 @@ private fun GlassNowPlaying(
             Box(
                 modifier = Modifier
                     .size(width = artWidth, height = ACCESSORY_ART_SIZE)
-                    .then(capture?.artworkModifier() ?: Modifier)
                     .clip(RoundedCornerShape(ACCESSORY_ART_CORNER))
+                    .then(capture?.artworkModifier() ?: Modifier)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 MiniPlayerArtwork(song, autoMixArtwork)

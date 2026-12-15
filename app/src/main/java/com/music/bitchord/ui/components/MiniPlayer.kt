@@ -382,7 +382,7 @@ internal fun MiniPlayer(
     // a pill instead of a rounded rectangle. Same idiom as [FloatingBottomBar]
     // directly below it, so the two shapes are the same family.
     val shape = RoundedCornerShape(percent = 50)
-    val capture = rememberMiniMorphCapture(morph)
+    val capture = rememberMiniMorphCapture(morph, ART_CORNER)
     Box(
         modifier = modifier
             .padding(horizontal = BAR_GUTTER)
@@ -438,9 +438,9 @@ internal fun MiniPlayer(
             Box(
                 modifier = Modifier
                     .size(width = artWidth, height = 40.dp)
-                    .then(capture?.artworkModifier() ?: Modifier)
                     .clip(RoundedCornerShape(ART_CORNER))
                     .thumbnailBorder(RoundedCornerShape(ART_CORNER))
+                    .then(capture?.artworkModifier() ?: Modifier)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 MiniPlayerArtwork(song, autoMixArtwork)

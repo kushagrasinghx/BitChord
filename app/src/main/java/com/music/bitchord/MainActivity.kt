@@ -2673,6 +2673,7 @@ private fun BitChordApp(
         NowPlayingScreen(
             song = displayedSong,
             artworkMorph = activeMorph?.artworkModifier() ?: Modifier,
+            heroMorph = activeMorph?.artworkModifier(hero = true) ?: Modifier,
             controlsMorph = activeMorph?.controlsModifier() ?: Modifier,
             playedBy = playedBy,
             accountName = account?.name,

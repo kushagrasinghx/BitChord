@@ -13,7 +13,6 @@ import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -36,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -82,8 +82,10 @@ import kotlin.math.abs
 private const val LAYER_HANDOFF = 0.2f
 private const val FLING_THRESHOLD_PX = 250f
 private const val FLING_DECELERATION = 0.998f
-// Critically damped: about half the remaining travel in 80 ms, 99% in 320 ms.
-private const val SHEET_FREQUENCY = 21f
+// From rest: half travel in ~94 ms, then one small (~0.45%) elastic return.
+private const val SHEET_FREQUENCY = 16.7f
+private const val SHEET_DAMPING = 0.865f
+private const val RELEASE_LIMIT = 0.55f
 private const val PREDICTIVE_BACK_TRAVEL = 0.35f
 private const val SCREEN_CORNER_BAND = 0.02f
 
@@ -100,7 +102,10 @@ internal class PlayerContainerMorph(
     private val scope: CoroutineScope,
     private val expandedLayer: GraphicsLayer,
 ) : MiniPlayerPull {
-    private val position = Animatable(0f).apply { updateBounds(lowerBound = 0f, upperBound = 1f) }
+    // Clamp layout and ownership, not the integrator. Only the painted endpoint
+    // consumes the small residual; a crossing never starts a second animation.
+    private val position = Animatable(0f)
+    internal val landingOffset: Float get() = -position.value.coerceAtMost(0f) * travelPx
     // Only a flight from the full player has a fold anchor. Keep it on
     // interruption: changing paths mid-flight would jump the moving cover.
     private var fullSizeAt by mutableStateOf<Float?>(null)
@@ -281,7 +286,15 @@ internal class PlayerContainerMorph(
 
     private fun settleTo(open: Boolean, velocity: Float? = null, captureStart: Boolean = false) {
         revision++
-        val incoming = velocity ?: position.velocity
+        // Compose divides frame time by the system scale. Keep short nonzero
+        // scales from compressing the flight into a flick. Leave disabled and
+        // deliberately slower animation settings to Compose. Interrupted spring
+        // velocity is already in animation time; finger velocity is in wall time.
+        val scale = scope.coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+        val rate = if (scale > 0f) scale.coerceAtMost(1f) else 1f
+        val frequency = SHEET_FREQUENCY * rate
+        val limit = frequency * RELEASE_LIMIT
+        val incoming = velocity?.times(rate) ?: position.velocity
         settle?.cancel()
         if (!open && expanded) fullSizeAt = 1f
         if (captureStart && progress == 0f) expandingFrom = miniPose()
@@ -298,13 +311,11 @@ internal class PlayerContainerMorph(
             position.animateTo(
                 targetValue = if (open) 1f else 0f,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = SHEET_FREQUENCY * SHEET_FREQUENCY,
+                    dampingRatio = SHEET_DAMPING,
+                    stiffness = frequency * frequency,
                     visibilityThreshold = threshold,
                 ),
-                // Limit the velocity by the remaining travel, not a fixed px/s
-                // cap. A fast flick must not hit a bound and start a second bounce.
-                initialVelocity = incoming.coerceIn(-SHEET_FREQUENCY * progress, SHEET_FREQUENCY * (1f - progress)),
+                initialVelocity = incoming.coerceIn(-limit * progress, limit * (1f - progress)),
             )
             updateBackCallback()
             expandingFrom = null
@@ -328,7 +339,7 @@ internal class PlayerContainerMorph(
         val page = pageCoordinates?.takeIf { it.isAttached } ?: return null
         val inline = preferInline()
         val captures = minis.value
-        fun MiniCapture.canDraw() = ready && !surface.isReleased && !content.isReleased && coordinates?.isAttached == true
+        fun MiniCapture.canDraw() = ready && !surface.isReleased && !content.isReleased && !cover.isReleased && coordinates?.isAttached == true
         val capture = captures.lastOrNull { it.inline == inline && it.canDraw() }
             ?: captures.lastOrNull { it.canDraw() } ?: return null
         val coordinates = capture.coordinates?.takeIf { it.isAttached } ?: return null
@@ -350,7 +361,8 @@ internal class PlayerContainerMorph(
         if (p <= 0f || p >= 1f || !expandedReady) return null
         // A pull and the resulting settle use the same anchor, even while the bar lifts.
         return expandingFrom?.takeIf {
-            it.capture.coordinates?.isAttached == true && !it.capture.content.isReleased && !it.capture.surface.isReleased
+            it.capture.coordinates?.isAttached == true && !it.capture.content.isReleased &&
+                !it.capture.surface.isReleased && !it.capture.cover.isReleased
         } ?: miniPose()
     }
 
@@ -395,7 +407,9 @@ internal class PlayerContainerMorph(
                         if (!expandedReady) expandedReady = expandedLayer.size.width > 0 && expandedLayer.size.height > 0
                         if (overlayPose() == null && progress > 0f) {
                             expandedLayer.alpha = 1f
-                            drawLayer(expandedLayer)
+                            // Grow upward from the bottom without exposing the page.
+                            val stretch = position.value.coerceAtLeast(1f)
+                            scale(stretch, pivot = Offset(size.width / 2f, size.height)) { drawLayer(expandedLayer) }
                         }
                     },
                 content = content,
@@ -416,24 +430,17 @@ internal class PlayerContainerMorph(
         } else Modifier
         Spacer(Modifier.fillMaxSize().then(inputShield).drawWithCache {
             val path = Path()
+            val coverPath = Path()
             onDrawBehind {
                 val pose = overlayPose() ?: return@onDrawBehind
                 val p = progress
                 val mini = pose.bounds
                 val fold = foldFraction()
-                // The edge-to-edge cover leads into the bar, then settles a
-                // little past its resting Y. Keep that dip inside this flight,
-                // never in a second animation after handing input back.
                 val sleeve = sleeveBounds()
-                val bleed = if (fullSizeAt != null && sleeve != null) {
-                    phase(sleeve.width / size.width, 0.94f, 1f)
-                } else 0f
-                val remaining = 1f - fold
-                val dip = bleed * mini.height * 4f * fold * remaining * remaining * remaining
-                val top = mini.top * (1f - lerp(p, p * fold, bleed)) + dip
+                val top = mini.top * (1f - p)
                 val box = Rect(
                     lerp(mini.left, 0f, fold), top, lerp(mini.right, size.width, fold),
-                    minOf(size.height, lerp(mini.bottom, size.height, fold) + dip),
+                    lerp(mini.bottom, size.height, fold),
                 )
                 val radius = sheetRadius(mini.height / 2f, corner.toPx(), p)
                 path.reset()
@@ -442,7 +449,7 @@ internal class PlayerContainerMorph(
                     // A single source-over blend keeps the aligned covers visible
                     // and lets the mini transport outlast its title.
                     val alpha = phase(fold, 0f, 0.65f)
-                    if (alpha < 1f) drawMini(pose, box, sleeve)
+                    if (alpha < 1f) drawMini(pose, box, sleeve, coverPath)
                     if (alpha > 0f) {
                         expandedLayer.alpha = alpha
                         translate(top = box.top) { drawLayer(expandedLayer) }
@@ -503,20 +510,47 @@ internal class PlayerContainerMorph(
         return lerpRect(start, full, foldFraction())
     }
 
-    fun artworkModifier(): Modifier = Modifier.onPlaced { sleeveCoordinates = it }.drawWithContent {
-        val pose = overlayPose()
-        val full = if (pose != null) sleeveBounds() else null
-        val target = if (full != null) pose?.artworkBounds(full) else null
-        if (full == null || target == null) {
-            drawContent()
-        } else {
-            val dx = (target.left - full.left) * size.width / full.width
-            val dy = (target.top - full.top) * size.height / full.height
-            translate(dx, dy) {
-                // Uniform even for a tall, feathered full-bleed sleeve.
-                scale(target.width / full.width, pivot = Offset.Zero) { this@drawWithContent.drawContent() }
+    // The square video lives inside the sleeve. The live banner is a separate
+    // top-aligned sibling: use the same target, never register it as the sleeve.
+    fun artworkModifier(hero: Boolean = false): Modifier {
+        val anchor = if (hero) Modifier else Modifier.onPlaced { sleeveCoordinates = it }
+        return anchor.drawWithCache {
+            val path = Path()
+            onDrawWithContent {
+                val pose = overlayPose()
+                val full = if (pose != null) sleeveBounds() else null
+                val target = if (full != null) pose?.artworkBounds(full) else null
+                if (pose == null || full == null || target == null || foldFraction() >= 1f || size.width <= 0f) {
+                    drawContent()
+                    return@onDrawWithContent
+                }
+                // Convert back through the paused card's scale. A portrait video
+                // retains its own height and native crop/fade within the mask.
+                val unit = if (hero) 1f else size.width / full.width
+                val dx = if (hero) target.left else (target.left - full.left) * unit
+                val dy = if (hero) target.top else (target.top - full.top) * unit
+                val width = target.width * unit
+                val height = if (hero) target.height + (size.height - full.height) * foldFraction()
+                    else target.height * unit
+                val radius = coverRadius(pose, full) * unit
+                path.reset()
+                path.addRoundRect(RoundRect(dx, dy, dx + width, dy + height, CornerRadius(radius, radius)))
+                clipPath(path) {
+                    translate(dx, dy) {
+                        scale(width / size.width, pivot = Offset.Zero) { this@onDrawWithContent.drawContent() }
+                    }
+                }
             }
         }
+    }
+
+    // Interpolate physical radii, not percentages of a growing thumbnail.
+    // Only an edge-to-edge sleeve loses its own corners as it meets the sheet.
+    private fun Density.coverRadius(pose: MiniPose, full: Rect): Float {
+        val t = foldFraction()
+        val radius = lerp(pose.capture.corner.toPx(), 8.dp.toPx(), t)
+        val bleed = phase(full.width / expandedLayer.size.width.coerceAtLeast(1), 0.94f, 1f)
+        return radius * (1f - bleed * phase(t, 0.7f, 1f))
     }
 
     fun controlsModifier(): Modifier = Modifier.graphicsLayer {
@@ -528,7 +562,7 @@ internal class PlayerContainerMorph(
 
     internal fun miniTitleAlpha() = if (drawMiniInPlace()) 1f else 1f - phase(foldFraction(), 0f, 0.4f)
 
-    private fun DrawScope.drawMini(pose: MiniPose, box: Rect, sleeve: Rect?) {
+    private fun DrawScope.drawMini(pose: MiniPose, box: Rect, sleeve: Rect?, coverPath: Path) {
         val mini = pose.bounds
         val surface = pose.capture.surface
         val content = pose.capture.content
@@ -546,17 +580,22 @@ internal class PlayerContainerMorph(
         val ltr = layoutDirection == LayoutDirection.Ltr
         val rowLeft = if (ltr) box.right - mini.width else box.left
         val rowY = box.top
-        if (thumb == null || target == null || title == null || title.isEmpty) {
+        if (thumb == null || sleeve == null || target == null || title == null || title.isEmpty) {
             translate(rowLeft, rowY) { scale(sx, sy, Offset.Zero) { drawLayer(content) } }
             return
         }
 
-        // Clip in source coordinates. Moving the title must neither duplicate
-        // the thumbnail nor pull the transport away from the trailing edge.
-        translate(target.left, rowY + target.top) {
-            scale(target.width / thumb.width, pivot = Offset.Zero) {
-                translate(-thumb.left, -thumb.top) {
-                    clipRect(thumb.left, thumb.top, thumb.right, thumb.bottom) { drawLayer(content) }
+        // Use the raw thumbnail, not a magnified crop of the rounded row.
+        val radius = coverRadius(pose, sleeve)
+        val art = target.translate(0f, rowY)
+        // Fill a tall banner without stretching the square or exposing its bottom edge.
+        val zoom = maxOf(art.width / thumb.width, art.height / thumb.height)
+        coverPath.reset()
+        coverPath.addRoundRect(RoundRect(art, CornerRadius(radius, radius)))
+        clipPath(coverPath) {
+            translate(art.center.x - thumb.width * zoom / 2f, art.center.y - thumb.height * zoom / 2f) {
+                scale(zoom, pivot = Offset.Zero) {
+                    drawLayer(pose.capture.cover)
                 }
             }
         }
@@ -589,11 +628,14 @@ private fun sheetRadius(pill: Float, screen: Float, progress: Float): Float =
     lerp(pill, screen, progress) * (1f - phase(progress, 1f - SCREEN_CORNER_BAND, 1f))
 
 @Composable
-internal fun rememberMiniMorphCapture(morph: PlayerContainerMorph?, inline: Boolean = false): MiniCapture? {
+internal fun rememberMiniMorphCapture(morph: PlayerContainerMorph?, corner: Dp, inline: Boolean = false): MiniCapture? {
     if (morph == null) return null
     val surface = rememberGraphicsLayer()
     val content = rememberGraphicsLayer()
-    val capture = remember(morph, surface, content, inline) { MiniCapture(morph, inline, surface, content) }
+    val cover = rememberGraphicsLayer()
+    val capture = remember(morph, surface, content, cover, corner, inline) {
+        MiniCapture(morph, inline, surface, content, cover, corner)
+    }
     DisposableEffect(capture) {
         morph.attach(capture)
         onDispose { morph.detach(capture) }
@@ -608,6 +650,8 @@ internal class MiniCapture(
     val inline: Boolean,
     val surface: GraphicsLayer,
     val content: GraphicsLayer,
+    val cover: GraphicsLayer,
+    val corner: Dp,
 ) {
     var coordinates by mutableStateOf<LayoutCoordinates?>(null)
         private set
@@ -622,7 +666,9 @@ internal class MiniCapture(
         surface.record { this@drawWithContent.drawContent() }
         if (morph.drawMiniInPlace()) {
             surface.alpha = 1f
-            drawLayer(surface)
+            // The live pill owns the return after crossing zero. Draw only:
+            // neither its measured anchor nor the navigation bar moves.
+            translate(top = morph.landingOffset) { drawLayer(surface) }
         }
     }
 
@@ -635,7 +681,10 @@ internal class MiniCapture(
         }
     }
 
-    fun artworkModifier(): Modifier = Modifier.onPlaced { artwork = it }
+    fun artworkModifier(): Modifier = Modifier.onPlaced { artwork = it }.drawWithContent {
+        cover.record { this@drawWithContent.drawContent() }
+        drawLayer(cover)
+    }
 
     fun titleModifier(): Modifier = Modifier.onGloballyPositioned { title = it }
         .graphicsLayer { alpha = morph.miniTitleAlpha() }

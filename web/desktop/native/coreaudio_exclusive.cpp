@@ -397,7 +397,10 @@ class CoreAudioExclusiveSession {
     s.ended = ended_.load(std::memory_order_relaxed);
     s.deviceLost = deviceLost_.load(std::memory_order_relaxed);
     if (s.outputSampleRateHz > 0) {
-      double sec = static_cast<double>(framesRendered_.load(std::memory_order_relaxed)) / static_cast<double>(s.outputSampleRateHz);
+      const uint64_t rendered = framesRendered_.load(std::memory_order_relaxed);
+      const uint64_t delay = static_cast<uint64_t>(bufferFrames_ + devLatencyFrames_);
+      const uint64_t audible = (!s.paused && rendered > delay) ? (rendered - delay) : rendered;
+      double sec = static_cast<double>(audible) / static_cast<double>(s.outputSampleRateHz);
       if (s.durationSec > 0.0) sec = std::min(sec, s.durationSec);
       s.currentTimeSec = sec;
     }
@@ -652,6 +655,7 @@ class CoreAudioExclusiveSession {
     UInt32 dlSize = sizeof(devLat);
     AudioObjectPropertyAddress dlAddr{kAudioDevicePropertyLatency, kAudioDevicePropertyScopeOutput, kAudioObjectPropertyElementMain};
     AudioObjectGetPropertyData(deviceId_, &dlAddr, 0, nullptr, &dlSize, &devLat);
+    devLatencyFrames_ = devLat;
     double latencyMs = (static_cast<double>(bufFrames + devLat) / static_cast<double>(sampleRateHz_)) * 1000.0;
 
     AudioObjectPropertyAddress aliveAddr{kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
@@ -773,6 +777,7 @@ class CoreAudioExclusiveSession {
   uint32_t channels_ = 2;
   uint32_t containerBytes_ = 4;
   uint32_t bufferFrames_ = 512;
+  uint32_t devLatencyFrames_ = 0;
 
   std::thread decoderThread_;
   std::atomic<bool> active_{false};

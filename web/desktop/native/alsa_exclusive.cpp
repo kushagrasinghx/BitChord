@@ -514,7 +514,10 @@ class AlsaExclusiveSession {
     s.ended = ended_.load(std::memory_order_relaxed);
     s.deviceLost = deviceLost_.load(std::memory_order_relaxed);
     if (s.outputSampleRateHz > 0) {
-      double sec = static_cast<double>(framesRendered_.load(std::memory_order_relaxed)) / static_cast<double>(s.outputSampleRateHz);
+      const uint64_t rendered = framesRendered_.load(std::memory_order_relaxed);
+      const uint64_t hwDelay = (!s.paused && g_alsa.snd_pcm_delay) ? hwDelayFrames_.load(std::memory_order_relaxed) : 0;
+      const uint64_t audible = rendered > hwDelay ? (rendered - hwDelay) : 0;
+      double sec = static_cast<double>(audible) / static_cast<double>(s.outputSampleRateHz);
       if (s.durationSec > 0.0) sec = std::min(sec, s.durationSec);
       s.currentTimeSec = sec;
     }
@@ -807,6 +810,10 @@ class AlsaExclusiveSession {
         if (res > 0) {
           writtenFrames += static_cast<size_t>(res);
           framesRendered_.fetch_add(static_cast<uint64_t>(res), std::memory_order_relaxed);
+          snd_pcm_sframes_t delay = 0;
+          if (g_alsa.snd_pcm_delay && g_alsa.snd_pcm_delay(pcm_, &delay) == 0 && delay >= 0) {
+            hwDelayFrames_.store(static_cast<uint64_t>(delay), std::memory_order_relaxed);
+          }
         } else if (res == -ENODEV) {
           deviceLost_.store(true, std::memory_order_relaxed);
           std::lock_guard<std::mutex> lk(metaMu_);
@@ -865,6 +872,7 @@ class AlsaExclusiveSession {
   std::atomic<bool> ended_{false};
   std::atomic<bool> deviceLost_{false};
   std::atomic<uint64_t> framesRendered_{0};
+  std::atomic<uint64_t> hwDelayFrames_{0};
   double seekTargetSec_ = 0.0;
   std::atomic<bool> seekPending_{false};
 };

@@ -241,6 +241,26 @@ export function getPlayhead(): { sec: number; paused: boolean } | null {
   return null;
 }
 
+/**
+ * Output pipeline latency in seconds between media decode and audible speaker sound.
+ * Native Bit-Perfect mode already measures the hardware DAC clock directly; Web Audio / shared
+ * OS mixers (especially Bluetooth) delay sound behind `audio.currentTime` by `baseLatency + outputLatency`.
+ */
+export function getAudioOutputDelaySec(): number {
+  const deck = decks?.[active] ?? null;
+  if (deck?.engine.isExclusiveActive()) return 0;
+  const ctx = graph?.ctx ?? null;
+  if (!ctx) return 0;
+  const base = typeof ctx.baseLatency === 'number' && Number.isFinite(ctx.baseLatency) ? ctx.baseLatency : 0;
+  const out =
+    'outputLatency' in ctx &&
+    typeof (ctx as AudioContext & { outputLatency?: number }).outputLatency === 'number' &&
+    Number.isFinite((ctx as AudioContext & { outputLatency?: number }).outputLatency)
+      ? (ctx as AudioContext & { outputLatency: number }).outputLatency
+      : 0;
+  return Math.min(0.6, Math.max(0, base + out));
+}
+
 /** Live runtime snapshot of the active Web Audio / HTMLAudioElement / WASAPI Exclusive graph for Audio Pipeline. */
 export function getAudioPipelineRuntime(): AudioPipelineRuntime {
   const deck = decks?.[active] ?? null;

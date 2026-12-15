@@ -1,7 +1,7 @@
 import { Headphones } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useUpgrades } from '@/addons/upgrade';
-import { getCachedExclusiveCapabilities } from '@/desktop';
+import { getCachedExclusiveCapabilities, useDesktopSettings, useExclusiveCapabilities } from '@/desktop';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { qualityOf } from './quality';
@@ -149,35 +149,66 @@ const BITPERFECT_SETTLE_MS = 1700;
 /** Track the last videoId that already played the Bit-Perfect entry draw so miniplayer <-> fullscreen swaps stay steady. */
 let animatedBitPerfectKey: string | null = null;
 
-/** Monochrome direct bit-exact waveform glyph for active Bit-Perfect WASAPI output. */
+type BitPerfectPhase = 'idle' | 'upgrading' | 'settling';
+
+/** Monochrome direct bit-exact waveform glyph for active or upgrading Bit-Perfect output. */
 export function BitPerfectMark({
   className = '',
+  animated = false,
   animateOnEnter = false,
   trackKey,
 }: {
   className?: string;
+  animated?: boolean;
   animateOnEnter?: boolean;
   trackKey?: string | null;
 }) {
-  const [settling, setSettling] = useState(animateOnEnter);
-  const lastTrackRef = useRef<string | null | undefined>(trackKey);
+  const [phase, setPhase] = useState<BitPerfectPhase>(() => {
+    if (animated) return 'upgrading';
+    if (animateOnEnter) return 'settling';
+    return 'idle';
+  });
+  const prevRef = useRef<{ animated: boolean; animateOnEnter: boolean; trackKey: string | null | undefined }>({
+    animated,
+    animateOnEnter,
+    trackKey,
+  });
 
   useEffect(() => {
-    const prevTrack = lastTrackRef.current;
-    lastTrackRef.current = trackKey;
-    if (!animateOnEnter && prevTrack === trackKey) return;
-    if (!animateOnEnter) {
-      setSettling(false);
+    const prev = prevRef.current;
+    prevRef.current = { animated, animateOnEnter, trackKey };
+
+    if (animated) {
+      setPhase('upgrading');
       return;
     }
-    setSettling(true);
-    const timer = window.setTimeout(() => setSettling(false), BITPERFECT_SETTLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [animateOnEnter, trackKey]);
+
+    if (animateOnEnter || (prev.animated && prev.trackKey === trackKey)) {
+      setPhase('settling');
+      const timer = window.setTimeout(() => setPhase('idle'), BITPERFECT_SETTLE_MS);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (prev.trackKey !== trackKey) {
+      setPhase('idle');
+    }
+  }, [animated, animateOnEnter, trackKey]);
 
   return (
     <svg viewBox="0 0 20 12" width={17} height={11} fill="none" aria-hidden="true" className={`overflow-visible ${className}`}>
-      {settling ? (
+      {phase === 'upgrading' && (
+        <path
+          d={BITPERFECT_PATH}
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          pathLength={1}
+          strokeDasharray="0.72 1.28"
+          className="animate-bitperfect-wave motion-reduce:animate-none"
+        />
+      )}
+      {phase === 'settling' && (
         <g
           className="animate-bitperfect-bloom motion-reduce:animate-none"
           style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
@@ -193,7 +224,8 @@ export function BitPerfectMark({
             className="animate-bitperfect-resolve motion-reduce:animate-none"
           />
         </g>
-      ) : (
+      )}
+      {phase === 'idle' && (
         <path
           d={BITPERFECT_PATH}
           data-solid="true"
@@ -235,8 +267,12 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
   const mixing = usePlayer((s) => s.mixing);
   const exclusive = usePlayer((s) => s.exclusiveState);
   const bitPerfect = !mixing && Boolean(exclusive?.active);
+  const desktopSettings = useDesktopSettings();
+  const exclusiveCaps = useExclusiveCapabilities();
+  const bitPerfectPreferred = Boolean(desktopSettings.data?.bitPerfectAudio) && (exclusiveCaps.data?.supported ?? true);
   const upgrading = useUpgrades((s) => !!videoId && s.upgrading.includes(videoId));
   const quality = mixing ? null : qualityOf(stream, upgrading);
+  const upgradingToBitPerfect = !bitPerfect && quality === 'upgrading' && bitPerfectPreferred;
 
   const [animateBitPerfectEntry, setAnimateBitPerfectEntry] = useState(() => {
     if (!bitPerfect || !videoId) return false;
@@ -263,7 +299,7 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
   if (!quality && !bitPerfect) return null;
   const confirmed = bitPerfect || quality === 'dolby' || quality === 'hi-res' || quality === 'lossless';
   const upgradingWave = !bitPerfect && quality === 'upgrading';
-  const label = bitPerfect ? 'Bit-Perfect' : LABELS[quality!];
+  const label = bitPerfect ? 'Bit-Perfect' : upgradingToBitPerfect ? 'Upgrading To Bit-Perfect' : LABELS[quality!];
 
   const iconClass = compact
     ? confirmed || upgradingWave
@@ -273,15 +309,21 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
       ? 'text-white/75'
       : 'text-white/45';
 
-  const glyph = bitPerfect ? (
-    <BitPerfectMark className={iconClass} animateOnEnter={animateBitPerfectEntry} trackKey={videoId} />
-  ) : quality === 'dolby' ? (
-    <DolbyMark className={`animate-enter motion-reduce:animate-none ${iconClass}`} />
-  ) : quality === 'high' ? (
-    <Headphones size={12} strokeWidth={2.4} className={`animate-enter motion-reduce:animate-none ${iconClass}`} aria-hidden="true" />
-  ) : (
-    <LosslessWave className={iconClass} animated={upgradingWave} trackKey={videoId} />
-  );
+  const glyph =
+    bitPerfect || upgradingToBitPerfect ? (
+      <BitPerfectMark
+        className={iconClass}
+        animated={upgradingToBitPerfect}
+        animateOnEnter={bitPerfect && animateBitPerfectEntry}
+        trackKey={videoId}
+      />
+    ) : quality === 'dolby' ? (
+      <DolbyMark className={`animate-enter motion-reduce:animate-none ${iconClass}`} />
+    ) : quality === 'high' ? (
+      <Headphones size={12} strokeWidth={2.4} className={`animate-enter motion-reduce:animate-none ${iconClass}`} aria-hidden="true" />
+    ) : (
+      <LosslessWave className={iconClass} animated={upgradingWave} trackKey={videoId} />
+    );
 
   const openPipeline = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -317,7 +359,7 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
       aria-haspopup="dialog"
     >
       {glyph}
-      <span key={bitPerfect ? 'bit-perfect' : quality} className="inline-block animate-morph motion-reduce:animate-none">
+      <span key={bitPerfect ? 'bit-perfect' : upgradingToBitPerfect ? 'upgrading-bit-perfect' : quality} className="inline-block animate-morph motion-reduce:animate-none">
         {confirmed ? (
           <span className="animate-badge-shine" style={shine}>
             {label}

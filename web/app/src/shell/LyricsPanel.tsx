@@ -14,7 +14,7 @@ import { enabledSources } from '@/lyrics/settings';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { useIsDarkTheme } from '@/lib/usePageTint';
-import { getAudio, getPlayhead, usePlayer } from '@/state/player';
+import { getAudio, getAudioOutputDelaySec, getPlayhead, usePlayer } from '@/state/player';
 import { LyricsSettings } from './LyricsSettings';
 
 type AmLyricsElement = HTMLElement & {
@@ -263,7 +263,7 @@ function LyricsView({
         }
       }
       if (unmounted.signal.aborted || appliedTtml.current !== initialTtml) return;
-      const initialSec = getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0;
+      const initialSec = Math.max(0, (getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) - getAudioOutputDelaySec());
       el.currentTime = Math.trunc(initialSec * 1000);
       setElReady(true);
       if (full) {
@@ -301,7 +301,7 @@ function LyricsView({
       await Promise.resolve(el.updateComplete);
       await Promise.resolve(el.updateComplete);
       if (cancelled || element.current !== el) return;
-      const ms = Math.trunc((getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) * 1000);
+      const ms = Math.trunc(Math.max(0, (getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) - getAudioOutputDelaySec()) * 1000);
       // Force _onTimeChanged even when restarting at 0ms from a previous track at 0ms.
       if (el.currentTime === ms) el.currentTime = -1;
       el.currentTime = ms;
@@ -352,13 +352,14 @@ function LyricsView({
       frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
     }
-    const clock = new LyricClock((getPlayhead()?.sec ?? audio.currentTime) * 1000);
+    const initialAudibleSec = () => Math.max(0, (getPlayhead()?.sec ?? audio.currentTime) - getAudioOutputDelaySec());
+    const clock = new LyricClock(initialAudibleSec() * 1000);
     let discontinuity = 0;
     let frame = 0;
-    let last = getPlayhead()?.sec ?? audio.currentTime;
+    let last = initialAudibleSec();
     const tick = () => {
       const now = performance.now();
-      const sec = getPlayhead()?.sec ?? audio.currentTime;
+      const sec = initialAudibleSec();
       if (sec < last - 0.15 || sec > last + 1.2) discontinuity++;
       last = sec;
       // The reading and its stamp are taken together.
@@ -367,7 +368,7 @@ function LyricsView({
     };
     const hold = () => {
       cancelAnimationFrame(frame);
-      const ms = (getPlayhead()?.sec ?? audio.currentTime) * 1000;
+      const ms = initialAudibleSec() * 1000;
       clock.hold(ms, performance.now());
       el.currentTime = ms;
     };

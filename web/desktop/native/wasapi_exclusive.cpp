@@ -504,6 +504,12 @@ class ExclusiveSession {
     stopRequested_.store(false, std::memory_order_relaxed);
     seekPending_.store(false, std::memory_order_relaxed);
     framesRendered_.store(0, std::memory_order_relaxed);
+    framesAudible_.store(0, std::memory_order_relaxed);
+    clockFlowing_.store(false, std::memory_order_relaxed);
+    clockSampleQpc_.store(0, std::memory_order_relaxed);
+    firstSampleAligned_ = false;
+    needHwAnchor_.store(true, std::memory_order_relaxed);
+    QueryPerformanceFrequency(&qpcFreq_);
 
     {
       std::lock_guard<std::mutex> lk(metaMu_);
@@ -590,7 +596,14 @@ class ExclusiveSession {
     snap.ended = ended_.load(std::memory_order_relaxed);
     snap.deviceLost = deviceLost_.load(std::memory_order_relaxed);
     if (snap.outputSampleRateHz > 0) {
-      double sec = static_cast<double>(framesRendered_.load(std::memory_order_relaxed)) / static_cast<double>(snap.outputSampleRateHz);
+      double sec = static_cast<double>(framesAudible_.load(std::memory_order_acquire)) / static_cast<double>(snap.outputSampleRateHz);
+      if (clockFlowing_.load(std::memory_order_acquire) && !snap.paused && !snap.ended && qpcFreq_.QuadPart > 0) {
+        LARGE_INTEGER nowQpc;
+        QueryPerformanceCounter(&nowQpc);
+        double dt = static_cast<double>(nowQpc.QuadPart - clockSampleQpc_.load(std::memory_order_relaxed)) /
+            static_cast<double>(qpcFreq_.QuadPart);
+        if (dt > 0.0 && dt < 0.25) sec += dt;
+      }
       if (snap.durationSec > 0 && sec > snap.durationSec) sec = snap.durationSec;
       snap.currentTimeSec = sec;
     }
@@ -823,6 +836,12 @@ class ExclusiveSession {
       return false;
     }
 
+    audioClock_.reset();
+    clockFreq_ = 0;
+    if (SUCCEEDED(audioClient_->GetService(__uuidof(IAudioClock), reinterpret_cast<void**>(audioClock_.put()))) && audioClock_) {
+      if (FAILED(audioClock_->GetFrequency(&clockFreq_))) clockFreq_ = 0;
+    }
+
     pcmRate_ = pcmRate;
     pcmChannels_ = pcmChannels;
     pcmBytesPerSample_ = pcmBits / 8;
@@ -877,9 +896,12 @@ class ExclusiveSession {
     PropVariantClear(&posVar);
     ring_.markEof(false);
     skipUntilTs100ns_.store(clampedSec > 0.02 ? target100ns : -1, std::memory_order_release);
-    framesRendered_.store(
-        static_cast<uint64_t>(std::llround(clampedSec * static_cast<double>(pcmRate))),
-        std::memory_order_relaxed);
+    const uint64_t targetFrames = static_cast<uint64_t>(std::llround(clampedSec * static_cast<double>(pcmRate)));
+    framesRendered_.store(targetFrames, std::memory_order_relaxed);
+    framesAudible_.store(targetFrames, std::memory_order_release);
+    clockFlowing_.store(false, std::memory_order_release);
+    needHwAnchor_.store(true, std::memory_order_release);
+    firstSampleAligned_ = (clampedSec > 0.02);
   }
 
   void runLoop() {
@@ -949,15 +971,29 @@ class ExclusiveSession {
               writeLen -= static_cast<DWORD>(trimBytes);
               const LONGLONG actualStart100ns = sampleTs
                   + static_cast<LONGLONG>(std::llround(static_cast<double>(trimFrames) * 10000000.0 / pcmRate_));
-              framesRendered_.store(
-                  static_cast<uint64_t>(std::llround((static_cast<double>(actualStart100ns) / 10000000.0) * pcmRate_)),
-                  std::memory_order_relaxed);
+              const uint64_t alignedFrames =
+                  static_cast<uint64_t>(std::llround((static_cast<double>(actualStart100ns) / 10000000.0) * pcmRate_));
+              framesRendered_.store(alignedFrames, std::memory_order_relaxed);
+              framesAudible_.store(alignedFrames, std::memory_order_release);
+              needHwAnchor_.store(true, std::memory_order_release);
             } else {
-              framesRendered_.store(
-                  static_cast<uint64_t>(std::llround((static_cast<double>(sampleTs) / 10000000.0) * pcmRate_)),
-                  std::memory_order_relaxed);
+              const uint64_t alignedFrames =
+                  static_cast<uint64_t>(std::llround((static_cast<double>(sampleTs) / 10000000.0) * pcmRate_));
+              framesRendered_.store(alignedFrames, std::memory_order_relaxed);
+              framesAudible_.store(alignedFrames, std::memory_order_release);
+              needHwAnchor_.store(true, std::memory_order_release);
             }
             skipUntilTs100ns_.store(-1, std::memory_order_release);
+            firstSampleAligned_ = true;
+          } else if (!firstSampleAligned_ && sampleTs >= 0) {
+            firstSampleAligned_ = true;
+            if (sampleTs > 0 && sampleTs < 50000000) {
+              const uint64_t alignedFrames =
+                  static_cast<uint64_t>(std::llround((static_cast<double>(sampleTs) / 10000000.0) * pcmRate_));
+              framesRendered_.store(alignedFrames, std::memory_order_relaxed);
+              framesAudible_.store(alignedFrames, std::memory_order_release);
+              needHwAnchor_.store(true, std::memory_order_release);
+            }
           }
           ring_.write(writePtr, writeLen, stopRequested_, seekPending_);
           mbuf->Unlock();
@@ -996,6 +1032,9 @@ class ExclusiveSession {
     }
 
     std::vector<uint8_t> pcmScratch(static_cast<size_t>(bufferFrames_) * pcmFrameBytes);
+    bool hwAnchorSet = false;
+    UINT64 hwAnchorDevPos = 0;
+    uint64_t hwAnchorTrackFrames = 0;
 
     while (!stopRequested_.load(std::memory_order_acquire)) {
       DWORD waitRes = WaitForSingleObject(wakeEvent_, 250);
@@ -1016,6 +1055,8 @@ class ExclusiveSession {
       if (paused_.load(std::memory_order_relaxed) || seekPending_.load(std::memory_order_relaxed)) {
         std::memset(outData, 0, static_cast<size_t>(bufferFrames_) * wireBlockAlign_);
         renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT);
+        clockFlowing_.store(false, std::memory_order_release);
+        hwAnchorSet = false;
         continue;
       }
 
@@ -1026,6 +1067,7 @@ class ExclusiveSession {
       if (gotFrames == 0 && ring_.isDrainedAndEof()) {
         std::memset(outData, 0, static_cast<size_t>(bufferFrames_) * wireBlockAlign_);
         renderClient_->ReleaseBuffer(bufferFrames_, AUDCLNT_BUFFERFLAGS_SILENT);
+        clockFlowing_.store(false, std::memory_order_release);
         ended_.store(true, std::memory_order_relaxed);
         continue;
       }
@@ -1051,7 +1093,37 @@ class ExclusiveSession {
         break;
       }
       if (gotFrames > 0) {
-        framesRendered_.fetch_add(gotFrames, std::memory_order_relaxed);
+        const uint64_t submitted = framesRendered_.fetch_add(gotFrames, std::memory_order_relaxed) + gotFrames;
+        if (needHwAnchor_.exchange(false, std::memory_order_acquire)) {
+          hwAnchorSet = false;
+        }
+        if (audioClock_ && clockFreq_ > 0 && pcmRate_ > 0) {
+          UINT64 devPos = 0;
+          if (SUCCEEDED(audioClock_->GetPosition(&devPos, nullptr))) {
+            LARGE_INTEGER nowQpc;
+            QueryPerformanceCounter(&nowQpc);
+            if (!hwAnchorSet) {
+              hwAnchorSet = true;
+              const UINT64 prerollDev =
+                  static_cast<UINT64>((static_cast<double>(bufferFrames_) / static_cast<double>(pcmRate_)) * static_cast<double>(clockFreq_));
+              hwAnchorDevPos = devPos + prerollDev;
+              hwAnchorTrackFrames = framesAudible_.load(std::memory_order_acquire);
+              clockFlowing_.store(false, std::memory_order_release);
+            } else if (devPos >= hwAnchorDevPos) {
+              const uint64_t playedDelta =
+                  static_cast<uint64_t>((static_cast<double>(devPos - hwAnchorDevPos) * static_cast<double>(pcmRate_)) / static_cast<double>(clockFreq_));
+              framesAudible_.store(std::min<uint64_t>(submitted, hwAnchorTrackFrames + playedDelta), std::memory_order_release);
+              clockSampleQpc_.store(nowQpc.QuadPart, std::memory_order_relaxed);
+              clockFlowing_.store(true, std::memory_order_release);
+            }
+          }
+        } else {
+          const uint64_t minBase = framesAudible_.load(std::memory_order_acquire);
+          const uint64_t fallbackAudible = submitted > bufferFrames_ ? std::max(minBase, submitted - bufferFrames_) : minBase;
+          framesAudible_.store(fallbackAudible, std::memory_order_release);
+        }
+      } else {
+        clockFlowing_.store(false, std::memory_order_release);
       }
     }
 
@@ -1062,6 +1134,7 @@ class ExclusiveSession {
   }
 
   void cleanupResources() {
+    audioClock_.reset();
     renderClient_.reset();
     audioClient_.reset();
     device_.reset();
@@ -1082,6 +1155,9 @@ class ExclusiveSession {
   ComPtr<IMMDevice> device_;
   ComPtr<IAudioClient> audioClient_;
   ComPtr<IAudioRenderClient> renderClient_;
+  ComPtr<IAudioClock> audioClock_;
+  UINT64 clockFreq_ = 0;
+  LARGE_INTEGER qpcFreq_{};
   ComPtr<IStream> memStream_;
   ComPtr<IMFByteStream> mfByteStream_;
   ComPtr<IMFSourceReader> reader_;
@@ -1103,6 +1179,11 @@ class ExclusiveSession {
   std::atomic<bool> ended_{false};
   std::atomic<bool> deviceLost_{false};
   std::atomic<uint64_t> framesRendered_{0};
+  std::atomic<uint64_t> framesAudible_{0};
+  std::atomic<LONGLONG> clockSampleQpc_{0};
+  std::atomic<bool> clockFlowing_{false};
+  std::atomic<bool> needHwAnchor_{true};
+  bool firstSampleAligned_ = false;
   bool readerPrimed_ = false;
   std::atomic<LONGLONG> skipUntilTs100ns_{-1};
 

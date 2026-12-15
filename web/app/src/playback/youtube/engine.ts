@@ -186,6 +186,8 @@ export class YouTubeEngine {
     bitDepth: number;
     channels: number;
   } | null = null;
+  /** Guards against stale pre-seek IPC snapshots snapping the playhead backward right after seekControl(). */
+  private lastExclusiveSeek: { atMs: number; sec: number } | null = null;
   /** Cancels any in-flight addon segment download for exclusive mode when superseded or stopped. */
   private exclusiveFetchAbort: AbortController | null = null;
   /** Stops the loaded track's addon lookup and second look; a new load, a stop, or a revert ends them. */
@@ -227,10 +229,30 @@ export class YouTubeEngine {
 
   syncExclusiveSnapshot(snap: { currentTimeSec: number; durationSec: number; paused: boolean }): void {
     if (!this.exclusiveSession) return;
-    this.exclusiveSession.currentTimeSec = snap.currentTimeSec;
-    this.exclusiveSession.syncedAtMs = performance.now();
+    const now = performance.now();
+    if (this.lastExclusiveSeek) {
+      const age = now - this.lastExclusiveSeek.atMs;
+      if (age < 350 && Math.abs(snap.currentTimeSec - this.lastExclusiveSeek.sec) > 0.35) {
+        return;
+      }
+      if (age >= 350) this.lastExclusiveSeek = null;
+    }
     if (snap.durationSec > 0) this.exclusiveSession.durationSec = snap.durationSec;
     this.exclusiveSession.paused = snap.paused;
+    if (snap.paused) {
+      this.exclusiveSession.currentTimeSec = snap.currentTimeSec;
+      this.exclusiveSession.syncedAtMs = now;
+      return;
+    }
+    // Keep the interpolated playhead monotonic across minor IPC transit jitter so LyricClock stays locked at 1.0x.
+    const predicted = this.currentTimeSec();
+    const diff = snap.currentTimeSec - predicted;
+    if (diff < 0 && diff > -0.045) {
+      this.exclusiveSession.currentTimeSec = predicted * 0.85 + snap.currentTimeSec * 0.15;
+    } else {
+      this.exclusiveSession.currentTimeSec = snap.currentTimeSec;
+    }
+    this.exclusiveSession.syncedAtMs = now;
   }
 
   playControl(): Promise<void> {
@@ -260,6 +282,7 @@ export class YouTubeEngine {
     if (this.exclusiveSession) {
       this.exclusiveSession.currentTimeSec = clamped;
       this.exclusiveSession.syncedAtMs = performance.now();
+      this.lastExclusiveSeek = { atMs: performance.now(), sec: clamped };
       void desktop?.exclusiveAudio?.seek(clamped);
       this.audio.dispatchEvent(new Event('seeked'));
       return;
@@ -270,6 +293,7 @@ export class YouTubeEngine {
   clearExclusiveSession(stopHardware = true): void {
     this.exclusiveFetchAbort?.abort();
     this.exclusiveFetchAbort = null;
+    this.lastExclusiveSeek = null;
     if (!this.exclusiveSession) return;
     this.exclusiveSession = null;
     setActiveExclusivePlayhead(null);
@@ -279,6 +303,7 @@ export class YouTubeEngine {
   async clearExclusiveSessionAsync(stopHardware = true): Promise<void> {
     this.exclusiveFetchAbort?.abort();
     this.exclusiveFetchAbort = null;
+    this.lastExclusiveSeek = null;
     if (!this.exclusiveSession) return;
     this.exclusiveSession = null;
     setActiveExclusivePlayhead(null);
@@ -661,30 +686,10 @@ export class YouTubeEngine {
       if (this.exclusiveFetchAbort === fetchAbort) this.exclusiveFetchAbort = null;
       if (this.generation !== baseGeneration) return true;
 
-      // Smooth 180ms volume fade-out while reading exact live playhead right before handoff.
-      const savedVol = this.audio.volume;
       const wasPlaying = !this.isPaused();
-      if (wasPlaying && !this.exclusiveSession && savedVol > 0.02) {
-        const steps = 6;
-        for (let i = steps - 1; i >= 0; i--) {
-          if (this.generation !== baseGeneration) {
-            this.audio.volume = savedVol;
-            return true;
-          }
-          this.audio.volume = savedVol * (i / steps);
-          await sleep(30);
-        }
-      }
-
-      if (this.generation !== baseGeneration) {
-        this.audio.volume = savedVol;
-        return true;
-      }
-
-      const handoffAt = this.currentTimeSec() + (wasPlaying ? 0.03 : 0);
+      const handoffAt = this.currentTimeSec();
       await this.player?.unload();
       this.audio.pause();
-      this.audio.volume = savedVol;
       this.proxyMedia = false;
 
       const exclusive = await openExclusivePreparedPayload(
@@ -868,10 +873,10 @@ export class YouTubeEngine {
     this.onYouTube = null;
     this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
 
-    // Direct HTTP addon URLs stream immediately via loopback/buffer (~350ms).
-    // Multi-segment DASH/HLS manifests start right away via Shaka (<500ms) and smoothly promote once buffered.
+    // Go directly into Bit-Perfect exclusive hardware output (URL or assembled DASH/HLS) when enabled,
+    // bypassing intermediate shared Shaka Hi-Res loading/crossfades.
     const wantExclusive = isEligibleAddonStreamForExclusive(resolved) && (await isExclusiveAudioRequested());
-    if (wantExclusive && resolved.transport === null) {
+    if (wantExclusive) {
       this.checkCurrent(generation);
       const fetchAbort = new AbortController();
       this.exclusiveFetchAbort = fetchAbort;
@@ -962,10 +967,6 @@ export class YouTubeEngine {
       });
     }
     await this.firstAudio(generation);
-
-    if (wantExclusive && resolved.transport !== null) {
-      void this.smoothSwapToExclusive(key, meta, resolved, generation);
-    }
 
     const { format } = resolved;
     return {

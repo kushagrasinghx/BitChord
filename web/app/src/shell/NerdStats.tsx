@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useState } from 'react';
 import { useUpgrades } from '@/addons/upgrade';
-import { getCachedExclusiveCapabilities } from '@/desktop';
+import { getCachedExclusiveCapabilities, useDesktopSettings } from '@/desktop';
 import { useParty } from '@/party/listenTogether';
 import type { AutoDJSnapshot } from '@/playback/automix';
 import type { analyzer as Analyzer } from '@/playback/automix/analysis/analyzer';
@@ -17,6 +17,8 @@ export function NerdStats() {
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const automix = usePlayer((s) => s.automix);
   const exclusive = usePlayer((s) => s.exclusiveState);
+  const desktopSettings = useDesktopSettings();
+  const bitPerfectPref = Boolean(desktopSettings.data?.bitPerfectAudio);
   const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
   if (!show || !nowPlaying) return null;
   const stream = describeStream(nowPlaying);
@@ -38,7 +40,7 @@ export function NerdStats() {
       <span className="truncate text-secondary">
         {stream ?? 'Measuring the stream…'}
         {/* The phone's "Upgrading Quality": a second look is running on the addons. */}
-        {upgrading && ' · Upgrading quality…'}
+        {upgrading && (bitPerfectPref ? ' · Upgrading To Bit-Perfect…' : ' · Upgrading quality…')}
       </span>
       {exclusiveLine && <span className="truncate text-emerald-300/85">{exclusiveLine}</span>}
       {automix && <AutomixLine videoId={nowPlaying.videoId} />}

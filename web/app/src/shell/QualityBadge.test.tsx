@@ -62,6 +62,25 @@ describe('LosslessWave', () => {
 });
 
 describe('BitPerfectMark', () => {
+  it('streams the upgrading wave loop and locks with draw-in + bloom into static when engaged', () => {
+    act(() => {
+      root.render(createElement(BitPerfectMark, { animated: true, trackKey: 'vid-bp-up' }));
+    });
+    expect(host.querySelector('path.animate-bitperfect-wave')).not.toBeNull();
+
+    act(() => {
+      root.render(createElement(BitPerfectMark, { animated: false, animateOnEnter: true, trackKey: 'vid-bp-up' }));
+    });
+    expect(host.querySelector('path.animate-bitperfect-resolve')).not.toBeNull();
+    expect(host.querySelector('g.animate-bitperfect-bloom')).not.toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(1750);
+    });
+    expect(host.querySelector('path.animate-bitperfect-resolve')).toBeNull();
+    expect(host.querySelector('path[data-solid="true"]')).not.toBeNull();
+  });
+
   it('plays the vector draw-in and bloom once on entry, then stays static', () => {
     act(() => {
       root.render(createElement(BitPerfectMark, { animateOnEnter: true, trackKey: 'vid-bp' }));

@@ -69,9 +69,16 @@ export interface Track {
   plays: string | null;
   /**
    * A row from another catalogue (a Spotify playlist) that has no YouTube
-   * Music version yet: still being looked for, or not found. Shown, never played.
+   * Music version yet: still being looked for, not found, or left out by the
+   * user when reviewing the matches. Shown, never played.
    */
-  unavailable?: 'matching' | 'missing';
+  unavailable?: 'matching' | 'missing' | 'left-out';
+  /**
+   * A row from another catalogue matched to the search's first hit because
+   * the matcher accepted none: it plays, but may be another recording (a
+   * cover, a remix, another song of that name), so it is marked for review.
+   */
+  guess?: boolean;
   /**
    * Where this row sits in a playlist the account can edit: YouTube offers
    * "Remove from playlist" in the row's own menu only then, naming the entry.

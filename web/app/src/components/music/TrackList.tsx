@@ -114,7 +114,17 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
       data-variant={variant}
       data-current={current || undefined}
       data-unavailable={unavailable}
-      title={unavailable === 'matching' ? 'Looking for this on YouTube Music…' : unavailable === 'missing' ? 'Not found on YouTube Music' : undefined}
+      title={
+        unavailable === 'matching'
+          ? 'Looking for this on YouTube Music…'
+          : unavailable === 'missing'
+            ? 'Not found on YouTube Music'
+            : unavailable === 'left-out'
+              ? 'Left out of the import'
+              : track.guess
+                ? 'Best guess: this may be a different recording. Review matches to check it.'
+                : undefined
+      }
       onDoubleClick={onPlay}
     >
       <div className={`${cell} gap-3`}>
@@ -156,6 +166,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
           <div className="flex min-w-0 items-center">
             <span className="truncate type-body text-primary">{track.title}</span>
             {track.explicit && <ExplicitBadge />}
+            {track.guess && !unavailable && <span className="ms-1.5 shrink-0 type-callout text-secondary">Best guess</span>}
           </div>
           {variant === 'album' && track.artists.length > 0 && (
             <div className="truncate type-callout">
@@ -188,7 +199,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
       <div className={`${cell} ${time[variant]} ${dimmed}`}>
         {/* The ⋯ button (TrackMenu) takes the time's place on hover, as Apple's rows do. */}
         <span className={unavailable ? undefined : 'group-focus-within/row:invisible group-hover/row:invisible group-has-[[data-open]]/row:invisible'}>
-          {unavailable === 'missing' ? 'Not found' : formatDuration(track.durationSec)}
+          {unavailable === 'missing' ? 'Not found' : unavailable === 'left-out' ? 'Left out' : formatDuration(track.durationSec)}
         </span>
         {!unavailable && (
           <TrackMenu

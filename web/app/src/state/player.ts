@@ -1738,28 +1738,15 @@ function handleFrontEnded() {
 
 let exclusiveBound = false;
 let lastExclusiveEndedKey: string | null = null;
-let lastExclusiveToastKey: string | null = null;
 
 function bindExclusiveEvents() {
   if (exclusiveBound || !desktop?.exclusiveAudio?.onStateChange) return;
   exclusiveBound = true;
   desktop.exclusiveAudio.onStateChange((st) => {
-    const prevActive = Boolean(usePlayer.getState().exclusiveState?.active);
     usePlayer.setState({ exclusiveState: st });
     const front = decks?.[active] ?? null;
     if (front?.engine.isExclusiveActive()) {
       front.engine.syncExclusiveSnapshot(st);
-      if (st.active && !st.deviceLost && !st.ended) {
-        const sig = `${st.deviceId}:${st.outputSampleRateHz}:${st.outputBitDepth}`;
-        if (!prevActive || lastExclusiveToastKey !== sig) {
-          lastExclusiveToastKey = sig;
-          const bits = st.outputBitDepth ? `${st.outputBitDepth}-bit` : '';
-          const rate = st.outputSampleRateHz ? `${+(st.outputSampleRateHz / 1000).toFixed(1)} kHz` : '';
-          const fmt = [bits, rate].filter(Boolean).join(' / ');
-          const dev = st.deviceName ? ` → ${st.deviceName}` : '';
-          toast(fmt ? `Bit-Perfect · ${fmt}${dev}` : `Bit-Perfect active${dev}`);
-        }
-      }
       if (st.deviceLost) {
         front.engine.clearExclusiveSession(true);
         toast('External DAC disconnected — switched to system output');

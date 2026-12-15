@@ -5,11 +5,13 @@ import { create } from 'zustand';
 const pings: string[] = [];
 const ended = new Set<() => void>();
 const audio = { currentTime: 0 };
+let remote = false;
 const player = create<{ nowPlaying: { videoId: string } | null; status: string }>()(() => ({ nowPlaying: null, status: 'idle' }));
 
 vi.mock('@/state/player', () => ({
   usePlayer: player,
   getAudio: () => audio,
+  isRemote: () => remote,
   onTrackEnded: (listener: () => void) => {
     ended.add(listener);
     return () => ended.delete(listener);
@@ -50,7 +52,20 @@ const playbacks = () => pings.filter((u) => u.includes('/playback')).length;
 
 describe('history reporting', () => {
   let stop: (() => void) | null = null;
-  afterEach(() => stop?.());
+  afterEach(() => {
+    stop?.();
+    remote = false;
+    player.setState({ nowPlaying: null, status: 'idle' });
+  });
+
+  it('reports nothing for a phone this computer only mirrors', async () => {
+    remote = true;
+    const before = playbacks();
+    stop = startHistoryReporting();
+    player.setState({ nowPlaying: { videoId: 'zyxwvutsrqp' }, status: 'playing' });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(playbacks()).toBe(before);
+  });
 
   it('closes a play that ran to its end, so a repeat-one loop is a new play', async () => {
     stop = startHistoryReporting();

@@ -8,7 +8,12 @@ const player = create<{ nowPlaying: { videoId: string; title: string; artist: st
   () => ({ nowPlaying: null, status: 'idle', queue: [], index: 0, deck: 0 }),
 );
 
-vi.mock('@/state/player', () => ({ usePlayer: player, getAudio: () => audio }));
+vi.mock('@/state/player', () => ({
+  usePlayer: player,
+  getAudio: () => audio,
+  isRemote: () => false,
+  getPlayhead: () => (audio ? { sec: audio.currentTime, paused: false } : null),
+}));
 vi.mock('@/extension/bridge', () => ({
   getBridge: () => ({
     call: async (_: string, payload: { track: unknown }) => {

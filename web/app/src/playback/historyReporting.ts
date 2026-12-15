@@ -5,7 +5,7 @@ import { getBridge } from '@/extension/bridge';
 import { extensionQueryKey } from '@/extension/useExtension';
 import { ensureYtAuth } from '@/extension/useYtAuth';
 import { queryClient } from '@/lib/queryClient';
-import { getAudio, onTrackEnded, usePlayer } from '@/state/player';
+import { getAudio, isRemote, onTrackEnded, usePlayer } from '@/state/player';
 import { getActiveExclusivePlayheadSec } from '@/playback/exclusiveTransport';
 import { getSignedInnertube } from './youtube/innertube';
 import { trackLog } from './trackLog';
@@ -200,6 +200,11 @@ function close(): void {
 }
 
 function sample(): void {
+  // Mirroring a phone: the phone reports its own play, and the audio here is another song, paused.
+  if (isRemote()) {
+    if (session) close();
+    return;
+  }
   const { nowPlaying, status } = usePlayer.getState();
   const videoId = nowPlaying?.videoId ?? null;
   if (session && session.videoId !== videoId) close();

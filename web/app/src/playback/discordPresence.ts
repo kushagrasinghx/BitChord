@@ -3,8 +3,7 @@ import type { DiscordNowPlaying } from '@bitchord/shared/bridge';
 import { getBridge } from '@/extension/bridge';
 import { useDiscord, useDiscordOptions } from '@/extension/useDiscord';
 import { sizedArtwork } from '@/lib/artwork';
-import { getAudio, usePlayer } from '@/state/player';
-import { getActiveExclusivePlayheadSec } from '@/playback/exclusiveTransport';
+import { getAudio, getPlayhead, isRemote, usePlayer } from '@/state/player';
 
 /**
  * Tells the extension what's playing, for the Discord card (prompt §7.2).
@@ -22,10 +21,11 @@ const ART_PX = 480;
 
 function nowPlaying(): DiscordNowPlaying | null {
   const { nowPlaying: np, queue, index } = usePlayer.getState();
-  const audio = getAudio();
+  // Mirroring a phone, the element here holds another song: the phone's playhead and the track's length count.
+  const audio = isRemote() ? null : getAudio();
   if (!np) return null;
   const durationSec = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : np.durationSec;
-  const sec = getActiveExclusivePlayheadSec() ?? audio?.currentTime ?? 0;
+  const sec = getPlayhead()?.sec ?? audio?.currentTime ?? 0;
   return {
     videoId: np.videoId,
     title: np.title,

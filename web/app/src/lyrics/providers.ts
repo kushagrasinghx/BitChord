@@ -28,8 +28,8 @@ const fromTtml = (ttml: string | null): Parsed | null => {
   const lines = parseTtml(ttml);
   return lines.length ? { lines, ttml } : null;
 };
-const fromLines = (lines: LyricLine[] | null | undefined): Parsed | null =>
-  lines?.some((l) => l.text.trim()) ? { lines, ttml: null } : null;
+const fromLines = (lines: LyricLine[] | null | undefined, lrc?: string | null): Parsed | null =>
+  lines?.some((l) => l.text.trim()) ? { lines, ttml: null, ...(lrc ? { lrc } : {}) } : null;
 const seconds = (ms: number) => (ms > 0 ? Math.floor(ms / 1000) : null);
 
 type Obj = Record<string, unknown>;
@@ -160,7 +160,7 @@ export async function unison(q: LyricsQuery): Promise<Parsed | null> {
   if (data!.format?.toLowerCase() === 'ttml') return fromTtml(text);
   if (data!.syncType?.toLowerCase() === 'plain') return fromLines(plainLines(text));
   const enhanced = parseEnhancedLrc(text);
-  return fromLines(enhanced.length ? enhanced : parseLrc(text));
+  return fromLines(enhanced.length ? enhanced : parseLrc(text), text);
 }
 
 // ---- LyricsPlus (LyricsPlus.kt) ------------------------------------------------------------------
@@ -367,7 +367,7 @@ export async function kugou(q: LyricsQuery): Promise<Parsed | null> {
     const lrc = new TextDecoder().decode(Uint8Array.from(atob(download.content), (c) => c.charCodeAt(0)));
     const stripped = stripKugouCredits(lrc);
     if (isKugouInstrumentalNotice(stripped)) return null;
-    return fromLines(parseLrc(stripped));
+    return fromLines(parseLrc(stripped), stripped);
   } catch {
     return null;
   }
@@ -392,7 +392,7 @@ export async function lrclib(q: LyricsQuery): Promise<Parsed | null> {
       .filter((h) => h.syncedLyrics?.trim())
       .sort((a, b) => Math.abs((a.duration ?? 0) - secs) - Math.abs((b.duration ?? 0) - secs))[0]?.syncedLyrics;
   }
-  return synced ? fromLines(parseLrc(synced)) : null;
+  return synced ? fromLines(parseLrc(synced), synced) : null;
 }
 
 // ---- Genius (Genius.kt) ---------------------------------------------------------------------------

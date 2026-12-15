@@ -95,9 +95,11 @@ interface DesktopApi {
     root(): Promise<string>;
   };
   downloads?: {
-    /** Saves into Music/BitChord/downloads; the full path, or null when refused. */
+    /** Saves into Music/BitChord/songs; the full path, or null when refused. */
     save(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
-    /** Shows a saved file in the file manager (the folder, given null). */
+    /** Saves lyrics (`.ttml` or `.lrc`) into Music/BitChord/lyrics; the full path, or null when refused. */
+    saveLyrics?(name: string, extension: 'ttml' | 'lrc', content: string): Promise<string | null>;
+    /** Shows a saved file in the file manager (the songs folder, given null). */
     reveal(path: string | null): Promise<boolean>;
   };
   config?: {

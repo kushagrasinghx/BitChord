@@ -4,6 +4,7 @@ import type { Parsed } from './parse';
 import * as providers from './providers';
 import { enabledSources, useLyricsSettings } from './settings';
 import { artistForLyricsSearch, forLyricsSearch, sourceById, type LyricsSourceId } from './sources';
+import { writeLrc } from './lrc';
 import { writeTtml } from './ttml';
 
 /**
@@ -35,6 +36,10 @@ export interface LyricsResult {
   lines: LyricLine[];
   /** What am-lyrics renders: the provider's own TTML, or ours written from the lines. */
   ttml: string;
+  /** The provider's `.lrc` document, or serialized `.lrc` from the lines. */
+  lrc?: string;
+  /** Native wire format the winning provider returned (`ttml` vs `lrc`). */
+  rawFormat?: 'ttml' | 'lrc';
   wordSynced: boolean;
   synced: boolean;
 }
@@ -63,11 +68,14 @@ export function forgetLyrics() {
 
 function toResult(source: LyricsSourceId, parsed: Parsed): LyricsResult {
   const lines = withBackgroundVocals(parsed.lines);
+  const rawFormat: 'ttml' | 'lrc' = parsed.ttml !== null ? 'ttml' : 'lrc';
   return {
     source,
     label: sourceById(source)?.label ?? source,
     lines,
     ttml: parsed.ttml ?? writeTtml(lines),
+    lrc: parsed.lrc ?? writeLrc(lines),
+    rawFormat,
     wordSynced: lines.some((l) => l.words.length),
     synced: lines.some((l) => l.timeMs > 0 || l.words.length),
   };

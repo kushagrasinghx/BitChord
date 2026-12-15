@@ -24,6 +24,8 @@ export interface FetchAudioOptions {
   onProgress?: (read: number, total: number) => void;
   /** Ask as the signed-in user first, for YouTube Premium's ~256 kbps Opus (downloads; analysis doesn't need it). */
   premium?: boolean;
+  /** Prefer AAC in MP4 (`.m4a`) over WebM/Opus (used by audio downloads). */
+  preferM4a?: boolean;
 }
 
 /** googlevideo serves a direct URL in ranges; Android (vivi/InnerTubeX) asks for 512 KiB–1 MiB at a time. */
@@ -39,9 +41,9 @@ const MAX_BYTES = 40 * 1024 * 1024;
 export async function fetchTrackAudio(
   videoId: string,
   signal?: AbortSignal,
-  { maxBytes = MAX_BYTES, onProgress, premium = false }: FetchAudioOptions = {},
+  { maxBytes = MAX_BYTES, onProgress, premium = false, preferM4a = false }: FetchAudioOptions = {},
 ): Promise<TrackAudio> {
-  let source = await resolveAudioUrl(videoId, undefined, premium);
+  let source = await resolveAudioUrl(videoId, undefined, premium, preferM4a);
   const parts: Uint8Array[] = [];
   let at = 0;
   let refusals = 0;
@@ -54,7 +56,7 @@ export async function fetchTrackAudio(
       // googlevideo sometimes refuses a URL part-way through; a fresh one
       // (another player response) carries on from the same byte.
       refusals++;
-      source = await resolveAudioUrl(videoId, source.itag, premium);
+      source = await resolveAudioUrl(videoId, source.itag, premium, preferM4a);
       continue;
     }
     if (!response.ok) throw new Error(`audio fetch HTTP ${response.status} at byte ${at}`);
@@ -81,6 +83,7 @@ async function resolveAudioUrl(
   videoId: string,
   itag?: number,
   premium = false,
+  preferM4a = false,
 ): Promise<{ url: URL; total: number; itag: number; musicVideo: boolean; mime: string }> {
   const { info, client, yt } = await resolveAsPlayerWould(videoId, premium);
   const audio = (info.streaming_data?.adaptive_formats ?? []).filter(
@@ -88,7 +91,9 @@ async function resolveAudioUrl(
   );
   const pick = (mime: string) =>
     audio.filter((f) => f.mime_type.startsWith(mime)).sort((a, b) => b.bitrate - a.bitrate)[0];
-  const format = (itag !== undefined ? audio.find((f) => f.itag === itag) : undefined) ?? pick('audio/webm') ?? pick('audio/mp4');
+  const format =
+    (itag !== undefined ? audio.find((f) => f.itag === itag) : undefined) ??
+    (preferM4a ? pick('audio/mp4') ?? pick('audio/webm') : pick('audio/webm') ?? pick('audio/mp4'));
   if (!format) throw new Error('no direct audio URL (SABR only)');
   if (itag !== undefined && format.itag !== itag) throw new Error('the format changed between requests');
 

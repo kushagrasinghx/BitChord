@@ -5,51 +5,78 @@ import { extname, join, normalize, relative, sep } from 'node:path';
 import { ensureAppFolders } from './appPaths';
 
 /**
- * Downloads land in the app's own folder (Music/BitChord/downloads). The page
- * sends a name and the bytes; the name is cleaned here, never trusted as a path,
- * and only files inside that folder can be revealed.
+ * Saved songs land in `Music/BitChord/songs` and matching lyrics land in
+ * `Music/BitChord/lyrics`. The page sends a name and bytes/text; filenames are
+ * sanitised here and only files inside those folders can be revealed.
  */
 const MAX_BYTES = 1024 * 1024 * 1024;
+const MAX_LYRICS_BYTES = 8 * 1024 * 1024;
 const AUDIO_EXTENSIONS = new Set(['.flac', '.m4a', '.mp3', '.opus', '.ogg', '.webm', '.wav', '.aac', '.alac', '.mp4']);
+const LYRICS_EXTENSIONS = new Set(['.ttml', '.lrc']);
 
-function downloadsDir(): string {
-  return join(ensureAppFolders(), 'downloads');
+function songsDir(): string {
+  return join(ensureAppFolders(), 'songs');
+}
+
+function lyricsDir(): string {
+  return join(ensureAppFolders(), 'lyrics');
 }
 
 /** "AC/DC: Back in Black?" → "AC-DC- Back in Black", trimmed of what Windows refuses. */
-function cleanName(name: string): string {
+export function cleanFileName(name: string): string {
   const cleaned = name
-    .replace(/[\u0000-\u001f<>:"/\|?*]+/g, '-')
+    .replace(/[\u0000-\u001f<>:"/\\|?*]+/g, '-')
     .replace(/[. ]+$/g, '')
     .trim()
     .slice(0, 150);
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(cleaned) || !cleaned ? 'Track' : cleaned;
 }
 
-/** Writes [bytes] as [name].[extension] (numbered when taken) and returns the full path, or null if refused. */
+/** Writes [bytes] as [name].[extension] into `BitChord/songs` and returns its full path, or null if refused. */
 export async function saveDownload(name: unknown, extension: unknown, bytes: unknown): Promise<string | null> {
   if (typeof name !== 'string' || typeof extension !== 'string' || !(bytes instanceof Uint8Array)) return null;
   const ext = `.${extension.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
   if (!AUDIO_EXTENSIONS.has(ext) || bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) return null;
-  const dir = downloadsDir();
-  const base = cleanName(name);
+  const dir = songsDir();
+  const base = cleanFileName(name);
   let path = join(dir, base + ext);
   for (let n = 2; existsSync(path); n++) path = join(dir, `${base} (${n})${ext}`);
   await writeFile(path, bytes);
   return path;
 }
 
-/** Shows [path] in the file manager, if it's a download; otherwise opens the downloads folder. */
+/** Writes [content] as [name].[extension] (`.ttml` or `.lrc`) into `BitChord/lyrics`. */
+export async function saveLyrics(name: unknown, extension: unknown, content: unknown): Promise<string | null> {
+  if (typeof name !== 'string' || typeof extension !== 'string' || typeof content !== 'string') return null;
+  const ext = `.${extension.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+  if (!LYRICS_EXTENSIONS.has(ext) || !content.trim()) return null;
+  const encoded = Buffer.from(content, 'utf8');
+  if (encoded.byteLength > MAX_LYRICS_BYTES) return null;
+  const dir = lyricsDir();
+  const base = cleanFileName(name);
+  const path = join(dir, base + ext);
+  await writeFile(path, encoded);
+  return path;
+}
+
+function isInside(parent: string, target: string, allowed: Set<string>): boolean {
+  const rel = relative(parent, target);
+  return Boolean(
+    rel && !rel.startsWith('..') && !rel.includes(`..${sep}`) && allowed.has(extname(target).toLowerCase()) && existsSync(target),
+  );
+}
+
+/** Shows [path] in the file manager, if it's a saved song or lyrics file; otherwise opens `BitChord/songs`. */
 export function revealDownload(path: unknown): boolean {
-  const dir = downloadsDir();
+  const songs = songsDir();
+  const lyrics = lyricsDir();
   if (typeof path === 'string') {
     const target = normalize(path);
-    const rel = relative(dir, target);
-    if (rel && !rel.startsWith('..') && !rel.includes(`..${sep}`) && AUDIO_EXTENSIONS.has(extname(target).toLowerCase()) && existsSync(target)) {
+    if (isInside(songs, target, AUDIO_EXTENSIONS) || isInside(lyrics, target, LYRICS_EXTENSIONS)) {
       shell.showItemInFolder(target);
       return true;
     }
   }
-  void shell.openPath(dir);
+  void shell.openPath(songs);
   return false;
 }

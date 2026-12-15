@@ -80,6 +80,7 @@ export function useScrubber(pausedByHost = false) {
   const status = usePlayer((s) => s.status);
   const deck = usePlayer((s) => s.deck);
   const mixing = usePlayer((s) => s.mixing);
+  const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const seek = usePlayer((s) => s.seek);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -137,7 +138,7 @@ export function useScrubber(pausedByHost = false) {
       cancelAnimationFrame(frame);
       audio.removeEventListener('seeked', onSeeked);
     };
-  }, [status, deck, dragging, mixing, pausedByHost, nowPlaying?.videoId, nowPlaying?.durationSec]);
+  }, [status, deck, dragging, mixing, exclusiveActive, pausedByHost, nowPlaying?.videoId, nowPlaying?.durationSec]);
 
   const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();

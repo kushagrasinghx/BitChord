@@ -2,7 +2,7 @@
 import { Infinity as InfinityIcon, MoreHorizontal, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
-import { desktop } from '@/desktop';
+import { desktop, useBitPerfectBypass } from '@/desktop';
 import { Artwork } from '@/components/music/Artwork';
 import { formatDuration } from '@/components/music/links';
 import { autoplaySectionStart, upcomingUserQueueIndices, type QueueEntry } from '@/playback/queue/timeline';
@@ -119,6 +119,8 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
   const repeat = usePlayer((s) => s.repeat);
   const crossfadeSec = usePlayer((s) => s.crossfadeSec);
   const automix = usePlayer((s) => s.automix);
+  const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
+  const mixerBypassed = useBitPerfectBypass(exclusiveActive);
   const { clearUpNext, setAutoplay, setCrossfade, move } = usePlayer.getState();
   const automixWarning = useTurnOnAutomix();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -174,13 +176,18 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
         </button>
         {anchor && (
           <Menu anchor={anchor} onClose={close} label="Playback options">
-            <MenuHeader>Crossfade</MenuHeader>
+            <MenuHeader>{mixerBypassed ? 'Crossfade · Unavailable on Bit-Perfect' : 'Crossfade'}</MenuHeader>
             {CROSSFADE_CHOICES.map((seconds) => (
-              <MenuItem key={seconds} checked={!automix && crossfadeSec === seconds} onSelect={() => (close(), setCrossfade(seconds))}>
+              <MenuItem
+                key={seconds}
+                disabled={mixerBypassed}
+                checked={!automix && crossfadeSec === seconds}
+                onSelect={() => (close(), setCrossfade(seconds))}
+              >
                 {seconds === 0 ? 'Off' : `${seconds} seconds`}
               </MenuItem>
             ))}
-            <MenuItem checked={automix} onSelect={() => (close(), automixWarning.turnOn())}>
+            <MenuItem disabled={mixerBypassed} checked={automix} onSelect={() => (close(), automixWarning.turnOn())}>
               Automix
             </MenuItem>
           </Menu>

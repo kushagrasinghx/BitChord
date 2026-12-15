@@ -6,8 +6,12 @@ import { extensionQueryKey } from '@/extension/useExtension';
 import { ensureYtAuth } from '@/extension/useYtAuth';
 import { queryClient } from '@/lib/queryClient';
 import { getAudio, onTrackEnded, usePlayer } from '@/state/player';
+import { getActiveExclusivePlayheadSec } from '@/playback/exclusiveTransport';
 import { getSignedInnertube } from './youtube/innertube';
 import { trackLog } from './trackLog';
+
+/** Where the song in front is: Bit-Perfect's hardware clock while it plays, else the element. */
+const readSec = () => getActiveExclusivePlayheadSec() ?? getAudio()?.currentTime;
 
 /** Settings › Share Listening Activity: whether plays go to the account's YouTube Music history. On by default, as on the phone. */
 export const useHistorySettings = create<{ share: boolean; setShare: (on: boolean) => void }>()(
@@ -202,8 +206,8 @@ function sample(): void {
   if (!videoId) return;
   if (status === 'paused') {
     if (session && session.videoId === videoId) {
-      const audio = getAudio();
-      if (audio) session.heard = Math.max(session.heard, audio.currentTime);
+      const sec = readSec();
+      if (sec !== undefined) session.heard = Math.max(session.heard, sec);
       void flush(session, session.heard);
     }
     return;
@@ -223,9 +227,8 @@ function sample(): void {
     return;
   }
 
-  const audio = getAudio();
-  if (!audio) return;
-  const position = audio.currentTime;
+  const position = readSec();
+  if (position === undefined) return;
   session.heard = Math.max(session.heard, position);
   const current = session;
   if (!current.atrSent && position >= current.tracking.atrAfterSec && current.tracking.atr) {
@@ -254,8 +257,8 @@ export function startHistoryReporting(): () => void {
   // loop keeps the same video, so it is only a new play this way, and the queue's last song
   // gets its closing report instead of reading as abandoned at the last 30 s sample.
   const offEnded = onTrackEnded(() => {
-    const audio = getAudio();
-    if (session && audio) session.heard = Math.max(session.heard, audio.currentTime);
+    const sec = readSec();
+    if (session && sec !== undefined) session.heard = Math.max(session.heard, sec);
     close();
   });
   const timer = setInterval(sample, SAMPLE_MS);
@@ -263,8 +266,8 @@ export function startHistoryReporting(): () => void {
     if (document.visibilityState === 'hidden' && session) void flush(session, session.heard);
   };
   const onUnload = () => {
-    const audio = getAudio();
-    if (session && audio) session.heard = Math.max(session.heard, audio.currentTime);
+    const sec = readSec();
+    if (session && sec !== undefined) session.heard = Math.max(session.heard, sec);
     close();
   };
   document.addEventListener('visibilitychange', onHide);

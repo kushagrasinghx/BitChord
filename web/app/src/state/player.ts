@@ -22,6 +22,9 @@ import {
 } from '@/playback/queue/timeline';
 import { summary } from '@/addons/format';
 import type { ResolvedAddonStream } from '@/addons/resolve';
+import { desktop, exclusiveDevicesKey, getCachedDesktopSettings, isBitPerfectEligibleDevice, type ExclusiveAudioState } from '@/desktop';
+import { getExclusiveFallbackReason } from '@/playback/exclusiveTransport';
+import { toast } from '@/state/toast';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
 import { useKaraoke } from '@/playback/karaoke/store';
 import { trackLog } from '@/playback/trackLog';
@@ -57,6 +60,8 @@ export interface AudioPipelineRuntime {
   bufferedAheadSec: number | null;
   playbackRate: number | null;
   deckGain: number;
+  exclusive?: ExclusiveAudioState | null;
+  exclusiveFallbackReason?: string | null;
 }
 
 export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'buffering' | 'error';
@@ -100,6 +105,8 @@ interface PlayerState extends Settings {
   automixState: AutoDJSnapshot | null;
   /** A loop mix is playing from its decks: read the position from getPlayhead(), not the element. */
   mixing: boolean;
+  /** Live native Bit-Perfect state when exclusive hardware pass-through is driving playback. */
+  exclusiveState: ExclusiveAudioState | null;
 
   /** Plays [tracks] as the context (an album, a playlist), from [startIndex]. */
   playTracks: (tracks: Track[], startIndex: number, source: QueueSource) => void;
@@ -222,11 +229,15 @@ export function revertToOriginal(): boolean {
 export function getPlayhead(): { sec: number; paused: boolean } | null {
   const r = remote();
   if (r) return r.playhead();
-  const audio = getAudio();
+  const front = decks?.[active] ?? null;
+  const audio = front?.audio ?? null;
   const { mixing, nowPlaying } = usePlayer.getState();
   if (mixing && graph && nowPlaying) {
     const sec = graph.dj.mixPlayhead(nowPlaying.videoId);
     if (sec !== null) return { sec, paused: false };
+  }
+  if (front?.engine.isExclusiveActive() && (!prefetching || prefetching.startPlay)) {
+    return { sec: front.engine.currentTimeSec(), paused: front.engine.isPaused() };
   }
   // Karaoke's cut holds the sound back a fixed amount: the lyrics follow what is heard.
   if (audio && (!prefetching || prefetching.startPlay)) {
@@ -236,11 +247,34 @@ export function getPlayhead(): { sec: number; paused: boolean } | null {
   return null;
 }
 
-/** Live runtime snapshot of the active Web Audio / HTMLAudioElement graph for the Audio Pipeline dialog. */
+/**
+ * Output pipeline latency in seconds between media decode and audible speaker sound.
+ * Native Bit-Perfect mode already measures the hardware DAC clock directly; Web Audio / shared
+ * OS mixers (especially Bluetooth) delay sound behind `audio.currentTime` by `baseLatency + outputLatency`.
+ */
+export function getAudioOutputDelaySec(): number {
+  if (remote()) return 0;
+  const deck = decks?.[active] ?? null;
+  if (deck?.engine.isExclusiveActive()) return 0;
+  const ctx = graph?.ctx ?? null;
+  if (!ctx) return 0;
+  const base = typeof ctx.baseLatency === 'number' && Number.isFinite(ctx.baseLatency) ? ctx.baseLatency : 0;
+  const out =
+    'outputLatency' in ctx &&
+    typeof (ctx as AudioContext & { outputLatency?: number }).outputLatency === 'number' &&
+    Number.isFinite((ctx as AudioContext & { outputLatency?: number }).outputLatency)
+      ? (ctx as AudioContext & { outputLatency: number }).outputLatency
+      : 0;
+  return Math.min(0.6, Math.max(0, base + out));
+}
+
+/** Live runtime snapshot of the active Web Audio / HTMLAudioElement / WASAPI Exclusive graph for Audio Pipeline. */
 export function getAudioPipelineRuntime(): AudioPipelineRuntime {
   const deck = decks?.[active] ?? null;
   const audio = deck?.audio ?? null;
   const ctx = graph?.ctx ?? null;
+  const exclusive = usePlayer.getState().exclusiveState;
+  const exclusiveActive = Boolean(exclusive?.active && deck?.engine.isExclusiveActive());
 
   let bufferedAheadSec: number | null = null;
   if (audio && audio.buffered.length > 0) {
@@ -266,15 +300,25 @@ export function getAudioPipelineRuntime(): AudioPipelineRuntime {
   const outputLatencySec = ctx && 'outputLatency' in ctx ? (ctx as AudioContext & { outputLatency?: number }).outputLatency : undefined;
 
   return {
-    webAudioActive: ctx !== null,
-    audioContextState: ctx?.state ?? null,
-    outputSampleRateHz: ctx?.sampleRate ?? null,
-    baseLatencyMs: typeof baseLatencySec === 'number' && Number.isFinite(baseLatencySec) && baseLatencySec > 0 ? Math.round(baseLatencySec * 1000) : null,
-    outputLatencyMs: typeof outputLatencySec === 'number' && Number.isFinite(outputLatencySec) && outputLatencySec > 0 ? Math.round(outputLatencySec * 1000) : null,
-    sinkId: sinkFromCtx ?? sinkFromAudio,
-    bufferedAheadSec: bufferedAheadSec !== null ? Math.round(bufferedAheadSec * 10) / 10 : null,
-    playbackRate: audio && Number.isFinite(audio.playbackRate) ? audio.playbackRate : null,
-    deckGain: deck?.gain ?? 1,
+    webAudioActive: exclusiveActive ? false : ctx !== null,
+    audioContextState: exclusiveActive ? null : (ctx?.state ?? null),
+    outputSampleRateHz: exclusiveActive ? (exclusive!.outputSampleRateHz || null) : (ctx?.sampleRate ?? null),
+    baseLatencyMs: exclusiveActive
+      ? null
+      : typeof baseLatencySec === 'number' && Number.isFinite(baseLatencySec) && baseLatencySec > 0
+        ? Math.round(baseLatencySec * 1000)
+        : null,
+    outputLatencyMs: exclusiveActive
+      ? (exclusive!.latencyMs > 0 ? Math.round(exclusive!.latencyMs) : null)
+      : typeof outputLatencySec === 'number' && Number.isFinite(outputLatencySec) && outputLatencySec > 0
+        ? Math.round(outputLatencySec * 1000)
+        : null,
+    sinkId: exclusiveActive ? (exclusive!.deviceId || null) : (sinkFromCtx ?? sinkFromAudio),
+    bufferedAheadSec: exclusiveActive ? null : bufferedAheadSec !== null ? Math.round(bufferedAheadSec * 10) / 10 : null,
+    playbackRate: exclusiveActive ? 1 : audio && Number.isFinite(audio.playbackRate) ? audio.playbackRate : null,
+    deckGain: exclusiveActive ? 1 : (deck?.gain ?? 1),
+    exclusive: exclusiveActive ? exclusive : null,
+    exclusiveFallbackReason: exclusiveActive ? null : getExclusiveFallbackReason(),
   };
 }
 
@@ -307,13 +351,23 @@ function getDecks(): Promise<Deck[]> {
         // video's own ("Doja Cat - Woman" by "dojacatVEVO") would replace them.
         const { queue, index } = usePlayer.getState();
         const entry = queue[index];
+        const paused = deck.engine.isPaused();
+        usePlayer.setState((s) => ({
+          deck: s.deck + 1,
+          status: paused ? 'paused' : 'playing',
+        }));
         applyTrack(track, entry?.track.videoId === track.videoId ? entry.track : undefined);
+        deck.audio.dispatchEvent(new Event('seeked'));
+        updatePositionState();
+        for (const listener of userSeekListeners) listener();
+        syncAutomix();
       };
       engine.onMergeSource = (videoId, meta, stream) => swapSourceUpgrade(deck, videoId, meta, stream);
       bindElement(deck, n);
       return deck;
     });
     applyVolumes();
+    bindExclusiveEvents();
     // For browser-driven tests: the elements aren't in the DOM.
     if (import.meta.env.DEV) Object.defineProperty(window, '__bcAudio', { get: getAudio, configurable: true });
     return decks;
@@ -349,8 +403,24 @@ export function pauseForSleep(): void {
   else if (status === 'loading') usePlayer.setState({ status: 'paused' });
 }
 
+/** Bit-Perfect has no gain to turn down: Mute holds the hardware while the player still reads as playing. */
+let exclusiveMuteHold = false;
+
 function applyVolumes() {
-  const { volume, muted } = usePlayer.getState();
+  const { volume, muted, status } = usePlayer.getState();
+  const front = decks?.[active];
+  if (front?.engine.isExclusiveActive()) {
+    // True bit-perfect pass-through: keep gain bypassed at 1.0; only hardware silence on Mute.
+    if (muted && status === 'playing' && !front.engine.isPaused()) {
+      exclusiveMuteHold = true;
+      front.engine.pauseControl();
+    } else if (!muted && exclusiveMuteHold) {
+      exclusiveMuteHold = false;
+      if (status === 'playing' && front.engine.isPaused()) void front.engine.playControl();
+    }
+    return;
+  }
+  exclusiveMuteHold = false;
   const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
   if (graph) {
     // Routed through Web Audio: the elements stay at 1 and the graph carries volume and the fade.
@@ -528,9 +598,21 @@ useKaraoke.subscribe((state, before) => {
   });
 });
 
+/** syncAutomix held the mix back until something plays. */
+let automixDeferred = false;
+
 /** Starts or stops the mix loop to match the setting; the first start builds the graph. */
 function syncAutomix() {
-  if (!usePlayer.getState().automix) {
+  const { automix, status } = usePlayer.getState();
+  automixDeferred = false;
+  if (!automix || decks?.[active]?.engine.isExclusiveActive()) {
+    graph?.dj.stop();
+    return;
+  }
+  // With Bit-Perfect on, a live AudioContext opened while nothing plays (a startup restore) would hold
+  // the output device in shared mode; the mix starts with the first 'playing' instead (bindElement).
+  if (status !== 'playing' && status !== 'buffering' && getCachedDesktopSettings()?.bitPerfectAudio) {
+    automixDeferred = true;
     graph?.dj.stop();
     return;
   }
@@ -747,6 +829,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   nextPulse: 0,
   automixState: null,
   mixing: false,
+  exclusiveState: null,
 
   playTracks(tracks, startIndex, source) {
     if (!tracks.length) return;
@@ -884,8 +967,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     const r = remote();
     if (r) return r.previous();
     const { index, queue, repeat } = get();
-    const audio = getAudio();
-    if (audio && audio.currentTime > BACK_RESTARTS_AFTER_SEC) return get().seek(0);
+    const sec = getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0;
+    if (sec > BACK_RESTARTS_AFTER_SEC) return get().seek(0);
     if (index > 0) void startAt(index - 1);
     else if (repeat === 'all' && queue.length > 1) void startAt(queue.length - 1);
     else return get().seek(0);
@@ -897,7 +980,9 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     if (r) return r.togglePlay();
     // A loop mix holds both elements paused: settle it onto a playing song first.
     if (graph?.dj.loopMixing) cancelCrossfade();
-    const audio = getAudio();
+    const front = decks?.[active] ?? null;
+    const audio = front?.audio ?? null;
+    const exclusive = front?.engine.isExclusiveActive() ?? false;
     const { nowPlaying, status, index } = get();
     if (!nowPlaying) return;
     if (prefetching && prefetching.videoId === nowPlaying.videoId) {
@@ -906,20 +991,40 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       intent();
       return;
     }
-    const resuming = !audio || audio.paused || status === 'error';
+    const paused = exclusive ? front!.engine.isPaused() : !audio || audio.paused;
+    const resuming = paused || status === 'error';
     // A routed graph left suspended (no gesture when it was built) would play silence.
-    if (resuming) void graph?.ctx.resume();
+    if (resuming && !exclusive) void graph?.ctx.resume();
     // A listener in a party the host has locked: the press moves this device alone.
     if (partyHooks?.onLockedTransport(resuming)) return;
     if (!audio || status === 'error') {
       // A stopped, restored, or failed track starts again from where it was.
       void startAt(index, { startSec: audio?.currentTime ?? restoredPositionSec ?? 0 });
-    } else if (audio.paused) {
-      // In a party, a resume waits for the instant the server schedules for everyone.
-      if (!partyHooks?.shouldDeferPlay()) void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+    } else if (exclusive && exclusiveMuteHold) {
+      // Muted Bit-Perfect is already silent at the hardware: this press is a pause.
+      exclusiveMuteHold = false;
+      set({ status: 'paused' });
+    } else if (paused) {
+      if (!exclusive && prefetchedVideoId === nowPlaying.videoId && getCachedDesktopSettings()?.bitPerfectAudio) {
+        prefetchedVideoId = null;
+        void startAt(index, { startSec: audio.currentTime, autoplay: true });
+      } else if (exclusive) {
+        if (get().muted) exclusiveMuteHold = true;
+        else void front!.engine.playControl();
+        set({ status: 'playing' });
+      } else if (!partyHooks?.shouldDeferPlay()) {
+        // In a party, a resume waits for the instant the server schedules for everyone.
+        audio.muted = false;
+        void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+      }
     } else {
       cancelCrossfade();
-      audio.pause();
+      if (exclusive) {
+        front!.engine.pauseControl();
+        set({ status: 'paused' });
+      } else {
+        audio.pause();
+      }
     }
     intent();
   },
@@ -927,9 +1032,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   seek(seconds) {
     const r = remote();
     if (r) return r.seek(seconds);
-    const audio = getAudio();
+    const front = decks?.[active] ?? null;
+    const audio = front?.audio ?? null;
     const { nowPlaying } = get();
-    if (!audio || (prefetching && nowPlaying && prefetching.videoId === nowPlaying.videoId)) {
+    if (!audio || !front || (prefetching && nowPlaying && prefetching.videoId === nowPlaying.videoId)) {
       if (!nowPlaying) return;
       const limit = nowPlaying.durationSec > 0 ? nowPlaying.durationSec : seconds;
       const clamped = Math.max(0, Math.min(seconds, limit));
@@ -939,7 +1045,9 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       return;
     }
     cancelCrossfade();
-    audio.currentTime = Math.max(0, Math.min(seconds, audio.duration || seconds));
+    const limit = front.engine.durationSec();
+    const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
+    front.engine.seekControl(clamped);
     updatePositionState();
     intent();
   },
@@ -1082,7 +1190,10 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
 // ---- Loading and moving through the queue -------------------------------------------
 
 /** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
-async function startAt(at: number, { startSec = 0, auto = false, autoplay = true } = {}): Promise<void> {
+async function startAt(
+  at: number,
+  { startSec = 0, auto = false, autoplay = true, preserveDisplay = false } = {},
+): Promise<void> {
   const state = usePlayer.getState();
   let entry = state.queue[at];
   if (!entry) return;
@@ -1102,7 +1213,14 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     return;
   }
 
-  usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track, entry.aliasVideoIds), status: 'loading', error: null });
+  const initialTrack = entry.track;
+  const initialAliases = entry.aliasVideoIds;
+  usePlayer.setState((s) => ({
+    index: at,
+    nowPlaying: preserveDisplay && s.nowPlaying ? s.nowPlaying : hintOf(initialTrack, initialAliases),
+    status: 'loading',
+    error: null,
+  }));
   updateMediaSession(usePlayer.getState().nowPlaying);
   try {
     // Prefer Music Only: the song, not the video, is what the deck loads.
@@ -1125,7 +1243,14 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
     if (token !== loadToken) return;
     applyTrack(track, entry.track);
-    if (!autoplay) usePlayer.setState({ status: 'paused' });
+    if (deck.engine.isExclusiveActive()) usePlayer.setState({ status: autoplay ? 'playing' : 'paused' });
+    else if (!autoplay) usePlayer.setState({ status: 'paused' });
+    if (preserveDisplay || startSec > 0) {
+      usePlayer.setState((s) => ({ deck: s.deck + 1 }));
+      deck.audio.dispatchEvent(new Event('seeked'));
+      updatePositionState();
+      for (const listener of userSeekListeners) listener();
+    }
     afterTrackStarted();
     convertNextMusicOnly();
     syncAutomix();
@@ -1175,11 +1300,23 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
     return;
   }
   if (plan.kind === 'repeat-one') {
-    const audio = getAudio();
-    if (audio) {
+    const front = decks?.[active];
+    const audio = front?.audio;
+    if (front?.engine.isExclusiveActive()) {
+      front.engine.seekControl(0);
+      if (autoplay) {
+        void front.engine.playControl();
+        usePlayer.setState({ status: 'playing' });
+      } else {
+        front.engine.pauseControl();
+        usePlayer.setState({ status: 'paused' });
+      }
+    } else if (audio) {
       audio.currentTime = 0;
-      if (autoplay) void audio.play();
-      else usePlayer.setState({ status: 'paused' });
+      if (autoplay) {
+        audio.muted = false;
+        void audio.play();
+      } else usePlayer.setState({ status: 'paused' });
     }
     return;
   }
@@ -1338,6 +1475,7 @@ function cancelCrossfade() {
   if (!decks) return;
   // Whichever deck isn't in front stops; the one in front plays on at full volume.
   void decks[1 - active]!.engine.stop().catch(() => {});
+  decks[active]!.audio.muted = false;
   decks[active]!.gain = 1;
   applyVolumes();
   if (wasPending) loadToken++;
@@ -1350,6 +1488,7 @@ function maybeCrossfade() {
   // Karaoke cuts the front deck only, so tracks change with a straight cut while it is on.
   if (useKaraoke.getState().on) return;
   const front = decks[active]!;
+  if (front.engine.isExclusiveActive()) return;
   const remaining = front.audio.duration - front.audio.currentTime;
   if (!Number.isFinite(remaining) || remaining > state.crossfadeSec || remaining < 1) return;
   const plan = planNext(true);
@@ -1612,6 +1751,7 @@ async function swapSourceUpgrade(
   const stillPlaying = !front.audio.paused;
   if (stillPlaying) {
     try {
+      back.audio.muted = false;
       await back.audio.play();
     } catch (error: unknown) {
       if (error instanceof DOMException && error.name === 'NotAllowedError') {
@@ -1631,6 +1771,8 @@ async function swapSourceUpgrade(
     if (postPlayDrift > 0.045) {
       back.audio.currentTime = Math.max(0, front.audio.currentTime);
     }
+  } else {
+    back.audio.muted = false;
   }
 
   fade.pending = false;
@@ -1711,41 +1853,141 @@ export function onTrackEnded(listener: () => void): () => void {
   return () => endedListeners.delete(listener);
 }
 
+const userSeekListeners = new Set<() => void>();
+/** Called when the user seeks while an audio element is already loaded (even when paused). */
+export function onUserSeek(listener: () => void): () => void {
+  userSeekListeners.add(listener);
+  return () => userSeekListeners.delete(listener);
+}
+
+function handleFrontEnded() {
+  endedListeners.forEach((listener) => listener());
+  // The sleep timer's "After this song": the next one is loaded, paused.
+  if (stopAfterTrack) {
+    const done = stopAfterTrack;
+    stopAfterTrack = null;
+    if (fade?.pending) cancelCrossfade();
+    void advance(true, false).then(done);
+    return;
+  }
+  // The track ran out before the crossfade's next one could start: give up
+  // on the fade and play the next track here.
+  if (fade?.pending) cancelCrossfade();
+  // AutoMix's outgoing track ran out before the blend's midpoint (a stall): the incoming one is already playing.
+  if (graph?.dj.forceHandoff()) return;
+  // The queue moving on by itself is the user's intent, as far as a party is concerned.
+  void advance(true).then(intent);
+}
+
+let exclusiveBound = false;
+let lastExclusiveEndedKey: string | null = null;
+
+function bindExclusiveEvents() {
+  if (exclusiveBound || !desktop?.exclusiveAudio?.onStateChange) return;
+  exclusiveBound = true;
+  desktop.exclusiveAudio.onStateChange((st) => {
+    usePlayer.setState({ exclusiveState: st });
+    const front = decks?.[active] ?? null;
+    if (front?.engine.isExclusiveActive()) {
+      front.engine.syncExclusiveSnapshot(st);
+      if (st.deviceLost) {
+        const atSec = front.engine.currentTimeSec();
+        exclusiveMuteHold = false;
+        front.engine.clearExclusiveSession(true);
+        toast('External DAC disconnected — switched to system output');
+        void rebindAudioOutputMode(atSec);
+        return;
+      }
+      if (st.ended) {
+        const key = `${usePlayer.getState().deck}:${usePlayer.getState().nowPlaying?.videoId ?? ''}`;
+        if (lastExclusiveEndedKey !== key) {
+          lastExclusiveEndedKey = key;
+          front.engine.clearExclusiveSession(true);
+          handleFrontEnded();
+        }
+        return;
+      }
+      lastExclusiveEndedKey = null;
+      const nextStatus: PlayerStatus = st.paused && !exclusiveMuteHold ? 'paused' : 'playing';
+      if (!holding && !prefetching && !front.engine.isLoading() && usePlayer.getState().status !== nextStatus) {
+        usePlayer.setState({ status: nextStatus });
+      }
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = st.paused ? 'paused' : 'playing';
+      }
+      updatePositionState();
+      ensureAutoplay();
+    }
+  });
+
+  if (typeof navigator !== 'undefined' && navigator.mediaDevices?.addEventListener) {
+    let deviceChangeTimer: ReturnType<typeof setTimeout> | null = null;
+    navigator.mediaDevices.addEventListener('devicechange', () => {
+      if (deviceChangeTimer) clearTimeout(deviceChangeTimer);
+      deviceChangeTimer = setTimeout(() => {
+        deviceChangeTimer = null;
+        void (async () => {
+          void queryClient.invalidateQueries({ queryKey: exclusiveDevicesKey });
+          const settings = getCachedDesktopSettings();
+          if (!settings?.bitPerfectAudio || !desktop?.exclusiveAudio) return;
+          const { status, nowPlaying } = usePlayer.getState();
+          const front = decks?.[active];
+          if (!nowPlaying || status === 'idle' || front?.engine.isLoading()) return;
+          const devices = await desktop.exclusiveAudio.listDevices().catch(() => []);
+          const currentState = usePlayer.getState().exclusiveState;
+          const reqId = settings.bitPerfectDeviceId?.trim() || null;
+          const eligible = devices.filter(isBitPerfectEligibleDevice);
+          const target = reqId
+            ? eligible.find((d) => d.id === reqId) ?? null
+            : eligible.find((d) => d.isDefault) ??
+              eligible.find((d) => /usb/i.test(d.enumerator)) ??
+              eligible[0] ??
+              null;
+
+          const activeId = currentState?.active ? currentState.deviceId : null;
+          if ((target?.id ?? null) !== activeId && (front?.engine.isExclusiveActive() || target !== null)) {
+            await rebindAudioOutputMode();
+          }
+        })();
+      }, 600);
+    });
+  }
+}
+
+/** Re-loads the active track cleanly so changes to Bit-Perfect settings take effect immediately at the current position. */
+export async function rebindAudioOutputMode(atSecOverride?: number): Promise<void> {
+  const { index, nowPlaying, status } = usePlayer.getState();
+  if (!nowPlaying || index < 0 || status === 'idle') {
+    await desktop?.exclusiveAudio?.stop().catch(() => {});
+    return;
+  }
+  const front = decks?.[active];
+  const atSec = atSecOverride ?? front?.engine.currentTimeSec() ?? getPlayhead()?.sec ?? 0;
+  const shouldPlay = status === 'playing' || status === 'buffering';
+  await startAt(index, { startSec: atSec, autoplay: shouldPlay, preserveDisplay: true });
+}
+
 /** The elements' own events are the source of truth for play state; only the deck in front speaks. */
 function bindElement(deck: Deck, n: number) {
   const element = deck.audio;
   const inFront = () => active === n;
   const set = (status: PlayerStatus) => {
-    if (!inFront() || holding) return;
+    if (!inFront() || holding || deck.engine.isExclusiveActive()) return;
     if (prefetching && !prefetching.startPlay) return;
     if (usePlayer.getState().status === 'error' && status !== 'playing') return;
     usePlayer.setState({ status });
   };
-  element.addEventListener('playing', () => set('playing'));
+  element.addEventListener('playing', () => {
+    set('playing');
+    if (inFront() && automixDeferred) syncAutomix();
+  });
   element.addEventListener('pause', () => {
     if (!element.ended) set('paused');
   });
   element.addEventListener('waiting', () => set('buffering'));
   element.addEventListener('ended', () => {
-    if (!inFront() || holding) return;
-    endedListeners.forEach((listener) => listener());
-    // The sleep timer's "After this song": the next one is loaded, paused.
-    if (stopAfterTrack) {
-      const done = stopAfterTrack;
-      stopAfterTrack = null;
-      if (fade?.pending) cancelCrossfade();
-      void advance(true, false).then(done);
-      return;
-    }
-    // The track ran out before the crossfade's next one could start: give up
-    // on the fade and play the next track here. Waiting on it was silence for
-    // as long as that load took, which on a slow or failing load (each client
-    // gets 15 s for first audio) came to half a minute.
-    if (fade?.pending) cancelCrossfade();
-    // AutoMix's outgoing track ran out before the blend's midpoint (a stall): the incoming one is already playing.
-    if (graph?.dj.forceHandoff()) return;
-    // The queue moving on by itself is the user's intent, as far as a party is concerned.
-    void advance(true).then(intent);
+    if (!inFront() || holding || deck.engine.isExclusiveActive()) return;
+    handleFrontEnded();
   });
   element.addEventListener('timeupdate', () => {
     if (!inFront()) return;
@@ -1796,26 +2038,33 @@ function updateMediaSession(track: NowPlaying | null) {
   const player = () => usePlayer.getState();
   // Through the store, so a party hears about them like any other press.
   // A loop mix holds the elements paused while it plays: that's playing, for the keys.
-  const sounding = () => graph?.dj.loopMixing || getAudio()?.paused === false;
+  const sounding = () =>
+    graph?.dj.loopMixing ||
+    (decks?.[active]?.engine.isExclusiveActive() ? !decks[active]!.engine.isPaused() : getAudio()?.paused === false);
   handle('play', () => !sounding() && player().togglePlay());
   handle('pause', () => sounding() && player().togglePlay());
   handle('seekto', (details) => {
     if (details.seekTime !== undefined) player().seek(details.seekTime);
   });
-  handle('seekbackward', (details) => player().seek((getAudio()?.currentTime ?? 0) - (details.seekOffset ?? 10)));
-  handle('seekforward', (details) => player().seek((getAudio()?.currentTime ?? 0) + (details.seekOffset ?? 10)));
+  handle('seekbackward', (details) => player().seek((getPlayhead()?.sec ?? 0) - (details.seekOffset ?? 10)));
+  handle('seekforward', (details) => player().seek((getPlayhead()?.sec ?? 0) + (details.seekOffset ?? 10)));
   handle('previoustrack', () => player().previous());
   handle('nexttrack', () => player().next());
 }
 
 function updatePositionState() {
-  const audio = getAudio();
-  if (!audio || !('mediaSession' in navigator) || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+  const front = decks?.[active] ?? null;
+  const audio = front?.audio ?? null;
+  if (!front || !('mediaSession' in navigator)) return;
+  const duration = front.engine.durationSec();
+  if (!Number.isFinite(duration) || duration <= 0) return;
+  const position = front.engine.currentTimeSec();
+  const rate = front.engine.isExclusiveActive() ? 1 : audio?.playbackRate || 1;
   try {
     navigator.mediaSession.setPositionState({
-      duration: audio.duration,
-      playbackRate: audio.playbackRate,
-      position: Math.min(audio.currentTime, audio.duration),
+      duration,
+      playbackRate: rate,
+      position: Math.min(position, duration),
     });
   } catch {
     // Position past duration during a seek; the next event corrects it.
@@ -1834,21 +2083,42 @@ export const partyPlayer = {
     return startAt(index, { startSec, autoplay: play });
   },
   play(): void {
-    const audio = getAudio();
-    if (audio?.paused) void audio.play().catch((e: unknown) => trackLog.w(`party play() refused: ${String(e)}`));
+    const front = decks?.[active];
+    if (!front) return;
+    if (front.engine.isExclusiveActive()) {
+      if (front.engine.isPaused()) {
+        void front.engine.playControl();
+        usePlayer.setState({ status: 'playing' });
+      }
+      return;
+    }
+    const audio = front.audio;
+    if (audio.paused) {
+      audio.muted = false;
+      void audio.play().catch((e: unknown) => trackLog.w(`party play() refused: ${String(e)}`));
+    }
   },
   pause(): void {
-    const audio = getAudio();
-    if (audio && !audio.paused) {
+    const front = decks?.[active];
+    if (!front) return;
+    if (front.engine.isExclusiveActive()) {
+      if (!front.engine.isPaused()) {
+        front.engine.pauseControl();
+        usePlayer.setState({ status: 'paused' });
+      }
+      return;
+    }
+    const audio = front.audio;
+    if (!audio.paused) {
       cancelCrossfade();
       audio.pause();
     }
   },
   seekTo(seconds: number): void {
-    const audio = getAudio();
-    if (!audio) return;
+    const front = decks?.[active];
+    if (!front) return;
     cancelCrossfade();
-    audio.currentTime = Math.max(0, seconds);
+    front.engine.seekControl(Math.max(0, seconds));
     updatePositionState();
   },
   /** Replaces everything after the playing track; the playing track is left alone. */
@@ -1994,6 +2264,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
     const deck = all[active]!;
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
+    deck.audio.muted = false;
     applyVolumes();
     const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay: false });
     if (token !== loadToken) return;
@@ -2008,6 +2279,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
     try {
       applyTrack(track, entry.track);
       if (shouldPlay && !partyHooks?.shouldDeferPlay()) {
+        deck.audio.muted = false;
         void deck.audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
       } else {
         usePlayer.setState((s) => ({ status: 'paused', deck: s.deck + 1 }));

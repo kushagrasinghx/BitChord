@@ -17,7 +17,7 @@ import { useIsDarkTheme } from '@/lib/usePageTint';
 import { isWordSynced } from '@/lyrics/model';
 import { parseTtml } from '@/lyrics/parse';
 import { setKaraokeSingable, useKaraoke } from '@/playback/karaoke/store';
-import { getAudio, getPlayhead, isRemote, usePlayer } from '@/state/player';
+import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
 import { KaraokeControl, KaraokeNote } from './KaraokeControl';
 import { LyricsSettings } from './LyricsSettings';
 
@@ -267,7 +267,7 @@ function LyricsView({
         }
       }
       if (unmounted.signal.aborted || appliedTtml.current !== initialTtml) return;
-      const initialSec = getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0;
+      const initialSec = Math.max(0, (getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) - getAudioOutputDelaySec());
       el.currentTime = Math.trunc(initialSec * 1000);
       setElReady(true);
       if (full) {
@@ -305,7 +305,7 @@ function LyricsView({
       await Promise.resolve(el.updateComplete);
       await Promise.resolve(el.updateComplete);
       if (cancelled || element.current !== el) return;
-      const ms = Math.trunc((getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) * 1000);
+      const ms = Math.trunc(Math.max(0, (getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) - getAudioOutputDelaySec()) * 1000);
       // Force _onTimeChanged even when restarting at 0ms from a previous track at 0ms.
       if (el.currentTime === ms) el.currentTime = -1;
       el.currentTime = ms;
@@ -368,20 +368,24 @@ function LyricsView({
       frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
     }
-    // What is heard, in ms: Karaoke's cut holds the sound back a fixed amount (getPlayhead does the same).
-    const heardMs = () => Math.max(0, audio.currentTime - useKaraoke.getState().latencySec) * 1000;
-    const clock = new LyricClock(heardMs());
+    // What is heard: getPlayhead already holds back Karaoke's cut; the output (Bluetooth, mixer) adds its own delay.
+    const initialAudibleSec = () => Math.max(0, (getPlayhead()?.sec ?? audio.currentTime) - getAudioOutputDelaySec());
+    const clock = new LyricClock(initialAudibleSec() * 1000);
     let discontinuity = 0;
     let frame = 0;
+    let last = initialAudibleSec();
     const tick = () => {
       const now = performance.now();
+      const sec = initialAudibleSec();
+      if (sec < last - 0.15 || sec > last + 1.2) discontinuity++;
+      last = sec;
       // The reading and its stamp are taken together.
-      el.currentTime = clock.frame(now, Math.trunc(heardMs()), now, discontinuity);
+      el.currentTime = clock.frame(now, Math.trunc(sec * 1000), now, discontinuity);
       frame = requestAnimationFrame(tick);
     };
     const hold = () => {
       cancelAnimationFrame(frame);
-      const ms = heardMs();
+      const ms = initialAudibleSec() * 1000;
       clock.hold(ms, performance.now());
       el.currentTime = ms;
     };
@@ -392,13 +396,13 @@ function LyricsView({
     };
     const onSeeking = () => {
       discontinuity++;
-      if (audio.paused) hold();
+      if (getPlayhead()?.paused ?? audio.paused) hold();
     };
     audio.addEventListener('seeking', onSeeking);
     audio.addEventListener('seeked', onSeeking);
     audio.addEventListener('pause', hold);
     audio.addEventListener('play', resume);
-    if (audio.paused) hold();
+    if (paused || (getPlayhead()?.paused ?? audio.paused)) hold();
     else resume();
     return () => {
       cancelAnimationFrame(frame);

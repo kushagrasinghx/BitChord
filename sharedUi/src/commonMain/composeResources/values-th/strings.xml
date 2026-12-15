@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">Automix · เพลงนี้: %1$s · ถัดไป: %2$s</string>
     <string name="automix_not_supported_video">Automix ไม่รองรับเพลงแบบวิดีโอ</string>
     <string name="automix_stopped_in_party">Automix: หยุดทำงานขณะฟังด้วยกัน</string>
+    <string name="automix_stopped_karaoke">Automix: หยุดชั่วคราวขณะเปิดคาราโอเกะ</string>
+    <string name="automix_waiting_cool">Automix: รอให้โทรศัพท์เย็นลง</string>
     <string name="autoplay">AutoPlay</string>
     <string name="autoplay_empty_description">เพลงที่คล้ายกันจะเล่นต่อไปเรื่อย ๆ</string>
     <string name="autoplay_off">ปิด AutoPlay</string>
@@ -120,6 +122,16 @@
     <string name="shuffle_on">เปิดสุ่มเล่น</string>
     <string name="stereo">สเตอริโอ</string>
     <string name="translate_lyrics">แปลเนื้อเพลง</string>
+    <string name="karaoke_start">ร้องตาม: ลดเสียงร้อง</string>
+    <string name="karaoke_stop">หยุดร้องตาม</string>
+    <string name="karaoke_preparing">กำลังเตรียมเสียงร้อง</string>
+    <string name="karaoke_not_on_output">คาราโอเกะเปลี่ยนเสียงบนเอาต์พุตนี้ไม่ได้</string>
+    <string name="karaoke_failed">คาราโอเกะอ่านเพลงนี้ไม่ได้</string>
+    <string name="karaoke_stem_vocals">เสียงร้อง</string>
+    <string name="karaoke_stem_drums">กลอง</string>
+    <string name="karaoke_stem_bass">เบส</string>
+    <string name="karaoke_stem_other">เครื่องดนตรี</string>
+    <string name="karaoke_device_too_slow">คาราโอเกะต้องใช้โทรศัพท์ประสิทธิภาพสูง เครื่องนี้ยังเร็วไม่พอที่จะใช้งานได้อย่างลื่นไหล</string>
     <string name="translating_lyrics_to">กำลังแปลเป็น %1$s…</string>
     <string name="up_next">กำลังจะเล่นต่อไป</string>
     <string name="upgrading_quality">กำลังอัปเกรดคุณภาพ</string>
@@ -171,6 +183,7 @@
     <string name="shelf_from_your_library">From your library</string>
     <string name="shelf_hits_today">Hits today</string>
     <string name="shelf_listen_again">Listen again</string>
+    <string name="speed_dial">สปีดไดอัล</string>
     <string name="shelf_mixed_for_you">Mixed for you</string>
     <string name="shelf_new_releases">New releases</string>
     <string name="shelf_quick_picks">Quick picks</string>
@@ -209,4 +222,5 @@
     <string name="queue_add_all_to_playlist">เพิ่มทั้งหมดลงเพลย์ลิสต์</string>
     <string name="mixes_yours">มิกซ์ของคุณ</string>
     <string name="mixes_none">ยังไม่มีมิกซ์ ฟังต่อไปแล้ว YouTube Music จะสร้างมิกซ์ให้คุณ</string>
+    <string name="home_chip_empty">ตอนนี้ยังไม่มีอะไรที่นี่</string>
 </resources>

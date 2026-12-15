@@ -23,6 +23,9 @@ import { configSet } from './configStore';
 
 export interface DesktopSettings {
   closeToTray: boolean;
+  bitPerfectAudio: boolean;
+  bitPerfectDeviceId: string | null;
+  bitPerfectAutoExternalOnly: boolean;
 }
 
 export type TrayRepeatMode = 'off' | 'all' | 'one';
@@ -74,7 +77,12 @@ const DEFAULT_PLAYBACK: TrayPlaybackState = {
   artworkUrl: null,
 };
 
-const DEFAULTS: DesktopSettings = { closeToTray: true };
+const DEFAULTS: DesktopSettings = {
+  closeToTray: true,
+  bitPerfectAudio: false,
+  bitPerfectDeviceId: null,
+  bitPerfectAutoExternalOnly: true,
+};
 const TRAY_POPUP_WIDTH = 268;
 const TRAY_POPUP_DEFAULT_HEIGHT = 290;
 const TRAY_POPUP_GAP = 8;
@@ -557,7 +565,20 @@ export async function setUpTray(
   current = await desktopSettings();
   syncTray(getWindow, create);
   return async (change) => {
-    current = { ...current, ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }) };
+    current = {
+      ...current,
+      ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
+      ...(typeof change.bitPerfectAudio === 'boolean' && { bitPerfectAudio: change.bitPerfectAudio }),
+      ...(typeof change.bitPerfectAutoExternalOnly === 'boolean' && {
+        bitPerfectAutoExternalOnly: change.bitPerfectAutoExternalOnly,
+      }),
+      ...('bitPerfectDeviceId' in change && {
+        bitPerfectDeviceId:
+          typeof change.bitPerfectDeviceId === 'string' && change.bitPerfectDeviceId.trim()
+            ? change.bitPerfectDeviceId.trim()
+            : null,
+      }),
+    };
     await settingsStore().set({ settings: current });
     configSet({ desktop: current });
     syncTray(getWindow, create);

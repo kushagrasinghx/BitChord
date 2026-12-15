@@ -16,6 +16,7 @@ import { TrackMenu } from '@/components/music/TrackMenu';
 import { highestArtwork } from '@/lib/artwork';
 import { meshPalette } from '@/lib/meshPalette';
 import { usePlayer } from '@/state/player';
+import { DevicesButton } from '@/connect/DevicesButton';
 import { useUi } from '@/state/ui';
 import { preloadFullScreenPlayer } from './fullScreenLoader';
 import { Lcd } from './Lcd';
@@ -40,6 +41,7 @@ export function PlayerBar() {
   const toggleSidePanel = useUi((s) => s.toggleSidePanel);
   const fullScreenPhase = useUi((s) => s.fullScreenPhase);
   const setFullScreen = useUi((s) => s.setFullScreen);
+  // While a phone plays (BitChord Connect) the store mirrors it, so this is the phone's track then.
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
   const artworkUrl = usePlayer((s) => s.nowPlaying?.artworkUrl ?? null);
@@ -263,6 +265,8 @@ export function PlayerBar() {
           >
             <UpNextIcon size={18} />
           </button>
+          {/* BitChord Connect: last before the volume, which must stay last for its slider to sit right. */}
+          <DevicesButton className={fading} />
           <VolumeControl
             open={volumeOpen}
             onOpen={() => {

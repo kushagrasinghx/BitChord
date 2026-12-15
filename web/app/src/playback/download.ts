@@ -352,12 +352,14 @@ async function fetchAddonAudio(
   return { bytes, ext };
 }
 
+const DOWNLOADABLE_SEGMENTED_CODECS = new Set(['flac', 'alac', 'aac', 'he-aac', 'm4a', 'mp4']);
+
 async function addonCopy(
   track: Track,
   quality: DownloadQuality,
   signal: AbortSignal,
 ): Promise<ResolvedAddonStream | null> {
-  if (isAddonKey(track.videoId)) return streamForKey(track.videoId, { fresh: true, forDownload: true });
+  if (isAddonKey(track.videoId)) return streamForKey(track.videoId, { fresh: true });
   if (quality === 'high' || quality === 'standard') return null;
   const stream = await addonStreamFor(
     {
@@ -367,9 +369,10 @@ async function addonCopy(
       durationSec: track.durationSec,
     },
     signal,
-    { forDownload: true, requireLossless: quality === 'lossless' },
   );
   if (!stream) return null;
+  // A segmented (DASH/HLS) copy is only assembled into a file for these codecs: anything else is left to YouTube's copy.
+  if (stream.transport && !DOWNLOADABLE_SEGMENTED_CODECS.has(stream.format.codec ?? '')) return null;
   return quality === 'lossless' && isLossless(stream.format) !== true ? null : stream;
 }
 

@@ -137,6 +137,20 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       error?: string;
     }) => ipcRenderer.send('bitchord-playback:tray-rpc-result', result),
   },
+  connect: {
+    snapshot: () => ipcRenderer.invoke('bitchord-connect:snapshot'),
+    set: (change: unknown) => ipcRenderer.invoke('bitchord-connect:set', change),
+    pair: (id: string) => ipcRenderer.invoke('bitchord-connect:pair', id),
+    cancelPairing: () => ipcRenderer.invoke('bitchord-connect:cancel-pairing'),
+    forget: (id: string) => ipcRenderer.invoke('bitchord-connect:forget', id),
+    rescan: () => ipcRenderer.invoke('bitchord-connect:rescan'),
+    send: (id: string, message: unknown) => ipcRenderer.invoke('bitchord-connect:send', id, message),
+    onEvent: (callback: (event: unknown) => void) => {
+      const handler = (_event: unknown, value: unknown) => callback(value);
+      ipcRenderer.on('bitchord-connect:event', handler);
+      return () => ipcRenderer.removeListener('bitchord-connect:event', handler);
+    },
+  },
   windowControls: {
     minimize: () => ipcRenderer.send('window:minimize'),
     maximize: () => ipcRenderer.send('window:maximize'),
@@ -152,6 +166,23 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     },
   },
   openExternal: (url: string) => ipcRenderer.send('bitchord-desktop:open-external', url),
+  // Bit-Perfect (WASAPI Exclusive) is Windows-only: elsewhere the page sees no bridge and keeps shared output.
+  exclusiveAudio: process.platform !== 'win32' ? undefined : {
+    supported: () => ipcRenderer.invoke('bitchord-exclusive:supported'),
+    capabilities: () => ipcRenderer.invoke('bitchord-exclusive:capabilities'),
+    listDevices: () => ipcRenderer.invoke('bitchord-exclusive:devices'),
+    state: () => ipcRenderer.invoke('bitchord-exclusive:state'),
+    start: (options: unknown) => ipcRenderer.invoke('bitchord-exclusive:start', options),
+    pause: () => ipcRenderer.invoke('bitchord-exclusive:pause'),
+    resume: () => ipcRenderer.invoke('bitchord-exclusive:resume'),
+    seek: (sec: number) => ipcRenderer.invoke('bitchord-exclusive:seek', sec),
+    stop: () => ipcRenderer.invoke('bitchord-exclusive:stop'),
+    onStateChange: (callback: (state: unknown) => void) => {
+      const handler = (_event: unknown, state: unknown) => callback(state);
+      ipcRenderer.on('bitchord-exclusive:state', handler);
+      return () => ipcRenderer.removeListener('bitchord-exclusive:state', handler);
+    },
+  },
 });
 
 window.addEventListener('message', (event: MessageEvent) => {

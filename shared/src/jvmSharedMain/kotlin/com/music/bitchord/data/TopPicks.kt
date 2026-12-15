@@ -54,6 +54,24 @@ object TopPicks {
      */
     private const val ARTIST_POOL = 10
 
+    /** How much of yesterday's affinity survives each build. */
+    private const val AFFINITY_DECAY = 0.6
+
+    /** How heavily learned affinity tips the ranking over today's signals. */
+    private const val AFFINITY_WEIGHT = 1.5
+
+    /** Affinity is a taste profile, not a history: keep only the strongest names. */
+    private const val AFFINITY_LIMIT = 200
+
+    /** One artist's chart play count stops counting past this, so one binge can't take over. */
+    private const val PLAYS_CAP = 50
+
+    /** How many artists and picks are remembered for rotation. */
+    private const val RECENT_LIMIT = 60
+
+    private const val ARTIST_PREFIX = "artist:"
+    private const val PICK_PREFIX = "pick:"
+
     /** Below this, a filtered station would be over before it got going; keep it unfiltered. */
     private const val MIN_FILTERED_QUEUE = 12
 
@@ -66,22 +84,63 @@ object TopPicks {
         val artists: List<ArtistRef> = emptyList(),
         val songs: List<Song> = emptyList(),
         val genres: List<String> = emptyList(),
+        /**
+         * Play counts by artist channel, from this app's own Replay chart.
+         * [artists] is already in that order, but the counts let a heavily
+         * played artist outweigh a merely recent one when the two disagree.
+         */
+        val artistPlays: Map<String, Int> = emptyMap(),
     )
 
+    /**
+     * What one build leaves behind for the next: the row, plus the two pieces
+     * of memory that steer the row that follows it — the listener's learned
+     * artist affinity, and the artists and picks that have just been shown.
+     */
+    data class Build(
+        val picks: List<TopPick>,
+        val affinity: Map<String, Double> = emptyMap(),
+        val recent: List<String> = emptyList(),
+    )
+
+    /**
+     * Builds the row.
+     *
+     * [affinity] and [recent] are the previous build's memory (see [Stored]).
+     * Affinity slowly reinforces artists the listener actually plays; recent
+     * names the artists and picks that have just been on the row, so the next
+     * one leads somewhere else before it returns to a familiar face. Both are
+     * optional, so a first run and every existing stored row build exactly as
+     * they did before.
+     */
     suspend fun build(
         homeShelves: List<HomeShelf>,
         local: LocalTaste,
         now: LocalDateTime = LocalDateTime.now(),
-    ): List<TopPick> = coroutineScope {
+        affinity: Map<String, Double> = emptyMap(),
+        recent: List<String> = emptyList(),
+        random: Random = Random.Default,
+    ): Build = coroutineScope {
         val historyAsync = async { YtMusicRepository.recentHistory().getOrNull().orEmpty() }
         val mixesAsync = async { findMixes(homeShelves) }
 
         val history = historyAsync.await()
-        val ranked = weightedSample(rankArtists(history, local.artists).take(ARTIST_POOL), ARTISTS)
-        val pages = ranked.map { artist ->
+        // Learn first, then rank against what was learned, so today's listening
+        // moves the row even on a build where the history request came back
+        // empty (signed out, or offline with only the local chart).
+        val learned = updateAffinity(affinity, history, local)
+        val recentArtists = recent.asSequence()
+            .filter { it.startsWith(ARTIST_PREFIX) }
+            .map { it.removePrefix(ARTIST_PREFIX) }
+            .toSet()
+        val ranked = rankArtists(history, local.artists, learned)
+        // Drawing from the whole pool, freshest-first, is the discovery half:
+        // an artist on the last row sits behind every artist that wasn't.
+        val picked = selectArtists(ranked.take(ARTIST_POOL), ARTISTS, recentArtists, random)
+        val pages = picked.map { artist ->
             async { YtMusicRepository.artistLanding(artist.browseId!!).getOrNull() }
         }.awaitAll()
-        val artists = ranked.zip(pages).mapNotNull { (ref, page) ->
+        val artists = picked.zip(pages).mapNotNull { (ref, page) ->
             page?.let { ArtistCard(it.copy(name = it.name ?: ref.name), ref.browseId!!) }
         }
             // One person can be two channels (an artist's own and a "Topic"
@@ -96,28 +155,39 @@ object TopPicks {
         Log.d(TAG, "topPicks: history=${history.size} artists=${artists.map { it.name }} mixes=${mixes.keys}")
 
         // The first card is always the new release when there is one, as on
-        // Apple Music; the rest come in a different order every build.
-        val lead = latestRelease(artists)
-        val rest = buildList {
-            personalStation(mixes, history, local)?.let(::add)
-            add(moodPick(now, local))
-            artists.getOrNull(0)?.let { andSimilar(it, photos) }?.let(::add)
-            artists.getOrNull(1)?.let { featured(it, photos) }?.let(::add)
-            mixes[Mix.NEW_RELEASE]?.let { mix ->
-                add(
+        // Apple Music; the rest come in a different order every build. A
+        // release the previous row already carried is passed over for the next
+        // best when there is one, so the lead doesn't sit still for days.
+        val shownPicks = recent.filter { it.startsWith(PICK_PREFIX) }.toSet()
+        val lead = latestRelease(artists, shownPicks)
+        // One card per artist: the lead's artist must not come straight back
+        // as one of the artist cards, or a single name owns half the row.
+        val rest = onePerArtist(
+            cards = listOf(
+                personalStation(mixes, history, local),
+                moodPick(now, local, random),
+                artists.getOrNull(0)?.let { andSimilar(it, photos) },
+                artists.getOrNull(1)?.let { featured(it, photos) },
+                mixes[Mix.NEW_RELEASE]?.let { mix ->
                     TopPick(
                         kind = TopPickKind.NEW_RELEASE_MIX,
                         title = mix.title,
                         subtitle = mix.subtitle,
                         images = listOfNotNull(mix.thumbnailUrl),
                         watch = mix.watchTarget(),
-                    ),
-                )
-            }
-            artists.getOrNull(2)?.let { andSimilar(it, photos) }?.let(::add)
-            discoveryStation(mixes, artists, history)?.let(::add)
-        }.shuffled()
-        listOfNotNull(lead) + rest
+                    )
+                },
+                artists.getOrNull(2)?.let { andSimilar(it, photos) },
+                discoveryStation(mixes, artists, history),
+            ),
+            preUsed = lead?.artistName?.let(::normalizedArtistName)?.let { setOf(it) }.orEmpty(),
+        ).shuffled(random)
+        val picks = listOfNotNull(lead) + rest
+        Build(
+            picks = picks,
+            affinity = learned,
+            recent = recentAfter(picks, picked, recent),
+        )
     }
 
     /**
@@ -125,16 +195,67 @@ object TopPicks {
      * the top of the chart turns up most builds, the rest often enough to
      * keep the row moving.
      */
-    private fun <T> weightedSample(ranked: List<T>, count: Int): List<T> {
+    internal fun <T> weightedSample(
+        ranked: List<T>,
+        count: Int,
+        random: Random = Random.Default,
+    ): List<T> {
         val pool = ranked.withIndex().toMutableList()
         val picked = mutableListOf<T>()
         while (picked.size < count && pool.isNotEmpty()) {
             val weights = pool.map { (ranked.size - it.index).toDouble() }
-            var roll = Random.nextDouble() * weights.sum()
+            var roll = random.nextDouble() * weights.sum()
             val index = weights.indexOfFirst { roll -= it; roll <= 0 }.coerceAtLeast(0)
             picked += pool.removeAt(index).value
         }
         return picked
+    }
+
+    /**
+     * [count] artists from [ranked], preferring names that were not on the
+     * previous row.
+     *
+     * The fresh part of the chart is sampled first, weighted toward its top as
+     * [weightedSample] does; only if there are too few fresh names does the
+     * row fall back to the ones it just showed. That is what makes the row
+     * change between builds without wandering off the listener's taste: a new
+     * face from the same chart rather than a stranger.
+     */
+    internal fun selectArtists(
+        ranked: List<ArtistRef>,
+        count: Int,
+        recent: Set<String>,
+        random: Random = Random.Default,
+    ): List<ArtistRef> {
+        if (ranked.isEmpty() || count <= 0) return emptyList()
+        val fresh = ranked.filter { it.browseId !in recent }
+        val stale = ranked.filter { it.browseId in recent }
+        val picked = weightedSample(fresh, count, random).toMutableList()
+        if (picked.size < count) {
+            picked += weightedSample(stale, count - picked.size, random)
+        }
+        return picked.distinctBy { it.browseId }
+    }
+
+    /**
+     * [cards] with one card per artist, first come first served. A card with no
+     * artist — a mood, a station, a mix — always passes, since it names nobody
+     * to duplicate. [preUsed] is for the lead, which is drawn before these and
+     * whose artist must not appear again.
+     */
+    internal fun onePerArtist(
+        cards: List<TopPick?>,
+        preUsed: Set<String> = emptySet(),
+    ): List<TopPick> {
+        val used = preUsed.toMutableSet()
+        return cards.mapNotNull { card ->
+            if (card == null) {
+                null
+            } else {
+                val artist = card.artistName?.let(::normalizedArtistName)
+                if (artist == null || used.add(artist)) card else null
+            }
+        }
     }
 
     /** The queue a card starts. Never called for [TopPickKind.LATEST_RELEASE], which opens a page. */
@@ -256,7 +377,10 @@ object TopPicks {
         }.awaitAll().filterNotNull().toMap()
     }
 
-    private fun latestRelease(artists: List<ArtistCard>): TopPick? {
+    private fun latestRelease(
+        artists: List<ArtistCard>,
+        shownPicks: Set<String> = emptySet(),
+    ): TopPick? {
         data class Candidate(val rank: Int, val artist: ArtistCard, val item: ShelfItem, val year: Int, val single: Boolean)
         val candidates = artists.flatMapIndexed { rank, artist ->
             // The release shelves are the ones of albums (MPRE… pages). Each is
@@ -270,9 +394,19 @@ object TopPicks {
         // Newest year first. Within a year a single wins: a bare-year "album"
         // on a big artist's page is as often one of YouTube's auto-made
         // compilations as a real record, and a single never is.
-        val best = candidates.maxWithOrNull(
-            compareBy<Candidate> { it.year }.thenBy { it.single }.thenByDescending { it.rank },
-        ) ?: return null
+        val ordered = candidates.sortedWith(
+            compareByDescending<Candidate> { it.year }.thenByDescending { it.single }.thenBy { it.rank },
+        )
+        // The best release the last row didn't already carry; if every
+        // candidate is one it carried, the best of them still wins — a row
+        // with no lead release is worse than one repeating itself.
+        val best = ordered.firstOrNull { candidate ->
+            pickSignature(
+                TopPickKind.LATEST_RELEASE,
+                candidate.artist.name,
+                candidate.item.title,
+            ) !in shownPicks
+        } ?: ordered.firstOrNull() ?: return null
         return TopPick(
             kind = TopPickKind.LATEST_RELEASE,
             title = best.item.title,
@@ -294,10 +428,10 @@ object TopPicks {
         return TopPick(kind = TopPickKind.PERSONAL_STATION, watch = watch)
     }
 
-    private fun moodPick(now: LocalDateTime, local: LocalTaste): TopPick =
+    private fun moodPick(now: LocalDateTime, local: LocalTaste, random: Random = Random.Default): TopPick =
         TopPick(
             kind = TopPickKind.MOOD,
-            mood = moodFor(now),
+            mood = moodFor(now, random),
             hints = (local.genres.map { it.lowercase(Locale.ROOT) } + regionHints()).distinct(),
         )
 
@@ -363,7 +497,11 @@ object TopPicks {
      * share by position. Only artists with a channel id take part — a card
      * needs the page, and a bare name would need a search to find one.
      */
-    private fun rankArtists(history: List<Song>, local: List<ArtistRef>): List<ArtistRef> {
+    internal fun rankArtists(
+        history: List<Song>,
+        local: List<ArtistRef>,
+        affinity: Map<String, Double> = emptyMap(),
+    ): List<ArtistRef> {
         val scores = LinkedHashMap<String, Pair<String, Double>>()
         fun credit(id: String?, name: String, weight: Double) {
             if (id == null || !id.startsWith("UC") || name.isBlank()) return
@@ -371,18 +509,91 @@ object TopPicks {
             val (_, score) = scores[id] ?: (name to 0.0)
             scores[id] = name to score + weight
         }
+        // The account's history is the strongest signal: every row counts
+        // once, with a little extra the more recent it is.
         history.forEachIndexed { index, song ->
             val recency = 1.0 - index.toDouble() / history.size.coerceAtLeast(1)
             val lead = song.artists.firstOrNull { it.browseId != null }
             if (lead != null) credit(lead.browseId, lead.name, 1.0 + recency * 0.5)
             else credit(song.artistId, song.artist, 1.0 + recency * 0.5)
         }
+        // The app's own chart is the second opinion, and all there is signed
+        // out. It is also the only signal that keeps score while history is
+        // unavailable, which is why it feeds [updateAffinity] too.
         local.forEachIndexed { index, artist ->
             credit(artist.browseId, artist.name, (local.size - index).toDouble() * 0.5)
+        }
+        // Affinity is the long memory: it was built from past history and
+        // charts, decayed a little each build, and only reinforces artists
+        // still present in one of today's signals. A name we no longer have a
+        // channel or spelling for is dropped rather than guessed at.
+        if (affinity.isNotEmpty()) {
+            scores.entries.toList().forEach { (id, value) ->
+                val bonus = affinity[id] ?: return@forEach
+                if (bonus <= 0.0) return@forEach
+                scores[id] = value.first to value.second + bonus * AFFINITY_WEIGHT
+            }
         }
         return scores.entries
             .sortedByDescending { it.value.second }
             .map { ArtistRef(name = it.value.first, browseId = it.key) }
+    }
+
+    /**
+     * The next build's affinity map: yesterday's scores decayed, then each
+     * artist in [history] credited by how recently they were heard and each
+     * artist in the local chart credited by position and play count.
+     *
+     * Decaying before crediting is what makes it learn rather than total: a
+     * month of steady listening stays near the top, a burst of one album fades
+     * back over a few builds, and the row follows.
+     */
+    internal fun updateAffinity(
+        previous: Map<String, Double>,
+        history: List<Song>,
+        local: LocalTaste,
+    ): Map<String, Double> {
+        val next = LinkedHashMap<String, Double>()
+        previous.forEach { (id, score) ->
+            if (id.startsWith("UC") && score > 0.0) next[id] = score * AFFINITY_DECAY
+        }
+        history.forEachIndexed { index, song ->
+            val id = song.artists.firstOrNull { it.browseId != null }?.browseId
+                ?: song.artistId
+            if (id == null || !id.startsWith("UC")) return@forEachIndexed
+            val recency = 1.0 - index.toDouble() / history.size.coerceAtLeast(1)
+            next[id] = (next[id] ?: 0.0) + 1.0 + recency * 0.75
+        }
+        local.artists.forEachIndexed { index, artist ->
+            val id = artist.browseId?.takeIf { it.startsWith("UC") } ?: return@forEachIndexed
+            val position = (local.artists.size - index).toDouble()
+            val plays = local.artistPlays[id]?.coerceAtMost(PLAYS_CAP)?.toDouble() ?: 0.0
+            next[id] = (next[id] ?: 0.0) + position * 0.5 + plays * 0.2
+        }
+        return next.entries
+            .filter { it.value > 0.01 }
+            .sortedByDescending { it.value }
+            .take(AFFINITY_LIMIT)
+            .associate { it.key to it.value }
+    }
+
+    /**
+     * The memory the next build reads. The picks just drawn and the artists
+     * they were built from are named first, then what was already remembered;
+     * the list is trimmed to [RECENT_LIMIT] so it stays a rotation window
+     * rather than a permanent ban.
+     */
+    private fun recentAfter(
+        picks: List<TopPick>,
+        artists: List<ArtistRef>,
+        previous: List<String>,
+    ): List<String> {
+        val fresh = buildList {
+            addAll(picks.map(::pickSignature))
+            addAll(artists.mapNotNull { it.browseId?.takeIf { id -> id.startsWith("UC") } }
+                .map { ARTIST_PREFIX + it })
+        }
+        return (fresh + previous).distinct().take(RECENT_LIMIT)
     }
 
     // ---- Mixes --------------------------------------------------------------
@@ -429,7 +640,7 @@ object TopPicks {
      * them. Only Apple's seven Find Your Mood moods, as on Apple Music's own
      * Top Picks — the activities live in Find Your Mood's Show all.
      */
-    fun moodFor(now: LocalDateTime): TopPickMood {
+    fun moodFor(now: LocalDateTime, random: Random = Random.Default): TopPickMood {
         val suited = when (now.hour) {
             in 5..8 -> listOf(TopPickMood.ENERGY, TopPickMood.FEEL_GOOD, TopPickMood.FOCUS)
             in 9..11 -> listOf(TopPickMood.FOCUS, TopPickMood.FEEL_GOOD, TopPickMood.ENERGY)
@@ -438,8 +649,8 @@ object TopPicks {
             in 20..22 -> listOf(TopPickMood.LOVE, TopPickMood.RELAX, TopPickMood.HEARTBREAK, TopPickMood.FEEL_GOOD)
             else -> listOf(TopPickMood.RELAX, TopPickMood.FEELING_BLUE, TopPickMood.HEARTBREAK, TopPickMood.LOVE)
         }
-        return if (Random.nextFloat() < 0.7f) suited.random()
-        else TopPickMood.entries.filter { it.isCoreMood }.random()
+        return if (random.nextFloat() < 0.7f) suited.random(random)
+        else TopPickMood.entries.filter { it.isCoreMood }.random(random)
     }
 
     /**
@@ -511,6 +722,21 @@ object TopPicks {
     private fun yearOf(subtitle: String): Int =
         YEAR.findAll(subtitle).lastOrNull()?.value?.toIntOrNull() ?: 0
 
+    // ---- Memory -------------------------------------------------------------
+
+    /**
+     * What one pick is called in [Build.recent]: kind, artist and title, in a
+     * form that survives the feed's spelling and capitalisation drifting.
+     */
+    private fun pickSignature(pick: TopPick): String = pickSignature(
+        kind = pick.kind,
+        artist = pick.artistName.orEmpty(),
+        title = pick.title,
+    )
+
+    private fun pickSignature(kind: TopPickKind, artist: String, title: String): String =
+        PICK_PREFIX + kind.name + ":" + normalizedArtistName(artist) + ":" + title.trim().lowercase(Locale.ROOT)
+
     // ---- Storage ------------------------------------------------------------
 
     /** A day's row as stored on disk, so Home can paint it before any request. */
@@ -522,6 +748,10 @@ object TopPicks {
         val picks: List<TopPick>,
         /** [AppleArtistPhotos]' answers, misses included, so the next build doesn't ask again. */
         val photos: Map<String, String> = emptyMap(),
+        /** Artists the listener actually plays, decayed each build — see [updateAffinity]. */
+        val affinity: Map<String, Double> = emptyMap(),
+        /** Artists and picks the last rows carried, so the next one rotates — see [recentAfter]. */
+        val recent: List<String> = emptyList(),
     )
 
     private val json = Json { ignoreUnknownKeys = true }

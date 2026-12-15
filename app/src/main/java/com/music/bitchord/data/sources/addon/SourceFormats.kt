@@ -56,7 +56,7 @@ sealed interface DetectedFormat {
 internal fun cleartextAddonRefusal(url: String, cleartextAllowed: Boolean): String? {
     val parsed = url.toHttpUrlOrNull() ?: return null
     if (!cleartextAllowed && parsed.scheme == "http") {
-        return "BitChord requires an HTTPS addon address; plain HTTP is blocked by this build's network policy"
+        return "BitChord requires an HTTPS addon address; plain HTTP only works for an addon on this phone or your local network (like 192.168.x.x)"
     }
     return null
 }
@@ -93,7 +93,7 @@ object SourceFormats {
      *     over a missing description of something that demonstrably functions.
      */
     suspend fun identify(rawUrl: String): Result<DetectedFormat> = withContext(Dispatchers.IO) {
-        val url = rawUrl.trim().trimEnd('/')
+        val url = AddonUrlCodec.resolve(rawUrl).trim().trimEnd('/')
         if (url.toHttpUrlOrNull() == null) {
             return@withContext Result.success(
                 DetectedFormat.Unsupported("That is not a web address BitChord can open"),

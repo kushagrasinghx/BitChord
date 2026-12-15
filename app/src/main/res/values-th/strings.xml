@@ -211,6 +211,8 @@
     <string name="blocking">กำลังบล็อก</string>
     <string name="crossfade">ครอสเฟด</string>
     <string name="crossfade_subtitle">ผสานเพลงหนึ่งเข้ากับเพลงถัดไป</string>
+    <string name="crossfade_shorter">ลดลง %1$s</string>
+    <string name="crossfade_longer">เพิ่มขึ้น %1$s</string>
     <string name="automix">Automix</string>
     <string name="automix_overview">ภาพรวม Automix</string>
     <string name="automix_performance">ประสิทธิภาพ Automix</string>

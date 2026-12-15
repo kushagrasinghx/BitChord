@@ -37,6 +37,7 @@ import com.music.bitchord.ui.tv.components.TvChromePinned
 import com.music.bitchord.ui.tv.components.TvListHeader
 import com.music.bitchord.ui.tv.components.TvListRow
 import com.music.bitchord.ui.tv.dialogs.TvAboutDialog
+import com.music.bitchord.ui.tv.dialogs.TvCrossfadeDialog
 import com.music.bitchord.ui.tv.dialogs.TvEqualizerDialog
 import com.music.bitchord.ui.tv.dialogs.TvLyricsSourcesDialog
 import com.music.bitchord.ui.tv.dialogs.TvRefreshRateDialog
@@ -51,7 +52,7 @@ import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvType
 
 // Discord Rich Presence is hidden on TV for now; TvDiscordDialog is kept for when it returns.
-private enum class SettingsSheet { Theme, RefreshRate, Equalizer, Scrobbling, LyricsSources, Update, About }
+private enum class SettingsSheet { Theme, RefreshRate, Equalizer, Crossfade, Scrobbling, LyricsSources, Update, About }
 
 private const val DefaultBlurb = "Playback, sound and display preferences for BitChord on this TV."
 
@@ -164,16 +165,7 @@ fun TvSettingsScreen(
                     title = "Crossfade",
                     value = if (crossfade > 0) "$crossfade s" else "Off",
                     onFocused = { blurb = "Fades each song out as the next one fades in. Select to change the length." },
-                    onClick = {
-                        AppSettings.setCrossfadeSeconds(
-                            when (crossfade) {
-                                0 -> 3
-                                3 -> 6
-                                6 -> 10
-                                else -> 0
-                            },
-                        )
-                    },
+                    onClick = { sheet = SettingsSheet.Crossfade },
                 )
             }
             item {
@@ -371,6 +363,7 @@ fun TvSettingsScreen(
         SettingsSheet.Theme -> TvThemeDialog(onDismiss = { sheet = null })
         SettingsSheet.RefreshRate -> TvRefreshRateDialog(onDismiss = { sheet = null })
         SettingsSheet.Equalizer -> TvEqualizerDialog(onDismiss = { sheet = null })
+        SettingsSheet.Crossfade -> TvCrossfadeDialog(onDismiss = { sheet = null })
         SettingsSheet.Scrobbling -> TvScrobbleDialog(onDismiss = { sheet = null })
         SettingsSheet.LyricsSources -> TvLyricsSourcesDialog(onDismiss = { sheet = null })
         SettingsSheet.Update -> update?.let { TvUpdateDialog(update = it, onDismiss = { sheet = null }) }

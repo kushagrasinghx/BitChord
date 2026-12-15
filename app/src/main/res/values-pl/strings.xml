@@ -202,6 +202,8 @@
     <string name="blocking">Blokowanie</string>
     <string name="crossfade">Crossfade</string>
     <string name="crossfade_subtitle">Płynne przejścia między utworami</string>
+    <string name="crossfade_shorter">Krócej o %1$s</string>
+    <string name="crossfade_longer">Dłużej o %1$s</string>
     <string name="automix">Automix</string>
     <string name="automix_overview">Przegląd Automix</string>
     <string name="skip_silence">Pomiń ciszę</string>

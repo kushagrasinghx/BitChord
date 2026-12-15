@@ -272,6 +272,8 @@
     <string name="blocking">Blocking</string>
     <string name="crossfade">Crossfade</string>
     <string name="crossfade_subtitle">Blends one track into the next</string>
+    <string name="crossfade_shorter">Shorter by %1$s</string>
+    <string name="crossfade_longer">Longer by %1$s</string>
     <string name="automix">Automix</string>
     <string name="automix_art_transition">Art transition</string>
     <string name="automix_art_transition_subtitle">Smoothly blends cover art between tracks during AutoMix.</string>

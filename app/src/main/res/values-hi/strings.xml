@@ -204,6 +204,8 @@
     <string name="blocking">रोक रहा है</string>
     <string name="crossfade">क्रॉसफ़ेड</string>
     <string name="crossfade_subtitle">एक ट्रैक को अगले में मिलाता है</string>
+    <string name="crossfade_shorter">%1$s कम</string>
+    <string name="crossfade_longer">%1$s ज़्यादा</string>
     <string name="automix">ऑटोमिक्स</string>
     <string name="automix_overview">ऑटोमिक्स का अवलोकन</string>
     <string name="skip_silence">खामोशी छोड़ें</string>

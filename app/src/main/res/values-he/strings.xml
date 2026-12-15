@@ -205,6 +205,8 @@
     <string name="blocking">חוסם</string>
     <string name="crossfade">Crossfade</string>
     <string name="crossfade_subtitle">ממזג רצועה אחת לתוך הבאה</string>
+    <string name="crossfade_shorter">קצר יותר ב־%1$s</string>
+    <string name="crossfade_longer">ארוך יותר ב־%1$s</string>
     <string name="automix">Automix</string>
     <string name="automix_overview">סקירה כללית של Automix</string>
     <string name="skip_silence">דילוג על שקט</string>

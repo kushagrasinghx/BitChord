@@ -199,6 +199,8 @@
     <string name="blocking">Memblokir</string>
     <string name="crossfade">Crossfade</string>
     <string name="crossfade_subtitle">Memadukan satu trek ke trek berikutnya</string>
+    <string name="crossfade_shorter">Kurangi %1$s</string>
+    <string name="crossfade_longer">Tambah %1$s</string>
     <string name="automix">Automix</string>
     <string name="automix_overview">Ringkasan Automix</string>
     <string name="skip_silence">Lewati keheningan</string>

@@ -206,6 +206,8 @@
     <string name="blocking">Bloqueando</string>
     <string name="crossfade">Fade cruzado</string>
     <string name="crossfade_subtitle">Mescla uma faixa com a próxima</string>
+    <string name="crossfade_shorter">%1$s a menos</string>
+    <string name="crossfade_longer">%1$s a mais</string>
     <string name="automix">Automix</string>
     <string name="automix_overview">Visão geral do Automix</string>
     <string name="skip_silence">Pular silêncio</string>

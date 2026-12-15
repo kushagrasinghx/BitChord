@@ -2543,7 +2543,7 @@ internal fun LyricsPanel(
                                         style = voiceStyle(subStyle.copy(
                                             fontSize = SUB_BACKING_FONT_SIZE,
                                             lineHeight = SUB_BACKING_LINE_HEIGHT,
-                                        ), subBacking.text, alignEnd, duet),
+                                        ), subBacking.text, alignEnd, laneLocked = true),
                                         isActive = isActive,
                                         sung = sung,
                                         synced = isSynced,
@@ -2551,7 +2551,7 @@ internal fun LyricsPanel(
                                         glowAlpha = 0f,
                                         room = 0.dp,
                                         alignEnd = alignEnd,
-                                        laneLocked = duet,
+                                        laneLocked = true,
                                         rise = false,
                                         modifier = Modifier
                                             .fillMaxWidth()

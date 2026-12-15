@@ -259,6 +259,17 @@ export class Gateway {
     return true;
   }
 
+  private toTrustedResumeUrl(raw: string): string | null {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'wss:') return null;
+      if (parsed.hostname !== 'gateway.discord.gg') return null;
+      return `${parsed.origin}/?v=9&encoding=json`;
+    } catch {
+      return null;
+    }
+  }
+
   private onMessage(payload: Payload): void {
     if (typeof payload.s === 'number') this.sequence = payload.s;
     switch (payload.op) {
@@ -266,7 +277,7 @@ export class Gateway {
         if (payload.t === 'READY') {
           const ready = payload.d as { session_id: string; resume_gateway_url: string };
           this.sessionId = ready.session_id;
-          this.resumeUrl = `${ready.resume_gateway_url}/?v=9&encoding=json`;
+          this.resumeUrl = this.toTrustedResumeUrl(ready.resume_gateway_url);
           this.sessionReady();
         } else if (payload.t === 'RESUMED') {
           this.sessionReady();

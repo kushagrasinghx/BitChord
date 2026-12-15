@@ -407,7 +407,6 @@ app.whenReady().then(async () => {
       const opts = options as Record<string, unknown>;
       const desktopCfg = settingsNow();
       return startExclusivePlayback({
-        path: typeof opts.path === 'string' ? opts.path : undefined,
         url: typeof opts.url === 'string' ? opts.url : undefined,
         bytes: ArrayBuffer.isView(opts.bytes) ? (opts.bytes as Uint8Array) : undefined,
         deviceId: 'deviceId' in opts ? (opts.deviceId as string | null) : desktopCfg.bitPerfectDeviceId,
@@ -425,7 +424,9 @@ app.whenReady().then(async () => {
     ipcMain.handle('bitchord-exclusive:seek', (event, sec: unknown) => {
       if (fromPage(event) && typeof sec === 'number') seekExclusivePlayback(sec);
     });
-    ipcMain.handle('bitchord-exclusive:stop', (event) => (fromPage(event) ? stopExclusivePlayback() : undefined));
+    ipcMain.handle('bitchord-exclusive:stop', (event, session: unknown) =>
+      fromPage(event) ? stopExclusivePlayback(typeof session === 'number' ? session : undefined) : undefined,
+    );
   }
 
   createMainWindow();

@@ -178,6 +178,8 @@ export class YouTubeEngine {
   private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
   /** Native Bit-Perfect exclusive playback state when desktop exclusive output drives this deck directly. */
   private exclusiveSession: {
+    /** The main process's id for it: stopping it never stops a newer one. */
+    session: number | undefined;
     durationSec: number;
     currentTimeSec: number;
     syncedAtMs: number;
@@ -299,13 +301,7 @@ export class YouTubeEngine {
   }
 
   clearExclusiveSession(stopHardware = true): void {
-    this.exclusiveFetchAbort?.abort();
-    this.exclusiveFetchAbort = null;
-    this.lastExclusiveSeek = null;
-    if (!this.exclusiveSession) return;
-    this.exclusiveSession = null;
-    setActiveExclusivePlayhead(null);
-    if (stopHardware) void releaseExclusiveSession();
+    void this.clearExclusiveSessionAsync(stopHardware);
   }
 
   async clearExclusiveSessionAsync(stopHardware = true): Promise<void> {
@@ -313,9 +309,11 @@ export class YouTubeEngine {
     this.exclusiveFetchAbort = null;
     this.lastExclusiveSeek = null;
     if (!this.exclusiveSession) return;
+    const { session } = this.exclusiveSession;
     this.exclusiveSession = null;
     setActiveExclusivePlayhead(null);
-    if (stopHardware) await releaseExclusiveSession();
+    // This deck's own session only: another deck may already be starting the next one.
+    if (stopHardware) await releaseExclusiveSession(session);
   }
 
   constructor(audio: HTMLAudioElement) {
@@ -707,7 +705,7 @@ export class YouTubeEngine {
         () => this.generation === baseGeneration,
       );
       if (this.generation !== baseGeneration) {
-        if (exclusive?.ok) void releaseExclusiveSession();
+        if (exclusive?.ok) void releaseExclusiveSession(exclusive.session);
         return true;
       }
       if (!exclusive?.ok) {
@@ -727,6 +725,7 @@ export class YouTubeEngine {
       const nativeState = exclusive.state;
       const durationSec = meta?.durationSec ?? stream.durationSec ?? Math.round(nativeState.durationSec || 0);
       this.exclusiveSession = {
+        session: exclusive.session,
         durationSec: nativeState.durationSec || durationSec,
         currentTimeSec: handoffAt,
         syncedAtMs: performance.now(),
@@ -901,7 +900,7 @@ export class YouTubeEngine {
         );
         if (this.exclusiveFetchAbort === fetchAbort) this.exclusiveFetchAbort = null;
         if (this.generation !== generation) {
-          if (exclusive?.ok) void releaseExclusiveSession();
+          if (exclusive?.ok) void releaseExclusiveSession(exclusive.session);
           throw new SupersededError('Replaced by a newer load');
         }
         if (exclusive?.ok) {
@@ -909,6 +908,7 @@ export class YouTubeEngine {
           const nativeState = exclusive.state;
           const durationSec = meta?.durationSec ?? resolved.durationSec ?? Math.round(nativeState.durationSec || 0);
           this.exclusiveSession = {
+            session: exclusive.session,
             durationSec: nativeState.durationSec || durationSec,
             currentTimeSec: startSec,
             syncedAtMs: performance.now(),

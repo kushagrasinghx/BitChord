@@ -96,7 +96,7 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     pause: () => ipcRenderer.invoke('bitchord-exclusive:pause'),
     resume: () => ipcRenderer.invoke('bitchord-exclusive:resume'),
     seek: (sec: number) => ipcRenderer.invoke('bitchord-exclusive:seek', sec),
-    stop: () => ipcRenderer.invoke('bitchord-exclusive:stop'),
+    stop: (session?: number) => ipcRenderer.invoke('bitchord-exclusive:stop', session),
     onStateChange: (callback: (state: unknown) => void) => {
       const handler = (_event: unknown, state: unknown) => callback(state);
       ipcRenderer.on('bitchord-exclusive:state', handler);

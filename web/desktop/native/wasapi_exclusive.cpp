@@ -426,7 +426,6 @@ class PcmRingBuffer {
   void wakeAll() {
     std::lock_guard<std::mutex> lock(mu_);
     cvWrite_.notify_all();
-    cvRead_.notify_all();
   }
 
   void clear() {
@@ -462,8 +461,7 @@ class PcmRingBuffer {
       tail_ = (tail_ + chunk) % buf_.size();
       size_ += chunk;
       written += chunk;
-      cvRead_.notify_all();
-    }
+      }
     return written;
   }
 
@@ -485,7 +483,6 @@ class PcmRingBuffer {
   void markEof(bool eof) {
     std::lock_guard<std::mutex> lock(mu_);
     eof_ = eof;
-    cvRead_.notify_all();
   }
 
   bool isDrainedAndEof() {
@@ -496,7 +493,6 @@ class PcmRingBuffer {
  private:
   std::mutex mu_;
   std::condition_variable cvWrite_;
-  std::condition_variable cvRead_;
   std::vector<uint8_t> buf_;
   size_t head_ = 0;
   size_t tail_ = 0;
@@ -552,6 +548,8 @@ class ExclusiveSession {
  public:
   ~ExclusiveSession() { stop(); }
 
+  // One start or stop at a time: both run on libuv's pool, and two at once
+  // raced on the flags below or joined the same thread twice (terminate).
   bool start(
       const std::string& filePath,
       std::vector<uint8_t> memoryBytes,
@@ -559,7 +557,8 @@ class ExclusiveSession {
       double startSec,
       bool startPaused,
       std::string& errorOut) {
-    stop();
+    std::lock_guard<std::mutex> life(lifecycleMu_);
+    stopLocked();
 
     filePath_ = filePath;
     memoryBytes_ = std::move(memoryBytes);
@@ -616,6 +615,8 @@ class ExclusiveSession {
       std::string err;
       if (!openDecoderAndAudio(startSec, err)) {
         finishInit(false, err);
+        // The reader, the whole file in memory and an exclusively opened device go too.
+        cleanupResources();
         MFShutdown();
         return;
       }
@@ -624,12 +625,14 @@ class ExclusiveSession {
       runLoop();
       cleanupResources();
       MFShutdown();
+      std::lock_guard<std::mutex> meta(metaMu_);
+      meta_.active = false;
     });
 
     std::unique_lock<std::mutex> lk(initMu);
     initCv.wait(lk, [&] { return initDone; });
     if (!initOk) {
-      stop();
+      stopLocked();
       return false;
     }
     return true;
@@ -651,14 +654,17 @@ class ExclusiveSession {
   }
 
   void stop() {
+    std::lock_guard<std::mutex> life(lifecycleMu_);
+    stopLocked();
+  }
+
+  // From the JS thread: never wait for a start in flight, which may need this
+  // very thread (the loopback stream proxy) to finish opening its source.
+  void stopWithoutWaiting() {
+    std::unique_lock<std::mutex> life(lifecycleMu_, std::try_to_lock);
+    if (life.owns_lock()) return stopLocked();
     stopRequested_.store(true, std::memory_order_release);
     ring_.wakeAll();
-    if (wakeEvent_) SetEvent(wakeEvent_);
-    if (engineThread_.joinable()) engineThread_.join();
-    {
-      std::lock_guard<std::mutex> lk(metaMu_);
-      meta_.active = false;
-    }
   }
 
   ExclusiveStateSnapshot state() {
@@ -1160,6 +1166,8 @@ class ExclusiveSession {
         std::lock_guard<std::mutex> lk(metaMu_);
         meta_.error = FriendlyError(startHr, "Failed starting WASAPI Exclusive stream");
       }
+      // Told as a lost device, so the player falls back to shared output instead of a silent "playing".
+      deviceLost_.store(true, std::memory_order_relaxed);
       stopRequested_.store(true, std::memory_order_release);
       if (decoderThread_.joinable()) decoderThread_.join();
       if (mmTask) AvRevertMmThreadCharacteristics(mmTask);
@@ -1174,7 +1182,10 @@ class ExclusiveSession {
     while (!stopRequested_.load(std::memory_order_acquire)) {
       DWORD waitRes = WaitForSingleObject(wakeEvent_, 250);
       if (stopRequested_.load(std::memory_order_acquire)) break;
-      if (waitRes != WAIT_OBJECT_0 && waitRes != WAIT_TIMEOUT) break;
+      if (waitRes != WAIT_OBJECT_0 && waitRes != WAIT_TIMEOUT) {
+        deviceLost_.store(true, std::memory_order_relaxed);
+        break;
+      }
 
       // In exclusive event-driven mode, bufferFrames_ is the period buffer ready on wake.
       BYTE* outData = nullptr;
@@ -1185,7 +1196,14 @@ class ExclusiveSession {
         meta_.error = "External audio device was disconnected";
         break;
       }
-      if (FAILED(hr) || !outData) continue;
+      if (hr == AUDCLNT_E_BUFFER_TOO_LARGE || (SUCCEEDED(hr) && !outData)) continue;
+      if (FAILED(hr)) {
+        // AUDCLNT_E_SERVICE_NOT_RUNNING and the like: retrying spins forever with no sound.
+        deviceLost_.store(true, std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lk(metaMu_);
+        meta_.error = FriendlyError(hr, "WASAPI Exclusive stream failed");
+        break;
+      }
 
       if (paused_.load(std::memory_order_relaxed) || seekPending_.load(std::memory_order_relaxed)) {
         std::memset(outData, 0, static_cast<size_t>(bufferFrames_) * wireBlockAlign_);
@@ -1242,7 +1260,9 @@ class ExclusiveSession {
               const UINT64 prerollDev =
                   static_cast<UINT64>((static_cast<double>(bufferFrames_) / static_cast<double>(pcmRate_)) * static_cast<double>(clockFreq_));
               hwAnchorDevPos = devPos + prerollDev;
-              hwAnchorTrackFrames = framesAudible_.load(std::memory_order_acquire);
+              // The block just submitted starts the new anchor: what was audible
+              // before a pause is a buffer or two behind it, and that lag stuck.
+              hwAnchorTrackFrames = submitted - gotFrames;
               clockFlowing_.store(false, std::memory_order_release);
             } else if (devPos >= hwAnchorDevPos) {
               const uint64_t playedDelta =
@@ -1268,6 +1288,20 @@ class ExclusiveSession {
     if (mmTask) AvRevertMmThreadCharacteristics(mmTask);
   }
 
+  void stopLocked() {
+    stopRequested_.store(true, std::memory_order_release);
+    ring_.wakeAll();
+    if (wakeEvent_) SetEvent(wakeEvent_);
+    if (engineThread_.joinable()) engineThread_.join();
+    // Closed here, after the join, not on the engine thread: stop() signals it.
+    if (wakeEvent_) {
+      CloseHandle(wakeEvent_);
+      wakeEvent_ = nullptr;
+    }
+    std::lock_guard<std::mutex> lk(metaMu_);
+    meta_.active = false;
+  }
+
   void cleanupResources() {
     audioClock_.reset();
     renderClient_.reset();
@@ -1277,10 +1311,6 @@ class ExclusiveSession {
     mfByteStream_.reset();
     memStream_.reset();
     memoryBytes_.clear();
-    if (wakeEvent_) {
-      CloseHandle(wakeEvent_);
-      wakeEvent_ = nullptr;
-    }
   }
 
   std::string filePath_;
@@ -1297,6 +1327,7 @@ class ExclusiveSession {
   ComPtr<IMFByteStream> mfByteStream_;
   ComPtr<IMFSourceReader> reader_;
   HANDLE wakeEvent_ = nullptr;
+  std::mutex lifecycleMu_;
 
   uint32_t pcmRate_ = 0;
   uint32_t pcmChannels_ = 0;
@@ -1439,57 +1470,6 @@ static napi_value ListDevicesJs(napi_env env, napi_callback_info) {
   return arr;
 }
 
-static napi_value StartJs(napi_env env, napi_callback_info info) {
-  size_t argc = 1;
-  napi_value argv[1]{};
-  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  if (argc < 1) {
-    napi_throw_type_error(env, nullptr, "Expected options object");
-    return nullptr;
-  }
-
-  std::string path = GetStringProp(env, argv[0], "path");
-  std::string deviceId = GetStringProp(env, argv[0], "deviceId");
-  double startSec = GetDoubleProp(env, argv[0], "startSec", 0.0);
-  bool paused = GetBoolProp(env, argv[0], "paused", false);
-
-  std::vector<uint8_t> memBytes;
-  napi_value bytesVal = nullptr;
-  if (napi_get_named_property(env, argv[0], "bytes", &bytesVal) == napi_ok && bytesVal) {
-    bool isBuf = false;
-    bool isTyped = false;
-    napi_is_buffer(env, bytesVal, &isBuf);
-    napi_is_typedarray(env, bytesVal, &isTyped);
-    if (isBuf) {
-      void* data = nullptr;
-      size_t len = 0;
-      if (napi_get_buffer_info(env, bytesVal, &data, &len) == napi_ok && data && len > 0) {
-        const auto* p = static_cast<const uint8_t*>(data);
-        memBytes.assign(p, p + len);
-      }
-    } else if (isTyped) {
-      napi_typedarray_type ttype;
-      size_t len = 0;
-      void* data = nullptr;
-      if (napi_get_typedarray_info(env, bytesVal, &ttype, &len, &data, nullptr, nullptr) == napi_ok &&
-          ttype == napi_uint8_array && data && len > 0) {
-        const auto* p = static_cast<const uint8_t*>(data);
-        memBytes.assign(p, p + len);
-      }
-    }
-  }
-
-  std::string err;
-  bool ok = g_session.start(path, std::move(memBytes), deviceId, startSec, paused, err);
-
-  napi_value res = nullptr;
-  napi_create_object(env, &res);
-  napi_set_named_property(env, res, "ok", MakeBool(env, ok));
-  napi_set_named_property(env, res, "error", MakeString(env, err));
-  napi_set_named_property(env, res, "state", SnapshotToJs(env, g_session.state()));
-  return res;
-}
-
 struct StartAsyncWork {
   napi_async_work work = nullptr;
   napi_deferred deferred = nullptr;
@@ -1624,7 +1604,7 @@ static napi_value SeekJs(napi_env env, napi_callback_info info) {
 }
 
 static napi_value StopJs(napi_env env, napi_callback_info) {
-  g_session.stop();
+  g_session.stopWithoutWaiting();
   napi_value u = nullptr;
   napi_get_undefined(env, &u);
   return u;
@@ -1637,7 +1617,6 @@ static napi_value GetStateJs(napi_env env, napi_callback_info) {
 static napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor props[] = {
     {"listDevices", nullptr, ListDevicesJs, nullptr, nullptr, nullptr, napi_default, nullptr},
-    {"start", nullptr, StartJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"startAsync", nullptr, StartAsyncJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"pause", nullptr, PauseJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"resume", nullptr, ResumeJs, nullptr, nullptr, nullptr, napi_default, nullptr},

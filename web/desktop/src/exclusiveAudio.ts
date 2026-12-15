@@ -53,7 +53,6 @@ export interface ExclusiveState {
 }
 
 export interface ExclusiveStartOptions {
-  path?: string;
   url?: string;
   bytes?: Uint8Array;
   deviceId?: string | null;
@@ -67,17 +66,12 @@ export interface ExclusiveStartResult {
   error: string;
   fallbackReason?: string;
   state: ExclusiveState;
+  /** Set when [ok]: hand it back to stopExclusivePlayback to stop this session and no later one. */
+  session?: number;
 }
 
-interface NativeWasapiModule {
+export interface NativeWasapiModule {
   listDevices(): ExclusiveOutputDevice[];
-  start(options: {
-    path?: string;
-    bytes?: Uint8Array;
-    deviceId?: string;
-    startSec?: number;
-    paused?: boolean;
-  }): { ok: boolean; error: string; state: ExclusiveState };
   startAsync(options: {
     path?: string;
     bytes?: Uint8Array;
@@ -374,8 +368,29 @@ export function onExclusiveState(listener: (state: ExclusiveState) => void): voi
   stateListener = listener;
 }
 
-export async function startExclusivePlayback(options: ExclusiveStartOptions): Promise<ExclusiveStartResult> {
+/**
+ * Native start and stop run one at a time, in the order they were asked
+ * for: they work on one global session, and two at once on libuv's pool
+ * raced (a stale stop could kill the newer start, or two joins of one
+ * thread end the process). [opSeq] still lets a queued start that a newer
+ * request has overtaken give up without touching the hardware.
+ */
+let lifecycle: Promise<unknown> = Promise.resolve();
+function serial<T>(op: () => Promise<T>): Promise<T> {
+  const run = lifecycle.then(op, op);
+  lifecycle = run.catch(() => undefined);
+  return run;
+}
+
+const cancelled = (): ExclusiveStartResult => ({ ok: false, error: 'Cancelled by newer playback request', state: { ...EMPTY_EXCLUSIVE_STATE } });
+
+export function startExclusivePlayback(options: ExclusiveStartOptions): Promise<ExclusiveStartResult> {
   const mySeq = ++opSeq;
+  stopPolling();
+  return serial(() => (mySeq === opSeq ? startNow(options, mySeq) : Promise.resolve(cancelled())));
+}
+
+async function startNow(options: ExclusiveStartOptions, mySeq: number): Promise<ExclusiveStartResult> {
   const mod = loadNativeAddon();
   const caps = getExclusiveCapabilities();
   if (!mod || !caps.supported) {
@@ -391,7 +406,6 @@ export async function startExclusivePlayback(options: ExclusiveStartOptions): Pr
   if (!target.device) {
     await mod.stopAsync().catch(() => mod.stop());
     closeStreamProxy();
-    stopPolling();
     const empty = { ...EMPTY_EXCLUSIVE_STATE };
     stateListener?.(empty);
     return {
@@ -411,16 +425,14 @@ export async function startExclusivePlayback(options: ExclusiveStartOptions): Pr
 
   await mod.stopAsync().catch(() => mod.stop());
   closeStreamProxy();
-  if (mySeq !== opSeq) {
-    return { ok: false, error: 'Cancelled by newer playback request', state: { ...EMPTY_EXCLUSIVE_STATE } };
-  }
+  if (mySeq !== opSeq) return cancelled();
 
-  let sourcePath = typeof options.path === 'string' ? options.path : undefined;
-  if (!sourcePath && !bytes && typeof options.url === 'string' && /^https?:\/\//i.test(options.url)) {
+  let sourcePath: string | undefined;
+  if (!bytes && typeof options.url === 'string' && /^https?:\/\//i.test(options.url)) {
     sourcePath = await openLoopbackHttpProxy(options.url);
     if (mySeq !== opSeq) {
       closeStreamProxy();
-      return { ok: false, error: 'Cancelled by newer playback request', state: { ...EMPTY_EXCLUSIVE_STATE } };
+      return cancelled();
     }
   }
 
@@ -435,15 +447,13 @@ export async function startExclusivePlayback(options: ExclusiveStartOptions): Pr
   if (mySeq !== opSeq) {
     await mod.stopAsync().catch(() => mod.stop());
     closeStreamProxy();
-    stopPolling();
-    return { ok: false, error: 'Cancelled by newer playback request', state: { ...EMPTY_EXCLUSIVE_STATE } };
+    return cancelled();
   }
 
   if (!res.ok) closeStreamProxy();
   stateListener?.(res.state);
   if (res.ok) startPolling(mod);
-  else stopPolling();
-  return res;
+  return { ...res, session: mySeq };
 }
 
 export function pauseExclusivePlayback(): void {
@@ -467,13 +477,21 @@ export function seekExclusivePlayback(sec: number): void {
   stateListener?.(mod.getState());
 }
 
-export async function stopExclusivePlayback(): Promise<void> {
+/**
+ * Stops Bit-Perfect output. With [session] (a start's result), only that
+ * session: a page letting go of a track it has moved on from must not stop
+ * the one it moved on to.
+ */
+export function stopExclusivePlayback(session?: number): Promise<void> {
+  if (session !== undefined && session !== opSeq) return Promise.resolve();
   opSeq++;
   stopPolling();
-  const mod = loadNativeAddon();
-  if (mod) await mod.stopAsync().catch(() => mod.stop());
-  closeStreamProxy();
-  stateListener?.({ ...EMPTY_EXCLUSIVE_STATE });
+  return serial(async () => {
+    const mod = loadNativeAddon();
+    if (mod) await mod.stopAsync().catch(() => mod.stop());
+    closeStreamProxy();
+    stateListener?.({ ...EMPTY_EXCLUSIVE_STATE });
+  });
 }
 
 export function disposeExclusiveSync(): void {
@@ -482,6 +500,12 @@ export function disposeExclusiveSync(): void {
   const mod = loadNativeAddon();
   if (mod) mod.stop();
   closeStreamProxy();
+}
+
+/** Tests only: a stand-in for the native module, on any platform. */
+export function useNativeAddonForTests(mod: NativeWasapiModule): void {
+  nativeCache = mod;
+  capabilitiesCache = { ...detectExclusiveCapabilities('win32', true), supported: true };
 }
 
 export function getExclusivePlaybackState(): ExclusiveState {

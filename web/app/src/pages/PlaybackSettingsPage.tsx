@@ -93,7 +93,7 @@ export default function PlaybackSettingsPage() {
     if (!deviceId && extCount === 0) {
       return 'Waiting for an external speaker or USB DAC (built-in speakers & Bluetooth stay on OS mixer)';
     }
-    return 'Standby — engages automatically on Lossless, Addon, or local audio tracks';
+    return 'Standby — engages automatically on lossless addon tracks';
   }, [caps, deviceId, devices.data, exclusiveOn, exclusiveState]);
 
   const mixerBypassed = isBitPerfectBypassActive({

@@ -33,23 +33,9 @@ export async function isExclusiveAudioRequested(): Promise<boolean> {
   return supported;
 }
 
-export async function releaseExclusiveSession(): Promise<void> {
-  await desktop?.exclusiveAudio?.stop().catch(() => {});
-}
-
-export async function startExclusiveForLocal(
-  filePath: string,
-  startSec: number,
-  autoplay: boolean,
-): Promise<ExclusiveStartResult | null> {
-  if (!desktop?.exclusiveAudio) return null;
-  const result = await desktop.exclusiveAudio.start({
-    path: filePath,
-    startSec,
-    paused: !autoplay,
-  });
-  lastFallbackReason = result && !result.ok ? result.fallbackReason || result.error || null : null;
-  return result;
+/** Stops [session] (a start's result) and nothing started after it; with none, whatever plays. */
+export async function releaseExclusiveSession(session?: number): Promise<void> {
+  await desktop?.exclusiveAudio?.stop(session).catch(() => {});
 }
 
 export function isEligibleAddonStreamForExclusive(resolved: ResolvedAddonStream): boolean {
@@ -88,7 +74,7 @@ export async function openExclusivePreparedPayload(
     paused: !autoplay,
   });
   if (!isStillCurrent()) {
-    if (result?.ok) await desktop.exclusiveAudio.stop().catch(() => {});
+    if (result?.ok) await releaseExclusiveSession(result.session);
     return null;
   }
   lastFallbackReason = result && !result.ok ? result.fallbackReason || result.error || null : null;

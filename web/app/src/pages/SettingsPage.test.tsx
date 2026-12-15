@@ -9,7 +9,6 @@ const { mockOpenExternal, mockDesktop } = vi.hoisted(() => {
   const openExternal = vi.fn();
   const desktop = {
     platform: 'win32',
-    version: '1.0.0',
     openExternal: (...args: unknown[]) => openExternal(...args),
   };
   return { mockOpenExternal: openExternal, mockDesktop: desktop };
@@ -40,7 +39,6 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  mockDesktop.version = '1.0.0';
   mockOpenExternal.mockClear();
 });
 
@@ -51,7 +49,7 @@ afterEach(() => {
 });
 
 describe('SettingsPage colophon', () => {
-  it('renders Android-parity BitChord Desktop v1.0.0 footer links and hides them during search', () => {
+  it('renders BitChord Desktop footer links without version and hides them during search', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     act(() => {
       root.render(
@@ -65,7 +63,8 @@ describe('SettingsPage colophon', () => {
 
     const footer = host.querySelector('footer');
     expect(footer).not.toBeNull();
-    expect(footer!.textContent).toContain('BitChord Desktop v1.0.0');
+    expect(footer!.textContent).toContain('BitChord Desktop');
+    expect(footer!.textContent).not.toMatch(/BitChord Desktop\s+v?\d/);
     expect(footer!.textContent).toContain('GitHub');
     expect(footer!.textContent).toContain('Developer');
     expect(footer!.textContent).toContain('Discord');
@@ -87,21 +86,5 @@ describe('SettingsPage colophon', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(host.querySelector('footer')).toBeNull();
-  });
-
-  it('reflects updated internal desktop app version dynamically', () => {
-    mockDesktop.version = '2.4.1';
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    act(() => {
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <MemoryRouter>
-            <SettingsPage />
-          </MemoryRouter>
-        </QueryClientProvider>,
-      );
-    });
-
-    expect(host.querySelector('footer')?.textContent).toContain('BitChord Desktop v2.4.1');
   });
 });

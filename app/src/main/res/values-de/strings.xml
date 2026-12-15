@@ -482,6 +482,12 @@
     <string name="sleep_timer">Sleep-Timer</string>
     <string name="sleep_timer_custom">Benutzerdefiniert</string>
     <string name="start_sleep_timer">Timer starten</string>
+    <string name="playback_speed">Wiedergabegeschwindigkeit</string>
+    <string name="playback_speed_subtitle">Wie schnell Songs abgespielt werden</string>
+    <string name="playback_speed_slower">Langsamer</string>
+    <string name="playback_speed_faster">Schneller</string>
+    <string name="playback_speed_reset">Auf normale Geschwindigkeit zurücksetzen</string>
+    <string name="playback_speed_automix_note">Bei dieser Geschwindigkeit blendet Automix Songs normal über. Loop-Mixe brauchen 1×.</string>
     <string name="sources_no_lossless">Keine aktivierte Quelle kann verlustfreies Audio liefern. Füge ein eigenes Modul hinzu, um verfügbare verlustfreie Dateien ohne Transkodierung abzuspielen.</string>
     <string name="sources_order_footer">Wenn eine Quelle einen Titel nicht hat oder nicht erreichbar ist, versucht BitChord die nächste. Quellen über YouTube können dessen Aufnahme ersetzen, wenn sie eine bessere Version liefern.</string>
     <string name="sources_order_header">Quellen, in dieser Reihenfolge versucht</string>

@@ -468,6 +468,12 @@
     <string name="sleep_timer">スリープタイマー</string>
     <string name="sleep_timer_custom">カスタム</string>
     <string name="start_sleep_timer">タイマーを開始</string>
+    <string name="playback_speed">再生速度</string>
+    <string name="playback_speed_subtitle">曲を再生する速さ</string>
+    <string name="playback_speed_slower">遅く</string>
+    <string name="playback_speed_faster">速く</string>
+    <string name="playback_speed_reset">標準の速度に戻す</string>
+    <string name="playback_speed_automix_note">この速度では、Automix は通常の方法で曲をつなぎます。ループミックスには 1× が必要です。</string>
     <string name="sources_no_lossless">有効なソースの中にロスレスオーディオを提供できるものがありません。トランスコードなしでロスレスファイルを再生するにはカスタムモジュールを追加してください。</string>
     <string name="sources_order_footer">ソースにトラックがない、またはアクセスできない場合、BitChordは次のソースを試します。YouTubeより上のソースは、より良いバージョンが見つかった場合にその録音を置き換えられます。</string>
     <string name="sources_order_header">ソース（この順番で試行）</string>

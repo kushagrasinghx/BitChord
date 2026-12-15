@@ -1290,6 +1290,12 @@
     <string name="opened_file">열린 파일</string>
     <string name="sleep_timer_custom">사용자 지정</string>
     <string name="start_sleep_timer">타이머 시작</string>
+    <string name="playback_speed">재생 속도</string>
+    <string name="playback_speed_subtitle">노래가 재생되는 빠르기</string>
+    <string name="playback_speed_slower">느리게</string>
+    <string name="playback_speed_faster">빠르게</string>
+    <string name="playback_speed_reset">기본 속도로 재설정</string>
+    <string name="playback_speed_automix_note">이 속도에서는 Automix가 곡을 일반 방식으로 연결합니다. 루프 믹스는 1×에서만 됩니다.</string>
     <string name="replay_period_weekly">주간</string>
     <string name="replay_period_monthly">월간</string>
     <string name="replay_period_yearly">연간</string>

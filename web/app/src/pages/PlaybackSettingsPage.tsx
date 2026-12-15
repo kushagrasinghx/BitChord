@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
 import { config } from '@/config';
 import {
+  isBitPerfectEligibleDevice,
   isBluetoothOutputDevice,
   useDesktopSettings,
   useExclusiveCapabilities,
@@ -61,7 +62,7 @@ export default function PlaybackSettingsPage() {
     const options: { value: string; label: string }[] = [
       { value: AUTO_EXTERNAL_VALUE, label: 'Auto (External DAC / Speaker)' },
     ];
-    const selectable = list.filter((d) => !isBluetoothOutputDevice(d));
+    const selectable = list.filter(isBitPerfectEligibleDevice);
     for (const d of selectable) {
       const tags: string[] = [];
       if (d.isExternal) tags.push(/usb/i.test(d.enumerator) ? 'USB' : 'External');
@@ -84,15 +85,15 @@ export default function PlaybackSettingsPage() {
       return `Active (${caps?.backendLabel ?? 'Direct'}): ${exclusiveState.deviceName} · ${exclusiveState.outputBitDepth}-bit / ${formatRateKhz(exclusiveState.outputSampleRateHz)}`;
     }
     const list = devices.data ?? [];
-    const extCount = list.filter((d) => d.isExternal && !isBluetoothOutputDevice(d)).length;
+    const extCount = list.filter(isBitPerfectEligibleDevice).length;
     if (!deviceId && list.some((d) => d.isDefault && isBluetoothOutputDevice(d)) && extCount === 0) {
       return 'Paused on Bluetooth output — Bit-Perfect is disabled for Bluetooth';
     }
-    if (!deviceId && autoExternalOnly && extCount === 0) {
-      return 'Waiting for an external speaker or USB DAC (built-in speakers stay on OS mixer)';
+    if (!deviceId && extCount === 0) {
+      return 'Waiting for an external speaker or USB DAC (built-in speakers & Bluetooth stay on OS mixer)';
     }
     return 'Standby — engages automatically on Lossless, Addon, or local audio tracks';
-  }, [autoExternalOnly, caps, deviceId, devices.data, exclusiveOn, exclusiveState]);
+  }, [caps, deviceId, devices.data, exclusiveOn, exclusiveState]);
 
   const reloadForModeSwitch = () => {
     void import('@/state/player').then((m) => m.rebindAudioOutputMode());

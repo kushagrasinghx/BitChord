@@ -22,7 +22,7 @@ import {
 } from '@/playback/queue/timeline';
 import { summary } from '@/addons/format';
 import type { ResolvedAddonStream } from '@/addons/resolve';
-import { desktop, getCachedDesktopSettings, isBluetoothOutputDevice, type ExclusiveAudioState } from '@/desktop';
+import { desktop, getCachedDesktopSettings, isBitPerfectEligibleDevice, type ExclusiveAudioState } from '@/desktop';
 import { getExclusiveFallbackReason } from '@/playback/exclusiveTransport';
 import { toast } from '@/state/toast';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
@@ -1935,18 +1935,15 @@ function bindExclusiveEvents() {
           const currentState = usePlayer.getState().exclusiveState;
           const reqId = settings.bitPerfectDeviceId?.trim() || null;
           const autoExt = settings.bitPerfectAutoExternalOnly ?? true;
-          const nonBt = devices.filter((d) => !isBluetoothOutputDevice(d));
-          const btDefault = !reqId && !autoExt && devices.some((d) => d.isDefault && isBluetoothOutputDevice(d));
+          const eligible = devices.filter(isBitPerfectEligibleDevice);
           const target = reqId
-            ? nonBt.find((d) => d.id === reqId) ?? null
-            : btDefault
-              ? null
-              : autoExt
-                ? nonBt.find((d) => d.isDefault && d.isExternal) ??
-                  nonBt.find((d) => d.isExternal && /usb/i.test(d.enumerator)) ??
-                  nonBt.find((d) => d.isExternal) ??
-                  null
-                : nonBt.find((d) => d.isDefault) ?? nonBt[0] ?? null;
+            ? eligible.find((d) => d.id === reqId) ?? null
+            : autoExt
+              ? eligible.find((d) => d.isDefault) ??
+                eligible.find((d) => /usb/i.test(d.enumerator)) ??
+                eligible[0] ??
+                null
+              : eligible.find((d) => d.isDefault) ?? null;
 
           const activeId = currentState?.active ? currentState.deviceId : null;
           if ((target?.id ?? null) !== activeId && (front?.engine.isExclusiveActive() || target !== null)) {

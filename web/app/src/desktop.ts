@@ -56,6 +56,13 @@ export function isBluetoothOutputDevice(
   return /^bth/i.test(enumerator) || /bluetooth/i.test(enumerator) || /\bbluetooth\b/i.test(name) || /hands-free ag/i.test(name);
 }
 
+/** Excludes built-in/laptop speakers and Bluetooth devices from Bit-Perfect mode. */
+export function isBitPerfectEligibleDevice(
+  device: Pick<ExclusiveOutputDevice, 'name' | 'enumerator' | 'isExternal' | 'isBluetooth'>,
+): boolean {
+  return Boolean(device.isExternal) && !isBluetoothOutputDevice(device);
+}
+
 export interface ExclusiveAudioState {
   active: boolean;
   paused: boolean;

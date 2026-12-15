@@ -214,13 +214,19 @@ export function isBluetoothAudioDevice(
   return /^bth/i.test(enumerator) || /bluetooth/i.test(enumerator) || /\bbluetooth\b/i.test(name) || /hands-free ag/i.test(name);
 }
 
+export function isBitPerfectEligibleDevice(
+  device: Pick<ExclusiveOutputDevice, 'name' | 'enumerator' | 'isExternal' | 'isBluetooth'>,
+): boolean {
+  return Boolean(device.isExternal) && !isBluetoothAudioDevice(device);
+}
+
 /**
  * Chooses the best active external audio output (USB DAC, SPDIF, line out, external headphones).
- * Excludes Bluetooth endpoints since A2DP/HFP lossily re-encodes audio and cannot be bit-perfect.
+ * Excludes built-in/laptop speakers and Bluetooth endpoints.
  * Prefers the active default device if it is external, otherwise selects the first external DAC/USB device.
  */
 export function pickAutoExternalDevice(devices: ExclusiveOutputDevice[]): ExclusiveOutputDevice | null {
-  const eligible = devices.filter((d) => d.isExternal && !isBluetoothAudioDevice(d));
+  const eligible = devices.filter(isBitPerfectEligibleDevice);
   const defaultExt = eligible.find((d) => d.isDefault);
   if (defaultExt) return defaultExt;
   const usbExt = eligible.find((d) => /usb/i.test(d.enumerator));
@@ -228,7 +234,7 @@ export function pickAutoExternalDevice(devices: ExclusiveOutputDevice[]): Exclus
   return eligible[0] ?? null;
 }
 
-/** Resolves the WASAPI endpoint to open, honoring [requestedId], Auto-External gating, and Bluetooth exclusion. */
+/** Resolves the WASAPI endpoint to open, honoring [requestedId], Auto-External gating, and built-in/Bluetooth exclusion. */
 export function resolveExclusiveTargetDevice(
   devices: ExclusiveOutputDevice[],
   requestedId: string | null | undefined,
@@ -242,20 +248,36 @@ export function resolveExclusiveTargetDevice(
     if (isBluetoothAudioDevice(exact)) {
       return { device: null, reason: 'Bit-Perfect output is not available on Bluetooth devices' };
     }
+    if (!exact.isExternal) {
+      return { device: null, reason: 'Bit-Perfect output is not available on built-in speakers' };
+    }
     return { device: exact };
   }
+  const defaultDev = devices.find((d) => d.isDefault);
   if (autoExternalOnly) {
     const ext = pickAutoExternalDevice(devices);
-    if (!ext) return { device: null, reason: 'No external speaker or USB DAC connected' };
+    if (!ext) {
+      return {
+        device: null,
+        reason: defaultDev && isBluetoothAudioDevice(defaultDev)
+          ? 'Bit-Perfect output is not available on Bluetooth devices'
+          : 'No external speaker or USB DAC connected',
+      };
+    }
     return { device: ext };
   }
-  const defaultDev = devices.find((d) => d.isDefault);
-  if (defaultDev && isBluetoothAudioDevice(defaultDev)) {
-    return { device: null, reason: 'Bit-Perfect output is not available on Bluetooth devices' };
+  if (defaultDev) {
+    if (isBluetoothAudioDevice(defaultDev)) {
+      return { device: null, reason: 'Bit-Perfect output is not available on Bluetooth devices' };
+    }
+    if (!defaultDev.isExternal) {
+      return { device: null, reason: 'Bit-Perfect output is not available on built-in speakers' };
+    }
+    return { device: defaultDev };
   }
-  const candidate = defaultDev ?? devices.find((d) => !isBluetoothAudioDevice(d)) ?? null;
+  const candidate = pickAutoExternalDevice(devices);
   if (!candidate) {
-    return { device: null, reason: 'Bit-Perfect output is not available on Bluetooth devices' };
+    return { device: null, reason: 'Bit-Perfect output is not available on built-in speakers' };
   }
   return { device: candidate };
 }

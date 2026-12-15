@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   detectExclusiveCapabilities,
+  isBluetoothAudioDevice,
   pickAutoExternalDevice,
   resolveExclusiveTargetDevice,
   type ExclusiveOutputDevice,
@@ -65,6 +66,48 @@ describe('exclusiveAudio device selection', () => {
       device: null,
       reason: 'Selected external DAC / audio device is disconnected',
     });
+  });
+
+  it('blocks Bluetooth audio devices from Bit-Perfect in all selection modes', () => {
+    const btHeadphones: ExclusiveOutputDevice = {
+      id: 'bt-hp',
+      name: 'WH-1000XM5 (Stereo)',
+      kind: 'headphones',
+      enumerator: 'BTHENUM',
+      isDefault: true,
+      isExternal: true, // Even if OS misclassified formFactor=Headphones, Bluetooth check must block it.
+      defaultSampleRateHz: 48000,
+      defaultChannels: 2,
+      defaultBitDepth: 16,
+    };
+    const btExplicit: ExclusiveOutputDevice = {
+      ...btHeadphones,
+      id: 'bt-flag',
+      name: 'AirPods Pro',
+      enumerator: 'Bluetooth',
+      isExternal: false,
+      isBluetooth: true,
+    };
+
+    const nonDefaultSpeakers = { ...internalSpeakers, isDefault: false };
+    expect(isBluetoothAudioDevice(btHeadphones)).toBe(true);
+    expect(isBluetoothAudioDevice(btExplicit)).toBe(true);
+    expect(isBluetoothAudioDevice(usbDac)).toBe(false);
+
+    expect(pickAutoExternalDevice([nonDefaultSpeakers, btHeadphones])).toBeNull();
+    expect(resolveExclusiveTargetDevice([nonDefaultSpeakers, btHeadphones], null, true)).toEqual({
+      device: null,
+      reason: 'No external speaker or USB DAC connected',
+    });
+    expect(resolveExclusiveTargetDevice([nonDefaultSpeakers, btHeadphones], null, false)).toEqual({
+      device: null,
+      reason: 'Bit-Perfect output is not available on Bluetooth devices',
+    });
+    expect(resolveExclusiveTargetDevice([nonDefaultSpeakers, btHeadphones, usbDac], 'bt-hp', false)).toEqual({
+      device: null,
+      reason: 'Bit-Perfect output is not available on Bluetooth devices',
+    });
+    expect(resolveExclusiveTargetDevice([internalSpeakers, btHeadphones, usbDac], null, true).device?.id).toBe('usb-dac');
   });
 
   it('offers WASAPI Exclusive on Windows only', () => {

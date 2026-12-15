@@ -126,6 +126,7 @@ struct OutputDeviceInfo {
   std::string enumerator;
   bool isDefault = false;
   bool isExternal = false;
+  bool isBluetooth = false;
   uint32_t defaultSampleRateHz = 0;
   uint32_t defaultChannels = 0;
   uint32_t defaultBitDepth = 0;
@@ -155,7 +156,26 @@ static bool ContainsCaseInsensitive(const std::string& haystack, const char* nee
   return lowerH.find(lowerN) != std::string::npos;
 }
 
+static bool StartsWithCaseInsensitive(const std::string& haystack, const char* prefix) {
+  const size_t n = std::strlen(prefix);
+  if (haystack.size() < n) return false;
+  for (size_t i = 0; i < n; ++i) {
+    if (std::tolower(static_cast<unsigned char>(haystack[i])) != std::tolower(static_cast<unsigned char>(prefix[i]))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool IsBluetoothDevice(const std::string& name, const std::string& enumerator) {
+  return StartsWithCaseInsensitive(enumerator, "BTH") ||
+         ContainsCaseInsensitive(enumerator, "Bluetooth") ||
+         ContainsCaseInsensitive(name, "Bluetooth") ||
+         ContainsCaseInsensitive(name, "Hands-Free AG");
+}
+
 static bool ClassifyExternal(const std::string& name, const std::string& enumerator, UINT32 formFactor) {
+  if (IsBluetoothDevice(name, enumerator)) return false;
   if (ContainsCaseInsensitive(enumerator, "USB")) return true;
   if (formFactor == SPDIF || formFactor == UnknownDigitalPassthrough || formFactor == DigitalAudioDisplayDevice || formFactor == LineLevel) return true;
   if (ContainsCaseInsensitive(name, "dac") ||
@@ -244,7 +264,8 @@ static std::vector<OutputDeviceInfo> EnumerateOutputDevices() {
 
     if (info.name.empty()) info.name = info.id;
     info.kind = FormFactorName(formFactor);
-    info.isExternal = ClassifyExternal(info.name, info.enumerator, formFactor);
+    info.isBluetooth = IsBluetoothDevice(info.name, info.enumerator);
+    info.isExternal = !info.isBluetooth && ClassifyExternal(info.name, info.enumerator, formFactor);
 
     ComPtr<IAudioClient> client;
     if (SUCCEEDED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(client.put()))) && client) {
@@ -1409,6 +1430,7 @@ static napi_value ListDevicesJs(napi_env env, napi_callback_info) {
     napi_set_named_property(env, item, "enumerator", MakeString(env, d.enumerator));
     napi_set_named_property(env, item, "isDefault", MakeBool(env, d.isDefault));
     napi_set_named_property(env, item, "isExternal", MakeBool(env, d.isExternal));
+    napi_set_named_property(env, item, "isBluetooth", MakeBool(env, d.isBluetooth));
     napi_set_named_property(env, item, "defaultSampleRateHz", MakeUint32(env, d.defaultSampleRateHz));
     napi_set_named_property(env, item, "defaultChannels", MakeUint32(env, d.defaultChannels));
     napi_set_named_property(env, item, "defaultBitDepth", MakeUint32(env, d.defaultBitDepth));

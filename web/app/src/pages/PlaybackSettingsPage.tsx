@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
 import { config } from '@/config';
 import {
+  isBluetoothOutputDevice,
   useDesktopSettings,
   useExclusiveCapabilities,
   useExclusiveDevices,
@@ -60,15 +61,16 @@ export default function PlaybackSettingsPage() {
     const options: { value: string; label: string }[] = [
       { value: AUTO_EXTERNAL_VALUE, label: 'Auto (External DAC / Speaker)' },
     ];
-    for (const d of list) {
+    const selectable = list.filter((d) => !isBluetoothOutputDevice(d));
+    for (const d of selectable) {
       const tags: string[] = [];
       if (d.isExternal) tags.push(/usb/i.test(d.enumerator) ? 'USB' : 'External');
       if (d.isDefault) tags.push('Default');
       const suffix = tags.length ? ` · ${tags.join(', ')}` : '';
       options.push({ value: d.id, label: `${d.name}${suffix}` });
     }
-    if (deviceId && !list.some((d) => d.id === deviceId)) {
-      options.push({ value: deviceId, label: 'Disconnected device' });
+    if (deviceId && !selectable.some((d) => d.id === deviceId)) {
+      options.push({ value: deviceId, label: 'Disconnected / unsupported device' });
     }
     return options;
   }, [deviceId, devices.data]);
@@ -82,7 +84,10 @@ export default function PlaybackSettingsPage() {
       return `Active (${caps?.backendLabel ?? 'Direct'}): ${exclusiveState.deviceName} · ${exclusiveState.outputBitDepth}-bit / ${formatRateKhz(exclusiveState.outputSampleRateHz)}`;
     }
     const list = devices.data ?? [];
-    const extCount = list.filter((d) => d.isExternal).length;
+    const extCount = list.filter((d) => d.isExternal && !isBluetoothOutputDevice(d)).length;
+    if (!deviceId && list.some((d) => d.isDefault && isBluetoothOutputDevice(d)) && extCount === 0) {
+      return 'Paused on Bluetooth output — Bit-Perfect is disabled for Bluetooth';
+    }
     if (!deviceId && autoExternalOnly && extCount === 0) {
       return 'Waiting for an external speaker or USB DAC (built-in speakers stay on OS mixer)';
     }

@@ -40,9 +40,20 @@ export interface ExclusiveOutputDevice {
   enumerator: string;
   isDefault: boolean;
   isExternal: boolean;
+  isBluetooth?: boolean;
   defaultSampleRateHz: number;
   defaultChannels: number;
   defaultBitDepth: number;
+}
+
+/** Returns true for Bluetooth audio endpoints, which always re-encode and cannot carry bit-perfect PCM. */
+export function isBluetoothOutputDevice(
+  device: Pick<ExclusiveOutputDevice, 'name' | 'enumerator' | 'isBluetooth'>,
+): boolean {
+  if (device.isBluetooth) return true;
+  const enumerator = device.enumerator ?? '';
+  const name = device.name ?? '';
+  return /^bth/i.test(enumerator) || /bluetooth/i.test(enumerator) || /\bbluetooth\b/i.test(name) || /hands-free ag/i.test(name);
 }
 
 export interface ExclusiveAudioState {

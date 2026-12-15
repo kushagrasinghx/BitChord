@@ -118,8 +118,9 @@ internal fun SpeedDialShelf(
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(modifier.padding(bottom = 26.dp)) {
         SectionHeader(title, large = true)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         val columns = remember(shelf.items) { shelf.items.chunked(SPEED_DIAL_ROWS) }
@@ -152,9 +153,9 @@ internal fun SpeedDialShelf(
  * own metrics so the covers land where the tiles stood. Four columns: the
  * three in view and the sliver of the next.
  */
-fun LazyListScope.speedDialSkeleton() {
+fun LazyListScope.speedDialSkeleton(modifier: Modifier = Modifier) {
     item(key = "skeleton:speed-dial") {
-        Column(Modifier.padding(bottom = 26.dp)) {
+        Column(modifier.padding(bottom = 26.dp)) {
             SectionHeaderSkeleton()
             BoxWithConstraints {
                 val tile = speedDialTileSize(maxWidth)

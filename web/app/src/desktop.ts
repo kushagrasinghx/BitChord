@@ -20,7 +20,8 @@ export interface DesktopSettings {
   bitPerfectAutoExternalOnly?: boolean;
 }
 
-export type ExclusiveBackend = 'wasapi' | 'coreaudio' | 'alsa' | 'none';
+/** Bit-Perfect is Windows-only (WASAPI Exclusive). */
+export type ExclusiveBackend = 'wasapi' | 'none';
 
 export interface ExclusiveCapabilities {
   platform: string;
@@ -208,24 +209,6 @@ export function useExclusiveSupported() {
 
 export function fallbackExclusiveCapabilities(platform = desktop?.platform ?? null): ExclusiveCapabilities {
   switch (platform) {
-    case 'darwin':
-      return {
-        platform: 'darwin',
-        osName: 'macOS',
-        backend: 'coreaudio',
-        backendLabel: 'Core Audio Hog Mode',
-        decoderLabel: 'Core Audio / AudioToolbox (Native)',
-        supported: false,
-      };
-    case 'linux':
-      return {
-        platform: 'linux',
-        osName: 'Linux',
-        backend: 'alsa',
-        backendLabel: 'ALSA Direct PCM',
-        decoderLabel: 'ALSA Hardware PCM / FFmpeg',
-        supported: false,
-      };
     case 'win32':
       return {
         platform: 'win32',

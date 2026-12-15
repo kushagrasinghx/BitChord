@@ -67,7 +67,7 @@ describe('exclusiveAudio device selection', () => {
     });
   });
 
-  it('auto-detects native platform audio backends for Windows, macOS, and Linux', () => {
+  it('offers WASAPI Exclusive on Windows only', () => {
     expect(detectExclusiveCapabilities('win32', true)).toEqual({
       platform: 'win32',
       osName: 'Windows',
@@ -77,23 +77,12 @@ describe('exclusiveAudio device selection', () => {
       supported: true,
     });
 
-    expect(detectExclusiveCapabilities('darwin', true)).toEqual({
-      platform: 'darwin',
-      osName: 'macOS',
-      backend: 'coreaudio',
-      backendLabel: 'Core Audio Hog Mode',
-      decoderLabel: 'Core Audio / AudioToolbox (Native)',
-      supported: true,
-    });
-
-    expect(detectExclusiveCapabilities('linux', true)).toEqual({
-      platform: 'linux',
-      osName: 'Linux',
-      backend: 'alsa',
-      backendLabel: 'ALSA Direct PCM',
-      decoderLabel: 'ALSA Hardware PCM / FFmpeg',
-      supported: true,
-    });
+    // Windows-only: macOS and Linux never report a backend, even with a stray addon on disk.
+    for (const platform of ['darwin', 'linux'] as const) {
+      const caps = detectExclusiveCapabilities(platform, true);
+      expect(caps.backend).toBe('none');
+      expect(caps.supported).toBe(false);
+    }
 
     expect(detectExclusiveCapabilities('freebsd', false).supported).toBe(false);
   });

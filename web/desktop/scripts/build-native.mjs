@@ -1,7 +1,6 @@
-// Compiles the platform-native Bit-Perfect N-API audio engine into web/desktop/out/:
-//   - Windows: wasapi_exclusive.cpp   -> out/wasapi_exclusive.node   (WASAPI Exclusive + Media Foundation)
-//   - macOS:   coreaudio_exclusive.cpp -> out/coreaudio_exclusive.node (Core Audio HAL Hog Mode + AudioToolbox)
-//   - Linux:   alsa_exclusive.cpp     -> out/alsa_exclusive.node     (ALSA Direct Hardware PCM + FFmpeg)
+// Compiles the Bit-Perfect N-API audio engine into web/desktop/out/ on Windows only:
+//   wasapi_exclusive.cpp -> out/wasapi_exclusive.node (WASAPI Exclusive + Media Foundation)
+// macOS and Linux builds skip it; the app there keeps its shared Chromium output.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -149,102 +148,8 @@ function buildWindows(force) {
   return true;
 }
 
-function buildMacOs(force) {
-  const srcPath = join(root, 'native', 'coreaudio_exclusive.cpp');
-  const outPath = join(outDir, 'coreaudio_exclusive.node');
-  if (!existsSync(srcPath)) return false;
-  if (!force && existsSync(outPath) && statSync(outPath).mtimeMs >= statSync(srcPath).mtimeMs) return true;
-
-  const { includeDir } = findNodeIncludeDir(false);
-  if (!includeDir) {
-    console.warn('BitChord: Node-API headers missing; skipping native Core Audio exclusive build.');
-    return false;
-  }
-
-  mkdirSync(outDir, { recursive: true });
-  const args = [
-    '-std=c++17',
-    '-O2',
-    '-shared',
-    '-fPIC',
-    '-undefined',
-    'dynamic_lookup',
-    '-DNAPI_VERSION=8',
-    `-I${includeDir}`,
-    srcPath,
-    '-o',
-    outPath,
-    '-framework',
-    'CoreAudio',
-    '-framework',
-    'AudioToolbox',
-    '-framework',
-    'AudioUnit',
-    '-framework',
-    'CoreFoundation',
-  ];
-
-  try {
-    execFileSync('clang++', args, { cwd: outDir, stdio: 'inherit' });
-    console.log('native/ → out/coreaudio_exclusive.node');
-    return true;
-  } catch (error) {
-    console.warn('BitChord: Core Audio native build failed; skipping bit-perfect macOS addon:', error instanceof Error ? error.message : String(error));
-    return false;
-  }
-}
-
-function buildLinux(force) {
-  const srcPath = join(root, 'native', 'alsa_exclusive.cpp');
-  const outPath = join(outDir, 'alsa_exclusive.node');
-  if (!existsSync(srcPath)) return false;
-  if (!force && existsSync(outPath) && statSync(outPath).mtimeMs >= statSync(srcPath).mtimeMs) return true;
-
-  const { includeDir } = findNodeIncludeDir(false);
-  if (!includeDir) {
-    console.warn('BitChord: Node-API headers missing; skipping native ALSA exclusive build.');
-    return false;
-  }
-
-  mkdirSync(outDir, { recursive: true });
-  const args = [
-    '-std=c++17',
-    '-O2',
-    '-shared',
-    '-fPIC',
-    '-DNAPI_VERSION=8',
-    `-I${includeDir}`,
-    srcPath,
-    '-o',
-    outPath,
-    '-ldl',
-    '-pthread',
-  ];
-
-  for (const cxx of ['g++', 'clang++']) {
-    try {
-      execFileSync(cxx, args, { cwd: outDir, stdio: 'inherit' });
-      console.log('native/ → out/alsa_exclusive.node');
-      return true;
-    } catch {
-      // Try next compiler.
-    }
-  }
-  console.warn('BitChord: C++ compiler unavailable; skipping native ALSA exclusive build.');
-  return false;
-}
-
 export function buildNativeAudio({ force = false } = {}) {
-  switch (process.platform) {
-    case 'win32':
-      return buildWindows(force);
-    case 'darwin':
-      return buildMacOs(force);
-    case 'linux':
-      return buildLinux(force);
-    default:
-      return false;
-  }
+  return process.platform === 'win32' ? buildWindows(force) : false;
 }
 
 export const buildNativeWasapi = buildNativeAudio;

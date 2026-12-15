@@ -25,7 +25,7 @@ export function NerdStats() {
   const caps = getCachedExclusiveCapabilities();
   const exclusiveLine = exclusive?.active
     ? [
-        `Bit-Perfect ${caps.backend === 'coreaudio' ? 'Core Audio' : caps.backend === 'alsa' ? 'ALSA PCM' : 'WASAPI'}`,
+        'Bit-Perfect WASAPI',
         exclusive.outputBitDepth ? `${exclusive.outputBitDepth}-bit` : null,
         exclusive.outputSampleRateHz ? `${+(exclusive.outputSampleRateHz / 1000).toFixed(1)} kHz` : null,
         exclusive.latencyMs ? `${exclusive.latencyMs.toFixed(1)} ms` : null,

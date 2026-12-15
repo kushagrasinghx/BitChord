@@ -391,41 +391,43 @@ app.whenReady().then(async () => {
     if (fromPage(event)) mainWindow?.close();
   });
 
-  // Native cross-platform Bit-Perfect audio engine (WASAPI / Core Audio / ALSA PCM).
-  onExclusiveState((state) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('bitchord-exclusive:state', state);
-    }
-  });
-  ipcMain.handle('bitchord-exclusive:supported', (event) => (fromPage(event) ? isExclusiveSupported() : false));
-  ipcMain.handle('bitchord-exclusive:capabilities', (event) => (fromPage(event) ? getExclusiveCapabilities() : null));
-  ipcMain.handle('bitchord-exclusive:devices', (event) => (fromPage(event) ? listExclusiveDevices() : []));
-  ipcMain.handle('bitchord-exclusive:state', (event) => (fromPage(event) ? getExclusivePlaybackState() : null));
-  ipcMain.handle('bitchord-exclusive:start', (event, options: unknown) => {
-    if (!fromPage(event) || !options || typeof options !== 'object') return null;
-    const opts = options as Record<string, unknown>;
-    const desktopCfg = settingsNow();
-    return startExclusivePlayback({
-      path: typeof opts.path === 'string' ? opts.path : undefined,
-      url: typeof opts.url === 'string' ? opts.url : undefined,
-      bytes: ArrayBuffer.isView(opts.bytes) ? (opts.bytes as Uint8Array) : undefined,
-      deviceId: 'deviceId' in opts ? (opts.deviceId as string | null) : desktopCfg.bitPerfectDeviceId,
-      autoExternalOnly:
-        typeof opts.autoExternalOnly === 'boolean' ? opts.autoExternalOnly : desktopCfg.bitPerfectAutoExternalOnly,
-      startSec: typeof opts.startSec === 'number' ? opts.startSec : 0,
-      paused: typeof opts.paused === 'boolean' ? opts.paused : false,
+  // Native Bit-Perfect audio engine: WASAPI Exclusive, Windows only.
+  if (process.platform === 'win32') {
+    onExclusiveState((state) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('bitchord-exclusive:state', state);
+      }
     });
-  });
-  ipcMain.handle('bitchord-exclusive:pause', (event) => {
-    if (fromPage(event)) pauseExclusivePlayback();
-  });
-  ipcMain.handle('bitchord-exclusive:resume', (event) => {
-    if (fromPage(event)) resumeExclusivePlayback();
-  });
-  ipcMain.handle('bitchord-exclusive:seek', (event, sec: unknown) => {
-    if (fromPage(event) && typeof sec === 'number') seekExclusivePlayback(sec);
-  });
-  ipcMain.handle('bitchord-exclusive:stop', (event) => (fromPage(event) ? stopExclusivePlayback() : undefined));
+    ipcMain.handle('bitchord-exclusive:supported', (event) => (fromPage(event) ? isExclusiveSupported() : false));
+    ipcMain.handle('bitchord-exclusive:capabilities', (event) => (fromPage(event) ? getExclusiveCapabilities() : null));
+    ipcMain.handle('bitchord-exclusive:devices', (event) => (fromPage(event) ? listExclusiveDevices() : []));
+    ipcMain.handle('bitchord-exclusive:state', (event) => (fromPage(event) ? getExclusivePlaybackState() : null));
+    ipcMain.handle('bitchord-exclusive:start', (event, options: unknown) => {
+      if (!fromPage(event) || !options || typeof options !== 'object') return null;
+      const opts = options as Record<string, unknown>;
+      const desktopCfg = settingsNow();
+      return startExclusivePlayback({
+        path: typeof opts.path === 'string' ? opts.path : undefined,
+        url: typeof opts.url === 'string' ? opts.url : undefined,
+        bytes: ArrayBuffer.isView(opts.bytes) ? (opts.bytes as Uint8Array) : undefined,
+        deviceId: 'deviceId' in opts ? (opts.deviceId as string | null) : desktopCfg.bitPerfectDeviceId,
+        autoExternalOnly:
+          typeof opts.autoExternalOnly === 'boolean' ? opts.autoExternalOnly : desktopCfg.bitPerfectAutoExternalOnly,
+        startSec: typeof opts.startSec === 'number' ? opts.startSec : 0,
+        paused: typeof opts.paused === 'boolean' ? opts.paused : false,
+      });
+    });
+    ipcMain.handle('bitchord-exclusive:pause', (event) => {
+      if (fromPage(event)) pauseExclusivePlayback();
+    });
+    ipcMain.handle('bitchord-exclusive:resume', (event) => {
+      if (fromPage(event)) resumeExclusivePlayback();
+    });
+    ipcMain.handle('bitchord-exclusive:seek', (event, sec: unknown) => {
+      if (fromPage(event) && typeof sec === 'number') seekExclusivePlayback(sec);
+    });
+    ipcMain.handle('bitchord-exclusive:stop', (event) => (fromPage(event) ? stopExclusivePlayback() : undefined));
+  }
 
   createMainWindow();
   app.on('activate', showMainWindow);

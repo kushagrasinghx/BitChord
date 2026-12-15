@@ -711,8 +711,10 @@ export class YouTubeEngine {
         return true;
       }
       if (!exclusive?.ok) {
-        trackLog.w(`WASAPI Exclusive transition skipped (${exclusive?.error ?? 'unavailable'}); staying on shared audio`, key);
-        return false;
+        // YouTube's copy is already unloaded: carry on from the same spot on it rather than fall silent.
+        trackLog.w(`WASAPI Exclusive transition skipped (${exclusive?.error ?? 'unavailable'}); back on shared audio`, key);
+        this.resumeOnYouTube(key, meta, handoffAt, wasPlaying);
+        return true;
       }
 
       this.adapter?.dispose();
@@ -774,7 +776,6 @@ export class YouTubeEngine {
     if (preferExclusiveCutover) {
       const transitioned = await this.smoothSwapToExclusive(videoId, meta, stream, this.generation);
       if (transitioned) return this.exclusiveSession ? 'merged' : 'stopped';
-      if (this.generation === 0) return 'stopped';
     }
     if (this.onMergeSource) {
       const merged = await this.onMergeSource(videoId, meta, stream);
@@ -951,11 +952,15 @@ export class YouTubeEngine {
     }
 
     // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+    // Unmuted again once it's loaded (and paused): AutoMix and the crossfades play a preloaded deck themselves.
     this.audio.muted = !autoplay;
-
-    await timed(`${resolved.sourceName} load`, key, () =>
-      player.load(proxied(resolved.url), startSec, mimeTypeFor(resolved.transport, resolved.format.codec)),
-    );
+    try {
+      await timed(`${resolved.sourceName} load`, key, () =>
+        player.load(proxied(resolved.url), startSec, mimeTypeFor(resolved.transport, resolved.format.codec)),
+      );
+    } finally {
+      this.audio.muted = false;
+    }
     this.checkCurrent(generation);
 
     const length = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : player.seekRange().end;

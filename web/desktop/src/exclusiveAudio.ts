@@ -5,7 +5,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
-export type ExclusiveBackend = 'wasapi' | 'coreaudio' | 'alsa' | 'none';
+/** Bit-Perfect is Windows-only (WASAPI Exclusive); macOS and Linux keep the shared Chromium output. */
+export type ExclusiveBackend = 'wasapi' | 'none';
 
 export interface ExclusiveCapabilities {
   platform: NodeJS.Platform;
@@ -120,16 +121,7 @@ let activeStreamProxy: Server | null = null;
 let opSeq = 0;
 
 function nativeFilenameForPlatform(platform: NodeJS.Platform): string | null {
-  switch (platform) {
-    case 'win32':
-      return 'wasapi_exclusive.node';
-    case 'darwin':
-      return 'coreaudio_exclusive.node';
-    case 'linux':
-      return 'alsa_exclusive.node';
-    default:
-      return null;
-  }
+  return platform === 'win32' ? 'wasapi_exclusive.node' : null;
 }
 
 function loadNativeAddon(): NativeWasapiModule | null {
@@ -176,26 +168,6 @@ export function detectExclusiveCapabilities(
         supported: nativeAvailable,
         ...(nativeAvailable ? {} : { reason: 'Native WASAPI Exclusive module (wasapi_exclusive.node) is not built' }),
       };
-    case 'darwin':
-      return {
-        platform,
-        osName: 'macOS',
-        backend: 'coreaudio',
-        backendLabel: 'Core Audio Hog Mode',
-        decoderLabel: 'Core Audio / AudioToolbox (Native)',
-        supported: nativeAvailable,
-        ...(nativeAvailable ? {} : { reason: 'Native Core Audio module (coreaudio_exclusive.node) is not built' }),
-      };
-    case 'linux':
-      return {
-        platform,
-        osName: 'Linux',
-        backend: 'alsa',
-        backendLabel: 'ALSA Direct PCM',
-        decoderLabel: 'ALSA Hardware PCM / FFmpeg',
-        supported: nativeAvailable,
-        ...(nativeAvailable ? {} : { reason: 'Native ALSA module (alsa_exclusive.node) is not built' }),
-      };
     default:
       return {
         platform,
@@ -204,7 +176,7 @@ export function detectExclusiveCapabilities(
         backendLabel: 'Unsupported OS',
         decoderLabel: 'Unavailable',
         supported: false,
-        reason: `Bit-Perfect native output is not supported on ${platform}`,
+        reason: 'Bit-Perfect output is only available on Windows (WASAPI Exclusive)',
       };
   }
 }
@@ -334,17 +306,6 @@ async function openLoopbackHttpProxy(remoteUrl: string): Promise<string> {
   return `http://127.0.0.1:${addr.port}/audio`;
 }
 
-async function fetchUrlAsBytes(remoteUrl: string): Promise<Uint8Array> {
-  const userAgent = `BitChord/v${app.getVersion()} (desktop; ${process.platform})`;
-  const res = await net.fetch(remoteUrl, {
-    headers: { 'User-Agent': userAgent },
-    credentials: 'omit',
-    bypassCustomProtocolHandlers: true,
-  });
-  if (!res.ok) throw new Error(`Stream fetch failed (${res.status})`);
-  return new Uint8Array(await res.arrayBuffer());
-}
-
 function startPolling(mod: NativeWasapiModule): void {
   stopPolling();
   pollTimer = setInterval(() => {
@@ -411,11 +372,7 @@ export async function startExclusivePlayback(options: ExclusiveStartOptions): Pr
 
   let sourcePath = typeof options.path === 'string' ? options.path : undefined;
   if (!sourcePath && !bytes && typeof options.url === 'string' && /^https?:\/\//i.test(options.url)) {
-    if (process.platform === 'win32') {
-      sourcePath = await openLoopbackHttpProxy(options.url);
-    } else {
-      bytes = await fetchUrlAsBytes(options.url);
-    }
+    sourcePath = await openLoopbackHttpProxy(options.url);
     if (mySeq !== opSeq) {
       closeStreamProxy();
       return { ok: false, error: 'Cancelled by newer playback request', state: { ...EMPTY_EXCLUSIVE_STATE } };

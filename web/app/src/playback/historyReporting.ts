@@ -7,9 +7,11 @@ import { ensureYtAuth } from '@/extension/useYtAuth';
 import { queryClient } from '@/lib/queryClient';
 import { getAudio, onTrackEnded, usePlayer } from '@/state/player';
 import { getActiveExclusivePlayheadSec } from '@/playback/exclusiveTransport';
-const readSec = () => getActiveExclusivePlayheadSec() ?? getAudio()?.currentTime;
 import { getSignedInnertube } from './youtube/innertube';
 import { trackLog } from './trackLog';
+
+/** Where the song in front is: Bit-Perfect's hardware clock while it plays, else the element. */
+const readSec = () => getActiveExclusivePlayheadSec() ?? getAudio()?.currentTime;
 
 /** Settings › Share Listening Activity: whether plays go to the account's YouTube Music history. On by default, as on the phone. */
 export const useHistorySettings = create<{ share: boolean; setShare: (on: boolean) => void }>()(

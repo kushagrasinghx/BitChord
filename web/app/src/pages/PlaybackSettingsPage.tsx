@@ -43,7 +43,8 @@ export default function PlaybackSettingsPage() {
   const autoExternalOnly = settings.data?.bitPerfectAutoExternalOnly ?? true;
   const deviceId = settings.data?.bitPerfectDeviceId ?? null;
   const exclusiveState = usePlayer((s) => s.exclusiveState);
-  const supportsPlatformAudio = config.desktop && (caps?.backend ?? 'none') !== 'none';
+  // Windows-only (WASAPI Exclusive): macOS and Linux never see this section.
+  const supportsPlatformAudio = config.desktop && caps?.backend === 'wasapi';
 
   const devices = useExclusiveDevices(Boolean(supportsPlatformAudio && exclusiveSupported.data));
 
@@ -159,11 +160,7 @@ export default function PlaybackSettingsPage() {
               <Toggle
                 label={`${caps?.backendLabel ?? 'Exclusive'} Pass-Through`}
                 detail={
-                  caps?.backend === 'coreaudio'
-                    ? 'Engage macOS Core Audio Hog Mode, match DAC sample rate natively, and stream integer PCM without system mixer SRC.'
-                    : caps?.backend === 'alsa'
-                      ? 'Open ALSA direct hardware PCM (hw:) bypassing PulseAudio/PipeWire mixing and lock the DAC to the track’s native sample rate.'
-                      : 'Bypass the Windows audio mixer and send native PCM directly to external speakers or USB DACs at the track’s original sample rate.'
+                  'Bypass the Windows audio mixer and send native PCM directly to external speakers or USB DACs at the track’s original sample rate.'
                 }
                 icon={<Usb size={18} />}
                 checked={exclusiveOn}
@@ -229,11 +226,9 @@ export default function PlaybackSettingsPage() {
               )}
             </section>
             <p className={settingsUi.footer}>
-              {caps?.backend === 'coreaudio'
-                ? 'Experimental macOS feature. While Core Audio Hog Mode is active, BitChord locks the chosen DAC at the track’s native sample rate and bypasses app digital volume, Crossfade, and Automix DSP. Other macOS apps cannot share the exclusive device until playback pauses or switches back.'
-                : caps?.backend === 'alsa'
-                  ? 'Experimental Linux feature. While ALSA Direct PCM is active, BitChord opens the raw hw: device directly at the track’s native sample rate, bypassing PipeWire/PulseAudio mixing, app volume, Crossfade, and Automix DSP. If another app holds the hardware device, playback falls back seamlessly to system audio.'
-                  : 'Experimental Windows feature. While WASAPI Exclusive is active, BitChord locks the chosen DAC at the track’s sample rate and bypasses app digital volume, Crossfade, and Automix DSP. Other Windows apps cannot play to that exclusive endpoint until playback pauses or switches back.'}
+              Experimental Windows feature. While WASAPI Exclusive is active, BitChord locks the chosen DAC at the track’s sample rate and
+              bypasses app digital volume, Crossfade, and Automix DSP. Other Windows apps cannot play to that exclusive endpoint until
+              playback pauses or switches back.
             </p>
           </div>
         )}

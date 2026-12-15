@@ -300,9 +300,12 @@ internal class PcSpeaker(
         val current = player.currentMediaItemIndex
         if (current < 0 || player.getMediaItemAt(current).mediaId != queue.tracks[queue.index].id) return
         val theirs = queue.tracks.drop(queue.index + 1).map { it.id }
-        val ours = (current + 1 until player.mediaItemCount)
+        // Only as far as the desk can see: a long playlist isn't walked on every Queue frame.
+        val ours = (current + 1 until player.mediaItemCount).asSequence()
             .map { player.getMediaItemAt(it).mediaId }
             .filter(::isPortable)
+            .take(ConnectProtocol.QUEUE_AHEAD)
+            .toList()
         val overlap = minOf(theirs.size, ours.size)
         if (theirs.take(overlap) == ours.take(overlap) && (theirs.size <= ours.size || ours.size >= ConnectProtocol.QUEUE_AHEAD)) return
         adoptPeerUpcoming(player, current, queue)

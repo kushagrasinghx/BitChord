@@ -65,9 +65,6 @@ fun ConnectScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier) 
     val peers by LanConnect.peers.collectAsStateWithLifecycle()
     val paired by LanConnect.paired.collectAsStateWithLifecycle()
     val speakerPeer by LanConnect.speakerPeer.collectAsStateWithLifecycle()
-    // Read so an addon added from a PC's list shows as Added straight away.
-    @Suppress("UNUSED_VARIABLE")
-    val sources by com.music.bitchord.data.sources.SourceRegistry.configs.collectAsStateWithLifecycle()
     var editingName by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -167,6 +164,8 @@ private fun PairedRow(device: PairedDevice, addons: List<com.music.bitchord.conn
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 56.dp, top = 2.dp),
         )
+        // Read here, so an addon added from the PC's list shows as Added straight away.
+        val sources by com.music.bitchord.data.sources.SourceRegistry.configs.collectAsStateWithLifecycle()
         addons.forEach { addon ->
             androidx.compose.foundation.layout.Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 8.dp),
@@ -179,7 +178,7 @@ private fun PairedRow(device: PairedDevice, addons: List<com.music.bitchord.conn
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                 )
-                if (LanConnect.hasAddon(addon.url)) {
+                if (remember(sources, addon.url) { LanConnect.hasAddon(addon.url) }) {
                     Text(
                         stringResource(R.string.connect_addon_added_short),
                         style = MaterialTheme.typography.labelMedium,

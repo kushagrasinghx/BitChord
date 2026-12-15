@@ -69,7 +69,10 @@ await build({
   format: 'cjs',
 });
 
-buildNativeAudio();
+// A Windows release without the addon ships Bit-Perfect switched off for everyone, so CI fails instead of warning.
+if (!buildNativeAudio() && process.platform === 'win32' && process.env.CI) {
+  throw new Error('The Bit-Perfect addon (native/wasapi_exclusive.cpp) did not build: run `npx node-gyp install` and check MSVC.');
+}
 
 if (!existsSync(`${root}renderer/index.html`)) {
   console.warn('\nrenderer/ is empty: run with --with-app to build the site into it, or use `pnpm dev` against the Vite server.');

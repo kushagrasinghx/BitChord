@@ -4,8 +4,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -21,47 +20,11 @@ function newestDir(base, match = () => true) {
   return entries.length ? join(base, entries[0]) : null;
 }
 
-function findNodeIncludeDir(requireNodeLib = false) {
-  const execPrefixInc = join(dirname(dirname(process.execPath)), 'include', 'node');
-  if (!requireNodeLib && existsSync(join(execPrefixInc, 'node_api.h'))) {
-    return { includeDir: execPrefixInc, libDir: null };
-  }
-
-  const home = homedir();
-  const cacheRoots = [
-    join(process.env.LOCALAPPDATA || '', 'node-gyp', 'Cache'),
-    join(home, 'Library', 'Caches', 'node-gyp'),
-    join(home, '.cache', 'node-gyp'),
-    join(home, '.node-gyp'),
-  ].filter(Boolean);
-
-  for (const cache of cacheRoots) {
-    if (!existsSync(cache)) continue;
-    const versions = readdirSync(cache, { withFileTypes: true })
-      .filter((d) => {
-        if (!d.isDirectory()) return false;
-        const inc = join(cache, d.name, 'include', 'node', 'node_api.h');
-        const lib = join(cache, d.name, 'x64', 'node.lib');
-        return existsSync(inc) && (!requireNodeLib || existsSync(lib));
-      })
-      .map((d) => d.name)
-      .sort()
-      .reverse();
-    if (versions.length > 0) {
-      return {
-        includeDir: join(cache, versions[0], 'include', 'node'),
-        libDir: join(cache, versions[0], 'x64'),
-      };
-    }
-  }
-
-  const sysInc = ['/usr/include/node', '/usr/local/include/node', '/opt/homebrew/include/node'];
-  for (const dir of sysInc) {
-    if (!requireNodeLib && existsSync(join(dir, 'node_api.h'))) {
-      return { includeDir: dir, libDir: null };
-    }
-  }
-  return { includeDir: null, libDir: null };
+/** node-gyp's cached headers and x64 node.lib (`npx node-gyp install` puts them there). */
+function findNodeHeaders() {
+  const cache = join(process.env.LOCALAPPDATA || '', 'node-gyp', 'Cache');
+  const version = newestDir(cache, (name) => existsSync(join(cache, name, 'include', 'node', 'node_api.h')) && existsSync(join(cache, name, 'x64', 'node.lib')));
+  return version ? { includeDir: join(version, 'include', 'node'), libDir: join(version, 'x64') } : { includeDir: null, libDir: null };
 }
 
 function findWindowsToolchain() {
@@ -89,7 +52,7 @@ function findWindowsToolchain() {
   const sdkLibRoot = join(pf86, 'Windows Kits', '10', 'Lib');
   const sdkInc = newestDir(sdkIncRoot, (n) => n.startsWith('10.'));
   const sdkLib = sdkInc ? join(sdkLibRoot, sdkInc.split(/[\\/]/).pop()) : newestDir(sdkLibRoot, (n) => n.startsWith('10.'));
-  const node = findNodeIncludeDir(true);
+  const node = findNodeHeaders();
   return { msvcTools, sdkInc, sdkLib, node };
 }
 
@@ -151,8 +114,6 @@ function buildWindows(force) {
 export function buildNativeAudio({ force = false } = {}) {
   return process.platform === 'win32' ? buildWindows(force) : false;
 }
-
-export const buildNativeWasapi = buildNativeAudio;
 
 if (process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === process.argv[1].toLowerCase()) {
   const ok = buildNativeAudio({ force: process.argv.includes('--force') });

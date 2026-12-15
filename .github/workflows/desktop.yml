@@ -104,6 +104,12 @@ jobs:
       - name: Typecheck
         run: pnpm --filter @bitchord/desktop typecheck
 
+      # The Bit-Perfect addon links against node.lib from node-gyp's cache,
+      # which nothing else on the runner fills (electron-builder doesn't rebuild).
+      - name: Node headers for the Bit-Perfect addon
+        if: runner.os == 'Windows'
+        run: npx --yes node-gyp@12.4.0 install
+
       - name: Build the site and the app
         run: pnpm --filter @bitchord/desktop build:app
         env:

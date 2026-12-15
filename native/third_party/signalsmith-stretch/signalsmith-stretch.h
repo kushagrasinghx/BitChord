@@ -84,7 +84,7 @@ struct SignalsmithStretch {
 		energy.resize(bands);
 		smoothedEnergy.resize(bands);
 		outputMap.resize(bands);
-		channelPredictions.resize(channels*bands);
+		channelPredictions.resize(static_cast<decltype(channelPredictions)::size_type>(channels)*static_cast<decltype(channelPredictions)::size_type>(bands));
 
 		blockProcess = {};
 		formantMetric.resize(bands + 2);

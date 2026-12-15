@@ -960,6 +960,7 @@ export class YouTubeEngine {
     const variant = best ?? variants.find((t) => t.active) ?? null;
 
     if (autoplay) {
+      this.audio.muted = false;
       await this.audio.play().catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'NotAllowedError') {
           trackLog.w('autoplay was blocked by the browser; waiting for a tap', key);
@@ -1061,6 +1062,7 @@ export class YouTubeEngine {
     if (direct) this.direct = resolved;
 
     if (autoplay) {
+      this.audio.muted = false;
       await this.audio.play().catch((error: unknown) => {
         // Autoplay without a gesture is refused; the track is loaded and the
         // play button will start it.
@@ -1296,9 +1298,17 @@ export class YouTubeEngine {
     this.direct = null;
     this.addonPlaying = null;
     await this.clearExclusiveSessionAsync();
+    this.audio.muted = false;
     await this.player?.unload();
+    const hadAdapter = this.adapter !== null;
     this.adapter?.dispose();
     this.adapter = null;
+    if (hadAdapter) {
+      // SabrStreamingAdapter.dispose() unregisters Shaka's global http/https schemes; restore them so another deck never loses network transport.
+      for (const scheme of ['http', 'https', MEDIA_SCHEME]) {
+        shaka.net.NetworkingEngine.registerScheme(scheme, shaka.net.HttpFetchPlugin.parse, shaka.net.NetworkingEngine.PluginPriority.FALLBACK);
+      }
+    }
     collectGarbage();
   }
 }

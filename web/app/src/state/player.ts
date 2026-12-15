@@ -914,6 +914,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
         set({ status: 'playing' });
       } else if (!partyHooks?.shouldDeferPlay()) {
         // In a party, a resume waits for the instant the server schedules for everyone.
+        audio.muted = false;
         void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
       }
     } else {
@@ -1124,6 +1125,7 @@ async function startAt(
     const deck = all[active]!;
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
+    deck.audio.muted = !autoplay;
     applyVolumes();
     const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
     if (token !== loadToken) return;
@@ -1198,8 +1200,10 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
       }
     } else if (audio) {
       audio.currentTime = 0;
-      if (autoplay) void audio.play();
-      else usePlayer.setState({ status: 'paused' });
+      if (autoplay) {
+        audio.muted = false;
+        void audio.play();
+      } else usePlayer.setState({ status: 'paused' });
     }
     return;
   }
@@ -1358,6 +1362,7 @@ function cancelCrossfade() {
   if (!decks) return;
   // Whichever deck isn't in front stops; the one in front plays on at full volume.
   void decks[1 - active]!.engine.stop().catch(() => {});
+  decks[active]!.audio.muted = false;
   decks[active]!.gain = 1;
   applyVolumes();
   if (wasPending) loadToken++;
@@ -1631,6 +1636,7 @@ async function swapSourceUpgrade(
   const stillPlaying = !front.audio.paused;
   if (stillPlaying) {
     try {
+      back.audio.muted = false;
       await back.audio.play();
     } catch (error: unknown) {
       if (error instanceof DOMException && error.name === 'NotAllowedError') {
@@ -1650,6 +1656,8 @@ async function swapSourceUpgrade(
     if (postPlayDrift > 0.045) {
       back.audio.currentTime = Math.max(0, front.audio.currentTime);
     }
+  } else {
+    back.audio.muted = false;
   }
 
   fade.pending = false;
@@ -1966,7 +1974,10 @@ export const partyPlayer = {
       return;
     }
     const audio = front.audio;
-    if (audio.paused) void audio.play().catch((e: unknown) => trackLog.w(`party play() refused: ${String(e)}`));
+    if (audio.paused) {
+      audio.muted = false;
+      void audio.play().catch((e: unknown) => trackLog.w(`party play() refused: ${String(e)}`));
+    }
   },
   pause(): void {
     const front = decks?.[active];
@@ -2074,6 +2085,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
     const deck = all[active]!;
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
+    deck.audio.muted = false;
     applyVolumes();
     const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay: false });
     if (token !== loadToken) return;
@@ -2088,6 +2100,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
     try {
       applyTrack(track, entry.track);
       if (shouldPlay && !partyHooks?.shouldDeferPlay()) {
+        deck.audio.muted = false;
         void deck.audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
       } else {
         usePlayer.setState((s) => ({ status: 'paused', deck: s.deck + 1 }));

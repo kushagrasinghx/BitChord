@@ -144,4 +144,135 @@ describe('buildAudioPipeline', () => {
     expect(atNode).toBeGreaterThan(0.95);
     expect(farFromNode).toBe(0);
   });
+
+  it('reports Bit-Exact WASAPI Exclusive hardware pass-through when exclusive mode drives a lossless stream', () => {
+    const model = buildAudioPipeline(
+      makeInput({
+        nowPlaying: {
+          title: 'Hi-Res Track',
+          stream: {
+            codec: 'FLAC',
+            itag: null,
+            bitrateKbps: 2800,
+            sampleRateHz: 96000,
+            channels: 2,
+            bitDepth: 24,
+            mode: 'addon',
+            client: 'Lossless Addon',
+          },
+          format: 'FLAC 24-bit / 96kHz',
+          loudnessDb: null,
+        },
+        volume: 0.4,
+        crossfadeSec: 6,
+        runtime: {
+          ...baseRuntime,
+          webAudioActive: false,
+          outputSampleRateHz: 96000,
+          exclusive: {
+            active: true,
+            paused: false,
+            ended: false,
+            deviceLost: false,
+            deviceId: 'usb-dac',
+            deviceName: 'Speakers (Topping DX3 Pro+)',
+            currentTimeSec: 12,
+            durationSec: 210,
+            sourceSampleRateHz: 96000,
+            sourceBitDepth: 24,
+            sourceChannels: 2,
+            outputSampleRateHz: 96000,
+            outputBitDepth: 24,
+            outputContainerBits: 32,
+            bufferFrames: 960,
+            latencyMs: 10,
+            error: '',
+          },
+        },
+      }),
+    );
+
+    const decoder = model.stages.find((s) => s.id === 'decoder')!;
+    const resampler = model.stages.find((s) => s.id === 'resampler')!;
+    const dsp = model.stages.find((s) => s.id === 'dsp')!;
+    const output = model.stages.find((s) => s.id === 'output')!;
+
+    expect(decoder.rows.find((r) => r.label === 'Decoder')?.value).toBe('Windows Media Foundation (Native)');
+    expect(resampler.rows.find((r) => r.label === 'Quality')).toEqual({
+      label: 'Quality',
+      value: 'Bit-Exact Pass-through',
+      accent: 'good',
+    });
+    expect(dsp.rows.find((r) => r.label === 'Output gain')?.value).toBe('Bypassed (Unity 100%)');
+    expect(dsp.rows.find((r) => r.label === 'Output API')?.value).toBe('WASAPI Exclusive');
+    expect(dsp.rows.find((r) => r.label === 'Bit-exact')).toEqual({
+      label: 'Bit-exact',
+      value: 'Yes — WASAPI Exclusive (24-bit · 96.0 kHz)',
+      accent: 'good',
+    });
+    expect(output.rows.find((r) => r.label === 'Device')?.value).toBe('Speakers (Topping DX3 Pro+)');
+    expect(output.rows.find((r) => r.label === 'Transport')?.value).toBe('Windows WASAPI Exclusive · Direct Hardware');
+  });
+
+  it('reports Core Audio Hog Mode on macOS and ALSA Direct PCM on Linux', () => {
+    const exclusiveBase = {
+      active: true,
+      paused: false,
+      ended: false,
+      deviceLost: false,
+      deviceId: 'hw:1,0',
+      deviceName: 'Topping DX3 Pro+',
+      currentTimeSec: 12,
+      durationSec: 210,
+      sourceSampleRateHz: 192000,
+      sourceBitDepth: 24,
+      sourceChannels: 2,
+      outputSampleRateHz: 192000,
+      outputBitDepth: 24,
+      outputContainerBits: 32,
+      bufferFrames: 1024,
+      latencyMs: 8,
+      error: '',
+    };
+    const stream = {
+      codec: 'FLAC',
+      itag: null,
+      bitrateKbps: 5200,
+      sampleRateHz: 192000,
+      channels: 2,
+      bitDepth: 24,
+      mode: 'addon' as const,
+      client: 'Lossless Addon',
+    };
+
+    const mac = buildAudioPipeline(
+      makeInput({
+        platform: 'darwin',
+        nowPlaying: { title: 'Hi-Res Track', stream, format: 'FLAC', loudnessDb: null },
+        runtime: { ...baseRuntime, webAudioActive: false, outputSampleRateHz: 192000, exclusive: exclusiveBase },
+      }),
+    );
+    expect(mac.stages.find((s) => s.id === 'decoder')!.rows.find((r) => r.label === 'Decoder')?.value).toBe(
+      'Core Audio / AudioToolbox (Native)',
+    );
+    expect(mac.stages.find((s) => s.id === 'dsp')!.rows.find((r) => r.label === 'Output API')?.value).toBe('Core Audio Hog Mode');
+    expect(mac.stages.find((s) => s.id === 'output')!.rows.find((r) => r.label === 'Transport')?.value).toBe(
+      'macOS Core Audio Hog Mode · Direct Hardware',
+    );
+
+    const linux = buildAudioPipeline(
+      makeInput({
+        platform: 'linux',
+        nowPlaying: { title: 'Hi-Res Track', stream, format: 'FLAC', loudnessDb: null },
+        runtime: { ...baseRuntime, webAudioActive: false, outputSampleRateHz: 192000, exclusive: exclusiveBase },
+      }),
+    );
+    expect(linux.stages.find((s) => s.id === 'decoder')!.rows.find((r) => r.label === 'Decoder')?.value).toBe(
+      'ALSA Hardware PCM / FFmpeg',
+    );
+    expect(linux.stages.find((s) => s.id === 'dsp')!.rows.find((r) => r.label === 'Output API')?.value).toBe('ALSA Direct PCM');
+    expect(linux.stages.find((s) => s.id === 'output')!.rows.find((r) => r.label === 'Transport')?.value).toBe(
+      'Linux ALSA Direct PCM · Direct Hardware',
+    );
+  });
 });

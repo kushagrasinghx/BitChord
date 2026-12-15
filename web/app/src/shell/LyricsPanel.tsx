@@ -352,18 +352,22 @@ function LyricsView({
       frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
     }
-    const clock = new LyricClock(audio.currentTime * 1000);
+    const clock = new LyricClock((getPlayhead()?.sec ?? audio.currentTime) * 1000);
     let discontinuity = 0;
     let frame = 0;
+    let last = getPlayhead()?.sec ?? audio.currentTime;
     const tick = () => {
       const now = performance.now();
+      const sec = getPlayhead()?.sec ?? audio.currentTime;
+      if (sec < last - 0.15 || sec > last + 1.2) discontinuity++;
+      last = sec;
       // The reading and its stamp are taken together.
-      el.currentTime = clock.frame(now, Math.trunc(audio.currentTime * 1000), now, discontinuity);
+      el.currentTime = clock.frame(now, Math.trunc(sec * 1000), now, discontinuity);
       frame = requestAnimationFrame(tick);
     };
     const hold = () => {
       cancelAnimationFrame(frame);
-      const ms = audio.currentTime * 1000;
+      const ms = (getPlayhead()?.sec ?? audio.currentTime) * 1000;
       clock.hold(ms, performance.now());
       el.currentTime = ms;
     };
@@ -374,13 +378,13 @@ function LyricsView({
     };
     const onSeeking = () => {
       discontinuity++;
-      if (audio.paused) hold();
+      if (getPlayhead()?.paused ?? audio.paused) hold();
     };
     audio.addEventListener('seeking', onSeeking);
     audio.addEventListener('seeked', onSeeking);
     audio.addEventListener('pause', hold);
     audio.addEventListener('play', resume);
-    if (audio.paused) hold();
+    if (paused || (getPlayhead()?.paused ?? audio.paused)) hold();
     else resume();
     return () => {
       cancelAnimationFrame(frame);

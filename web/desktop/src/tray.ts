@@ -11,9 +11,17 @@ import { configSet } from './configStore';
 
 export interface DesktopSettings {
   closeToTray: boolean;
+  bitPerfectAudio: boolean;
+  bitPerfectDeviceId: string | null;
+  bitPerfectAutoExternalOnly: boolean;
 }
 
-const DEFAULTS: DesktopSettings = { closeToTray: true };
+const DEFAULTS: DesktopSettings = {
+  closeToTray: true,
+  bitPerfectAudio: false,
+  bitPerfectDeviceId: null,
+  bitPerfectAutoExternalOnly: true,
+};
 
 let store: FileStorage | null = null;
 function settingsStore(): FileStorage {
@@ -93,7 +101,20 @@ export async function setUpTray(
   current = await desktopSettings();
   syncTray(getWindow, create);
   return async (change) => {
-    current = { ...current, ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }) };
+    current = {
+      ...current,
+      ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
+      ...(typeof change.bitPerfectAudio === 'boolean' && { bitPerfectAudio: change.bitPerfectAudio }),
+      ...(typeof change.bitPerfectAutoExternalOnly === 'boolean' && {
+        bitPerfectAutoExternalOnly: change.bitPerfectAutoExternalOnly,
+      }),
+      ...('bitPerfectDeviceId' in change && {
+        bitPerfectDeviceId:
+          typeof change.bitPerfectDeviceId === 'string' && change.bitPerfectDeviceId.trim()
+            ? change.bitPerfectDeviceId.trim()
+            : null,
+      }),
+    };
     await settingsStore().set({ settings: current });
     configSet({ desktop: current });
     syncTray(getWindow, create);

@@ -11,6 +11,63 @@ import { queryClient } from '@/lib/queryClient';
 export interface DesktopSettings {
   /** Closing the window keeps BitChord running in the system tray (the menu bar on macOS). */
   closeToTray: boolean;
+  /** Experimental Windows WASAPI Exclusive direct pass-through for external DACs / speakers. */
+  bitPerfectAudio?: boolean;
+  /** Specific WASAPI endpoint id, or null for automatic external output selection. */
+  bitPerfectDeviceId?: string | null;
+  /** When auto-selecting, only engage exclusive mode if an external DAC / speaker / headphone is active. */
+  bitPerfectAutoExternalOnly?: boolean;
+}
+
+export type ExclusiveBackend = 'wasapi' | 'coreaudio' | 'alsa' | 'none';
+
+export interface ExclusiveCapabilities {
+  platform: string;
+  osName: string;
+  backend: ExclusiveBackend;
+  backendLabel: string;
+  decoderLabel: string;
+  supported: boolean;
+  reason?: string;
+}
+
+export interface ExclusiveOutputDevice {
+  id: string;
+  name: string;
+  kind: string;
+  enumerator: string;
+  isDefault: boolean;
+  isExternal: boolean;
+  defaultSampleRateHz: number;
+  defaultChannels: number;
+  defaultBitDepth: number;
+}
+
+export interface ExclusiveAudioState {
+  active: boolean;
+  paused: boolean;
+  ended: boolean;
+  deviceLost: boolean;
+  deviceId: string;
+  deviceName: string;
+  currentTimeSec: number;
+  durationSec: number;
+  sourceSampleRateHz: number;
+  sourceBitDepth: number;
+  sourceChannels: number;
+  outputSampleRateHz: number;
+  outputBitDepth: number;
+  outputContainerBits: number;
+  bufferFrames: number;
+  latencyMs: number;
+  error: string;
+}
+
+export interface ExclusiveStartResult {
+  ok: boolean;
+  error: string;
+  fallbackReason?: string;
+  state: ExclusiveAudioState;
 }
 
 export interface SavedPlayback {
@@ -72,15 +129,131 @@ interface DesktopApi {
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;
+  exclusiveAudio?: {
+    supported(): Promise<boolean>;
+    capabilities?(): Promise<ExclusiveCapabilities | null>;
+    listDevices(): Promise<ExclusiveOutputDevice[]>;
+    state(): Promise<ExclusiveAudioState | null>;
+    start(options: {
+      path?: string;
+      url?: string;
+      bytes?: Uint8Array;
+      deviceId?: string | null;
+      autoExternalOnly?: boolean;
+      startSec?: number;
+      paused?: boolean;
+    }): Promise<ExclusiveStartResult | null>;
+    pause(): Promise<void>;
+    resume(): Promise<void>;
+    seek(sec: number): Promise<void>;
+    stop(): Promise<void>;
+    onStateChange(callback: (state: ExclusiveAudioState) => void): () => void;
+  };
 }
 
 export const desktop: DesktopApi | null =
   typeof window !== 'undefined' ? ((window as { bitchordDesktop?: DesktopApi }).bitchordDesktop ?? null) : null;
 
-const settingsKey = ['desktop', 'settings'] as const;
+export const desktopSettingsKey = ['desktop', 'settings'] as const;
+const settingsKey = desktopSettingsKey;
+const exclusiveSupportedKey = ['desktop', 'exclusiveSupported'] as const;
+const exclusiveCapabilitiesKey = ['desktop', 'exclusiveCapabilities'] as const;
+const exclusiveDevicesKey = ['desktop', 'exclusiveDevices'] as const;
 
 export function useDesktopSettings() {
   return useQuery({ queryKey: settingsKey, queryFn: () => desktop!.settings.get(), enabled: !!desktop, staleTime: Infinity });
+}
+
+export function getCachedDesktopSettings(): DesktopSettings | null {
+  return queryClient.getQueryData<DesktopSettings>(settingsKey) ?? null;
+}
+
+export async function loadDesktopSettings(): Promise<DesktopSettings | null> {
+  if (!desktop?.settings) return null;
+  if (desktop.exclusiveAudio?.capabilities) {
+    void queryClient
+      .ensureQueryData({
+        queryKey: exclusiveCapabilitiesKey,
+        queryFn: async () => (await desktop!.exclusiveAudio!.capabilities!()) ?? fallbackExclusiveCapabilities(),
+        staleTime: Infinity,
+      })
+      .catch(() => {});
+  }
+  const cached = getCachedDesktopSettings();
+  if (cached) return cached;
+  return queryClient.ensureQueryData({ queryKey: settingsKey, queryFn: () => desktop!.settings.get(), staleTime: Infinity }).catch(() => null);
+}
+
+export function useExclusiveSupported() {
+  return useQuery({
+    queryKey: exclusiveSupportedKey,
+    queryFn: () => desktop!.exclusiveAudio!.supported(),
+    enabled: Boolean(desktop?.exclusiveAudio),
+    staleTime: Infinity,
+  });
+}
+
+export function fallbackExclusiveCapabilities(platform = desktop?.platform ?? null): ExclusiveCapabilities {
+  switch (platform) {
+    case 'darwin':
+      return {
+        platform: 'darwin',
+        osName: 'macOS',
+        backend: 'coreaudio',
+        backendLabel: 'Core Audio Hog Mode',
+        decoderLabel: 'Core Audio / AudioToolbox (Native)',
+        supported: false,
+      };
+    case 'linux':
+      return {
+        platform: 'linux',
+        osName: 'Linux',
+        backend: 'alsa',
+        backendLabel: 'ALSA Direct PCM',
+        decoderLabel: 'ALSA Hardware PCM / FFmpeg',
+        supported: false,
+      };
+    case 'win32':
+      return {
+        platform: 'win32',
+        osName: 'Windows',
+        backend: 'wasapi',
+        backendLabel: 'WASAPI Exclusive',
+        decoderLabel: 'Windows Media Foundation (Native)',
+        supported: false,
+      };
+    default:
+      return {
+        platform: platform ?? 'unknown',
+        osName: platform ?? 'Desktop',
+        backend: 'none',
+        backendLabel: 'Native Exclusive Audio',
+        decoderLabel: 'Chromium Media Engine',
+        supported: false,
+      };
+  }
+}
+
+export function useExclusiveCapabilities() {
+  return useQuery({
+    queryKey: exclusiveCapabilitiesKey,
+    queryFn: async () => (await desktop!.exclusiveAudio!.capabilities?.()) ?? fallbackExclusiveCapabilities(),
+    enabled: Boolean(desktop?.exclusiveAudio),
+    staleTime: Infinity,
+  });
+}
+
+export function getCachedExclusiveCapabilities(): ExclusiveCapabilities {
+  return queryClient.getQueryData<ExclusiveCapabilities>(exclusiveCapabilitiesKey) ?? fallbackExclusiveCapabilities();
+}
+
+export function useExclusiveDevices(enabled = true) {
+  return useQuery({
+    queryKey: exclusiveDevicesKey,
+    queryFn: () => desktop!.exclusiveAudio!.listDevices(),
+    enabled: Boolean(desktop?.exclusiveAudio) && enabled,
+    refetchInterval: 4000,
+  });
 }
 
 export function useSetDesktopSettings() {

@@ -72,6 +72,22 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       return () => ipcRenderer.removeListener('bitchord-desktop:window-state', handler);
     },
   },
+  exclusiveAudio: {
+    supported: () => ipcRenderer.invoke('bitchord-exclusive:supported'),
+    capabilities: () => ipcRenderer.invoke('bitchord-exclusive:capabilities'),
+    listDevices: () => ipcRenderer.invoke('bitchord-exclusive:devices'),
+    state: () => ipcRenderer.invoke('bitchord-exclusive:state'),
+    start: (options: unknown) => ipcRenderer.invoke('bitchord-exclusive:start', options),
+    pause: () => ipcRenderer.invoke('bitchord-exclusive:pause'),
+    resume: () => ipcRenderer.invoke('bitchord-exclusive:resume'),
+    seek: (sec: number) => ipcRenderer.invoke('bitchord-exclusive:seek', sec),
+    stop: () => ipcRenderer.invoke('bitchord-exclusive:stop'),
+    onStateChange: (callback: (state: unknown) => void) => {
+      const handler = (_event: unknown, state: unknown) => callback(state);
+      ipcRenderer.on('bitchord-exclusive:state', handler);
+      return () => ipcRenderer.removeListener('bitchord-exclusive:state', handler);
+    },
+  },
 });
 
 window.addEventListener('message', (event: MessageEvent) => {

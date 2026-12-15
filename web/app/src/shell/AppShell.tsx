@@ -1,6 +1,7 @@
 ﻿import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
+import { startConnect } from '@/connect/session';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
@@ -55,6 +56,8 @@ export function AppShell() {
   useEffect(() => startLivePresence(), []);
   // Desktop app: mirror settings into the user's Music folder config file.
   useEffect(() => startConfigSync(), []);
+  // Desktop app: BitChord Connect, phones running BitChord on this network.
+  useEffect(() => startConnect(), []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
   useDesktopPlaybackSync();
   const extension = useExtension();

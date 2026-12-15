@@ -17,7 +17,7 @@ import { useIsDarkTheme } from '@/lib/usePageTint';
 import { isWordSynced } from '@/lyrics/model';
 import { parseTtml } from '@/lyrics/parse';
 import { setKaraokeSingable, useKaraoke } from '@/playback/karaoke/store';
-import { getAudio, getPlayhead, usePlayer } from '@/state/player';
+import { getAudio, getPlayhead, isRemote, usePlayer } from '@/state/player';
 import { KaraokeControl, KaraokeNote } from './KaraokeControl';
 import { LyricsSettings } from './LyricsSettings';
 
@@ -331,6 +331,18 @@ function LyricsView({
     const el = element.current;
     if (!elReady || paused || !el) return;
     const audio = getAudio();
+    if (isRemote()) {
+      // A phone is playing (BitChord Connect): follow its playhead, run on between its reports.
+      const clock = new LyricClock((getPlayhead()?.sec ?? 0) * 1000);
+      let frame = 0;
+      const tick = () => {
+        const now = performance.now();
+        el.currentTime = clock.frame(now, Math.trunc((getPlayhead()?.sec ?? 0) * 1000), now, 0);
+        frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(frame);
+    }
     if (!audio) {
       const held = getPlayhead();
       if (held) el.currentTime = Math.trunc(held.sec * 1000);

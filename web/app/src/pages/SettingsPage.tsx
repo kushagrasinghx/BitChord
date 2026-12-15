@@ -1,11 +1,12 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { ChevronRight, Download, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
+import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { config } from '@/config';
 import { desktop } from '@/desktop';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useParty } from '@/party/useParty';
+import { useConnect } from '@/connect/session';
 import { settingsUi } from './settingsStyles';
 
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
@@ -42,6 +43,18 @@ function AddonsLinkRow() {
   const on = sources.filter((s) => s.enabled).length;
   const value = !loaded ? null : sources.length === 0 ? 'None' : on === 1 ? '1 on' : `${on} on`;
   return <LinkRow to="/settings/addons" icon={<Puzzle size={20} />} title="Addons" value={value} />;
+}
+
+/** Settings -> Connect to Phone, under Listen Together as on the phone. */
+function ConnectLinkRow() {
+  const snapshot = useConnect((s) => s.snapshot);
+  const connected = snapshot?.devices.filter((d) => d.connected) ?? [];
+  const value = !snapshot?.enabled
+    ? 'Off'
+    : connected.length
+      ? `Connected to ${connected.map((d) => d.name).join(', ')}`
+      : 'Play on your phone over Wi-Fi, hotspot or USB';
+  return <LinkRow to="/settings/connect" icon={<Laptop size={20} />} title="Connect to Phone" value={value} />;
 }
 
 const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tray';
@@ -89,7 +102,7 @@ export default function SettingsPage() {
         </div>
 
         {/* Accounts */}
-        {(accountMatch || match('Listen Together')) && (
+        {(accountMatch || match('Listen Together') || (config.desktop && match('Connect to Phone'))) && (
           <>
             <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
             <Card>
@@ -99,6 +112,7 @@ export default function SettingsPage() {
               {match('Listen Together') && (
                 <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
               )}
+              {config.desktop && match('Connect to Phone') && <ConnectLinkRow />}
             </Card>
           </>
         )}

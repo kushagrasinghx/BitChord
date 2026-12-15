@@ -77,6 +77,30 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([promise, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 }
 
+/**
+ * Another device's lookup of the same track (BitChord Connect's phone): a
+ * result or null for "none anywhere", or undefined when there was nobody to
+ * ask or no answer in time, which leaves the lookup to this computer.
+ */
+export type PeerLyrics = (track: LyricsTrack) => Promise<LyricsResult | null | undefined>;
+let peerLyrics: PeerLyrics | null = null;
+
+export function setPeerLyrics(peer: PeerLyrics | null) {
+  peerLyrics = peer;
+}
+
+/** A result built from lines another device already found and cleaned up. */
+export function sharedResult(source: LyricsSourceId, label: string, lines: LyricLine[]): LyricsResult {
+  return {
+    source,
+    label,
+    lines,
+    ttml: writeTtml(lines),
+    wordSynced: lines.some((l) => l.words.length),
+    synced: lines.some((l) => l.timeMs > 0 || l.words.length),
+  };
+}
+
 export interface LookupOptions {
   /** Ask this one provider only: the panel's provider picker. */
   only?: LyricsSourceId;
@@ -91,6 +115,17 @@ export async function lookupLyrics(track: LyricsTrack, { only, onSource }: Looku
   const key = `${track.videoId}|${track.durationMs}|${track.title}|${track.artist}|${only ?? ''}|${sequence.join(',')}|${preferSyllables}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.result;
+
+  // One device asks the lyrics servers, not two: a connected phone answers
+  // from its own lookup. A provider picked by hand is still asked from here.
+  if (!only && peerLyrics) {
+    const shared = await peerLyrics(track).catch(() => undefined);
+    if (shared !== undefined) {
+      if (shared) onSource?.(shared.source, 'found');
+      cache.set(key, { at: Date.now(), result: shared });
+      return shared;
+    }
+  }
 
   const query: providers.LyricsQuery = {
     videoId: track.videoId,

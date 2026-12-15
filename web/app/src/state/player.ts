@@ -220,6 +220,8 @@ export function revertToOriginal(): boolean {
  * underneath). The lyrics and the seek bars read this.
  */
 export function getPlayhead(): { sec: number; paused: boolean } | null {
+  const r = remote();
+  if (r) return r.playhead();
   const audio = getAudio();
   const { mixing, nowPlaying } = usePlayer.getState();
   if (mixing && graph && nowPlaying) {
@@ -689,6 +691,41 @@ export function setPartyHooks(hooks: PartyHooks | null): void {
   partyHooks = hooks;
 }
 const intent = () => partyHooks?.onIntent();
+
+// ---- BitChord Connect (connect/session.ts) ---------------------------------------------
+//
+// While a phone is the one playing and this computer its remote, a song picked
+// here plays there: [remoteHooks] takes it before the local player does.
+
+export interface RemoteHooks {
+  /** A phone is the one playing: the store mirrors it, and its controls are sent there. */
+  active(): boolean;
+  /** True when the phone took it. */
+  playTracks(tracks: Track[], startIndex: number): boolean;
+  togglePlay(): void;
+  next(): void;
+  previous(): void;
+  seek(seconds: number): void;
+  jumpTo(index: number): void;
+  setVolume(volume: number): void;
+  cycleRepeat(): void;
+  toggleShuffle(): void;
+  playhead(): { sec: number; paused: boolean } | null;
+  /**
+   * This computer plays a phone's queue for it: the phone keeps the order it
+   * came in, so Shuffle goes there and the new order comes back. True when
+   * the phone took it.
+   */
+  shuffleForPhone(on: boolean): boolean;
+}
+
+let remoteHooks: RemoteHooks | null = null;
+export function setRemoteHooks(hooks: RemoteHooks | null): void {
+  remoteHooks = hooks;
+}
+/** The player shows (and drives) a phone's playback; this computer's own audio is paused underneath. */
+export const isRemote = () => !!remoteHooks?.active();
+const remote = () => (remoteHooks?.active() ? remoteHooks : null);
 const inParty = () => !!partyHooks?.inParty();
 
 // ---- Store ------------------------------------------------------------------------
@@ -713,6 +750,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   playTracks(tracks, startIndex, source) {
     if (!tracks.length) return;
+    if (remoteHooks?.playTracks(tracks, startIndex)) return;
     const { queue, index, shuffle } = get();
     const built = buildContextQueue(queue, index, tracks, startIndex, source);
     if (shuffle) {
@@ -728,6 +766,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   playTrack(track, source) {
+    if (remoteHooks?.playTracks([track], 0)) return;
     const { queue, index } = get();
     canonical = null;
     set({ queue: buildOneOffQueue(queue, index, track, source) });
@@ -797,6 +836,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   jumpTo(target) {
+    const r = remote();
+    if (r) return r.jumpTo(target);
     const { queue, index } = get();
     if (target === index) return;
     const jumped = applyJump(queue, index, target);
@@ -833,11 +874,15 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   next() {
     set((s) => ({ nextPulse: s.nextPulse + 1 }));
+    const r = remote();
+    if (r) return r.next();
     void advance(false).then(intent);
   },
 
   previous() {
     set((s) => ({ prevPulse: s.prevPulse + 1 }));
+    const r = remote();
+    if (r) return r.previous();
     const { index, queue, repeat } = get();
     const audio = getAudio();
     if (audio && audio.currentTime > BACK_RESTARTS_AFTER_SEC) return get().seek(0);
@@ -848,6 +893,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   togglePlay() {
+    const r = remote();
+    if (r) return r.togglePlay();
     // A loop mix holds both elements paused: settle it onto a playing song first.
     if (graph?.dj.loopMixing) cancelCrossfade();
     const audio = getAudio();
@@ -878,6 +925,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   seek(seconds) {
+    const r = remote();
+    if (r) return r.seek(seconds);
     const audio = getAudio();
     const { nowPlaying } = get();
     if (!audio || (prefetching && nowPlaying && prefetching.videoId === nowPlaying.videoId)) {
@@ -896,6 +945,12 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   toggleShuffle() {
+    const r = remote();
+    if (r) return r.toggleShuffle();
+    if (remoteHooks?.shuffleForPhone(!get().shuffle)) {
+      set({ shuffle: !get().shuffle });
+      return;
+    }
     const { queue, index, shuffle } = get();
     const head = queue.slice(0, index + 1);
     const upcoming = queue.slice(index + 1);
@@ -918,6 +973,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   cycleRepeat() {
+    const r = remote();
+    if (r) return r.cycleRepeat();
     const repeat: RepeatMode = { off: 'all', all: 'one', one: 'off' }[get().repeat] as RepeatMode;
     set({ repeat });
     saveSettings(get());
@@ -936,6 +993,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   setVolume(volume) {
+    const r = remote();
+    if (r) return r.setVolume(Math.min(1, Math.max(0, volume)));
     set({ volume: Math.min(1, Math.max(0, volume)), muted: false });
     applyVolumes();
     saveSettings(get());
@@ -1797,6 +1856,66 @@ export const partyPlayer = {
     const { queue, index } = usePlayer.getState();
     if (index < 0) return;
     usePlayer.setState({ queue: [...queue.slice(0, index + 1), ...tracks.map((t, i) => asEntry(t, tiers[i] ?? 'user', PARTY_SOURCE))] });
+  },
+};
+
+// ---- BitChord Connect's door: a phone handing its music to this computer ----------------
+
+export const connectPlayer = {
+  /** Plays [tracks] from [index] at [startSec]; starts it only when [play]. */
+  load(tracks: Track[], index: number, startSec: number, play: boolean, source: QueueSource): Promise<void> {
+    canonical = null;
+    usePlayer.setState({ queue: tracks.map((t) => asEntry(t, 'context', source)) });
+    return startAt(index, { startSec, autoplay: play });
+  },
+  /** Replaces everything after the playing track, as the phone's queue now has it. */
+  setUpcoming(tracks: Track[], source: QueueSource): void {
+    const { queue, index } = usePlayer.getState();
+    if (index < 0) return;
+    usePlayer.setState({ queue: [...queue.slice(0, index + 1), ...tracks.map((t) => asEntry(t, 'context', source))] });
+  },
+  /**
+   * Shows a phone's playback on this player without loading any of it: the
+   * pill, the full player, Up Next and the lyrics all read the store, and
+   * the controls go to the phone through [RemoteHooks]. Settings are not saved.
+   */
+  mirror(view: {
+    queue: Track[];
+    index: number;
+    nowPlaying: NowPlaying | null;
+    status: PlayerStatus;
+    volume: number;
+    repeat: RepeatMode;
+    shuffle: boolean;
+    source: QueueSource;
+  }): void {
+    const before = usePlayer.getState();
+    const sameQueue =
+      before.queue.length === view.queue.length && before.queue.every((e, i) => e.track.videoId === view.queue[i]?.videoId);
+    usePlayer.setState({
+      queue: sameQueue ? before.queue : view.queue.map((t) => asEntry(t, 'context', view.source)),
+      index: view.index,
+      nowPlaying: before.nowPlaying?.videoId === view.nowPlaying?.videoId && view.nowPlaying && before.nowPlaying
+        ? { ...before.nowPlaying, ...view.nowPlaying }
+        : view.nowPlaying,
+      status: view.status,
+      error: null,
+      volume: view.volume,
+      muted: false,
+      repeat: view.repeat,
+      shuffle: view.shuffle,
+    });
+  },
+  /** Puts this computer's own settings back after mirroring a phone. */
+  restoreSettings(settings: Pick<Settings, 'volume' | 'muted' | 'repeat' | 'shuffle'>): void {
+    usePlayer.setState(settings);
+    applyVolumes();
+  },
+  play: partyPlayer.play,
+  pause: partyPlayer.pause,
+  seekTo: partyPlayer.seekTo,
+  startAt(index: number): Promise<void> {
+    return startAt(index);
   },
 };
 

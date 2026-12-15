@@ -411,8 +411,7 @@ app.whenReady().then(async () => {
         url: typeof opts.url === 'string' ? opts.url : undefined,
         bytes: ArrayBuffer.isView(opts.bytes) ? (opts.bytes as Uint8Array) : undefined,
         deviceId: 'deviceId' in opts ? (opts.deviceId as string | null) : desktopCfg.bitPerfectDeviceId,
-        autoExternalOnly:
-          typeof opts.autoExternalOnly === 'boolean' ? opts.autoExternalOnly : desktopCfg.bitPerfectAutoExternalOnly,
+        autoExternalOnly: true,
         startSec: typeof opts.startSec === 'number' ? opts.startSec : 0,
         paused: typeof opts.paused === 'boolean' ? opts.paused : false,
       });

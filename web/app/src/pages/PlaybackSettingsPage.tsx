@@ -1,4 +1,4 @@
-import { AudioLines, AudioWaveform, Cpu, Gauge, ListMusic, RefreshCw, Speaker, Usb } from 'lucide-react';
+import { AudioLines, AudioWaveform, Gauge, ListMusic, RefreshCw, Speaker, Usb } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
@@ -42,7 +42,6 @@ export default function PlaybackSettingsPage() {
   const caps = capabilities.data;
   const exclusiveSupported = useExclusiveSupported();
   const exclusiveOn = settings.data?.bitPerfectAudio ?? false;
-  const autoExternalOnly = settings.data?.bitPerfectAutoExternalOnly ?? true;
   const deviceId = settings.data?.bitPerfectDeviceId ?? null;
   const exclusiveState = usePlayer((s) => s.exclusiveState);
   // Windows-only (WASAPI Exclusive): macOS and Linux never see this section.
@@ -179,35 +178,21 @@ export default function PlaybackSettingsPage() {
               {(exclusiveSupported.data || !caps?.supported) && (
                 <>
                   {exclusiveSupported.data && (
-                    <>
-                      <label className={settingsUi.controlRow}>
-                        <span className={settingsUi.rowIcon} aria-hidden="true">
-                          <Speaker size={18} />
-                        </span>
-                        <span className={settingsUi.rowLabel}>Output DAC / Speaker</span>
-                        <Select<string>
-                          label="Output DAC / Speaker"
-                          value={deviceId ?? AUTO_EXTERNAL_VALUE}
-                          options={deviceOptions}
-                          onChange={(next) => {
-                            const normalized = next === AUTO_EXTERNAL_VALUE ? null : next;
-                            set.mutate({ bitPerfectDeviceId: normalized }, { onSuccess: reloadForModeSwitch });
-                          }}
-                        />
-                      </label>
-
-                      {!deviceId && (
-                        <Toggle
-                          label="External Outputs Only"
-                          detail="Engage exclusive mode only when an external USB DAC, SPDIF, HDMI, or headphone output is connected."
-                          icon={<Cpu size={18} />}
-                          checked={autoExternalOnly}
-                          onChange={(on) => {
-                            set.mutate({ bitPerfectAutoExternalOnly: on }, { onSuccess: reloadForModeSwitch });
-                          }}
-                        />
-                      )}
-                    </>
+                    <label className={settingsUi.controlRow}>
+                      <span className={settingsUi.rowIcon} aria-hidden="true">
+                        <Speaker size={18} />
+                      </span>
+                      <span className={settingsUi.rowLabel}>Output DAC / Speaker</span>
+                      <Select<string>
+                        label="Output DAC / Speaker"
+                        value={deviceId ?? AUTO_EXTERNAL_VALUE}
+                        options={deviceOptions}
+                        onChange={(next) => {
+                          const normalized = next === AUTO_EXTERNAL_VALUE ? null : next;
+                          set.mutate({ bitPerfectDeviceId: normalized }, { onSuccess: reloadForModeSwitch });
+                        }}
+                      />
+                    </label>
                   )}
 
                   <div className={settingsUi.controlRow}>

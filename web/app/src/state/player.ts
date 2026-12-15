@@ -1934,16 +1934,13 @@ function bindExclusiveEvents() {
           const devices = await desktop.exclusiveAudio.listDevices().catch(() => []);
           const currentState = usePlayer.getState().exclusiveState;
           const reqId = settings.bitPerfectDeviceId?.trim() || null;
-          const autoExt = settings.bitPerfectAutoExternalOnly ?? true;
           const eligible = devices.filter(isBitPerfectEligibleDevice);
           const target = reqId
             ? eligible.find((d) => d.id === reqId) ?? null
-            : autoExt
-              ? eligible.find((d) => d.isDefault) ??
-                eligible.find((d) => /usb/i.test(d.enumerator)) ??
-                eligible[0] ??
-                null
-              : eligible.find((d) => d.isDefault) ?? null;
+            : eligible.find((d) => d.isDefault) ??
+              eligible.find((d) => /usb/i.test(d.enumerator)) ??
+              eligible[0] ??
+              null;
 
           const activeId = currentState?.active ? currentState.deviceId : null;
           if ((target?.id ?? null) !== activeId && (front?.engine.isExclusiveActive() || target !== null)) {

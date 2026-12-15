@@ -37,6 +37,8 @@ const APP_NAME = 'BitChord';
 
 const INITIAL_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 60_000;
+const MIN_HEARTBEAT_MS = 1_000;
+const MAX_HEARTBEAT_MS = 120_000;
 const STALE_GRACE_MS = 15_000;
 const SESSION_WAIT_MS = 20_000;
 const KEEPALIVE_MS = 20_000;
@@ -286,7 +288,9 @@ export class Gateway {
         setTimeout(() => this.identify(), 150);
         break;
       case OP.HELLO: {
-        this.heartbeatInterval = (payload.d as { heartbeat_interval: number }).heartbeat_interval;
+        const rawInterval = (payload.d as { heartbeat_interval: number }).heartbeat_interval;
+        const safeInterval = Number.isFinite(rawInterval) ? Math.trunc(rawInterval) : MIN_HEARTBEAT_MS;
+        this.heartbeatInterval = Math.min(MAX_HEARTBEAT_MS, Math.max(MIN_HEARTBEAT_MS, safeInterval));
         if (this.sequence > 0 && this.sessionId) {
           this.send(OP.RESUME, { token: this.token, session_id: this.sessionId, seq: this.sequence });
         } else {

@@ -1,7 +1,7 @@
 import { shell } from 'electron';
 import { createReadStream, existsSync } from 'node:fs';
 import { readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
-import { basename, extname, join, normalize, relative, sep } from 'node:path';
+import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { ensureAppFolders } from './appPaths';
 import { readEmbeddedCover, readMediaTags, type EmbeddedCover, type MediaFileTags } from './mediaTags';
@@ -81,8 +81,14 @@ export async function saveAnimatedArt(name: unknown, extension: unknown, bytes: 
 
 function isInside(parent: string, target: string, allowed: Set<string>): boolean {
   const rel = relative(parent, target);
+  // On Windows a path on another drive comes back from relative() absolute ("D:\\x.flac"), with no "..": refuse it.
   return Boolean(
-    rel && !rel.startsWith('..') && !rel.includes(`..${sep}`) && allowed.has(extname(target).toLowerCase()) && existsSync(target),
+    rel &&
+      !isAbsolute(rel) &&
+      !rel.startsWith('..') &&
+      !rel.includes(`..${sep}`) &&
+      allowed.has(extname(target).toLowerCase()) &&
+      existsSync(target),
   );
 }
 

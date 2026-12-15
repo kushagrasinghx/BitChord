@@ -1338,6 +1338,7 @@ export class YouTubeEngine {
   private clearLocalAudio(): void {
     if (!this.localPlaying) return;
     this.localPlaying = false;
+    this.audio.muted = false;
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
@@ -1403,9 +1404,10 @@ export class YouTubeEngine {
     if (startSec > 0 && (!durationSec || startSec < durationSec)) {
       audio.currentTime = startSec;
     }
+    // Loaded and (if not autoplaying) paused: unmuted now, as AutoMix and the crossfades play a preloaded deck themselves.
+    audio.muted = false;
 
     if (autoplay) {
-      audio.muted = false;
       await audio.play().catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'NotAllowedError') {
           trackLog.w('autoplay was blocked by the browser; waiting for a tap', videoId);

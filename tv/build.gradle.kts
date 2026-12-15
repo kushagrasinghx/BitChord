@@ -472,6 +472,10 @@ dependencies {
     // com.music.bitchord.data.backup.DriveAuth; same dependency as the phone.
     implementation("com.google.android.gms:play-services-auth:21.3.0")
 
+    // The TV compiles the phone's vendored Media3 FfmpegLibrary, which uses
+    // this annotation; Guava 33.7 no longer brings checker-qual transitively.
+    compileOnly("org.checkerframework:checker-qual:3.43.0")
+
     testImplementation("junit:junit:4.13.2")
     // A real HTTP server for the addon tests. The addon protocol is entirely
     // "what does this app send, and what does it do with what comes back", and

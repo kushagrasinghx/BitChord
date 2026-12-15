@@ -3,6 +3,17 @@ packages:
   - extension
   - shared
   - desktop
+overrides:
+  # electron-builder pulls this peer in only for Squirrel.Windows installers,
+  # which the NSIS build does not use. Dropping it also drops the
+  # electron-winstaller -> temp -> rimraf -> glob@7 chain.
+  electron-builder-squirrel-windows: '-'
+  # Newer major versions of electron-builder's packaging dependencies; the
+  # APIs it uses are unchanged, and these lines carry the security fixes.
+  '@electron/asar': 4.3.4
+  '@electron/universal': 3.0.6
+  tar: 8.1.8
+  'minimatch@^10': 11.0.13
 minimumReleaseAgeExclude:
   - '@tanstack/query-core@5.104.3'
   - '@tanstack/react-query@5.104.3'
@@ -14,7 +25,5 @@ minimumReleaseAgeExclude:
 allowBuilds:
   protobufjs: false
   # The desktop app (web/desktop): esbuild's postinstall checks its native
-  # binary; electron-winstaller's is for Squirrel installers, which the
-  # NSIS build doesn't use.
+  # binary.
   esbuild: true
-  electron-winstaller: false

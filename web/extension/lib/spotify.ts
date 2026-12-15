@@ -572,7 +572,7 @@ export async function setConnected(connected: boolean): Promise<SpotifyAuthState
 
 /** `sp_dc` arriving or leaving is a Spotify sign-in or sign-out. */
 export function isSessionCookie(cookie: Browser.cookies.Cookie): boolean {
-  return cookie.name === 'sp_dc' && cookie.domain.endsWith('spotify.com');
+  return cookie.name === 'sp_dc' && (cookie.domain === 'spotify.com' || cookie.domain.endsWith('.spotify.com'));
 }
 
 export function invalidateSession(): void {

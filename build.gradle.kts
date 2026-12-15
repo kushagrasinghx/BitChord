@@ -2,6 +2,7 @@
 buildscript {
     repositories {
         google()
+        mavenCentral()
     }
     dependencies {
         /*
@@ -30,6 +31,36 @@ buildscript {
          * crashed. Removable once AGP itself bundles something past 8.11.32.
          */
         classpath("com.android.tools:r8:8.13.23")
+    }
+    configurations.classpath {
+        resolutionStrategy {
+            // Patched versions of libraries that AGP and the Kotlin plugin
+            // bring onto the build classpath.
+            force(
+                "org.apache.commons:commons-compress:1.28.0",
+                "org.bitbucket.b_c:jose4j:0.9.7",
+                "org.jdom:jdom2:2.0.6.1",
+            )
+            eachDependency {
+                if (requested.group == "org.bouncycastle" &&
+                    requested.name in setOf("bcprov-jdk18on", "bcpkix-jdk18on", "bcutil-jdk18on")
+                ) {
+                    useVersion("1.87")
+                }
+                if (requested.group == "io.netty" && requested.version?.startsWith("4.1.") == true) {
+                    useVersion("4.1.137.Final")
+                }
+                if (requested.group == "com.google.guava" && requested.name == "guava") {
+                    useVersion("33.7.2-jre")
+                }
+                if (requested.group == "com.google.protobuf" &&
+                    (requested.name == "protobuf-java" || requested.name == "protobuf-kotlin") &&
+                    requested.version?.startsWith("3.") == true
+                ) {
+                    useVersion("3.25.9")
+                }
+            }
+        }
     }
 }
 /*
@@ -68,10 +99,43 @@ extra["bitchordBetaSuffix"] = "beta1"
 plugins {
     id("com.android.application") version "8.10.1" apply false
     id("com.android.library") version "8.10.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.multiplatform") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.jvm") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.3.20" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
+    id("org.jetbrains.kotlin.multiplatform") version "2.4.20" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.4.20" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.20" apply false
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.20" apply false
     id("org.jetbrains.compose") version "1.10.3" apply false
+}
+
+allprojects {
+    configurations.configureEach {
+        resolutionStrategy {
+            // Patched versions of transitive libraries pulled in by the app's
+            // dependencies, shared with the buildscript pins above.
+            force(
+                "org.apache.commons:commons-compress:1.28.0",
+                "org.bitbucket.b_c:jose4j:0.9.7",
+                "org.jdom:jdom2:2.0.6.1",
+            )
+            eachDependency {
+                if (requested.group == "org.bouncycastle" &&
+                    requested.name in setOf("bcprov-jdk18on", "bcpkix-jdk18on", "bcutil-jdk18on")
+                ) {
+                    useVersion("1.87")
+                }
+                if (requested.group == "io.netty" && requested.version?.startsWith("4.1.") == true) {
+                    useVersion("4.1.137.Final")
+                }
+                if (requested.group == "com.google.guava" && requested.name == "guava") {
+                    useVersion("33.7.2-android")
+                }
+                if (requested.group == "com.google.protobuf" &&
+                    (requested.name == "protobuf-java" || requested.name == "protobuf-kotlin") &&
+                    requested.version?.startsWith("3.") == true
+                ) {
+                    useVersion("3.25.9")
+                }
+            }
+        }
+    }
 }

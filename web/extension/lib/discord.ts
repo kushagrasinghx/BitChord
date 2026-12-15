@@ -264,7 +264,7 @@ export class Gateway {
       const parsed = new URL(raw);
       if (parsed.protocol !== 'wss:') return null;
       if (parsed.hostname !== 'gateway.discord.gg') return null;
-      return `${parsed.origin}/?v=9&encoding=json`;
+      return GATEWAY;
     } catch {
       return null;
     }
@@ -343,17 +343,24 @@ export class Gateway {
     this.awaitingAck = false;
     this.lastAckAt = Date.now();
     const rawInterval = this.heartbeatInterval;
-    const intervalMs = Number.isFinite(rawInterval)
-      ? Math.min(MAX_HEARTBEAT_MS, Math.max(MIN_HEARTBEAT_MS, Math.trunc(rawInterval)))
-      : MIN_HEARTBEAT_MS;
-    const beat = () => {
+    const intervalMs = Number.isFinite(rawInterval) ? Math.trunc(rawInterval) : MIN_HEARTBEAT_MS;
+    const schedule = (delay: number): void => {
+      if (delay <= MIN_HEARTBEAT_MS) {
+        this.heartbeatTimer = setTimeout(beat, MIN_HEARTBEAT_MS);
+      } else if (delay <= MAX_HEARTBEAT_MS) {
+        this.heartbeatTimer = setTimeout(beat, delay);
+      } else {
+        this.heartbeatTimer = setTimeout(beat, MAX_HEARTBEAT_MS);
+      }
+    };
+    const beat = (): void => {
       if (this.awaitingAck) return this.drop('heartbeat went unacknowledged');
       this.awaitingAck = true;
       this.heartbeat();
-      this.heartbeatTimer = setTimeout(beat, intervalMs);
+      schedule(intervalMs);
     };
     // Discord asks for the first one after a random fraction of the interval.
-    this.heartbeatTimer = setTimeout(beat, intervalMs * Math.random());
+    schedule(intervalMs * Math.random());
   }
 
   private stale(): boolean {

@@ -331,14 +331,18 @@ export class Gateway {
     clearTimeout(this.heartbeatTimer);
     this.awaitingAck = false;
     this.lastAckAt = Date.now();
+    const rawInterval = this.heartbeatInterval;
+    const intervalMs = Number.isFinite(rawInterval)
+      ? Math.min(MAX_HEARTBEAT_MS, Math.max(MIN_HEARTBEAT_MS, Math.trunc(rawInterval)))
+      : MIN_HEARTBEAT_MS;
     const beat = () => {
       if (this.awaitingAck) return this.drop('heartbeat went unacknowledged');
       this.awaitingAck = true;
       this.heartbeat();
-      this.heartbeatTimer = setTimeout(beat, this.heartbeatInterval);
+      this.heartbeatTimer = setTimeout(beat, intervalMs);
     };
     // Discord asks for the first one after a random fraction of the interval.
-    this.heartbeatTimer = setTimeout(beat, this.heartbeatInterval * Math.random());
+    this.heartbeatTimer = setTimeout(beat, intervalMs * Math.random());
   }
 
   private stale(): boolean {

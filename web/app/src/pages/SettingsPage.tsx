@@ -52,14 +52,6 @@ const COLOPHON_LINKS = [
   { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
 ] as const;
 
-function appVersionLabel(): string {
-  const raw =
-    desktop?.version?.trim() ||
-    (typeof DESKTOP_VERSION === 'string' ? DESKTOP_VERSION.trim() : '') ||
-    '1.0.0';
-  return raw.startsWith('v') ? raw : `v${raw}`;
-}
-
 /** Main settings page, mirroring the Android SettingsSheet layout. */
 export default function SettingsPage() {
   const party = useParty();
@@ -148,7 +140,7 @@ export default function SettingsPage() {
         {!q && (
           <footer className="mt-6 mb-2 text-center type-caption-1 leading-[18px] text-secondary">
             <p className="flex flex-wrap items-center justify-center gap-x-2">
-              <span>BitChord Desktop {appVersionLabel()}</span>
+              <span>BitChord Desktop</span>
               {COLOPHON_LINKS.map((link) => (
                 <a
                   key={link.label}

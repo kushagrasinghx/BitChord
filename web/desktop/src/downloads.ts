@@ -1,7 +1,7 @@
 import { shell } from 'electron';
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
-import { extname, join, normalize, relative, sep } from 'node:path';
+import { unlink, writeFile } from 'node:fs/promises';
+import { basename, extname, join, normalize, relative, sep } from 'node:path';
 import { ensureAppFolders } from './appPaths';
 
 /**
@@ -79,4 +79,27 @@ export function revealDownload(path: unknown): boolean {
   }
   void shell.openPath(songs);
   return false;
+}
+
+/** Whether [path] still points to an existing downloaded song inside `BitChord/songs`. */
+export function downloadExists(path: unknown): boolean {
+  if (typeof path !== 'string') return false;
+  return isInside(songsDir(), normalize(path), AUDIO_EXTENSIONS);
+}
+
+/** Deletes [path] from `BitChord/songs` and any matching `.ttml` / `.lrc` sidecar in `BitChord/lyrics`. */
+export async function deleteDownload(path: unknown): Promise<boolean> {
+  if (typeof path !== 'string') return false;
+  const target = normalize(path);
+  if (!isInside(songsDir(), target, AUDIO_EXTENSIONS)) return false;
+  await unlink(target);
+  const stem = basename(target, extname(target));
+  const lyrics = lyricsDir();
+  for (const ext of LYRICS_EXTENSIONS) {
+    const sidecar = join(lyrics, stem + ext);
+    if (existsSync(sidecar)) {
+      await unlink(sidecar).catch(() => {});
+    }
+  }
+  return true;
 }

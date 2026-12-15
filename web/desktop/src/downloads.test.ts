@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
 }));
 
 import { APP_SUBFOLDERS, ensureAppFolders } from './appPaths';
-import { cleanFileName, revealDownload, saveDownload, saveLyrics } from './downloads';
+import { cleanFileName, deleteDownload, downloadExists, revealDownload, saveDownload, saveLyrics } from './downloads';
 
 beforeEach(() => {
   musicRoot = mkdtempSync(join(tmpdir(), 'bitchord-dl-test-'));
@@ -59,5 +59,12 @@ describe('desktop downloads storage', () => {
 
     expect(revealDownload(null)).toBe(false);
     expect(mockOpenPath).toHaveBeenCalledWith(join(musicRoot, 'BitChord', 'songs'));
+
+    const songPath = await saveDownload('Track A', 'flac', new Uint8Array([0x66, 0x4c, 0x61, 0x43]));
+    const sidecarPath = await saveLyrics('Track A', 'ttml', '<tt/>');
+    expect(downloadExists(songPath)).toBe(true);
+    expect(await deleteDownload(songPath)).toBe(true);
+    expect(downloadExists(songPath)).toBe(false);
+    expect(() => readFileSync(sidecarPath!, 'utf8')).toThrow();
   });
 });

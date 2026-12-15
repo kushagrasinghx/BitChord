@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Minus, MoreHorizontal, Plus } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { AlertCircle, ChevronLeft, ChevronRight, Minus, MoreHorizontal, Plus } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   AddToPlaylistIcon,
@@ -11,6 +11,8 @@ import {
   DislikeFilledIcon,
   DislikeIcon,
   DownloadIcon,
+  DownloadedIcon,
+  DownloadProgressRing,
   HistoryIcon,
   InfoIcon,
   LikeFilledIcon,
@@ -49,7 +51,14 @@ import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { useUpgrades } from '@/addons/upgrade';
 import { config } from '@/config';
 import { useParty } from '@/party/listenTogether';
-import { downloadTrack, useDownloads } from '@/playback/download';
+import {
+  cancelDownload,
+  clearDownloadFailure,
+  downloadTrack,
+  removeDownloadedTrack,
+  useDownloads,
+  verifyDownloadedTrack,
+} from '@/playback/download';
 import type { QueueSource } from '@/playback/queue/timeline';
 import {
   cancelSleepTimer,
@@ -392,6 +401,87 @@ function copyLog(track: Track) {
   void copyText(text.join('\n'), `Copied ${lines.length} log line${lines.length === 1 ? '' : 's'}`);
 }
 
+/** Android-parity Download row: stays open to show live progress ring + %, flips to Downloaded, then auto-collapses. */
+function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void }) {
+  const downloading = useDownloads((s) => s.active[track.videoId]);
+  const downloadedPath = useDownloads((s) => s.downloaded[track.videoId]);
+  const failure = useDownloads((s) => s.failed[track.videoId]);
+  const wasDownloading = useRef(false);
+
+  useEffect(() => {
+    void verifyDownloadedTrack(track.videoId);
+    return () => clearDownloadFailure(track.videoId);
+  }, [track.videoId]);
+
+  useEffect(() => {
+    if (downloading !== undefined) {
+      wasDownloading.current = true;
+      return;
+    }
+    if (wasDownloading.current && downloadedPath && !failure) {
+      wasDownloading.current = false;
+      const timer = setTimeout(onClose, 850);
+      return () => clearTimeout(timer);
+    }
+    wasDownloading.current = false;
+  }, [downloading, downloadedPath, failure, onClose]);
+
+  if (downloading !== undefined) {
+    const pct = downloading > 0 ? `${Math.round(downloading * 100)}%` : undefined;
+    return (
+      <MenuItem
+        icon={
+          <span className="text-key">
+            <DownloadProgressRing fraction={downloading} size={17} />
+          </span>
+        }
+        trailing={pct ? <span className="type-caption-1 font-semibold text-key tabular-nums">{pct}</span> : undefined}
+        onSelect={() => cancelDownload(track.videoId)}
+      >
+        Downloading
+      </MenuItem>
+    );
+  }
+
+  if (failure) {
+    return (
+      <MenuItem
+        icon={<AlertCircle size={17} className="text-red" />}
+        trailing={<span className="type-caption-1 font-semibold text-red">Retry</span>}
+        description={failure}
+        onSelect={() => void downloadTrack(track)}
+      >
+        Download failed
+      </MenuItem>
+    );
+  }
+
+  if (downloadedPath) {
+    return (
+      <MenuItem
+        icon={
+          <span className="text-key">
+            <DownloadedIcon size={17} />
+          </span>
+        }
+        trailing={<span className="type-caption-1 font-medium text-key">Delete</span>}
+        onSelect={() => {
+          onClose();
+          void removeDownloadedTrack(track.videoId);
+        }}
+      >
+        Downloaded
+      </MenuItem>
+    );
+  }
+
+  return (
+    <MenuItem icon={<DownloadIcon size={17} />} onSelect={() => void downloadTrack(track)}>
+      Download
+    </MenuItem>
+  );
+}
+
 function TrackMenuItems({
   track,
   variant,
@@ -408,7 +498,6 @@ function TrackMenuItems({
   const automix = usePlayer((s) => s.automix);
   const sleepEndsAt = useSleepTimer((s) => s.endsAt);
   const sleepAfterTrack = useSleepTimer((s) => s.afterTrack);
-  const downloading = useDownloads((s) => s.active[track.videoId]);
   const navigate = useNavigate();
   const removeFromPlaylist = useRemoveFromPlaylist();
   const removeFromHistory = useRemoveFromHistory();
@@ -501,14 +590,7 @@ function TrackMenuItems({
       <MenuItem icon={<PlayLastIcon size={17} />} onSelect={() => (onClose(), addToQueue([track]), toast('Added to queue'))}>
         Add to queue
       </MenuItem>
-      <MenuItem
-        icon={<DownloadIcon size={17} />}
-        disabled={downloading !== undefined}
-        description={downloading !== undefined ? `Downloading… ${Math.round(downloading * 100)}%` : null}
-        onSelect={() => (onClose(), void downloadTrack(track))}
-      >
-        Download
-      </MenuItem>
+      <DownloadMenuRow track={track} onClose={onClose} />
       {historyToken && (
         <MenuItem
           icon={<HistoryIcon size={17} />}

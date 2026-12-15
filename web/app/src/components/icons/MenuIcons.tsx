@@ -225,3 +225,44 @@ export const SortIcon = strokeIcon('0 0 24 24', () => (
     <path d="M10.5 17h3" />
   </>
 ));
+
+/** SF arrow.down.circle.fill / check — downloaded indicator matching Android's Downloaded state. */
+export function DownloadedIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m8.75 12.25 2.25 2.25 4.5-4.75" />
+    </svg>
+  );
+}
+
+/** Circular download progress ring matching Android SongActionsMenu running state. */
+export function DownloadProgressRing({ fraction, size = 17 }: { fraction: number; size?: number }) {
+  const r = 7;
+  const c = 2 * Math.PI * r;
+  const indeterminate = fraction <= 0;
+  const dashOffset = indeterminate ? c * 0.72 : c * (1 - Math.max(0.04, Math.min(1, fraction)));
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+      className={indeterminate ? 'animate-spin' : undefined}
+    >
+      <circle cx="10" cy="10" r={r} stroke="currentColor" strokeOpacity={0.22} strokeWidth={2} />
+      <circle
+        cx="10"
+        cy="10"
+        r={r}
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={dashOffset}
+        transform="rotate(-90 10 10)"
+      />
+    </svg>
+  );
+}

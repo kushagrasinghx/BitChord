@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
 import { config } from '@/config';
 import {
+  isBitPerfectBypassActive,
   isBitPerfectEligibleDevice,
   isBluetoothOutputDevice,
   useDesktopSettings,
@@ -95,6 +96,14 @@ export default function PlaybackSettingsPage() {
     return 'Standby — engages automatically on Lossless, Addon, or local audio tracks';
   }, [caps, deviceId, devices.data, exclusiveOn, exclusiveState]);
 
+  const mixerBypassed = isBitPerfectBypassActive({
+    bitPerfectAudio: exclusiveOn,
+    supported: Boolean(supportsPlatformAudio && exclusiveSupported.data),
+    exclusiveActive: Boolean(exclusiveState?.active),
+    deviceId,
+    devices: devices.data ?? [],
+  });
+
   const reloadForModeSwitch = () => {
     void import('@/state/player').then((m) => m.rebindAudioOutputMode());
   };
@@ -111,14 +120,22 @@ export default function PlaybackSettingsPage() {
             checked={autoplay}
             onChange={setAutoplay}
           />
-          <label className={settingsUi.controlRow}>
+          <label
+            className={`${settingsUi.controlRow} ${mixerBypassed ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
+          >
             <span className={settingsUi.rowIcon} aria-hidden="true">
               <AudioLines size={18} />
             </span>
-            <span className={settingsUi.rowLabel}>Crossfade</span>
+            <span className={settingsUi.rowText}>
+              <span>Crossfade</span>
+              {mixerBypassed && (
+                <span className={settingsUi.rowDetail}>Unavailable while Bit-Perfect DAC output is active</span>
+              )}
+            </span>
             <Select<number | 'automix'>
               label="Crossfade"
               value={automix ? 'automix' : crossfadeSec}
+              disabled={mixerBypassed}
               options={[
                 ...CROSSFADE_CHOICES.map((seconds) => ({ value: seconds, label: seconds === 0 ? 'Off' : `${seconds} seconds` })),
                 { value: 'automix', label: 'Automix' },
@@ -128,14 +145,22 @@ export default function PlaybackSettingsPage() {
           </label>
           {automixWarning.dialog}
           {automix && (
-            <label className={settingsUi.controlRow}>
+            <label
+              className={`${settingsUi.controlRow} ${mixerBypassed ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
+            >
               <span className={settingsUi.rowIcon} aria-hidden="true">
                 <AudioWaveform size={18} />
               </span>
-              <span className={settingsUi.rowLabel}>Blend Length</span>
+              <span className={settingsUi.rowText}>
+                <span>Blend Length</span>
+                {mixerBypassed && (
+                  <span className={settingsUi.rowDetail}>Resumes automatically when switching back to OS mixer</span>
+                )}
+              </span>
               <Select
                 label="Blend Length"
                 value={automixBars}
+                disabled={mixerBypassed}
                 options={AUTOMIX_BARS.map((bars) => ({ value: bars, label: `Up to ${bars} bars` }))}
                 onChange={setAutomixBars}
               />
@@ -150,7 +175,7 @@ export default function PlaybackSettingsPage() {
           />
         </section>
         {automix && (
-          <p className={settingsUi.footer}>
+          <p className={`${settingsUi.footer} ${mixerBypassed ? 'opacity-50' : ''}`}>
             Automix finds each song’s tempo, key and phrases, then blends on the beat: the next song is time-stretched to match, and
             the bass swaps over halfway. Where it can, it loops a few instrumental bars of each song and ramps the tempo between
             them. Songs it can’t read in time play to the end and crossfade. Based on AutoMix by David Finnegan (AGPL-3.0).

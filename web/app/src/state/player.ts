@@ -22,7 +22,7 @@ import {
 } from '@/playback/queue/timeline';
 import { summary } from '@/addons/format';
 import type { ResolvedAddonStream } from '@/addons/resolve';
-import { desktop, getCachedDesktopSettings, isBitPerfectEligibleDevice, type ExclusiveAudioState } from '@/desktop';
+import { desktop, exclusiveDevicesKey, getCachedDesktopSettings, isBitPerfectEligibleDevice, type ExclusiveAudioState } from '@/desktop';
 import { getExclusiveFallbackReason } from '@/playback/exclusiveTransport';
 import { toast } from '@/state/toast';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
@@ -360,6 +360,7 @@ function getDecks(): Promise<Deck[]> {
         deck.audio.dispatchEvent(new Event('seeked'));
         updatePositionState();
         for (const listener of userSeekListeners) listener();
+        syncAutomix();
       };
       engine.onMergeSource = (videoId, meta, stream) => swapSourceUpgrade(deck, videoId, meta, stream);
       bindElement(deck, n);
@@ -1926,6 +1927,7 @@ function bindExclusiveEvents() {
       deviceChangeTimer = setTimeout(() => {
         deviceChangeTimer = null;
         void (async () => {
+          void queryClient.invalidateQueries({ queryKey: exclusiveDevicesKey });
           const settings = getCachedDesktopSettings();
           if (!settings?.bitPerfectAudio || !desktop?.exclusiveAudio) return;
           const { status, nowPlaying } = usePlayer.getState();

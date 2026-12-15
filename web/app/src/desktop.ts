@@ -190,7 +190,7 @@ export const desktopSettingsKey = ['desktop', 'settings'] as const;
 const settingsKey = desktopSettingsKey;
 const exclusiveSupportedKey = ['desktop', 'exclusiveSupported'] as const;
 const exclusiveCapabilitiesKey = ['desktop', 'exclusiveCapabilities'] as const;
-const exclusiveDevicesKey = ['desktop', 'exclusiveDevices'] as const;
+export const exclusiveDevicesKey = ['desktop', 'exclusiveDevices'] as const;
 
 export function useDesktopSettings() {
   return useQuery({ queryKey: settingsKey, queryFn: () => desktop!.settings.get(), enabled: !!desktop, staleTime: Infinity });
@@ -267,6 +267,45 @@ export function useExclusiveDevices(enabled = true) {
     queryFn: () => desktop!.exclusiveAudio!.listDevices(),
     enabled: Boolean(desktop?.exclusiveAudio) && enabled,
     refetchInterval: 4000,
+  });
+}
+
+/** True when Bit-Perfect is enabled and at least one eligible external DAC/output is active or selected, bypassing OS mixing/Crossfade/Automix. */
+export function isBitPerfectBypassActive({
+  bitPerfectAudio,
+  supported,
+  exclusiveActive,
+  deviceId,
+  devices,
+}: {
+  bitPerfectAudio: boolean;
+  supported: boolean;
+  exclusiveActive: boolean;
+  deviceId: string | null | undefined;
+  devices: readonly ExclusiveOutputDevice[];
+}): boolean {
+  if (!bitPerfectAudio || !supported) return false;
+  if (exclusiveActive) return true;
+  const eligible = devices.filter(isBitPerfectEligibleDevice);
+  return deviceId ? eligible.some((d) => d.id === deviceId) : eligible.length > 0;
+}
+
+export function useBitPerfectBypass(exclusiveActive: boolean): boolean {
+  const settings = useDesktopSettings();
+  const capabilities = useExclusiveCapabilities();
+  const exclusiveSupported = useExclusiveSupported();
+  const supported = Boolean(
+    desktop?.exclusiveAudio &&
+      (capabilities.data?.backend ?? 'none') !== 'none' &&
+      exclusiveSupported.data,
+  );
+  const devices = useExclusiveDevices(supported && Boolean(settings.data?.bitPerfectAudio));
+  return isBitPerfectBypassActive({
+    bitPerfectAudio: Boolean(settings.data?.bitPerfectAudio),
+    supported,
+    exclusiveActive,
+    deviceId: settings.data?.bitPerfectDeviceId ?? null,
+    devices: devices.data ?? [],
   });
 }
 

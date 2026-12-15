@@ -514,7 +514,8 @@ function askPhoneForLyrics(track: LyricsTrack): Promise<LyricsResult | null | un
       resolve(value);
     };
     const listener = (answer: LyricsAnswer) => {
-      if (!answer.found || !answer.lines?.length) return done(null);
+      // Not found on the phone (its sources, or a miss it remembers from offline) is no answer: this computer looks itself.
+      if (!answer.found || !answer.lines?.length) return done(undefined);
       const source = (answer.source ?? 'phone') as LyricsSourceId;
       done(sharedResult(source, answer.label ?? 'Phone', answer.lines.map(fromWire)));
     };

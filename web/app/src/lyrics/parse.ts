@@ -226,9 +226,12 @@ export function parseEnhancedLrc(lrc: string): LyricLine[] {
 const LRC_STAMP = /\[(\d{1,2}):(\d{2})[.:](\d{2,3})\]/;
 const WORD_STAMP = /<(\d{1,3}):(\d{2})[.:](\d{2,3})>/g;
 const ALIGNMENT_MARKER = '<R>';
+/** An enhanced-LRC duet's singer after the stamp (`v1:`), as LrcLib.VOICE_TAG reads it. */
+const VOICE_TAG = /^\s*(v\d+):\s*/i;
 
 export function parseLrc(lrc: string): LyricLine[] {
   const all: LyricLine[] = [];
+  const singers = new Map<LyricLine, string>();
   for (const raw of lrc.split(/\r?\n/)) {
     const match = LRC_STAMP.exec(raw);
     if (!match) continue;
@@ -245,6 +248,8 @@ export function parseLrc(lrc: string): LyricLine[] {
       body = body.slice(ALIGNMENT_MARKER.length);
       alignment = 'end';
     }
+    const voice = VOICE_TAG.exec(body);
+    if (voice) body = body.slice(voice[0].length);
     const marks = [...body.matchAll(WORD_STAMP)];
     const runs: TimedRun[] = marks.map((mark, i) => {
       const until = marks[i + 1]?.index ?? body.length;
@@ -257,15 +262,22 @@ export function parseLrc(lrc: string): LyricLine[] {
       };
     });
     for (const at of stamps) {
-      all.push(
-        line(stamp(at[1]!, at[2]!, at[3]!), body.replace(WORD_STAMP, '').trim(), {
-          words: marks.length ? wordsFromRuns(runs) : [],
-          alignment,
-        }),
-      );
+      const sung = line(stamp(at[1]!, at[2]!, at[3]!), body.replace(WORD_STAMP, '').trim(), {
+        words: marks.length ? wordsFromRuns(runs) : [],
+        alignment,
+      });
+      if (voice) singers.set(sung, voice[1]!.toLowerCase());
+      all.push(sung);
     }
   }
   all.sort((a, b) => a.timeMs - b.timeMs);
+  if (singers.size) {
+    // Sides from the singers, the rule TTML duets are laid out by (LrcLib.parseLrc).
+    const sides = lineAlignments(all.map((l) => singers.get(l)), {});
+    all.forEach((l, i) => {
+      if (singers.has(l)) l.alignment = sides[i]!;
+    });
+  }
   const kept = all.filter((l, index) => {
     if (l.text) return true;
     const next = all[index + 1];

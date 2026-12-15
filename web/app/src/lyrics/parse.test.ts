@@ -102,3 +102,21 @@ describe('TTML writer', () => {
     expect(ttml).not.toContain('begin=');
   });
 });
+
+describe('LRC duet voice tags (LrcVoiceTagTest)', () => {
+  const sung = (lrc: string) => parseLrc(lrc).filter((l) => l.text);
+
+  it('does not read a singer tag as words', () => {
+    const lines = sung('[00:01.00]v1: <00:01.00>Hello <00:01.50>there\n[00:03.00]V2: General Kenobi');
+    expect(lines.map((l) => l.text)).toEqual(['Hello there', 'General Kenobi']);
+    expect(lines[0]!.words[0]!.text.trim()).toBe('Hello');
+  });
+
+  it('has the singers take turns across the panel', () => {
+    expect(sung('[00:01.00]v1:One\n[00:02.00]v2:Two\n[00:03.00]v1:Three').map((l) => l.alignment)).toEqual(['start', 'end', 'start']);
+  });
+
+  it('leaves a line without a tag alone', () => {
+    expect(sung('[00:01.00]v1 is my favourite').map((l) => l.text)).toEqual(['v1 is my favourite']);
+  });
+});

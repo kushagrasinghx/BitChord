@@ -150,21 +150,49 @@
         width: 3px;
         height: 100%;
         border-radius: 999px;
-        background: #fa586a;
+        background: rgba(255, 255, 255, 0.92);
         transform-origin: bottom;
       }
 
-      .eq span:nth-child(1) {
-        transform: scaleY(0.5);
+      @keyframes eq-bar-1 {
+        0% {
+          transform: scaleY(0.38);
+        }
+        100% {
+          transform: scaleY(1);
+        }
       }
-      .eq span:nth-child(2) {
-        transform: scaleY(1);
+
+      @keyframes eq-bar-2 {
+        0% {
+          transform: scaleY(0.78);
+        }
+        100% {
+          transform: scaleY(0.28);
+        }
       }
-      .eq span:nth-child(3) {
-        transform: scaleY(0.68);
+
+      @keyframes eq-bar-3 {
+        0% {
+          transform: scaleY(0.52);
+        }
+        100% {
+          transform: scaleY(0.95);
+        }
+      }
+
+      .eq:not(.paused) span:nth-child(1) {
+        animation: eq-bar-1 520ms ease-in-out infinite alternate;
+      }
+      .eq:not(.paused) span:nth-child(2) {
+        animation: eq-bar-2 650ms ease-in-out infinite alternate;
+      }
+      .eq:not(.paused) span:nth-child(3) {
+        animation: eq-bar-3 780ms ease-in-out infinite alternate;
       }
 
       .eq.paused span {
+        animation: none;
         opacity: 0.42;
       }
       .eq.paused span:nth-child(1) {

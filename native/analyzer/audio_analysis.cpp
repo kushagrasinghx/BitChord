@@ -617,8 +617,9 @@ AnalysisResult AnalyzeAudio(
   const size_t content_start = std::min(samples.size(), static_cast<size_t>(envelope.audible_start * sample_rate));
   const size_t content_end = std::min(samples.size(), static_cast<size_t>(envelope.content_end * sample_rate));
   for (size_t index = content_start; index < content_end; ++index) {
-    square_sum += samples[index] * samples[index];
-    peak = std::max(peak, std::abs(static_cast<double>(samples[index])));
+    const double sample = static_cast<double>(samples[index]);
+    square_sum += sample * sample;
+    peak = std::max(peak, std::abs(sample));
   }
   const double rms = std::sqrt(square_sum / std::max<size_t>(1, content_end - content_start));
   result.loudness_lufs = std::max(-70.0, ToDb(rms) - 0.691);

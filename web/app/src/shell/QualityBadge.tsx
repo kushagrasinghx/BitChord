@@ -4,6 +4,7 @@ import { useUpgrades } from '@/addons/upgrade';
 import { getCachedExclusiveCapabilities, useDesktopSettings, useExclusiveCapabilities } from '@/desktop';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
+import { isLosslessCodec, narrowsBits } from './audioPipeline';
 import { qualityOf } from './quality';
 
 /** The phone's lossless wave (ic_lossless.xml, traced from Apple Music's glyph), at its own 15×8 size. */
@@ -266,7 +267,9 @@ export function QualityBadge({ className = '', compact = false }: { className?: 
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
   const mixing = usePlayer((s) => s.mixing);
   const exclusive = usePlayer((s) => s.exclusiveState);
-  const bitPerfect = !mixing && Boolean(exclusive?.active);
+  // A lossy stream through exclusive output is pass-through, not bit-perfect (the pipeline dialog says so too).
+  const bitPerfect =
+    !mixing && !!exclusive?.active && isLosslessCodec(stream?.codec, stream?.bitDepth) && !narrowsBits(exclusive);
   const desktopSettings = useDesktopSettings();
   const exclusiveCaps = useExclusiveCapabilities();
   const bitPerfectPreferred = Boolean(desktopSettings.data?.bitPerfectAudio) && (exclusiveCaps.data?.supported ?? true);

@@ -2,7 +2,7 @@
 import { Infinity as InfinityIcon, MoreHorizontal, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
-import { desktop, useBitPerfectBypass } from '@/desktop';
+import { desktop } from '@/desktop';
 import { Artwork } from '@/components/music/Artwork';
 import { formatDuration } from '@/components/music/links';
 import { autoplaySectionStart, upcomingUserQueueIndices, type QueueEntry } from '@/playback/queue/timeline';
@@ -119,8 +119,8 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
   const repeat = usePlayer((s) => s.repeat);
   const crossfadeSec = usePlayer((s) => s.crossfadeSec);
   const automix = usePlayer((s) => s.automix);
-  const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
-  const mixerBypassed = useBitPerfectBypass(exclusiveActive);
+  // As the player decides it: mixing is bypassed while exclusive output plays, not merely while a DAC is plugged in.
+  const mixerBypassed = usePlayer((s) => Boolean(s.exclusiveState?.active));
   const { clearUpNext, setAutoplay, setCrossfade, move } = usePlayer.getState();
   const automixWarning = useTurnOnAutomix();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);

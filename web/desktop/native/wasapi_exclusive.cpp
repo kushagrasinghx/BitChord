@@ -777,10 +777,11 @@ class ExclusiveSession {
       return false;
     }
 
-    // Compressed codecs (AAC/MP3) leave native bits unset: request 16-bit or 24-bit integer PCM at the exact native sample rate.
-    uint32_t requestedBits = (srcBits == 16 || srcBits == 24 || srcBits == 32) ? srcBits : 16;
+    // Compressed codecs (AAC/MP3) leave native bits unset: 16-bit. Otherwise the narrowest container
+    // that holds the source (20-bit in 24), then only ever wider before narrower.
+    uint32_t requestedBits = srcBits == 0 ? 16 : srcBits > 24 ? 32 : srcBits > 16 ? 24 : 16;
     bool typeSet = false;
-    for (uint32_t tryBits : {requestedBits, 16u, 32u}) {
+    for (uint32_t tryBits : {requestedBits, 24u, 32u, 16u}) {
       ComPtr<IMFMediaType> pcmReq;
       if (FAILED(MFCreateMediaType(pcmReq.put()))) continue;
       pcmReq->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);

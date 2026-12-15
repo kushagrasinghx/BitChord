@@ -213,4 +213,43 @@ describe('buildAudioPipeline', () => {
     expect(output.rows.find((r) => r.label === 'Device')?.value).toBe('Speakers (Topping DX3 Pro+)');
     expect(output.rows.find((r) => r.label === 'Transport')?.value).toBe('Windows WASAPI Exclusive · Direct Hardware');
   });
+
+  it('does not call exclusive output bit-exact when the DAC took fewer bits than the source has', () => {
+    const exclusive = {
+      active: true,
+      paused: false,
+      ended: false,
+      deviceLost: false,
+      deviceId: 'usb-dac',
+      deviceName: 'USB DAC',
+      currentTimeSec: 0,
+      durationSec: 200,
+      sourceSampleRateHz: 96000,
+      sourceBitDepth: 24,
+      sourceChannels: 2,
+      outputSampleRateHz: 96000,
+      outputBitDepth: 16,
+      outputContainerBits: 16,
+      bufferFrames: 960,
+      latencyMs: 10,
+      error: '',
+    };
+    const model = buildAudioPipeline(
+      makeInput({
+        nowPlaying: {
+          title: 'Hi-Res Track',
+          stream: { codec: 'FLAC', itag: null, bitrateKbps: 2800, sampleRateHz: 96000, channels: 2, bitDepth: 24, mode: 'addon', client: 'Lossless Addon' },
+          format: 'FLAC 24-bit / 96kHz',
+          loudnessDb: null,
+        },
+        runtime: { ...baseRuntime, webAudioActive: false, exclusive },
+      }),
+    );
+    const dsp = model.stages.find((s) => s.id === 'dsp')!;
+    expect(dsp.rows.find((r) => r.label === 'Bit-exact')).toEqual({
+      label: 'Bit-exact',
+      value: 'No — 24-bit source sent as 16-bit via WASAPI Exclusive',
+      accent: 'muted',
+    });
+  });
 });

@@ -13,14 +13,12 @@ export interface DesktopSettings {
   closeToTray: boolean;
   bitPerfectAudio: boolean;
   bitPerfectDeviceId: string | null;
-  bitPerfectAutoExternalOnly: boolean;
 }
 
 const DEFAULTS: DesktopSettings = {
   closeToTray: true,
   bitPerfectAudio: false,
   bitPerfectDeviceId: null,
-  bitPerfectAutoExternalOnly: true,
 };
 
 let store: FileStorage | null = null;
@@ -105,9 +103,6 @@ export async function setUpTray(
       ...current,
       ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
       ...(typeof change.bitPerfectAudio === 'boolean' && { bitPerfectAudio: change.bitPerfectAudio }),
-      ...(typeof change.bitPerfectAutoExternalOnly === 'boolean' && {
-        bitPerfectAutoExternalOnly: change.bitPerfectAutoExternalOnly,
-      }),
       ...('bitPerfectDeviceId' in change && {
         bitPerfectDeviceId:
           typeof change.bitPerfectDeviceId === 'string' && change.bitPerfectDeviceId.trim()

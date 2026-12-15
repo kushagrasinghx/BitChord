@@ -51,7 +51,7 @@ export function formatChannels(channels: number | null | undefined): string {
   return `${channels} (Surround)`;
 }
 
-function isLosslessCodec(codec: string | null | undefined, bitDepth: number | null | undefined): boolean {
+export function isLosslessCodec(codec: string | null | undefined, bitDepth: number | null | undefined): boolean {
   if (typeof bitDepth === 'number' && bitDepth > 0) return true;
   if (!codec) return false;
   return LOSSLESS_CODECS.has(codec.trim().toUpperCase());
@@ -99,6 +99,10 @@ function qualitySubtitle(input: AudioPipelineInput): string {
   return details.length > 0 ? `${tierName} · ${details.join(' · ')}` : tierName;
 }
 
+/** Exclusive output narrower than its source (the DAC refused the depth): exclusive, not bit-exact. */
+export const narrowsBits = (ext: { sourceBitDepth: number; outputBitDepth: number }) =>
+  ext.sourceBitDepth > 0 && ext.outputBitDepth < ext.sourceBitDepth;
+
 function bitExactVerdict(input: AudioPipelineInput): string {
   const { nowPlaying, runtime, volume, muted, mixing, platform } = input;
   const stream = nowPlaying?.stream ?? null;
@@ -108,6 +112,9 @@ function bitExactVerdict(input: AudioPipelineInput): string {
     const caps = fallbackExclusiveCapabilities(platform);
     if (!isLosslessCodec(stream.codec, stream.bitDepth)) {
       return `Pass-through (lossy ${stream.codec ?? 'source'} via ${caps.backendLabel})`;
+    }
+    if (narrowsBits(ext)) {
+      return `No — ${ext.sourceBitDepth}-bit source sent as ${ext.outputBitDepth}-bit via ${caps.backendLabel}`;
     }
     return `Yes — ${caps.backendLabel} (${ext.outputBitDepth}-bit · ${formatSampleRate(ext.outputSampleRateHz)})`;
   }
@@ -252,7 +259,7 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
         ? `${runtime.bufferedAheadSec.toFixed(1)}s buffered`
         : '—';
   const outputApi = ext ? caps.backendLabel : runtime.webAudioActive ? 'Web Audio API' : 'HTMLAudioElement';
-  const bitExactGood = Boolean(ext && isLosslessCodec(stream?.codec, stream?.bitDepth));
+  const bitExactGood = Boolean(ext && isLosslessCodec(stream?.codec, stream?.bitDepth) && !narrowsBits(ext));
 
   const outputRateParts = [
     runtime.outputSampleRateHz ? formatSampleRate(runtime.outputSampleRateHz) : null,

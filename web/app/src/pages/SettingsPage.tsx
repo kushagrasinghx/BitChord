@@ -55,8 +55,13 @@ export default function SettingsPage() {
   const accountMatch = match('Accounts') || match('Account & Integrations');
   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
+  const playbackMatch =
+    match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
   const generalMatch =
-    addonsMatch || desktopMatch || ['Downloads', 'Playback', 'Content Preference', 'Appearance'].some((title) => match(title));
+    addonsMatch ||
+    desktopMatch ||
+    playbackMatch ||
+    ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
 
   return (
     <div className={settingsUi.centered}>
@@ -111,7 +116,7 @@ export default function SettingsPage() {
             {match('Downloads') && (
               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
             )}
-            {match('Playback') && (
+            {playbackMatch && (
               <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix" />
             )}
             {match('Content Preference') && (

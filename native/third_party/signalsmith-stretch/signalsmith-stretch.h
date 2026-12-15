@@ -78,7 +78,7 @@ struct SignalsmithStretch {
 		stashedOutput = stft.output;
 
 		bands = int(stft.bands());
-		_channelBands.assign(bands*channels, Band());
+		_channelBands.assign(static_cast<decltype(_channelBands)::size_type>(bands)*channels, Band());
 		
 		peaks.reserve(bands/2);
 		energy.resize(bands);

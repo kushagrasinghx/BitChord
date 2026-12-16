@@ -12,6 +12,20 @@ class LrcLibTest {
     private fun List<LyricLine>.words() = filterNot { it.isGap }.map { it.text }
 
     @Test
+    fun `line lyrics decode punctuation once`() {
+        val line = LrcLib.parseLrc("[00:01.00]don&apos;t &amp; &quot;can&#39;t&quot; &amp;apos;").single()
+        assertEquals("don't & \"can't\" &apos;", line.text)
+    }
+
+    @Test
+    fun `word lyrics decode the line and timed words after reading stamps`() {
+        val line = LrcLib.parseLrc("[00:01.00]<00:01.00>don&apos;t <00:02.00>&lt;00:03.00&gt;").single()
+        assertEquals("don't <00:03.00>", line.text)
+        assertEquals(listOf("don't", "<00:03.00>"), line.words.map { it.text })
+        assertEquals(listOf(1000L, 2000L), line.words.map { it.startMs })
+    }
+
+    @Test
     fun `parses centisecond stamps`() {
         val lines = LrcLib.parseLrc(
             """
@@ -23,6 +37,27 @@ class LrcLibTest {
         assertEquals(32_070L, lines[0].timeMs)
         assertEquals("first line", lines[0].text)
         assertEquals(65_500L, lines[1].timeMs)
+    }
+
+    @Test
+    fun `a line with several stamps is sung at each of them`() {
+        val lines = LrcLib.parseLrc(
+            """
+            [00:12.00][00:45.00]chorus
+            [00:20.00]verse
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf(12_000L, 20_000L, 45_000L), lines.filterNot { it.isGap }.map { it.timeMs })
+        assertEquals(listOf("chorus", "verse", "chorus"), lines.words())
+    }
+
+    @Test
+    fun `stamps with a space between them are still one run`() {
+        val lines = LrcLib.parseLrc("[00:12.00] [00:45.00] chorus").filterNot { it.isGap }
+
+        assertEquals(listOf(12_000L, 45_000L), lines.map { it.timeMs })
+        assertEquals(listOf("chorus", "chorus"), lines.words())
     }
 
     @Test

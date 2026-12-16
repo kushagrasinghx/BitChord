@@ -2,7 +2,9 @@ package com.music.bitchord.data.sources.module
 
 import android.util.Log
 import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.sources.readBounded
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.proxy.ProxyRouter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +14,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.Request
 
 /**
@@ -34,12 +40,13 @@ internal fun redactModuleUrl(url: String): String =
  * module's exported search/stream functions.
  *
  * Ported from Convx's `ModuleManager`, adapted to use BitChord's shared
- * [Http.client] OkHttp instance rather than a separate Ktor client.
+ * [Http.transportClient] OkHttp instance rather than a separate Ktor client.
+ * The transport deliberately excludes the ambient WebDAV credential.
  *
  * One instance should be held per [ModuleSource] config so that loaded
  * engines survive across successive search calls.
  */
-class ModuleManager {
+class ModuleManager(private val sourceId: String) {
 
     private val json = Json {
         isLenient = true
@@ -131,16 +138,22 @@ class ModuleManager {
 
                 TrackLog.d(TAG, "▶ fetchIndex(${redactModuleUrl(sourceUrl)})")
                 runCatching {
+                    // The registry already knows the source's own host, but
+                    // saying it here too keeps an index moved to a new host
+                    // routed the same way without waiting for a republish.
+                    ProxyRouter.rememberStreamHost(sourceId, sourceUrl)
                     val request = Request.Builder().url(sourceUrl).build()
-                    Http.client.newCall(request).execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            throw Exception("HTTP ${resp.code} from ${redactModuleUrl(sourceUrl)}")
+                    ProxyRouter.withSource(sourceId) {
+                        Http.transportClient.newCall(request).execute().use { resp ->
+                            if (!resp.isSuccessful) {
+                                throw Exception("HTTP ${resp.code} from ${redactModuleUrl(sourceUrl)}")
+                            }
+                            val body = resp.body?.string()
+                                ?: throw Exception("Empty body from ${redactModuleUrl(sourceUrl)}")
+                            val modules = ModuleIndex.parseModules(json, body)
+                            TrackLog.d(TAG, "  Parsed ${modules.size} modules")
+                            modules
                         }
-                        val body = resp.body?.string()
-                            ?: throw Exception("Empty body from ${redactModuleUrl(sourceUrl)}")
-                        val modules = ModuleIndex.parseModules(json, body)
-                        TrackLog.d(TAG, "  Parsed ${modules.size} modules")
-                        modules
                     }
                 }.onSuccess {
                     indexCache[sourceUrl] = CachedIndex(it, System.currentTimeMillis())
@@ -194,12 +207,12 @@ class ModuleManager {
     ): Result<LoadedModule> = withContext(Dispatchers.IO) {
         val cached = loadedModules[module.id]
         if (cached != null) {
-            if (QuickJsExecutor.isLoaded(module.id)) {
+            if (QuickJsExecutor.isLoaded(sourceId, module.id)) {
                 TrackLog.d(TAG, "▶ loadModule(${module.id}) — CACHE HIT")
                 return@withContext Result.success(cached)
             }
             val revived = QuickJsExecutor
-                .loadModule(module.id, cached.jsCode, cached.baseUrl)
+                .loadModule(sourceId, module.id, cached.jsCode, cached.baseUrl)
                 .map { cached }
             if (revived.isSuccess) return@withContext revived
             loadedModules.remove(module.id)
@@ -215,16 +228,31 @@ class ModuleManager {
             }
 
             TrackLog.d(TAG, "  Resolved download URL: ${redactModuleUrl(downloadUrl)}")
+            // Module JS often comes from a CDN rather than the index host.
+            ProxyRouter.rememberStreamHost(sourceId, downloadUrl)
+            if (!ModuleSandboxPolicy.allowsModuleDownload(downloadUrl)) {
+                throw Exception("Module ${module.id} must be served over HTTPS (or a local index)")
+            }
             val request = Request.Builder().url(downloadUrl).build()
-            val jsCode = Http.client.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    throw Exception("HTTP ${resp.code} downloading module ${module.id}")
+            val jsCode = ProxyRouter.withSource(sourceId) {
+                Http.transportClient.newCall(request).execute().use { resp ->
+                    // The client follows redirects, so check where the code really
+                    // came from: an https URL redirecting to http would otherwise
+                    // load module code over plaintext.
+                    if (!ModuleSandboxPolicy.allowsModuleDownload(resp.request.url.toString())) {
+                        throw Exception("Module ${module.id} redirected to an address that is not HTTPS")
+                    }
+                    if (!resp.isSuccessful) {
+                        throw Exception("HTTP ${resp.code} downloading module ${module.id}")
+                    }
+                    val body = resp.body ?: throw Exception("Empty body for module ${module.id}")
+                    val bytes = body.byteStream().use { readBounded(it, ModuleSandboxPolicy.MAX_MODULE_BYTES) }
+                    bytes.toString(Charsets.UTF_8)
                 }
-                resp.body?.string() ?: throw Exception("Empty body for module ${module.id}")
             }
             val baseUrl = downloadUrl.substringBeforeLast("/")
 
-            QuickJsExecutor.loadModule(module.id, jsCode, baseUrl).getOrThrow()
+            QuickJsExecutor.loadModule(sourceId, module.id, jsCode, baseUrl).getOrThrow()
 
             val loaded = LoadedModule(module = module, jsCode = jsCode, baseUrl = baseUrl)
             loadedModules[module.id] = loaded
@@ -263,9 +291,10 @@ class ModuleManager {
         TrackLog.d(TAG, "▶ searchTracks() module=${loaded.module.id} query=\"$query\" limit=$limit")
         runCatching {
             val result = QuickJsExecutor.callExport(
+                sourceId = sourceId,
                 moduleId = loaded.module.id,
                 functionName = "searchTracks",
-                args = listOf("\"$query\"", limit.toString(), contextArg),
+                args = listOf(JsLiteral.encode(query), limit.toString(), contextArg),
             ).getOrThrow()
             json.decodeFromString<ModuleSearchResponse>(result).also {
                 TrackLog.d(TAG, "  ✓ Parsed ${it.tracks.size} tracks (total=${it.total})")
@@ -309,9 +338,10 @@ class ModuleManager {
         TrackLog.d(TAG, "▶ getStreamUrl() module=${loaded.module.id} trackId=$trackId quality=$quality")
         runCatching {
             val result = QuickJsExecutor.callExport(
+                sourceId = sourceId,
                 moduleId = loaded.module.id,
                 functionName = "getTrackStreamUrl",
-                args = listOf("\"$trackId\"", "\"$quality\"", contextArg),
+                args = listOf(JsLiteral.encode(trackId), JsLiteral.encode(quality), contextArg),
             ).getOrThrow()
             json.decodeFromString<ModuleStreamResponse>(result).also {
                 TrackLog.d(TAG, "  ✓ streamUrl=${it.streamUrl?.take(100) ?: "<none>"} quality=${it.track?.audioQuality}")
@@ -353,18 +383,15 @@ class ModuleManager {
      * out of it: every lookup landed on undefined and fell through to the
      * module's own default. Silent, and worth exactly one misplaced brace.
      */
-    private fun contextArg(settings: Map<String, String>): String =
-        settings.entries.joinToString(
-            separator = ",",
-            prefix = "{settings:{",
-            postfix = "}}",
-        ) { (key, value) -> "\"$key\":{\"value\":\"$value\"}" }
+    internal fun contextArg(settings: Map<String, String>): String = settingsContextArg(settings)
+
+    internal fun jsString(value: String): String = JsLiteral.encode(value)
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
     fun unloadModule(moduleId: String) {
         loadedModules.remove(moduleId)
-        QuickJsExecutor.unload(moduleId)
+        QuickJsExecutor.unload(sourceId, moduleId)
     }
 
     /**
@@ -381,7 +408,7 @@ class ModuleManager {
         loads.clear()
         searches.clear()
         streams.clear()
-        QuickJsExecutor.unloadAll()
+        QuickJsExecutor.unloadSource(sourceId)
     }
 
     private companion object {

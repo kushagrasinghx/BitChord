@@ -228,6 +228,8 @@ internal fun Modifier.miniPlayerGestures(
     onSwipeStart: (() -> Boolean)? = null,
     onSwipeDrag: (Float) -> Unit = {},
     onSwipeEnd: (Int) -> Unit = {},
+    // Optional visual feedback, independent of whether a queue preview is available.
+    onSwipeProgress: ((Float?) -> Unit)? = null,
 ): Modifier {
     // Playback state updates can recompose the bar while a finger is down.
     // Keep the gesture coroutine alive through those updates while still
@@ -243,6 +245,7 @@ internal fun Modifier.miniPlayerGestures(
     val currentSwipeStart by rememberUpdatedState(onSwipeStart)
     val currentSwipeDrag by rememberUpdatedState(onSwipeDrag)
     val currentSwipeEnd by rememberUpdatedState(onSwipeEnd)
+    val currentSwipeProgress by rememberUpdatedState(onSwipeProgress)
     val scope = rememberCoroutineScope()
     // Read at draw only, in the layer below: a pull moves the bar without
     // recomposing it.
@@ -291,12 +294,19 @@ internal fun Modifier.miniPlayerGestures(
 
             if (!vertical) {
                 var dragged = slopped.position.x - down.position.x
-                if (sliding && gestureEpoch == currentSwipeEpoch()) currentSwipeDrag(dragged)
-                // Read before consuming: a consumed change reports no movement.
-                val finished = drag(pointer) { change ->
-                    dragged += change.positionChange().x
+                val progress = currentSwipeProgress.takeUnless { currentLocked }
+                val finished = try {
+                    progress?.invoke(dragged / trackThreshold)
                     if (sliding && gestureEpoch == currentSwipeEpoch()) currentSwipeDrag(dragged)
-                    change.consume()
+                    drag(pointer) { change ->
+                        // Read before consuming: a consumed change reports no movement.
+                        dragged += change.positionChange().x
+                        if (progress != null && gestureEpoch == currentSwipeEpoch()) progress(dragged / trackThreshold)
+                        if (sliding && gestureEpoch == currentSwipeEpoch()) currentSwipeDrag(dragged)
+                        change.consume()
+                    }
+                } finally {
+                    progress?.invoke(null)
                 }
                 if (!finished) {
                     if (sliding && gestureEpoch == currentSwipeEpoch()) currentSwipeEnd(0)

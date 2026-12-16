@@ -13,7 +13,6 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.updateTransition
@@ -48,7 +47,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -83,9 +82,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.fillMaxSize
 import kotlin.math.abs
 import kotlin.math.tanh
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 /**
  * The liquid glass navigation bar: the iOS 26 shape where the now playing
@@ -404,9 +400,7 @@ private fun GlassNowPlaying(
     val stretch = if (animationsActive && foldTarget && !foldRunning && !reduceAnimation &&
         scope.coroutineContext[MotionDurationScale]?.scaleFactor != 0f
     ) {
-        val response = remember { GlassSwipeStretch(scope) }
-        DisposableEffect(response) { onDispose { response.dispose() } }
-        response
+        remember { mutableFloatStateOf(0f) }
     } else null
     val isPressed by pressSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -457,7 +451,9 @@ private fun GlassNowPlaying(
                 canStartSwipe = { !foldRunning && foldTarget && canStartSwipe() },
                 canExpand = { infoTransition?.isSlideActive != true },
                 swipeEpoch = swipeEpoch,
-                onSwipeProgress = stretch?.let { it::follow },
+                onSwipeProgress = stretch?.let { target ->
+                    { progress -> target.floatValue = tanh(abs(progress ?: 0f)) }
+                },
                 onSwipeStart = if (foldRunning || !foldTarget || infoTransition == null ||
                     song.queueEntryId == null || queue.isEmpty()) null else {
                     { infoTransition.beginDrag(
@@ -485,19 +481,7 @@ private fun GlassNowPlaying(
     ) {
         // Only the material stretches. The row still measures the player and owns
         // the resting artwork coordinates, metadata viewport and control bounds.
-        Spacer(
-            Modifier.matchParentSize().graphicsLayer {
-                if (stretch != null && size.width > 0f) {
-                    val limit = minOf(size.width * 0.045f, (if (isInline) 9.dp else 12.dp).toPx())
-                    val extra = limit * stretch.widthChange
-                    scaleX = 1f + extra / size.width
-                    translationX = limit * stretch.offset * 0.25f
-                } else {
-                    scaleX = 1f
-                    translationX = 0f
-                }
-            }.then(modifier),
-        )
+        GlassSwipeSurface(stretch, isInline, Modifier.matchParentSize(), modifier)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -631,45 +615,35 @@ private fun GlassNowPlaying(
     }
 }
 
-private class GlassSwipeStretch(private val scope: CoroutineScope) {
-    private var pull by mutableFloatStateOf(0f)
-    private var rebound by mutableFloatStateOf(0f)
-    private var releasedWidth by mutableFloatStateOf(0f)
-    private var releasedOffset by mutableFloatStateOf(0f)
-    private var returnJob: Job? = null
-    private var disposed = false
-
-    // A new drag takes over progressively while the previous spring dies away.
-    // Keep the small negative rebound on the released edge, even at zero pull.
-    private val residual get() = rebound * (1f - abs(pull))
-    val offset get() = pull + releasedOffset * residual
-    val widthChange get() = abs(pull) + releasedWidth * residual
-
-    fun follow(progress: Float?) {
-        if (disposed) return
-        if (progress != null) {
-            pull = tanh(progress)
-        } else {
-            if (pull == 0f) return
-            returnJob?.cancel()
-            releasedWidth = widthChange
-            releasedOffset = offset
-            rebound = 1f
-            pull = 0f
-            returnJob = scope.launch {
-                animate(
-                    initialValue = 1f,
-                    targetValue = 0f,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 650f, visibilityThreshold = 0.001f),
-                ) { value, _ -> rebound = value }
-            }
-        }
-    }
-
-    fun dispose() {
-        disposed = true
-        returnJob?.cancel()
-    }
+@Composable
+private fun GlassSwipeSurface(
+    stretch: MutableFloatState?,
+    isInline: Boolean,
+    modifier: Modifier,
+    glass: Modifier,
+) {
+    // One spring follows the drag magnitude and returns to rest, even on reversal.
+    val expansion = if (stretch != null) {
+        val target = stretch.floatValue
+        animateFloatAsState(
+            targetValue = target,
+            animationSpec = if (target == 0f) spring(dampingRatio = 0.68f, stiffness = 650f)
+                else spring(dampingRatio = 1f, stiffness = 3200f),
+            visibilityThreshold = 0.001f,
+            label = "glassSwipeExpansion",
+        )
+    } else null
+    Spacer(
+        modifier.graphicsLayer {
+            val limit = if (size.width > 0f) {
+                minOf(0.045f, (if (isInline) 9.dp else 12.dp).toPx() / size.width)
+            } else 0f
+            // The default layer pivot is the centre, independent of touch location.
+            val scale = 1f + limit * (expansion?.value ?: 0f)
+            scaleX = scale
+            scaleY = scale
+        }.then(glass),
+    )
 }
 
 /** The collapsed row's margin at either side of the screen, and its items' spacing. */

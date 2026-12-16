@@ -148,6 +148,10 @@ object ListeningRecorder {
                 artistId = song.artistId ?: extra.artistId,
                 albumId = song.albumId ?: extra.albumId,
                 albumName = song.albumName ?: extra.albumName,
+                // A queue rebuilt from storage can drop the flag; the track's
+                // own watch entry states it again. An episode has no album,
+                // so it always reaches this lookup.
+                isPodcast = song.isPodcast || extra.isPodcast,
             )
         }
         if (song.albumName != null && song.artistId != null) return song

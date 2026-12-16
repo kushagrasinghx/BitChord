@@ -165,6 +165,7 @@ enum class EqualizerMode {
 enum class LocalMusicSort {
     TITLE_ASC,
     TITLE_DESC,
+    ARTIST_ASC,
     DATE_ADDED,
     DATE_MODIFIED,
 }
@@ -180,6 +181,9 @@ enum class LocalMusicSort {
  */
 enum class SongSort {
     DEFAULT,
+
+    /** A to Z by artist name. Sits directly under the default order in the menu. */
+    ARTIST_ASC,
 
     /**
      * By the file's own track-number tag — only offered on a page whose rows

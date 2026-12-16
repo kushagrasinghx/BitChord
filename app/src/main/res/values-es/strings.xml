@@ -1048,6 +1048,7 @@
 
     <string name="sort_default">Orden predeterminado</string>
     <string name="sort_track_number">Número de pista</string>
+    <string name="sort_artist">Artista (A–Z)</string>
 
     <string name="unsubscribe">Cancelar suscripción</string>
 

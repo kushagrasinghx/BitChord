@@ -6,20 +6,20 @@ const search = vi.fn();
 const source: AddonConfig = {
   id: 'a1',
   baseUrl: 'https://addon.example',
-  name: 'Lossless Addon',
+  label: 'Lossless Addon',
   enabled: true,
   qualityOptions: [],
   pickedQuality: null,
   bitchordAuth: null,
   downloadsAllowed: null,
-} as AddonConfig;
+};
 
 vi.mock('./store', () => ({
   ensureAddonsLoaded: async () => {},
   useAddons: { getState: () => ({ playFromAddons: true }) },
   activeAddons: () => [source],
   addonById: (id: string) => (id === source.id ? source : null),
-  addonName: (s: AddonConfig) => s.name,
+  addonName: (s: AddonConfig) => s.label,
   clientFor: () => ({ manifest, search, clearCompletedTrackCalls: () => {} }),
   lengthSlackSec: () => 5,
   recordPolicy: () => {},

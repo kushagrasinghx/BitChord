@@ -982,6 +982,7 @@ internal fun SheetTrackHeader(
     modifier: Modifier = Modifier,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     title: String? = null,
+    subtitle: String = song.artist,
 ) {
     Row(
         modifier = modifier
@@ -1017,7 +1018,7 @@ internal fun SheetTrackHeader(
                 )
             }
             Text(
-                text = song.artist,
+                text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = subtitleColor,
                 maxLines = 1,

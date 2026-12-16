@@ -1,28 +1,74 @@
 import { useQuery } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { metered, useReducedMotion } from '@/data/spotify/canvas';
+import { desktop } from '@/desktop';
 import { lyricsGet, onGranted, urlWith } from '@/lyrics/http';
 import { queryClient } from '@/lib/queryClient';
+import { useDownloads } from '@/playback/downloadedStore';
 import { obj, parse, str, type Json } from './artistPage';
-import { albumIdOf, isCompilation, matches, motionUrls, ranked, songTerm, type AppleMotion } from './motion';
+import {
+  albumIdOf,
+  connectionSpeedTier,
+  isCompilation,
+  matches,
+  motionUrls,
+  ranked,
+  songTerm,
+  type AppleMotion,
+  type ConnectionTier,
+  type MotionQuality,
+  type NetworkConnectionLike,
+} from './motion';
 import { appleWebToken } from './webToken';
 
-export type { AppleMotion };
+export type { AppleMotion, ConnectionTier, MotionQuality };
+
+export function isMotionQuality(value: unknown): value is MotionQuality {
+  return value === 'auto' || value === 'high' || value === 'low';
+}
+
+interface NavigatorConnection extends NetworkConnectionLike {
+  addEventListener?: (type: 'change', listener: () => void) => void;
+  removeEventListener?: (type: 'change', listener: () => void) => void;
+}
+
+const navConnection = (): NavigatorConnection | undefined =>
+  typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { connection?: NavigatorConnection }).connection;
+
+/** Live connection speed tier (`high` | `medium` | `low`) from the Network Information API. */
+export function useConnectionTier(): ConnectionTier {
+  return useSyncExternalStore(
+    (onChange) => {
+      const conn = navConnection();
+      conn?.addEventListener?.('change', onChange);
+      return () => conn?.removeEventListener?.('change', onChange);
+    },
+    () => connectionSpeedTier(navConnection()),
+    () => 'high',
+  );
+}
 
 /** What this page takes from Apple Music: the artist header, and the animated sleeves. */
 export const useAppleSettings = create<{
   artistArt: boolean;
   motion: boolean;
+  motionQuality: MotionQuality;
   setArtistArt: (on: boolean) => void;
   setMotion: (on: boolean) => void;
+  setMotionQuality: (quality: MotionQuality) => void;
+  hydrate: (patch: { artistArt?: boolean; motion?: boolean; motionQuality?: MotionQuality }) => void;
 }>()(
   persist(
     (set) => ({
       artistArt: true,
       motion: true,
+      motionQuality: 'auto',
       setArtistArt: (artistArt) => set({ artistArt }),
       setMotion: (motion) => set({ motion }),
+      setMotionQuality: (motionQuality) => set({ motionQuality }),
+      hydrate: (patch) => set((state) => ({ ...state, ...patch })),
     }),
     { name: 'bitchord:apple', version: 1 },
   ),
@@ -109,24 +155,51 @@ function useMotionAllowed(): boolean {
 
 const QUERY = { staleTime: Infinity, gcTime: 30 * 60_000, retry: false } as const;
 
-/** Apple's animated sleeve for a track; null until (and unless) one is found. */
-export function useTrackMotion(title: string | null | undefined, artist: string | null | undefined, album: string | null | undefined) {
+/** Apple's animated sleeve for a track, preferring saved local animated art in BitChord/thumbnails. */
+export function useTrackMotion(
+  title: string | null | undefined,
+  artist: string | null | undefined,
+  album: string | null | undefined,
+  videoId?: string | null,
+) {
   const allowed = useMotionAllowed();
+  const songPath = useDownloads((s) => (videoId ? (s.downloaded[videoId] ?? null) : null));
   const query = useQuery({
-    queryKey: ['apple', 'motion', 'track', title ?? '', artist ?? '', album ?? ''],
-    queryFn: () => fetchTrackMotion(title!, artist!, album ?? null),
-    enabled: allowed && !!title?.trim() && !!artist?.trim(),
+    queryKey: ['apple', 'motion', 'track', videoId ?? '', songPath ?? '', title ?? '', artist ?? '', album ?? ''],
+    queryFn: async () => {
+      const local = await desktop?.downloads
+        ?.findAnimatedArt?.({
+          songPath,
+          title: title ?? null,
+          artist: artist ?? null,
+          album: album ?? null,
+        })
+        .catch(() => null);
+      if (local?.url) return { url: local.url, fallbackUrl: null } satisfies AppleMotion;
+      if (title?.trim() && artist?.trim()) return fetchTrackMotion(title, artist, album ?? null);
+      return null;
+    },
+    enabled: allowed && (!!songPath || (!!title?.trim() && !!artist?.trim())),
     ...QUERY,
   });
   return allowed ? (query.data ?? null) : null;
 }
 
-/** Apple's animated cover for an album page; null until (and unless) one is found. */
+/** Apple's animated cover for an album page, preferring saved local animated art in BitChord/thumbnails. */
 export function useAlbumMotion(album: string | null | undefined, artist: string | null | undefined) {
   const allowed = useMotionAllowed();
   const query = useQuery({
     queryKey: ['apple', 'motion', 'album', album ?? '', artist ?? ''],
-    queryFn: () => fetchAlbumMotion(album!, artist!),
+    queryFn: async () => {
+      const local = await desktop?.downloads
+        ?.findAnimatedArt?.({
+          album: album ?? null,
+          artist: artist ?? null,
+        })
+        .catch(() => null);
+      if (local?.url) return { url: local.url, fallbackUrl: null } satisfies AppleMotion;
+      return fetchAlbumMotion(album!, artist!);
+    },
     enabled: allowed && !!album?.trim() && !!artist?.trim(),
     ...QUERY,
   });

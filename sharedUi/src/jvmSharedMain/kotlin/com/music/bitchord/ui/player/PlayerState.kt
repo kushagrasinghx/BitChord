@@ -178,6 +178,8 @@ internal class PlayerArtwork(
     private var decodedCover: DecodedAutoMixCover? = prepared
     private var decodedDuringMix: Long? = null
 
+    val displayedCover: DecodedAutoMixCover? get() = if (loaded) decodedCover else null
+
     fun decodedCoverBefore(generation: Long): DecodedAutoMixCover? =
         decodedCover?.takeIf { decodedDuringMix != generation }
 

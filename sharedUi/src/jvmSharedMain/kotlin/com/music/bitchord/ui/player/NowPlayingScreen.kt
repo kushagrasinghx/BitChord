@@ -26,6 +26,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -77,6 +78,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.derivedStateOf
@@ -94,6 +96,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.stringArrayResource
@@ -160,6 +163,7 @@ import com.music.bitchord.ui.theme.stableStatusBarInsets
 import com.music.bitchord.ui.theme.rememberArtworkTopBandLuminance
 import com.music.bitchord.ui.theme.topBandScrimAlpha
 import com.music.bitchord.ui.LyricsProviderState
+import com.music.bitchord.ui.rememberIsForeground
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
@@ -338,6 +342,7 @@ private fun PlayerMeshBackdrop(
     canvasKey: Any?,
     seamTarget: () -> Dp,
     alpha: () -> Float,
+    skipOpacity: (() -> Float)?,
     modifier: Modifier = Modifier,
     ambient: AutoMixAmbient,
     entry: QueueEntryIdentity?,
@@ -349,6 +354,10 @@ private fun PlayerMeshBackdrop(
     val url = imageUrl ?: ambient.incoming?.resolvedUrl
     val frame = canvasFrame()
     val mesh = key(entry ?: trackKey, snapKey, sourceScope) { rememberArtworkMesh(url, frame, ART_PX, seed, canvasKey) }
+    // Keep the outgoing texture outside the selection key, never inside the loader.
+    val previous = remember(sourceScope) { DisplayedMesh() }
+    val outgoing = remember(skipOpacity, previous) { if (skipOpacity != null) previous.mesh else null }
+    SideEffect { previous.mesh = mesh }
     val selected = rememberBackdropSelectionKey((entry ?: trackKey) to url, mixing = mix != null)
     val currentSeamTarget by rememberUpdatedState(seamTarget)
     val seam = remember { Animatable(Snapshot.withoutReadObservation { seamTarget() }, Dp.VectorConverter) }
@@ -372,6 +381,8 @@ private fun PlayerMeshBackdrop(
             currentIsOutgoing = entry == mix?.outgoing,
             directSelection = ambient.direct,
             directStill = ambient.direct != null && frame == null,
+            skipMesh = outgoing,
+            skipOpacity = skipOpacity,
         )
     }
 }
@@ -383,6 +394,7 @@ private fun LegacyMeshBackdrop(
     canvasFrame: () -> ImageBitmap?,
     canvasKey: Any?,
     trackKey: String,
+    skipOpacity: (() -> Float)?,
     modifier: Modifier,
     ambient: AutoMixAmbient,
     entry: QueueEntryIdentity?,
@@ -409,6 +421,7 @@ private fun LegacyMeshBackdrop(
             currentIsOutgoing = entry == mix?.outgoing,
             directStill = ambient.direct != null && frame == null,
             selectionKey = (entry ?: trackKey) to url,
+            skipOpacity = skipOpacity,
         )
     }
 }
@@ -418,6 +431,63 @@ private const val SPOTIFY_CANVAS_RESUME_DELAY_MS = 1_000L
 
 /** How long an outgoing Spotify Canvas takes to fade back to its cover once an AutoMix starts. */
 private const val AUTOMIX_CANVAS_RETIRE_MS = 700
+
+private const val TRACK_COVER_FADE_MS = 150
+
+private class DisplayedMesh(var mesh: ArtworkMesh? = null)
+
+private class TrackArtworkFade(val cover: DecodedAutoMixCover, val opacity: () -> Float)
+
+private class DisplayedSleeve {
+    var trackId: String? = null
+    var url: String? = null
+    var cover: DecodedAutoMixCover? = null
+    var swapGeneration: Long? = null
+}
+
+/** Fade only the last committed still. The new selection already owns the image and fallback beneath it. */
+@Composable
+private fun rememberTrackArtworkFade(
+    trackId: String, art: PlayerArtwork, promoted: DecodedAutoMixCover?,
+): TrackArtworkFade? {
+    val reduced by PlayerSettings.reduceAnimation.collectAsState()
+    val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val feed = PlayerPlatform.host.autoMixVisualState
+    if (reduced || scale == 0f || !rememberIsForeground()) return null
+
+    // A terminal AutoMix sample can arrive before the new song, and outlive the handoff.
+    val swap = feed?.value?.takeIf { it.swapSeconds != null }
+    val previous = remember { DisplayedSleeve() }
+    val displayed = promoted ?: art.displayedCover
+    var outgoing by remember(trackId, art, promoted) {
+        val handoff = swap != null && swap.generation != previous.swapGeneration &&
+            swap.outgoing.identity.mediaId == previous.trackId && swap.incoming.identity.mediaId == trackId
+        mutableStateOf(previous.cover?.takeIf {
+            promoted == null && !handoff &&
+                trackId != previous.trackId && art.url != null && art.url != previous.url &&
+                it.image !== displayed?.image
+        })
+    }
+    SideEffect {
+        previous.trackId = trackId
+        previous.url = art.url
+        previous.cover = displayed
+        if (swap != null && swap.outgoing.identity.mediaId != trackId) previous.swapGeneration = swap.generation
+    }
+
+    val cover = outgoing ?: return null
+    val opacity = remember(trackId, art) { Animatable(1f) }
+    LaunchedEffect(opacity) {
+        // Compose scales the tween again. Keep the dissolve legible at 0.5x without
+        // overriding disabled animations or slowing down the rest of the player.
+        val duration = (TRACK_COVER_FADE_MS / scale.coerceIn(0.5f, 1f)).roundToInt()
+        opacity.animateTo(0f, tween(duration, easing = EaseInOut))
+        outgoing = null
+    }
+    return remember(opacity) {
+        TrackArtworkFade(cover) { if (feed?.value?.mixActive == true) 0f else opacity.value }
+    }
+}
 
 /** [image] filling this scope, centred and cropped as [ContentScale.Crop] would. */
 /** Draws as usual, and keeps what it drew in [layer] for a still taken later. */
@@ -2063,13 +2133,14 @@ fun NowPlayingScreen(
     val currentBlurSelection = rememberUpdatedState((coverEntry ?: song.videoId) to ambientBlurUrl)
     val currentBlurSourceScope = rememberUpdatedState(ambientSourceScope)
     val fullArtworkBlurContent = remember {
-        movableContentOf<Modifier> { backdropModifier ->
+        movableContentOf<Modifier, (() -> Float)?> { backdropModifier, skipOpacity ->
             key(currentBlurSnapKey.value, currentBlurSourceScope.value) {
                 FullArtworkBlurBackdrop(
                     currentFullArtworkBlurImage.value, backdropModifier,
                     currentBlurMix.value, currentBlurIsOutgoing.value,
                     immediate = directBlur.value,
                     selectionKey = currentBlurSelection.value,
+                    skipOpacity = skipOpacity,
                 )
             }
         }
@@ -2149,6 +2220,21 @@ fun NowPlayingScreen(
     val queueArtworkMoving by remember { derivedStateOf { queueSlide.floatValue > 0f } }
     val gestureArtwork = dockMoving || (!lyricsOpen && (queueDragging || queueOpen || queueArtworkMoving))
     val gesturePair = pair?.takeIf { it.usesGestureSleeve(gestureArtwork) }
+    // Read the live feed alongside the ambient boundary: the song can beat the cover collector.
+    val autoMixActive = PlayerPlatform.host.autoMixVisualState?.value?.mixActive == true
+    val fullyOpen by remember(dock) { derivedStateOf { dock == null || dock.openFraction() >= 1f } }
+    val skipFade = if (fullyOpen && !stillMoving && !queueArtworkMoving && !audioVersionSwitching && !videoMode && canvas == null &&
+        !autoMixActive && pair?.started != true && autoMixFrames?.incoming == null && ambient.mix == null
+    ) {
+        key(artworkGate.remoteArtworkScope) {
+            rememberTrackArtworkFade(song.videoId, art, autoMixFrames?.base)
+        }
+    } else null
+    val skipCoverFade: @Composable () -> Unit = {
+        if (skipFade != null) {
+            DecodedCover(skipFade.cover, Modifier.fillMaxSize().graphicsLayer { alpha = skipFade.opacity() })
+        }
+    }
 
     fun captureStandby(clip: CanvasArtwork): Boolean {
         val tracks = pair ?: return false
@@ -2417,12 +2503,14 @@ fun NowPlayingScreen(
                                 .recordBackdrop(backdropLayer)
                                 .hazeSource(playerHaze)
                                 .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier),
+                            skipFade?.opacity,
                         )
                     },
                     artwork = { artworkModifier ->
                         LandscapeArtwork(
                             art = art,
                             autoMixFrames = autoMixFrames,
+                            skipCoverFade = skipCoverFade,
                             artLoaded = coverLoaded(),
                             canvas = canvas,
                             canvasPair = pair,
@@ -2788,6 +2876,7 @@ fun NowPlayingScreen(
                         // the artwork simply sits on top of them. Keyed on the track, so
                         // they drift when the player opens and on every skip, then rest.
                         LegacyMeshBackdrop(
+                            skipOpacity = skipFade?.opacity,
                             ambient = ambient,
                             entry = coverEntry,
                             sourceScope = ambientSourceScope,
@@ -2811,6 +2900,7 @@ fun NowPlayingScreen(
                         // Stays mounted under a full-screen Spotify Canvas, undrawn, for
                         // a panel opening over it to find ready.
                         PlayerMeshBackdrop(
+                            skipOpacity = skipFade?.opacity,
                             ambient = ambient,
                             entry = coverEntry,
                             sourceScope = ambientSourceScope,
@@ -2840,6 +2930,7 @@ fun NowPlayingScreen(
                         Modifier
                             .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
                             .graphicsLayer { alpha = fullArtworkBackdropAlpha },
+                        if (tabletArtworkBackdrop || playerTheme == PlayerTheme.SIMPLE) skipFade?.opacity else null,
                     )
                 }
 
@@ -3953,6 +4044,8 @@ fun NowPlayingScreen(
                                         }
                                     },
                             )
+
+                            skipCoverFade()
 
                             // Where the clip plays when it can't have the banner:
                             // inside the same clip as the still art, taking the

@@ -281,6 +281,7 @@ private class BackdropSelection(var value: Any?)
 internal fun FullArtworkBlurBackdrop(
     image: ImageBitmap?, modifier: Modifier, mix: AutoMixAmbientMix?, currentIsOutgoing: Boolean,
     immediate: Boolean = false, selectionKey: Any? = null,
+    skipOpacity: (() -> Float)? = null,
 ) {
     Box(modifier = modifier.fillMaxSize().background(FallbackBackdrop)) {
         val history = remember { BlurLayers() }
@@ -289,8 +290,18 @@ internal fun FullArtworkBlurBackdrop(
             if (mix == null) null else history.target ?: cachedFullArtworkBlur(mix.outgoingUrl)
                 ?: image.takeIf { currentIsOutgoing }
         }
+        // Snapshot before FullBlurTrackFade commits the new target. Neither loading nor
+        // selection changes wait for this layer, and the scrim stays above both images.
+        val skipFrom = remember(skipOpacity) { if (skipOpacity != null) history.target else null }
         key(selected) {
-            FullBlurTrackFade(if (mix == null) image else heldTarget, history, draw = mix == null, immediate = immediate)
+            FullBlurTrackFade(
+                if (mix == null) image else heldTarget, history, draw = mix == null,
+                immediate = immediate || skipOpacity != null,
+            )
+        }
+        if (mix == null && skipOpacity != null) {
+            val overlay = Modifier.fillMaxSize().graphicsLayer { alpha = skipOpacity() }
+            if (skipFrom != null) FullBlurImage(skipFrom, overlay) else Box(overlay.background(FallbackBackdrop))
         }
         if (mix != null) {
             val held = remember(mix) {
@@ -477,6 +488,7 @@ internal fun ArtworkMeshBackdrop(
     mesh: ArtworkMesh?, modifier: Modifier, seam: () -> Dp, fallback: Color = FallbackBackdrop,
     mix: AutoMixAmbientMix?, currentIsOutgoing: Boolean = false,
     directSelection: Pair<Long, QueueEntryIdentity>? = null, directStill: Boolean = false,
+    skipMesh: ArtworkMesh? = null, skipOpacity: (() -> Float)? = null,
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
 
@@ -555,6 +567,10 @@ internal fun ArtworkMeshBackdrop(
             drawn.alpha = fade.value
             drawn.base?.let { drawMesh(it, seamY, alpha = drawn.baseAlpha) }
             drawn.overlay?.let { drawMesh(it, seamY, alpha = drawn.alpha) }
+            if (skipOpacity != null) {
+                if (skipMesh != null) drawMesh(skipMesh, seamY, alpha = skipOpacity())
+                else drawRect(fallback, alpha = skipOpacity())
+            }
         }
 
         // Enough of a scrim to keep white text off a bright sleeve, and no

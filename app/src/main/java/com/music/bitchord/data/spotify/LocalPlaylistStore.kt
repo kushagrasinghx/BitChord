@@ -129,7 +129,7 @@ object LocalPlaylistStore {
 
     /** Edits one existing playlist without creating a replacement identity. */
     @Synchronized
-    fun addSong(id: String, song: Song): Boolean {
+    fun appendSong(id: String, song: Song): Boolean {
         val playlist = getPlaylist(id) ?: return false
         val updated = _playlists.value.map {
             if (it.id == playlist.id) it.copy(songs = it.songs + song) else it

@@ -362,7 +362,7 @@ object McpTools {
                                     withContext(Dispatchers.Main) {
                                         currentCoroutineContext().ensureActive()
                                         checkPermission(tool.permission); requirePlaylist(id)
-                                        check(LocalPlaylistStore.addSong(p.id, song)) { "Playlist no longer exists" }
+                                        check(LocalPlaylistStore.appendSong(p.id, song)) { "Playlist no longer exists" }
                                         ok()
                                     }
                                 }

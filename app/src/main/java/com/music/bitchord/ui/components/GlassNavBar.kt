@@ -484,7 +484,7 @@ private fun GlassNowPlaying(
         // Scale the glass and cover separately so neither moves the other's centre.
         Spacer(
             Modifier.matchParentSize()
-                .glassSwipeScale(expansion, if (isInline) 9.dp else 12.dp)
+                .glassSwipeScale(expansion, maxScaleDelta = 0.075f, maxGrowth = if (isInline) 16.dp else 22.dp)
                 .then(modifier),
         )
         Row(
@@ -522,7 +522,7 @@ private fun GlassNowPlaying(
                         .then(if (foldTarget) Modifier.playerDockArt(dock, ACCESSORY_ART_CORNER) else Modifier.graphicsLayer {
                             alpha = if (dock?.coversMiniArt == true) 0f else 1f
                         })
-                        .glassSwipeScale(expansion)
+                        .glassSwipeScale(expansion, maxScaleDelta = 0.11f)
                         .clip(RoundedCornerShape(ACCESSORY_ART_CORNER))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
@@ -625,20 +625,24 @@ private fun GlassNowPlaying(
 private fun glassSwipeExpansion(target: Float): State<Float> = animateFloatAsState(
     targetValue = target,
     animationSpec = if (target == 0f) {
-        spring(dampingRatio = 0.68f, stiffness = 650f)
+        spring(dampingRatio = 0.52f, stiffness = 285f)
     } else {
-        spring(dampingRatio = 1f, stiffness = 3200f)
+        spring(dampingRatio = 0.78f, stiffness = 1100f)
     },
     visibilityThreshold = 0.001f,
     label = "glassSwipeExpansion",
 )
 
-private fun Modifier.glassSwipeScale(expansion: State<Float>?, maxGrowth: Dp? = null): Modifier {
+private fun Modifier.glassSwipeScale(
+    expansion: State<Float>?,
+    maxScaleDelta: Float,
+    maxGrowth: Dp? = null,
+): Modifier {
     if (expansion == null) return this
     return graphicsLayer {
         val limit = if (maxGrowth != null && size.width > 0f) {
-            minOf(0.045f, maxGrowth.toPx() / size.width)
-        } else 0.045f
+            minOf(maxScaleDelta, maxGrowth.toPx() / size.width)
+        } else maxScaleDelta
         val scale = 1f + limit * expansion.value
         scaleX = scale
         scaleY = scale

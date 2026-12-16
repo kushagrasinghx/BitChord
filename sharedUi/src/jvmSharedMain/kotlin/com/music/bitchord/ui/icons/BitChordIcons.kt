@@ -84,6 +84,41 @@ object BitChordIcons {
         }.build()
     }
 
+    /** Bluetooth audio output with the two radio arcs either side. */
+    val BluetoothBroadcast: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_bluetooth_broadcast",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(7f, 8f)
+                lineTo(17f, 16f)
+                lineTo(12f, 21f)
+                lineTo(12f, 3f)
+                lineTo(17f, 8f)
+                lineTo(7f, 16f)
+            }
+            path(
+                stroke = stroke,
+                strokeLineWidth = STROKE,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(4f, 8f)
+                curveTo(1.2f, 10f, 1.2f, 14f, 4f, 16f)
+                moveTo(20f, 8f)
+                curveTo(22.8f, 10f, 22.8f, 14f, 20f, 16f)
+            }
+        }.build()
+    }
+
     val Play: ImageVector by lazy {
         ImageVector.Builder(
             name = "bc_play",
@@ -298,6 +333,73 @@ object BitChordIcons {
 
     val Repeat: ImageVector by lazy { repeatLoop("bc_repeat") }
 
+    internal val QueueRepeat: ImageVector by lazy { queueRepeatGlyph("bc_queue_repeat", one = false) }
+    internal val QueueRepeatOne: ImageVector by lazy { queueRepeatGlyph("bc_queue_repeat_one", one = true) }
+
+    /**
+     * The queue's glyphs share one weight and footprint with [Infinity] and
+     * [QueueAutoMix] beside them: about 18 x 13 including the stroke, at
+     * [QUEUE_MODE_STROKE]. Shuffle and repeat carry more lines than the
+     * lemniscate, so at the family's [STROKE] they read heavier than it.
+     */
+    private const val QUEUE_MODE_STROKE = 2f
+
+    /** [Shuffle] drawn to the queue's playback-mode footprint and weight. */
+    internal val QueueShuffle: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_queue_shuffle",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = QUEUE_MODE_STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // Strand that crosses downwards, with its arrow head
+                moveTo(4f, 8.4f); lineTo(7.4f, 8.4f); lineTo(15.6f, 15.6f); lineTo(20f, 15.6f)
+                moveTo(17.9f, 13.5f); lineTo(20f, 15.6f); lineTo(17.9f, 17.7f)
+                // Strand that crosses upwards, broken around the intersection
+                moveTo(4f, 15.6f); lineTo(7.4f, 15.6f); lineTo(9.9f, 13.4f)
+                moveTo(13.1f, 10.6f); lineTo(15.6f, 8.4f); lineTo(20f, 8.4f)
+                moveTo(17.9f, 6.3f); lineTo(20f, 8.4f); lineTo(17.9f, 10.5f)
+            }
+        }.build()
+    }
+
+    /** The queue's rounded counter-running arrows; One shortens the top run for the numeral. */
+    private fun queueRepeatGlyph(name: String, one: Boolean): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            val upperTip = if (one) 15.6f else 19.5f
+            val upperShoulder = upperTip - 2.2f
+            path(
+                stroke = stroke,
+                strokeLineWidth = QUEUE_MODE_STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(4.5f, 11.2f)
+                curveTo(4.5f, 9.4f, 5.9f, 8f, 7.7f, 8f)
+                lineTo(upperTip, 8f)
+                moveTo(upperShoulder, 5.8f); lineTo(upperTip, 8f); lineTo(upperShoulder, 10.2f)
+
+                moveTo(19.5f, 12.8f)
+                curveTo(19.5f, 14.6f, 18.1f, 16f, 16.3f, 16f)
+                lineTo(4.5f, 16f)
+                moveTo(6.7f, 13.8f); lineTo(4.5f, 16f); lineTo(6.7f, 18.2f)
+            }
+            if (one) {
+                path(stroke = stroke, strokeLineWidth = 1.6f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                    moveTo(18.1f, 6.6f); lineTo(19.6f, 5.6f); lineTo(19.6f, 10.4f)
+                }
+            }
+        }.build()
+
     /**
      * Two straight runs joined by semicircles, with the arrow heads lying flat
      * at the ends of the straights. Putting them on the curves instead — as a
@@ -347,6 +449,30 @@ object BitChordIcons {
                 curveTo(13.9f, 9.1f, 15.3f, 8f, 16.9f, 8f)
                 arcToRelative(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 0f, 8f)
                 curveTo(15.3f, 16f, 13.9f, 14.9f, 12f, 12f)
+            }
+        }.build()
+    }
+
+    /** Outlined disc behind a solid disc with a center hole, for the queue's AutoMix control. */
+    internal val QueueAutoMix: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_queue_automix",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(stroke = stroke, strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
+                moveTo(11.7f, 16.5f)
+                arcToRelative(5.65f, 5.65f, 0f, isMoreThanHalf = true, isPositiveArc = true, 0f, -9f)
+            }
+            path(fill = stroke, pathFillType = PathFillType.EvenOdd) {
+                moveTo(9.4f, 12f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 11.6f, 0f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, -11.6f, 0f)
+                close()
+                moveTo(13.8f, 12f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 2.8f, 0f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, -2.8f, 0f)
+                close()
             }
         }.build()
     }
@@ -493,7 +619,8 @@ object BitChordIcons {
     /**
      * Favorite, the way Apple Music draws it: a five-point star whose tips
      * are softened by the round stroke join rather than cut to a point.
-     * Filled when set, for the reason [Heart] gives.
+     * Filled when set, for the reason [Heart] gives. Lighter than the family's
+     * [STROKE]: at the player's 25dp the full weight reads heavy beside the title.
      */
     val Star: ImageVector by lazy { star("bc_star", filled = false) }
 
@@ -507,7 +634,7 @@ object BitChordIcons {
         ).apply {
             path(
                 stroke = stroke,
-                strokeLineWidth = STROKE,
+                strokeLineWidth = PLAYER_TOP_STROKE,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
                 fill = if (filled) stroke else null,
@@ -527,6 +654,46 @@ object BitChordIcons {
                 close()
             }
         }.build()
+
+    /** The weight of the glyphs beside the player's title: [Star] and [Share]. */
+    private const val PLAYER_TOP_STROKE = 1.6f
+
+    /**
+     * Share: a tray open at the top with an arrow rising out of it, at the
+     * [Star]'s weight so the two sit together beside the player's title.
+     */
+    val Share: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_share",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = PLAYER_TOP_STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // The tray, with a gap in its top edge where the arrow leaves.
+                moveTo(9f, 9.2f)
+                lineTo(7.6f, 9.2f)
+                curveTo(6.3f, 9.2f, 5.3f, 10.2f, 5.3f, 11.5f)
+                lineTo(5.3f, 18.4f)
+                curveTo(5.3f, 19.7f, 6.3f, 20.7f, 7.6f, 20.7f)
+                lineTo(16.4f, 20.7f)
+                curveTo(17.7f, 20.7f, 18.7f, 19.7f, 18.7f, 18.4f)
+                lineTo(18.7f, 11.5f)
+                curveTo(18.7f, 10.2f, 17.7f, 9.2f, 16.4f, 9.2f)
+                lineTo(15f, 9.2f)
+                // The arrow: shaft, then head.
+                moveTo(12f, 14.6f)
+                lineTo(12f, 3.6f)
+                moveTo(8.9f, 6.7f)
+                lineTo(12f, 3.6f)
+                lineTo(15.1f, 6.7f)
+            }
+        }.build()
+    }
 
     /** Adding something — a new playlist, on the library shelf. */
     val Plus: ImageVector by lazy {

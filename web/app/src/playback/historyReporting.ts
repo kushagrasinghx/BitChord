@@ -5,9 +5,13 @@ import { getBridge } from '@/extension/bridge';
 import { extensionQueryKey } from '@/extension/useExtension';
 import { ensureYtAuth } from '@/extension/useYtAuth';
 import { queryClient } from '@/lib/queryClient';
-import { getAudio, onTrackEnded, usePlayer } from '@/state/player';
+import { getAudio, isRestoredPlayback, onTrackEnded, usePlayer } from '@/state/player';
+import { getActiveExclusivePlayheadSec } from '@/playback/exclusiveTransport';
 import { getSignedInnertube } from './youtube/innertube';
 import { trackLog } from './trackLog';
+
+/** Where the song in front is: Bit-Perfect's hardware clock while it plays, else the element. */
+const readSec = () => getActiveExclusivePlayheadSec() ?? getAudio()?.currentTime;
 
 /** Settings › Share Listening Activity: whether plays go to the account's YouTube Music history. On by default, as on the phone. */
 export const useHistorySettings = create<{ share: boolean; setShare: (on: boolean) => void }>()(
@@ -152,7 +156,11 @@ async function open(videoId: string): Promise<void> {
       const tracking = await fetchTracking(videoId);
       if (!tracking || opening !== videoId) return;
       const cpn = newCpn();
-      const status = await ping(await statsUrl(tracking.playback, cpn));
+      const playbackUrl = await statsUrl(tracking.playback, cpn);
+      if (opening !== videoId || usePlayer.getState().status !== 'playing' || getAudio()?.ended || isRestoredPlayback()) {
+        return;
+      }
+      const status = await ping(playbackUrl);
       if (opening !== videoId) return;
       session = { videoId, cpn, tracking, reported: 0, flushingTo: 0, atrSent: false, heard: 0 };
       trackLog.i(`history: play registered for ${videoId} (HTTP ${status})`);
@@ -199,9 +207,20 @@ function sample(): void {
   const { nowPlaying, status } = usePlayer.getState();
   const videoId = nowPlaying?.videoId ?? null;
   if (session && session.videoId !== videoId) close();
-  if (!videoId || status !== 'playing') return;
+  if (!videoId) return;
+  if (status === 'paused') {
+    if (session && session.videoId === videoId) {
+      const sec = readSec();
+      if (sec !== undefined) session.heard = Math.max(session.heard, sec);
+      void flush(session, session.heard);
+    }
+    return;
+  }
+  if (status !== 'playing') return;
 
   if (!session) {
+    const currentAudio = getAudio();
+    if (currentAudio?.ended || isRestoredPlayback()) return;
     if (opening === videoId || !VIDEO_ID.test(videoId)) return;
     if (!useHistorySettings.getState().share || !extensionSupportsStats()) return;
     opening = videoId;
@@ -214,9 +233,8 @@ function sample(): void {
     return;
   }
 
-  const audio = getAudio();
-  if (!audio) return;
-  const position = audio.currentTime;
+  const position = readSec();
+  if (position === undefined) return;
   session.heard = Math.max(session.heard, position);
   const current = session;
   if (!current.atrSent && position >= current.tracking.atrAfterSec && current.tracking.atr) {
@@ -245,21 +263,28 @@ export function startHistoryReporting(): () => void {
   // loop keeps the same video, so it is only a new play this way, and the queue's last song
   // gets its closing report instead of reading as abandoned at the last 30 s sample.
   const offEnded = onTrackEnded(() => {
-    const audio = getAudio();
-    if (session && audio) session.heard = Math.max(session.heard, audio.currentTime);
+    const sec = readSec();
+    if (session && sec !== undefined) session.heard = Math.max(session.heard, sec);
     close();
   });
   const timer = setInterval(sample, SAMPLE_MS);
   const onHide = () => {
     if (document.visibilityState === 'hidden' && session) void flush(session, session.heard);
   };
+  const onUnload = () => {
+    const sec = readSec();
+    if (session && sec !== undefined) session.heard = Math.max(session.heard, sec);
+    close();
+  };
   document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('beforeunload', onUnload);
   return () => {
     offPlayer();
     offSettings();
     offEnded();
     clearInterval(timer);
     document.removeEventListener('visibilitychange', onHide);
+    window.removeEventListener('beforeunload', onUnload);
     close();
   };
 }

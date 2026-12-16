@@ -1,4 +1,5 @@
 import { config } from '@/config';
+import { desktop } from '@/desktop';
 
 /**
  * Tells the BitChord server this tab is open, so it can count the web player
@@ -36,6 +37,9 @@ export function startLivePresence(): () => void {
   if (!server) return () => {};
   const endpoint = `${server}/api/presence`;
   const id = installId();
+  // The desktop app sends its requests without an Origin, as the phone does
+  // (web/desktop/src/main.ts), and the server takes "browser" only with one.
+  const platform = desktop ? 'pc' : 'browser';
   let intervalSec = DEFAULT_INTERVAL_SEC;
   let announced = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -49,7 +53,7 @@ export function startLivePresence(): () => void {
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, platform: 'browser', open }),
+        body: JSON.stringify({ id, platform, open }),
         keepalive: true,
       });
       if (!response.ok) return;

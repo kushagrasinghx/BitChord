@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">Automix · bu şarkı: %1$s · sonraki: %2$s</string>
     <string name="automix_not_supported_video">Automix video şarkılarında desteklenmiyor</string>
     <string name="automix_stopped_in_party">Automix: Birlikte dinle sırasında durduruldu</string>
+    <string name="automix_stopped_karaoke">Automix: Karaoke açıkken duraklatıldı</string>
+    <string name="automix_waiting_cool">Automix: telefonun soğuması bekleniyor</string>
     <string name="autoplay">AutoPlay</string>
     <string name="autoplay_empty_description">Benzer müzikler çalmaya devam edecek</string>
     <string name="autoplay_off">AutoPlay kapalı</string>
@@ -120,6 +122,16 @@
     <string name="shuffle_on">Karışık çalma açık</string>
     <string name="stereo">Stereo</string>
     <string name="translate_lyrics">Sözleri çevir</string>
+    <string name="karaoke_start">Birlikte söyle: vokali kıs</string>
+    <string name="karaoke_stop">Söylemeyi bırak</string>
+    <string name="karaoke_preparing">Vokal hazırlanıyor</string>
+    <string name="karaoke_not_on_output">Karaoke bu çıkıştaki sesi değiştiremiyor</string>
+    <string name="karaoke_failed">Karaoke bu şarkıyı okuyamadı</string>
+    <string name="karaoke_stem_vocals">Vokal</string>
+    <string name="karaoke_stem_drums">Davul</string>
+    <string name="karaoke_stem_bass">Bas</string>
+    <string name="karaoke_stem_other">Enstrümanlar</string>
+    <string name="karaoke_device_too_slow">Karaoke yüksek performanslı bir telefon gerektirir. Bu telefon onu akıcı çalıştıracak kadar hızlı değil.</string>
     <string name="translating_lyrics_to">%1$s diline çevriliyor…</string>
     <string name="up_next">Sıradaki</string>
     <string name="upgrading_quality">Kalite yükseltiliyor</string>
@@ -171,6 +183,7 @@
     <string name="shelf_from_your_library">Kitaplığınızdan</string>
     <string name="shelf_hits_today">Günün hitleri</string>
     <string name="shelf_listen_again">Tekrar dinle</string>
+    <string name="speed_dial">Hızlı arama</string>
     <string name="shelf_mixed_for_you">Sizin için karışık</string>
     <string name="shelf_new_releases">Yeni çıkanlar</string>
     <string name="shelf_quick_picks">Hızlı seçimler</string>
@@ -209,4 +222,5 @@
     <string name="queue_add_all_to_playlist">Tümünü çalma listesine ekle</string>
     <string name="mixes_yours">Mikslerin</string>
     <string name="mixes_none">Henüz miks yok. Dinlemeye devam et, YouTube Music senin için miksler oluşturacak.</string>
+    <string name="home_chip_empty">Şu anda burada bir şey yok.</string>
 </resources>

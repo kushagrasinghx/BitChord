@@ -47,7 +47,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -402,6 +403,7 @@ private fun GlassNowPlaying(
     ) {
         remember { mutableFloatStateOf(0f) }
     } else null
+    val expansion = stretch?.let { glassSwipeExpansion(it.floatValue) }
     val isPressed by pressSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed) 1.04f else 1f,
@@ -479,9 +481,12 @@ private fun GlassNowPlaying(
                 scaleY = pressScale
             },
     ) {
-        // Only the material stretches. The row still measures the player and owns
-        // the resting artwork coordinates, metadata viewport and control bounds.
-        GlassSwipeSurface(stretch, isInline, Modifier.matchParentSize(), modifier)
+        // Scale the glass and cover separately so neither moves the other's centre.
+        Spacer(
+            Modifier.matchParentSize()
+                .glassSwipeScale(expansion, if (isInline) 9.dp else 12.dp)
+                .then(modifier),
+        )
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -517,6 +522,7 @@ private fun GlassNowPlaying(
                         .then(if (foldTarget) Modifier.playerDockArt(dock, ACCESSORY_ART_CORNER) else Modifier.graphicsLayer {
                             alpha = if (dock?.coversMiniArt == true) 0f else 1f
                         })
+                        .glassSwipeScale(expansion)
                         .clip(RoundedCornerShape(ACCESSORY_ART_CORNER))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
@@ -616,34 +622,27 @@ private fun GlassNowPlaying(
 }
 
 @Composable
-private fun GlassSwipeSurface(
-    stretch: MutableFloatState?,
-    isInline: Boolean,
-    modifier: Modifier,
-    glass: Modifier,
-) {
-    // One spring follows the drag magnitude and returns to rest, even on reversal.
-    val expansion = if (stretch != null) {
-        val target = stretch.floatValue
-        animateFloatAsState(
-            targetValue = target,
-            animationSpec = if (target == 0f) spring(dampingRatio = 0.68f, stiffness = 650f)
-                else spring(dampingRatio = 1f, stiffness = 3200f),
-            visibilityThreshold = 0.001f,
-            label = "glassSwipeExpansion",
-        )
-    } else null
-    Spacer(
-        modifier.graphicsLayer {
-            val limit = if (size.width > 0f) {
-                minOf(0.045f, (if (isInline) 9.dp else 12.dp).toPx() / size.width)
-            } else 0f
-            // The default layer pivot is the centre, independent of touch location.
-            val scale = 1f + limit * (expansion?.value ?: 0f)
-            scaleX = scale
-            scaleY = scale
-        }.then(glass),
-    )
+private fun glassSwipeExpansion(target: Float): State<Float> = animateFloatAsState(
+    targetValue = target,
+    animationSpec = if (target == 0f) {
+        spring(dampingRatio = 0.68f, stiffness = 650f)
+    } else {
+        spring(dampingRatio = 1f, stiffness = 3200f)
+    },
+    visibilityThreshold = 0.001f,
+    label = "glassSwipeExpansion",
+)
+
+private fun Modifier.glassSwipeScale(expansion: State<Float>?, maxGrowth: Dp? = null): Modifier {
+    if (expansion == null) return this
+    return graphicsLayer {
+        val limit = if (maxGrowth != null && size.width > 0f) {
+            minOf(0.045f, maxGrowth.toPx() / size.width)
+        } else 0.045f
+        val scale = 1f + limit * expansion.value
+        scaleX = scale
+        scaleY = scale
+    }
 }
 
 /** The collapsed row's margin at either side of the screen, and its items' spacing. */

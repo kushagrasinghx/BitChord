@@ -18,6 +18,8 @@ import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.X509TrustManager
 
 /**
  * One shared OkHttp transport for the whole app, with a WebDAV-authenticated
@@ -177,24 +179,36 @@ object Http {
         },
     )
 
-    private val baseClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .dispatcher(Dispatcher(dispatcherExecutor).apply { maxRequestsPerHost = 16 })
-        .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
-        // YouTube on IPv4 only, on networks where the families split its link
-        // from its media; everything else resolves as the system does.
-        .dns(YouTubeAddressFamily.dns)
-        .addInterceptor(YouTubeAddressFamily.connectGuard)
-        // The selector is asked once per connection, so a proxy change takes
-        // effect for new connections without rebuilding every client that was
-        // derived from this one.
-        .proxySelector(ProxyRouter.selector)
-        .proxyAuthenticator(ProxyRouter.proxyAuthenticator)
-        .addInterceptor(ProxyRouter.failClosedInterceptor)
-        .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
-        .build()
+    /**
+     * TLS stack for every client here, set by the app before the first request.
+     * Android passes one that offers the post-quantum X25519MLKEM768 key exchange,
+     * with the platform trust manager, so trust is unchanged. Null keeps the platform stack.
+     */
+    @Volatile
+    var tls: Pair<SSLSocketFactory, X509TrustManager>? = null
+
+    // Lazy, so the app can set [tls] before the first client is built.
+    private val baseClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .dispatcher(Dispatcher(dispatcherExecutor).apply { maxRequestsPerHost = 16 })
+            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+            // YouTube on IPv4 only, on networks where the families split its link
+            // from its media; everything else resolves as the system does.
+            .dns(YouTubeAddressFamily.dns)
+            .addInterceptor(YouTubeAddressFamily.connectGuard)
+            // The selector is asked once per connection, so a proxy change takes
+            // effect for new connections without rebuilding every client that was
+            // derived from this one.
+            .proxySelector(ProxyRouter.selector)
+            .proxyAuthenticator(ProxyRouter.proxyAuthenticator)
+            .addInterceptor(ProxyRouter.failClosedInterceptor)
+            .appTls()
+            .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
+            .build()
+    }
 
     /**
      * Shared transport without ambient WebDAV credentials.
@@ -203,16 +217,18 @@ object Http {
      * happens to match the configured WebDAV server must not receive its Basic
      * credential just because another subsystem is making the request.
      */
-    val transportClient: OkHttpClient = baseClient
+    val transportClient: OkHttpClient get() = baseClient
 
     /**
      * The shared client plus the WebDAV credential for requests aimed at the
      * configured server. WebDAV listings, its media fetches and WebDAV cover
      * loads use this client; addon and module endpoints use [transportClient].
      */
-    val client: OkHttpClient = baseClient.newBuilder()
-        .addInterceptor(webDavInterceptor)
-        .build()
+    val client: OkHttpClient by lazy {
+        baseClient.newBuilder()
+            .addInterceptor(webDavInterceptor)
+            .build()
+    }
 
     /**
      * Drops pooled connections after a proxy change.
@@ -223,4 +239,12 @@ object Http {
     fun evictConnections() {
         connectionEvictor.execute { client.connectionPool.evictAll() }
     }
+}
+
+/**
+ * Gives a client built outside [Http] the same TLS as [Http.client]. Use it on every
+ * `OkHttpClient.Builder()`, and in Ktor's `engine { config { appTls() } }`.
+ */
+fun OkHttpClient.Builder.appTls(): OkHttpClient.Builder = apply {
+    Http.tls?.let { (factory, trust) -> sslSocketFactory(factory, trust) }
 }

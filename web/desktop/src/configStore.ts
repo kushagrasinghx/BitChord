@@ -42,10 +42,16 @@ export function configFlush(): void {
     writing = undefined;
   }
   const file = configFile();
-  mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.tmp`;
-  writeFileSync(temp, JSON.stringify(cache, null, 2));
-  renameSync(temp, file);
+  // The folder can refuse writes (Windows' Controlled folder access guards
+  // Music). This runs from a timer, so a throw would take the whole app down.
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    const temp = `${file}.tmp`;
+    writeFileSync(temp, JSON.stringify(cache, null, 2));
+    renameSync(temp, file);
+  } catch (error) {
+    console.warn(`BitChord: couldn’t save ${file}`, error);
+  }
 }
 
 function scheduleFlush(): void {

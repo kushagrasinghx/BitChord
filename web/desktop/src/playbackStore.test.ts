@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -78,5 +78,39 @@ describe('playbackStore', () => {
     const disk = JSON.parse(readFileSync(file, 'utf8'));
     expect(disk.accountId).toBe('0:own');
     expect(disk.positionSec).toBe(42);
+  });
+
+  it('keeps running when the folder refuses the write, and saves on the next try', () => {
+    const blocked = join(musicDir, 'blocked');
+    writeFileSync(blocked, '');
+    const realMusic = musicDir;
+    musicDir = blocked; // a file, so creating BitChord/config under it fails
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    playbackSaveNow({
+      accountId: 'anonymous',
+      track: {
+        videoId: 'abc12345678',
+        title: 'Blocked',
+        artists: [],
+        album: null,
+        durationSec: 180,
+        explicit: false,
+        thumbnail: null,
+        index: null,
+        plays: null,
+      },
+      positionSec: 12,
+      durationSec: 180,
+      source: null,
+      savedAt: 1700000002000,
+    });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+
+    musicDir = realMusic;
+    playbackFlush();
+    const disk = JSON.parse(readFileSync(join(musicDir, 'BitChord', 'config', 'playback.json'), 'utf8'));
+    expect(disk.track.title).toBe('Blocked');
   });
 });

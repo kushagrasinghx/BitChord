@@ -126,12 +126,17 @@ export function playbackFlush(): void {
     writing = undefined;
   }
   if (!dirty || !cache) return;
-  dirty = false;
   const file = playbackFile();
-  mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.tmp`;
-  writeFileSync(temp, JSON.stringify(cache, null, 2));
-  renameSync(temp, file);
+  // Not thrown: see configFlush. Left dirty, so the next change tries again.
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    const temp = `${file}.tmp`;
+    writeFileSync(temp, JSON.stringify(cache, null, 2));
+    renameSync(temp, file);
+    dirty = false;
+  } catch (error) {
+    console.warn(`BitChord: couldn’t save ${file}`, error);
+  }
 }
 
 function scheduleFlush(): void {

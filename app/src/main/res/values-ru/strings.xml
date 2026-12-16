@@ -70,6 +70,7 @@
         <item quantity="other">%1$d альбома</item>
     </plurals>
     <string name="songs">Песни</string>
+    <string name="episodes">Выпуски</string>
     <string name="artists">Исполнители</string>
     <string name="albums">Альбомы</string>
     <string name="no_album_metadata">Ни один из этих треков не указывает свой альбом.</string>
@@ -194,6 +195,7 @@
     <string name="turkish">Турецкий</string>
     <string name="thai">Тайский</string>
     <string name="korean">Корейский</string>
+    <string name="persian">Персидский</string>
     <string name="show_all">Показать все</string>
     <string name="grid_view">Сетка</string>
     <string name="list_view">Список</string>
@@ -212,7 +214,8 @@
     <string name="blocking">Блокирует</string>
     <string name="crossfade">Кроссфейд</string>
     <string name="crossfade_subtitle">Плавно переходит от одного трека к другому</string>
-    <string name="automix">Автомикс [БЕТА]</string>
+    <string name="automix">Автомикс</string>
+    <string name="automix_overview">Обзор автомикса</string>
     <string name="skip_silence">Пропускать тишину</string>
     <string name="skip_silence_subtitle">Обрезает паузы длиннее секунды</string>
     <string name="skip_silence_float_subtitle">Недоступно при 32-битном выводе с плавающей точкой</string>
@@ -243,6 +246,8 @@
     <string name="stop_music_on_close_subtitle">Останавливает воспроизведение при удалении приложения из недавних</string>
     <string name="hide_volume_bar">Скрыть полосу громкости</string>
     <string name="hide_volume_bar_subtitle">Убирает ползунок громкости с главного плеера</string>
+    <string name="hide_player_handle">Скрыть ручку плеера</string>
+    <string name="hide_player_handle_subtitle">Убирает полоску вверху главного плеера</string>
     <string name="hide_status_bar_in_player">Скрывать строку состояния в плеере</string>
     <string name="hide_status_bar_in_player_subtitle">Скрывает часы, батарею и значки уведомлений, пока открыт главный плеер</string>
     <string name="hide_song_status">Скрыть статус песни</string>
@@ -257,6 +262,7 @@
     <string name="light">Светлая</string>
     <string name="dark">Тёмная</string>
     <string name="full_screen_cover_art_subtitle">Растягивает обложку до краёв плеера вместо квадратного варианта</string>
+    <string name="portrait_cover_art">Обложка 4:3</string>
     <string name="full_screen_detail_cover">Обложка альбома/плейлиста на весь экран</string>
     <string name="full_screen_detail_cover_subtitle">Растягивает обложки альбомов и плейлистов до краёв страницы вместо рамки</string>
     <string name="animated_cover_art_subtitle">Воспроизводит зацикленное видео, которое есть у некоторых релизов вместо неподвижной обложки</string>
@@ -416,6 +422,10 @@
     <string name="integrate_spotify_canvas">Настроить Spotify Canvas</string>
     <string name="lastfm_login">Вход в Last.fm</string>
     <string name="lastfm_login_description">Войдите в свой аккаунт Last.fm, чтобы включить скробблинг.</string>
+    <string name="lastfm_waiting_for_approval">Разрешите доступ BitChord на странице Last.fm и вернитесь сюда. Остальное произойдёт само.</string>
+    <string name="lastfm_continue_in_browser">Перейти на Last.fm</string>
+    <string name="lastfm_open_again">Открыть Last.fm снова</string>
+    <string name="lastfm_sign_in_expired">Срок входа истёк. Нажмите «Перейти на Last.fm», чтобы попробовать снова.</string>
     <string name="lastfm_now_playing_subtitle">Обновляет Last.fm информацией о том, что вы сейчас слушаете</string>
     <string name="lead_with_song">Сначала песня</string>
     <string name="lead_with_song_subtitle">Помещает название на жирную строку вместо исполнителя</string>
@@ -457,6 +467,17 @@
     <string name="playlist_reordered">Порядок плейлиста сохранён</string>
     <string name="save_order">Сохранить</string>
     <string name="reset_to_default">Сбросить по умолчанию</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Введите свой сервер Resonance, имя пользователя и API-ключ, чтобы включить скробблинг. Ничего не заполнено заранее — сначала создайте API-ключ на своём сервере, а затем введите всё.</string>
+    <string name="resonance_server">Сервер</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API-ключ</string>
+    <string name="resonance_enter_details">Введите сервер и API-ключ</string>
+    <string name="resonance_invalid">Этот сервер, имя пользователя или API-ключ отклонены. Проверьте всё и попробуйте снова.</string>
+    <string name="resonance_https_required">Используйте адрес https://. Android блокирует незашифрованные подключения http://.</string>
+    <string name="resonance_threshold">Порог скробблинга</string>
+    <string name="resonance_threshold_subtitle">Скробблить, когда проиграна такая часть трека</string>
     <string name="rich_presence_footer">Показывать, что вы слушаете, в вашем профиле Discord.</string>
     <string name="save_name">Сохранить название</string>
     <string name="saved_to_downloads">Сохранено в Загрузки</string>
@@ -466,7 +487,7 @@
     <string name="scrobble_timing">Время скробблинга</string>
     <string name="scrobble_tracks">Скробблить треки</string>
     <string name="scrobble_tracks_subtitle">Записывать прослушивания в вашу ленту Last.fm</string>
-    <string name="scrobbling_footer">Отправляйте свои прослушивания в Last.fm и ListenBrainz.</string>
+    <string name="scrobbling_footer">Отправляйте свои прослушивания в Last.fm, ListenBrainz и Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm и ListenBrainz приостановлены для этого релиза и вернутся позже. Существующие подключения остаются сохранёнными.</string>
     <string name="search_this_folder">Искать в этой папке</string>
     <string name="search_this_list">Искать в этом списке</string>
@@ -676,20 +697,26 @@
     <string name="version_cut_aligned">выровнено</string>
     <string name="automix_enabled_subtitle">Рассчитывает время и смешивает каждый переход на основе самих треков. Отключите, если телефон нагревается или воспроизведение прерывается.</string>
     <string name="automix_disabled_subtitle">Автоматически рассчитывает время и смешивает переходы без ползунка. Производительность может отличаться на медленных устройствах.</string>
-    <string name="automix_models_downloading">Загрузка Automix (%1$d МБ)… %2$d%%. До завершения треки сменяются обычным кроссфейдом.</string>
-    <string name="automix_model">Модель Automix</string>
-    <string name="automix_model_missing">Не загружена. Automix скачает её при включении, или загрузите сейчас.</string>
+    <string name="automix_models_downloading">Загрузка моделей (%1$d МБ)… %2$d%%. Пока она идёт, треки сменяются обычным кроссфейдом.</string>
+    <string name="automix_model">Модели Automix и караоке</string>
+    <string name="automix_model_missing">Загружено не всё. Automix и караоке скачивают нужное при включении — или загрузите всё сейчас.</string>
     <string name="automix_model_download">Скачать (%1$d МБ)</string>
     <string name="automix_model_ready">Загружена, занимает %1$d МБ на этом устройстве.</string>
-    <string name="automix_models_failed">Не удалось скачать модель. Проверьте подключение и повторите попытку.</string>
-    <string name="automix_model_delete_title">Удалить модель Automix?</string>
-    <string name="automix_model_delete_warning">Будет освобождено %1$d МБ, а Automix выключится. При повторном включении модель скачается снова.</string>
+    <string name="automix_models_failed">Не удалось загрузить модели. Проверьте подключение и повторите попытку.</string>
+    <string name="automix_model_delete_title">Удалить модели Automix и караоке?</string>
+    <string name="automix_model_delete_warning">Будет освобождено %1$d МБ, а Automix и караоке выключатся. При повторном включении нужное загрузится снова.</string>
+    <string name="karaoke_setting">Караоке</string>
+    <string name="karaoke_setting_subtitle">Микрофон в тексте песни делает вокал, ударные, бас и инструменты громче или тише</string>
+    <string name="karaoke_setting_unsupported">Этот телефон недостаточно быстрый для караоке</string>
+    <string name="karaoke_enable_title">Включить караоке?</string>
+    <string name="karaoke_enable_warning">Пока караоке включено, Automix не работает. Караоке разделяет каждую песню прямо на телефоне во время воспроизведения, поэтому телефон может нагреваться, а на телефонах среднего и бюджетного класса караоке может не работать.</string>
+    <string name="karaoke_enable">Включить</string>
     <string name="advanced_automix">Расширенный автомикс</string>
     <string name="advanced_automix_subtitle">Сводит как диджей: держит биты синхронно, делает каждый переход в долю и режет между треками, которые не сочетаются. Без дополнительной обработки.</string>
     <string name="no_lyrics_sources_enabled">Ничего. Текст песен не будет загружаться.</string>
     <string name="song_cache_large_subtitle">Хранит на диске до %1$s загруженного аудио. Это может занять заметную часть свободного места.</string>
     <string name="song_cache_limit_subtitle">Хранит загруженное аудио на диске для мгновенной перемотки и повторного прослушивания</string>
-    <string name="replay_genres_enabled_subtitle">Запрашивает у Last.fm жанры исполнителя. Отправляется только имя исполнителя.</string>
+    <string name="replay_genres_enabled_subtitle">Запрашивает у MusicBrainz жанры исполнителя. Отправляется только имя исполнителя.</string>
     <string name="replay_genres_disabled_subtitle">Пока это отключено, график жанров в Replay остаётся скрытым</string>
     <string name="swipe_plays_next">Свайп песни ставит её следующей</string>
     <string name="swipe_adds_to_queue">Если отключено, свайп добавляет песню в конец очереди</string>
@@ -789,6 +816,10 @@
     <string name="listen_together_host_only_subtitle">Остальные слушают вместе и могут ставить паузу на своём устройстве</string>
     <string name="listen_together_host_only_notice">Только хозяин может управлять музыкой</string>
     <string name="listen_together_leave">Покинуть вечеринку</string>
+    <string name="auto_party_leave_confirm">Нажмите ещё раз, чтобы выйти</string>
+    <string name="auto_local_permission_title">Разрешите доступ к музыке на телефоне</string>
+    <string name="auto_local_permission_subtitle">Откройте BitChord на телефоне, чтобы разрешить</string>
+    <string name="auto_party_ended">Вечеринка закончилась</string>
     <string name="listen_together_leave_subtitle">Остальные продолжат слушать</string>
     <string name="listen_together_reconnecting">Переподключение…</string>
     <string name="listen_together_syncing_clock">Сверяем часы…</string>
@@ -817,6 +848,7 @@
     <string name="listen_together_top_bar_fallback">Резерв · %1$s</string>
 
     <string name="vietnamese">Вьетнамский</string>
+    <string name="swedish">Шведский</string>
 
     <string name="miscellaneous_footer">При включении закрытие приложения из недавних также останавливает воспроизведение музыки.</string>
 
@@ -1084,39 +1116,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">Понравившиеся треки</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Войдите в YouTube на телефоне</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Откройте BitChord на телефоне, чтобы войти</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">Нет недавних треков</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">Здесь появятся треки, которые вы слушаете</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">Нет доступных плейлистов</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">Проверьте подключение и повторите попытку</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">Нет понравившихся треков</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Здесь появятся треки, которые вам понравились</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">Нет офлайн-треков</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">Скачайте треки на телефоне, чтобы слушать их здесь</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">Контент недоступен</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Откройте папку снова и повторите попытку</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1128,11 +1156,17 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">Быстрый набор</string>
+    <string name="speed_dial_subtitle">Показывать «Слушать снова» из YouTube сеткой вверху главной</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="customize_home">Настроить главную</string>
+    <string name="customize_home_subtitle">Показывать, скрывать и менять порядок разделов</string>
+    <string name="home_section_top_picks">Лучшее для вас</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
     <string name="smart_version_alignment">Умное выравнивание аудио</string>
     <string name="smart_version_alignment_subtitle">Анализирует звуковые волны, чтобы найти точно соответствующий момент воспроизведения</string>
 
@@ -1308,12 +1342,6 @@
     </plurals>
     <string name="party_queue_full">Очередь заполнена (максимум %d песен на вечеринке)</string>
 
-    <string name="paxsenix_api_key">PaxSenix API key</string>
-
-    <string name="paxsenix_api_key_configured">PaxSenix API key — configured</string>
-
-    <string name="paxsenix_api_key_missing">PaxSenix API key — optional, not configured</string>
-
 
 
 
@@ -1326,6 +1354,10 @@
 
     <string name="source_needs_lossless_output">Нужен выход без потерь · используйте устройство с поддержкой звука без потерь</string>
     <string name="source_needs_lossless_bt_codec">Нужен выход без потерь · Bluetooth работает на %1$s; используйте устройство с поддержкой звука без потерь</string>
+    <string name="bt_codec_upgrade_title">Переключить на %1$s</string>
+    <string name="bt_codec_upgrade_detail">Ваши наушники поддерживают %1$s, но телефон использует %2$s. Нажмите, чтобы открыть «Для разработчиков», и выберите %1$s в пункте «Аудиокодек для передачи через Bluetooth».</string>
+    <string name="bt_codec_upgrade_detail_enable">Ваши наушники поддерживают %1$s, но телефон использует %2$s. Нажмите, чтобы открыть «О телефоне», 7 раз нажмите «Номер сборки», чтобы включить режим разработчика, затем выберите %1$s в пункте «Аудиокодек для передачи через Bluetooth».</string>
+    <string name="source_needs_lossless_bt_upgrade">Нужен вывод без потерь · Bluetooth работает на %1$s, но ваши наушники поддерживают %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Нужен выход без потерь · не удаётся определить используемый Bluetooth-кодек</string>
     <string name="source_downloads_on">Загрузки разрешены</string>
     <string name="source_downloads_off">Только стриминг</string>
@@ -1507,95 +1539,6 @@
     <string name="bit_perfect_status_inexact">%1$s · неточно: этот источник не является PCM без потерь</string>
     <string name="bit_perfect_status_waiting">Ожидание трека без потерь на поддерживаемом выходе</string>
     <string name="bit_perfect_status_unavailable">Недоступно для этого трека (%1$s)</string>
-    <string name="automix_overview">Обзор Automix</string>
-    <string name="diwali_title">BitChord поздравляет вас с Дивали</string>
-    <string name="diwali_subtitle">Пусть этот праздник огней наполнит ваш дом радостью, а дни — музыкой.</string>
-    <string name="diwali_cta">Давайте праздновать</string>
-    <!-- TODO translation: MCP labels below use English fallback until localized. -->
-    <string name="mcp_intro">Phone-local AI uses loopback by default. All permissions start denied.</string>
-    <string name="mcp_enable">Enable MCP</string>
-    <string name="mcp_server">Server status</string>
-    <string name="mcp_address">Server address</string>
-    <string name="mcp_lan">Allow LAN connections</string>
-    <string name="mcp_lan_warning">LAN uses unencrypted HTTP. Never expose this port to the internet or an untrusted network.</string>
-    <string name="mcp_token">Bearer token</string>
-    <string name="mcp_hide">Hide</string>
-    <string name="mcp_reveal">Reveal</string>
-    <string name="mcp_copy">Copy</string>
-    <string name="mcp_rotate_token">Rotate token</string>
-    <string name="mcp_permissions">Permissions</string>
-    <string name="mcp_now_playing">Read now playing</string>
-    <string name="mcp_history">Read listening history</string>
-    <string name="mcp_queue">Access queue</string>
-    <string name="mcp_playback">Control playback</string>
-    <string name="mcp_seek">Seek within track</string>
-    <string name="mcp_search">Search music</string>
-    <string name="mcp_playlist_read">Read playlists</string>
-    <string name="mcp_playlist_create">Create playlists</string>
-    <string name="mcp_playlist_write">Edit playlists</string>
-    <string name="mcp_playlists">Allowed playlists</string>
-    <string name="mcp_playlist_hint">Reading and editing also require the matching permission above. New playlists are not automatically allowed.</string>
-    <string name="mcp_no_playlists">No playlists available from loaded sources.</string>
-    <string name="mcp_lan_title">Allow cleartext LAN access?</string>
-    <string name="mcp_lan_body">The token and music data travel over unencrypted HTTP. Use only a trusted private network. Never forward port 8765 to the internet. Phone-local AI needs no LAN access.</string>
-    <string name="mcp_allow_lan">Allow LAN</string>
-    <string name="mcp_cancel">Cancel</string>
-    <string name="mcp_rotate_title">Rotate bearer token?</string>
-    <string name="mcp_rotate_body">Existing clients lose access until configured with the new token.</string>
-    <string name="mcp_rotate">Rotate</string>
-    <!-- TODO translation: MCP playlist mode and copy labels use English fallback. -->
-    <string name="mcp_tap_copy">Tap to copy</string>
-    <string name="mcp_copied">Copied to clipboard</string>
-    <string name="mcp_playlist_mode">Playlist access mode</string>
-    <string name="mcp_allowlist">Allowlist</string>
-    <string name="mcp_blocklist">Blocklist</string>
-    <string name="mcp_blocked_playlists">Blocked playlists</string>
-    <string name="mcp_blocklist_hint">Selected playlists are blocked. All other playlists, including future playlists, are accessible with the matching permissions above. Each mode keeps its own selections.</string>
-    <string name="mcp_blocklist_title">Enable blocklist mode?</string>
-    <string name="mcp_blocklist_warning">All playlists not selected in the blocklist will be accessible, including playlists created in the future. The matching read/write permissions are still required. Enable only if you accept this broader access.</string>
-    <string name="mcp_enable_blocklist">Enable blocklist</string>
-    <!-- TODO translation: MCP search and selection labels use English fallback. -->
-    <string name="mcp_status_on">On</string>
-    <string name="mcp_status_off">Off</string>
-    <string name="mcp_status_starting">Starting…</string>
-    <string name="mcp_status_error">Unable to start</string>
-    <string name="mcp_playlist_search">Search playlist names</string>
-    <string name="mcp_select_all">Select all</string>
-    <string name="mcp_deselect_all">Deselect all</string>
-    <string name="mcp_select_all_hint">Applies to all currently loaded playlists in this mode, not only search results.</string>
-    <string name="mcp_playlist_no_matches">No matching playlists.</string>
-    <!-- TODO translation: MCP catalog labels use English fallback. -->
-    <string name="mcp_catalog_loading">Loading playlist sources…</string>
-    <string name="mcp_catalog_denied">Playlist access requires authorization</string>
-    <string name="mcp_catalog_error">Some playlist sources could not be loaded</string>
-    <string name="mcp_catalog_incomplete">The list may be incomplete. Check your account access and retry. Existing selections are kept.</string>
-    <string name="mcp_catalog_retry">Refresh playlists / Retry</string>
-    <string name="mcp_source_local">Local music</string>
-    <string name="mcp_read_only">Read-only</string>
-    <!-- TODO translation: MCP source warnings use English fallback. -->
-    <string name="mcp_catalog_youtube_error">YouTube Music playlists could not be loaded</string>
-    <string name="mcp_catalog_spotify_error">Spotify playlists could not be loaded</string>
-    <string name="mcp_source_offline">Offline library</string>
-    <string name="mcp_source_youtube">YouTube Music</string>
-    <string name="mcp_source_spotify">Spotify</string>
-
-    <!-- MCP additions: English fallback until localized. -->
-    <string name="mcp_title" translatable="false">MCP</string>
-    <string name="mcp_detailed_now_playing">Detailed now playing</string>
-    <string name="mcp_detailed_now_playing_hint">Include additional song metadata in now playing responses.</string>
-    <string name="mcp_ownership_unknown">Editing eligibility checked when writing</string>
-    <string name="mcp_queue_write">Edit queue</string>
-    <string name="mcp_likes_read">Read likes</string>
-    <string name="mcp_likes_write">Edit likes</string>
-    <string name="mcp_metadata">Read song metadata</string>
-    <string name="mcp_recommendations">Read recommendations</string>
-    <string name="mcp_stats">Read listening statistics</string>
-    <string name="mcp_sleep_timer">Control sleep timer</string>
-    <string name="mcp_downloads_read">Read downloads</string>
-    <string name="mcp_downloads_write">Start downloads</string>
-
-    <string name="mcp_playlist_delete">Delete account playlists</string>
-    <string name="mcp_downloads_delete">Delete offline copies</string>
     <string name="find_a_playlist">Найти плейлист</string>
     <string name="no_playlists_match">Нет плейлистов по запросу «%1$s»</string>
     <string name="hide_lyrics_preview">Скрыть текст</string>
@@ -1607,10 +1550,10 @@
     <string name="disable_spotify_canvas">Отключить Spotify Canvas</string>
     <string name="disable_spotify_canvas_subtitle">Никогда не использовать Spotify Canvas. Анимированные обложки берутся из других источников</string>
     <plurals name="queue_removed_count">
-    <item quantity="one">Удалён %1$d трек</item>
-    <item quantity="few">Удалено %1$d трека</item>
-    <item quantity="many">Удалено %1$d треков</item>
-    <item quantity="other">Удалено %1$d трека</item>
+        <item quantity="one">Удалён %1$d трек</item>
+        <item quantity="few">Удалено %1$d трека</item>
+        <item quantity="many">Удалено %1$d треков</item>
+        <item quantity="other">Удалено %1$d трека</item>
     </plurals>
     <string name="queue_removed_song">Удалено: %1$s</string>
     <string name="queue_undo_action">Отменить</string>
@@ -1682,107 +1625,240 @@
     <string name="drive_backup_row_subtitle">Копирование и синхронизация Replay между устройствами</string>
     <string name="drive_over_cellular">Синхронизировать по мобильной сети</string>
     <string name="drive_over_cellular_subtitle">Если выключено, автосинхронизация ждёт Wi-Fi</string>
-
-    <!-- MCP additions: English fallback until localized. -->
-    <string name="search_source_youtube" translatable="false">YouTube</string>
-    <string name="tester_code_title" translatable="false">Tester code</string>
-    <string name="tester_code_message" translatable="false">For BitChord testers. Lets addon verification work on this phone with an unlocked bootloader.</string>
-    <string name="tester_code_message_saved" translatable="false">A tester code is saved on this phone. Enter a new one to replace it, or remove it.</string>
-    <string name="tester_code_placeholder" translatable="false">XXXXX-XXXXX-XXXXX-XXXXX-XXXXX</string>
-    <string name="tester_code_saved" translatable="false">Tester code saved</string>
-    <string name="tester_code_removed" translatable="false">Tester code removed</string>
-    <string name="automix_art_transition">Art transition</string>
-    <string name="automix_art_transition_subtitle">Smoothly blends cover art between tracks during AutoMix.</string>
-    <string name="automix_mini_art_transition">Mini-player art transition</string>
-    <string name="automix_mini_art_transition_subtitle">Shows artwork transitions in the mini-player during AutoMix.</string>
-    <string name="show_best_part">Best Part button</string>
-    <string name="show_best_part_subtitle">A button on the artwork that skips to the part of the song people replay most</string>
-    <string name="app_icon_monochrome" translatable="false">Monochrome</string>
-    <string name="app_icon_liquid_glass" translatable="false">Liquid Glass</string>
-    <string name="app_icon_liquid_glass_dark" translatable="false">Liquid Glass Dark</string>
-    <string name="app_icon_liquid_glass_clear" translatable="false">Liquid Glass Clear</string>
-    <string name="app_icon_liquid_glass_clear_dark" translatable="false">Liquid Glass Clear Dark</string>
-    <string name="app_icon_samsung_glass" translatable="false">Samsung Glass</string>
-    <string name="app_icon_samsung_glass_dark" translatable="false">Samsung Glass Dark</string>
-    <string name="app_icon_samsung_glass_clear" translatable="false">Samsung Glass Clear</string>
-    <string name="app_icon_samsung_glass_clear_dark" translatable="false">Samsung Glass Clear Dark</string>
-    <string name="app_icon_pixel_glass" translatable="false">Pixel Glass</string>
-    <string name="app_icon_pixel_glass_dark" translatable="false">Pixel Glass Dark</string>
-    <string name="app_icon_pixel_glass_clear" translatable="false">Pixel Glass Clear</string>
-    <string name="app_icon_pixel_glass_clear_dark" translatable="false">Pixel Glass Clear Dark</string>
-    <string name="app_icon_neon_silver" translatable="false">Neon Silver</string>
-    <string name="app_icon_neon_cyan" translatable="false">Neon Cyan</string>
-    <string name="app_icon_neon_violet" translatable="false">Neon Violet</string>
-    <string name="app_icon_samsung_neon_silver" translatable="false">Samsung Neon Silver</string>
-    <string name="app_icon_samsung_neon_cyan" translatable="false">Samsung Neon Cyan</string>
-    <string name="app_icon_samsung_neon_violet" translatable="false">Samsung Neon Violet</string>
-    <string name="app_icon_pixel_neon_silver" translatable="false">Pixel Neon Silver</string>
-    <string name="app_icon_pixel_neon_cyan" translatable="false">Pixel Neon Cyan</string>
-    <string name="app_icon_pixel_neon_violet" translatable="false">Pixel Neon Violet</string>
-    <string name="pipeline_pcm_data_rate" translatable="false">PCM Data Rate</string>
-    <string name="lyrics_share_apple_canvas" translatable="false">Apple</string>
-    <string name="lyrics_share_spotify_canvas" translatable="false">Spotify</string>
-    <string name="spotify_import_language_preference" translatable="false">Language preference</string>
-    <string name="spotify_import_language_hint" translatable="false">e.g. Punjabi, Marathi, Korean…</string>
-    <string name="replay_year_open">Open your Replay %1$s</string>
-    <string name="replay_year_building">Building your year…</string>
-    <string name="replay_year_opener_start">Your</string>
-    <string name="replay_year_opener_end">in BitChord</string>
-    <string name="replay_year_opener_detail">Let’s look back at what you played.</string>
-    <string name="replay_year_minutes_start">This year you listened for</string>
-    <string name="replay_year_minutes_days_start">That’s</string>
-    <string name="replay_year_minutes_days_value">%1$s days</string>
-    <string name="replay_year_minutes_hours_value">%1$s hours</string>
-    <string name="replay_year_minutes_days_end">of music.</string>
-    <string name="replay_year_busiest_start">Your biggest day was</string>
-    <string name="replay_year_busiest_minutes">%1$s minutes of music in one day</string>
-    <string name="replay_year_busiest_song">Mostly %1$s</string>
-    <string name="replay_year_clock_start">You came alive around</string>
-    <string name="replay_year_night_owl">Night Owl</string>
-    <string name="replay_year_night_owl_detail">So much of your listening happened after 10 pm.</string>
-    <string name="replay_year_early_bird">Early Riser</string>
-    <string name="replay_year_early_bird_detail">Your days started with music before 10 am.</string>
-    <string name="replay_year_golden_hour">Golden Hour</string>
-    <string name="replay_year_golden_hour_detail">Evenings were when the music came out.</string>
-    <string name="replay_year_daytime">Daytime Drifter</string>
-    <string name="replay_year_daytime_detail">You kept the music going through the day.</string>
-    <string name="replay_year_all_day">Around the Clock</string>
-    <string name="replay_year_all_day_detail">Morning, noon or night, something was playing.</string>
-    <string name="replay_year_genres_start">Your sound this year</string>
-    <string name="replay_year_artist_start">Your top artist this year was…</string>
-    <string name="replay_year_minutes_together">%1$s minutes together</string>
-    <string name="replay_year_top_artists">Your top artists</string>
-    <string name="replay_year_song_start">And your song of the year…</string>
-    <string name="replay_year_top_songs">The rest of your top songs</string>
-    <string name="replay_year_albums">Albums you lived in</string>
-    <string name="replay_year_months">Your year, month by month</string>
-    <string name="replay_year_discovery_start">This year you explored</string>
-    <string name="replay_year_summary_title">Your %1$s</string>
-    <string name="replay_year_summary_artists">Top artists</string>
-    <string name="replay_year_summary_songs">Top songs</string>
-    <string name="replay_year_summary_minutes">Minutes listened</string>
-    <string name="replay_year_mute">Mute the story</string>
-    <string name="replay_year_unmute">Unmute the story</string>
-
-    <!-- MCP additions: English fallback until localized. -->
+    <string name="automix_art_transition">Переход обложек</string>
+    <string name="automix_art_transition_subtitle">Плавно смешивает обложки между треками во время AutoMix.</string>
+    <string name="automix_mini_art_transition">Переход обложек в мини-плеере</string>
+    <string name="automix_mini_art_transition_subtitle">Показывает переходы обложек в мини-плеере во время AutoMix.</string>
+    <string name="show_best_part">Кнопка «Лучший момент»</string>
+    <string name="show_best_part_subtitle">Кнопка на обложке, которая переходит к самому переслушиваемому моменту песни</string>
+    <string name="replay_year_open">Открыть ваш Replay %1$s</string>
+    <string name="replay_year_building">Собираем ваш год…</string>
+    <string name="replay_year_opener_start">Ваш</string>
+    <string name="replay_year_opener_end">в BitChord</string>
+    <string name="replay_year_opener_detail">Давайте вспомним, что вы слушали.</string>
+    <string name="replay_year_minutes_start">В этом году вы слушали музыку</string>
     <plurals name="replay_year_minutes_word">
-    <item quantity="one">minute</item>
-    <item quantity="other">minutes</item>
+        <item quantity="one">минуту</item>
+        <item quantity="few">минуты</item>
+        <item quantity="many">минут</item>
+        <item quantity="other">минуты</item>
     </plurals>
+    <string name="replay_year_minutes_days_start">Это</string>
+    <string name="replay_year_minutes_days_value">%1$s дн.</string>
+    <string name="replay_year_minutes_hours_value">%1$s ч</string>
+    <string name="replay_year_minutes_days_end">музыки.</string>
+    <string name="replay_year_busiest_start">Ваш самый насыщенный день —</string>
+    <string name="replay_year_busiest_minutes">%1$s минут музыки за один день</string>
+    <string name="replay_year_busiest_song">В основном %1$s</string>
+    <string name="replay_year_clock_start">Вы оживали около</string>
+    <string name="replay_year_night_owl">Сова</string>
+    <string name="replay_year_night_owl_detail">Большая часть прослушиваний пришлась на время после 22:00.</string>
+    <string name="replay_year_early_bird">Жаворонок</string>
+    <string name="replay_year_early_bird_detail">Ваши дни начинались с музыки до 10:00.</string>
+    <string name="replay_year_golden_hour">Золотой час</string>
+    <string name="replay_year_golden_hour_detail">Музыка звучала по вечерам.</string>
+    <string name="replay_year_daytime">Дневной мечтатель</string>
+    <string name="replay_year_daytime_detail">Музыка играла у вас весь день.</string>
+    <string name="replay_year_all_day">Круглые сутки</string>
+    <string name="replay_year_all_day_detail">Утром, днём или ночью — что-то всегда играло.</string>
+    <string name="replay_year_genres_start">Ваше звучание этого года</string>
+    <string name="replay_year_artist_start">Ваш главный исполнитель этого года…</string>
+    <string name="replay_year_minutes_together">%1$s минут вместе</string>
+    <string name="replay_year_top_artists">Ваши лучшие исполнители</string>
+    <string name="replay_year_song_start">И ваша песня года…</string>
     <plurals name="replay_year_played_times">
-    <item quantity="one">Played %1$s time</item>
-    <item quantity="other">Played %1$s times</item>
+        <item quantity="one">Прослушано %1$s раз</item>
+        <item quantity="few">Прослушано %1$s раза</item>
+        <item quantity="many">Прослушано %1$s раз</item>
+        <item quantity="other">Прослушано %1$s раза</item>
     </plurals>
+    <string name="replay_year_top_songs">Остальные ваши лучшие песни</string>
+    <string name="replay_year_albums">Альбомы, в которых вы жили</string>
+    <string name="replay_year_months">Ваш год по месяцам</string>
+    <string name="replay_year_discovery_start">В этом году вы открыли для себя</string>
     <plurals name="replay_year_songs_word">
-    <item quantity="one">song</item>
-    <item quantity="other">songs</item>
+        <item quantity="one">песню</item>
+        <item quantity="few">песни</item>
+        <item quantity="many">песен</item>
+        <item quantity="other">песни</item>
     </plurals>
     <plurals name="replay_year_artists_word">
-    <item quantity="one">artist</item>
-    <item quantity="other">artists</item>
+        <item quantity="one">исполнителя</item>
+        <item quantity="few">исполнителей</item>
+        <item quantity="many">исполнителей</item>
+        <item quantity="other">исполнителя</item>
     </plurals>
     <plurals name="replay_year_albums_word">
-    <item quantity="one">album</item>
-    <item quantity="other">albums</item>
+        <item quantity="one">альбом</item>
+        <item quantity="few">альбома</item>
+        <item quantity="many">альбомов</item>
+        <item quantity="other">альбома</item>
     </plurals>
+    <string name="replay_year_summary_title">Ваш %1$s</string>
+    <string name="replay_year_summary_artists">Лучшие исполнители</string>
+    <string name="replay_year_summary_songs">Лучшие песни</string>
+    <string name="replay_year_summary_minutes">Минут прослушано</string>
+    <string name="replay_year_mute">Выключить звук истории</string>
+    <string name="replay_year_unmute">Включить звук истории</string>
+    <string name="haptic_feedback">Тактильная отдача</string>
+    <string name="haptic_feedback_subtitle">Вибрация при использовании элементов управления и при паузе, возобновлении или смене трека — на этом телефоне и подключённых часах.</string>
+    <string name="network">Сеть</string>
+    <string name="proxy">Прокси</string>
+    <string name="proxy_auth_failed">Прокси отклонил имя пользователя или пароль.</string>
+    <string name="proxy_credentials_hint">Только если прокси их запрашивает. Пароль хранится на этом устройстве в зашифрованном виде.</string>
+    <string name="proxy_enable">Использовать прокси</string>
+    <string name="proxy_enable_subtitle">Отправлять сетевые запросы BitChord через указанный ниже прокси.</string>
+    <string name="proxy_host">Хост</string>
+    <string name="proxy_host_hint">proxy.example.com или 192.0.2.10</string>
+    <string name="proxy_host_required">Введите хост прокси.</string>
+    <string name="proxy_https_note">Android не может открыть TLS-соединение с самим прокси. Используйте HTTP для HTTPS-адресов; они туннелируются через CONNECT.</string>
+    <string name="proxy_invalid_host">Введите допустимое имя хоста или IP-адрес.</string>
+    <string name="proxy_invalid_port">Введите порт от 1 до 65535.</string>
+    <string name="proxy_mode">Режим</string>
+    <string name="proxy_not_configured">Включено, но конечная точка не задана</string>
+    <string name="proxy_off">Выкл. - прямое подключение</string>
+    <string name="proxy_on">Вкл.</string>
+    <string name="proxy_password">Пароль (необязательно)</string>
+    <string name="proxy_port">Порт</string>
+    <string name="proxy_port_hint">8080</string>
+    <string name="proxy_port_required">Введите порт прокси.</string>
+    <string name="proxy_protocol">Протокол</string>
+    <string name="proxy_protocol_http">HTTP</string>
+    <string name="proxy_protocol_https">HTTPS</string>
+    <string name="proxy_protocol_socks5">SOCKS5</string>
+    <string name="proxy_reset">Сбросить</string>
+    <string name="proxy_save">Сохранить</string>
+    <string name="proxy_subtitle">Направлять BitChord через прокси HTTP, HTTPS или SOCKS5.</string>
+    <string name="proxy_test">Проверить подключение</string>
+    <string name="proxy_test_failed">Не удалось подключиться: %1$s</string>
+    <string name="proxy_test_ok">Подключено.</string>
+    <string name="proxy_testing">Проверка...</string>
+    <string name="proxy_unavailable">Не удалось связаться с прокси.</string>
+    <string name="proxy_username">Имя пользователя (необязательно)</string>
+    <string name="source_proxy">Прокси</string>
+    <string name="source_proxy_custom">Собственный прокси</string>
+    <string name="source_proxy_custom_detail">Использовать другой прокси только для этого источника.</string>
+    <string name="source_proxy_direct">Прямое подключение</string>
+    <string name="source_proxy_direct_detail">Всегда подключаться без прокси, даже если он включён.</string>
+    <string name="source_proxy_edit">Настройки прокси</string>
+    <string name="source_proxy_inherit">Использовать прокси приложения</string>
+    <string name="source_proxy_inherit_detail">Следовать общему параметру «Сеть».</string>
+    <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+    <string name="source_proxy_summary_direct">Прямое подключение</string>
+    <string name="source_proxy_summary_inherit">Используется прокси приложения</string>
+    <string name="source_proxy_test">Проверить прокси этого источника</string>
+    <string name="auto_play_on_bluetooth_connection">Автовоспроизведение при подключении Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Возобновляет воспроизведение при подключении Bluetooth-наушников или колонки, если вы не ставили паузу сами</string>
+    <string name="disable_artist_video">Отключить зацикленное видео исполнителя</string>
+    <string name="disable_artist_video_subtitle">Показывает статичное фото вместо зацикленного видео на страницах исполнителей и в лучших подборках на главной</string>
+    <string name="keep_screen_on">Не выключать экран</string>
+    <string name="keep_screen_on_subtitle">Экран не гаснет, пока открыт экран воспроизведения; тайм-аут экрана устройства не меняется</string>
+    <string name="connect_track_not_portable">Этот трек нельзя воспроизвести на %1$s</string>
+    <string name="connect_now_playing_here">Играет здесь, с %1$s</string>
+    <string name="connect_pair_title">Выполнить сопряжение с %1$s?</string>
+    <string name="connect_pair_body">Убедитесь, что на %1$s показан такой же код. Сопряжённые устройства в вашей сети могут управлять воспроизведением и копировать дополнения.</string>
+    <string name="connect_pair_accept">Сопрячь</string>
+    <string name="connect_pair_decline">Не сейчас</string>
+    <string name="connect_playing_on">Играет на %1$s</string>
+    <string name="connect_to_pc">Подключиться к ПК</string>
+    <string name="connect_subtitle">Воспроизведение в BitChord на компьютере по Wi-Fi, через точку доступа или USB</string>
+    <string name="connect_off">Выкл.</string>
+    <string name="connect_connected_to">Подключено к %1$s</string>
+    <string name="connect_paired_count">Сопряжено: %1$d</string>
+    <string name="connect_visible">Виден вашему ПК</string>
+    <string name="connect_visible_subtitle">Позволяет BitChord на ПК в этой сети найти этот телефон. Управлять им могут только сопряжённые ПК.</string>
+    <string name="connect_this_phone">Имя</string>
+    <string name="connect_your_pcs">Ваши ПК</string>
+    <string name="connect_no_pcs">Пока нет сопряжённых ПК</string>
+    <string name="connect_how_to_pair">На ПК откройте BitChord → Devices → Pair a phone, затем примите код здесь.</string>
+    <string name="connect_peer_connected">Подключено</string>
+    <string name="connect_peer_playing">Играет %1$s</string>
+    <string name="connect_peer_away">Не в этой сети</string>
+    <string name="connect_forget">Забыть</string>
+    <string name="connect_addons_on">Дополнения на %1$s</string>
+    <string name="connect_addon_add">Добавить</string>
+    <string name="connect_addon_added_short">Добавлено</string>
+    <string name="connect_addon_added">Добавлено: %1$s</string>
+    <string name="connect_addon_already">%1$s уже есть</string>
+    <string name="connect_addon_failed">Не удалось добавить %1$s</string>
+    <string name="connect_footer">Работает в одной сети Wi-Fi или Ethernet, через точку доступа этого телефона и через USB-модем. Сопряжённый ПК переподключается сам, даже после перезагрузки или смены IP-адреса.</string>
+
+    <!-- MCP additions -->
+    <string name="mcp_intro">Phone-local AI uses loopback by default. All permissions start denied.</string>
+    <string name="mcp_enable">Enable MCP</string>
+    <string name="mcp_server">Server status</string>
+    <string name="mcp_address">Server address</string>
+    <string name="mcp_lan">Allow LAN connections</string>
+    <string name="mcp_lan_warning">LAN uses unencrypted HTTP. Never expose this port to the internet or an untrusted network.</string>
+    <string name="mcp_token">Bearer token</string>
+    <string name="mcp_hide">Hide</string>
+    <string name="mcp_reveal">Reveal</string>
+    <string name="mcp_copy">Copy</string>
+    <string name="mcp_rotate_token">Rotate token</string>
+    <string name="mcp_permissions">Permissions</string>
+    <string name="mcp_now_playing">Read now playing</string>
+    <string name="mcp_history">Read listening history</string>
+    <string name="mcp_queue">Access queue</string>
+    <string name="mcp_playback">Control playback</string>
+    <string name="mcp_seek">Seek within track</string>
+    <string name="mcp_search">Search music</string>
+    <string name="mcp_playlist_read">Read playlists</string>
+    <string name="mcp_playlist_create">Create playlists</string>
+    <string name="mcp_playlist_write">Edit playlists</string>
+    <string name="mcp_playlists">Allowed playlists</string>
+    <string name="mcp_playlist_hint">Reading and editing also require the matching permission above. New playlists are not automatically allowed.</string>
+    <string name="mcp_no_playlists">No playlists available from loaded sources.</string>
+    <string name="mcp_lan_title">Allow cleartext LAN access?</string>
+    <string name="mcp_lan_body">The token and music data travel over unencrypted HTTP. Use only a trusted private network. Never forward port 8765 to the internet. Phone-local AI needs no LAN access.</string>
+    <string name="mcp_allow_lan">Allow LAN</string>
+    <string name="mcp_cancel">Cancel</string>
+    <string name="mcp_rotate_title">Rotate bearer token?</string>
+    <string name="mcp_rotate_body">Existing clients lose access until configured with the new token.</string>
+    <string name="mcp_rotate">Rotate</string>
+    <string name="mcp_title" translatable="false">MCP</string>
+    <string name="mcp_tap_copy">Tap to copy</string>
+    <string name="mcp_copied">Copied to clipboard</string>
+    <string name="mcp_playlist_mode">Playlist access mode</string>
+    <string name="mcp_allowlist">Allowlist</string>
+    <string name="mcp_blocklist">Blocklist</string>
+    <string name="mcp_blocked_playlists">Blocked playlists</string>
+    <string name="mcp_blocklist_hint">Selected playlists are blocked. All other playlists, including future playlists, are accessible with the matching permissions above. Each mode keeps its own selections.</string>
+    <string name="mcp_blocklist_title">Enable blocklist mode?</string>
+    <string name="mcp_blocklist_warning">All playlists not selected in the blocklist will be accessible, including playlists created in the future. The matching read/write permissions are still required. Enable only if you accept this broader access.</string>
+    <string name="mcp_enable_blocklist">Enable blocklist</string>
+    <string name="mcp_status_on">On</string>
+    <string name="mcp_status_off">Off</string>
+    <string name="mcp_status_starting">Starting…</string>
+    <string name="mcp_status_error">Unable to start</string>
+    <string name="mcp_playlist_search">Search playlist names</string>
+    <string name="mcp_select_all">Select all</string>
+    <string name="mcp_deselect_all">Deselect all</string>
+    <string name="mcp_select_all_hint">Applies to all currently loaded playlists in this mode, not only search results.</string>
+    <string name="mcp_playlist_no_matches">No matching playlists.</string>
+    <string name="mcp_catalog_loading">Loading playlist sources…</string>
+    <string name="mcp_catalog_denied">Playlist access requires authorization</string>
+    <string name="mcp_catalog_error">Some playlist sources could not be loaded</string>
+    <string name="mcp_catalog_incomplete">The list may be incomplete. Check your account access and retry. Existing selections are kept.</string>
+    <string name="mcp_catalog_retry">Refresh playlists / Retry</string>
+    <string name="mcp_source_local">Local music</string>
+    <string name="mcp_read_only">Read-only</string>
+    <string name="mcp_catalog_youtube_error">YouTube Music playlists could not be loaded</string>
+    <string name="mcp_catalog_spotify_error">Spotify playlists could not be loaded</string>
+    <string name="mcp_source_offline">Offline library</string>
+    <string name="mcp_source_youtube">YouTube Music</string>
+    <string name="mcp_source_spotify">Spotify</string>
+    <string name="mcp_detailed_now_playing">Detailed now playing</string>
+    <string name="mcp_detailed_now_playing_hint">Include additional song metadata in now playing responses.</string>
+    <string name="mcp_ownership_unknown">Editing eligibility checked when writing</string>
+    <string name="mcp_queue_write">Edit queue</string>
+    <string name="mcp_likes_read">Read likes</string>
+    <string name="mcp_likes_write">Edit likes</string>
+    <string name="mcp_metadata">Read song metadata</string>
+    <string name="mcp_recommendations">Read recommendations</string>
+    <string name="mcp_stats">Read listening statistics</string>
+    <string name="mcp_sleep_timer">Control sleep timer</string>
+    <string name="mcp_downloads_read">Read downloads</string>
+    <string name="mcp_downloads_write">Start downloads</string>
+    <string name="mcp_playlist_delete">Delete account playlists</string>
+    <string name="mcp_downloads_delete">Delete offline copies</string>
 </resources>

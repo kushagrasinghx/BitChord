@@ -43,6 +43,10 @@
     <string name="retry">Reintentar</string>
     <string name="shuffle">Aleatorio</string>
     <string name="more">Más</string>
+    <string name="add_to_playlist">Añadir a la lista</string>
+    <string name="add_to_library">Añadir a la biblioteca</string>
+    <string name="remove_from_library">Quitar de la biblioteca</string>
+    <string name="download_all">Descargar todo</string>
     <string name="youtube_music_uploads">Subidas</string>
     <string name="youtube_music_uploads_subtitle">Tus canciones subidas a YouTube Music</string>
     <string name="upload_song_to_youtube_music">Subir archivo a YouTube Music</string>
@@ -67,10 +71,6 @@
     <string name="upload_playlist_youtube">Playlist de YouTube Music</string>
     <string name="upload_playlist_add_failed">La canción está en Subidas, pero no se pudo añadir a todas las playlists seleccionadas.</string>
     <string name="upload_playlist_create_failed">La canción está en Subidas, pero no se pudo crear la playlist.</string>
-    <string name="add_to_playlist">Añadir a la lista</string>
-    <string name="add_to_library">Añadir a la biblioteca</string>
-    <string name="remove_from_library">Quitar de la biblioteca</string>
-    <string name="download_all">Descargar todo</string>
     <string name="top_songs">Canciones principales</string>
     <string name="suggested">Sugerencias</string>
     <string name="song_count">%1$d canción</string>

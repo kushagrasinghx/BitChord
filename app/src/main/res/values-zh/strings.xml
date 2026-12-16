@@ -1697,7 +1697,7 @@
     <string name="connect_this_phone">名称</string>
     <string name="connect_your_pcs">你的电脑</string>
     <string name="connect_no_pcs">尚未配对任何电脑</string>
-    <string name="connect_how_to_pair">在电脑上打开 BitChord → Devices → Pair a phone，然后在此处接受代码。</string>
+    <string name="connect_how_to_pair">在电脑上，点击 BitChord 播放器中的手机图标并选择这部手机。两边显示相同的代码后，在此点按“配对”。</string>
     <string name="connect_peer_connected">已连接</string>
     <string name="connect_peer_playing">正在播放%1$s</string>
     <string name="connect_peer_away">不在此网络中</string>

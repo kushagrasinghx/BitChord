@@ -1736,7 +1736,7 @@
     <string name="connect_this_phone">Nome</string>
     <string name="connect_your_pcs">Seus PCs</string>
     <string name="connect_no_pcs">Nenhum PC pareado ainda</string>
-    <string name="connect_how_to_pair">No PC, abra BitChord → Devices → Pair a phone e aceite o código aqui.</string>
+    <string name="connect_how_to_pair">No seu PC, clique no ícone de telefone no player do BitChord e escolha este telefone. Quando os dois mostrarem o mesmo código, toque em Parear aqui.</string>
     <string name="connect_peer_connected">Conectado</string>
     <string name="connect_peer_playing">Reproduzindo %1$s</string>
     <string name="connect_peer_away">Fora desta rede</string>

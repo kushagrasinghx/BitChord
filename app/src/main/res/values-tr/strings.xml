@@ -1683,7 +1683,7 @@
     <string name="connect_this_phone">Ad</string>
     <string name="connect_your_pcs">Bilgisayarlarınız</string>
     <string name="connect_no_pcs">Henüz eşleştirilmiş bilgisayar yok</string>
-    <string name="connect_how_to_pair">Bilgisayarınızda BitChord → Devices → Pair a phone bölümünü açın, ardından kodu burada onaylayın.</string>
+    <string name="connect_how_to_pair">Bilgisayarınızda BitChord oynatıcısındaki telefon simgesine tıklayın ve bu telefonu seçin. İkisi de aynı kodu gösterdiğinde burada Eşle’ye dokunun.</string>
     <string name="connect_peer_connected">Bağlı</string>
     <string name="connect_peer_playing">%1$s çalıyor</string>
     <string name="connect_peer_away">Bu ağda değil</string>

@@ -1732,7 +1732,7 @@
     <string name="connect_this_phone">Nom</string>
     <string name="connect_your_pcs">Vos PC</string>
     <string name="connect_no_pcs">Aucun PC associé pour le moment</string>
-    <string name="connect_how_to_pair">Sur votre PC, ouvrez BitChord → Devices → Pair a phone, puis acceptez le code ici.</string>
+    <string name="connect_how_to_pair">Sur votre PC, cliquez sur l\'icône de téléphone dans le lecteur de BitChord et choisissez ce téléphone. Quand les deux affichent le même code, appuyez ici sur Associer.</string>
     <string name="connect_peer_connected">Connecté</string>
     <string name="connect_peer_playing">Lecture de %1$s</string>
     <string name="connect_peer_away">Pas sur ce réseau</string>

@@ -1778,7 +1778,7 @@
     <string name="connect_this_phone">Nazwa</string>
     <string name="connect_your_pcs">Twoje komputery</string>
     <string name="connect_no_pcs">Brak sparowanych komputerów</string>
-    <string name="connect_how_to_pair">Na komputerze otwórz BitChord → Devices → Pair a phone, a następnie zaakceptuj tutaj kod.</string>
+    <string name="connect_how_to_pair">Na komputerze kliknij ikonę telefonu w odtwarzaczu BitChord i wybierz ten telefon. Gdy oba pokażą ten sam kod, dotknij tutaj Sparuj.</string>
     <string name="connect_peer_connected">Połączono</string>
     <string name="connect_peer_playing">Odtwarza %1$s</string>
     <string name="connect_peer_away">Poza tą siecią</string>

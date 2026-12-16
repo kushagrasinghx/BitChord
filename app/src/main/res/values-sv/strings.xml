@@ -1591,7 +1591,7 @@
     <string name="connect_this_phone">Namn</string>
     <string name="connect_your_pcs">Dina datorer</string>
     <string name="connect_no_pcs">Inga datorer är parkopplade ännu</string>
-    <string name="connect_how_to_pair">Öppna BitChord → Devices → Pair a phone på datorn och godkänn sedan koden här.</string>
+    <string name="connect_how_to_pair">Klicka på telefonikonen i BitChords spelare på datorn och välj den här telefonen. När båda visar samma kod trycker du på Parkoppla här.</string>
     <string name="connect_peer_connected">Ansluten</string>
     <string name="connect_peer_playing">Spelar %1$s</string>
     <string name="connect_peer_away">Inte i det här nätverket</string>

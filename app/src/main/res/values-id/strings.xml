@@ -1697,7 +1697,7 @@
     <string name="connect_this_phone">Nama</string>
     <string name="connect_your_pcs">PC Anda</string>
     <string name="connect_no_pcs">Belum ada PC yang tersambung</string>
-    <string name="connect_how_to_pair">Di PC, buka BitChord → Devices → Pair a phone, lalu terima kodenya di sini.</string>
+    <string name="connect_how_to_pair">Di PC, klik ikon ponsel di pemutar BitChord dan pilih ponsel ini. Saat keduanya menampilkan kode yang sama, ketuk Sambungkan di sini.</string>
     <string name="connect_peer_connected">Terhubung</string>
     <string name="connect_peer_playing">Memutar %1$s</string>
     <string name="connect_peer_away">Tidak ada di jaringan ini</string>

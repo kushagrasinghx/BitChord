@@ -1726,7 +1726,7 @@
     <string name="connect_this_phone">नाम</string>
     <string name="connect_your_pcs">आपके PC</string>
     <string name="connect_no_pcs">अभी कोई PC पेयर नहीं है</string>
-    <string name="connect_how_to_pair">अपने PC पर BitChord → Devices → Pair a phone खोलें, फिर यहाँ कोड स्वीकार करें।</string>
+    <string name="connect_how_to_pair">अपने PC पर BitChord के प्लेयर में फ़ोन आइकन पर क्लिक करें और यह फ़ोन चुनें। जब दोनों पर एक ही कोड दिखे, तो यहाँ पेयर करें पर टैप करें।</string>
     <string name="connect_peer_connected">कनेक्टेड</string>
     <string name="connect_peer_playing">%1$s चल रहा है</string>
     <string name="connect_peer_away">इस नेटवर्क पर नहीं है</string>

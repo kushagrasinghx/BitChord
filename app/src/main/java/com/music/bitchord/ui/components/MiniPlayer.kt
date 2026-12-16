@@ -515,24 +515,17 @@ fun MiniPlayer(
                 targetValue = if (showsPicture && !VideoThumbnails.square) VIDEO_ART_WIDTH else 40.dp,
                 label = "miniArtWidth",
             )
-            val art: @Composable (Song, Boolean) -> Unit = { displayedSong, stationary ->
+            val art: @Composable () -> Unit = {
                 Box(
                     modifier = Modifier
                         .size(width = artWidth, height = 40.dp)
-                        .then(if (stationary) Modifier.playerDockArt(dock, ART_CORNER) else Modifier.graphicsLayer {
-                            alpha = if (dock?.coversMiniArt == true) 0f else 1f
-                        })
+                        .playerDockArt(dock, ART_CORNER)
                         .clip(RoundedCornerShape(ART_CORNER))
                         .thumbnailBorder(RoundedCornerShape(ART_CORNER))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
-                    MiniPlayerArtwork(
-                        displayedSong,
-                        autoMixArtwork.takeIf {
-                            displayedSong.videoId == song.videoId && displayedSong.queueEntryId == song.queueEntryId
-                        },
-                    )
-                    if (stationary && showsPicture) {
+                    MiniPlayerArtwork(song, autoMixArtwork)
+                    if (showsPicture) {
                         AndroidMusicVideo(
                             videoId = song.videoId,
                             fit = false,
@@ -561,24 +554,9 @@ fun MiniPlayer(
                     )
                 }
             }
-            if (showsPicture) {
-                // Keep the native video surface stationary; only its text slides.
-                art(song, true)
-                Spacer(Modifier.width(10.dp))
-                SlidingSongInfo(song, transition, Modifier.weight(1f), info)
-            } else {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    // The dock reports this untransformed resting slot, not a slide layer.
-                    Box(Modifier.size(width = artWidth, height = 40.dp).playerDockArt(dock, ART_CORNER))
-                    SlidingSongInfo(song, transition) { displayedSong ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            art(displayedSong, false)
-                            Spacer(Modifier.width(10.dp))
-                            Box(Modifier.weight(1f)) { info(displayedSong) }
-                        }
-                    }
-                }
-            }
+            art()
+            Spacer(Modifier.width(10.dp))
+            SlidingSongInfo(song, transition, Modifier.weight(1f), info)
             if (isLoading) {
                 Box(Modifier.size(GLYPH_SLOT), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(

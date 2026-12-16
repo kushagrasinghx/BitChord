@@ -492,23 +492,18 @@ private fun GlassNowPlaying(
                 targetValue = if (showsPicture && !VideoThumbnails.square) ACCESSORY_ART_SIZE * (16f / 9f) else ACCESSORY_ART_SIZE,
                 label = "glassMiniArtWidth",
             )
-            val art: @Composable (Song, Boolean) -> Unit = { displayedSong, stationary ->
+            val art: @Composable () -> Unit = {
                 Box(
                     modifier = Modifier
                         .size(width = artWidth, height = ACCESSORY_ART_SIZE)
-                        .then(if (stationary && foldTarget) Modifier.playerDockArt(dock, ACCESSORY_ART_CORNER) else Modifier.graphicsLayer {
+                        .then(if (foldTarget) Modifier.playerDockArt(dock, ACCESSORY_ART_CORNER) else Modifier.graphicsLayer {
                             alpha = if (dock?.coversMiniArt == true) 0f else 1f
                         })
                         .clip(RoundedCornerShape(ACCESSORY_ART_CORNER))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
-                    MiniPlayerArtwork(
-                        displayedSong,
-                        autoMixArtwork.takeIf {
-                            displayedSong.videoId == song.videoId && displayedSong.queueEntryId == song.queueEntryId
-                        },
-                    )
-                    if (stationary && showsPicture) {
+                    MiniPlayerArtwork(song, autoMixArtwork)
+                    if (showsPicture) {
                         AndroidMusicVideo(
                             videoId = song.videoId,
                             fit = false,
@@ -540,26 +535,12 @@ private fun GlassNowPlaying(
                     )
                 }
             }
-            if (showsPicture || !foldTarget || infoTransition == null) {
-                art(song, true)
-                Spacer(Modifier.width(if (isInline) 8.dp else 9.dp))
-                if (foldTarget && infoTransition != null) {
-                    SlidingSongInfo(song, infoTransition, Modifier.weight(1f), infoContent)
-                } else {
-                    Box(Modifier.weight(1f)) { infoContent(song) }
-                }
+            art()
+            Spacer(Modifier.width(if (isInline) 8.dp else 9.dp))
+            if (foldTarget && infoTransition != null) {
+                SlidingSongInfo(song, infoTransition, Modifier.weight(1f), infoContent)
             } else {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    // This slot remains at rest while the content layers slide.
-                    Box(Modifier.size(width = artWidth, height = ACCESSORY_ART_SIZE).playerDockArt(dock, ACCESSORY_ART_CORNER))
-                    SlidingSongInfo(song, infoTransition) { displayedSong ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            art(displayedSong, false)
-                            Spacer(Modifier.width(if (isInline) 8.dp else 9.dp))
-                            Box(Modifier.weight(1f)) { infoContent(displayedSong) }
-                        }
-                    }
-                }
+                Box(Modifier.weight(1f)) { infoContent(song) }
             }
             if (isLoading) {
                 Box(Modifier.size(glyphSlot), contentAlignment = Alignment.Center) {

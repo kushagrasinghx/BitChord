@@ -3,6 +3,8 @@ import { resolveMotionLevelPlan, resolveMotionPlacement, type MotionLayout } fro
 import { useAppleSettings, useConnectionTier, type AppleMotion, type ConnectionTier, type MotionQuality } from '@/data/apple/motionArt';
 
 const nativeHls = () => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '';
+const isDirectVideoUrl = (value: string) =>
+  value.startsWith('bitchord-thumb://') || /\.(?:mp4|m4v|mov|webm)(?:[?#]|$)/i.test(value);
 
 const capToElementSize = (quality: MotionQuality, tier: ConnectionTier) =>
   quality === 'low' || (quality === 'auto' && tier === 'low');
@@ -80,6 +82,19 @@ export function MotionArtwork({
     };
     let destroyed = false;
     let hls: import('hls.js').default | null = null;
+    if (isDirectVideoUrl(url)) {
+      el.src = url;
+      el.addEventListener('error', retry, { once: true });
+      if (playing && inView && visible) void el.play().catch(() => undefined);
+      return () => {
+        destroyed = true;
+        el.removeEventListener('error', retry);
+        if (el.getAttribute('src')) {
+          el.removeAttribute('src');
+          el.load();
+        }
+      };
+    }
     // hls.js wherever MediaSource works; the browser's own HLS only where it doesn't (iOS Safari).
     // Desktop Chromium now claims native HLS too, and its player failed on these clips.
     void import('hls.js').then(({ default: Hls }) => {

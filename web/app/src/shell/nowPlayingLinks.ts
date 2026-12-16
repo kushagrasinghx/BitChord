@@ -15,15 +15,21 @@ function searchHref(query: string): string {
   return `/search?q=${encodeURIComponent(query)}`;
 }
 
+/** Resolves the track's album route, or null if the track does not belong to an album. */
+export async function resolveAlbumHref(videoId: string, album: AlbumRef | null): Promise<string | null> {
+  if (album?.id) return albumHref(album.id)!;
+  if (videoId.startsWith('src:')) return null;
+  const linked = await trackLinks(videoId);
+  return albumHref(linked?.album?.id ?? null);
+}
+
 /**
  * Where the title goes: the track's album. Queue rows from home cards often
  * don't carry it, so the track's watch-queue entry is asked; a track with no
  * album at all (a video) opens a search for it instead.
  */
 export async function albumPageFor(videoId: string, album: AlbumRef | null, fallbackQuery: string): Promise<string> {
-  if (album?.id) return albumHref(album.id)!;
-  const linked = await trackLinks(videoId);
-  return albumHref(linked?.album?.id ?? null) ?? searchHref(fallbackQuery);
+  return (await resolveAlbumHref(videoId, album)) ?? searchHref(fallbackQuery);
 }
 
 /**

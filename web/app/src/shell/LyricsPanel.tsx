@@ -9,8 +9,13 @@ import { getBridge } from '@/extension/bridge';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
 import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
-import type { LyricsResult, SourceState } from '@/lyrics/repository';
-import { enabledSources } from '@/lyrics/settings';
+import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
+import {
+  adjustedLyricsPositionMs,
+  adjustedLyricsSeekTargetSec,
+  enabledSources,
+  useLyricsSettings,
+} from '@/lyrics/settings';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { useIsDarkTheme } from '@/lib/usePageTint';
@@ -197,6 +202,9 @@ function LyricsView({
   const mixing = usePlayer((s) => s.mixing);
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
   const videoId = trackId ?? liveVideoId;
+  const offsetMs = useLyricsSettings((s) => s.offsetMs);
+  const offsetRef = useRef(offsetMs);
+  const offsetEpochRef = useRef(0);
   const [elReady, setElReady] = useState(false);
   const [romanization, setRomanization] = useState(false);
   const [translation, setTranslation] = useState(false);
@@ -231,7 +239,9 @@ function LyricsView({
     }
     const onLineClick = (event: Event) => {
       const timestamp = (event as CustomEvent<{ timestamp: number }>).detail?.timestamp;
-      if (typeof timestamp === 'number') usePlayer.getState().seek(timestamp / 1000);
+      if (typeof timestamp === 'number') {
+        usePlayer.getState().seek(adjustedLyricsSeekTargetSec(timestamp, offsetRef.current));
+      }
     };
     el.addEventListener('line-click', onLineClick);
     host.current?.append(el);
@@ -268,7 +278,7 @@ function LyricsView({
       }
       if (unmounted.signal.aborted || appliedTtml.current !== initialTtml) return;
       const initialSec = Math.max(0, (getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) - getAudioOutputDelaySec());
-      el.currentTime = Math.trunc(initialSec * 1000);
+      el.currentTime = adjustedLyricsPositionMs(Math.trunc(initialSec * 1000), offsetRef.current);
       setElReady(true);
       if (full) {
         revealRaf = requestAnimationFrame(() => {
@@ -305,7 +315,8 @@ function LyricsView({
       await Promise.resolve(el.updateComplete);
       await Promise.resolve(el.updateComplete);
       if (cancelled || element.current !== el) return;
-      const ms = Math.trunc(Math.max(0, (getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) - getAudioOutputDelaySec()) * 1000);
+      const rawMs = Math.trunc(Math.max(0, (getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0) - getAudioOutputDelaySec()) * 1000);
+      const ms = adjustedLyricsPositionMs(rawMs, offsetRef.current);
       // Force _onTimeChanged even when restarting at 0ms from a previous track at 0ms.
       if (el.currentTime === ms) el.currentTime = -1;
       el.currentTime = ms;
@@ -328,16 +339,31 @@ function LyricsView({
   }, [isLightPanel]);
 
   useEffect(() => {
+    if (offsetRef.current !== offsetMs) {
+      offsetRef.current = offsetMs;
+      offsetEpochRef.current += 1;
+    }
+    const el = element.current;
+    if (!elReady || paused || !el) return;
+    const audio = getAudio();
+    if (!audio || (audio.paused && !mixing)) {
+      const sec = Math.max(0, (getPlayhead()?.sec ?? audio?.currentTime ?? 0) - getAudioOutputDelaySec());
+      el.currentTime = adjustedLyricsPositionMs(Math.trunc(sec * 1000), offsetMs);
+    }
+  }, [offsetMs, elReady, paused, mixing]);
+
+  useEffect(() => {
     const el = element.current;
     if (!elReady || paused || !el) return;
     const audio = getAudio();
     if (isRemote()) {
       // A phone is playing (BitChord Connect): follow its playhead, run on between its reports.
-      const clock = new LyricClock((getPlayhead()?.sec ?? 0) * 1000);
+      const clock = new LyricClock(adjustedLyricsPositionMs((getPlayhead()?.sec ?? 0) * 1000, offsetRef.current));
       let frame = 0;
       const tick = () => {
         const now = performance.now();
-        el.currentTime = clock.frame(now, Math.trunc((getPlayhead()?.sec ?? 0) * 1000), now, 0);
+        const ms = adjustedLyricsPositionMs(Math.trunc((getPlayhead()?.sec ?? 0) * 1000), offsetRef.current);
+        el.currentTime = clock.frame(now, ms, now, offsetEpochRef.current);
         frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
@@ -345,7 +371,7 @@ function LyricsView({
     }
     if (!audio) {
       const held = getPlayhead();
-      if (held) el.currentTime = Math.trunc(held.sec * 1000);
+      if (held) el.currentTime = adjustedLyricsPositionMs(Math.trunc(held.sec * 1000), offsetRef.current);
       return;
     }
     if (mixing) {
@@ -353,7 +379,7 @@ function LyricsView({
       // follow the mix's playhead, which loops and moves at the ramped tempo.
       // A loop's wrap (or the handover) is a jump on purpose, not drift to steer out.
       const start = getPlayhead()?.sec ?? audio.currentTime;
-      const clock = new LyricClock(start * 1000);
+      const clock = new LyricClock(adjustedLyricsPositionMs(start * 1000, offsetRef.current));
       let discontinuity = 0;
       let last = start;
       let frame = 0;
@@ -362,7 +388,12 @@ function LyricsView({
         const sec = getPlayhead()?.sec ?? last;
         if (sec < last - 0.15 || sec > last + 1) discontinuity++;
         last = sec;
-        el.currentTime = clock.frame(now, Math.trunc(sec * 1000), now, discontinuity);
+        el.currentTime = clock.frame(
+          now,
+          adjustedLyricsPositionMs(Math.trunc(sec * 1000), offsetRef.current),
+          now,
+          discontinuity + offsetEpochRef.current,
+        );
         frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
@@ -370,7 +401,7 @@ function LyricsView({
     }
     // What is heard: getPlayhead already holds back Karaoke's cut; the output (Bluetooth, mixer) adds its own delay.
     const initialAudibleSec = () => Math.max(0, (getPlayhead()?.sec ?? audio.currentTime) - getAudioOutputDelaySec());
-    const clock = new LyricClock(initialAudibleSec() * 1000);
+    const clock = new LyricClock(adjustedLyricsPositionMs(initialAudibleSec() * 1000, offsetRef.current));
     let discontinuity = 0;
     let frame = 0;
     let last = initialAudibleSec();
@@ -380,12 +411,12 @@ function LyricsView({
       if (sec < last - 0.15 || sec > last + 1.2) discontinuity++;
       last = sec;
       // The reading and its stamp are taken together.
-      el.currentTime = clock.frame(now, Math.trunc(sec * 1000), now, discontinuity);
+      el.currentTime = clock.frame(now, adjustedLyricsPositionMs(Math.trunc(sec * 1000), offsetRef.current), now, discontinuity + offsetEpochRef.current);
       frame = requestAnimationFrame(tick);
     };
     const hold = () => {
       cancelAnimationFrame(frame);
-      const ms = initialAudibleSec() * 1000;
+      const ms = adjustedLyricsPositionMs(initialAudibleSec() * 1000, offsetRef.current);
       clock.hold(ms, performance.now());
       el.currentTime = ms;
     };
@@ -490,7 +521,7 @@ function ProviderPicker({
   flushTop = false,
   singable,
 }: {
-  current: LyricsSourceId | null;
+  current: LyricsResultSource | null;
   full: boolean;
   videoId?: string;
   flushTop?: boolean;
@@ -504,7 +535,7 @@ function ProviderPicker({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [settings, setSettings] = useState(false);
   const close = useCallback(() => setAnchor(null), []);
-  const label = current ? sourceById(current)?.label : 'Lyrics';
+  const label = current === 'local' ? 'Local Storage' : current ? sourceById(current)?.label : 'Lyrics';
 
   return (
     // Shown on hover: in full screen it sits quietly above the lines; in the

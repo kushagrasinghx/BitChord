@@ -58,6 +58,12 @@ function ConnectLinkRow() {
 }
 
 const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tray';
+const COLOPHON_LINKS = [
+  { label: 'GitHub', href: 'https://github.com/kushagrasinghx/BitChord' },
+  { label: 'Developer', href: 'https://github.com/kushagrasinghx' },
+  { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
+  { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
+] as const;
 
 /** Main settings page, mirroring the Android SettingsSheet layout. */
 export default function SettingsPage() {
@@ -66,6 +72,7 @@ export default function SettingsPage() {
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
   const accountMatch = match('Accounts') || match('Account & Integrations');
+  const listenTogetherMatch = match('Listen Together');
   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
   const playbackMatch =
@@ -75,6 +82,8 @@ export default function SettingsPage() {
     desktopMatch ||
     playbackMatch ||
     ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
+  const connectMatch = config.desktop && match('Connect to Phone');
+  const anyMatch = accountMatch || listenTogetherMatch || connectMatch || generalMatch;
 
   return (
     <div className={settingsUi.centered}>
@@ -107,21 +116,20 @@ export default function SettingsPage() {
         </div>
 
         {/* Accounts */}
-        {(accountMatch || match('Listen Together') || (config.desktop && match('Connect to Phone'))) && (
+        {(accountMatch || listenTogetherMatch || connectMatch) && (
           <>
             <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
             <Card>
               {accountMatch && (
                 <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
               )}
-              {match('Listen Together') && (
+              {listenTogetherMatch && (
                 <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
               )}
-              {config.desktop && match('Connect to Phone') && <ConnectLinkRow />}
+              {connectMatch && <ConnectLinkRow />}
             </Card>
           </>
         )}
-
 
         {/* General settings */}
         {generalMatch && (
@@ -143,6 +151,36 @@ export default function SettingsPage() {
               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
             )}
           </Card>
+        )}
+
+        {q && !anyMatch && (
+          <p className="py-10 text-center type-body text-secondary">No settings match “{query.trim()}”</p>
+        )}
+
+        {!q && (
+          <footer className="mt-6 mb-2 text-center type-caption-1 leading-[18px] text-secondary">
+            <p className="flex flex-wrap items-center justify-center gap-x-2">
+              <span>BitChord Desktop</span>
+              {COLOPHON_LINKS.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-key underline"
+                  onClick={(e) => {
+                    if (desktop?.openExternal) {
+                      e.preventDefault();
+                      desktop.openExternal(link.href);
+                    }
+                  }}
+                >
+                  {link.label}
+                </a>
+              ))}
+            </p>
+            <p>~YouTube Music &amp; Listen Together Backend</p>
+          </footer>
         )}
       </div>
     </div>

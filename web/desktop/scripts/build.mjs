@@ -69,6 +69,17 @@ await build({
   format: 'cjs',
 });
 
+await build({
+  ...common,
+  entryPoints: [`${root}src/trayPreload.ts`],
+  outfile: `${root}out/trayPreload.cjs`,
+  platform: 'browser',
+  target: 'chrome130',
+  format: 'cjs',
+});
+
+cpSync(`${root}src/tray.html`, `${root}out/tray.html`);
+
 buildNativeAudio();
 
 if (!existsSync(`${root}renderer/index.html`)) {

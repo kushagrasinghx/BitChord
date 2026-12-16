@@ -113,6 +113,20 @@ interface DesktopWindow {
 }
 
 export type ThumbarAction = 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat';
+export type TrayAction =
+  | 'togglePlay'
+  | 'previous'
+  | 'next'
+  | 'toggleShuffle'
+  | 'cycleRepeat'
+  | 'repeatOff'
+  | 'repeatAll'
+  | 'repeatOne'
+  | 'toggleMute'
+  | 'toggleLike'
+  | 'startRadio'
+  | 'openArtist'
+  | 'openSong';
 
 export interface ThumbarState {
   hasTrack: boolean;
@@ -120,6 +134,50 @@ export interface ThumbarState {
   hasNext: boolean;
   shuffle: boolean;
   repeat: 'off' | 'all' | 'one';
+}
+
+export interface TrayState extends ThumbarState {
+  muted: boolean;
+  canRate: boolean;
+  canRadio?: boolean;
+  radioActive?: boolean;
+  liked: boolean;
+  title: string | null;
+  artist: string | null;
+  artworkUrl: string | null;
+}
+
+export interface TrayPlaylistOption {
+  playlistId: string;
+  title: string;
+}
+
+export type TrayRpcRequest =
+  | { id: number; type: 'getPlaylists' }
+  | { id: number; type: 'addToPlaylist'; playlistId: string };
+
+export type TrayRpcResult = {
+  id: number;
+  ok: boolean;
+  playlists?: TrayPlaylistOption[];
+  error?: string;
+};
+
+export interface ListedDownloadFile {
+  path: string;
+  fileName: string;
+  stem: string;
+  ext: string;
+  sizeBytes: number;
+  mtimeMs: number;
+  lyricsExt: 'ttml' | 'lrc' | null;
+  animatedArtExt: string | null;
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  durationSec?: number;
+  hasCover?: boolean;
+  coverUrl?: string | null;
 }
 
 interface DesktopApi {
@@ -132,9 +190,28 @@ interface DesktopApi {
     root(): Promise<string>;
   };
   downloads?: {
-    /** Saves into Music/BitChord/downloads; the full path, or null when refused. */
+    /** Saves into Music/BitChord/songs; the full path, or null when refused. */
     save(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
-    /** Shows a saved file in the file manager (the folder, given null). */
+    /** Saves lyrics (`.ttml` or `.lrc`) into Music/BitChord/lyrics; the full path, or null when refused. */
+    saveLyrics?(name: string, extension: 'ttml' | 'lrc', content: string): Promise<string | null>;
+    /** Reads sidecar lyrics (`.ttml` or `.lrc`) saved in Music/BitChord/lyrics for a downloaded track path. */
+    readLyrics?(path: string): Promise<{ ext: 'ttml' | 'lrc'; content: string } | null>;
+    /** Saves animated cover art (`.mp4` / `.ts`) into Music/BitChord/thumbnails; the full path, or null when refused. */
+    saveAnimatedArt?(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
+    /** Looks up saved animated art in Music/BitChord/thumbnails by song path, album, or title/artist. */
+    findAnimatedArt?(query: {
+      songPath?: string | null;
+      title?: string | null;
+      artist?: string | null;
+      album?: string | null;
+    }): Promise<{ fileName: string; ext: string; url: string } | null>;
+    /** Whether a saved song file still exists on disk. */
+    exists?(path: string): Promise<boolean>;
+    /** Lists saved songs on disk inside Music/BitChord/songs. */
+    list?(): Promise<ListedDownloadFile[]>;
+    /** Removes a saved song file (and matching sidecar lyrics) from disk. */
+    remove?(path: string): Promise<boolean>;
+    /** Shows a saved file in the file manager (the songs folder, given null). */
     reveal(path: string | null): Promise<boolean>;
   };
   config?: {
@@ -147,9 +224,14 @@ interface DesktopApi {
     saveNow(state: SavedPlayback): void;
     updateThumbar?(state: ThumbarState): void;
     onThumbarAction?(callback: (action: ThumbarAction) => void): () => void;
+    updateTray?(state: TrayState): void;
+    onTrayAction?(callback: (action: TrayAction) => void): () => void;
+    onTrayRpc?(callback: (request: TrayRpcRequest) => void): () => void;
+    sendTrayRpcResult?(result: TrayRpcResult): void;
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;
+  openExternal?(url: string): void;
   exclusiveAudio?: {
     supported(): Promise<boolean>;
     capabilities?(): Promise<ExclusiveCapabilities | null>;

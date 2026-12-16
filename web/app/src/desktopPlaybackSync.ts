@@ -1,11 +1,31 @@
 import { useEffect, useRef } from 'react';
-import { fetchLastPlayedFromYouTube } from '@/data/music/api';
+import {
+  addToPlaylist,
+  fetchLastPlayedFromYouTube,
+  fetchLikeStatus,
+  fetchPlaylistOptions,
+  type LikeStatus,
+  setTrackLiked,
+} from '@/data/music/api';
+import { LIKED_MUSIC_PLAYLIST } from '@/data/music/library';
 import type { Track } from '@/data/music/types';
 import { desktop, type SavedPlayback } from '@/desktop';
 import { useYtAuth, ytAuthSnapshot } from '@/extension/useYtAuth';
+import { artistCredits } from '@/lib/artistCredits';
+import { queryClient } from '@/lib/queryClient';
 import type { QueueSource } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
-import { getAudio, getPlayhead, isApplyingPrefetch, prefetchRestoredTrack, restoreLastPlayback, usePlayer } from '@/state/player';
+import { artistPageFor, resolveAlbumHref } from '@/shell/nowPlayingLinks';
+import {
+  getAudio,
+  getPlayhead,
+  isApplyingPrefetch,
+  prefetchRestoredTrack,
+  restoreLastPlayback,
+  usePlayer,
+} from '@/state/player';
+import { toast } from '@/state/toast';
+import { useUi } from '@/state/ui';
 
 const SAVE_INTERVAL_MS = 5_000;
 const RESYNC_MIN_INTERVAL_MS = 5_000;
@@ -55,29 +75,37 @@ export function chooseSignedInResume(
   return null;
 }
 
-function capturePlaybackSnapshot(): SavedPlayback | null {
+function trackFromNowPlaying(): Track | null {
   const { queue, index, nowPlaying } = usePlayer.getState();
   if (!nowPlaying) return null;
   const entry = queue[index];
   const baseTrack = entry?.track.videoId === nowPlaying.videoId ? entry.track : null;
-  const track: Track = baseTrack
-    ? {
-        ...baseTrack,
-        title: baseTrack.title || nowPlaying.title,
-        thumbnail: baseTrack.thumbnail ?? nowPlaying.artworkUrl,
-        durationSec: baseTrack.durationSec ?? (nowPlaying.durationSec > 0 ? nowPlaying.durationSec : null),
-      }
-    : {
-        videoId: nowPlaying.videoId,
-        title: nowPlaying.title,
-        artists: nowPlaying.artist ? [{ name: nowPlaying.artist, id: null }] : [],
-        album: null,
-        durationSec: nowPlaying.durationSec > 0 ? nowPlaying.durationSec : null,
-        explicit: false,
-        thumbnail: nowPlaying.artworkUrl,
-        index: null,
-        plays: null,
-      };
+  if (baseTrack) {
+    return {
+      ...baseTrack,
+      title: baseTrack.title || nowPlaying.title,
+      thumbnail: baseTrack.thumbnail ?? nowPlaying.artworkUrl,
+      durationSec: baseTrack.durationSec ?? (nowPlaying.durationSec > 0 ? nowPlaying.durationSec : null),
+    };
+  }
+  return {
+    videoId: nowPlaying.videoId,
+    title: nowPlaying.title,
+    artists: nowPlaying.artist ? [{ name: nowPlaying.artist, id: null }] : [],
+    album: null,
+    durationSec: nowPlaying.durationSec > 0 ? nowPlaying.durationSec : null,
+    explicit: false,
+    thumbnail: nowPlaying.artworkUrl,
+    index: null,
+    plays: null,
+  };
+}
+
+function capturePlaybackSnapshot(): SavedPlayback | null {
+  const { queue, index, nowPlaying } = usePlayer.getState();
+  const track = trackFromNowPlaying();
+  if (!nowPlaying || !track) return null;
+  const entry = queue[index];
   const playhead = getPlayhead();
   const positionSec = playhead ? Math.max(0, playhead.sec) : 0;
   const durationSec = nowPlaying.durationSec > 0 ? nowPlaying.durationSec : (track.durationSec ?? 0);
@@ -103,12 +131,14 @@ function capturePlaybackSnapshot(): SavedPlayback | null {
  *    launch and when returning from tray/background, updating the miniplayer
  *    and config/playback.json if a newer track was played on another device.
  */
-export function useDesktopPlaybackSync(): void {
+export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void {
   const authStatus = useYtAuth();
   const authReady = authStatus.state !== 'checking';
   const signedIn = authStatus.state === 'ready' && authStatus.auth.signedIn;
   const activeId = signedIn ? (authStatus.auth.active?.id ?? null) : null;
 
+  const onNavigateRef = useRef(onNavigate);
+  onNavigateRef.current = onNavigate;
   const syncedKeyRef = useRef<string | null>(null);
   const restoredVideoRef = useRef<string | null>(null);
   const restoringRef = useRef(false);
@@ -267,6 +297,215 @@ export function useDesktopPlaybackSync(): void {
       unsubAction();
     };
   }, []);
+
+  // System tray context menu playback state & controls.
+  useEffect(() => {
+    const playbackApi = desktop?.playback;
+    if (!playbackApi?.updateTray || !playbackApi?.onTrayAction) return;
+
+    const likeKey = (videoId: string) => ['music', 'like', videoId] as const;
+    let fetchedLikeFor: string | null = null;
+
+    const pushTray = () => {
+      const s = usePlayer.getState();
+      const videoId = s.nowPlaying?.videoId ?? null;
+      const canRate = Boolean(signedIn && videoId && !videoId.startsWith('src:'));
+      const likeData = canRate && videoId ? queryClient.getQueryData<LikeStatus>(likeKey(videoId)) : undefined;
+      if (canRate && videoId && likeData === undefined && fetchedLikeFor !== videoId) {
+        fetchedLikeFor = videoId;
+        void queryClient
+          .fetchQuery({
+            queryKey: likeKey(videoId),
+            queryFn: () => fetchLikeStatus(videoId),
+            staleTime: 5 * 60_000,
+          })
+          .catch(() => undefined);
+      }
+      const canRadio = Boolean(videoId && !videoId.startsWith('src:'));
+      const radioActive = Boolean(
+        canRadio && (s.radioActive || s.queue[s.index]?.source?.type === 'radio'),
+      );
+      playbackApi.updateTray?.({
+        hasTrack: s.nowPlaying !== null,
+        playing: s.status === 'playing' || s.status === 'buffering',
+        hasNext: s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0),
+        shuffle: s.shuffle,
+        repeat: s.repeat,
+        muted: s.muted,
+        canRate,
+        canRadio,
+        radioActive,
+        liked: likeData === 'LIKE',
+        title: s.nowPlaying?.title ?? null,
+        artist: s.nowPlaying?.artist ?? null,
+        artworkUrl: s.nowPlaying?.artworkUrl ?? null,
+      });
+    };
+
+    pushTray();
+    const unsubPlayer = usePlayer.subscribe((s, prev) => {
+      if (
+        s.nowPlaying?.videoId !== prev.nowPlaying?.videoId ||
+        s.nowPlaying?.title !== prev.nowPlaying?.title ||
+        s.nowPlaying?.artist !== prev.nowPlaying?.artist ||
+        s.nowPlaying?.artworkUrl !== prev.nowPlaying?.artworkUrl ||
+        s.status !== prev.status ||
+        s.index !== prev.index ||
+        s.queue.length !== prev.queue.length ||
+        s.repeat !== prev.repeat ||
+        s.shuffle !== prev.shuffle ||
+        s.autoplay !== prev.autoplay ||
+        s.muted !== prev.muted ||
+        s.radioActive !== prev.radioActive
+      ) {
+        pushTray();
+      }
+    });
+
+    const unsubCache = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated') return;
+      if (event.action.type !== 'success' && event.action.type !== 'setState') return;
+      const key = event.query.queryKey;
+      const currentVideoId = usePlayer.getState().nowPlaying?.videoId;
+      if (currentVideoId && key[0] === 'music' && key[1] === 'like' && key[2] === currentVideoId) {
+        pushTray();
+      }
+    });
+
+    const unsubAction = playbackApi.onTrayAction((action) => {
+      const { togglePlay, previous, next, toggleShuffle, cycleRepeat, setRepeat, toggleMute, nowPlaying } =
+        usePlayer.getState();
+      if (action === 'togglePlay') togglePlay();
+      else if (action === 'previous') previous();
+      else if (action === 'next') next();
+      else if (action === 'toggleShuffle') toggleShuffle();
+      else if (action === 'cycleRepeat') cycleRepeat();
+      else if (action === 'repeatOff') setRepeat('off');
+      else if (action === 'repeatAll') setRepeat('all');
+      else if (action === 'repeatOne') setRepeat('one');
+      else if (action === 'toggleMute') toggleMute();
+      else if (action === 'toggleLike') {
+        const videoId = nowPlaying?.videoId;
+        if (!signedIn || !videoId || videoId.startsWith('src:')) return;
+        const previousLike = queryClient.getQueryData<LikeStatus>(likeKey(videoId));
+        const nextLiked = previousLike !== 'LIKE';
+        queryClient.setQueryData<LikeStatus>(likeKey(videoId), nextLiked ? 'LIKE' : 'INDIFFERENT');
+        void setTrackLiked(videoId, nextLiked)
+          .catch(() => {
+            queryClient.setQueryData(likeKey(videoId), previousLike);
+          })
+          .finally(() => {
+            void queryClient.invalidateQueries({ queryKey: ['music', 'library', 'songs'] });
+            void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', LIKED_MUSIC_PLAYLIST] });
+            void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
+          });
+      } else if (action === 'startRadio') {
+        const player = usePlayer.getState();
+        const track = trackFromNowPlaying();
+        if (!track || track.videoId.startsWith('src:')) return;
+        const radioOn = player.radioActive || player.queue[player.index]?.source?.type === 'radio';
+        if (radioOn) {
+          player.stopRadio();
+          return;
+        }
+        void player.startRadio(track).catch(() => {
+          toast('Couldn’t start a radio for this song');
+        });
+      } else if (action === 'openArtist') {
+        const state = usePlayer.getState();
+        const videoId = state.nowPlaying?.videoId;
+        if (!videoId) return;
+        const entry = state.queue[state.index];
+        const activeTrack = entry && entry.track.videoId === videoId ? entry.track : null;
+        const credit =
+          activeTrack?.artists[0] ??
+          (state.nowPlaying?.artist
+            ? (artistCredits(state.nowPlaying.artist, [])[0] ?? { name: state.nowPlaying.artist, id: null })
+            : null);
+        if (!credit) return;
+        void artistPageFor(videoId, credit)
+          .then((href) => {
+            if (usePlayer.getState().nowPlaying?.videoId !== videoId) return;
+            useUi.getState().setFullScreen(false);
+            onNavigateRef.current?.(href);
+          })
+          .catch(() => {});
+      } else if (action === 'openSong') {
+        const state = usePlayer.getState();
+        const videoId = state.nowPlaying?.videoId;
+        if (!videoId) return;
+        const entry = state.queue[state.index];
+        const activeTrack = entry && entry.track.videoId === videoId ? entry.track : null;
+        void resolveAlbumHref(videoId, activeTrack?.album ?? null)
+          .then((href) => {
+            if (usePlayer.getState().nowPlaying?.videoId !== videoId) return;
+            if (href) {
+              useUi.getState().setFullScreen(false);
+              onNavigateRef.current?.(href);
+            } else {
+              useUi.getState().setFullScreen(true);
+            }
+          })
+          .catch(() => {
+            if (usePlayer.getState().nowPlaying?.videoId === videoId) {
+              useUi.getState().setFullScreen(true);
+            }
+          });
+      }
+    });
+
+    const unsubRpc = playbackApi.onTrayRpc?.(async (request) => {
+      const videoId = usePlayer.getState().nowPlaying?.videoId;
+      if (!signedIn || !videoId || videoId.startsWith('src:')) {
+        playbackApi.sendTrayRpcResult?.({
+          id: request.id,
+          ok: false,
+          playlists: [],
+          error: !signedIn ? 'Sign in to add to playlists' : 'No track selected',
+        });
+        return;
+      }
+
+      if (request.type === 'getPlaylists') {
+        try {
+          const playlists = await fetchPlaylistOptions(videoId);
+          playbackApi.sendTrayRpcResult?.({ id: request.id, ok: true, playlists });
+        } catch {
+          playbackApi.sendTrayRpcResult?.({
+            id: request.id,
+            ok: false,
+            playlists: [],
+            error: 'Couldn’t load your playlists',
+          });
+        }
+        return;
+      }
+
+      if (request.type === 'addToPlaylist') {
+        try {
+          await addToPlaylist(request.playlistId, videoId);
+          void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', request.playlistId] });
+          void queryClient.invalidateQueries({
+            queryKey: ['music', 'playlist', `VL${request.playlistId.replace(/^VL/, '')}`],
+          });
+          playbackApi.sendTrayRpcResult?.({ id: request.id, ok: true });
+        } catch {
+          playbackApi.sendTrayRpcResult?.({
+            id: request.id,
+            ok: false,
+            error: 'Couldn’t add song to playlist',
+          });
+        }
+      }
+    });
+
+    return () => {
+      unsubPlayer();
+      unsubCache();
+      unsubAction();
+      unsubRpc?.();
+    };
+  }, [signedIn]);
 
   // Fast YouTube track sync + background audio prefetch when auth/extension is ready.
   useEffect(() => {

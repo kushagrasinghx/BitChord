@@ -36,6 +36,16 @@ const thumbarUpdates: Array<{
   shuffle: boolean;
   repeat: 'off' | 'all' | 'one';
 }> = [];
+const trayUpdates: Array<Record<string, unknown>> = [];
+const trayActionListeners = new Set<(action: string) => void>();
+const trayRpcListeners = new Set<(request: { id: number; type: 'getPlaylists' } | { id: number; type: 'addToPlaylist'; playlistId: string }) => void>();
+const trayRpcResults: unknown[] = [];
+let likeStatusMock: 'LIKE' | 'DISLIKE' | 'INDIFFERENT' = 'INDIFFERENT';
+const setTrackLikedSpy = vi.fn(async () => {});
+const fetchPlaylistOptionsSpy = vi.fn(async () => [{ playlistId: 'PL1', title: 'Favorites' }]);
+const addToPlaylistSpy = vi.fn(async () => {});
+let trackLinksMock: { album: { name: string; id: string | null } | null; artists: Array<{ name: string; id: string | null }> } | null = null;
+const navigateSpy = vi.fn();
 const thumbarActionListeners = new Set<
   (action: 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat') => void
 >();
@@ -68,6 +78,26 @@ vi.mock('@/desktop', () => ({
           thumbarActionListeners.delete(callback);
         };
       },
+      updateTray: (state: Record<string, unknown>) => {
+        trayUpdates.push(state);
+      },
+      onTrayAction: (callback: (action: string) => void) => {
+        trayActionListeners.add(callback);
+        return () => {
+          trayActionListeners.delete(callback);
+        };
+      },
+      onTrayRpc: (
+        callback: (request: { id: number; type: 'getPlaylists' } | { id: number; type: 'addToPlaylist'; playlistId: string }) => void,
+      ) => {
+        trayRpcListeners.add(callback);
+        return () => {
+          trayRpcListeners.delete(callback);
+        };
+      },
+      sendTrayRpcResult: (result: unknown) => {
+        trayRpcResults.push(result);
+      },
     },
   },
 }));
@@ -85,15 +115,25 @@ vi.mock('@/data/music/api', async (importOriginal) => {
   return {
     ...actual,
     fetchLastPlayedFromYouTube: () => ytHistoryMock(),
+    fetchLikeStatus: async () => likeStatusMock,
+    setTrackLiked: setTrackLikedSpy,
+    fetchPlaylistOptions: fetchPlaylistOptionsSpy,
+    addToPlaylist: addToPlaylistSpy,
+    fetchTrackLinks: async () => trackLinksMock,
+    fetchRadio: async () => ({
+      candidates: [{ track: { ...song, videoId: 'v-radio-99', title: 'Radio 99' }, isVideo: false }],
+      seedIsVideo: false,
+    }),
   };
 });
 
 const { chooseSignedInResume, useDesktopPlaybackSync } = await import('./desktopPlaybackSync');
 const { usePlayer } = await import('./state/player');
+const { useUi } = await import('./state/ui');
 import * as playerModule from './state/player';
 
 function Harness({ tick: _tick }: { tick: number }) {
-  useDesktopPlaybackSync();
+  useDesktopPlaybackSync(navigateSpy);
   return null;
 }
 
@@ -296,5 +336,311 @@ describe('useDesktopPlaybackSync', () => {
     toggleSpy.mockRestore();
     nextSpy.mockRestore();
     repeatSpy.mockRestore();
+  });
+
+  it('syncs system tray playback state and routes tray menu actions to player controls', async () => {
+    authStatusMock = { state: 'checking' };
+    trayUpdates.length = 0;
+
+    const setRepeatSpy = vi.spyOn(usePlayer.getState(), 'setRepeat').mockImplementation(() => {});
+    const muteSpy = vi.spyOn(usePlayer.getState(), 'toggleMute').mockImplementation(() => {});
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+
+    await act(async () => {
+      usePlayer.setState({
+        nowPlaying: {
+          videoId: 'v1',
+          title: 'Track 1',
+          artist: 'Artist 1',
+          artworkUrl: null,
+          durationSec: 180,
+          streamInfo: null,
+          stream: null,
+        },
+        status: 'playing',
+        shuffle: true,
+        repeat: 'one',
+        muted: true,
+        queue: [{ entryId: '1', track: song, tier: 'context', source: { title: 'Test', type: 'other' } }],
+        index: 0,
+      });
+    });
+
+    expect(trayUpdates.at(-1)).toEqual({
+      hasTrack: true,
+      playing: true,
+      hasNext: true,
+      shuffle: true,
+      repeat: 'one',
+      muted: true,
+      canRate: false,
+      canRadio: true,
+      radioActive: false,
+      liked: false,
+      title: 'Track 1',
+      artist: 'Artist 1',
+      artworkUrl: null,
+    });
+
+    for (const listener of trayActionListeners) {
+      listener('repeatAll');
+      listener('toggleMute');
+    }
+    expect(setRepeatSpy).toHaveBeenCalledWith('all');
+    expect(muteSpy).toHaveBeenCalledTimes(1);
+
+    setRepeatSpy.mockRestore();
+    muteSpy.mockRestore();
+  });
+
+  it('likes tracks and adds to playlists directly from tray actions and RPCs when signed in', async () => {
+    authStatusMock = { state: 'ready', auth: { signedIn: true, active: { id: '0:own' } } };
+    likeStatusMock = 'INDIFFERENT';
+    setTrackLikedSpy.mockClear();
+    fetchPlaylistOptionsSpy.mockClear();
+    addToPlaylistSpy.mockClear();
+    trayRpcResults.length = 0;
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+
+    await act(async () => {
+      usePlayer.setState({
+        nowPlaying: {
+          videoId: 'v-like-1',
+          title: 'Track Like',
+          artist: 'Artist Like',
+          artworkUrl: null,
+          durationSec: 180,
+          streamInfo: null,
+          stream: null,
+        },
+        status: 'playing',
+      });
+    });
+
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('toggleLike');
+    });
+
+    expect(setTrackLikedSpy).toHaveBeenCalledWith('v-like-1', true);
+    expect(trayUpdates.at(-1)).toMatchObject({ canRate: true, liked: true });
+
+    await act(async () => {
+      for (const listener of trayRpcListeners) {
+        await listener({ id: 10, type: 'getPlaylists' });
+        await listener({ id: 11, type: 'addToPlaylist', playlistId: 'PL1' });
+      }
+    });
+
+    expect(fetchPlaylistOptionsSpy).toHaveBeenCalledWith('v-like-1');
+    expect(addToPlaylistSpy).toHaveBeenCalledWith('PL1', 'v-like-1');
+    expect(trayRpcResults).toContainEqual({
+      id: 10,
+      ok: true,
+      playlists: [{ playlistId: 'PL1', title: 'Favorites' }],
+    });
+    expect(trayRpcResults).toContainEqual({ id: 11, ok: true });
+  });
+
+  it('opens artist page, album page, or fullscreen fallback from tray header clicks', async () => {
+    navigateSpy.mockClear();
+    trackLinksMock = null;
+    useUi.setState({ fullScreen: false, fullScreenPhase: 'closed' });
+
+    await act(async () => {
+      root.render(createElement(Harness, { tick: 1 }));
+    });
+
+    await act(async () => {
+      usePlayer.setState({
+        queue: [
+          {
+            entryId: 'e1',
+            track: {
+              ...song,
+              videoId: 'v-album-1',
+              artists: [{ name: 'Radiohead', id: 'UC_RADIOHEAD' }],
+              album: { name: 'OK Computer', id: 'MPREb_OKC' },
+            },
+            tier: 'context',
+            source: null,
+          },
+        ],
+        index: 0,
+        nowPlaying: {
+          videoId: 'v-album-1',
+          title: 'Let Down',
+          artist: 'Radiohead',
+          artworkUrl: null,
+          durationSec: 299,
+          streamInfo: null,
+          stream: null,
+        },
+        status: 'playing',
+      });
+    });
+
+    useUi.getState().setFullScreen(true);
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('openArtist');
+    });
+    await vi.waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith('/artist/UC_RADIOHEAD');
+    });
+    expect(useUi.getState().fullScreenPhase).toBe('closing');
+
+    navigateSpy.mockClear();
+    useUi.setState({ fullScreen: true, fullScreenPhase: 'open' });
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('openSong');
+    });
+    await vi.waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith('/album/MPREb_OKC');
+    });
+    expect(useUi.getState().fullScreenPhase).toBe('closing');
+
+    navigateSpy.mockClear();
+    useUi.setState({ fullScreen: false, fullScreenPhase: 'closed' });
+    await act(async () => {
+      usePlayer.setState({
+        queue: [
+          {
+            entryId: 'e2',
+            track: {
+              ...song,
+              videoId: 'v-single-1',
+              artists: [{ name: 'Solo Artist', id: 'UC_SOLO' }],
+              album: null,
+            },
+            tier: 'context',
+            source: null,
+          },
+        ],
+        index: 0,
+        nowPlaying: {
+          videoId: 'v-single-1',
+          title: 'Live Clip',
+          artist: 'Solo Artist',
+          artworkUrl: null,
+          durationSec: 180,
+          streamInfo: null,
+          stream: null,
+        },
+      });
+    });
+
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('openSong');
+    });
+    await vi.waitFor(() => {
+      expect(useUi.getState().fullScreen).toBe(true);
+    });
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    const normalTail = {
+      entryId: 'e-tail',
+      track: { ...song, videoId: 'v-tail-2', title: 'Next Album Song' },
+      tier: 'context' as const,
+      source: { title: 'Original Album', type: 'album' as const, id: 'MPREb_ORIG' },
+    };
+    await act(async () => {
+      usePlayer.setState({
+        queue: [
+          {
+            entryId: 'e2',
+            track: {
+              ...song,
+              videoId: 'v-single-1',
+              artists: [{ name: 'Solo Artist', id: 'UC_SOLO' }],
+              album: null,
+            },
+            tier: 'context',
+            source: { title: 'Original Album', type: 'album', id: 'MPREb_ORIG' },
+          },
+          normalTail,
+        ],
+        index: 0,
+        radioActive: false,
+        nowPlaying: {
+          videoId: 'v-single-1',
+          title: 'Live Clip',
+          artist: 'Solo Artist',
+          artworkUrl: null,
+          durationSec: 180,
+          streamInfo: null,
+          stream: null,
+        },
+      });
+    });
+
+    const stopRadioSpy = vi.spyOn(usePlayer.getState(), 'stopRadio');
+    const startRadioSpy = vi.spyOn(usePlayer.getState(), 'startRadio').mockImplementation(async (track) => {
+      // Simulate real startRadio snapshot + replacement without network fetch.
+      usePlayer.setState((s) => ({
+        queue: [
+          s.queue[s.index]!,
+          {
+            entryId: 'r1',
+            track: { ...song, videoId: 'v-radio-1', title: 'Radio Track' },
+            tier: 'context',
+            source: { title: `${track.title} Radio`, type: 'radio', id: `RDAMVM${track.videoId}` },
+          },
+        ],
+        index: 0,
+        radioActive: true,
+      }));
+    });
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('startRadio');
+    });
+    expect(startRadioSpy).toHaveBeenCalledWith(expect.objectContaining({ videoId: 'v-single-1' }));
+    expect(trayUpdates.at(-1)).toMatchObject({ canRadio: true, radioActive: true });
+
+    // Clicking again while active cancels radio and turns the glow off.
+    await act(async () => {
+      for (const listener of trayActionListeners) listener('startRadio');
+    });
+    expect(stopRadioSpy).toHaveBeenCalledTimes(1);
+    expect(usePlayer.getState().radioActive).toBe(false);
+    expect(trayUpdates.at(-1)).toMatchObject({ canRadio: true, radioActive: false });
+    startRadioSpy.mockRestore();
+    stopRadioSpy.mockRestore();
+  });
+
+  it('restores the previous normal queue when stopRadio cancels an active radio', async () => {
+    const first = { ...song, videoId: 'v-album-a', title: 'Track A' };
+    const second = { ...song, videoId: 'v-album-b', title: 'Track B' };
+    const origSource = { title: 'Normal Album', type: 'album' as const, id: 'MPREb_NORM' };
+    usePlayer.setState({
+      queue: [
+        { entryId: 'orig-1', track: first, tier: 'context', source: origSource },
+        { entryId: 'orig-2', track: second, tier: 'context', source: origSource },
+      ],
+      index: 0,
+      radioActive: false,
+      nowPlaying: {
+        videoId: first.videoId,
+        title: first.title,
+        artist: 'Test Artist',
+        artworkUrl: null,
+        durationSec: 200,
+        streamInfo: null,
+        stream: null,
+      },
+    });
+
+    await usePlayer.getState().startRadio(first);
+    expect(usePlayer.getState().radioActive).toBe(true);
+    expect(usePlayer.getState().queue.map((e) => e.track.videoId)).toEqual(['v-album-a', 'v-radio-99']);
+
+    usePlayer.getState().stopRadio();
+    expect(usePlayer.getState().radioActive).toBe(false);
+    expect(usePlayer.getState().queue.map((e) => e.track.videoId)).toEqual(['v-album-a', 'v-album-b']);
+    expect(usePlayer.getState().index).toBe(0);
   });
 });

@@ -34,6 +34,16 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
   downloads: {
     save: (name: string, extension: string, bytes: Uint8Array) =>
       ipcRenderer.invoke('bitchord-downloads:save', name, extension, bytes),
+    saveLyrics: (name: string, extension: string, content: string) =>
+      ipcRenderer.invoke('bitchord-downloads:save-lyrics', name, extension, content),
+    readLyrics: (path: string) => ipcRenderer.invoke('bitchord-downloads:read-lyrics', path),
+    saveAnimatedArt: (name: string, extension: string, bytes: Uint8Array) =>
+      ipcRenderer.invoke('bitchord-downloads:save-animated-art', name, extension, bytes),
+    findAnimatedArt: (query: { songPath?: string | null; title?: string | null; artist?: string | null; album?: string | null }) =>
+      ipcRenderer.invoke('bitchord-downloads:find-animated-art', query),
+    exists: (path: string) => ipcRenderer.invoke('bitchord-downloads:exists', path),
+    list: () => ipcRenderer.invoke('bitchord-downloads:list'),
+    remove: (path: string) => ipcRenderer.invoke('bitchord-downloads:remove', path),
     reveal: (path: string | null) => ipcRenderer.invoke('bitchord-downloads:reveal', path),
   },
   config: {
@@ -57,6 +67,75 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       ipcRenderer.on('bitchord-playback:thumbar-action', handler);
       return () => ipcRenderer.removeListener('bitchord-playback:thumbar-action', handler);
     },
+    updateTray: (state: {
+      hasTrack: boolean;
+      playing: boolean;
+      hasNext: boolean;
+      shuffle: boolean;
+      repeat: 'off' | 'all' | 'one';
+      muted: boolean;
+      canRate: boolean;
+      canRadio?: boolean;
+      radioActive?: boolean;
+      liked: boolean;
+      title: string | null;
+      artist: string | null;
+      artworkUrl: string | null;
+    }) => ipcRenderer.send('bitchord-playback:tray', state),
+    onTrayAction: (
+      callback: (
+        action:
+          | 'togglePlay'
+          | 'previous'
+          | 'next'
+          | 'toggleShuffle'
+          | 'cycleRepeat'
+          | 'repeatOff'
+          | 'repeatAll'
+          | 'repeatOne'
+          | 'toggleMute'
+          | 'toggleLike'
+          | 'startRadio'
+          | 'openArtist'
+          | 'openSong',
+      ) => void,
+    ) => {
+      const handler = (
+        _event: unknown,
+        action:
+          | 'togglePlay'
+          | 'previous'
+          | 'next'
+          | 'toggleShuffle'
+          | 'cycleRepeat'
+          | 'repeatOff'
+          | 'repeatAll'
+          | 'repeatOne'
+          | 'toggleMute'
+          | 'toggleLike'
+          | 'startRadio'
+          | 'openArtist'
+          | 'openSong',
+      ) => callback(action);
+      ipcRenderer.on('bitchord-playback:tray-action', handler);
+      return () => ipcRenderer.removeListener('bitchord-playback:tray-action', handler);
+    },
+    onTrayRpc: (
+      callback: (request: { id: number; type: 'getPlaylists' } | { id: number; type: 'addToPlaylist'; playlistId: string }) => void,
+    ) => {
+      const handler = (
+        _event: unknown,
+        request: { id: number; type: 'getPlaylists' } | { id: number; type: 'addToPlaylist'; playlistId: string },
+      ) => callback(request);
+      ipcRenderer.on('bitchord-playback:tray-rpc', handler);
+      return () => ipcRenderer.removeListener('bitchord-playback:tray-rpc', handler);
+    },
+    sendTrayRpcResult: (result: {
+      id: number;
+      ok: boolean;
+      playlists?: { playlistId: string; title: string }[];
+      error?: string;
+    }) => ipcRenderer.send('bitchord-playback:tray-rpc-result', result),
   },
   connect: {
     snapshot: () => ipcRenderer.invoke('bitchord-connect:snapshot'),
@@ -86,6 +165,7 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       return () => ipcRenderer.removeListener('bitchord-desktop:window-state', handler);
     },
   },
+  openExternal: (url: string) => ipcRenderer.send('bitchord-desktop:open-external', url),
   // Bit-Perfect (WASAPI Exclusive) is Windows-only: elsewhere the page sees no bridge and keeps shared output.
   exclusiveAudio: process.platform !== 'win32' ? undefined : {
     supported: () => ipcRenderer.invoke('bitchord-exclusive:supported'),

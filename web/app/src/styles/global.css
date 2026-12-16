@@ -62,6 +62,12 @@
   --animate-lossless-resolve: lossless-resolve 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-lossless-seal: lossless-seal 0.18s ease-out 0.44s both;
   --animate-lossless-bloom: lossless-bloom 0.42s var(--spring-hero) 0.36s both;
+  /* Version conversion (Convert to Audio/Video) scrubber sheen, matching Android ThinSlider. */
+  --animate-scrubber-sheen: scrubber-sheen 1s linear infinite alternate;
+  --animate-scrubber-sheen-in: scrubber-sheen-in 0.45s cubic-bezier(0.4, 0, 0.2, 1) both;
+  --animate-bitperfect-wave: bitperfect-wave 1.5s cubic-bezier(0.4, 0, 0.25, 1) infinite;
+  --animate-bitperfect-resolve: bitperfect-resolve 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+  --animate-bitperfect-bloom: lossless-bloom 0.55s var(--spring-hero) 1.08s both;
 
   @keyframes menu-in {
     from {
@@ -258,6 +264,36 @@
     }
     45% {
       transform: scale(1.09);
+    }
+  }
+  @keyframes scrubber-sheen {
+    from {
+      transform: translate3d(-100%, 0, 0);
+    }
+    to {
+      transform: translate3d(294.12%, 0, 0);
+    }
+  }
+  @keyframes scrubber-sheen-in {
+    from {
+      opacity: 0;
+      transform: scaleX(0);
+    }
+  }
+  @keyframes bitperfect-wave {
+    0% {
+      stroke-dashoffset: 1;
+    }
+    100% {
+      stroke-dashoffset: -1;
+    }
+  }
+  @keyframes bitperfect-resolve {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
     }
   }
 }

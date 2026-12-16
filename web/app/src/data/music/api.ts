@@ -177,10 +177,10 @@ export async function fetchBrowse({ browseId, params }: BrowseLink): Promise<Bro
 
 // ---- Signed in (prompt §5.3) ------------------------------------------------------
 
-type Raw = Record<string, unknown>;
+export type Raw = Record<string, unknown>;
 
 /** Every object stored under [key], anywhere inside a raw response. */
-function collect(root: unknown, key: string, out: Raw[] = []): Raw[] {
+export function collect(root: unknown, key: string, out: Raw[] = []): Raw[] {
   if (Array.isArray(root)) for (const item of root) collect(item, key, out);
   else if (root && typeof root === 'object') {
     for (const [k, v] of Object.entries(root)) {
@@ -191,7 +191,7 @@ function collect(root: unknown, key: string, out: Raw[] = []): Raw[] {
   return out;
 }
 
-function runsText(node: unknown): string {
+export function runsText(node: unknown): string {
   const n = node as { runs?: { text?: string }[]; simpleText?: string } | undefined;
   return n?.runs?.map((r) => r.text ?? '').join('') ?? n?.simpleText ?? '';
 }
@@ -306,11 +306,17 @@ export async function fetchPlaylistOptions(videoId: string): Promise<PlaylistOpt
     .filter((option) => option.playlistId && option.playlistId !== LIKED_MUSIC_PLAYLIST && option.title);
 }
 
-export async function addToPlaylist(playlistId: string, videoId: string): Promise<void> {
+export async function addToPlaylist(playlistId: string, videoId: string | string[]): Promise<void> {
+  const ids = (Array.isArray(videoId) ? videoId : [videoId]).filter(Boolean);
+  if (ids.length === 0) return;
   const yt = await getSignedInnertube();
   await yt.actions.execute('/browse/edit_playlist', {
     playlistId: playlistId.replace(/^VL/, ''),
-    actions: [{ action: 'ACTION_ADD_VIDEO', addedVideoId: videoId, dedupeOption: 'DEDUPE_OPTION_SKIP' }],
+    actions: ids.map((id) => ({
+      action: 'ACTION_ADD_VIDEO',
+      addedVideoId: id,
+      dedupeOption: 'DEDUPE_OPTION_SKIP',
+    })),
     client: 'YTMUSIC',
   });
 }

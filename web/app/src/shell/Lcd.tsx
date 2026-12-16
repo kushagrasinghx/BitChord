@@ -16,6 +16,7 @@ import { albumPageFor, artistPageFor } from './nowPlayingLinks';
 import { MixWindowHighlight } from './NerdStats';
 import { QualityBadge } from './QualityBadge';
 import { useScrubber } from './useScrubber';
+import { VersionLoadingSheen, useVersionSwitching } from './VersionSheen';
 
 // The title and each artist: plain until hovered, then underlined on their own.
 export const pageLink = 'cursor-pointer text-start hover:underline focus-visible:underline aria-busy:cursor-progress';
@@ -207,6 +208,7 @@ function Progress() {
   // Pause the miniplayer's rAF scrubber while the full-screen player is open; resume as soon as it starts closing.
   const fullScreenOpen = useUi((s) => s.fullScreenPhase === 'open');
   const { bar, elapsed, remaining, dragging, handlers } = useScrubber(fullScreenOpen);
+  const { sheenVisible } = useVersionSwitching();
   return (
     // The hit area: taller than the 2px line it carries.
     <div
@@ -222,7 +224,14 @@ function Progress() {
         aria-hidden="true"
       >
         <MixWindowHighlight />
-        <div ref={bar} className="relative size-full origin-left [transform:scaleX(0)] bg-secondary" />
+        <div
+          className={`size-full transition-opacity duration-[450ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${
+            sheenVisible ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <div ref={bar} className="relative size-full origin-left [transform:scaleX(0)] bg-secondary" />
+        </div>
+        <VersionLoadingSheen visible={sheenVisible} />
       </div>
     </div>
   );

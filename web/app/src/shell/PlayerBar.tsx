@@ -16,20 +16,24 @@ import { TrackMenu } from '@/components/music/TrackMenu';
 import { highestArtwork } from '@/lib/artwork';
 import { meshPalette } from '@/lib/meshPalette';
 import { usePlayer } from '@/state/player';
+import { DevicesButton } from '@/connect/DevicesButton';
 import { useUi } from '@/state/ui';
 import { preloadFullScreenPlayer } from './fullScreenLoader';
 import { Lcd } from './Lcd';
 import { warmMeshBackdrop } from './MeshBackdrop';
 import { fadeForVolume, VOLUME_LEAVE_GRACE_MS, VolumeControl } from './VolumeControl';
+import { useVersionSwitching } from './VersionSheen';
 
 const control = 'grid place-items-center rounded-[6px] transition-colors disabled:opacity-40';
 // Shuffle and repeat: secondary, and white/primary when active (never red key colour).
 const toggle = `${control} size-7 text-secondary hover:text-primary aria-pressed:bg-quinary aria-pressed:text-primary`;
 const transport = `${control} size-7 text-primary`;
-const action =
-  'grid h-7 w-6 place-items-center rounded-[6px] text-secondary transition-colors hover:text-primary aria-pressed:bg-quinary aria-pressed:text-primary';
+const actionBase =
+  'grid h-7 w-6 place-items-center rounded-[6px] text-secondary transition-colors hover:text-primary aria-pressed:text-primary';
+const action = `${actionBase} aria-pressed:bg-quinary`;
 // The actions the volume level slides in over: they fade out while it's open.
 const fading = `${action} ${fadeForVolume}`;
+const fadingFavorite = `${actionBase} ${fadeForVolume}`;
 
 /** The floating glass player pill (report ┬º1). */
 export function PlayerBar() {
@@ -37,6 +41,7 @@ export function PlayerBar() {
   const toggleSidePanel = useUi((s) => s.toggleSidePanel);
   const fullScreenPhase = useUi((s) => s.fullScreenPhase);
   const setFullScreen = useUi((s) => s.setFullScreen);
+  // While a phone plays (BitChord Connect) the store mirrors it, so this is the phone's track then.
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
   const artworkUrl = usePlayer((s) => s.nowPlaying?.artworkUrl ?? null);
@@ -46,7 +51,9 @@ export function PlayerBar() {
     return entry && entry.videoId === s.nowPlaying?.videoId ? entry : null;
   });
   const playing = usePlayer((s) => s.status === 'playing');
-  const loading = usePlayer((s) => s.status === 'loading' || s.status === 'buffering');
+  const statusLoading = usePlayer((s) => s.status === 'loading' || s.status === 'buffering');
+  const { switching } = useVersionSwitching();
+  const loading = statusLoading || switching;
   const hasNext = usePlayer((s) => s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0));
   const shuffle = usePlayer((s) => s.shuffle);
   const repeat = usePlayer((s) => s.repeat);
@@ -244,7 +251,7 @@ export function PlayerBar() {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setVolumeOpen(false);
           }}
         >
-          <FavoriteButton videoId={videoId} className={fading} />
+          <FavoriteButton videoId={videoId} className={fadingFavorite} />
           {track && <TrackMenu track={track} className={fading} placement="above-end" variant="now-playing" />}
           {/* Always here: the panel itself says whether this track has lyrics, and from where. */}
           <button className={fading} aria-label="Lyrics" aria-pressed={sidePanel === 'lyrics'} onClick={() => toggleSidePanel('lyrics')}>
@@ -258,6 +265,8 @@ export function PlayerBar() {
           >
             <UpNextIcon size={18} />
           </button>
+          {/* BitChord Connect: last before the volume, which must stay last for its slider to sit right. */}
+          <DevicesButton className={fading} />
           <VolumeControl
             open={volumeOpen}
             onOpen={() => {

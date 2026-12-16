@@ -1,3 +1,4 @@
+import { fallbackExclusiveCapabilities } from '@/desktop';
 import { qualityOf } from '@/shell/quality';
 import type { AudioPipelineRuntime, NowPlaying } from '@/state/player';
 
@@ -99,9 +100,17 @@ function qualitySubtitle(input: AudioPipelineInput): string {
 }
 
 function bitExactVerdict(input: AudioPipelineInput): string {
-  const { nowPlaying, runtime, volume, muted, mixing } = input;
+  const { nowPlaying, runtime, volume, muted, mixing, platform } = input;
   const stream = nowPlaying?.stream ?? null;
   if (!stream) return '—';
+  const ext = runtime.exclusive;
+  if (ext?.active) {
+    const caps = fallbackExclusiveCapabilities(platform);
+    if (!isLosslessCodec(stream.codec, stream.bitDepth)) {
+      return `Pass-through (lossy ${stream.codec ?? 'source'} via ${caps.backendLabel})`;
+    }
+    return `Yes — ${caps.backendLabel} (${ext.outputBitDepth}-bit · ${formatSampleRate(ext.outputSampleRateHz)})`;
+  }
   if (!isLosslessCodec(stream.codec, stream.bitDepth)) {
     return 'No — lossy compressed source';
   }
@@ -111,6 +120,9 @@ function bitExactVerdict(input: AudioPipelineInput): string {
   if (mixing || runtime.deckGain < 0.999) return 'No — active mix gain';
   if (runtime.playbackRate != null && Math.abs(runtime.playbackRate - 1) > 0.001) {
     return 'No — phase-lock rate nudge';
+  }
+  if (runtime.exclusiveFallbackReason) {
+    return `No — ${runtime.exclusiveFallbackReason}`;
   }
   if (
     runtime.outputSampleRateHz != null &&
@@ -126,12 +138,16 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
   const { nowPlaying, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing } = input;
   const stream = nowPlaying?.stream ?? null;
   const lossless = isLosslessCodec(stream?.codec, stream?.bitDepth);
+  const ext = runtime.exclusive?.active ? runtime.exclusive : null;
+  const caps = fallbackExclusiveCapabilities(input.platform);
 
   const sourceValue = !stream
     ? '—'
-    : stream.mode === 'addon'
-      ? stream.client
-      : `YouTube (${stream.client})`;
+    : stream.mode === 'local'
+      ? 'Local Storage'
+      : stream.mode === 'addon'
+        ? stream.client
+        : `YouTube (${stream.client})`;
 
   const formatValue = !stream
     ? '—'
@@ -150,57 +166,95 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
 
   const decoderValue = !stream
     ? '—'
-    : stream.mode === 'SABR'
-      ? 'Shaka SABR / Chromium'
-      : stream.mode === 'direct'
-        ? 'Shaka DASH / Chromium'
-        : 'Chromium Media Engine';
-  const decoderOutValue = !stream ? '—' : runtime.webAudioActive ? 'Float32 PCM' : 'System PCM';
+    : ext
+      ? caps.decoderLabel
+      : stream.mode === 'SABR'
+        ? 'Shaka SABR / Chromium'
+        : stream.mode === 'direct'
+          ? 'Shaka DASH / Chromium'
+          : 'Chromium Media Engine';
+  const decoderOutValue = !stream
+    ? '—'
+    : ext
+      ? `${ext.outputBitDepth}-bit Integer PCM`
+      : runtime.webAudioActive
+        ? 'Float32 PCM'
+        : 'System PCM';
 
-  const inRate = formatSampleRate(stream?.sampleRateHz);
-  const outRate = runtime.outputSampleRateHz
-    ? formatSampleRate(runtime.outputSampleRateHz)
-    : stream
-      ? 'System'
-      : '—';
+  const inRate = formatSampleRate(ext ? ext.sourceSampleRateHz : stream?.sampleRateHz);
+  const outRate = ext
+    ? formatSampleRate(ext.outputSampleRateHz)
+    : runtime.outputSampleRateHz
+      ? formatSampleRate(runtime.outputSampleRateHz)
+      : stream
+        ? 'System'
+        : '—';
   const ioRateValue = !stream ? '—' : `${inRate} → ${outRate}`;
-  const bothRatesKnown = Boolean(stream?.sampleRateHz && runtime.outputSampleRateHz);
-  const ratesMatch = bothRatesKnown && stream!.sampleRateHz === runtime.outputSampleRateHz;
+  const bothRatesKnown = Boolean((ext ? ext.sourceSampleRateHz : stream?.sampleRateHz) && runtime.outputSampleRateHz);
+  const ratesMatch = ext
+    ? ext.sourceSampleRateHz === ext.outputSampleRateHz
+    : bothRatesKnown && stream!.sampleRateHz === runtime.outputSampleRateHz;
   const resamplerType = !stream
     ? '—'
-    : !runtime.webAudioActive
-      ? 'OS Audio Mixer'
+    : ext
+      ? 'None (Hardware Pass-through)'
+      : !runtime.webAudioActive
+        ? 'OS Audio Mixer'
+        : ratesMatch
+          ? 'None (Passthrough)'
+          : 'Web Audio SRC';
+  const resamplerQuality = !stream || !bothRatesKnown
+    ? '—'
+    : ext
+      ? 'Bit-Exact Pass-through'
       : ratesMatch
-        ? 'None (Passthrough)'
-        : 'Web Audio SRC';
-  const resamplerQuality = !stream || !bothRatesKnown ? '—' : ratesMatch ? 'Passthrough' : 'Resampled';
+        ? 'Passthrough'
+        : 'Resampled';
 
-  const dspFormat = !stream ? '—' : runtime.webAudioActive ? 'Float32 PCM' : 'System Mixer';
-  const loudnessValue =
-    nowPlaying?.loudnessDb != null
+  const dspFormat = !stream
+    ? '—'
+    : ext
+      ? `${ext.outputBitDepth}-bit in ${ext.outputContainerBits}-bit Integer`
+      : runtime.webAudioActive
+        ? 'Float32 PCM'
+        : 'System Mixer';
+  const loudnessValue = ext
+    ? 'Bypassed (Unity)'
+    : nowPlaying?.loudnessDb != null
       ? `${nowPlaying.loudnessDb >= 0 ? '+' : ''}${nowPlaying.loudnessDb.toFixed(1)} dB (source)`
       : 'Flat';
-  const blendValue = mixing
-    ? 'AutoMix Loop Mix'
-    : runtime.deckGain < 0.999
-      ? 'Crossfade Active'
-      : automix
-        ? `AutoMix (${automixBars} bars)`
-        : crossfadeSec > 0
-          ? `Crossfade (${crossfadeSec}s)`
-          : 'Bypassed';
-  const gainValue = muted ? 'Muted (0%)' : `${Math.round(Math.min(1, Math.max(0, volume)) * 100)}%`;
-  const latencyTotalMs =
-    runtime.outputLatencyMs != null || runtime.baseLatencyMs != null
+  const blendValue = ext
+    ? 'Bypassed (Exclusive Mode)'
+    : mixing
+      ? 'AutoMix Loop Mix'
+      : runtime.deckGain < 0.999
+        ? 'Crossfade Active'
+        : automix
+          ? `AutoMix (${automixBars} bars)`
+          : crossfadeSec > 0
+            ? `Crossfade (${crossfadeSec}s)`
+            : 'Bypassed';
+  const gainValue = ext
+    ? muted
+      ? 'Muted (Hardware Silence)'
+      : 'Bypassed (Unity 100%)'
+    : muted
+      ? 'Muted (0%)'
+      : `${Math.round(Math.min(1, Math.max(0, volume)) * 100)}%`;
+  const latencyTotalMs = ext
+    ? Math.round(ext.latencyMs)
+    : runtime.outputLatencyMs != null || runtime.baseLatencyMs != null
       ? (runtime.outputLatencyMs ?? 0) + (runtime.baseLatencyMs ?? 0)
       : null;
-  const latencyValue =
-    latencyTotalMs != null
+  const latencyValue = ext
+    ? `${ext.latencyMs.toFixed(1)} ms (${ext.bufferFrames} frames)`
+    : latencyTotalMs != null
       ? `${latencyTotalMs} ms`
       : runtime.bufferedAheadSec != null
         ? `${runtime.bufferedAheadSec.toFixed(1)}s buffered`
         : '—';
-  const outputApi = runtime.webAudioActive ? 'Web Audio API' : 'HTMLAudioElement';
+  const outputApi = ext ? caps.backendLabel : runtime.webAudioActive ? 'Web Audio API' : 'HTMLAudioElement';
+  const bitExactGood = Boolean(ext && isLosslessCodec(stream?.codec, stream?.bitDepth));
 
   const outputRateParts = [
     runtime.outputSampleRateHz ? formatSampleRate(runtime.outputSampleRateHz) : null,
@@ -251,16 +305,27 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
           { label: 'Output gain', value: gainValue },
           { label: 'Latency', value: latencyValue },
           { label: 'Output API', value: outputApi },
-          { label: 'Bit-exact', value: bitExactVerdict(input), accent: 'muted' },
+          { label: 'Bit-exact', value: bitExactVerdict(input), accent: bitExactGood ? 'good' : 'muted' },
         ],
       },
       {
         id: 'output',
         title: 'Output Device',
         rows: [
-          { label: 'Device', value: input.outputDeviceLabel || 'System Default' },
-          { label: 'Transport', value: transportLabel(input.isDesktop, input.platform) },
-          { label: 'Mixer out', value: outputRateParts.length > 0 ? outputRateParts.join(' · ') : 'System Default' },
+          { label: 'Device', value: ext?.deviceName || input.outputDeviceLabel || 'System Default' },
+          {
+            label: 'Transport',
+            value: ext ? `${caps.osName} ${caps.backendLabel} · Direct Hardware` : transportLabel(input.isDesktop, input.platform),
+          },
+          {
+            label: 'Mixer out',
+            value: ext
+              ? `Bypassed (${ext.outputBitDepth}-bit · ${formatSampleRate(ext.outputSampleRateHz)})`
+              : outputRateParts.length > 0
+                ? outputRateParts.join(' · ')
+                : 'System Default',
+            accent: ext ? 'good' : undefined,
+          },
         ],
       },
     ],

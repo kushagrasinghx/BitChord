@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark" />
+    <title>BitChord Tray</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&display=swap"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+        overflow: hidden;
+        font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        color: rgba(255, 255, 255, 0.92);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .stage {
+        padding: 0;
+      }
+
+      .card {
+        position: relative;
+        width: 268px;
+        border-radius: 16px;
+        overflow: hidden;
+        isolation: isolate;
+        transform: translateZ(0);
+        background: #18181c;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+      }
+
+      .glow {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 112px;
+        object-fit: cover;
+        opacity: 0;
+        filter: blur(26px) saturate(1.75) brightness(0.75);
+        transform: scale(1.25);
+        pointer-events: none;
+        -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85) 0%, transparent 100%);
+        mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85) 0%, transparent 100%);
+      }
+
+      .glow.visible {
+        opacity: 0.42;
+      }
+
+      .surface {
+        position: relative;
+        z-index: 1;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 45%, rgba(0, 0, 0, 0.1) 100%);
+      }
+
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 12px 8px;
+      }
+
+      .art-wrap {
+        position: relative;
+        width: 42px;
+        height: 42px;
+        padding: 0;
+        border: 0;
+        flex: none;
+        border-radius: 8px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.08);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        box-shadow:
+          inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
+          0 4px 12px rgba(0, 0, 0, 0.35);
+      }
+
+      .art-wrap:disabled {
+        cursor: default;
+      }
+
+      .art-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: none;
+      }
+
+      .art-img.visible {
+        display: block;
+      }
+
+      .art-fallback {
+        color: rgba(255, 255, 255, 0.55);
+      }
+
+      .meta {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .title {
+        border: 0;
+        padding: 0;
+        background: transparent;
+        font: inherit;
+        font-size: 13.5px;
+        line-height: 18px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: rgba(255, 255, 255, 0.94);
+        text-align: left;
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+        transition: color 0.1s ease;
+      }
+
+      .title:hover:not(:disabled) {
+        color: #ffffff;
+        text-decoration: underline;
+        text-decoration-color: rgba(255, 255, 255, 0.45);
+        text-underline-offset: 2px;
+      }
+
+      .artist {
+        border: 0;
+        padding: 0;
+        background: transparent;
+        font: inherit;
+        margin-top: 1px;
+        font-size: 12px;
+        line-height: 16px;
+        color: rgba(255, 255, 255, 0.62);
+        text-align: left;
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+        transition: color 0.1s ease;
+      }
+
+      .artist:hover:not(:disabled) {
+        color: rgba(255, 255, 255, 0.9);
+        text-decoration: underline;
+        text-decoration-color: rgba(255, 255, 255, 0.35);
+        text-underline-offset: 2px;
+      }
+
+      .title:disabled,
+      .artist:disabled {
+        cursor: default;
+      }
+
+      .eq {
+        display: none;
+        align-items: flex-end;
+        gap: 2px;
+        height: 14px;
+        padding-right: 2px;
+        flex: none;
+      }
+
+      .eq.visible {
+        display: flex;
+      }
+
+      .eq span {
+        width: 3px;
+        height: 100%;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.92);
+        transform-origin: bottom;
+      }
+
+      @keyframes eq-bar-1 {
+        0% {
+          transform: scaleY(0.38);
+        }
+        100% {
+          transform: scaleY(1);
+        }
+      }
+
+      @keyframes eq-bar-2 {
+        0% {
+          transform: scaleY(0.78);
+        }
+        100% {
+          transform: scaleY(0.28);
+        }
+      }
+
+      @keyframes eq-bar-3 {
+        0% {
+          transform: scaleY(0.52);
+        }
+        100% {
+          transform: scaleY(0.95);
+        }
+      }
+
+      .eq:not(.paused) span:nth-child(1) {
+        animation: eq-bar-1 520ms ease-in-out infinite alternate;
+      }
+      .eq:not(.paused) span:nth-child(2) {
+        animation: eq-bar-2 650ms ease-in-out infinite alternate;
+      }
+      .eq:not(.paused) span:nth-child(3) {
+        animation: eq-bar-3 780ms ease-in-out infinite alternate;
+      }
+
+      .eq.paused span {
+        animation: none;
+        opacity: 0.42;
+      }
+      .eq.paused span:nth-child(1) {
+        transform: scaleY(0.38);
+      }
+      .eq.paused span:nth-child(2) {
+        transform: scaleY(0.74);
+      }
+      .eq.paused span:nth-child(3) {
+        transform: scaleY(0.5);
+      }
+
+      .transport {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 4px 14px 10px;
+      }
+
+      .icon-btn {
+        position: relative;
+        width: 30px;
+        height: 30px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.72);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition:
+          background-color 0.1s ease,
+          color 0.1s ease;
+      }
+
+      .icon-btn:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.1);
+        color: rgba(255, 255, 255, 0.96);
+      }
+
+      .icon-btn:disabled {
+        opacity: 0.32;
+        cursor: default;
+      }
+
+      .icon-btn.active {
+        color: #fa586a;
+        background: rgba(250, 88, 106, 0.14);
+      }
+
+      .icon-btn.active:hover:not(:disabled) {
+        background: rgba(250, 88, 106, 0.22);
+        color: #ff6e7e;
+      }
+
+      .play-btn {
+        width: 36px;
+        height: 36px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.94);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition:
+          background-color 0.1s ease,
+          color 0.1s ease;
+      }
+
+      .play-btn:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.1);
+        color: #ffffff;
+      }
+
+      .play-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+
+      .divider {
+        height: 1px;
+        margin: 0 10px;
+        background: rgba(255, 255, 255, 0.09);
+      }
+
+      .menu {
+        padding: 5px 6px 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+
+      .menu-item {
+        width: 100%;
+        min-height: 32px;
+        border: 0;
+        border-radius: 8px;
+        padding: 4px 9px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.9);
+        font: inherit;
+        font-size: 13px;
+        line-height: 18px;
+        font-weight: 500;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        cursor: pointer;
+        text-align: left;
+        transition:
+          background-color 0.1s ease,
+          color 0.1s ease;
+      }
+
+      .menu-item:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: #ffffff;
+      }
+
+      .menu-item:active {
+        background: rgba(255, 255, 255, 0.14);
+      }
+
+      .menu-item svg {
+        width: 15px;
+        height: 15px;
+        flex: none;
+        color: rgba(255, 255, 255, 0.72);
+      }
+
+      .menu-item:hover svg {
+        color: rgba(255, 255, 255, 0.96);
+      }
+
+      .menu-item .badge {
+        margin-left: auto;
+        font-size: 11px;
+        line-height: 14px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.5);
+      }
+
+      .menu-item.muted-on .badge {
+        color: #fa586a;
+      }
+
+      .menu-item.liked-on svg,
+      .menu-item.radio-on svg {
+        color: #fa586a;
+        filter: drop-shadow(0 0 6px rgba(250, 88, 106, 0.65));
+      }
+
+      .menu-item.liked-on:hover svg,
+      .menu-item.radio-on:hover svg {
+        color: #ff6e7e;
+        filter: drop-shadow(0 0 7px rgba(255, 110, 126, 0.75));
+      }
+
+      .menu-item:disabled {
+        opacity: 0.35;
+        cursor: default;
+        pointer-events: none;
+      }
+
+      .menu-item .chev {
+        margin-left: auto;
+        width: 14px;
+        height: 14px;
+        color: rgba(255, 255, 255, 0.42);
+      }
+
+      .pl-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 40px;
+        padding: 0 8px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+      }
+
+      .pl-back {
+        width: 26px;
+        height: 26px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.8);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        flex: none;
+        transition: background-color 0.1s ease, color 0.1s ease;
+      }
+
+      .pl-back:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+      }
+
+      .pl-back:focus {
+        outline: none;
+      }
+
+      .pl-title {
+        font-size: 13.5px;
+        line-height: 18px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.94);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .pl-list {
+        max-height: 210px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 5px 6px 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        scrollbar-width: none;
+      }
+
+      .pl-list::-webkit-scrollbar {
+        display: none;
+      }
+
+      .pl-empty {
+        padding: 20px 12px;
+        text-align: center;
+        font-size: 12px;
+        line-height: 16px;
+        color: rgba(255, 255, 255, 0.56);
+      }
+
+      .pl-row-name {
+        min-width: 0;
+        flex: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .pl-row-done {
+        margin-left: auto;
+        font-size: 11px;
+        line-height: 14px;
+        font-weight: 600;
+        color: #fa586a;
+        flex: none;
+      }
+
+      .menu-item.danger:hover {
+        background: rgba(255, 69, 58, 0.16);
+        color: #ff6961;
+      }
+
+      .menu-item.danger:hover svg {
+        color: #ff6961;
+      }
+
+      .menu-sep {
+        height: 1px;
+        margin: 4px 4px;
+        background: rgba(255, 255, 255, 0.09);
+      }
+
+      .art-wrap:focus,
+      .title:focus,
+      .artist:focus,
+      .icon-btn:focus,
+      .play-btn:focus,
+      .menu-item:focus {
+        outline: none;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="card" id="card">
+        <img class="glow" id="glow" alt="" referrerpolicy="no-referrer" />
+        <div class="surface">
+          <div id="view-main">
+            <div class="header">
+              <button class="art-wrap" id="art-btn" type="button" disabled aria-label="Open song">
+                <svg class="art-fallback" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18V5l12-2v13" />
+                  <circle cx="6" cy="18" r="3" />
+                  <circle cx="18" cy="16" r="3" />
+                </svg>
+                <img class="art-img" id="art" alt="" referrerpolicy="no-referrer" />
+              </button>
+              <div class="meta">
+                <button class="title" id="title" type="button" disabled>BitChord</button>
+                <button class="artist" id="artist" type="button" disabled>Nothing playing</button>
+              </div>
+              <div class="eq" id="eq" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+            </div>
+
+            <div class="transport">
+              <button class="icon-btn" id="btn-shuffle" type="button" title="Shuffle" aria-label="Shuffle">
+                <svg width="24" height="24" viewBox="2 0 28 28" fill="currentColor" aria-hidden="true">
+                  <path d="M20.767 20.44a.81.81 0 00.49-.183l2.58-2.174c.316-.266.316-.681 0-.955l-2.58-2.183a.81.81 0 00-.49-.183c-.415 0-.673.258-.673.673v1.245h-1.162c-.739 0-1.195-.233-1.718-.847l-1.527-1.801 1.527-1.81c.54-.63.946-.847 1.677-.847h1.203v1.279c0 .407.258.664.673.664a.801.801 0 00.49-.174l2.58-2.175c.316-.266.316-.69 0-.955l-2.58-2.183a.761.761 0 00-.49-.183c-.415 0-.673.258-.673.665v1.386h-1.212c-1.228 0-1.992.34-2.863 1.386l-1.412 1.668-1.469-1.751c-.805-.946-1.569-1.303-2.747-1.303H8.896c-.53 0-.896.348-.896.838s.365.838.896.838h1.437c.697 0 1.162.225 1.685.847l1.519 1.801-1.52 1.81c-.53.623-.954.847-1.643.847H8.896c-.53 0-.896.348-.896.838s.365.838.896.838h1.536c1.179 0 1.901-.356 2.706-1.303l1.478-1.751 1.444 1.718c.822.98 1.627 1.336 2.822 1.336h1.212v1.412c0 .415.258.672.673.672z" />
+                </svg>
+              </button>
+
+              <button class="icon-btn" id="btn-prev" type="button" title="Previous" aria-label="Previous">
+                <svg width="24" height="24" viewBox="2 0 28 28" fill="currentColor" style="transform: scaleX(-1)" aria-hidden="true">
+                  <path d="M18.14 20.68c.365 0 .672-.107 1.038-.323l8.508-4.997c.623-.365.938-.814.938-1.37 0-.564-.307-.988-.938-1.361l-8.508-4.997c-.366-.216-.68-.324-1.046-.324-.73 0-1.337.556-1.337 1.569v4.773c-.108-.399-.406-.73-.904-1.021L7.382 7.632c-.357-.216-.672-.324-1.037-.324-.73 0-1.345.556-1.345 1.569v10.235c0 1.013.614 1.569 1.345 1.569.365 0 .68-.108 1.037-.324l8.509-4.997c.49-.29.796-.631.904-1.038v4.79c0 1.013.615 1.569 1.345 1.569z" />
+                </svg>
+              </button>
+
+              <button class="play-btn" id="btn-play" type="button" title="Play" aria-label="Play">
+                <svg id="icon-play" width="28" height="28" viewBox="2 0 28 28" fill="currentColor" aria-hidden="true">
+                  <path d="M10.345 23.287c.415 0 .763-.15 1.22-.407l12.742-7.404c.838-.481 1.178-.855 1.178-1.46 0-.599-.34-.972-1.178-1.462L11.565 5.158c-.457-.265-.805-.407-1.22-.407-.789 0-1.345.606-1.345 1.57V21.71c0 .971.556 1.577 1.345 1.577z" />
+                </svg>
+                <svg id="icon-pause" width="28" height="28" viewBox="2 0 28 28" fill="currentColor" aria-hidden="true" hidden>
+                  <path d="M13.293 22.772c.955 0 1.436-.481 1.436-1.436V6.677c0-.98-.481-1.427-1.436-1.427h-2.457c-.954 0-1.436.473-1.436 1.427v14.66c-.008.954.473 1.435 1.436 1.435h2.457zm7.87 0c.954 0 1.427-.481 1.427-1.436V6.677c0-.98-.473-1.427-1.428-1.427h-2.465c-.955 0-1.428.473-1.428 1.427v14.66c0 .954.473 1.435 1.428 1.435h2.465z" />
+                </svg>
+              </button>
+
+              <button class="icon-btn" id="btn-next" type="button" title="Next" aria-label="Next">
+                <svg width="24" height="24" viewBox="2 0 28 28" fill="currentColor" aria-hidden="true">
+                  <path d="M18.14 20.68c.365 0 .672-.107 1.038-.323l8.508-4.997c.623-.365.938-.814.938-1.37 0-.564-.307-.988-.938-1.361l-8.508-4.997c-.366-.216-.68-.324-1.046-.324-.73 0-1.337.556-1.337 1.569v4.773c-.108-.399-.406-.73-.904-1.021L7.382 7.632c-.357-.216-.672-.324-1.037-.324-.73 0-1.345.556-1.345 1.569v10.235c0 1.013.614 1.569 1.345 1.569.365 0 .68-.108 1.037-.324l8.509-4.997c.49-.29.796-.631.904-1.038v4.79c0 1.013.615 1.569 1.345 1.569z" />
+                </svg>
+              </button>
+
+              <button class="icon-btn" id="btn-repeat" type="button" title="Repeat: Off" aria-label="Repeat">
+                <svg id="icon-repeat" width="24" height="24" viewBox="2 0 28 28" fill="currentColor" aria-hidden="true">
+                  <path d="M9.545 14.272a.856.856 0 00.863-.855v-.448c0-1.004.706-1.677 1.785-1.677h5.005v1.362c0 .407.258.664.673.664a.745.745 0 00.49-.183l2.581-2.166c.316-.266.316-.69 0-.955l-2.581-2.183a.745.745 0 00-.49-.183c-.415 0-.672.258-.672.665v1.294h-4.881c-2.217 0-3.628 1.254-3.628 3.213v.597c0 .474.382.855.855.855zm4.864 5.952c.407 0 .664-.257.664-.664v-1.303h4.881c2.225 0 3.628-1.254 3.628-3.213v-.597a.854.854 0 10-1.71 0v.448c0 1.004-.714 1.677-1.793 1.677h-5.006v-1.353c0-.407-.257-.664-.664-.664a.767.767 0 00-.498.182l-2.573 2.175c-.324.257-.315.68 0 .946l2.573 2.192a.807.807 0 00.498.174z" />
+                </svg>
+                <svg id="icon-repeat-one" width="24" height="24" viewBox="2 0 28 28" fill="currentColor" aria-hidden="true" hidden>
+                  <path d="M9.545 14.273a.84.84 0 00.863-.856v-.448c0-1.004.706-1.677 1.785-1.677h3.403v1.362c0 .407.258.664.673.664a.745.745 0 00.49-.183l2.581-2.166c.316-.266.316-.69 0-.955L16.76 7.831a.745.745 0 00-.49-.183c-.415 0-.673.258-.673.665v1.294h-3.278c-2.217 0-3.628 1.254-3.628 3.213v.597c0 .49.374.855.855.855zm4.864 5.951c.407 0 .664-.257.664-.664v-1.303h4.881c2.225 0 3.628-1.254 3.628-3.213v-.597a.838.838 0 00-.855-.855.833.833 0 00-.855.855v.448c0 1.004-.714 1.677-1.793 1.677h-5.006v-1.353c0-.407-.257-.664-.664-.664a.767.767 0 00-.498.182l-2.573 2.175c-.324.257-.315.68 0 .946l2.573 2.192a.807.807 0 00.498.174z" />
+                  <path d="M22.752 12.313c.473 0 .747-.257.747-.771V8.503c0-.54-.357-.904-.888-.904-.44 0-.698.14-1.038.398l-.838.656c-.2.15-.266.299-.266.473 0 .257.19.465.498.465.133 0 .24-.042.349-.125l.614-.514h.058v2.59c0 .514.274.771.764.771z" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="menu">
+              <button class="menu-item" id="btn-like" type="button">
+                <svg id="icon-like" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
+                  <path d="M13.559 60.051c1.102.86 2.5.565 4.166-.645l14.218-10.455L46.19 59.406c1.666 1.21 3.037 1.505 4.166.645 1.102-.833 1.344-2.204.672-4.166l-5.618-16.718 14.353-10.32c1.666-1.183 2.338-2.42 1.908-3.764-.43-1.29-1.693-1.935-3.763-1.908l-17.605.108-5.348-16.8C34.308 4.496 33.34 3.5 31.944 3.5c-1.372 0-2.34.995-2.984 2.984L23.61 23.283l-17.605-.108c-2.07-.027-3.333.618-3.763 1.908-.457 1.344.242 2.58 1.909 3.763l14.352 10.321-5.617 16.718c-.672 1.962-.43 3.333.672 4.166Zm3.87-5.321c-.054-.054-.027-.081 0-.242l5.349-15.374c.376-1.049.161-1.882-.78-2.527L8.613 27.341c-.134-.08-.161-.134-.134-.215.027-.08.08-.08.242-.08l16.26.295c1.103.027 1.802-.43 2.151-1.532l4.677-15.562c.027-.162.08-.215.134-.215.08 0 .135.053.162.215l4.676 15.562c.35 1.102 1.048 1.559 2.15 1.532l16.261-.296c.162 0 .216 0 .243.081.027.08-.027.134-.135.215l-13.385 9.246c-.94.645-1.156 1.478-.78 2.527l5.35 15.374c.026.161.053.188 0 .242-.055.08-.135.026-.243-.054l-12.928-9.864c-.86-.672-1.855-.672-2.715 0l-12.928 9.864c-.107.08-.188.134-.242.054Z" />
+                </svg>
+                <svg id="icon-liked" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true" hidden>
+                  <path d="M13.559 60.051c1.102.86 2.5.565 4.166-.645l14.218-10.455L46.19 59.406c1.666 1.21 3.037 1.505 4.166.645 1.102-.833 1.344-2.204.672-4.166l-5.618-16.718 14.353-10.32c1.666-1.183 2.338-2.42 1.908-3.764-.43-1.29-1.693-1.935-3.763-1.908l-17.605.108-5.348-16.8C34.308 4.496 33.34 3.5 31.944 3.5c-1.372 0-2.34.995-2.984 2.984L23.61 23.283l-17.605-.108c-2.07-.027-3.333.618-3.763 1.908-.457 1.344.242 2.58 1.909 3.763l14.352 10.321-5.617 16.718c-.672 1.962-.43 3.333.672 4.166Z" />
+                </svg>
+                <span id="like-label">Like</span>
+              </button>
+
+              <button class="menu-item" id="btn-playlists" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4.25 6.5h12.5" />
+                  <path d="M4.25 11.5h12.5" />
+                  <path d="M4.25 16.5h7.25" />
+                  <path d="M17 14v5.5" />
+                  <path d="M14.25 16.75h5.5" />
+                </svg>
+                <span>Add to Playlist</span>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </button>
+
+              <button class="menu-item" id="btn-radio" type="button">
+                <svg id="icon-radio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+                  <path d="M8.75 8.75a4.6 4.6 0 0 0 0 6.5" />
+                  <path d="M15.25 8.75a4.6 4.6 0 0 1 0 6.5" />
+                  <path d="M6.1 6.1a8.35 8.35 0 0 0 0 11.8" />
+                  <path d="M17.9 6.1a8.35 8.35 0 0 1 0 11.8" />
+                </svg>
+                <span>Start Radio</span>
+              </button>
+
+              <button class="menu-item" id="btn-mute" type="button">
+                <svg id="icon-vol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+                <svg id="icon-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <line x1="22" y1="9" x2="16" y2="15" />
+                  <line x1="16" y1="9" x2="22" y2="15" />
+                </svg>
+                <span id="mute-label">Mute</span>
+                <span class="badge" id="mute-badge" hidden>Muted</span>
+              </button>
+
+              <button class="menu-item" id="btn-show" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <path d="m9 14 6-6" />
+                  <path d="M10 8h5v5" />
+                </svg>
+                <span>Open BitChord</span>
+              </button>
+
+              <button class="menu-item" id="btn-hide" type="button" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <path d="M8 14h8" />
+                  <path d="m12 8v4" />
+                  <path d="m9.5 10.5 2.5 2 2.5-2" />
+                </svg>
+                <span>Minimize to Tray</span>
+              </button>
+
+              <div class="menu-sep"></div>
+
+              <button class="menu-item danger" id="btn-quit" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2v10" />
+                  <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+                </svg>
+                <span>Quit BitChord</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="view-playlists" hidden>
+            <div class="pl-header">
+              <button class="pl-back" id="btn-pl-back" type="button" title="Back" aria-label="Back">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+              <span class="pl-title" id="pl-header-title">Add to Playlist</span>
+            </div>
+            <div class="pl-list" id="pl-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const api = window.bitchordTray;
+      const cardEl = document.getElementById('card');
+      const glowEl = document.getElementById('glow');
+      const artBtn = document.getElementById('art-btn');
+      const artEl = document.getElementById('art');
+      const titleEl = document.getElementById('title');
+      const artistEl = document.getElementById('artist');
+      const eqEl = document.getElementById('eq');
+      const btnShuffle = document.getElementById('btn-shuffle');
+      const btnPrev = document.getElementById('btn-prev');
+      const btnPlay = document.getElementById('btn-play');
+      const iconPlay = document.getElementById('icon-play');
+      const iconPause = document.getElementById('icon-pause');
+      const btnNext = document.getElementById('btn-next');
+      const btnRepeat = document.getElementById('btn-repeat');
+      const iconRepeat = document.getElementById('icon-repeat');
+      const iconRepeatOne = document.getElementById('icon-repeat-one');
+      const viewMain = document.getElementById('view-main');
+      const viewPlaylists = document.getElementById('view-playlists');
+      const btnPlBack = document.getElementById('btn-pl-back');
+      const plList = document.getElementById('pl-list');
+      const btnLike = document.getElementById('btn-like');
+      const iconLike = document.getElementById('icon-like');
+      const iconLiked = document.getElementById('icon-liked');
+      const likeLabel = document.getElementById('like-label');
+      const btnPlaylists = document.getElementById('btn-playlists');
+      const btnRadio = document.getElementById('btn-radio');
+      const btnMute = document.getElementById('btn-mute');
+      const iconVol = document.getElementById('icon-vol');
+      const iconMuted = document.getElementById('icon-muted');
+      const muteLabel = document.getElementById('mute-label');
+      const muteBadge = document.getElementById('mute-badge');
+      const btnShow = document.getElementById('btn-show');
+      const btnHide = document.getElementById('btn-hide');
+      const btnQuit = document.getElementById('btn-quit');
+
+      let lastArt = null;
+      let inPlaylistsView = false;
+
+      function setHidden(el, hide) {
+        if (hide) el.setAttribute('hidden', '');
+        else el.removeAttribute('hidden');
+      }
+
+      function syncHeight() {
+        const rect = cardEl.getBoundingClientRect();
+        api.resize(Math.ceil(rect.height));
+      }
+
+      function showMainView() {
+        inPlaylistsView = false;
+        setHidden(viewMain, false);
+        setHidden(viewPlaylists, true);
+        syncHeight();
+      }
+
+      function renderPlaylistMessage(text) {
+        plList.replaceChildren();
+        const msg = document.createElement('div');
+        msg.className = 'pl-empty';
+        msg.textContent = text;
+        plList.appendChild(msg);
+        syncHeight();
+      }
+
+      async function openPlaylistsView() {
+        inPlaylistsView = true;
+        setHidden(viewMain, true);
+        setHidden(viewPlaylists, false);
+        renderPlaylistMessage('Loading playlists…');
+        try {
+          const res = await api.getPlaylists();
+          if (!inPlaylistsView) return;
+          if (!res || !res.ok) {
+            renderPlaylistMessage((res && res.error) || 'Couldn’t load playlists');
+            return;
+          }
+          const items = Array.isArray(res.playlists) ? res.playlists : [];
+          if (items.length === 0) {
+            renderPlaylistMessage('No playlists yet');
+            return;
+          }
+          plList.replaceChildren();
+          for (const pl of items) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'menu-item';
+            const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            icon.setAttribute('viewBox', '0 0 24 24');
+            icon.setAttribute('fill', 'none');
+            icon.setAttribute('stroke', 'currentColor');
+            icon.setAttribute('stroke-width', '1.85');
+            icon.setAttribute('stroke-linecap', 'round');
+            icon.setAttribute('stroke-linejoin', 'round');
+            icon.innerHTML = '<path d="M4.25 6.5h15.5"/><path d="M4.25 11.5h15.5"/><path d="M4.25 16.5h9.5"/>';
+            const label = document.createElement('span');
+            label.className = 'pl-row-name';
+            label.textContent = pl.title;
+            const status = document.createElement('span');
+            status.className = 'pl-row-done';
+            status.hidden = true;
+            row.append(icon, label, status);
+            row.addEventListener('click', async () => {
+              if (row.disabled) return;
+              row.disabled = true;
+              status.textContent = 'Adding…';
+              status.hidden = false;
+              try {
+                const addRes = await api.addToPlaylist(pl.playlistId);
+                if (addRes && addRes.ok) {
+                  status.textContent = 'Added';
+                } else {
+                  status.textContent = 'Failed';
+                  row.disabled = false;
+                }
+              } catch {
+                status.textContent = 'Failed';
+                row.disabled = false;
+              }
+            });
+            plList.appendChild(row);
+          }
+          syncHeight();
+        } catch {
+          if (inPlaylistsView) renderPlaylistMessage('Couldn’t load playlists');
+        }
+      }
+
+      function render(state) {
+        const hasTrack = Boolean(state && state.hasTrack);
+        const playing = Boolean(state && state.playing);
+        const hasNext = Boolean(state && state.hasNext);
+        const shuffle = Boolean(state && state.shuffle);
+        const repeat = (state && state.repeat) || 'off';
+        const muted = Boolean(state && state.muted);
+        const canRate = Boolean(state && state.canRate);
+        const canRadio = state && typeof state.canRadio === 'boolean' ? state.canRadio : hasTrack;
+        const radioActive = Boolean(state && state.radioActive);
+        const liked = Boolean(state && state.liked);
+        const title = (state && state.title) || (hasTrack ? 'Now Playing' : 'BitChord');
+        const artist = (state && state.artist) || (hasTrack ? '' : 'Nothing playing');
+        const artworkUrl = (state && state.artworkUrl) || null;
+        const windowVisible = Boolean(state && state.windowVisible);
+
+        titleEl.textContent = title;
+        artistEl.textContent = artist;
+        titleEl.disabled = !hasTrack;
+        artBtn.disabled = !hasTrack;
+        artistEl.disabled = !hasTrack || !artist;
+        setHidden(artistEl, !artist);
+
+        eqEl.classList.toggle('visible', hasTrack);
+        eqEl.classList.toggle('paused', !playing);
+
+        if (artworkUrl !== lastArt) {
+          lastArt = artworkUrl;
+          if (artworkUrl) {
+            artEl.src = artworkUrl;
+            glowEl.src = artworkUrl;
+            artEl.classList.add('visible');
+            glowEl.classList.add('visible');
+          } else {
+            artEl.removeAttribute('src');
+            glowEl.removeAttribute('src');
+            artEl.classList.remove('visible');
+            glowEl.classList.remove('visible');
+          }
+        }
+
+        btnPrev.disabled = !hasTrack;
+        btnPlay.disabled = !hasTrack;
+        btnNext.disabled = !hasNext;
+
+        setHidden(iconPlay, playing);
+        setHidden(iconPause, !playing);
+        btnPlay.title = playing ? 'Pause' : 'Play';
+        btnPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+
+        btnShuffle.classList.toggle('active', shuffle);
+        btnShuffle.title = shuffle ? 'Shuffle: On' : 'Shuffle: Off';
+
+        btnRepeat.classList.toggle('active', repeat !== 'off');
+        setHidden(iconRepeat, repeat === 'one');
+        setHidden(iconRepeatOne, repeat !== 'one');
+        btnRepeat.title = repeat === 'one' ? 'Repeat: One' : repeat === 'all' ? 'Repeat: All' : 'Repeat: Off';
+
+        btnMute.classList.toggle('muted-on', muted);
+        setHidden(iconVol, muted);
+        setHidden(iconMuted, !muted);
+        muteLabel.textContent = muted ? 'Unmute' : 'Mute';
+        setHidden(muteBadge, !muted);
+
+        btnLike.disabled = !canRate;
+        btnLike.classList.toggle('liked-on', canRate && liked);
+        setHidden(iconLike, canRate && liked);
+        setHidden(iconLiked, !(canRate && liked));
+        likeLabel.textContent = canRate && liked ? 'Unlike' : 'Like';
+
+        btnPlaylists.disabled = !canRate;
+        btnRadio.disabled = !canRadio;
+        btnRadio.classList.toggle('radio-on', canRadio && radioActive);
+        btnRadio.setAttribute('aria-pressed', String(Boolean(canRadio && radioActive)));
+
+        // Show only the relevant window action: Minimize when open, Open when in tray.
+        setHidden(btnShow, windowVisible);
+        setHidden(btnHide, !windowVisible);
+        syncHeight();
+      }
+
+      artEl.addEventListener('error', () => {
+        artEl.classList.remove('visible');
+        glowEl.classList.remove('visible');
+      });
+
+      artBtn.addEventListener('click', () => {
+        if (!artBtn.disabled) api.sendAction('openSong');
+      });
+      titleEl.addEventListener('click', () => {
+        if (!titleEl.disabled) api.sendAction('openSong');
+      });
+      artistEl.addEventListener('click', () => {
+        if (!artistEl.disabled) api.sendAction('openArtist');
+      });
+      btnShuffle.addEventListener('click', () => api.sendAction('toggleShuffle'));
+      btnPrev.addEventListener('click', () => api.sendAction('previous'));
+      btnPlay.addEventListener('click', () => api.sendAction('togglePlay'));
+      btnNext.addEventListener('click', () => api.sendAction('next'));
+      btnRepeat.addEventListener('click', () => api.sendAction('cycleRepeat'));
+      btnLike.addEventListener('click', () => api.sendAction('toggleLike'));
+      btnPlaylists.addEventListener('click', () => void openPlaylistsView());
+      btnRadio.addEventListener('click', () => {
+        if (!btnRadio.disabled) api.sendAction('startRadio');
+      });
+      btnPlBack.addEventListener('click', showMainView);
+      btnMute.addEventListener('click', () => api.sendAction('toggleMute'));
+      btnShow.addEventListener('click', () => api.sendAction('show'));
+      btnHide.addEventListener('click', () => api.sendAction('hide'));
+      btnQuit.addEventListener('click', () => api.sendAction('quit'));
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (inPlaylistsView) showMainView();
+          else api.dismiss();
+        }
+      });
+
+      api.onState(render);
+      api.onReset(showMainView);
+      void api.getState().then(render);
+    </script>
+  </body>
+</html>

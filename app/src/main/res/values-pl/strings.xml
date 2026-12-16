@@ -65,6 +65,7 @@
         <item quantity="other">%1$d albumów</item>
     </plurals>
     <string name="songs">Piosenki</string>
+    <string name="episodes">Odcinki</string>
     <string name="artists">Artyści</string>
     <string name="albums">Albumy</string>
     <string name="no_album_metadata">Żaden z tych utworów nie informuje z jakiego albumu pochodzi.</string>
@@ -186,6 +187,7 @@
     <string name="turkish">Turecki</string>
     <string name="thai">Tajski</string>
     <string name="korean">Koreański</string>
+    <string name="persian">Perski</string>
     <string name="show_all">Pokaż wszystkie</string>
     <string name="audio_quality">Jakość audio</string>
     <string name="playback">Odtwarzanie</string>
@@ -200,7 +202,7 @@
     <string name="blocking">Blokowanie</string>
     <string name="crossfade">Crossfade</string>
     <string name="crossfade_subtitle">Płynne przejścia między utworami</string>
-    <string name="automix">Automix [BETA]</string>
+    <string name="automix">Automix</string>
     <string name="automix_overview">Przegląd Automix</string>
     <string name="skip_silence">Pomiń ciszę</string>
     <string name="skip_silence_subtitle">Przycinanie przerw dłuższych niż sekunda</string>
@@ -232,6 +234,8 @@
     <string name="stop_music_on_close_subtitle">Zatrzymuje odtwarzanie po usunięciu z listy ostatnich aplikacji</string>
     <string name="hide_volume_bar">Ukryj pasek głośności</string>
     <string name="hide_volume_bar_subtitle">Usuwa suwak głośności z głównego odtwarzacza</string>
+    <string name="hide_player_handle">Ukryj uchwyt odtwarzacza</string>
+    <string name="hide_player_handle_subtitle">Usuwa kreskę u góry głównego odtwarzacza</string>
     <string name="hide_status_bar_in_player">Ukryj pasek stanu w odtwarzaczu</string>
     <string name="hide_status_bar_in_player_subtitle">Ukrywa zegar, baterię i ikony powiadomień, gdy główny odtwarzacz jest otwarty</string>
     <string name="hide_song_status">Ukryj status utworu</string>
@@ -246,6 +250,7 @@
     <string name="light">Jasny</string>
     <string name="dark">Ciemny</string>
     <string name="full_screen_cover_art_subtitle">Wyświetla okładkę na całym ekranie odtwarzacza zamiast kwadratowej okładki</string>
+    <string name="portrait_cover_art">Okładka 4:3</string>
     <string name="full_screen_detail_cover">Pełnoekranowa okładka albumu/playlisty</string>
     <string name="full_screen_detail_cover_subtitle">Wyświetla okładki albumów i playlist do krawędzi strony zamiast w ramce</string>
     <string name="animated_cover_art_subtitle">Odtwarza animowaną okładkę dostępną w niektórych wydaniach zamiast statycznej</string>
@@ -405,6 +410,17 @@
     <string name="playlist_reordered">Zapisano kolejność playlisty</string>
     <string name="save_order">Zapisz</string>
     <string name="reset_to_default">Przywróć domyślne</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Wpisz swój serwer Resonance, nazwę użytkownika i klucz API, aby włączyć scrobbling. Nic nie jest wypełnione z góry — najpierw utwórz klucz API na swoim serwerze, a potem wpisz wszystko.</string>
+    <string name="resonance_server">Serwer</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">Klucz API</string>
+    <string name="resonance_enter_details">Wpisz serwer i klucz API</string>
+    <string name="resonance_invalid">Ten serwer, nazwa użytkownika lub klucz API zostały odrzucone. Sprawdź wszystko i spróbuj ponownie.</string>
+    <string name="resonance_https_required">Użyj adresu https://. Android blokuje nieszyfrowane połączenia http://.</string>
+    <string name="resonance_threshold">Próg scrobblowania</string>
+    <string name="resonance_threshold_subtitle">Scrobbluj, gdy odtworzona zostanie taka część utworu</string>
     <string name="rich_presence_footer">Pokaż w co grasz na swoim profilu na Discordzie.</string>
     <string name="save_name">Zapisz nazwę</string>
     <string name="saved_to_downloads">Zapisano w Pobranych</string>
@@ -414,7 +430,7 @@
     <string name="scrobble_timing">Czasowanie scrobblingu</string>
     <string name="scrobble_tracks">Scrobbluj utwory</string>
     <string name="scrobble_tracks_subtitle">Zapisuj odtworzenia na swojej osi czasu Last.fm</string>
-    <string name="scrobbling_footer">Scrobbluj to, czego słuchasz, do Last.fm i ListenBrainz.</string>
+    <string name="scrobbling_footer">Scrobbluj to, czego słuchasz, do Last.fm, ListenBrainz i Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm i ListenBrainz są wstrzymane w tej wersji i powrócą później. Istniejące połączenia pozostają zapisane.</string>
     <string name="search_this_folder">Przeszukaj ten folder</string>
     <string name="search_this_list">Przeszukaj tę listę</string>
@@ -607,14 +623,20 @@
     <string name="version_cut_aligned">wyrównano</string>
     <string name="automix_enabled_subtitle">Dostosowuje czas i miesza przejścia każdego z utworów. Wyłącz, jeżeli urządzenie się grzeje lub muzyka przycina.</string>
     <string name="automix_disabled_subtitle">Dostosowuje czas i miesza przejścia automatycznie, bez suwaka. Wydajność może różnić się na wolniejszych urządzeniach.</string>
-    <string name="automix_models_downloading">Pobieranie Automix (%1$d MB)… %2$d%%. Do końca utwory przechodzą zwykłym przenikaniem.</string>
-    <string name="automix_model">Model Automix</string>
-    <string name="automix_model_missing">Nie pobrano. Automix pobierze go po włączeniu albo pobierz go teraz.</string>
+    <string name="automix_models_downloading">Pobieranie modeli (%1$d MB)… %2$d%%. Do tego czasu utwory przechodzą zwykłym przenikaniem.</string>
+    <string name="automix_model">Modele Automix i karaoke</string>
+    <string name="automix_model_missing">Nie wszystko pobrano. Automix i karaoke pobierają to, czego potrzebują, po włączeniu, albo pobierz wszystko teraz.</string>
     <string name="automix_model_download">Pobierz (%1$d MB)</string>
     <string name="automix_model_ready">Pobrano, zajmuje %1$d MB na tym urządzeniu.</string>
-    <string name="automix_models_failed">Nie udało się pobrać modelu. Sprawdź połączenie i spróbuj ponownie.</string>
-    <string name="automix_model_delete_title">Usunąć model Automix?</string>
-    <string name="automix_model_delete_warning">Zwolni to %1$d MB i wyłączy Automix. Ponowne włączenie Automix pobierze model jeszcze raz.</string>
+    <string name="automix_models_failed">Nie udało się pobrać modeli. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="automix_model_delete_title">Usunąć modele Automix i karaoke?</string>
+    <string name="automix_model_delete_warning">Zwolni to %1$d MB i wyłączy Automix oraz karaoke. Ponowne włączenie pobierze to, co potrzebne.</string>
+    <string name="karaoke_setting">Karaoke</string>
+    <string name="karaoke_setting_subtitle">Mikrofon w tekście podgłaśnia lub ścisza wokal, perkusję, bas i instrumenty</string>
+    <string name="karaoke_setting_unsupported">Ten telefon jest za wolny na karaoke</string>
+    <string name="karaoke_enable_title">Włączyć karaoke?</string>
+    <string name="karaoke_enable_warning">Automix zatrzymuje się, gdy karaoke jest włączone. Karaoke rozdziela każdy utwór na telefonie podczas odtwarzania, więc telefon może się nagrzewać, a na telefonach ze średniej lub niższej półki może nie działać.</string>
+    <string name="karaoke_enable">Włącz</string>
     <string name="advanced_automix">Zaawansowany Automix</string>
     <string name="advanced_automix_subtitle">Miksuje jak DJ: utrzymuje zgrane bity, każdą zmianę robi w rytm i tnie między utworami, które do siebie nie pasują. Bez dodatkowego przetwarzania.</string>
     <string name="no_lyrics_sources_enabled">Brak. Teksty nie zostaną pobrane.</string>
@@ -804,6 +826,10 @@
     <string name="listen_together_host_only_subtitle">Pozostali słuchają razem i mogą wstrzymać na własnym urządzeniu</string>
     <string name="listen_together_host_only_notice">Tylko gospodarz może sterować muzyką</string>
     <string name="listen_together_leave">Opuść imprezę</string>
+    <string name="auto_party_leave_confirm">Dotknij ponownie, aby wyjść</string>
+    <string name="auto_local_permission_title">Zezwól na dostęp do muzyki na telefonie</string>
+    <string name="auto_local_permission_subtitle">Otwórz BitChord na telefonie, aby zezwolić</string>
+    <string name="auto_party_ended">Impreza się zakończyła</string>
     <string name="listen_together_leave_subtitle">Pozostali słuchają dalej</string>
     <string name="listen_together_reconnecting">Ponowne łączenie…</string>
     <string name="listen_together_syncing_clock">Mierzenie zegara…</string>
@@ -832,6 +858,7 @@
     <string name="listen_together_top_bar_fallback">Zapasowy · %1$s</string>
 
     <string name="vietnamese">Wietnamski</string>
+    <string name="swedish">Szwedzki</string>
 
     <string name="miscellaneous_footer">Po włączeniu, zamknięcie aplikacji z listy ostatnio używanych aplikacji zatrzyma odtwarzanie muzyki.</string>
 
@@ -1099,39 +1126,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">Polubione utwory</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Zaloguj się do YouTube na telefonie</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Otwórz BitChord na telefonie, aby się zalogować</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">Brak ostatnio odtwarzanych utworów</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">Tutaj pojawią się odtwarzane utwory</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">Brak playlist</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">Sprawdź połączenie i spróbuj ponownie</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">Brak polubionych utworów</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Tutaj pojawią się polubione utwory</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">Brak utworów offline</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">Pobierz utwory na telefonie, aby słuchać ich tutaj</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">Treść niedostępna</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Otwórz folder ponownie i spróbuj jeszcze raz</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1144,6 +1167,9 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">Szybkie wybieranie</string>
+    <string name="speed_dial_subtitle">Pokazuj „Posłuchaj ponownie” z YouTube jako siatkę na górze strony głównej</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Dostosuj stronę główną</string>
     <string name="customize_home_subtitle">Pokazuj, ukrywaj i zmieniaj kolejność sekcji</string>
@@ -1731,6 +1757,39 @@
     <string name="source_proxy_test">Testuj proxy tego źródła</string>
     <string name="auto_play_on_bluetooth_connection">Autoodtwarzanie po połączeniu Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Wznawia odtwarzanie po połączeniu słuchawek lub głośnika Bluetooth, chyba że sam je wstrzymałeś</string>
+    <string name="disable_artist_video">Wyłącz zapętlone wideo wykonawcy</string>
+    <string name="disable_artist_video_subtitle">Pokazuje zdjęcie zamiast zapętlonego wideo na stronach wykonawców i w najlepszych propozycjach na stronie głównej</string>
+    <string name="keep_screen_on">Nie wygaszaj ekranu</string>
+    <string name="keep_screen_on_subtitle">Utrzymuje włączony ekran, gdy otwarty jest ekran odtwarzania; czas wygaszania urządzenia się nie zmienia</string>
+    <string name="connect_track_not_portable">Tego utworu nie można odtworzyć na %1$s</string>
+    <string name="connect_now_playing_here">Odtwarzanie tutaj, z %1$s</string>
+    <string name="connect_pair_title">Sparować z %1$s?</string>
+    <string name="connect_pair_body">Sprawdź, czy %1$s też pokazuje ten kod. Sparowane urządzenia w Twojej sieci mogą sterować odtwarzaniem i kopiować dodatki.</string>
+    <string name="connect_pair_accept">Sparuj</string>
+    <string name="connect_pair_decline">Nie teraz</string>
+    <string name="connect_playing_on">Odtwarzanie na %1$s</string>
+    <string name="connect_to_pc">Połącz z komputerem</string>
+    <string name="connect_subtitle">Odtwarzaj w BitChord na komputerze przez Wi-Fi, hotspot lub USB</string>
+    <string name="connect_off">Wyłączone</string>
+    <string name="connect_connected_to">Połączono z %1$s</string>
+    <string name="connect_paired_count">Sparowane: %1$d</string>
+    <string name="connect_visible">Widoczny dla komputera</string>
+    <string name="connect_visible_subtitle">Pozwala aplikacji BitChord na komputerze w tej sieci znaleźć ten telefon. Sterować nim mogą tylko sparowane komputery.</string>
+    <string name="connect_this_phone">Nazwa</string>
+    <string name="connect_your_pcs">Twoje komputery</string>
+    <string name="connect_no_pcs">Brak sparowanych komputerów</string>
+    <string name="connect_how_to_pair">Na komputerze otwórz BitChord → Devices → Pair a phone, a następnie zaakceptuj tutaj kod.</string>
+    <string name="connect_peer_connected">Połączono</string>
+    <string name="connect_peer_playing">Odtwarza %1$s</string>
+    <string name="connect_peer_away">Poza tą siecią</string>
+    <string name="connect_forget">Zapomnij</string>
+    <string name="connect_addons_on">Dodatki na %1$s</string>
+    <string name="connect_addon_add">Dodaj</string>
+    <string name="connect_addon_added_short">Dodano</string>
+    <string name="connect_addon_added">Dodano %1$s</string>
+    <string name="connect_addon_already">%1$s już tu jest</string>
+    <string name="connect_addon_failed">Nie udało się dodać %1$s</string>
+    <string name="connect_footer">Działa w tej samej sieci Wi-Fi lub Ethernet, przez hotspot tego telefonu i przez udostępnianie internetu przez USB. Sparowany komputer łączy się ponownie sam, nawet po restarcie lub zmianie adresu IP.</string>
     <string name="youtube_music_uploads">Przesłane utwory</string>
     <string name="youtube_music_uploads_subtitle">Twoje utwory przesłane do YouTube Music</string>
     <string name="upload_song_to_youtube_music">Prześlij plik do YouTube Music</string>

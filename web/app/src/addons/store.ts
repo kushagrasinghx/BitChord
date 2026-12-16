@@ -22,6 +22,8 @@ export interface AddonConfig {
   pickedQuality: string | null;
   /** The manifest's `bitchordAuth` as it last said; null until read, false for an outdated addon. */
   bitchordAuth: boolean | null;
+  /** The manifest's `allowDownloads` as it last said; null or absent until read, which counts as allowed. */
+  downloadsAllowed?: boolean | null;
 }
 
 export type AddonHealth =
@@ -157,6 +159,7 @@ export function ensureAddonsLoaded(): Promise<void> {
                 qualityOptions: Array.isArray(s.qualityOptions) ? s.qualityOptions : [],
                 pickedQuality: s.pickedQuality ?? null,
                 bitchordAuth: s.bitchordAuth ?? null,
+                downloadsAllowed: s.downloadsAllowed ?? null,
               },
             ]
           : [];
@@ -218,8 +221,15 @@ export function recordPolicy(id: string, manifest: AddonManifest | null): void {
   if (!current) return;
   const options = manifest ? qualityOptions(manifest) : current.qualityOptions;
   const auth = manifest ? manifest.requiresBitChordAuth : false;
-  if (current.bitchordAuth === auth && JSON.stringify(current.qualityOptions) === JSON.stringify(options)) return;
-  addonsEditor.update({ ...current, qualityOptions: options, bitchordAuth: auth });
+  const downloadsAllowed = manifest ? manifest.downloadsAllowed : (current.downloadsAllowed ?? true);
+  if (
+    current.bitchordAuth === auth &&
+    (current.downloadsAllowed ?? true) === downloadsAllowed &&
+    JSON.stringify(current.qualityOptions) === JSON.stringify(options)
+  ) {
+    return;
+  }
+  addonsEditor.update({ ...current, qualityOptions: options, bitchordAuth: auth, downloadsAllowed });
 }
 
 // ── Adding: what is at a URL ──────────────────────────────────────────────────
@@ -251,6 +261,7 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
       // The address may now name a different addon, whose list this pick was never on.
       pickedQuality: options.some((o) => o.value === existing?.pickedQuality) ? existing!.pickedQuality : null,
       bitchordAuth: manifest.requiresBitChordAuth,
+      downloadsAllowed: manifest.downloadsAllowed,
     };
   };
 

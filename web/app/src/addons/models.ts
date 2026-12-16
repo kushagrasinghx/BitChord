@@ -56,7 +56,7 @@ export interface AddonManifest {
   version: string;
   resources: string[];
   settings: AddonSetting[];
-  /** `allowDownloads`; the desktop app has no downloads, but it is kept with the source. */
+  /** `allowDownloads`: false keeps the desktop app from saving this addon's songs. */
   downloadsAllowed: boolean;
   /** `bitchordAuth`: every request has to carry addon auth's token and proof. */
   requiresBitChordAuth: boolean;

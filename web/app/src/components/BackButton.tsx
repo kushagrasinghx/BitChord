@@ -7,10 +7,13 @@ const base =
 const variants = {
   // On the page: the same quiet grey circle as the artwork actions.
   default: 'bg-quinary text-primary hover:bg-quaternary',
-  // Over a photograph: a transparent frosted glass circle whose chevron picks up the artist colour.
+  // Over hero artwork: a smoky frosted-glass circle with a specular rim so it stays clear on pure white or pure black backdrops.
   overlay:
-    'bg-white/10 [color:var(--artist-icon,#ffffff)] [backdrop-filter:blur(22px)_saturate(180%)] ring-1 ring-white/25 shadow-[0_4px_16px_#00000033,inset_0_1px_0_rgba(255,255,255,0.28)] hover:bg-white/20',
+    'bg-(--glass-overlay-bg,rgba(38,38,42,0.52)) [color:var(--hero-artist-icon,var(--artist-icon,#ffffff))] [backdrop-filter:blur(22px)_saturate(180%)] shadow-[0_4px_16px_rgba(0,0,0,0.28),inset_0_0_0_1px_var(--glass-overlay-ring,rgba(255,255,255,0.26)),inset_0_1px_0_var(--glass-overlay-highlight,rgba(255,255,255,0.34))] hover:bg-(--glass-overlay-hover,rgba(54,54,60,0.68))',
 };
+
+/** Pure frosted-glass circular icon button shared by hero overlay controls. */
+export const overlayGlassButtonClass = `${base} ${variants.overlay}`;
 
 /**
  * The chevron at the top of a detail page. It steps back through the history

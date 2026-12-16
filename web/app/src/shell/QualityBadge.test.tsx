@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LosslessWave } from './QualityBadge';
+import { BitPerfectMark, LosslessWave } from './QualityBadge';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -57,6 +57,54 @@ describe('LosslessWave', () => {
       root.render(createElement(LosslessWave, { animated: false, trackKey: 'vid2' }));
     });
     expect(host.querySelectorAll('path.animate-lossless-resolve')).toHaveLength(0);
+    expect(host.querySelector('path[data-solid="true"]')).not.toBeNull();
+  });
+});
+
+describe('BitPerfectMark', () => {
+  it('streams the upgrading wave loop and locks with draw-in + bloom into static when engaged', () => {
+    act(() => {
+      root.render(createElement(BitPerfectMark, { animated: true, trackKey: 'vid-bp-up' }));
+    });
+    expect(host.querySelector('path.animate-bitperfect-wave')).not.toBeNull();
+
+    act(() => {
+      root.render(createElement(BitPerfectMark, { animated: false, animateOnEnter: true, trackKey: 'vid-bp-up' }));
+    });
+    expect(host.querySelector('path.animate-bitperfect-resolve')).not.toBeNull();
+    expect(host.querySelector('g.animate-bitperfect-bloom')).not.toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(1750);
+    });
+    expect(host.querySelector('path.animate-bitperfect-resolve')).toBeNull();
+    expect(host.querySelector('path[data-solid="true"]')).not.toBeNull();
+  });
+
+  it('plays the vector draw-in and bloom once on entry, then stays static', () => {
+    act(() => {
+      root.render(createElement(BitPerfectMark, { animateOnEnter: true, trackKey: 'vid-bp' }));
+    });
+    expect(host.querySelector('path.animate-bitperfect-resolve')).not.toBeNull();
+    expect(host.querySelector('g.animate-bitperfect-bloom')).not.toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(850);
+    });
+    expect(host.querySelector('path.animate-bitperfect-resolve')).not.toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
+    expect(host.querySelector('path.animate-bitperfect-resolve')).toBeNull();
+    expect(host.querySelector('path[data-solid="true"]')).not.toBeNull();
+  });
+
+  it('renders static immediately when animateOnEnter is false', () => {
+    act(() => {
+      root.render(createElement(BitPerfectMark, { animateOnEnter: false, trackKey: 'vid-bp-2' }));
+    });
+    expect(host.querySelector('path.animate-bitperfect-resolve')).toBeNull();
     expect(host.querySelector('path[data-solid="true"]')).not.toBeNull();
   });
 });

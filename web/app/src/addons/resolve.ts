@@ -158,8 +158,27 @@ function preferred(matches: AddonTrack[], target: MatchTarget, sameLengthSec: nu
   return [...eligible].sort((a, b) => rank(b) - rank(a));
 }
 
+/** Segmented (DASH/HLS) copies a download can assemble into one file. */
+const DOWNLOADABLE_SEGMENTED_CODECS = new Set(['flac', 'alac', 'aac', 'he-aac', 'm4a', 'mp4']);
+
+/** Whether [source] lets its songs be saved: its manifest's `allowDownloads`, read fresh; unreadable counts as allowed. */
+async function downloadPermitted(source: AddonConfig): Promise<boolean> {
+  try {
+    const manifest = await clientFor(source).manifest();
+    recordPolicy(source.id, manifest);
+    return manifest.downloadsAllowed;
+  } catch {
+    return source.downloadsAllowed !== false;
+  }
+}
+
 /** One addon's copy of [target], held to the direct-stream bar (SourceResolver.matchAndStream + streamBest). */
-async function matchAndStream(source: AddonConfig, target: MatchTarget, signal?: AbortSignal): Promise<ResolvedAddonStream | null> {
+async function matchAndStream(
+  source: AddonConfig,
+  target: MatchTarget,
+  signal?: AbortSignal,
+  opts: { forDownload?: boolean; requireLossless?: boolean } = {},
+): Promise<ResolvedAddonStream | null> {
   const client = clientFor(source);
   const name = addonName(source);
   // Refreshes the stored policy (auth, quality choices) from the cached manifest, as the phone does per request.
@@ -194,7 +213,9 @@ async function matchAndStream(source: AddonConfig, target: MatchTarget, signal?:
       if (signal?.aborted) return null;
       const stream = await streamOf(source, match.id);
       if (!stream) continue;
+      if (opts.forDownload && stream.transport && !DOWNLOADABLE_SEGMENTED_CODECS.has(stream.format.codec ?? '')) continue;
       const served = stream.format;
+      if (opts.requireLossless && isLossless(served) !== true) continue;
       if (isLossless(served) === true || statesNothingLossy(served)) {
         trackLog.d(`${name} matched '${match.title}' by '${match.artist}' (${match.durationSec ?? '?'}s) → ${summary(served)}`);
         return stream;
@@ -218,13 +239,22 @@ async function matchAndStream(source: AddonConfig, target: MatchTarget, signal?:
 export async function addonStreamFor(
   target: MatchTarget,
   signal?: AbortSignal,
-  { exclude = null }: { exclude?: string | null } = {},
+  {
+    exclude = null,
+    forDownload = false,
+    requireLossless = false,
+  }: { exclude?: string | null; forDownload?: boolean; requireLossless?: boolean } = {},
 ): Promise<ResolvedAddonStream | null> {
   await ensureAddonsLoaded();
   if (!useAddons.getState().playFromAddons || !target.title.trim() || target.isVideo) return null;
-  const sources = activeAddons().filter((source) => source.id !== exclude);
+  let sources = activeAddons().filter((source) => source.id !== exclude);
+  // An addon that does not allow downloads is never asked for a copy to save.
+  if (forDownload && sources.length) {
+    const allowed = await Promise.all(sources.map((source) => downloadPermitted(source)));
+    sources = sources.filter((_, i) => allowed[i]);
+  }
   if (!sources.length) return null;
-  const runs = sources.map((source) => matchAndStream(source, target, signal).catch(() => null));
+  const runs = sources.map((source) => matchAndStream(source, target, signal, { forDownload, requireLossless }).catch(() => null));
   const answers: (ResolvedAddonStream | null | undefined)[] = sources.map(() => undefined);
   return new Promise((resolve) => {
     const settle = () => {
@@ -248,11 +278,12 @@ export async function addonStreamFor(
 }
 
 /** The stream for an addon row the listener picked (a `src:` key), or null. */
-export async function streamForKey(key: string, opts: { fresh?: boolean } = {}): Promise<ResolvedAddonStream | null> {
+export async function streamForKey(key: string, opts: { fresh?: boolean; forDownload?: boolean } = {}): Promise<ResolvedAddonStream | null> {
   await ensureAddonsLoaded();
   const parsed = parseTrackKey(key);
   const source = parsed && addonById(parsed.configId);
   if (!parsed || !source) return null;
+  if (opts.forDownload && !(await downloadPermitted(source))) throw new Error(`${addonName(source)} does not allow downloads`);
   if (opts.fresh) clientFor(source).clearCompletedTrackCalls();
   // A stereo row picked by hand stays stereo: no Atmos hint to swap it for the immersive sibling.
   const row = rows.get(key);

@@ -415,6 +415,16 @@ object MusicVideoEngine {
                 throw e
             } catch (e: StreamResolveException) {
                 TrackLog.w(TAG, "video: no picture (${e.reason}): ${e.message}", about = videoId)
+                // InnerTubeX's message is generic; what each client was told is
+                // only in its diagnostics, and it's what says why.
+                e.diagnostics?.let { d ->
+                    d.attempts.forEach { a ->
+                        TrackLog.w(TAG, "video: ${a.profileId} (${a.clientName}): ${a.outcome}", about = videoId)
+                    }
+                    if (d.attempts.isEmpty()) {
+                        TrackLog.w(TAG, "video: no client attempts recorded", about = videoId)
+                    }
+                }
                 if (loadedId != videoId) return@launch
                 loadedId = null
                 // Settled until something changes it: the age gate by a sign-in

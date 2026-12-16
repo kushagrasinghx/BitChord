@@ -77,4 +77,12 @@ describe('MotionArtwork', () => {
     expect(play).not.toHaveBeenCalled();
     expect(pause).toHaveBeenCalled();
   });
+
+  it('plays local downloaded bitchord-thumb:// MP4 clips directly without HLS', () => {
+    const localMotion = { url: 'bitchord-thumb://track/After%20Hours.mp4', fallbackUrl: null } as never;
+    act(() => root.render(<MotionArtwork motion={localMotion} playing />));
+    const video = host.querySelector('video')!;
+    expect(video.getAttribute('src')).toBe('bitchord-thumb://track/After%20Hours.mp4');
+    expect(play).toHaveBeenCalled();
+  });
 });

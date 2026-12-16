@@ -42,7 +42,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
   protected player: shaka.Player | null = null;
   private requestMetadataManager?: RequestMetadataManager;
   private cacheManager?: CacheManager;
-  private abortController?: AbortController;
+  private readonly abortControllers = new Set<AbortController>();
 
   private requestFilter?: (type: shaka.net.NetworkingEngine.RequestType, request: shaka.extern.Request, context?: shaka.extern.RequestContext) => Promise<void>;
   private responseFilter?: (type: shaka.net.NetworkingEngine.RequestType, response: shaka.extern.Response, context?: shaka.extern.RequestContext) => Promise<void>;
@@ -84,13 +84,13 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     });
 
     const controller = new AbortController();
-    this.abortController = controller;
+    this.abortControllers.add(controller);
 
     const init: RequestInit = {
       body: request.body as any || undefined,
       headers,
       method: request.method,
-      signal: this.abortController.signal,
+      signal: controller.signal,
       credentials: request.allowCrossSiteCredentials ? 'include' : undefined
     };
 
@@ -98,7 +98,9 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 
     const minBytes = config.minBytesForProgressEvents || 0;
 
-    const pendingRequest = this.request(uri, request, requestType, init, controller, abortStatus, progressUpdated, headersReceived, minBytes);
+    const pendingRequest = this.request(uri, request, requestType, init, controller, abortStatus, progressUpdated, headersReceived, minBytes).finally(() => {
+      this.abortControllers.delete(controller);
+    });
 
     const operation = new shaka.util.AbortableOperation(
       pendingRequest,
@@ -312,7 +314,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       const response = await fetch(uri, init);
       headersReceived(headersToGenericObject(response.headers));
 
-      if (requestMetadata && init.method !== 'HEAD' && response.headers.get('content-type') === 'application/vnd.yt-ump') {
+      if (requestMetadata && init.method !== 'HEAD' && response.ok && response.headers.get('content-type') === 'application/vnd.yt-ump') {
         return this.handleUmpResponse(response, requestMetadata, uri, request, requestType, progressUpdated, abortController, minBytes);
       }
 
@@ -483,10 +485,8 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
   }
 
   public dispose(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = undefined;
-    }
+    for (const controller of this.abortControllers) controller.abort();
+    this.abortControllers.clear();
 
     if (this.player) {
       const networkingEngine = this.player.getNetworkingEngine();

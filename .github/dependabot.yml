@@ -63,31 +63,6 @@ updates:
       - dependency-name: "com.android.tools:r8"
         update-types: ["version-update:semver-major"]
 
-  # The web player and the browser extension (one pnpm workspace).
-  - package-ecosystem: npm
-    directory: /web
-    schedule:
-      interval: weekly
-      day: monday
-    cooldown:
-      default-days: 5
-    open-pull-requests-limit: 10
-    commit-message:
-      prefix: build
-      prefix-development: build
-      include: scope
-    groups:
-      web:
-        dependency-type: production
-        update-types: [minor, patch]
-      web-dev:
-        dependency-type: development
-        update-types: [minor, patch]
-    ignore:
-      # Tracks the Node version web/package.json's engines and CI use (22).
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
-
   # The Listen Together party server.
   - package-ecosystem: gomod
     directory: /backend

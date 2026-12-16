@@ -54,6 +54,7 @@
     <string name="lyrics_offset">Lyrics offset</string>
     <string name="automix_overview">Automix overview</string>
     <string name="auto_liked">Liked songs</string>
+    <string name="liked_songs_subtitle" translatable="false">Your favorite tracks</string>
     <string name="auto_login_title">Sign in to YouTube on your phone</string>
     <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
     <string name="auto_empty_recents_title">No recent songs</string>

@@ -11,6 +11,7 @@ import okio.ForwardingSource
 import okio.Source
 import okio.buffer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -65,6 +66,11 @@ object Http {
     private const val USAGE_LOGGING_ENABLED = false
     private const val USAGE_TAG = "BCDataUsage"
     private val usageTotals = ConcurrentHashMap<String, AtomicLong>()
+
+    /** Closing an idle TLS socket can perform network I/O, so never do it on the caller's thread. */
+    private val connectionEvictor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "BitChord-connection-evictor").apply { isDaemon = true }
+    }
 
     private class CountingSource(source: Source, private val onClose: (Long) -> Unit) :
         ForwardingSource(source) {
@@ -174,6 +180,6 @@ object Http {
      * quietly send the next request around the proxy the user just selected.
      */
     fun evictConnections() {
-        client.connectionPool.evictAll()
+        connectionEvictor.execute { client.connectionPool.evictAll() }
     }
 }

@@ -1093,6 +1093,9 @@
 
     <string name="song_will_play_next">Song will play next</string>
 
+    <string name="queue_playlist_in_order">ตามลำดับในเพลย์ลิสต์</string>
+    <string name="queue_playlist_shuffled">เรียงแบบสุ่ม</string>
+    <string name="queue_playlist_loading">กำลังโหลดเพลย์ลิสต์…</string>
     <string name="song_added_to_queue">Song added to queue</string>
     <string name="song_added_to_playlist">เพิ่มลงในเพลย์ลิสต์แล้ว</string>
     <string name="song_already_in_playlist">อยู่ในเพลย์ลิสต์แล้ว</string>

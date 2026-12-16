@@ -1306,6 +1306,9 @@
 
     <string name="song_will_play_next">Song will play next</string>
 
+    <string name="queue_playlist_in_order">לפי סדר הפלייליסט</string>
+    <string name="queue_playlist_shuffled">בסדר אקראי</string>
+    <string name="queue_playlist_loading">טוען את הפלייליסט…</string>
     <string name="song_added_to_queue">Song added to queue</string>
     <string name="song_added_to_playlist">נוסף לרשימת ההשמעה</string>
     <string name="song_already_in_playlist">כבר ברשימת ההשמעה</string>

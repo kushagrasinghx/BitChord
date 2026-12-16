@@ -588,6 +588,9 @@
         <item quantity="one">Lade till %1$d låt i kön</item>
         <item quantity="other">Lade till %1$d låtar i kön</item>
     </plurals>
+    <string name="queue_playlist_in_order">I listordning</string>
+    <string name="queue_playlist_shuffled">I slumpmässig ordning</string>
+    <string name="queue_playlist_loading">Läser in spellistan…</string>
     <string name="song_added_to_queue">Låt tillagd i kö</string>
     <string name="song_added_to_playlist">Tillagd i spellista</string>
     <string name="song_already_in_playlist">Redan i spellista</string>

@@ -1059,6 +1059,9 @@
 
     <string name="song_will_play_next">Song will play next</string>
 
+    <string name="queue_playlist_in_order">Theo thứ tự danh sách phát</string>
+    <string name="queue_playlist_shuffled">Theo thứ tự ngẫu nhiên</string>
+    <string name="queue_playlist_loading">Đang tải danh sách phát…</string>
     <string name="song_added_to_queue">Song added to queue</string>
 
 

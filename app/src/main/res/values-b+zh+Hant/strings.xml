@@ -1274,6 +1274,9 @@
 
     <string name="song_will_play_next">Song will play next</string>
 
+    <string name="queue_playlist_in_order">依清單順序</string>
+    <string name="queue_playlist_shuffled">隨機順序</string>
+    <string name="queue_playlist_loading">正在載入播放清單…</string>
     <string name="song_added_to_queue">Song added to queue</string>
     <string name="song_added_to_playlist">已新增到播放列表</string>
     <string name="song_already_in_playlist">已在播放列表中</string>

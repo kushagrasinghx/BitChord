@@ -1254,6 +1254,9 @@
 
     <string name="song_will_play_next">Şarkı sonra çalacak</string>
 
+    <string name="queue_playlist_in_order">Çalma listesi sırasında</string>
+    <string name="queue_playlist_shuffled">Karışık sırada</string>
+    <string name="queue_playlist_loading">Çalma listesi yükleniyor…</string>
     <string name="song_added_to_queue">Şarkı sıraya eklendi</string>
     <string name="song_added_to_playlist">Çalma listesine eklendi</string>
     <string name="song_already_in_playlist">Zaten çalma listesinde</string>

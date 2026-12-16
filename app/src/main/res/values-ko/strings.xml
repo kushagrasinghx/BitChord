@@ -594,6 +594,9 @@
         <item quantity="one">%1$d곡을 대기열에 추가했습니다</item>
         <item quantity="other">%1$d곡을 대기열에 추가했습니다</item>
     </plurals>
+    <string name="queue_playlist_in_order">재생목록 순서대로</string>
+    <string name="queue_playlist_shuffled">무작위 순서로</string>
+    <string name="queue_playlist_loading">재생목록 불러오는 중…</string>
     <string name="song_added_to_queue">곡을 대기열에 추가했습니다</string>
     <string name="song_added_to_playlist">재생목록에 추가했습니다</string>
     <string name="song_already_in_playlist">이미 재생목록에 있습니다</string>

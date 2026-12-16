@@ -1297,6 +1297,9 @@
 
     <string name="song_will_play_next">Song will play next</string>
 
+    <string name="queue_playlist_in_order">प्लेलिस्ट के क्रम में</string>
+    <string name="queue_playlist_shuffled">बेतरतीब क्रम में</string>
+    <string name="queue_playlist_loading">प्लेलिस्ट लोड हो रही है…</string>
     <string name="song_added_to_queue">Song added to queue</string>
     <string name="song_added_to_playlist">प्लेलिस्ट में जोड़ा गया</string>
     <string name="song_already_in_playlist">पहले से प्लेलिस्ट में है</string>

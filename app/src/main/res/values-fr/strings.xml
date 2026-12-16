@@ -1298,6 +1298,9 @@
 
     <string name="song_will_play_next">La chanson sera lue ensuite</string>
 
+    <string name="queue_playlist_in_order">Dans l’ordre</string>
+    <string name="queue_playlist_shuffled">Dans un ordre aléatoire</string>
+    <string name="queue_playlist_loading">Chargement de la playlist…</string>
     <string name="song_added_to_queue">Chanson ajoutée à la file d\'attente</string>
     <string name="song_added_to_playlist">Ajouté à la playlist</string>
     <string name="song_already_in_playlist">Déjà dans la playlist</string>

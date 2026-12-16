@@ -614,6 +614,9 @@
         <item quantity="one">%1$d آهنگ حذف شد</item>
         <item quantity="other">%1$d آهنگ حذف شدند</item>
     </plurals>
+    <string name="queue_playlist_in_order">به ترتیب فهرست</string>
+    <string name="queue_playlist_shuffled">به ترتیب تصادفی</string>
+    <string name="queue_playlist_loading">در حال بارگیری فهرست پخش…</string>
     <string name="song_added_to_queue">آهنگ به صف پخش اضافه شد</string>
     <string name="song_added_to_playlist">به لیست پخش اضافه شد</string>
     <string name="song_already_in_playlist">از قبل در لیست پخش است</string>

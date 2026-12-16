@@ -728,6 +728,14 @@ object AppSettings {
      */
     val fullBleedDetailArtwork = MutableStateFlow(false)
 
+    /**
+     * Gives the still cover in the full-bleed player the 3:4 shape a portrait
+     * animated cover has: the player's full width, a third again as tall,
+     * cropped from the square. Only means anything under [fullBleedArtwork].
+     * Off by default.
+     */
+    val portraitCoverArt = MutableStateFlow(false)
+
     /** Shows the track's total duration at the end of the player scrubber. */
     val showTotalDuration = MutableStateFlow(false)
 
@@ -1324,6 +1332,7 @@ object AppSettings {
         signatureApiEnabled.value = prefs.getBoolean(KEY_SIGNATURE_API_ENABLED, false)
         signatureApiUrl.value = normalizeSignatureApiUrl(prefs.getString(KEY_SIGNATURE_API_URL, "").orEmpty())
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
+        portraitCoverArt.value = prefs.getBoolean(KEY_PORTRAIT_COVER_ART, false)
         fullBleedDetailArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_DETAIL_ARTWORK, false)
         showTotalDuration.value = prefs.getBoolean(KEY_SHOW_TOTAL_DURATION, false)
         // The old legacy mesh switch answers until a theme has been picked.
@@ -2093,6 +2102,11 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_FULL_BLEED_ARTWORK, value).apply()
     }
 
+    fun setPortraitCoverArt(value: Boolean) {
+        portraitCoverArt.value = value
+        prefs.edit().putBoolean(KEY_PORTRAIT_COVER_ART, value).apply()
+    }
+
     fun setFullBleedDetailArtwork(value: Boolean) {
         fullBleedDetailArtwork.value = value
         prefs.edit().putBoolean(KEY_FULL_BLEED_DETAIL_ARTWORK, value).apply()
@@ -2789,6 +2803,7 @@ object AppSettings {
     private const val KEY_SIGNATURE_API_ENABLED = "signature_api_enabled"
     private const val KEY_SIGNATURE_API_URL = "signature_api_url"
     private const val KEY_FULL_BLEED_ARTWORK = "full_bleed_artwork"
+    private const val KEY_PORTRAIT_COVER_ART = "portrait_cover_art"
     private const val KEY_FULL_BLEED_DETAIL_ARTWORK = "full_bleed_detail_artwork"
     private const val KEY_SHOW_TOTAL_DURATION = "show_total_duration"
     private const val KEY_PLAYER_THEME = "player_theme"

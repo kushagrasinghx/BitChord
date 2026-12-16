@@ -67,6 +67,7 @@ import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.usesDeviceLikes
 
 /**
  * The widest the two columns are allowed to get between them, centred in
@@ -507,10 +508,10 @@ internal fun LandscapeCredits(
         }
         Spacer(Modifier.width(10.dp))
         // Same gate as the portrait player's: no account to like against for a
-        // guest — but a local file or a finished download is liked on the
-        // device, which needs none.
+        // guest — but a device file is liked on the device, which needs none.
+        // An in-app YouTube download keeps its account identity.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (signedIn || song.localUri != null) {
+            if (signedIn || song.usesDeviceLikes(signedIn)) {
                 val liked = likeStatus == LikeStatus.LIKE
                 CircleGlyph(
                     icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,

@@ -3,8 +3,10 @@ import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { metered, useReducedMotion } from '@/data/spotify/canvas';
+import { desktop } from '@/desktop';
 import { lyricsGet, onGranted, urlWith } from '@/lyrics/http';
 import { queryClient } from '@/lib/queryClient';
+import { useDownloads } from '@/playback/downloadedStore';
 import { obj, parse, str, type Json } from './artistPage';
 import {
   albumIdOf,
@@ -153,24 +155,51 @@ function useMotionAllowed(): boolean {
 
 const QUERY = { staleTime: Infinity, gcTime: 30 * 60_000, retry: false } as const;
 
-/** Apple's animated sleeve for a track; null until (and unless) one is found. */
-export function useTrackMotion(title: string | null | undefined, artist: string | null | undefined, album: string | null | undefined) {
+/** Apple's animated sleeve for a track, preferring saved local animated art in BitChord/thumbnails. */
+export function useTrackMotion(
+  title: string | null | undefined,
+  artist: string | null | undefined,
+  album: string | null | undefined,
+  videoId?: string | null,
+) {
   const allowed = useMotionAllowed();
+  const songPath = useDownloads((s) => (videoId ? (s.downloaded[videoId] ?? null) : null));
   const query = useQuery({
-    queryKey: ['apple', 'motion', 'track', title ?? '', artist ?? '', album ?? ''],
-    queryFn: () => fetchTrackMotion(title!, artist!, album ?? null),
-    enabled: allowed && !!title?.trim() && !!artist?.trim(),
+    queryKey: ['apple', 'motion', 'track', videoId ?? '', songPath ?? '', title ?? '', artist ?? '', album ?? ''],
+    queryFn: async () => {
+      const local = await desktop?.downloads
+        ?.findAnimatedArt?.({
+          songPath,
+          title: title ?? null,
+          artist: artist ?? null,
+          album: album ?? null,
+        })
+        .catch(() => null);
+      if (local?.url) return { url: local.url, fallbackUrl: null } satisfies AppleMotion;
+      if (title?.trim() && artist?.trim()) return fetchTrackMotion(title, artist, album ?? null);
+      return null;
+    },
+    enabled: allowed && (!!songPath || (!!title?.trim() && !!artist?.trim())),
     ...QUERY,
   });
   return allowed ? (query.data ?? null) : null;
 }
 
-/** Apple's animated cover for an album page; null until (and unless) one is found. */
+/** Apple's animated cover for an album page, preferring saved local animated art in BitChord/thumbnails. */
 export function useAlbumMotion(album: string | null | undefined, artist: string | null | undefined) {
   const allowed = useMotionAllowed();
   const query = useQuery({
     queryKey: ['apple', 'motion', 'album', album ?? '', artist ?? ''],
-    queryFn: () => fetchAlbumMotion(album!, artist!),
+    queryFn: async () => {
+      const local = await desktop?.downloads
+        ?.findAnimatedArt?.({
+          album: album ?? null,
+          artist: artist ?? null,
+        })
+        .catch(() => null);
+      if (local?.url) return { url: local.url, fallbackUrl: null } satisfies AppleMotion;
+      return fetchAlbumMotion(album!, artist!);
+    },
     enabled: allowed && !!album?.trim() && !!artist?.trim(),
     ...QUERY,
   });

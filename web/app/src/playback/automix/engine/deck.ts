@@ -181,6 +181,7 @@ export class Deck {
   lock(leader: Deck | null = null): void {
     this.leader = leader;
     this.locked = true;
+    this.seekingUntil = 0;
     this.errors = [];
     this.ensureTimer();
   }
@@ -198,6 +199,8 @@ export class Deck {
     this.pending = [];
     this.locked = false;
     this.leader = null;
+    this.seekingUntil = 0;
+    this.errors = [];
     this.timeline.clear();
     const now = this.ctx.currentTime;
     this.gain.gain.cancelScheduledValues(now);
@@ -276,6 +279,7 @@ export class Deck {
         if (took > 0 && took < 1) this.latencySec = this.latencySec * 0.5 + took * 0.5;
       };
       audio.addEventListener('playing', started, { once: true });
+      audio.muted = false;
       void audio.play().catch(() => {});
     }
   }
@@ -300,8 +304,9 @@ export class Deck {
     if (expected === null || !this.timeline.activeAt(at) || audio.paused || audio.seeking || now < this.seekingUntil) return;
     const error = audio.currentTime - expected;
     if (Math.abs(error) > SEEK_ERROR_SEC) {
+      audio.playbackRate = rate;
       audio.currentTime = expected + this.latencySec * rate;
-      this.seekingUntil = now + 0.3;
+      this.seekingUntil = now + 0.6;
       this.errors = [];
       return;
     }
@@ -310,9 +315,9 @@ export class Deck {
     this.errors.push(error);
     if (this.errors.length > 5) this.errors.shift();
     const smoothed = [...this.errors].sort((a, b) => a - b)[this.errors.length >> 1]!;
-    // While the deck is still quiet (an incoming track's first bars) it may
-    // be pulled harder: nobody hears a 10% nudge at -20 dB.
-    const limit = this.gain.gain.value < 0.3 ? MAX_QUIET_NUDGE : MAX_NUDGE;
+    // While following quietly at the start of a blend, allow a wider nudge;
+    // once unfollowed/settling or louder, cap strictly to MAX_NUDGE to avoid WSOLA warble.
+    const limit = this.leader !== null && this.gain.gain.value < 0.3 ? MAX_QUIET_NUDGE : MAX_NUDGE;
     const nudge = Math.abs(smoothed) < DEADBAND_SEC ? 0 : Math.max(-limit, Math.min(limit, -smoothed * SERVO_GAIN * (limit / MAX_NUDGE)));
     const want = rate * (1 + nudge);
     if (Math.abs(audio.playbackRate - want) > 0.0015) audio.playbackRate = want;

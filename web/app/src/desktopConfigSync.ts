@@ -4,6 +4,8 @@ import { useHistorySettings } from './playback/historyReporting';
 import { useSpotifySettings } from './data/spotify/canvas';
 import { isMotionQuality, useAppleSettings } from './data/apple/motionArt';
 import { useArtistSignatureSettings } from './data/artistSignature';
+import { orderedSources, type LyricsSourceId } from './lyrics/sources';
+import { useLyricsSettings } from './lyrics/settings';
 
 /**
  * Mirrors the web app's settings into the desktop app's config/settings.json
@@ -28,6 +30,7 @@ export function startConfigSync(): (() => void) | undefined {
         automixBars: s.automixBars,
         showNerdStats: s.showNerdStats,
         preferMusicOnly: s.preferMusicOnly,
+        syncSong: s.syncSong,
       },
     });
   };
@@ -51,6 +54,17 @@ export function startConfigSync(): (() => void) | undefined {
   const pushSignature = () => {
     const s = useArtistSignatureSettings.getState();
     void cfg.set({ signature: { enabled: s.enabled, apiUrl: s.apiUrl } });
+  };
+  const pushLyrics = () => {
+    const s = useLyricsSettings.getState();
+    void cfg.set({
+      lyrics: {
+        order: s.order,
+        disabled: s.disabled,
+        preferSyllables: s.preferSyllables,
+        offsetMs: s.offsetMs,
+      },
+    });
   };
   let cancelled = false;
   void cfg
@@ -78,12 +92,30 @@ export function startConfigSync(): (() => void) | undefined {
       } else {
         pushSignature();
       }
+      const lyrics = saved?.lyrics;
+      if (lyrics && typeof lyrics === 'object') {
+        const entry = lyrics as { order?: unknown; disabled?: unknown; preferSyllables?: unknown; offsetMs?: unknown };
+        useLyricsSettings.getState().hydrate({
+          ...(Array.isArray(entry.order) && {
+            order: orderedSources(entry.order.filter((id): id is LyricsSourceId => typeof id === 'string')),
+          }),
+          ...(Array.isArray(entry.disabled) && {
+            disabled: entry.disabled.filter((id): id is LyricsSourceId => typeof id === 'string'),
+          }),
+          ...(typeof entry.preferSyllables === 'boolean' && { preferSyllables: entry.preferSyllables }),
+          ...(typeof entry.offsetMs === 'number' && Number.isFinite(entry.offsetMs) && { offsetMs: entry.offsetMs }),
+        });
+      } else {
+        pushLyrics();
+      }
     })
     .catch(() => {
       pushApple();
       pushSignature();
+      pushLyrics();
     });
   const unsubSignature = useArtistSignatureSettings.subscribe(pushSignature);
+  const unsubLyrics = useLyricsSettings.subscribe(pushLyrics);
 
   return () => {
     cancelled = true;
@@ -92,5 +124,6 @@ export function startConfigSync(): (() => void) | undefined {
     unsubSpotify();
     unsubApple();
     unsubSignature();
+    unsubLyrics();
   };
 }

@@ -180,6 +180,7 @@
     <string name="turkish">土耳其語</string>
     <string name="thai">泰語</string>
     <string name="korean">韓語</string>
+    <string name="persian">波斯語</string>
     <string name="show_all">檢視全部</string>
     <string name="grid_view">網格</string>
     <string name="list_view">列表</string>
@@ -246,6 +247,7 @@
     <string name="light">淺色</string>
     <string name="dark">深色</string>
     <string name="full_screen_cover_art_subtitle">讓封面延伸至播放器邊緣，而不是顯示為方形</string>
+    <string name="portrait_cover_art">4:3 封面</string>
     <string name="full_screen_detail_cover">全屏專輯/播放清單封面</string>
     <string name="full_screen_detail_cover_subtitle">讓專輯和播放清單封面延伸至頁面邊緣，而不是顯示為方形</string>
     <string name="animated_cover_art_subtitle">播放部分發行版自帶的迴圈影片，而不是靜態封面</string>

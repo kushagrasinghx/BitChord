@@ -194,6 +194,18 @@ export const SleepTimerIcon = strokeIcon('0 0 24 24', () => (
   </>
 ));
 
+/** SF slider.horizontal.3 */
+export const SlidersIcon = strokeIcon('0 0 24 24', () => (
+  <>
+    <path d="M4.5 7h4.5M13 7h6.5" />
+    <circle cx="11" cy="7" r="2" />
+    <path d="M4.5 12h9.5M18 12h1.5" />
+    <circle cx="16" cy="12" r="2" />
+    <path d="M4.5 17h3M11.5 17h8" />
+    <circle cx="9.5" cy="17" r="2" />
+  </>
+));
+
 /** SF waveform */
 export const AutomixIcon = strokeIcon('0 0 24 24', () => (
   <>
@@ -216,3 +228,57 @@ export const CopyLogIcon = strokeIcon('0 0 24 24', () => (
     <path d="M10.2 5.8 8.75 4.25M13.8 5.8 15.25 4.25" />
   </>
 ));
+
+/** SF line.3.horizontal.decrease — descending bars matching Android's Sort button. */
+export const SortIcon = strokeIcon('0 0 24 24', () => (
+  <>
+    <path d="M4.5 7h15" />
+    <path d="M7.5 12h9" />
+    <path d="M10.5 17h3" />
+  </>
+));
+
+/** SF arrow.down.circle.fill / check — downloaded indicator matching Android's Downloaded state. */
+export function DownloadedIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m8.75 12.25 2.25 2.25 4.5-4.75" />
+    </svg>
+  );
+}
+
+/** Circular download progress ring with an optional Apple-style stop square inside. */
+export function DownloadProgressRing({
+  fraction,
+  size = 17,
+  stopSquare = false,
+}: {
+  fraction: number;
+  size?: number;
+  stopSquare?: boolean;
+}) {
+  const r = 7;
+  const c = 2 * Math.PI * r;
+  const indeterminate = fraction <= 0;
+  const dashOffset = indeterminate ? c * 0.72 : c * (1 - Math.max(0.04, Math.min(1, fraction)));
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <g className={indeterminate ? 'origin-center animate-spin' : undefined}>
+        <circle cx="10" cy="10" r={r} stroke="currentColor" strokeOpacity={0.22} strokeWidth={2} />
+        <circle
+          cx="10"
+          cy="10"
+          r={r}
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={dashOffset}
+          transform="rotate(-90 10 10)"
+        />
+      </g>
+      {stopSquare && <rect x="7.25" y="7.25" width="5.5" height="5.5" rx="1.1" fill="currentColor" />}
+    </svg>
+  );
+}

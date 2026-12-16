@@ -16,6 +16,8 @@ files:
   - build/tray*.png
   - package.json
 asar: true
+asarUnpack:
+  - out/*.node
 npmRebuild: false
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 

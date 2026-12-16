@@ -1,11 +1,12 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { ChevronRight, Download, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
+import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { config } from '@/config';
 import { desktop } from '@/desktop';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useParty } from '@/party/useParty';
+import { useConnect } from '@/connect/session';
 import { settingsUi } from './settingsStyles';
 
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
@@ -44,7 +45,27 @@ function AddonsLinkRow() {
   return <LinkRow to="/settings/addons" icon={<Puzzle size={20} />} title="Addons" value={value} />;
 }
 
+/** Settings -> Connect to Phone, under Listen Together as on the phone. */
+function ConnectLinkRow() {
+  const snapshot = useConnect((s) => s.snapshot);
+  const connected = snapshot?.devices.filter((d) => d.connected) ?? [];
+  const value = !snapshot?.enabled
+    ? 'Off'
+    : connected.length
+      ? `Connected to ${connected.map((d) => d.name).join(', ')}`
+      : 'Play on your phone over Wi-Fi, hotspot or USB';
+  return <LinkRow to="/settings/connect" icon={<Laptop size={20} />} title="Connect to Phone" value={value} />;
+}
+
 const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tray';
+const DEVELOPER_HREF = 'https://github.com/kushagrasinghx';
+const DESKTOP_DEVELOPER_HREF = 'https://github.com/kushagrasinghx/BitChord/graphs/contributors';
+const COLOPHON_LINKS = [
+  { label: 'GitHub', href: 'https://github.com/kushagrasinghx/BitChord' },
+  { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
+  { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
+  { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
+] as const;
 
 /** Main settings page, mirroring the Android SettingsSheet layout. */
 export default function SettingsPage() {
@@ -53,10 +74,18 @@ export default function SettingsPage() {
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
   const accountMatch = match('Accounts') || match('Account & Integrations');
+  const listenTogetherMatch = match('Listen Together');
   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
+  const playbackMatch =
+    match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
   const generalMatch =
-    addonsMatch || desktopMatch || ['Downloads', 'Playback', 'Content Preference', 'Appearance'].some((title) => match(title));
+    addonsMatch ||
+    desktopMatch ||
+    playbackMatch ||
+    ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
+  const connectMatch = config.desktop && match('Connect to Phone');
+  const anyMatch = accountMatch || listenTogetherMatch || connectMatch || generalMatch;
 
   return (
     <div className={settingsUi.centered}>
@@ -89,20 +118,20 @@ export default function SettingsPage() {
         </div>
 
         {/* Accounts */}
-        {(accountMatch || match('Listen Together')) && (
+        {(accountMatch || listenTogetherMatch || connectMatch) && (
           <>
             <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
             <Card>
               {accountMatch && (
                 <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
               )}
-              {match('Listen Together') && (
+              {listenTogetherMatch && (
                 <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
               )}
+              {connectMatch && <ConnectLinkRow />}
             </Card>
           </>
         )}
-
 
         {/* General settings */}
         {generalMatch && (
@@ -111,7 +140,7 @@ export default function SettingsPage() {
             {match('Downloads') && (
               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
             )}
-            {match('Playback') && (
+            {playbackMatch && (
               <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix" />
             )}
             {match('Content Preference') && (
@@ -124,6 +153,36 @@ export default function SettingsPage() {
               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
             )}
           </Card>
+        )}
+
+        {q && !anyMatch && (
+          <p className="py-10 text-center type-body text-secondary">No settings match “{query.trim()}”</p>
+        )}
+
+        {!q && (
+          <footer className="mt-6 mb-2 text-center type-caption-1 leading-[18px] text-secondary">
+            <p className="flex flex-wrap items-center justify-center gap-x-2">
+              <span>BitChord Desktop</span>
+              {COLOPHON_LINKS.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-key underline"
+                  onClick={(e) => {
+                    if (desktop?.openExternal) {
+                      e.preventDefault();
+                      desktop.openExternal(link.href);
+                    }
+                  }}
+                >
+                  {link.label}
+                </a>
+              ))}
+            </p>
+            <p>~YouTube Music &amp; Listen Together Backend</p>
+          </footer>
         )}
       </div>
     </div>

@@ -11,6 +11,7 @@ import type { AppleMotion } from '@/data/apple/motionArt';
 import type { HeaderInfo } from '@/data/music/types';
 import { HIGHEST_SQUARE_SIZE } from '@/lib/artwork';
 import { Artwork } from './Artwork';
+import { DescriptionText } from './DescriptionText';
 import { ExplicitBadge } from './ExplicitBadge';
 import { MotionArtwork } from './MotionArtwork';
 import { isQueueSourceCurrent } from './nowPlayingMatch';
@@ -24,6 +25,8 @@ interface DetailHeaderProps {
   canPlay: boolean;
   /** More actions after the library toggle (a Spotify playlist's Import). */
   extra?: React.ReactNode;
+  /** Actions aligned on the right side of the header actions bar, parallel to the artwork. */
+  rightActions?: React.ReactNode;
   /** Apple's motion artwork for an album, over the cover once it plays. */
   motion?: AppleMotion | null;
   /** Queue context source for showing the now-playing badge on this playlist/album header. */
@@ -41,7 +44,7 @@ export const detailButton = {
  * Album and playlist header (report §3, §14): artwork with its glow, title,
  * artist, metadata, a three-line description, then Shuffle · Play.
  */
-export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion, source }: DetailHeaderProps) {
+export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, rightActions, motion, source }: DetailHeaderProps) {
   const [expanded, setExpanded] = useState(false);
   const signedIn = useSignedIn();
   const setSaved = useSetListSaved();
@@ -110,8 +113,8 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion, 
         </div>
         {info.description && (
           <div className="mt-[38px] flex max-w-[440px] items-end type-body-tall text-secondary [grid-area:description] max-md:mt-5">
-            <p className={expanded ? 'min-w-0' : 'min-w-0 line-clamp-3'}>
-              {info.description}
+            <p className={expanded ? 'min-w-0 whitespace-pre-line' : 'min-w-0 line-clamp-3'}>
+              <DescriptionText text={info.description} />
             </p>
             {!expanded && info.description.length > 180 && (
               <button className="shrink-0 ps-[5px] type-subhead-emphasized text-primary" onClick={() => setExpanded(true)}>
@@ -120,7 +123,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion, 
             )}
           </div>
         )}
-        <div className="mt-3.5 flex items-center gap-3.5 self-end [grid-area:actions]">
+        <div className="mt-3.5 flex flex-wrap items-center gap-3.5 self-end [grid-area:actions] max-md:mt-5 max-md:justify-center">
           <button className={detailButton.circle} aria-label="Shuffle" onClick={onShuffle} disabled={!canPlay}>
             <Shuffle size={18} strokeWidth={2.2} />
           </button>
@@ -141,6 +144,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion, 
             </button>
           )}
           {extra}
+          {rightActions && <div className="flex items-center gap-2.5 md:ml-auto">{rightActions}</div>}
         </div>
       </div>
     </>

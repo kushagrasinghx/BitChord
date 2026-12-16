@@ -635,6 +635,12 @@ useKaraoke.subscribe((state, before) => {
 /** syncAutomix held the mix back until something plays. */
 let automixDeferred = false;
 
+/** Unmutes a deck that may have been prefetched silently and starts element playback. */
+function playDeckAudio(audio: HTMLAudioElement): Promise<void> {
+  audio.muted = false;
+  return audio.play();
+}
+
 /** Starts or stops the mix loop to match the setting; the first start builds the graph. */
 function syncAutomix() {
   const { automix, status } = usePlayer.getState();
@@ -643,18 +649,18 @@ function syncAutomix() {
     graph?.dj.stop();
     return;
   }
-  // With Bit-Perfect on, a live AudioContext opened while nothing plays (a startup restore) would hold
-  // the output device in shared mode; the mix starts with the first 'playing' instead (bindElement).
-  if (status !== 'playing' && status !== 'buffering' && getCachedDesktopSettings()?.bitPerfectAudio) {
+  // A live AudioContext opened while nothing plays (a startup restore) would open the output device early,
+  // and with Bit-Perfect on hold it in shared mode; the mix starts with the first 'playing' instead (bindElement).
+  if (status !== 'playing' && status !== 'buffering') {
     automixDeferred = true;
     graph?.dj.stop();
     return;
   }
   void ensureAutomix().then((g) => {
-    const { automix, automixBars } = usePlayer.getState();
-    if (!g || !automix) return;
+    const current = usePlayer.getState();
+    if (!g || !current.automix || (current.status !== 'playing' && current.status !== 'buffering')) return;
     void g.ctx.resume();
-    g.dj.transitionBars = automixBars;
+    g.dj.transitionBars = current.automixBars;
     g.dj.start();
   });
 }
@@ -1603,7 +1609,7 @@ async function tryPromoteNextPrefetch(plan: { kind: 'index'; queue: QueueEntry[]
   back.gain = 1;
   applyVolumes();
   if (!partyHooks?.shouldDeferPlay()) {
-    void back.audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`, entry.track.videoId));
+    void playDeckAudio(back.audio).catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`, entry.track.videoId));
   }
   back.engine.promotePrefetched();
   usePlayer.setState((s) => ({ queue: plan.queue, index: plan.index, deck: s.deck + 1, status: 'playing', error: null }));
@@ -1797,7 +1803,7 @@ function maybeCrossfade() {
         if (track) {
           if (back.audio.currentTime > 0.05) back.audio.currentTime = 0;
           if (back.audio.paused && !partyHooks?.shouldDeferPlay()) {
-            void back.audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`, entry.track.videoId));
+            void playDeckAudio(back.audio).catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`, entry.track.videoId));
           }
           back.engine.promotePrefetched();
           return track;
@@ -2278,6 +2284,7 @@ function bindElement(deck: Deck, n: number) {
     if (prefetching && !prefetching.startPlay) return;
     if (usePlayer.getState().status === 'error' && status !== 'playing') return;
     usePlayer.setState({ status });
+    if (status === 'playing') syncAutomix();
   };
   element.addEventListener('playing', () => {
     set('playing');
@@ -2511,7 +2518,7 @@ export function restoreLastPlayback({
   const state = usePlayer.getState();
   if (!replace && (state.nowPlaying !== null || state.queue.length > 0)) return false;
   ++loadToken;
-  if (prefetching && decks) void decks[active]?.engine.stop().catch(() => {});
+  if ((prefetching || prefetchedVideoId) && decks) void decks[active]?.engine.stop().catch(() => {});
   prefetching = null;
   prefetchedVideoId = null;
   cancelNextPrefetch(true);
@@ -2611,7 +2618,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
 
     afterTrackStarted();
     convertNextMusicOnly();
-    syncAutomix();
+    if (shouldPlay && !partyHooks?.shouldDeferPlay()) syncAutomix();
   } catch (error) {
     if (prefetching === job) prefetching = null;
     if (!(error instanceof Error && error.name === 'SupersededError')) {

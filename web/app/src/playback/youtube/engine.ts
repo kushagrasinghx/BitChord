@@ -942,6 +942,8 @@ export class YouTubeEngine {
     this.proxyMedia = true;
     this.onYouTube = null;
     this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
+    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+    this.audio.muted = !autoplay;
 
     // Go directly into Bit-Perfect exclusive hardware output (URL or assembled DASH/HLS) when enabled,
     // bypassing intermediate shared Shaka Hi-Res loading/crossfades.
@@ -1123,6 +1125,8 @@ export class YouTubeEngine {
     this.direct = null;
     this.proxyMedia = false;
     this.addonPlaying = null;
+    // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+    this.audio.muted = !autoplay;
 
     const direct = hasDirectAudio(info);
     const manifest = direct ? await this.directManifest(resolved) : await this.sabrManifest(player, resolved);

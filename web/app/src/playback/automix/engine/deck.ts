@@ -279,6 +279,7 @@ export class Deck {
         if (took > 0 && took < 1) this.latencySec = this.latencySec * 0.5 + took * 0.5;
       };
       audio.addEventListener('playing', started, { once: true });
+      audio.muted = false;
       void audio.play().catch(() => {});
     }
   }

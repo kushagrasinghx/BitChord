@@ -81,32 +81,84 @@ object Mp4Tagger {
     }
 
     private fun insert(bytes: ByteArray, moov: BoxRef, udta: ByteArray): ByteArray {
+        val moovChildren = parseBoxes(bytes, moov.contentOffset, moov.end)
+        val existingUdtas = moovChildren.filter { it.type == "udta" }
         val insertAt = moov.end
-        val delta = udta.size
 
-        val prefix = bytes.copyOf(insertAt)
-        // rawSize32 == 0 means "this box runs to the end of its parent" — still
-        // true after the insertion, since nothing follows moov but this new
-        // atom, so the field is left as-is rather than given a concrete value.
-        if (moov.rawSize32 != 0L) {
-            if (moov.headerLen == 16) {
-                writeU64(prefix, moov.offset + 8, moov.size.toLong() + delta)
-            } else {
-                writeU32(prefix, moov.offset, moov.size.toLong() + delta)
+        if (existingUdtas.isEmpty()) {
+            val delta = udta.size
+            val prefix = bytes.copyOf(insertAt)
+            // rawSize32 == 0 means "this box runs to the end of its parent" — still
+            // true after the insertion, since nothing follows moov but this new
+            // atom, so the field is left as-is rather than given a concrete value.
+            if (moov.rawSize32 != 0L) {
+                if (moov.headerLen == 16) {
+                    writeU64(prefix, moov.offset + 8, moov.size.toLong() + delta)
+                } else {
+                    writeU32(prefix, moov.offset, moov.size.toLong() + delta)
+                }
             }
+
+            val offsetBoxes = mutableListOf<BoxRef>()
+            collectOffsetBoxes(bytes, moov, offsetBoxes)
+            offsetBoxes.forEach { box ->
+                when (box.type) {
+                    "stco" -> patchStco(prefix, box, insertAt, delta)
+                    "co64" -> patchCo64(prefix, box, insertAt, delta)
+                }
+            }
+
+            val suffix = bytes.copyOfRange(insertAt, bytes.size)
+            return prefix + udta + suffix
         }
 
+        // Replace existing `udta` box(es) rather than appending a second one:
+        // Android's MediaMetadataRetriever and external players read only the
+        // first `udta` atom in `moov`, so a pre-existing encoder `udta`
+        // otherwise hides the newly embedded `covr` and text tags.
+        val removedBytes = existingUdtas.sumOf { it.size }
+        val netDelta = udta.size - removedBytes
+        val newMoovSize = moov.size + netDelta
+        if (newMoovSize < moov.headerLen) return bytes
+
+        val working = bytes.copyOf()
         val offsetBoxes = mutableListOf<BoxRef>()
-        collectOffsetBoxes(bytes, moov, offsetBoxes)
+        collectOffsetBoxes(working, moov, offsetBoxes)
         offsetBoxes.forEach { box ->
             when (box.type) {
-                "stco" -> patchStco(prefix, box, insertAt, delta)
-                "co64" -> patchCo64(prefix, box, insertAt, delta)
+                "stco" -> patchStco(working, box, insertAt, netDelta)
+                "co64" -> patchCo64(working, box, insertAt, netDelta)
             }
         }
 
-        val suffix = bytes.copyOfRange(insertAt, bytes.size)
-        return prefix + udta + suffix
+        val moovHeader = working.copyOfRange(moov.offset, moov.contentOffset)
+        if (moov.rawSize32 != 0L) {
+            if (moov.headerLen == 16) {
+                writeU64(moovHeader, 8, newMoovSize.toLong())
+            } else {
+                writeU32(moovHeader, 0, newMoovSize.toLong())
+            }
+        }
+
+        val out = java.io.ByteArrayOutputStream(bytes.size + netDelta)
+        out.write(working, 0, moov.offset)
+        out.write(moovHeader)
+        var cursor = moov.contentOffset
+        for (child in moovChildren) {
+            if (child.offset > cursor) {
+                out.write(working, cursor, child.offset - cursor)
+            }
+            if (child.type != "udta") {
+                out.write(working, child.offset, child.size)
+            }
+            cursor = child.end
+        }
+        if (cursor < moov.end) {
+            out.write(working, cursor, moov.end - cursor)
+        }
+        out.write(udta)
+        out.write(working, moov.end, working.size - moov.end)
+        return out.toByteArray()
     }
 
     private fun collectOffsetBoxes(bytes: ByteArray, box: BoxRef, out: MutableList<BoxRef>) {

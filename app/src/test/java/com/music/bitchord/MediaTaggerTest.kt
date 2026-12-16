@@ -449,6 +449,43 @@ class MediaTaggerTest {
         assertTrue(tagged.indexOfBytes("LYRICS=$LRC".toByteArray(Charsets.UTF_8)) >= 0)
     }
 
+    @Test
+    fun `mp4 tagging replaces existing udta instead of duplicating it`() {
+        val ftyp = box("ftyp", ByteArray(8))
+        val mdatPayload = ByteArray(16) { (it + 3).toByte() }
+        val existingUdta = box("udta", ByteArray(20) { 0x55 })
+
+        fun moovWithUdta(offset: Int): ByteArray {
+            val stcoPayload = ByteArray(12)
+            stcoPayload[7] = 1
+            u32(offset).copyInto(stcoPayload, 8)
+            val stco = box("stco", stcoPayload)
+            val stbl = box("stbl", stco)
+            val minf = box("minf", stbl)
+            val mdia = box("mdia", minf)
+            val trak = box("trak", mdia)
+            return box("moov", trak + existingUdta)
+        }
+
+        val moovPlaceholder = moovWithUdta(0)
+        val mdatPayloadOffset = ftyp.size + moovPlaceholder.size + 8
+        val original = ftyp + moovWithUdta(mdatPayloadOffset) + box("mdat", mdatPayload)
+        val cover = byteArrayOf(1, 2, 3, 4, 5, 6)
+
+        val tagged = Mp4Tagger.tag(original, "Title", "Artist", "Album", null, cover, coverIsPng = false)
+
+        val firstUdta = tagged.indexOfBytes("udta".toByteArray(Charsets.US_ASCII))
+        assertTrue(firstUdta >= 0)
+        assertEquals(-1, tagged.indexOfBytes("udta".toByteArray(Charsets.US_ASCII), from = firstUdta + 4))
+        assertTrue(tagged.indexOfBytes("covr".toByteArray(Charsets.US_ASCII)) >= 0)
+
+        val delta = tagged.size - original.size
+        val newOffset = mdatPayloadOffset + delta
+        assertArrayEquals(mdatPayload, tagged.copyOfRange(newOffset, newOffset + mdatPayload.size))
+        val stcoTypePos = tagged.indexOfBytes("stco".toByteArray(Charsets.US_ASCII))
+        assertEquals(newOffset.toLong(), readU32(tagged, stcoTypePos + 12))
+    }
+
     private companion object {
         const val TYPE_STREAMINFO = 0
         const val TYPE_PADDING = 1

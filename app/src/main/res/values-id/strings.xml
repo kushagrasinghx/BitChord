@@ -1685,7 +1685,6 @@
     <string name="connect_pair_title">Sambungkan dengan %1$s?</string>
     <string name="connect_pair_body">Pastikan %1$s juga menampilkan kode ini. Perangkat tersambung di jaringan Anda dapat mengontrol pemutaran dan menyalin add-on.</string>
     <string name="connect_pair_accept">Sambungkan</string>
-    <string name="connect_pair_decline">Nanti saja</string>
     <string name="connect_playing_on">Diputar di %1$s</string>
     <string name="connect_to_pc">Hubungkan ke PC</string>
     <string name="connect_subtitle">Putar di BitChord desktop lewat Wi-Fi, hotspot, atau USB</string>

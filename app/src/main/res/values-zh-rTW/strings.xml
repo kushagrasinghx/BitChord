@@ -1685,7 +1685,6 @@
     <string name="connect_pair_title">要與%1$s配對嗎？</string>
     <string name="connect_pair_body">請確認%1$s上也顯示此代碼。網路中已配對的裝置可以控制播放並複製外掛程式。</string>
     <string name="connect_pair_accept">配對</string>
-    <string name="connect_pair_decline">暫時不要</string>
     <string name="connect_playing_on">正在%1$s上播放</string>
     <string name="connect_to_pc">連線到電腦</string>
     <string name="connect_subtitle">透過 Wi-Fi、熱點或 USB 在桌面版 BitChord 上播放</string>

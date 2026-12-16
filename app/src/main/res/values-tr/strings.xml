@@ -1671,7 +1671,6 @@
     <string name="connect_pair_title">%1$s ile eşleştirilsin mi?</string>
     <string name="connect_pair_body">%1$s cihazının da bu kodu gösterdiğini kontrol edin. Ağınızdaki eşleştirilmiş cihazlar oynatmayı denetleyebilir ve eklentileri kopyalayabilir.</string>
     <string name="connect_pair_accept">Eşleştir</string>
-    <string name="connect_pair_decline">Şimdi değil</string>
     <string name="connect_playing_on">%1$s cihazında çalınıyor</string>
     <string name="connect_to_pc">Bilgisayara bağlan</string>
     <string name="connect_subtitle">Wi-Fi, erişim noktası veya USB üzerinden masaüstü BitChord’da çalın</string>

@@ -1724,7 +1724,6 @@
     <string name="connect_pair_title">Parear com %1$s?</string>
     <string name="connect_pair_body">Verifique se %1$s também mostra este código. Dispositivos pareados na sua rede podem controlar a reprodução e copiar complementos.</string>
     <string name="connect_pair_accept">Parear</string>
-    <string name="connect_pair_decline">Agora não</string>
     <string name="connect_playing_on">Reproduzindo em %1$s</string>
     <string name="connect_to_pc">Conectar ao PC</string>
     <string name="connect_subtitle">Reproduza no BitChord para computador por Wi-Fi, hotspot ou USB</string>

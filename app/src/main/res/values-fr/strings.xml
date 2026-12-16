@@ -1720,7 +1720,6 @@
     <string name="connect_pair_title">Associer avec %1$s ?</string>
     <string name="connect_pair_body">Vérifiez que %1$s affiche aussi ce code. Les appareils associés sur votre réseau peuvent contrôler la lecture et copier les extensions.</string>
     <string name="connect_pair_accept">Associer</string>
-    <string name="connect_pair_decline">Pas maintenant</string>
     <string name="connect_playing_on">Lecture sur %1$s</string>
     <string name="connect_to_pc">Se connecter au PC</string>
     <string name="connect_subtitle">Écoutez sur BitChord pour ordinateur via Wi-Fi, point d’accès ou USB</string>

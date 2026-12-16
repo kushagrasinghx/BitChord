@@ -1714,7 +1714,6 @@
     <string name="connect_pair_title">Mit %1$s koppeln?</string>
     <string name="connect_pair_body">Prüfe, ob %1$s diesen Code ebenfalls anzeigt. Gekoppelte Geräte in deinem Netzwerk können die Wiedergabe steuern und Add-ons kopieren.</string>
     <string name="connect_pair_accept">Koppeln</string>
-    <string name="connect_pair_decline">Nicht jetzt</string>
     <string name="connect_playing_on">Wiedergabe auf %1$s</string>
     <string name="connect_to_pc">Mit PC verbinden</string>
     <string name="connect_subtitle">Über WLAN, Hotspot oder USB auf BitChord für den Desktop abspielen</string>

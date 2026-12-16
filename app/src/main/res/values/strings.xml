@@ -1595,7 +1595,6 @@
     <string name="connect_pair_title">Pair with %1$s?</string>
     <string name="connect_pair_body">Check that %1$s shows this code too. Paired devices on your network can control playback and copy addons.</string>
     <string name="connect_pair_accept">Pair</string>
-    <string name="connect_pair_decline">Not now</string>
     <string name="connect_playing_on">Playing on %1$s</string>
     <string name="connect_to_pc">Connect to PC</string>
     <string name="connect_subtitle">Play on BitChord for desktop over Wi-Fi, hotspot or USB</string>

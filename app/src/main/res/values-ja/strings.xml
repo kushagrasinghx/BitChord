@@ -1686,7 +1686,6 @@
     <string name="connect_pair_title">%1$sとペア設定しますか？</string>
     <string name="connect_pair_body">%1$sにもこのコードが表示されていることを確認してください。ネットワーク上のペア設定済みデバイスは、再生の操作とアドオンのコピーができます。</string>
     <string name="connect_pair_accept">ペア設定</string>
-    <string name="connect_pair_decline">後で</string>
     <string name="connect_playing_on">%1$sで再生中</string>
     <string name="connect_to_pc">PCに接続</string>
     <string name="connect_subtitle">Wi-Fi、テザリング、USB経由でデスクトップ版BitChordで再生</string>

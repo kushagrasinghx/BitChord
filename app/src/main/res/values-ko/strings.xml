@@ -1561,7 +1561,6 @@
     <string name="connect_pair_title">%1$s와(과) 페어링할까요?</string>
     <string name="connect_pair_body">%1$s에도 이 코드가 표시되는지 확인하세요. 네트워크의 페어링된 기기는 재생을 제어하고 애드온을 복사할 수 있습니다.</string>
     <string name="connect_pair_accept">페어링</string>
-    <string name="connect_pair_decline">나중에</string>
     <string name="connect_playing_on">%1$s에서 재생 중</string>
     <string name="connect_to_pc">PC에 연결</string>
     <string name="connect_subtitle">Wi-Fi, 핫스팟 또는 USB로 데스크톱용 BitChord에서 재생</string>

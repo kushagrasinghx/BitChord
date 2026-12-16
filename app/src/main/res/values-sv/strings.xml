@@ -1579,7 +1579,6 @@
     <string name="connect_pair_title">Parkoppla med %1$s?</string>
     <string name="connect_pair_body">Kontrollera att %1$s också visar den här koden. Parkopplade enheter i ditt nätverk kan styra uppspelningen och kopiera tillägg.</string>
     <string name="connect_pair_accept">Parkoppla</string>
-    <string name="connect_pair_decline">Inte nu</string>
     <string name="connect_playing_on">Spelas på %1$s</string>
     <string name="connect_to_pc">Anslut till dator</string>
     <string name="connect_subtitle">Spela på BitChord för dator via Wi-Fi, surfzon eller USB</string>

@@ -1691,7 +1691,6 @@
     <string name="connect_pair_title">จับคู่กับ %1$s ไหม</string>
     <string name="connect_pair_body">ตรวจสอบว่า %1$s แสดงรหัสเดียวกันนี้ อุปกรณ์ที่จับคู่ในเครือข่ายของคุณควบคุมการเล่นและคัดลอกส่วนเสริมได้</string>
     <string name="connect_pair_accept">จับคู่</string>
-    <string name="connect_pair_decline">ไว้ก่อน</string>
     <string name="connect_playing_on">กำลังเล่นบน %1$s</string>
     <string name="connect_to_pc">เชื่อมต่อกับ PC</string>
     <string name="connect_subtitle">เล่นบน BitChord บนเดสก์ท็อปผ่าน Wi-Fi ฮอตสปอต หรือ USB</string>

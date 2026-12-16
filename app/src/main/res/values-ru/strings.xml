@@ -1758,7 +1758,6 @@
     <string name="connect_pair_title">Выполнить сопряжение с %1$s?</string>
     <string name="connect_pair_body">Убедитесь, что на %1$s показан такой же код. Сопряжённые устройства в вашей сети могут управлять воспроизведением и копировать дополнения.</string>
     <string name="connect_pair_accept">Сопрячь</string>
-    <string name="connect_pair_decline">Не сейчас</string>
     <string name="connect_playing_on">Играет на %1$s</string>
     <string name="connect_to_pc">Подключиться к ПК</string>
     <string name="connect_subtitle">Воспроизведение в BitChord на компьютере по Wi-Fi, через точку доступа или USB</string>

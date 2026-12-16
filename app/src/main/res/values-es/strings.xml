@@ -1691,7 +1691,6 @@
     <string name="connect_pair_title">¿Vincular con %1$s?</string>
     <string name="connect_pair_body">Comprueba que %1$s también muestre este código. Los dispositivos vinculados en tu red pueden controlar la reproducción y copiar complementos.</string>
     <string name="connect_pair_accept">Vincular</string>
-    <string name="connect_pair_decline">Ahora no</string>
     <string name="connect_playing_on">Reproduciendo en %1$s</string>
     <string name="connect_to_pc">Conectar con el PC</string>
     <string name="connect_subtitle">Reproduce en BitChord para escritorio por Wi-Fi, punto de acceso o USB</string>

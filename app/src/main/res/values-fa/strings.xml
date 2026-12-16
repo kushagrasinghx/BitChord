@@ -1483,7 +1483,6 @@
     <string name="connect_pair_title">با %1$s جفت شود؟</string>
     <string name="connect_pair_body">بررسی کنید که %1$s هم همین کد را نشان دهد. دستگاه‌های جفت‌شده در شبکهٔ شما می‌توانند پخش را کنترل کنند و افزونه‌ها را کپی کنند.</string>
     <string name="connect_pair_accept">جفت کردن</string>
-    <string name="connect_pair_decline">فعلاً نه</string>
     <string name="connect_playing_on">در حال پخش روی %1$s</string>
     <string name="connect_to_pc">اتصال به رایانه</string>
     <string name="connect_subtitle">پخش در BitChord دسکتاپ از طریق Wi-Fi، هات‌اسپات یا USB</string>

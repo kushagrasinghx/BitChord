@@ -1658,7 +1658,6 @@
     <string name="connect_pair_title">Associare con %1$s?</string>
     <string name="connect_pair_body">Controlla che anche %1$s mostri questo codice. I dispositivi associati sulla tua rete possono controllare la riproduzione e copiare i componenti aggiuntivi.</string>
     <string name="connect_pair_accept">Associa</string>
-    <string name="connect_pair_decline">Non ora</string>
     <string name="connect_playing_on">In riproduzione su %1$s</string>
     <string name="connect_to_pc">Connetti al PC</string>
     <string name="connect_subtitle">Riproduci su BitChord per desktop tramite Wi-Fi, hotspot o USB</string>

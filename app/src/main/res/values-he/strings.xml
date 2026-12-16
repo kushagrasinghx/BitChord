@@ -1724,7 +1724,6 @@
     <string name="connect_pair_title">לשייך עם %1$s?</string>
     <string name="connect_pair_body">ודאו שגם %1$s מציג את הקוד הזה. מכשירים משויכים ברשת שלכם יכולים לשלוט בהשמעה ולהעתיק תוספים.</string>
     <string name="connect_pair_accept">שיוך</string>
-    <string name="connect_pair_decline">לא עכשיו</string>
     <string name="connect_playing_on">מתנגן ב-%1$s</string>
     <string name="connect_to_pc">התחברות למחשב</string>
     <string name="connect_subtitle">ניגון ב-BitChord למחשב דרך Wi-Fi, נקודה חמה או USB</string>

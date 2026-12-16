@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">オートミックス · この曲：%1$s · 次：%2$s</string>
     <string name="automix_not_supported_video">動画の曲では Automix はサポートされていません</string>
     <string name="automix_stopped_in_party">Automix: 一緒に聴く中は停止</string>
+    <string name="automix_stopped_karaoke">Automix：カラオケがオンの間は一時停止中</string>
+    <string name="automix_waiting_cool">Automix：端末が冷えるのを待っています</string>
     <string name="autoplay">AutoPlay</string>
     <string name="autoplay_empty_description">似た曲が引き続き再生されます</string>
     <string name="autoplay_off">AutoPlay: オフ</string>
@@ -120,6 +122,16 @@
     <string name="shuffle_on">シャッフル: オン</string>
     <string name="stereo">ステレオ</string>
     <string name="translate_lyrics">歌詞を翻訳</string>
+    <string name="karaoke_start">一緒に歌う：ボーカルを小さくする</string>
+    <string name="karaoke_stop">歌うのをやめる</string>
+    <string name="karaoke_preparing">ボーカルを準備中</string>
+    <string name="karaoke_not_on_output">この出力ではカラオケで音声を変更できません</string>
+    <string name="karaoke_failed">カラオケでこの曲を読み込めませんでした</string>
+    <string name="karaoke_stem_vocals">ボーカル</string>
+    <string name="karaoke_stem_drums">ドラム</string>
+    <string name="karaoke_stem_bass">ベース</string>
+    <string name="karaoke_stem_other">楽器</string>
+    <string name="karaoke_device_too_slow">カラオケには高性能なスマートフォンが必要です。この端末ではスムーズに動作させるだけの性能がありません。</string>
     <string name="translating_lyrics_to">%1$sに翻訳中…</string>
     <string name="up_next">次の曲</string>
     <string name="upgrading_quality">音質をアップグレード中</string>
@@ -171,6 +183,7 @@
     <string name="shelf_from_your_library">ライブラリから</string>
     <string name="shelf_hits_today">今日のヒット曲</string>
     <string name="shelf_listen_again">もう一度聴く</string>
+    <string name="speed_dial">スピードダイヤル</string>
     <string name="shelf_mixed_for_you">ミックス</string>
     <string name="shelf_new_releases">最新リリース</string>
     <string name="shelf_quick_picks">クイック ミックス</string>
@@ -209,4 +222,5 @@
     <string name="queue_add_all_to_playlist">すべてプレイリストに追加</string>
     <string name="mixes_yours">あなたのミックス</string>
     <string name="mixes_none">まだミックスはありません。聴き続けると、YouTube Music があなた向けのミックスを作成します。</string>
+    <string name="home_chip_empty">今はここに何もありません。</string>
 </resources>

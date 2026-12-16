@@ -81,7 +81,7 @@ object TrackMatcher {
      * in the other script (below).
      */
     fun queries(target: Target): List<String> {
-        val title = searchableTitle(target.title, target.artist)
+        val title = searchableTitle(target.title, target.artist).ifBlank { symbolTitle(target.title) }
         if (title.isBlank()) return emptyList()
         val artist = primaryArtist(target.artist)
         val out = if (artist.isBlank()) mutableListOf(title) else mutableListOf("$title $artist", title)
@@ -103,6 +103,19 @@ object TrackMatcher {
     /** The title with the packaging taken off, version markers kept. */
     internal fun searchableTitle(title: String, artist: String = ""): String =
         parseTitle(title, artist).let { (it.words + it.versions).joinToString(" ") }
+
+    /**
+     * A title with no letters or digits at all — "$・¥・€" — as it was written,
+     * or empty for any other title.
+     *
+     * The word pass keeps only letters and digits, so such a title has no words
+     * to search with, and returning nothing meant no source was ever asked.
+     * Sent verbatim it at least reaches the catalogues that file it with the
+     * same symbols. Packaging-only titles ("(Official Video)") have letters and
+     * so still ask nothing.
+     */
+    private fun symbolTitle(raw: String): String =
+        raw.trim().replace(WHITESPACE, " ").takeIf { title -> title.none { it.isLetterOrDigit() } }.orEmpty()
 
     /** The first credited artist — who a catalogue is most likely to file the track under. */
     internal fun primaryArtist(artist: String): String {
@@ -464,7 +477,11 @@ object TrackMatcher {
             } else break
         }
 
-        val coreString = if (containsCJK) {
+        val coreString = if (words.isEmpty() && text.none { it.isLetterOrDigit() }) {
+            // Nothing but symbols: they are the whole identity, so they are
+            // what gets compared rather than an empty core that never matches.
+            text.replace(WHITESPACE, "")
+        } else if (containsCJK) {
             text.replace(Regex("""[\s\p{Punct}・～〜ー-]+"""), "")
         } else {
             foldLatin(words.joinToString(""))
@@ -902,6 +919,7 @@ object TrackMatcher {
      * `""` — and an empty core matches nothing and asks for nothing.
      */
     private val NON_ALNUM = Regex("""[^\p{L}\p{N}]""")
+    private val WHITESPACE = Regex("""\s+""")
     private val LATIN = Regex("[a-z0-9]")
     private const val LATIN_QUERY_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789 "
     private val KANA_ROMAJI: Map<Char, String> = run {

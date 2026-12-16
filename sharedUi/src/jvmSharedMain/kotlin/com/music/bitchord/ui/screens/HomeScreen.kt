@@ -39,6 +39,7 @@ import com.music.bitchord.ui.haptics.HapticsSettings
 import com.music.bitchord.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -96,6 +97,7 @@ import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.RowMoreButton
 import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
+import com.music.bitchord.ui.components.SquirclePillShape
 import com.music.bitchord.ui.components.VideoThumbnails
 import com.music.bitchord.ui.components.SearchPlayingBars
 import com.music.bitchord.ui.components.SignInBanner
@@ -377,8 +379,9 @@ private fun HomeChipItem(title: String, selected: Boolean, onClick: () -> Unit) 
         modifier = Modifier
             .clip(ChipShape)
             .background(fill)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            // Selectable, so TalkBack says which chip the feed is filtered to.
+            .selectable(selected = selected, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -390,7 +393,8 @@ private fun HomeChipItem(title: String, selected: Boolean, onClick: () -> Unit) 
     }
 }
 
-private val ChipShape = RoundedCornerShape(8.dp)
+/** The squircle pill of Search's filters and every other "pick one of these" in the app. */
+private val ChipShape = SquirclePillShape()
 private val CHIP_SPACING = 8.dp
 /** The unselected chip's fill: the page's ink, faint enough to sit on the backdrop. */
 private const val CHIP_FILL_ALPHA = 0.1f

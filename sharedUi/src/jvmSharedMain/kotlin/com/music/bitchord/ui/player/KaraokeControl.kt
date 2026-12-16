@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,6 +74,7 @@ import com.music.bitchord.sharedui.resources.karaoke_stem_drums
 import com.music.bitchord.sharedui.resources.karaoke_stem_other
 import com.music.bitchord.sharedui.resources.karaoke_stem_vocals
 import com.music.bitchord.sharedui.resources.karaoke_stop
+import com.music.bitchord.sharedui.resources.more
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
@@ -156,8 +158,27 @@ internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}, h
     }
     val description = when {
         !on -> stringResource(Res.string.karaoke_start)
+        !stemPanelOpen -> stringResource(Res.string.more)
         preparing -> stringResource(Res.string.karaoke_preparing)
         else -> stringResource(Res.string.karaoke_stop)
+    }
+    // Put away, the panel comes back for a reason to stop singing, not for every song.
+    LaunchedEffect(on, status) {
+        if (on && (status == KaraokeStatus.NotOnThisOutput || status == KaraokeStatus.Failed)) {
+            stemPanelOpen = true
+        }
+    }
+    // Karaoke on, it opens the panel; with the panel open, it stops Karaoke.
+    val tap = {
+        onTouch()
+        when {
+            unsupported -> explaining = true
+            on && !stemPanelOpen -> stemPanelOpen = true
+            else -> {
+                stemPanelOpen = true
+                settings.setKaraokeEnabled(!on)
+            }
+        }
     }
     val note = when {
         unsupported -> stringResource(Res.string.karaoke_device_too_slow).takeIf { explaining }
@@ -177,10 +198,7 @@ internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}, h
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = {
-                    onTouch()
-                    if (unsupported) explaining = true else settings.setKaraokeEnabled(!on)
-                },
+                onClick = tap,
             )
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -194,14 +212,35 @@ internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}, h
         // mic's own slot, and has to take touches there.
         val outsetPx = with(LocalDensity.current) { PANEL_END_PADDING.roundToPx() }
         val shown = remember { MutableTransitionState(false) }
-        shown.targetState = enabled && (on || note != null)
+        shown.targetState = enabled && (if (on) stemPanelOpen else note != null)
         if (shown.currentState || shown.targetState) {
             Popup(
-                popupPositionProvider = remember { AboveAnchor(outsetPx) },
-                properties = PopupProperties(focusable = false, clippingEnabled = false),
+                popupPositionProvider = remember(outsetPx) { OverAnchor(outsetPx) },
+                // A tap off the panel, or Back, puts it away and leaves Karaoke playing.
+                onDismissRequest = { if (on) stemPanelOpen = false },
+                // Held like a menu while it is the mixer, so the tap that puts it away
+                // doesn't also land on a line of the lyrics. A passing note holds nothing.
+                properties = PopupProperties(focusable = on && shown.targetState, clippingEnabled = false),
             ) {
-                AnimatedVisibility(visibleState = shown, enter = fadeIn(), exit = fadeOut()) {
-                    StemColumn(stems = on && !unsupported, note = note, onTouch = onTouch, hazeState = hazeState)
+                Column(horizontalAlignment = Alignment.End) {
+                    AnimatedVisibility(visibleState = shown, enter = fadeIn(), exit = fadeOut()) {
+                        StemColumn(stems = on && !unsupported, note = note, onTouch = onTouch, hazeState = hazeState)
+                    }
+                    Spacer(Modifier.height(PANEL_GAP))
+                    // Undrawn, over the mic: the mic shows through, and while the panel
+                    // holds the taps this is how the mic is still pressed.
+                    Box(
+                        Modifier
+                            .padding(end = PANEL_END_PADDING)
+                            .size(DISC)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = tap,
+                            )
+                            .semantics { contentDescription = description },
+                    )
                 }
             }
         }
@@ -390,26 +429,32 @@ private fun lineIcon(name: String, draw: PathBuilder.() -> Unit): ImageVector =
     ).build()
 
 /**
- * Standing on the mic, its discs in line with it: the panel's own end padding, [outset],
- * hangs past the mic's edge. Below the mic where there is no room above.
+ * The popup's foot on the mic, so its undrawn disc lies over the mic and the panel stands
+ * above it, discs in line: the panel's own end padding, [outset], hangs past the mic's edge.
  */
-private class AboveAnchor(private val outset: Int) : PopupPositionProvider {
+private class OverAnchor(private val outset: Int) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val gap = (anchorBounds.height * 0.3f).roundToInt()
         val x = (anchorBounds.right + outset - popupContentSize.width)
             .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
-        val above = anchorBounds.top - gap - popupContentSize.height
-        return IntOffset(x, if (above >= 0) above else anchorBounds.bottom + gap)
+        return IntOffset(x, (anchorBounds.bottom - popupContentSize.height).coerceAtLeast(0))
     }
 }
+
+/**
+ * Whether the stem panel is out while Karaoke plays. Kept here rather than in the mic,
+ * which leaves composition each time the lyrics' controls hide: a panel put away stays
+ * away when they come back.
+ */
+private var stemPanelOpen by mutableStateOf(true)
 
 private val DISC = 34.dp
 private val SLIDER = 132.dp
 private val PANEL_END_PADDING = 10.dp
+private val PANEL_GAP = 10.dp
 private val PanelShape = RoundedCornerShape(22.dp)
 private const val EXPLAIN_MS = 4_000L

@@ -359,7 +359,7 @@ async function addonCopy(
   quality: DownloadQuality,
   signal: AbortSignal,
 ): Promise<ResolvedAddonStream | null> {
-  if (isAddonKey(track.videoId)) return streamForKey(track.videoId, { fresh: true });
+  if (isAddonKey(track.videoId)) return streamForKey(track.videoId, { fresh: true, forDownload: true });
   if (quality === 'high' || quality === 'standard') return null;
   const stream = await addonStreamFor(
     {
@@ -369,6 +369,7 @@ async function addonCopy(
       durationSec: track.durationSec,
     },
     signal,
+    { forDownload: true, requireLossless: quality === 'lossless' },
   );
   if (!stream) return null;
   // A segmented (DASH/HLS) copy is only assembled into a file for these codecs: anything else is left to YouTube's copy.

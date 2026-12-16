@@ -83,4 +83,36 @@ class LosslessOutputTest {
         assertFalse(state.capable)
         assertTrue(state.bluetoothCodecUnknown)
     }
+
+    @Test
+    fun `buds that offer LDAC but asked for AAC get LDAC suggested`() {
+        // realme Buds Air 5 Pro on a Galaxy S25: the buds start the connection
+        // and configure AAC themselves, then list LDAC among the selectable.
+        val state = LosslessOutput.decide(
+            outputTypes = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP),
+            bluetoothCodec = "AAC",
+            bluetoothSampleRateHz = 44_100,
+            bluetoothActive = true,
+            bluetoothSelectable = listOf("AAC", "LDAC", "SBC"),
+        )
+        assertFalse(state.capable)
+        assertEquals("AAC", state.bluetoothCodec)
+        assertEquals("LDAC", state.betterBluetoothCodec)
+    }
+
+    @Test
+    fun `nothing is suggested when the codec in use already passes or nothing better is offered`() {
+        assertEquals(null, LosslessOutput.betterBluetoothCodec("LDAC", 96_000, listOf("AAC", "LDAC", "SBC")))
+        assertEquals(null, LosslessOutput.betterBluetoothCodec("AAC", 44_100, listOf("AAC", "SBC")))
+        assertEquals(null, LosslessOutput.betterBluetoothCodec("AAC", 44_100, emptyList()))
+    }
+
+    @Test
+    fun `aptX Lossless is preferred over LDAC, LDAC over LHDC`() {
+        assertEquals(
+            "aptX Lossless",
+            LosslessOutput.betterBluetoothCodec("SBC", null, listOf("LHDC V5", "LDAC", "aptX Lossless")),
+        )
+        assertEquals("LDAC", LosslessOutput.betterBluetoothCodec("SBC", null, listOf("LHDC V5", "LDAC")))
+    }
 }

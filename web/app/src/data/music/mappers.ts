@@ -27,8 +27,43 @@ type AnyNode = { type: string } & Record<string, unknown>;
 type Thumb = { url: string; width: number; height: number };
 type TextLike = { text?: string; runs?: { text: string; bold?: boolean }[] } | undefined | null;
 
+type DescriptionRun = { text: string; endpoint?: { payload?: { url?: string } } };
+
 const text = (value: TextLike | string | undefined): string =>
   typeof value === 'string' ? value : (value?.text ?? '').trim();
+
+function unwrapDescriptionUrl(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    if (/(^|\.)youtube\.com$/i.test(parsed.hostname) && parsed.pathname === '/redirect') {
+      const q = parsed.searchParams.get('q');
+      if (q && /^https?:\/\//i.test(q)) return q;
+    }
+  } catch {
+    // Keep original URL string if unparseable.
+  }
+  return raw;
+}
+
+/**
+ * Joins description runs while restoring full `urlEndpoint` URLs whenever
+ * YouTube truncates the visible link text with `...`.
+ */
+function descriptionText(value: TextLike | string | undefined): string {
+  if (typeof value === 'string') return value;
+  const runs = value?.runs as DescriptionRun[] | undefined;
+  if (!runs?.length) return (value?.text ?? '').trim();
+  return runs
+    .map((run) => {
+      const url = run.endpoint?.payload?.url;
+      if (url && /^https?:\/\//i.test(url) && /^(https?:\/\/|www\.)/i.test(run.text.trim())) {
+        return unwrapDescriptionUrl(url);
+      }
+      return run.text;
+    })
+    .join('')
+    .trim();
+}
 
 function largest(thumbs: Thumb[] | undefined | null): string | null {
   if (!thumbs?.length) return null;
@@ -164,7 +199,47 @@ export function mapTrack(node: unknown): Track | null {
     thumbnail: thumbnailOf(n),
     index: Number.isFinite(index) ? index : null,
     plays: plays ?? n.views ?? null,
+    ...menuActions(n.menu),
   };
+}
+
+/**
+ * What a row's own ⋯ menu offers that the app needs an id for: YouTube puts
+ * "Remove from playlist" (its entry's setVideoId) only on rows of a playlist
+ * the account can edit, and "Remove from history" (a feedback token) only on
+ * History's rows. Read from the parsed menu's raw endpoint payloads.
+ */
+function menuActions(menu: unknown): Pick<Track, 'removal' | 'historyToken'> {
+  let removal: Track['removal'] = null;
+  let labelled: string | null = null;
+  let anyToken: string | null = null;
+  const seen = new Set<unknown>();
+  const label = (o: Record<string, unknown>): string => {
+    const t = o.text as unknown;
+    if (typeof t === 'string') return t;
+    if (t && typeof t === 'object' && typeof (t as { text?: unknown }).text === 'string') return (t as { text: string }).text;
+    return '';
+  };
+  const walk = (node: unknown, depth: number, underHistory: boolean) => {
+    if (!node || typeof node !== 'object' || depth > 14 || seen.has(node)) return;
+    seen.add(node);
+    const o = node as Record<string, unknown>;
+    if (Array.isArray(o.actions) && typeof o.playlistId === 'string') {
+      for (const action of o.actions as (Record<string, unknown> | null)[]) {
+        if (action?.action === 'ACTION_REMOVE_VIDEO' && typeof action.setVideoId === 'string') {
+          removal = { playlistId: o.playlistId, setVideoId: action.setVideoId };
+        }
+      }
+    }
+    const history = underHistory || /history/i.test(label(o));
+    if (typeof o.feedbackToken === 'string') {
+      anyToken ??= o.feedbackToken;
+      if (history) labelled ??= o.feedbackToken;
+    }
+    for (const value of Object.values(o)) walk(value, depth + 1, history);
+  };
+  walk(menu, 0, false);
+  return { removal, historyToken: labelled ?? anyToken };
 }
 
 /** Which layout a shelf of these items gets (report §2). */
@@ -239,7 +314,7 @@ function headerInfo(header: YTNodes.MusicResponsiveHeader | null | undefined): H
     title: text(header?.title),
     subtitle: text(header?.subtitle),
     meta: text(header?.second_subtitle),
-    description: text(header?.description?.description as TextLike) || null,
+    description: descriptionText(header?.description?.description as TextLike) || null,
     thumbnail: thumbnailOf(header ?? {}),
     artists,
     explicit: explicitOf(header?.subtitle_badge),
@@ -282,7 +357,7 @@ export function mapArtist(id: string, artist: Pick<YTMusic.Artist, 'header' | 's
   return {
     id,
     name: text(header?.title),
-    description: header && 'description' in header ? text(header.description) || null : null,
+    description: header && 'description' in header ? descriptionText(header.description) || null : null,
     heroImage: thumbnailOf(header ?? {}),
     audience: text(subscribe?.subscriber_count) || null,
     topSongs: (topShelf?.contents ?? []).map(mapTrack).filter((t): t is Track => !!t),

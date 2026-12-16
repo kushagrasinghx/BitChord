@@ -252,6 +252,7 @@ export class AutoDJ {
       drop.cancel();
       keep.cancel();
       keep.audio.currentTime = at;
+      keep.audio.muted = false;
       void keep.audio.play().catch(() => {});
       this.loopTimes = null;
       this.blend = null;

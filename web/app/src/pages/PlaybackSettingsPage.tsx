@@ -1,4 +1,4 @@
-import { AudioLines, AudioWaveform, Gauge, ListMusic, RefreshCw, Speaker } from 'lucide-react';
+import { AudioLines, AudioWaveform, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
@@ -35,7 +35,8 @@ export default function PlaybackSettingsPage() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const showNerdStats = usePlayer((s) => s.showNerdStats);
-  const { setAutoplay, setCrossfade, setAutomixBars, setShowNerdStats } = usePlayer.getState();
+  const syncSong = usePlayer((s) => s.syncSong);
+  const { setAutoplay, setCrossfade, setAutomixBars, setShowNerdStats, setSyncSong } = usePlayer.getState();
   const automixWarning = useTurnOnAutomix();
 
   const settings = useDesktopSettings();
@@ -172,6 +173,13 @@ export default function PlaybackSettingsPage() {
             icon={<Gauge size={18} />}
             checked={showNerdStats}
             onChange={setShowNerdStats}
+          />
+          <Toggle
+            label="Sync Song"
+            detail="Sync your song across Desktop and Mobile Application logged in with same Account"
+            icon={<MonitorSmartphone size={18} />}
+            checked={syncSong}
+            onChange={setSyncSong}
           />
         </section>
         {automix && (

@@ -1,3 +1,4 @@
+import type { DetectedExtension } from '@bitchord/shared/bridge';
 import { useEffect, useRef } from 'react';
 import {
   addToPlaylist,
@@ -10,6 +11,7 @@ import {
 import { LIKED_MUSIC_PLAYLIST } from '@/data/music/library';
 import type { Track } from '@/data/music/types';
 import { desktop, type SavedPlayback } from '@/desktop';
+import { extensionQueryKey } from '@/extension/useExtension';
 import { useYtAuth, ytAuthSnapshot } from '@/extension/useYtAuth';
 import { artistCredits } from '@/lib/artistCredits';
 import { queryClient } from '@/lib/queryClient';
@@ -20,6 +22,7 @@ import {
   getAudio,
   getPlayhead,
   isApplyingPrefetch,
+  onUserSeek,
   prefetchRestoredTrack,
   restoreLastPlayback,
   usePlayer,
@@ -29,18 +32,35 @@ import { useUi } from '@/state/ui';
 
 const SAVE_INTERVAL_MS = 5_000;
 const RESYNC_MIN_INTERVAL_MS = 5_000;
+const MAX_RECENT_LOCAL_IDS = 12;
 const RECENT_SOURCE: QueueSource = { title: 'Recently Played', type: 'other' };
+
+function appendRecentIds(current: readonly string[], ids: readonly (string | undefined)[]): string[] {
+  const next: string[] = [];
+  for (const id of ids) {
+    if (id && !next.includes(id)) next.push(id);
+  }
+  for (const id of current) {
+    if (id && !next.includes(id)) next.push(id);
+    if (next.length >= MAX_RECENT_LOCAL_IDS) break;
+  }
+  return next.slice(0, MAX_RECENT_LOCAL_IDS);
+}
 
 export interface ResumeChoice {
   track: Track;
   positionSec: number;
   source?: QueueSource | null;
+  lastYtVideoId?: string | null;
 }
 
 /**
  * Chooses the track to display on the miniplayer when signed in to YouTube:
- * - Uses YouTube's latest played track on that account.
- * - Keeps the local saved position if it matches the exact same track/account.
+ * - Keeps local config/playback.json + position when it matches YouTube's latest track
+ *   or when YouTube history is still pointing to the older track already seen before
+ *   the local track was played on this device.
+ * - Uses YouTube's latest played track when another device played something newer
+ *   (or no matching local track exists).
  * - Falls back to local config/playback.json if YouTube history has no track.
  */
 export function chooseSignedInResume(
@@ -52,15 +72,42 @@ export function chooseSignedInResume(
     localSaved !== null && (localSaved.accountId === activeAccountId || localSaved.accountId === null);
 
   if (ytTrack) {
-    const sameTrack = localMatchesAccount && localSaved.track.videoId === ytTrack.videoId;
+    if (localMatchesAccount) {
+      const sameTrackAsYt =
+        localSaved.track.videoId === ytTrack.videoId ||
+        Boolean(localSaved.aliasVideoIds?.includes(ytTrack.videoId));
+      if (sameTrackAsYt) {
+        return {
+          track:
+            localSaved.track.videoId === ytTrack.videoId
+              ? {
+                  ...ytTrack,
+                  durationSec: ytTrack.durationSec ?? localSaved.track.durationSec,
+                  thumbnail: ytTrack.thumbnail ?? localSaved.track.thumbnail,
+                }
+              : localSaved.track,
+          positionSec: localSaved.positionSec,
+          source: localSaved.source,
+          lastYtVideoId: ytTrack.videoId,
+        };
+      }
+      const ytSeenLocallyBefore =
+        (localSaved.lastYtVideoId && localSaved.lastYtVideoId === ytTrack.videoId) ||
+        Boolean(localSaved.recentVideoIds?.includes(ytTrack.videoId));
+      if (ytSeenLocallyBefore) {
+        return {
+          track: localSaved.track,
+          positionSec: localSaved.positionSec,
+          source: localSaved.source,
+          lastYtVideoId: ytTrack.videoId,
+        };
+      }
+    }
     return {
-      track: {
-        ...ytTrack,
-        durationSec: ytTrack.durationSec ?? (sameTrack ? localSaved.track.durationSec : null),
-        thumbnail: ytTrack.thumbnail ?? (sameTrack ? localSaved.track.thumbnail : null),
-      },
-      positionSec: sameTrack ? localSaved.positionSec : 0,
-      source: sameTrack ? localSaved.source : RECENT_SOURCE,
+      track: ytTrack,
+      positionSec: 0,
+      source: RECENT_SOURCE,
+      lastYtVideoId: ytTrack.videoId,
     };
   }
 
@@ -69,6 +116,7 @@ export function chooseSignedInResume(
       track: localSaved.track,
       positionSec: localSaved.positionSec,
       source: localSaved.source,
+      lastYtVideoId: localSaved.lastYtVideoId ?? null,
     };
   }
 
@@ -101,7 +149,12 @@ function trackFromNowPlaying(): Track | null {
   };
 }
 
-function capturePlaybackSnapshot(): SavedPlayback | null {
+function capturePlaybackSnapshot(
+  lastYtHead: { accountId: string | null; videoId: string } | null,
+  previousSaved: SavedPlayback | null,
+  authSettled: boolean,
+  recentLocalIds: readonly string[],
+): SavedPlayback | null {
   const { queue, index, nowPlaying } = usePlayer.getState();
   const track = trackFromNowPlaying();
   if (!nowPlaying || !track) return null;
@@ -110,13 +163,35 @@ function capturePlaybackSnapshot(): SavedPlayback | null {
   const positionSec = playhead ? Math.max(0, playhead.sec) : 0;
   const durationSec = nowPlaying.durationSec > 0 ? nowPlaying.durationSec : (track.durationSec ?? 0);
   const auth = ytAuthSnapshot();
-  const accountId = auth.signedIn && auth.active ? auth.active.id : 'anonymous';
+  // Avoid poisoning a signed-in snapshot with 'anonymous' while startup auth check is still running.
+  const accountId = !authSettled
+    ? (previousSaved?.accountId ?? null)
+    : auth.signedIn && auth.active
+      ? auth.active.id
+      : 'anonymous';
+  const matchesAccount = (savedId: string | null) => accountId === null || savedId === accountId || savedId === null;
+  const lastYtVideoId =
+    lastYtHead && matchesAccount(lastYtHead.accountId)
+      ? lastYtHead.videoId
+      : previousSaved?.lastYtVideoId && matchesAccount(previousSaved.accountId)
+        ? previousSaved.lastYtVideoId
+        : null;
+  const rawAliases =
+    nowPlaying.aliasVideoIds ??
+    entry?.aliasVideoIds ??
+    (previousSaved?.track.videoId === track.videoId ? previousSaved.aliasVideoIds : undefined);
+  const aliasVideoIds = rawAliases?.length ? rawAliases : undefined;
+  const ownIds = new Set([track.videoId, ...(aliasVideoIds ?? [])]);
+  const recentVideoIds = recentLocalIds.filter((id) => id && !ownIds.has(id)).slice(0, MAX_RECENT_LOCAL_IDS);
   return {
     accountId,
     track,
+    ...(aliasVideoIds && { aliasVideoIds }),
+    ...(recentVideoIds.length > 0 && { recentVideoIds }),
     positionSec,
     durationSec,
     source: entry?.source ?? null,
+    lastYtVideoId,
     savedAt: Date.now(),
   };
 }
@@ -136,16 +211,20 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
   const authReady = authStatus.state !== 'checking';
   const signedIn = authStatus.state === 'ready' && authStatus.auth.signedIn;
   const activeId = signedIn ? (authStatus.auth.active?.id ?? null) : null;
+  const syncSong = usePlayer((s) => s.syncSong);
 
+  const authReadyRef = useRef(authReady);
+  authReadyRef.current = authReady;
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
   const syncedKeyRef = useRef<string | null>(null);
   const restoredVideoRef = useRef<string | null>(null);
   const restoringRef = useRef(false);
-  const lastYtVideoRef = useRef<string | null>(null);
+  const lastYtVideoRef = useRef<{ accountId: string | null; videoId: string } | null>(null);
   const lastYtSyncAtRef = useRef<number>(0);
   const userInteractedRef = useRef(false);
   const localSavedRef = useRef<SavedPlayback | null>(null);
+  const recentLocalIdsRef = useRef<string[]>([]);
 
   const applyRestore = (choice: ResumeChoice, replace: boolean): boolean => {
     const previousRestored = restoredVideoRef.current;
@@ -171,28 +250,54 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
     void playbackApi
       .get()
       .then((localSaved) => {
-        localSavedRef.current = localSaved;
+        if (localSaved && !localSavedRef.current) localSavedRef.current = localSaved;
+        if (localSaved?.lastYtVideoId && !lastYtVideoRef.current) {
+          lastYtVideoRef.current = { accountId: localSaved.accountId, videoId: localSaved.lastYtVideoId };
+        }
+        if (localSaved?.recentVideoIds?.length && recentLocalIdsRef.current.length === 0) {
+          recentLocalIdsRef.current = localSaved.recentVideoIds.slice(0, MAX_RECENT_LOCAL_IDS);
+        }
         if (cancelled || !localSaved || userInteractedRef.current || usePlayer.getState().nowPlaying !== null) return;
-        applyRestore(
-          {
-            track: localSaved.track,
-            positionSec: localSaved.positionSec,
-            source: localSaved.source,
-          },
-          false,
-        );
+        if (
+          applyRestore(
+            {
+              track: localSaved.track,
+              positionSec: localSaved.positionSec,
+              source: localSaved.source,
+            },
+            false,
+          )
+        ) {
+          void prefetchRestoredTrack();
+        }
       })
       .catch(() => {});
 
     const push = () => {
       if (!userInteractedRef.current) return;
-      const snapshot = capturePlaybackSnapshot();
-      if (snapshot) void playbackApi.set(snapshot);
+      const snapshot = capturePlaybackSnapshot(
+        lastYtVideoRef.current,
+        localSavedRef.current,
+        authReadyRef.current,
+        recentLocalIdsRef.current,
+      );
+      if (snapshot) {
+        localSavedRef.current = snapshot;
+        void playbackApi.set(snapshot);
+      }
     };
     const saveNow = () => {
       if (!userInteractedRef.current) return;
-      const snapshot = capturePlaybackSnapshot();
-      if (snapshot) playbackApi.saveNow(snapshot);
+      const snapshot = capturePlaybackSnapshot(
+        lastYtVideoRef.current,
+        localSavedRef.current,
+        authReadyRef.current,
+        recentLocalIdsRef.current,
+      );
+      if (snapshot) {
+        localSavedRef.current = snapshot;
+        playbackApi.saveNow(snapshot);
+      }
     };
 
     let boundAudio: HTMLAudioElement | null = null;
@@ -213,6 +318,16 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
       }
       if (restoringRef.current) return;
       if (
+        prev.nowPlaying &&
+        state.nowPlaying?.videoId !== prev.nowPlaying.videoId &&
+        (userInteractedRef.current || state.status === 'playing' || state.status === 'loading')
+      ) {
+        recentLocalIdsRef.current = appendRecentIds(recentLocalIdsRef.current, [
+          prev.nowPlaying.videoId,
+          ...(prev.nowPlaying.aliasVideoIds ?? []),
+        ]);
+      }
+      if (
         state.status === 'playing' ||
         state.status === 'loading' ||
         state.deck !== prev.deck ||
@@ -229,6 +344,11 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
       }
     });
 
+    const unsubSeek = onUserSeek(() => {
+      userInteractedRef.current = true;
+      push();
+    });
+
     const timer = setInterval(() => {
       if (usePlayer.getState().status === 'playing') push();
     }, SAVE_INTERVAL_MS);
@@ -240,10 +360,22 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
     window.addEventListener('pagehide', saveNow);
     document.addEventListener('visibilitychange', onHide);
 
+    // If local/synced restore landed before the extension ping settled, pre-fetch as soon as it becomes ready.
+    const unsubQuery = queryClient.getQueryCache().subscribe((event) => {
+      if (cancelled || userInteractedRef.current) return;
+      if (event?.query.queryKey[0] !== extensionQueryKey[0]) return;
+      const detected = queryClient.getQueryData<DetectedExtension | null>(extensionQueryKey);
+      if (!detected?.info.capabilities.includes('yt')) return;
+      const { nowPlaying, status } = usePlayer.getState();
+      if (nowPlaying && status === 'paused') void prefetchRestoredTrack();
+    });
+
     return () => {
       cancelled = true;
       saveNow();
       unsub();
+      unsubSeek();
+      unsubQuery();
       boundAudio?.removeEventListener('seeked', push);
       clearInterval(timer);
       window.removeEventListener('beforeunload', saveNow);
@@ -507,10 +639,21 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
     };
   }, [signedIn]);
 
-  // Fast YouTube track sync + background audio prefetch when auth/extension is ready.
+  // Fast YouTube track sync + background audio prefetch when auth/extension is ready and Sync Song is on.
   useEffect(() => {
     const playbackApi = desktop?.playback;
-    if (!playbackApi || !authReady) return;
+    if (!playbackApi) return;
+
+    if (!syncSong) {
+      syncedKeyRef.current = null;
+      lastYtVideoRef.current = null;
+      if (!userInteractedRef.current && usePlayer.getState().nowPlaying !== null) {
+        void prefetchRestoredTrack();
+      }
+      return;
+    }
+
+    if (!authReady) return;
 
     if (!signedIn) {
       if (!userInteractedRef.current && usePlayer.getState().nowPlaying !== null) {
@@ -522,13 +665,17 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
     const key = `yt:${activeId ?? 'unknown'}`;
     let cancelled = false;
 
-    const cacheSyncedTrack = (track: Track) => {
+    const cacheChoice = (choice: ResumeChoice) => {
+      const head = lastYtVideoRef.current;
+      const lastYtVideoId = choice.lastYtVideoId ?? (head && head.accountId === activeId ? head.videoId : null);
+      recentLocalIdsRef.current = [];
       const next: SavedPlayback = {
         accountId: activeId,
-        track,
-        positionSec: 0,
-        durationSec: track.durationSec ?? 0,
-        source: RECENT_SOURCE,
+        track: choice.track,
+        positionSec: choice.positionSec,
+        durationSec: choice.track.durationSec ?? 0,
+        source: choice.source ?? RECENT_SOURCE,
+        lastYtVideoId,
         savedAt: Date.now(),
       };
       localSavedRef.current = next;
@@ -540,52 +687,93 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
       if (!isInitial && now - lastYtSyncAtRef.current < RESYNC_MIN_INTERVAL_MS) return;
       lastYtSyncAtRef.current = now;
 
+      let ytOk = true;
       const [localSaved, ytTrack] = await Promise.all([
         localSavedRef.current !== null ? Promise.resolve(localSavedRef.current) : playbackApi.get().catch(() => null),
         fetchLastPlayedFromYouTube().catch((error: unknown) => {
+          ytOk = false;
           trackLog.w(`sync: failed reading YouTube history: ${String(error)}`);
           return null;
         }),
       ]);
       if (cancelled) return;
-      if (localSaved) localSavedRef.current = localSaved;
+      if (localSaved && !localSavedRef.current) localSavedRef.current = localSaved;
 
+      const latestSaved = localSavedRef.current ?? localSaved;
       const player = usePlayer.getState();
-      if (player.status === 'playing' || player.status === 'loading') return;
+      const activelyPlaying = player.status === 'playing' || player.status === 'loading';
+      const currentVideoId = player.nowPlaying?.videoId ?? null;
+      const runInitial = isInitial || syncedKeyRef.current !== key;
 
-      if (isInitial) {
-        syncedKeyRef.current = key;
-        const currentVideoId = player.nowPlaying?.videoId ?? null;
-        if (!ytTrack) {
-          if (currentVideoId !== null && !userInteractedRef.current) void prefetchRestoredTrack();
+      const backfillLocalHead = (ytVideoId: string) => {
+        const current = localSavedRef.current;
+        if (!current) return;
+        if (current.accountId !== activeId && current.accountId !== null) return;
+        if (current.accountId === activeId && current.lastYtVideoId === ytVideoId) return;
+        const updated: SavedPlayback = { ...current, accountId: activeId, lastYtVideoId: ytVideoId };
+        localSavedRef.current = updated;
+        void playbackApi.set(updated);
+      };
+
+      if (runInitial) {
+        if (!ytOk) {
+          if (!activelyPlaying && currentVideoId !== null && !userInteractedRef.current) void prefetchRestoredTrack();
           return;
         }
-        lastYtVideoRef.current = ytTrack.videoId;
-        if (currentVideoId === ytTrack.videoId) {
+        syncedKeyRef.current = key;
+        if (!ytTrack) {
+          if (!activelyPlaying && currentVideoId !== null && !userInteractedRef.current) void prefetchRestoredTrack();
+          return;
+        }
+        lastYtVideoRef.current = { accountId: activeId, videoId: ytTrack.videoId };
+
+        if (activelyPlaying || userInteractedRef.current || (currentVideoId !== null && restoredVideoRef.current === null)) {
+          backfillLocalHead(ytTrack.videoId);
+          return;
+        }
+
+        const choice = chooseSignedInResume(ytTrack, latestSaved, activeId);
+        if (!choice) return;
+        if (currentVideoId === choice.track.videoId) {
+          backfillLocalHead(ytTrack.videoId);
           void prefetchRestoredTrack();
           return;
         }
-        if (userInteractedRef.current || (currentVideoId !== null && restoredVideoRef.current === null)) return;
-
-        const choice = chooseSignedInResume(ytTrack, localSaved, activeId);
-        if (choice && applyRestore(choice, currentVideoId !== null)) {
-          cacheSyncedTrack(choice.track);
+        if (applyRestore(choice, currentVideoId !== null)) {
+          cacheChoice(choice);
           void prefetchRestoredTrack();
         }
         return;
       }
 
-      if (!ytTrack) return;
-      const previousYtVideo = lastYtVideoRef.current;
-      lastYtVideoRef.current = ytTrack.videoId;
+      if (!ytOk || !ytTrack) return;
+      const previousYtVideo = lastYtVideoRef.current?.accountId === activeId ? lastYtVideoRef.current.videoId : null;
+      lastYtVideoRef.current = { accountId: activeId, videoId: ytTrack.videoId };
 
-      const currentVideoId = player.nowPlaying?.videoId ?? null;
+      if (activelyPlaying) {
+        backfillLocalHead(ytTrack.videoId);
+        return;
+      }
+
       const ytChanged = previousYtVideo !== null && ytTrack.videoId !== previousYtVideo;
-      if (currentVideoId === null || (ytChanged && ytTrack.videoId !== currentVideoId)) {
-        if (applyRestore({ track: ytTrack, positionSec: 0, source: RECENT_SOURCE }, currentVideoId !== null)) {
-          cacheSyncedTrack(ytTrack);
+      const matchesCurrent =
+        currentVideoId !== null &&
+        (ytTrack.videoId === currentVideoId ||
+          Boolean(player.nowPlaying?.aliasVideoIds?.includes(ytTrack.videoId)) ||
+          recentLocalIdsRef.current.includes(ytTrack.videoId));
+      if (currentVideoId === null || (ytChanged && !matchesCurrent)) {
+        const choice: ResumeChoice = {
+          track: ytTrack,
+          positionSec: 0,
+          source: RECENT_SOURCE,
+          lastYtVideoId: ytTrack.videoId,
+        };
+        if (applyRestore(choice, currentVideoId !== null)) {
+          cacheChoice(choice);
           void prefetchRestoredTrack();
         }
+      } else {
+        backfillLocalHead(ytTrack.videoId);
       }
     };
 
@@ -604,5 +792,5 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
       window.removeEventListener('focus', onReturn);
       document.removeEventListener('visibilitychange', onReturn);
     };
-  }, [authReady, signedIn, activeId]);
+  }, [syncSong, authReady, signedIn, activeId]);
 }

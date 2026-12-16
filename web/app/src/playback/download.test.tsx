@@ -612,7 +612,7 @@ describe('TrackMenu download UI lifecycle', () => {
     setDownloadSettings({ quality: 'lossless', downloadLyrics: true, downloadAnimatedArt: true });
     mockDownloadAnimatedSongArt.mockResolvedValue({ bytes: new Uint8Array([0, 0, 0, 12]), ext: 'mp4' });
     await downloadTrack(track);
-    expect(mockAddonStreamFor).toHaveBeenCalledWith(expect.any(Object), expect.any(AbortSignal));
+    expect(mockAddonStreamFor).toHaveBeenCalledWith(expect.any(Object), expect.any(AbortSignal), { forDownload: true, requireLossless: true });
     expect(mockDesktopSaveLyrics).toHaveBeenCalled();
     expect(mockDesktopSaveAnimatedArt).toHaveBeenCalledWith(
       'Rick Astley - Whenever You Need Somebody',

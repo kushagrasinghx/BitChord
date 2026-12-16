@@ -75,6 +75,10 @@ describe('SettingsPage colophon', () => {
     act(() => githubLink.click());
     expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/kushagrasinghx/BitChord');
 
+    const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Developer')!;
+    act(() => devLink.click());
+    expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/kushagrasinghx/BitChord/graphs/contributors');
+
     const input = host.querySelector('input[aria-label="Search settings"]') as HTMLInputElement;
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;

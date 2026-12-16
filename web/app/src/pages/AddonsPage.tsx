@@ -116,7 +116,6 @@ function healthLine(health: AddonHealth | undefined, pending: boolean): { text: 
 
 function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean; last: boolean }) {
   const [confirming, setConfirming] = useState(false);
-  const [explainOutdated, setExplainOutdated] = useState(false);
   const health = useQuery({
     queryKey: ['addons', 'health', source.id, source.baseUrl, source.pickedQuality],
     queryFn: () => checkHealth(source),
@@ -140,11 +139,6 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
           <span className="truncate">{addonName(source)}</span>
           <span className={`${settingsUi.rowDetail} truncate`}>{host}</span>
           <span className={`${settingsUi.rowDetail} ${line.tone}`}>{line.text}</span>
-          {source.bitchordAuth === false && (
-            <button className={`${settingsUi.rowDetail} w-fit text-start underline-offset-2 hover:underline`} onClick={() => setExplainOutdated(true)}>
-              Outdated addon
-            </button>
-          )}
           {source.bitchordAuth === true && <span className={settingsUi.rowDetail}>Asks for BitChord verification</span>}
         </div>
       </div>
@@ -185,11 +179,6 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
           onCancel={() => setConfirming(false)}
         >
           BitChord stops asking it for songs. You can add it again with its URL.
-        </ConfirmDialog>
-      )}
-      {explainOutdated && (
-        <ConfirmDialog title="Outdated addon" confirmLabel="OK" onConfirm={() => setExplainOutdated(false)} onCancel={() => setExplainOutdated(false)}>
-          This addon is out of date. It still works, but ask its developer to update it by following the latest BitChord addon docs.
         </ConfirmDialog>
       )}
     </div>

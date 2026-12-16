@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicExternalOn
@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -72,6 +73,7 @@ import com.music.bitchord.sharedui.resources.karaoke_stem_drums
 import com.music.bitchord.sharedui.resources.karaoke_stem_other
 import com.music.bitchord.sharedui.resources.karaoke_stem_vocals
 import com.music.bitchord.sharedui.resources.karaoke_stop
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -90,6 +92,8 @@ internal fun LyricsToggles(
     left: Boolean,
     enabled: Boolean = true,
     onKaraokeTouch: () -> Unit = {},
+    /** What the stem panel frosts over: the lyrics' haze source. */
+    hazeState: HazeState? = null,
 ) {
     val hasLyrics = enabled && !lyrics.isNullOrEmpty()
     val translate = @Composable {
@@ -113,7 +117,7 @@ internal fun LyricsToggles(
                 translate()
             }
         }
-        karaoke -> KaraokeControl(enabled = enabled, onTouch = onKaraokeTouch)
+        karaoke -> KaraokeControl(enabled = enabled, onTouch = onKaraokeTouch, hazeState = hazeState)
         else -> translate()
     }
 }
@@ -127,7 +131,7 @@ internal fun LyricsToggles(
  * don't time out while it is being set.
  */
 @Composable
-internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}) {
+internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}, hazeState: HazeState? = null) {
     val settings = PlayerSettings
     val on by settings.karaokeEnabled.collectAsStateWithLifecycle()
     val status by settings.karaokeStatus.collectAsStateWithLifecycle()
@@ -188,29 +192,36 @@ internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}) {
         }
         // In a popup rather than laid out: the column stands over the lyrics, outside the
         // mic's own slot, and has to take touches there.
+        val outsetPx = with(LocalDensity.current) { PANEL_END_PADDING.roundToPx() }
         val shown = remember { MutableTransitionState(false) }
         shown.targetState = enabled && (on || note != null)
         if (shown.currentState || shown.targetState) {
             Popup(
-                popupPositionProvider = remember { AboveAnchor() },
+                popupPositionProvider = remember { AboveAnchor(outsetPx) },
                 properties = PopupProperties(focusable = false, clippingEnabled = false),
             ) {
                 AnimatedVisibility(visibleState = shown, enter = fadeIn(), exit = fadeOut()) {
-                    StemColumn(stems = on && !unsupported, note = note, onTouch = onTouch)
+                    StemColumn(stems = on && !unsupported, note = note, onTouch = onTouch, hazeState = hazeState)
                 }
             }
         }
     }
 }
 
-/** The four discs with their sliders, and any note, right-aligned over the mic. */
+/**
+ * The four discs with their sliders, and any note, on the panel the share-lyrics bar is
+ * drawn on. Bare, the bars lay straight across the words, a full one read as a line
+ * struck through them, and nothing said which bar was which.
+ */
 @Composable
-private fun StemColumn(stems: Boolean, note: String?, onTouch: () -> Unit) {
+private fun StemColumn(stems: Boolean, note: String?, onTouch: () -> Unit, hazeState: HazeState?) {
     val settings = PlayerSettings
     val saved by settings.karaokeMix.collectAsStateWithLifecycle()
     Column(
+        modifier = Modifier
+            .playerBarSurface(PanelShape, hazeState)
+            .padding(start = 16.dp, end = PANEL_END_PADDING, top = 10.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (note != null) {
             Text(
@@ -219,7 +230,7 @@ private fun StemColumn(stems: Boolean, note: String?, onTouch: () -> Unit) {
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 textAlign = TextAlign.End,
-                modifier = Modifier.widthIn(max = 240.dp),
+                modifier = Modifier.widthIn(max = SLIDER + 12.dp + DISC).padding(vertical = 4.dp),
             )
         }
         if (stems) {
@@ -246,21 +257,28 @@ private fun StemRow(stem: KaraokeStem, saved: Float, onChange: (Float) -> Unit) 
     }
     val muted = level <= 0.001f
     Row(verticalAlignment = Alignment.CenterVertically) {
-        ThinSlider(
-            value = level,
-            onValueChange = set,
-            idleHeight = 6.dp,
-            activeHeight = 10.dp,
-            modifier = Modifier
-                .width(SLIDER)
-                .padding(end = 10.dp)
-                .semantics {
+        Column(Modifier.width(SLIDER)) {
+            Text(
+                label,
+                color = Color.White.copy(alpha = if (muted) 0.45f else 0.78f),
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+            )
+            ThinSlider(
+                value = level,
+                onValueChange = set,
+                idleHeight = 6.dp,
+                activeHeight = 10.dp,
+                modifier = Modifier.semantics {
                     contentDescription = label
                     stateDescription = "${(level * 100).roundToInt()}%"
                     progressBarRangeInfo = ProgressBarRangeInfo(level, 0f..1f)
                     setProgress { set(it); true }
                 },
-        )
+            )
+        }
+        Spacer(Modifier.width(12.dp))
         Box(
             modifier = Modifier
                 .size(DISC)
@@ -371,8 +389,11 @@ private fun lineIcon(name: String, draw: PathBuilder.() -> Unit): ImageVector =
         pathBuilder = draw,
     ).build()
 
-/** Right-aligned with the mic and standing on it; below it where there is no room above. */
-private class AboveAnchor : PopupPositionProvider {
+/**
+ * Standing on the mic, its discs in line with it: the panel's own end padding, [outset],
+ * hangs past the mic's edge. Below the mic where there is no room above.
+ */
+private class AboveAnchor(private val outset: Int) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
@@ -380,7 +401,7 @@ private class AboveAnchor : PopupPositionProvider {
         popupContentSize: IntSize,
     ): IntOffset {
         val gap = (anchorBounds.height * 0.3f).roundToInt()
-        val x = (anchorBounds.right - popupContentSize.width)
+        val x = (anchorBounds.right + outset - popupContentSize.width)
             .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
         val above = anchorBounds.top - gap - popupContentSize.height
         return IntOffset(x, if (above >= 0) above else anchorBounds.bottom + gap)
@@ -389,4 +410,6 @@ private class AboveAnchor : PopupPositionProvider {
 
 private val DISC = 34.dp
 private val SLIDER = 132.dp
+private val PANEL_END_PADDING = 10.dp
+private val PanelShape = RoundedCornerShape(22.dp)
 private const val EXPLAIN_MS = 4_000L

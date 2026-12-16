@@ -2696,7 +2696,7 @@ fun NowPlayingScreen(
                                 LyricsToggles(lyricsTranslation, lyrics, karaokeFeature, left = true)
                             },
                             translationToggle = {
-                                LyricsToggles(lyricsTranslation, lyrics, karaokeFeature, left = false)
+                                LyricsToggles(lyricsTranslation, lyrics, karaokeFeature, left = false, hazeState = queueHaze)
                             },
                         ) { panelModifier ->
                             LyricsTranslationMotion(
@@ -4468,6 +4468,7 @@ fun NowPlayingScreen(
                                     LyricsToggles(
                                         lyricsTranslation, lyrics, karaokeFeature, left = false,
                                         enabled = translateShown, onKaraokeTouch = { lyricsControlsTouches++ },
+                                        hazeState = queueHaze,
                                     )
                                 }
                             }

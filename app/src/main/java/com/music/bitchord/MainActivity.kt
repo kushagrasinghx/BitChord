@@ -5294,49 +5294,49 @@ private fun BitChordApp(
             }
         }
 
-        queuePlaylistSongs?.let { targets ->
-            val completion = queuePlaylistCompletion
-            val finish: (Boolean) -> Unit = { completed ->
-                completion?.complete(completed)
-                if (queuePlaylistCompletion === completion) queuePlaylistSongs = null
-            }
-            key(completion) {
-                QueuePlaylistPicker(
-                    songs = targets,
-                    viewModel = viewModel,
-                    onNotice = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() },
-                    onComplete = { finish(true) },
-                    onDismiss = { finish(false) },
-                )
+        Isolated {
+            queuePlaylistSongs?.let { targets ->
+                val completion = queuePlaylistCompletion
+                val finish: (Boolean) -> Unit = { completed ->
+                    completion?.complete(completed)
+                    if (queuePlaylistCompletion === completion) queuePlaylistSongs = null
+                }
+                key(completion) {
+                    QueuePlaylistPicker(
+                        songs = targets,
+                        viewModel = viewModel,
+                        onNotice = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() },
+                        onComplete = { finish(true) },
+                        onDismiss = { finish(false) },
+                    )
+                }
             }
         }
 
-        Isolated {
-            // ---- Pick which credited artist to open ----
-            // The track menu has one "Open artist" row; a collaboration's byline
-            // carries a page per name, so the menu hands the whole song over and
-            // the card offers each name and face. Picking navigates the way the
-            // menu's own row does, with the player taken down first.
-            artistPickerTarget?.let { target ->
-                ArtistPickerDialog(
-                    song = target,
-                    artists = target.openableArtists(),
-                    onDismiss = { artistPickerTarget = null },
-                    onPick = { artist ->
-                        artistPickerTarget = null
-                        artist.browseId?.let { id ->
-                            dismissPlayer()
-                            viewModel.openDetail(
-                                browseId = id,
-                                title = artist.name,
-                                subtitle = context.getString(R.string.artist),
-                                thumbnailUrl = null,
-                                type = BrowseType.ARTIST,
-                            )
-                        }
-                    },
-                )
-            }
+        // ---- Pick which credited artist to open ----
+        // The track menu has one "Open artist" row; a collaboration's byline
+        // carries a page per name, so the menu hands the whole song over and
+        // the card offers each name and face. Picking navigates the way the
+        // menu's own row does, with the player taken down first.
+        artistPickerTarget?.let { target ->
+            ArtistPickerDialog(
+                song = target,
+                artists = target.openableArtists(),
+                onDismiss = { artistPickerTarget = null },
+                onPick = { artist ->
+                    artistPickerTarget = null
+                    artist.browseId?.let { id ->
+                        dismissPlayer()
+                        viewModel.openDetail(
+                            browseId = id,
+                            title = artist.name,
+                            subtitle = context.getString(R.string.artist),
+                            thumbnailUrl = null,
+                            type = BrowseType.ARTIST,
+                        )
+                    }
+                },
+            )
         }
 
         // ---- Add to playlist / new playlist ----

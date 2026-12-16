@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 /**
  * BitChord Connect: the phone and the desktop app on the same network, one
  * playing and the other its remote. The TypeScript half is
- * `web/shared/src/connect/protocol.ts`; the two are kept field for field.
+ * `shared/src/connect/protocol.ts` in TeamBitChord/BitChord-PC; the two are kept field for field.
  *
  * The phone listens (a WebSocket at [PATH] on [DEFAULT_PORT], or the port it
  * advertises as [SERVICE_TYPE]) and the desktop dials, because the phone has

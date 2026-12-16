@@ -130,7 +130,8 @@ class VocalCutTest {
     }
 
     /**
-     * The web worklet runs a TypeScript copy of this; both check these numbers. Set
+     * The PC app's worklet (TeamBitChord/BitChord-PC) runs a TypeScript copy of this; both
+     * check these numbers, so its fixtures/karaoke-vectors.json must match this file. Set
      * WRITE_KARAOKE_VECTORS to rewrite them after a deliberate change here.
      */
     @Test
@@ -141,7 +142,7 @@ class VocalCutTest {
             true
         }
         val picks = (0 until 24).map { LATENCY * 2 + it * 311 }
-        val file = File("../web/fixtures/karaoke-vectors.json")
+        val file = File("src/jvmTest/resources/karaoke-vectors.json")
         if (System.getenv("WRITE_KARAOKE_VECTORS") != null) {
             file.writeText(
                 "{\n  \"level\": 0.25,\n  \"frames\": ${LATENCY * 3},\n  \"indices\": $picks,\n" +

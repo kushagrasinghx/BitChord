@@ -43,7 +43,7 @@
     <string name="retry">Reintentar</string>
     <string name="shuffle">Aleatorio</string>
     <string name="more">Más</string>
-    <string name="add_to_playlist">Añadir a la lista</string>
+    <string name="add_to_playlist">Añadir a playlist</string>
     <string name="add_to_library">Añadir a la biblioteca</string>
     <string name="remove_from_library">Quitar de la biblioteca</string>
     <string name="download_all">Descargar todo</string>
@@ -1054,7 +1054,7 @@
     <string name="playlist_action">Lista de reproducción</string>
 
 
-    <string name="lyrics_offset">Lyrics offset</string>
+    <string name="lyrics_offset">Ajustar la sincronización de la letra</string>
 
 
 
@@ -1090,7 +1090,7 @@
 
     <string name="auto_unavailable_subtitle">Vuelve a abrir la carpeta e inténtalo de nuevo</string>
 
-    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_hint">Buscar en ajustes</string>
 
     <string name="settings_search_empty">No settings match “%1$s”</string>
 
@@ -1099,11 +1099,11 @@
     <string name="hide_recents">Hide Recents</string>
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
-    <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="hide_top_picks">Ocultar Selección para ti</string>
     <string name="speed_dial">Marcación rápida</string>
     <string name="speed_dial_subtitle">Muestra «Escuchar de nuevo» de YouTube como cuadrícula al principio de Inicio</string>
     <string name="hide_home_chips">Hide Category Chips</string>
-    <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="hide_home_moods">Ocultar Encuentra tu estado de ánimo</string>
     <string name="customize_home">Personalizar Inicio</string>
     <string name="customize_home_subtitle">Muestra, oculta y reordena secciones</string>
     <string name="home_section_top_picks">Lo mejor para ti</string>
@@ -1207,7 +1207,7 @@
 
 
 
-    <string name="audio_pipeline">Audio Pipeline</string>
+    <string name="audio_pipeline">Ruta de audio</string>
     <string name="cast_dialog_title">Cast</string>
     <string name="cast_dialog_subtitle">Play on a Chromecast or Google Cast speaker</string>
     <string name="cast_searching">Looking for devices…</string>
@@ -1269,7 +1269,7 @@
 
     <string name="song_will_play_next">Song will play next</string>
 
-    <string name="song_added_to_queue">Song added to queue</string>
+    <string name="song_added_to_queue">Canción añadida a la cola</string>
     <string name="song_added_to_playlist">Agregada a la playlist</string>
     <string name="song_already_in_playlist">Ya está en la playlist</string>
     <plurals name="add_to_playlists_count">

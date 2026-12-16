@@ -28,6 +28,9 @@ import {
   fetchSuggestions,
   setListSaved,
   setTrackLiked,
+  setTrackDisliked,
+  removeFromPlaylist,
+  removeFromHistory,
   type LikeStatus,
   type Paged,
 } from './api';
@@ -209,6 +212,34 @@ export function useLikeStatus(videoId: string | null) {
   });
 }
 
+type LikeListener = (videoId: string, liked: boolean) => void;
+const likeListeners = new Set<LikeListener>();
+
+/** Hears every like or unlike made here (and its rollback), for BitChord Connect to pass on. */
+export function onLocalLike(listener: LikeListener): () => void {
+  likeListeners.add(listener);
+  return () => likeListeners.delete(listener);
+}
+
+function announceLike(videoId: string, liked: boolean) {
+  for (const listener of likeListeners) listener(videoId, liked);
+}
+
+function refreshLikedLists() {
+  void queryClient.invalidateQueries({ queryKey: ['music', 'library', 'songs'] });
+  void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', LIKED_MUSIC_PLAYLIST] });
+  void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
+}
+
+/**
+ * A like made on another device that already told YouTube: repaint the star
+ * and the liked lists here without rating again.
+ */
+export function applyRemoteLike(videoId: string, liked: boolean) {
+  queryClient.setQueryData<LikeStatus>(likeKey(videoId), liked ? 'LIKE' : 'INDIFFERENT');
+  refreshLikedLists();
+}
+
 /** Like or unlike, shown at once and put back if YouTube refuses. */
 export function useSetLiked() {
   return useMutation({
@@ -216,14 +247,54 @@ export function useSetLiked() {
     onMutate: ({ videoId, liked }) => {
       const previous = queryClient.getQueryData<LikeStatus>(likeKey(videoId));
       queryClient.setQueryData<LikeStatus>(likeKey(videoId), liked ? 'LIKE' : 'INDIFFERENT');
+      announceLike(videoId, liked);
+      return { previous };
+    },
+    onError: (_error, { videoId }, context) => {
+      queryClient.setQueryData(likeKey(videoId), context?.previous);
+      announceLike(videoId, context?.previous === 'LIKE');
+    },
+    onSettled: refreshLikedLists,
+  });
+}
+
+/** Dislike or take it back, shown at once and put back if YouTube refuses. */
+export function useSetDisliked() {
+  return useMutation({
+    mutationFn: ({ videoId, disliked }: { videoId: string; disliked: boolean }) => setTrackDisliked(videoId, disliked),
+    onMutate: ({ videoId, disliked }) => {
+      const previous = queryClient.getQueryData<LikeStatus>(likeKey(videoId));
+      queryClient.setQueryData<LikeStatus>(likeKey(videoId), disliked ? 'DISLIKE' : 'INDIFFERENT');
       return { previous };
     },
     onError: (_error, { videoId }, context) => queryClient.setQueryData(likeKey(videoId), context?.previous),
     onSettled: () => {
+      // A disliked song leaves Liked Music if it was there.
       void queryClient.invalidateQueries({ queryKey: ['music', 'library', 'songs'] });
       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', LIKED_MUSIC_PLAYLIST] });
       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
     },
+  });
+}
+
+/** "Remove from this playlist": the playlist's pages are fetched again once YouTube has it. */
+export function useRemoveFromPlaylist() {
+  return useMutation({
+    mutationFn: ({ playlistId, videoId, setVideoId }: { playlistId: string; videoId: string; setVideoId: string }) =>
+      removeFromPlaylist(playlistId, videoId, setVideoId),
+    onSettled: (_data, _error, { playlistId }) => {
+      const bare = playlistId.replace(/^VL/, '');
+      void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', bare] });
+      void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${bare}`] });
+    },
+  });
+}
+
+/** "Remove from history": History is fetched again once YouTube has it. */
+export function useRemoveFromHistory() {
+  return useMutation({
+    mutationFn: ({ token }: { token: string }) => removeFromHistory(token),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['music', 'library'] }),
   });
 }
 
@@ -261,7 +332,8 @@ export function usePlaylistOptions(videoId: string, enabled: boolean) {
 
 export function useAddToPlaylist() {
   return useMutation({
-    mutationFn: ({ playlistId, videoId }: { playlistId: string; videoId: string }) => addToPlaylist(playlistId, videoId),
+    mutationFn: ({ playlistId, videoId }: { playlistId: string; videoId: string | string[] }) =>
+      addToPlaylist(playlistId, videoId),
     onSettled: (_data, _error, { playlistId }) => {
       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', playlistId] });
       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${playlistId.replace(/^VL/, '')}`] });

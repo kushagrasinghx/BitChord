@@ -3,12 +3,14 @@
     <string name="analysis_complete">analizada</string>
     <string name="analysis_in_progress">analizando…</string>
     <string name="analysis_refining">analizada, ajustando…</string>
-    <string name="audio_output">Audio output</string>
-    <string name="audio_output_playing">Playing here</string>
-    <string name="audio_pipeline">Audio Pipeline</string>
+    <string name="audio_output">Salida de audio</string>
+    <string name="audio_output_playing">Reproduciendo aquí</string>
+    <string name="audio_pipeline">Ruta de audio</string>
     <string name="automix_analysis_status">Automix · canción actual: %1$s · siguiente: %2$s</string>
     <string name="automix_not_supported_video">Automix no es compatible con canciones en formato de vídeo</string>
     <string name="automix_stopped_in_party">Automix: detenido en Escuchar juntos</string>
+    <string name="automix_stopped_karaoke">Automix: en pausa mientras el karaoke está activado</string>
+    <string name="automix_waiting_cool">Automix: esperando a que el teléfono se enfríe</string>
     <string name="autoplay">Reproducción automática</string>
     <string name="autoplay_empty_description">Seguirá reproduciéndose música similar</string>
     <string name="autoplay_off">AutoPlay desactivado</string>
@@ -19,7 +21,7 @@
     <string name="cast">Cast</string>
     <string name="cast_casting">Casting</string>
     <string name="cast_connecting">Connecting…</string>
-    <string name="cast_row_subtitle">Chromecast and Google Cast speakers</string>
+    <string name="cast_row_subtitle">Chromecast y altavoces Google Cast</string>
     <string name="channel_count">%1$d canales</string>
     <string name="choose_lyrics_provider">Elegir proveedor de letras</string>
     <string name="clear">Borrar</string>
@@ -120,6 +122,16 @@
     <string name="shuffle_on">Orden aleatorio activado</string>
     <string name="stereo">Estéreo</string>
     <string name="translate_lyrics">Traducir letra</string>
+    <string name="karaoke_start">Cantar: bajar las voces</string>
+    <string name="karaoke_stop">Dejar de cantar</string>
+    <string name="karaoke_preparing">Preparando las voces</string>
+    <string name="karaoke_not_on_output">El karaoke no puede cambiar el audio en esta salida</string>
+    <string name="karaoke_failed">El karaoke no ha podido leer esta canción</string>
+    <string name="karaoke_stem_vocals">Voces</string>
+    <string name="karaoke_stem_drums">Batería</string>
+    <string name="karaoke_stem_bass">Bajo</string>
+    <string name="karaoke_stem_other">Instrumentos</string>
+    <string name="karaoke_device_too_slow">El karaoke necesita un teléfono de alto rendimiento. Este no es lo bastante rápido para que funcione con fluidez.</string>
     <string name="translating_lyrics_to">Traduciendo al %1$s…</string>
     <string name="up_next">A continuación</string>
     <string name="upgrading_quality">Mejorando la calidad</string>
@@ -171,6 +183,7 @@
     <string name="shelf_from_your_library">De tu biblioteca</string>
     <string name="shelf_hits_today">Éxitos de hoy</string>
     <string name="shelf_listen_again">Escuchar de nuevo</string>
+    <string name="speed_dial">Marcación rápida</string>
     <string name="shelf_mixed_for_you">Mixes para ti</string>
     <string name="shelf_new_releases">Novedades</string>
     <string name="shelf_quick_picks">Selección rápida</string>
@@ -198,8 +211,6 @@
     <string name="search_library_empty">Busca las canciones de tu carpeta de Música local.</string>
     <string name="search_library_hint">Canciones, artistas y álbumes</string>
     <string name="search_library_no_results">Nada en Música local coincide con “%1$s”.</string>
-    <string name="top_picks_for_you">Selección para ti</string>
-    <string name="find_your_mood">Encuentra tu estado de ánimo</string>
     <string name="add_to_queue">Agregar a la cola</string>
     <string name="queue_selected_count">Seleccionadas: %1$d</string>
     <string name="queue_select_all">Seleccionar todo</string>
@@ -211,4 +222,8 @@
     <string name="queue_add_all_to_playlist">Añadir todas a la lista</string>
     <string name="mixes_yours">Tus mixes</string>
     <string name="mixes_none">Aún no hay mixes. Sigue escuchando y YouTube Music creará algunos para ti.</string>
+    <string name="home_chip_empty">Ahora mismo no hay nada aquí.</string>
+    <string name="top_picks_for_you">Selección para ti</string>
+    <string name="find_your_mood">Encuentra tu estado de ánimo</string>
+    <string name="connect_output_subtitle">BitChord para escritorio · Misma red</string>
 </resources>

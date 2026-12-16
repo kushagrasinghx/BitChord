@@ -8,6 +8,18 @@ export type { MixWindow } from './engine/autodj';
 export type { LoopMixPlan, SungSpans } from './engine/loopMix';
 export { sungSpansFromLines } from './engine/loopMix';
 export { analyzer } from './analysis/analyzer';
+export {
+  buildMixTransitionView,
+  cachedWavePalette,
+  DEFAULT_WAVE_PALETTE,
+  loadMixWaveform,
+  loadWavePalette,
+  MIX_BOX_END,
+  MIX_BOX_START,
+  type MixDeckView,
+  type MixTransitionView,
+  type WavePalette,
+} from './mixOverview';
 
 export { AUTOMIX_BARS } from './choices';
 

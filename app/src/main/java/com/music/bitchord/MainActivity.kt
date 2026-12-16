@@ -5506,7 +5506,6 @@ private fun BitChordApp(
                 song = target,
                 startCreating = target == null,
                 offline = true,
-
                 onDismiss = dismiss,
                 onAdd = { picked ->
                     target?.let { song ->

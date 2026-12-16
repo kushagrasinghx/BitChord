@@ -55,9 +55,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,6 +84,7 @@ import com.music.bitchord.ui.player.AndroidMusicVideo
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.fillMaxSize
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.tanh
 
 /**
@@ -483,9 +486,10 @@ private fun GlassNowPlaying(
     ) {
         // Scale the glass and cover separately so neither moves the other's centre.
         Spacer(
-            Modifier.matchParentSize()
-                .glassSwipeScale(expansion, maxScaleDelta = 0.075f, maxGrowth = if (isInline) 16.dp else 22.dp)
-                .then(modifier),
+            Modifier.matchParentSize().then(
+                if (isInline) Modifier.glassSwipeScale(expansion, maxScaleDelta = 0.075f, maxGrowth = 16.dp)
+                else Modifier.expandedGlassSwipe(expansion),
+            ).then(modifier),
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -632,6 +636,28 @@ private fun glassSwipeExpansion(target: Float): State<Float> = animateFloatAsSta
     visibilityThreshold = 0.001f,
     label = "glassSwipeExpansion",
 )
+
+// Give the straight section the extra width instead of stretching the rounded ends.
+// Only the glass spacer is remeasured; its parent and the player row stay fixed.
+private fun Modifier.expandedGlassSwipe(expansion: State<Float>?): Modifier {
+    if (expansion == null) return this
+    return layout { measurable, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val progress = expansion.value
+        val targetWidth = width + minOf(width * 0.08f, 24.dp.toPx()) * progress
+        val scale = 1f + minOf(0.064f, 19.dp.toPx() / width.coerceAtLeast(1)) * progress
+        val inset = ((targetWidth / scale - width) / 2f).roundToInt()
+        val glass = measurable.measure(Constraints.fixed(width + 2 * inset, height))
+        layout(width, height) {
+            glass.placeWithLayer(-inset, 0) {
+                // Keep fractional edge motion smooth between whole-pixel measurements.
+                scaleX = if (glass.width > 0) targetWidth / glass.width else 1f
+                scaleY = scale
+            }
+        }
+    }
+}
 
 private fun Modifier.glassSwipeScale(
     expansion: State<Float>?,

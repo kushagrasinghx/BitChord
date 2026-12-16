@@ -16,6 +16,8 @@
     <string name="autoplay_off">AutoPlay desactivado</string>
     <string name="autoplay_on">AutoPlay activado</string>
     <string name="autoplay_queue_description">Música similar elegida para reproducirse a continuación</string>
+    <string name="best_part">Mejor parte</string>
+    <string name="best_part_description">Saltar a la mejor parte</string>
     <string name="bit_depth">%1$d bits</string>
     <string name="cancel">Cancelar</string>
     <string name="cast">Cast</string>
@@ -212,6 +214,7 @@
     <string name="search_library_hint">Canciones, artistas y álbumes</string>
     <string name="search_library_no_results">Nada en Música local coincide con “%1$s”.</string>
     <string name="add_to_queue">Agregar a la cola</string>
+    <string name="queue_continue_playing">Seguir reproduciendo</string>
     <string name="queue_selected_count">Seleccionadas: %1$d</string>
     <string name="queue_select_all">Seleccionar todo</string>
     <string name="queue_select">Seleccionar</string>

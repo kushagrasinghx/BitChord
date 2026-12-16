@@ -1012,11 +1012,6 @@ private fun BitChordApp(
     val googleAccounts by viewModel.googleAccounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
     val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
-    var playlistQueueOrderTarget by remember(activeAccountId, activeProfileId) {
-        mutableStateOf<BrowseTarget?>(null)
-    }
-    val playlistQueueScope = key(activeAccountId, activeProfileId) { rememberCoroutineScope() }
-    var playlistQueueJob by remember(activeAccountId, activeProfileId) { mutableStateOf<Job?>(null) }
     val historyState by viewModel.history.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
@@ -1026,6 +1021,11 @@ private fun BitChordApp(
     val searchSuggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
     val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
+    var playlistQueueOrderTarget by remember(activeAccountId, activeProfileId) {
+        mutableStateOf<BrowseTarget?>(null)
+    }
+    val playlistQueueScope = key(activeAccountId, activeProfileId) { rememberCoroutineScope() }
+    var playlistQueueJob by remember(activeAccountId, activeProfileId) { mutableStateOf<Job?>(null) }
     val releaseLibrary by viewModel.releaseLibrary.collectAsStateWithLifecycle()
     // Local Music, Downloads and the other device folders draw as release
     // pages, but they have no artwork to wash the top inset in, so they keep

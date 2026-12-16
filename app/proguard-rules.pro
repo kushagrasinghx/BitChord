@@ -77,13 +77,15 @@
 
 # ---- JVM-only APIs ------------------------------------------------------------
 # Referenced by desktop-only paths in Rhino (JSR-223, java.beans, dynalink),
-# mbassy's EL filters, SMBJ's Kerberos and Ktor's IntelliJ debugger probe. None
-# of them exist on Android and none of those paths run here — the debug build,
-# which R8 never touches, has always lived without them.
+# mbassy's EL filters, SMBJ's Kerberos, Ktor's IntelliJ debugger probe and the
+# Ktor server's reloading static-file system (Connect only serves a WebSocket).
+# None of them exist on Android and none of those paths run here — the debug
+# build, which R8 never touches, has always lived without them.
 -dontwarn java.beans.**
 -dontwarn java.lang.management.**
 -dontwarn javax.el.**
 -dontwarn javax.script.**
+-dontwarn com.sun.nio.file.**
 -dontwarn jdk.dynalink.**
 -dontwarn org.ietf.jgss.**
 

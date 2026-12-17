@@ -2,7 +2,13 @@ package com.music.bitchord.ui.player
 
 import com.music.bitchord.wear.WearBridge
 import com.music.bitchord.connect.LanConnect
+import android.content.ComponentName
 import android.content.Context
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.music.bitchord.playback.PlaybackService
+import com.music.bitchord.playback.split.EarSide
+import com.music.bitchord.playback.split.SplitEarbudRelay
 import android.database.ContentObserver
 import android.media.AudioManager
 import android.os.Handler
@@ -283,6 +289,40 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     @Composable
     override fun CastDialog(hazeState: HazeState, onDismiss: () -> Unit) =
         com.music.bitchord.ui.components.CastDialog(hazeState = hazeState, onDismiss = onDismiss)
+
+    override val splitEarbud: StateFlow<SplitEarbudUi> by lazy {
+        SplitEarbudRelay.state
+            .map { s ->
+                SplitEarbudUi(
+                    supported = true,
+                    enabled = s.enabled,
+                    hostLeft = s.hostSide == EarSide.LEFT,
+                    friendConnected = s.friendConnectedCount > 0,
+                    friendSongTitle = s.friendTrack?.title,
+                    friendPlaying = s.friendPlaying,
+                )
+            }
+            .stateIn(scope, SharingStarted.Eagerly, SplitEarbudUi(supported = true))
+    }
+
+    @Composable
+    override fun SplitEarbudDialog(hazeState: HazeState, onDismiss: () -> Unit) =
+        com.music.bitchord.ui.components.SplitEarbudDialog(
+            hazeState = hazeState,
+            onEnsureService = ::ensureServiceAlive,
+            onDismiss = onDismiss,
+        )
+
+    private fun ensureServiceAlive() {
+        val future = MediaController.Builder(
+            app,
+            SessionToken(app, ComponentName(app, PlaybackService::class.java)),
+        ).buildAsync()
+        future.addListener(
+            { runCatching { MediaController.releaseFuture(future) } },
+            app.mainExecutor,
+        )
+    }
 
     @Composable
     override fun AudioPipelineDialog(hazeState: HazeState, isPlaying: Boolean, onDismiss: () -> Unit) =

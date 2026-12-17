@@ -28,6 +28,15 @@
     <string name="watch_output_subtitle">Play on your watch’s speaker or headphones</string>
     <string name="connect_output_subtitle">BitChord for desktop · Same network</string>
     <string name="connect_output_playing_there">Playing %1$s there</string>
+    <string name="split_earbud_title">Split Earbud Mode</string>
+    <string name="split_earbud_subtitle_off">Share 2 songs on 1 pair of earbuds</string>
+    <string name="split_earbud_subtitle_active">%1$s · %2$s</string>
+    <string name="split_earbud_left">Left</string>
+    <string name="split_earbud_right">Right</string>
+    <string name="split_earbud_you">You</string>
+    <string name="split_earbud_friend">Friend</string>
+    <string name="split_earbud_waiting">Waiting for friend</string>
+    <string name="split_earbud_caption">Split · %1$s</string>
     <string name="channel_count">%1$d ch</string>
     <string name="choose_lyrics_provider">Choose lyrics provider</string>
     <string name="clear">Clear</string>

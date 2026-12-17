@@ -174,6 +174,13 @@ interface PlayerHost {
     @Composable
     fun CastDialog(hazeState: HazeState, onDismiss: () -> Unit) = Unit
 
+    /** Split Earbud Mode state (Left = You, Right = Friend via local Wi-Fi relay). */
+    val splitEarbud: StateFlow<SplitEarbudUi> get() = NoSplitEarbud
+
+    /** Frosted card for configuring Split Earbud Mode and showing the QR join code. */
+    @Composable
+    fun SplitEarbudDialog(hazeState: HazeState, onDismiss: () -> Unit) = Unit
+
     /**
      * The ⋯ menu's frost for the player's drawers and popups — see
      * [PlayerFrost]. Null where the platform can't draw it, and the drawers
@@ -238,6 +245,17 @@ internal fun MusicVideoSurface(
 
 private val NoWatch = MutableStateFlow(WatchOutputUi())
 private val NoConnect = MutableStateFlow(emptyList<ConnectOutputUi>())
+private val NoSplitEarbud = MutableStateFlow(SplitEarbudUi())
+
+/** Platform-agnostic state for Split Earbud Mode shown in the output drawer and player caption. */
+data class SplitEarbudUi(
+    val supported: Boolean = false,
+    val enabled: Boolean = false,
+    val hostLeft: Boolean = true,
+    val friendConnected: Boolean = false,
+    val friendSongTitle: String? = null,
+    val friendPlaying: Boolean = false,
+)
 
 /** A PC running BitChord, as the output drawer draws it. */
 data class ConnectOutputUi(

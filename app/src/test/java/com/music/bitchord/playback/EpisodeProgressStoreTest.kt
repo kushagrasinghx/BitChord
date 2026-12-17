@@ -58,6 +58,23 @@ class EpisodeProgressStoreTest {
         assertEquals(60_000L, EpisodeProgressStore.get("ep1")?.positionMs)
     }
 
+    @Test
+    fun `marking played and clearing survive a reload and are published`() {
+        EpisodeProgressStore.record("ep1", positionMs = 60_000, durationMs = 3_600_000, now = 1)
+        assertEquals(60_000L, EpisodeProgressStore.changes.value["ep1"]?.positionMs)
+
+        EpisodeProgressStore.markPlayed("ep1", now = 2)
+        assertTrue(EpisodeProgressStore.changes.value["ep1"]!!.played)
+        EpisodeProgressStore.initForTesting(prefs)
+        assertTrue(EpisodeProgressStore.get("ep1")!!.played)
+        assertEquals(60_000L, EpisodeProgressStore.get("ep1")!!.positionMs)
+
+        EpisodeProgressStore.clear("ep1")
+        assertNull(EpisodeProgressStore.changes.value["ep1"])
+        EpisodeProgressStore.initForTesting(prefs)
+        assertNull(EpisodeProgressStore.get("ep1"))
+    }
+
     /** Only strings: the store keeps everything in one JSON value. */
     private class StringPrefs : SharedPreferences {
         val data = mutableMapOf<String, String>()

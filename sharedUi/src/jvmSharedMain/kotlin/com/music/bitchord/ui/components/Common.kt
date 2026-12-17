@@ -509,9 +509,11 @@ private fun SongRowContent(
     // has no match: shown, but not something a tap or a menu can act on.
     val matching = song.isMatchPending
     val unavailable = song.isMatchMissing
+    val mark = rememberEpisodeMark(song)
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .episodeMarkSemantics(episodeMarkDescription(mark))
             .alpha(if (unavailable) 0.45f else 1f)
             .background(activeBackground)
             .longPressMenuClickable(
@@ -548,6 +550,7 @@ private fun SongRowContent(
                         maxLines = 1,
                     )
                 }
+                EpisodeProgressBar(mark)
             }
         } else {
             Box(Modifier.trackArtSize(52.dp, song.isVideo)) {
@@ -564,6 +567,7 @@ private fun SongRowContent(
                 if (searchPlayingStyle && isCurrent && isPlaying) {
                     SearchPlayingBars(Modifier.align(Alignment.Center))
                 }
+                EpisodeProgressBar(mark)
             }
         }
         // A number is followed by the page gutter again, so the gap from the
@@ -602,6 +606,7 @@ private fun SongRowContent(
         if (downloadedTint != null) {
             DownloadedBadge(song.videoId, downloadedTint)
         }
+        PlayedTick(mark, subtitleColor)
         if (selected) {
             Spacer(Modifier.width(8.dp))
             Icon(

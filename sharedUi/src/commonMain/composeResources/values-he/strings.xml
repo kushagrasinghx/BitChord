@@ -138,6 +138,8 @@
     <string name="waiting">ממתין</string>
     <string name="widget_next">הבא</string>
     <string name="widget_previous">הקודם</string>
+    <string name="episode_played">הושמע</string>
+    <string name="episode_time_left">נותרו %1$s</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

@@ -137,6 +137,8 @@
     <string name="waiting">در انتظار</string>
     <string name="widget_next">بعدی</string>
     <string name="widget_previous">قبلی</string>
+    <string name="episode_played">پخش‌شده</string>
+    <string name="episode_time_left">%1$s مانده</string>
     <string name="wired_headphones">هدفون سیمی</string>
     <string name="usb_audio">صدای USB</string>
     <string name="hdmi_output">HDMI</string>

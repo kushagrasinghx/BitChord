@@ -60,6 +60,7 @@ object AutomixModels {
     )
     val MDX = Model("UVR-MDX-NET-Inst_HQ_5.onnx", 59_074_342,
         "811cb24095d865763752310848b7ec86aeede0626cb05749ab35350e46897000")
+    private val AUTOMIX = listOf(BEAT, VOCALS)
     private val EVERY = AUTOMIX + STEMS + MDX
 
     private fun wanted(): List<Model> = if (AppSettings.karaokeFeature.value &&

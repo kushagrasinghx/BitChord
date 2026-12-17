@@ -1619,4 +1619,26 @@
     <string name="connect_addon_already">%1$s is already here</string>
     <string name="connect_addon_failed">Couldn\'t add %1$s</string>
     <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
+    <!-- Split Earbud Mode -->
+    <string name="split_dialog_title">Split Earbud Mode</string>
+    <string name="split_dialog_subtitle">Play your song in one ear and let a friend stream theirs to the other</string>
+    <string name="split_enable_title">Enable Split Earbuds</string>
+    <string name="split_enable_subtitle">Turns both earbuds mono, isolated Left &amp; Right</string>
+    <string name="split_swap_ears">Swap L ↔ R</string>
+    <string name="split_ear_left">Left</string>
+    <string name="split_ear_right">Right</string>
+    <string name="split_ear_you">You</string>
+    <string name="split_ear_friend">Friend</string>
+    <string name="split_your_volume">Your ear (%1$s)</string>
+    <string name="split_friend_volume">Friend\'s ear (%1$s)</string>
+    <string name="split_friend_header">Friend\'s earbud</string>
+    <string name="split_friend_idle">Waiting for friend to pick a song</string>
+    <string name="split_friend_connected_count">%1$d device connected</string>
+    <string name="split_join_title">Connect friend\'s phone</string>
+    <string name="split_join_hint">Turn on Mobile Hotspot (no mobile data needed) or share Wi-Fi. Friend scans this QR in any browser.</string>
+    <string name="split_join_no_network">Turn on Mobile Hotspot or connect to Wi-Fi, then tap Refresh.</string>
+    <string name="split_join_code">Code: %1$s</string>
+    <string name="split_copy_link">Copy link</string>
+    <string name="split_copied">Link copied</string>
+    <string name="split_refresh_ip">Refresh IP</string>
 </resources>

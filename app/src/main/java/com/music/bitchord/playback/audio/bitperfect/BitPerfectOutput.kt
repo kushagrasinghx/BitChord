@@ -212,9 +212,14 @@ internal object BitPerfectOutput {
     }
     private val failures = FailedOpenCache()
 
+    /** Set by [SplitEarbudRelay] while active so exclusive DAC output yields to dual-track mixing. */
+    @Volatile
+    var bypassForSplitEarbud: () -> Boolean = { false }
+
     /** Whether a sink asking for this stream now could get the exclusive output. */
     @Synchronized
     fun canOpen(context: Context, sampleRate: Int, channels: Int, sourceBits: Int, requester: Any): Boolean {
+        if (bypassForSplitEarbud()) return false
         if (owner != null && owner !== requester) return false
         val mode = AppSettings.bitPerfectMode.value
         if (mode == BitPerfectMode.OFF) return false

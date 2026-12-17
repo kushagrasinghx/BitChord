@@ -12,7 +12,7 @@ import com.music.bitchord.playback.TransitionFilterProcessor
  * Composite DSP chain executing BitChord's custom audio processors in their canonical sequence:
  *
  * AudioBlock(Float32) -> KaraokeProcessor -> SpatialAudioProcessor -> EqualizerProcessor
- *   -> TransitionFilterProcessor -> LoudnessProcessor -> AudioBlock(Float32)
+ *   -> TransitionFilterProcessor -> LoudnessProcessor -> SplitEarbudProcessor -> AudioBlock(Float32)
  *
  * Operates purely on in-place Float32 audio blocks without intermediate fixed-point quantization,
  * preserving full dynamic range and headroom.
@@ -39,6 +39,8 @@ class DspChain(
     val loudness: LoudnessProcessor = LoudnessProcessor(),
     /** First: the vocal mask was computed from the track as decoded, before any shaping. */
     val karaoke: KaraokeProcessor = KaraokeProcessor(),
+    /** Last: Split Earbud Mode must run after spatial/EQ/loudness so the muted ear stays 0. */
+    val splitEarbud: SplitEarbudProcessor = SplitEarbudProcessor(),
 ) : FloatAudioProcessor {
 
     private var currentSampleRate: Int = 0
@@ -51,6 +53,7 @@ class DspChain(
         equalizer.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
+        splitEarbud.configure(sampleRate, channelCount)
     }
 
     /** A new track has begun gaplessly on this sink; see [LoudnessProcessor.onStreamBoundary]. */
@@ -98,6 +101,7 @@ class DspChain(
         )
 
         loudness.process(block)
+        splitEarbud.process(block)
     }
 
     @Suppress("DEPRECATION")
@@ -107,6 +111,7 @@ class DspChain(
         equalizer.flush()
         transition.flush()
         loudness.flush()
+        splitEarbud.flush()
     }
 
     override fun reset() {
@@ -116,6 +121,7 @@ class DspChain(
         equalizer.reset()
         transition.reset()
         loudness.reset()
+        splitEarbud.reset()
     }
 
     companion object {

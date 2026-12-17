@@ -81,6 +81,11 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
 import com.music.bitchord.playback.audio.DspChain
+import com.music.bitchord.playback.audio.SplitEarbudProcessor
+import com.music.bitchord.playback.split.EarSide
+import com.music.bitchord.playback.split.SplitEarbudRelay
+import com.music.bitchord.playback.split.SplitPlaybackBridge
+import com.music.bitchord.playback.split.SplitTrack
 import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.playback.cast.CastPlayback
 import com.music.bitchord.playback.cast.CastSink
@@ -826,6 +831,220 @@ class PlaybackService : MediaLibraryService() {
     private val loudnessB = LoudnessProcessor().apply { gainFor = ::loudnessGainFor }
     private val karaokeA = KaraokeProcessor()
     private val karaokeB = KaraokeProcessor()
+    private val splitEarbudProcessorA = SplitEarbudProcessor()
+    private val splitEarbudProcessorB = SplitEarbudProcessor()
+    private val friendSplitProcessor = SplitEarbudProcessor()
+    private var friendPlayer: ExoPlayer? = null
+    private var friendTickerJob: Job? = null
+    private val friendPlayerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) = publishFriendState()
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = publishFriendState()
+        override fun onPlaybackStateChanged(playbackState: Int) = publishFriendState()
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = publishFriendState()
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) = publishFriendState()
+
+        override fun onPlayerError(error: PlaybackException) {
+            val fp = friendPlayer ?: return
+            SplitEarbudRelay.updateFriendPlayback(
+                queueIndex = fp.currentMediaItemIndex,
+                playing = false,
+                buffering = false,
+                positionMs = fp.currentPosition,
+                durationMs = fp.duration.takeIf { it != C.TIME_UNSET } ?: 0L,
+                error = error.cause?.message ?: error.message ?: "Playback error",
+            )
+        }
+    }
+
+    private val splitPlaybackBridge = object : SplitPlaybackBridge {
+        override fun onSplitConfigChanged(
+            enabled: Boolean,
+            hostSide: EarSide,
+            hostVolume: Float,
+            friendVolume: Float,
+        ) {
+            val wasHostIsolated = splitEarbudProcessorA.isActive
+            val hostMode = when {
+                !enabled -> SplitEarbudProcessor.Mode.OFF
+                hostSide == EarSide.LEFT -> SplitEarbudProcessor.Mode.LEFT_ONLY
+                else -> SplitEarbudProcessor.Mode.RIGHT_ONLY
+            }
+            val friendMode = when {
+                !enabled -> SplitEarbudProcessor.Mode.OFF
+                hostSide == EarSide.LEFT -> SplitEarbudProcessor.Mode.RIGHT_ONLY
+                else -> SplitEarbudProcessor.Mode.LEFT_ONLY
+            }
+            splitEarbudProcessorA.mode = hostMode
+            splitEarbudProcessorA.gain = hostVolume
+            splitEarbudProcessorB.mode = hostMode
+            splitEarbudProcessorB.gain = hostVolume
+            friendSplitProcessor.mode = friendMode
+            friendSplitProcessor.gain = friendVolume
+
+            applySpatialAudioEnabled()
+            applyEqualizer()
+            publishHostSplitState()
+
+            if (!enabled) {
+                releaseFriendPlayer()
+            } else {
+                val state = SplitEarbudRelay.state.value
+                if (state.friendQueue.isNotEmpty() && friendPlayer == null) {
+                    playFriendQueue(state.friendQueue, state.friendQueueIndex.coerceAtLeast(0))
+                }
+            }
+
+            val needsRebuild = (enabled && !wasHostIsolated &&
+                (BitPerfectOutput.status.value.active || currentAudioInputFormat?.channelCount == 1)) ||
+                (!enabled && wasHostIsolated && AppSettings.bitPerfectMode.value != BitPerfectMode.OFF)
+            if (needsRebuild) {
+                requestOutputReconfiguration(rebuild = true)
+            }
+        }
+
+        override fun playFriendQueue(tracks: List<SplitTrack>, startIndex: Int) {
+            if (!SplitEarbudRelay.state.value.enabled || tracks.isEmpty()) return
+            val fp = ensureFriendPlayer() ?: return
+            val items = tracks.map { it.toMediaItem() }
+            fp.setMediaItems(items, startIndex.coerceIn(items.indices), 0L)
+            fp.prepare()
+            fp.play()
+            publishFriendState()
+        }
+
+        override fun appendFriendTrack(track: SplitTrack) {
+            if (!SplitEarbudRelay.state.value.enabled) return
+            val fp = ensureFriendPlayer() ?: return
+            fp.addMediaItem(track.toMediaItem())
+            if (fp.playbackState == Player.STATE_IDLE) {
+                fp.prepare()
+                fp.play()
+            }
+            publishFriendState()
+        }
+
+        override fun sendFriendControl(action: String, positionMs: Long?, index: Int?) {
+            val fp = friendPlayer ?: return
+            when (action) {
+                "play" -> {
+                    if (fp.playbackState == Player.STATE_IDLE) fp.prepare()
+                    if (fp.playbackState == Player.STATE_ENDED) fp.seekTo(0L)
+                    fp.play()
+                }
+                "pause", "stop" -> fp.pause()
+                "toggle" -> {
+                    if (fp.playWhenReady && fp.playbackState != Player.STATE_ENDED) {
+                        fp.pause()
+                    } else {
+                        if (fp.playbackState == Player.STATE_IDLE) fp.prepare()
+                        if (fp.playbackState == Player.STATE_ENDED) fp.seekTo(0L)
+                        fp.play()
+                    }
+                }
+                "seek" -> positionMs?.let { fp.seekTo(it.coerceAtLeast(0L)) }
+                "next" -> if (fp.hasNextMediaItem()) {
+                    fp.seekToNextMediaItem()
+                    fp.play()
+                }
+                "previous" -> if (fp.hasPreviousMediaItem()) {
+                    fp.seekToPreviousMediaItem()
+                    fp.play()
+                } else {
+                    fp.seekTo(0L)
+                }
+                "jump" -> index?.takeIf { it in 0 until fp.mediaItemCount }?.let {
+                    fp.seekTo(it, 0L)
+                    fp.play()
+                }
+            }
+            publishFriendState()
+        }
+
+        override fun removeFriendTrack(index: Int) {
+            val fp = friendPlayer ?: return
+            if (index in 0 until fp.mediaItemCount) {
+                fp.removeMediaItem(index)
+                publishFriendState()
+            }
+        }
+
+        override fun clearFriendQueue() {
+            releaseFriendPlayer()
+        }
+    }
+
+    private fun ensureFriendPlayer(): ExoPlayer? {
+        friendPlayer?.let { return it }
+        if (mediaSourceFactory == null) return null
+        val fp = buildPlayer(
+            SpatialAudioProcessor(),
+            EqualizerProcessor(),
+            TransitionFilterProcessor(),
+            LoudnessProcessor(),
+            KaraokeProcessor(),
+            friendSplitProcessor,
+            ownsSession = false,
+        )
+        player?.audioSessionId?.takeIf { it > 0 }?.let { fp.audioSessionId = it }
+        val manager = audioManager
+        if (manager != null) {
+            val usb = preferredUsbDevice()
+            val chosen = AudioRouting.infoFor(manager, AudioRouting.selectedId.value)
+            fp.setPreferredAudioDevice(chosen ?: usb.takeIf { AppSettings.preferUsbDac.value })
+        }
+        fp.addListener(friendPlayerListener)
+        friendPlayer = fp
+        startFriendTicker()
+        return fp
+    }
+
+    private fun releaseFriendPlayer() {
+        friendTickerJob?.cancel()
+        friendTickerJob = null
+        friendPlayer?.let { fp ->
+            fp.removeListener(friendPlayerListener)
+            fp.release()
+        }
+        friendPlayer = null
+    }
+
+    private fun startFriendTicker() {
+        if (friendTickerJob?.isActive == true) return
+        friendTickerJob = scope.launch(Dispatchers.Main) {
+            while (isActive && friendPlayer != null) {
+                if (friendPlayer?.isPlaying == true) {
+                    publishFriendState()
+                }
+                delay(500L)
+            }
+        }
+    }
+
+    private fun publishFriendState(error: String? = null) {
+        val fp = friendPlayer ?: return
+        SplitEarbudRelay.updateFriendPlayback(
+            queueIndex = fp.currentMediaItemIndex,
+            playing = fp.playWhenReady && fp.playbackState != Player.STATE_ENDED,
+            buffering = fp.playbackState == Player.STATE_BUFFERING,
+            positionMs = fp.currentPosition,
+            durationMs = fp.duration.takeIf { it != C.TIME_UNSET } ?: 0L,
+            error = error ?: fp.playerError?.let { it.cause?.message ?: it.message },
+        )
+    }
+
+    private fun publishHostSplitState() {
+        val p = player
+        val item = p?.currentMediaItem
+        SplitEarbudRelay.updateHostPlayback(
+            title = item?.mediaMetadata?.title?.toString(),
+            artist = item?.mediaMetadata?.artist?.toString(),
+            playing = p != null && p.playWhenReady && p.playbackState != Player.STATE_ENDED,
+        )
+    }
     private val karaokeMasks by lazy { KaraokeMasks(this) }
     private var karaokeTrack: TrackMasks? = null
     private var karaokeSilentTicks = 0
@@ -1352,6 +1571,10 @@ class PlaybackService : MediaLibraryService() {
             // quiet again and the receiver is asked instead.
             if (playWhenReady) player?.let(speakers::onLocalStartedPlaying)
             publishWidgetState(playing = playWhenReady)
+            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
+                friendPlayer?.pause()
+            }
+            publishHostSplitState()
             // The only place the *reason* can be read. A party has to tell a
             // pause the listener asked for from one another app imposed, and
             // [Player] does not keep the answer around to be asked later.
@@ -2223,12 +2446,15 @@ class PlaybackService : MediaLibraryService() {
         WearBridge.attachStreams(AudioCache.playbackFactory(defaultDataSourceFactory))
 
         configuredFloatOutput = shouldEnableFloatOutput()
+        SplitEarbudRelay.init(this)
+        SplitEarbudRelay.attachBridge(splitPlaybackBridge)
         val exoPlayer = buildPlayer(
             spatialAudioProcessorA,
             equalizerProcessorA,
             transitionFilterA,
             loudnessA,
             karaokeA,
+            splitEarbudProcessorA,
             ownsSession = true,
         )
         val sparePlayer = buildPlayer(
@@ -2237,6 +2463,7 @@ class PlaybackService : MediaLibraryService() {
             transitionFilterB,
             loudnessB,
             karaokeB,
+            splitEarbudProcessorB,
             ownsSession = false,
         )
         player = exoPlayer
@@ -4656,9 +4883,10 @@ class PlaybackService : MediaLibraryService() {
         filter: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
         karaoke: KaraokeProcessor,
+        splitEarbud: SplitEarbudProcessor,
         ownsSession: Boolean,
     ): ExoPlayer = ExoPlayer.Builder(this)
-        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness, karaoke))
+        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness, karaoke, splitEarbud))
         .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
         .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
@@ -4871,6 +5099,7 @@ class PlaybackService : MediaLibraryService() {
         // corrects it — see [formatListener]'s onAudioInputFormatChanged.
         activeTrackIsDolbyAtmos = NerdStats.declaredFormat(mediaItem?.mediaId)?.isDolbyAtmos == true
         applySpatialAudioEnabled()
+        publishHostSplitState()
 
         // A genuinely different track, so the gain is re-read for it. A
         // quality upgrade never reaches here — it returns early in
@@ -8172,6 +8401,7 @@ class PlaybackService : MediaLibraryService() {
         transition: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
         karaoke: KaraokeProcessor,
+        splitEarbud: SplitEarbudProcessor,
     ) = object : FfmpegFallbackRenderersFactory(this) {
         init {
             // Do not force PCM_FLOAT onto an OEM speaker mixer merely because
@@ -8252,7 +8482,7 @@ class PlaybackService : MediaLibraryService() {
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(spatial, equalizer, transition, loudness, karaoke)
+            val dspChain = DspChain(spatial, equalizer, transition, loudness, karaoke, splitEarbud)
             val precision = PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,
@@ -8326,6 +8556,7 @@ class PlaybackService : MediaLibraryService() {
         val chosen = AudioRouting.infoFor(manager, AudioRouting.selectedId.value)
         val preferred = chosen ?: usb.takeIf { AppSettings.preferUsbDac.value }
         eachPlayer { it.setPreferredAudioDevice(preferred) }
+        friendPlayer?.setPreferredAudioDevice(preferred)
 
         val activeDevice = resolveActiveOutputDevice()
         val routeKind = resolveActiveRouteKind(activeDevice)
@@ -8509,6 +8740,7 @@ class PlaybackService : MediaLibraryService() {
             transitionFilterA,
             loudnessA,
             karaokeA,
+            splitEarbudProcessorA,
             ownsSession = true,
         )
         val newSpare = buildPlayer(
@@ -8517,11 +8749,26 @@ class PlaybackService : MediaLibraryService() {
             transitionFilterB,
             loudnessB,
             karaokeB,
+            splitEarbudProcessorB,
             ownsSession = false,
         )
         player = newActive
         spare = newSpare
         newSpare.audioSessionId = newActive.audioSessionId
+        friendPlayer?.let { oldFriend ->
+            val fItems = List(oldFriend.mediaItemCount) { oldFriend.getMediaItemAt(it) }
+            val fIdx = oldFriend.currentMediaItemIndex.takeIf { it != C.INDEX_UNSET } ?: 0
+            val fPos = oldFriend.currentPosition.coerceAtLeast(0L)
+            val fPlay = oldFriend.playWhenReady
+            releaseFriendPlayer()
+            if (SplitEarbudRelay.state.value.enabled && fItems.isNotEmpty()) {
+                ensureFriendPlayer()?.let { fp ->
+                    fp.setMediaItems(fItems, fIdx.coerceIn(fItems.indices), fPos)
+                    fp.prepare()
+                    fp.playWhenReady = fPlay
+                }
+            }
+        }
         AppSettings.audioSessionId.value = newActive.audioSessionId
         applySettings(newActive)
         applySettings(newSpare)
@@ -8783,7 +9030,7 @@ class PlaybackService : MediaLibraryService() {
             )
             EqualizerMode.MANUAL -> manualCurve(AppSettings.equalizerBands.value)
         }
-        val balance = AppSettings.equalizerBalance.value
+        val balance = if (SplitEarbudRelay.state.value.enabled) 0f else AppSettings.equalizerBalance.value
         equalizerProcessorA.setTuning(enabled, curve, balance)
         equalizerProcessorB.setTuning(enabled, curve, balance)
     }
@@ -8796,7 +9043,9 @@ class PlaybackService : MediaLibraryService() {
      * processors are kept in lockstep rather than tracking a role swap.
      */
     private fun applySpatialAudioEnabled() {
-        val enabled = AppSettings.spatialAudio.value && !activeTrackIsDolbyAtmos
+        val enabled = AppSettings.spatialAudio.value &&
+            !activeTrackIsDolbyAtmos &&
+            !SplitEarbudRelay.state.value.enabled
         spatialAudioProcessorA.enabled = enabled
         spatialAudioProcessorB.enabled = enabled
     }
@@ -9467,6 +9716,8 @@ class PlaybackService : MediaLibraryService() {
         // is not a reason to leave either behind.
         spare?.release()
         spare = null
+        SplitEarbudRelay.detachBridge(splitPlaybackBridge)
+        releaseFriendPlayer()
         AudioOutputStatus.reset()
         NerdStats.forgetLastSession()
         localBitrateCache.clear()

@@ -1752,7 +1752,13 @@ internal fun OutputCaption(
     onOpenMembers: () -> Unit,
 ) {
     val badge = rememberPartyBadge()
-    val outputName = rememberAudioOutputName(accountName)
+    val rawOutputName = rememberAudioOutputName(accountName)
+    val splitEarbud by PlayerPlatform.host.splitEarbud.collectAsStateWithLifecycle()
+    val outputName = if (!badge.inParty && splitEarbud.enabled) {
+        stringResource(Res.string.split_earbud_caption, rawOutputName)
+    } else {
+        rawOutputName
+    }
     val outputFormat by PlayerPlatform.host.outputFormat.collectAsStateWithLifecycle()
     // The shine means one thing: the DAC has this track to itself, bit-perfect
     // or at the most the DAC can take. Anything weaker — a hi-res stream on a

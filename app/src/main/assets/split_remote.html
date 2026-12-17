@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>BitChord · Your Earbud</title>
+  <style>
+    :root {
+      --bg: #0b0c12;
+      --card: rgba(255, 255, 255, 0.06);
+      --border: rgba(255, 255, 255, 0.11);
+      --text: #f5f6fa;
+      --muted: rgba(245, 246, 250, 0.62);
+      --accent: #fa2d48;
+      --accent-soft: rgba(250, 45, 72, 0.16);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top right, rgba(250, 45, 72, 0.16), transparent 46%),
+                  radial-gradient(circle at bottom left, rgba(64, 132, 255, 0.14), transparent 48%),
+                  var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 16px 14px 40px;
+    }
+    .wrap { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .brand { font-weight: 700; font-size: 16px; letter-spacing: -0.2px; display: flex; align-items: center; gap: 8px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--accent-soft); color: #ff8091; border: 1px solid rgba(250, 45, 72, 0.28);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; }
+    .dot.off { background: #f87171; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 16px;
+      backdrop-filter: blur(18px);
+    }
+    .host-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; color: var(--muted); padding: 10px 14px; border-radius: 14px;
+      background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.07);
+    }
+    .now { display: flex; gap: 14px; align-items: center; }
+    .art {
+      width: 64px; height: 64px; border-radius: 14px; flex-shrink: 0;
+      background: rgba(255,255,255,0.08); display: grid; place-items: center;
+      overflow: hidden; font-size: 24px; color: var(--muted);
+    }
+    .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .meta { min-width: 0; flex: 1; }
+    .title { font-size: 16px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .artist { font-size: 13px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .seek-wrap { margin-top: 14px; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .times { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .controls { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 12px; }
+    .btn {
+      border: 0; border-radius: 999px; background: rgba(255,255,255,0.09); color: var(--text);
+      width: 44px; height: 44px; display: grid; place-items: center; font-size: 17px; cursor: pointer;
+    }
+    .btn.play { width: 54px; height: 54px; background: var(--accent); font-size: 20px; font-weight: 700; }
+    .btn:active { transform: scale(0.95); }
+    .vol-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 12px; color: var(--muted); }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tab {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--muted);
+      padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; text-align: center;
+    }
+    .tab.active { background: var(--accent-soft); border-color: rgba(250,45,72,0.45); color: #fff; }
+    .upload-zone {
+      margin-top: 12px; border: 1.5px dashed rgba(255,255,255,0.22); border-radius: 16px;
+      padding: 18px 14px; text-align: center; cursor: pointer; background: rgba(255,255,255,0.02);
+    }
+    .upload-title { font-size: 14px; font-weight: 600; }
+    .upload-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .mode-row { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+    .chip {
+      border: 1px solid var(--border); background: transparent; color: var(--muted);
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; cursor: pointer;
+    }
+    .chip.active { background: rgba(255,255,255,0.14); color: #fff; border-color: rgba(255,255,255,0.3); }
+    .search-box { display: flex; gap: 8px; margin-top: 12px; }
+    .search-box input {
+      flex: 1; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border);
+      background: rgba(0,0,0,0.3); color: #fff; font-size: 14px; outline: none;
+    }
+    .search-box button {
+      border: 0; border-radius: 12px; padding: 0 16px; background: var(--accent);
+      color: #fff; font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    .list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .item {
+      display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
+    }
+    .item.current { border-color: rgba(250,45,72,0.5); background: rgba(250,45,72,0.09); }
+    .item-art { width: 42px; height: 42px; border-radius: 10px; background: rgba(255,255,255,0.08); overflow: hidden; flex-shrink: 0; display: grid; place-items: center; font-size: 15px; color: var(--muted); }
+    .item-art img { width: 100%; height: 100%; object-fit: cover; }
+    .item-meta { min-width: 0; flex: 1; }
+    .item-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mini-btn {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.08); color: #fff;
+      padding: 6px 10px; border-radius: 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; flex-shrink: 0;
+    }
+    .mini-btn.primary { background: var(--accent); border-color: transparent; }
+    .status-msg { font-size: 12px; color: #ff8e9e; margin-top: 10px; text-align: center; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">BitChord Split</div>
+      <div class="pill"><span id="connDot" class="dot off"></span><span id="earLabel">Right Earbud</span></div>
+    </div>
+
+    <div class="host-bar">
+      <span id="hostLabel">Host earbud: Idle</span>
+      <span id="connText">Connecting…</span>
+    </div>
+
+    <div class="card">
+      <div class="now">
+        <div class="art" id="nowArt">♪</div>
+        <div class="meta">
+          <div class="title" id="nowTitle">Pick a song below</div>
+          <div class="artist" id="nowArtist">Your earbud is ready</div>
+        </div>
+      </div>
+
+      <div class="seek-wrap">
+        <input id="seekBar" type="range" min="0" max="1000" value="0" />
+        <div class="times"><span id="posText">0:00</span><span id="durText">0:00</span></div>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="prevBtn" title="Previous">⏮</button>
+        <button class="btn play" id="playBtn" title="Play/Pause">▶</button>
+        <button class="btn" id="nextBtn" title="Next">⏭</button>
+      </div>
+
+      <div class="vol-row">
+        <span>Ear Vol</span>
+        <input id="volBar" type="range" min="0" max="100" value="100" />
+        <span id="volText">100%</span>
+      </div>
+      <div id="errBox" class="status-msg hidden"></div>
+    </div>
+
+    <div class="card">
+      <div class="tabs">
+        <button class="tab active" id="tabLocal">From My Phone</button>
+        <button class="tab" id="tabSearch">Search Music</button>
+      </div>
+
+      <div id="panelLocal">
+        <div class="mode-row">
+          <button class="chip active" id="modePlay">Play Immediately</button>
+          <button class="chip" id="modeQueue">Add to Queue</button>
+        </div>
+        <label class="upload-zone" style="display:block">
+          <input id="fileInput" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.aac,.opus" class="hidden" />
+          <div class="upload-title" id="uploadTitle">Tap to choose song(s) from your phone</div>
+          <div class="upload-sub" id="uploadSub">Works offline over Hotspot · MP3, M4A, FLAC, WAV</div>
+        </label>
+      </div>
+
+      <div id="panelSearch" class="hidden">
+        <form class="search-box" id="searchForm">
+          <input id="searchInput" placeholder="Search YouTube Music…" />
+          <button type="submit">Search</button>
+        </form>
+        <div id="searchStatus" class="status-msg hidden"></div>
+        <div id="searchList" class="list"></div>
+      </div>
+    </div>
+
+    <div class="card" id="queueCard">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:14px;">Your Earbud Queue</strong>
+        <button class="mini-btn" id="clearQueueBtn">Clear</button>
+      </div>
+      <div id="queueList" class="list"></div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const token = params.get("t") || "";
+    const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
+    let ws = null;
+    let state = null;
+    let lastStateAt = 0;
+    let draggingSeek = false;
+    let draggingVol = false;
+    let uploadMode = "play";
+
+    const el = (id) => document.getElementById(id);
+    const fmt = (ms) => {
+      const s = Math.max(0, Math.floor((ms || 0) / 1000));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${r < 10 ? "0" : ""}${r}`;
+    };
+
+    function sendCmd(obj) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(obj));
+      }
+    }
+
+    function connectWs() {
+      ws = new WebSocket(`${wsProto}//${location.host}/ws?t=${encodeURIComponent(token)}`);
+      ws.onopen = () => {
+        el("connDot").classList.remove("off");
+        el("connText").textContent = "Connected";
+      };
+      ws.onclose = () => {
+        el("connDot").classList.add("off");
+        el("connText").textContent = "Reconnecting…";
+        setTimeout(connectWs, 1500);
+      };
+      ws.onmessage = (ev) => {
+        state = JSON.parse(ev.data);
+        lastStateAt = performance.now();
+        render();
+      };
+    }
+
+    function render() {
+      if (!state) return;
+      el("earLabel").textContent = `${state.earSide} Earbud`;
+      el("hostLabel").textContent = state.hostSongTitle
+        ? `${state.hostSide} (${state.hostPlaying ? "Playing" : "Paused"}): ${state.hostSongTitle}`
+        : `${state.hostSide} Earbud: Idle`;
+
+      const t = state.track;
+      el("nowTitle").textContent = t ? t.title : "Pick a song below";
+      el("nowArtist").textContent = t ? (t.artist || "Your earbud") : "Your earbud is ready";
+      const art = el("nowArt");
+      if (t && t.artworkUrl) {
+        art.innerHTML = `<img src="${t.artworkUrl.replace(/"/g, "&quot;")}" alt="" />`;
+      } else {
+        art.textContent = "♪";
+      }
+
+      el("playBtn").textContent = state.buffering ? "…" : (state.playing ? "⏸" : "▶");
+      if (!draggingVol) {
+        const v = Math.round((state.volume ?? 1) * 100);
+        el("volBar").value = v;
+        el("volText").textContent = `${v}%`;
+      }
+
+      const errBox = el("errBox");
+      if (state.error) {
+        errBox.textContent = state.error;
+        errBox.classList.remove("hidden");
+      } else {
+        errBox.classList.add("hidden");
+      }
+
+      renderQueue();
+    }
+
+    function renderQueue() {
+      const q = state?.queue || [];
+      const list = el("queueList");
+      list.innerHTML = "";
+      if (!q.length) {
+        list.innerHTML = `<div class="upload-sub" style="text-align:center;padding:6px 0;">Queue is empty</div>`;
+        return;
+      }
+      q.forEach((item, idx) => {
+        const row = document.createElement("div");
+        row.className = "item" + (idx === state.currentIndex ? " current" : "");
+        row.innerHTML = `
+          <div class="item-art">${item.artworkUrl ? `<img src="${item.artworkUrl.replace(/"/g, "&quot;")}" />` : "♪"}</div>
+          <div class="item-meta">
+            <div class="item-title"></div>
+            <div class="item-sub"></div>
+          </div>
+          <button class="mini-btn" data-jump="${idx}">${idx === state.currentIndex ? "Playing" : "Play"}</button>
+          <button class="mini-btn" data-del="${idx}">✕</button>
+        `;
+        row.querySelector(".item-title").textContent = item.title;
+        row.querySelector(".item-sub").textContent = item.artist || (item.isLocal ? "Local file" : "");
+        row.querySelector("[data-jump]").onclick = () => sendCmd({ action: "jump", index: idx });
+        row.querySelector("[data-del]").onclick = () => sendCmd({ action: "remove", index: idx });
+        list.appendChild(row);
+      });
+    }
+
+    setInterval(() => {
+      if (!state || draggingSeek) return;
+      const dur = state.durationMs || 0;
+      let pos = state.positionMs || 0;
+      if (state.playing && !state.buffering) {
+        pos += Math.max(0, performance.now() - lastStateAt);
+      }
+      if (dur > 0) pos = Math.min(pos, dur);
+      el("posText").textContent = fmt(pos);
+      el("durText").textContent = fmt(dur);
+      el("seekBar").max = dur > 0 ? dur : 1000;
+      el("seekBar").value = dur > 0 ? pos : 0;
+    }, 250);
+
+    el("playBtn").onclick = () => sendCmd({ action: "toggle" });
+    el("prevBtn").onclick = () => sendCmd({ action: "previous" });
+    el("nextBtn").onclick = () => sendCmd({ action: "next" });
+    el("clearQueueBtn").onclick = () => sendCmd({ action: "clear" });
+
+    el("seekBar").oninput = () => { draggingSeek = true; el("posText").textContent = fmt(Number(el("seekBar").value)); };
+    el("seekBar").onchange = () => {
+      draggingSeek = false;
+      sendCmd({ action: "seek", positionMs: Number(el("seekBar").value) });
+    };
+
+    el("volBar").oninput = () => {
+      draggingVol = true;
+      const v = Number(el("volBar").value);
+      el("volText").textContent = `${v}%`;
+      sendCmd({ action: "volume", volume: v / 100 });
+    };
+    el("volBar").onchange = () => { draggingVol = false; };
+
+    el("tabLocal").onclick = () => {
+      el("tabLocal").classList.add("active");
+      el("tabSearch").classList.remove("active");
+      el("panelLocal").classList.remove("hidden");
+      el("panelSearch").classList.add("hidden");
+    };
+    el("tabSearch").onclick = () => {
+      el("tabSearch").classList.add("active");
+      el("tabLocal").classList.remove("active");
+      el("panelSearch").classList.remove("hidden");
+      el("panelLocal").classList.add("hidden");
+    };
+
+    el("modePlay").onclick = () => { uploadMode = "play"; el("modePlay").classList.add("active"); el("modeQueue").classList.remove("active"); };
+    el("modeQueue").onclick = () => { uploadMode = "queue"; el("modeQueue").classList.add("active"); el("modePlay").classList.remove("active"); };
+
+    el("fileInput").onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      el("uploadTitle").textContent = `Sending ${file.name}…`;
+      el("uploadSub").textContent = "Streaming over local Wi-Fi…";
+      try {
+        const res = await fetch(`/api/upload?t=${encodeURIComponent(token)}&filename=${encodeURIComponent(file.name)}&mode=${uploadMode}`, {
+          method: "POST",
+          body: file,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Upload failed");
+        el("uploadTitle").textContent = `Sent: ${data.track.title}`;
+        el("uploadSub").textContent = "Tap to send another song";
+      } catch (err) {
+        el("uploadTitle").textContent = "Could not send file";
+        el("uploadSub").textContent = err.message || "Try again";
+      } finally {
+        e.target.value = "";
+      }
+    };
+
+    el("searchForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const q = el("searchInput").value.trim();
+      if (!q) return;
+      const status = el("searchStatus");
+      const list = el("searchList");
+      status.textContent = "Searching…";
+      status.classList.remove("hidden");
+      list.innerHTML = "";
+      try {
+        const res = await fetch(`/api/search?t=${encodeURIComponent(token)}&q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (data.error) {
+          status.textContent = data.error;
+          return;
+        }
+        status.classList.add("hidden");
+        if (!data.tracks || !data.tracks.length) {
+          status.textContent = "No songs found";
+          status.classList.remove("hidden");
+          return;
+        }
+        data.tracks.forEach((track) => {
+          const row = document.createElement("div");
+          row.className = "item";
+          row.innerHTML = `
+            <div class="item-art">${track.thumbnailUrl ? `<img src="${track.thumbnailUrl.replace(/"/g, "&quot;")}" />` : "♪"}</div>
+            <div class="item-meta">
+              <div class="item-title"></div>
+              <div class="item-sub"></div>
+            </div>
+            <button class="mini-btn">+Queue</button>
+            <button class="mini-btn primary">Play</button>
+          `;
+          row.querySelector(".item-title").textContent = track.title;
+          row.querySelector(".item-sub").textContent = [track.artist, track.durationText].filter(Boolean).join(" · ");
+          row.querySelector(".mini-btn.primary").onclick = () => sendCmd({
+            action: "playYt", videoId: track.id, title: track.title,
+            artist: track.artist, thumbnailUrl: track.thumbnailUrl, durationMs: track.durationMs,
+          });
+          row.querySelector(".mini-btn:not(.primary)").onclick = () => sendCmd({
+            action: "queueYt", videoId: track.id, title: track.title,
+            artist: track.artist, thumbnailUrl: track.thumbnailUrl, durationMs: track.durationMs,
+          });
+          list.appendChild(row);
+        });
+      } catch (err) {
+        status.textContent = "Search failed (host phone offline?)";
+        status.classList.remove("hidden");
+      }
+    };
+
+    connectWs();
+  </script>
+</body>
+</html>

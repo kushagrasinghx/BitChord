@@ -98,6 +98,9 @@ class PrecisionAudioSink(
     /** Sample rate of the configured format, for timestamping split sub-blocks. */
     private var configuredSampleRate: Int = 0
 
+    /** Decoder channel count (may be 1 while [audioBlock] is expanded to 2 for Split Earbud Mode). */
+    private var configuredInputChannelCount: Int = 0
+
     private var audioBlock: AudioBlock = AudioBlock(
         channelCount = AudioBlock.DEFAULT_CHANNELS,
         capacityFrames = DEFAULT_CAPACITY_FRAMES,
@@ -172,7 +175,9 @@ class PrecisionAudioSink(
             val encoding = mapToPcmEncoding(format.pcmEncoding)
             if (encoding != null) {
                 val sampleRate = format.sampleRate
-                val channelCount = format.channelCount
+                val inputChannels = format.channelCount
+                val expandMonoToStereo = inputChannels == 1 && dspChain.splitEarbud.isActive
+                val channelCount = if (expandMonoToStereo) 2 else inputChannels
 
                 // 1. Configure the Float32 DSP chain
                 dspChain.configure(sampleRate, channelCount)
@@ -180,13 +185,16 @@ class PrecisionAudioSink(
                 // 2. Ensure internal buffers are sized for max frames and channel count
                 ensureBuffers(channelCount)
                 configuredSampleRate = sampleRate
+                configuredInputChannelCount = inputChannels
 
                 // 3. Determine target output encoding
                 val floatFormat = format.buildUpon()
                     .setPcmEncoding(C.ENCODING_PCM_FLOAT)
+                    .setChannelCount(channelCount)
                     .build()
                 val pcm16Format = format.buildUpon()
                     .setPcmEncoding(C.ENCODING_PCM_16BIT)
+                    .setChannelCount(channelCount)
                     .build()
 
                 val targetEncoding = resolveTargetEncoding(
@@ -197,11 +205,12 @@ class PrecisionAudioSink(
                 // 4. Configure delegate DefaultAudioSink
                 val delegateFormat = format.buildUpon()
                     .setPcmEncoding(targetEncoding.toMedia3PcmEncoding())
+                    .setChannelCount(channelCount)
                     .build()
 
                 val delegateConfig = AudioSink.AudioSinkConfig.Builder(delegateFormat)
                     .setPreferredBufferSizeOverride(audioSinkConfig.preferredBufferSizeOverride)
-                    .setOutputChannelMapping(audioSinkConfig.outputChannelMapping)
+                    .setOutputChannelMapping(if (expandMonoToStereo) null else audioSinkConfig.outputChannelMapping)
                     .setTimeline(audioSinkConfig.timeline)
                     .setMediaPeriodId(audioSinkConfig.mediaPeriodId)
                     .build()
@@ -268,6 +277,7 @@ class PrecisionAudioSink(
         inputPcmEncoding = null
         targetOutputEncoding = null
         configuredSampleRate = 0
+        configuredInputChannelCount = 0
         publishLoopFormat(0, 0, false)
         if (isAudible()) {
             AudioOutputStatus.publishOutputExactness(
@@ -312,7 +322,7 @@ class PrecisionAudioSink(
             encodedAccessUnitCount,
         )
 
-        val channelCount = audioBlock.channelCount
+        val channelCount = configuredInputChannelCount.takeIf { it > 0 } ?: audioBlock.channelCount
         val bytesPerFrame = inEncoding.bytesPerFrame(channelCount)
         if (bytesPerFrame <= 0) return true
         streaming = true
@@ -374,12 +384,21 @@ class PrecisionAudioSink(
             if (availableFrames <= 0) break
 
             val framesToRead = minOf(availableFrames, audioBlock.capacityFrames)
-            val decodedFrames = PcmBoundary.decode(
-                inputBuffer = inputBuffer,
-                encoding = inEncoding,
-                destinationBlock = audioBlock,
-                maxFrames = framesToRead,
-            )
+            val decodedFrames = if (channelCount == 1 && audioBlock.channelCount == 2) {
+                PcmBoundary.decodeMonoToStereo(
+                    inputBuffer = inputBuffer,
+                    encoding = inEncoding,
+                    destinationBlock = audioBlock,
+                    maxFrames = framesToRead,
+                )
+            } else {
+                PcmBoundary.decode(
+                    inputBuffer = inputBuffer,
+                    encoding = inEncoding,
+                    destinationBlock = audioBlock,
+                    maxFrames = framesToRead,
+                )
+            }
             if (decodedFrames <= 0) break
 
             if (BuildConfig.DEBUG) {
@@ -698,6 +717,7 @@ class PrecisionAudioSink(
         targetOutputEncoding = null
         activeFormat = null
         configuredSampleRate = 0
+        configuredInputChannelCount = 0
         if (isAudible()) {
             AudioOutputStatus.publishOutputExactness(exact = false, detail = null)
             AudioOutputStatus.publishDsp(
@@ -769,11 +789,18 @@ class PrecisionAudioSink(
      */
     override fun getFormatSupport(format: Format): Int {
         if (shouldActivatePrecision(format)) {
+            val targetChannels = if (format.channelCount == 1 && dspChain.splitEarbud.isActive) {
+                2
+            } else {
+                format.channelCount
+            }
             val pcm16Format = format.buildUpon()
                 .setPcmEncoding(C.ENCODING_PCM_16BIT)
+                .setChannelCount(targetChannels)
                 .build()
             val floatFormat = format.buildUpon()
                 .setPcmEncoding(C.ENCODING_PCM_FLOAT)
+                .setChannelCount(targetChannels)
                 .build()
             val pcm16Playable =
                 delegate.getFormatSupport(pcm16Format) != AudioSink.SINK_FORMAT_UNSUPPORTED

@@ -88,6 +88,76 @@ object PcmBoundary {
     }
 
     /**
+     * Decodes single-channel (mono) PCM frames from [inputBuffer] and writes each
+     * frame duplicated as `[s, s]` into a stereo (2-channel) [destinationBlock].
+     */
+    fun decodeMonoToStereo(
+        inputBuffer: ByteBuffer,
+        encoding: PcmEncoding,
+        destinationBlock: AudioBlock,
+        maxFrames: Int = destinationBlock.capacityFrames,
+    ): Int {
+        require(destinationBlock.channelCount == 2) {
+            "decodeMonoToStereo requires a stereo AudioBlock, got ${destinationBlock.channelCount}"
+        }
+        inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
+        val bytesPerFrame = encoding.bytesPerFrame(1)
+        if (bytesPerFrame <= 0) {
+            destinationBlock.reset(0)
+            return 0
+        }
+
+        val availableFrames = inputBuffer.remaining() / bytesPerFrame
+        val framesToRead = minOf(availableFrames, maxFrames, destinationBlock.capacityFrames)
+        if (framesToRead <= 0) {
+            destinationBlock.reset(0)
+            return 0
+        }
+
+        var dstIdx = 0
+        when (encoding) {
+            PcmEncoding.PCM_16BIT -> {
+                val inv = 1.0f / 32768.0f
+                for (i in 0 until framesToRead) {
+                    val s = inputBuffer.getShort().toFloat() * inv
+                    destinationBlock.samples[dstIdx++] = s
+                    destinationBlock.samples[dstIdx++] = s
+                }
+            }
+            PcmEncoding.PCM_24BIT_PACKED -> {
+                val inv = 1.0f / 8388608.0f
+                for (i in 0 until framesToRead) {
+                    val b0 = inputBuffer.get().toInt() and 0xFF
+                    val b1 = inputBuffer.get().toInt() and 0xFF
+                    val b2 = inputBuffer.get().toInt()
+                    val sample24 = (b2 shl 16) or (b1 shl 8) or b0
+                    val s = sample24.toFloat() * inv
+                    destinationBlock.samples[dstIdx++] = s
+                    destinationBlock.samples[dstIdx++] = s
+                }
+            }
+            PcmEncoding.PCM_32BIT -> {
+                val inv = 1.0 / 2147483648.0
+                for (i in 0 until framesToRead) {
+                    val s = (inputBuffer.getInt().toDouble() * inv).toFloat()
+                    destinationBlock.samples[dstIdx++] = s
+                    destinationBlock.samples[dstIdx++] = s
+                }
+            }
+            PcmEncoding.PCM_FLOAT -> {
+                for (i in 0 until framesToRead) {
+                    val s = sanitizeFloat(inputBuffer.getFloat())
+                    destinationBlock.samples[dstIdx++] = s
+                    destinationBlock.samples[dstIdx++] = s
+                }
+            }
+        }
+
+        destinationBlock.reset(framesToRead)
+        return framesToRead
+    }
+
+    /**
      * Encodes Float32 samples from [sourceBlock] into [outputBuffer] in the target [encoding].
      *
      * Samples are clamped defensively to prevent integer overflow wrapping.

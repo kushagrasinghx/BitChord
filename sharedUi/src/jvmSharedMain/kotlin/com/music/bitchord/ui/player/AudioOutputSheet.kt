@@ -89,12 +89,14 @@ internal fun AudioOutputSheet(
     onDismiss: () -> Unit,
     onOpenPipeline: () -> Unit,
     onOpenCast: () -> Unit,
+    onOpenSplitEarbud: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val outputs = rememberAudioOutputs()
     val cast by PlayerPlatform.host.castState.collectAsStateWithLifecycle()
     val watch by PlayerPlatform.host.watchOutput.collectAsStateWithLifecycle()
     val pcs by PlayerPlatform.host.connectOutputs.collectAsStateWithLifecycle()
+    val splitEarbud by PlayerPlatform.host.splitEarbud.collectAsStateWithLifecycle()
     // A watch comes and goes; ask again each time the drawer opens.
     LaunchedEffect(Unit) { PlayerPlatform.host.refreshWatchOutput() }
 
@@ -137,8 +139,103 @@ internal fun AudioOutputSheet(
         Spacer(Modifier.height(10.dp))
         VolumeRow(routeKey = outputs)
 
+        if (splitEarbud.supported) {
+            Spacer(Modifier.height(6.dp))
+            SplitEarbudRow(state = splitEarbud, onClick = onOpenSplitEarbud)
+        }
+
         Spacer(Modifier.height(6.dp))
         AudioPipelineRow(onClick = onOpenPipeline)
+    }
+}
+
+@Composable
+private fun SplitEarbudRow(
+    state: SplitEarbudUi,
+    onClick: () -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val active = state.enabled
+    val subtitle = if (!active) {
+        stringResource(Res.string.split_earbud_subtitle_off)
+    } else {
+        val leftLabel = if (state.hostLeft) stringResource(Res.string.split_earbud_you) else stringResource(Res.string.split_earbud_friend)
+        val rightLabel = if (state.hostLeft) stringResource(Res.string.split_earbud_friend) else stringResource(Res.string.split_earbud_you)
+        val leftSummary = "${stringResource(Res.string.split_earbud_left)}: $leftLabel"
+        val rightSummary = "${stringResource(Res.string.split_earbud_right)}: $rightLabel"
+        val friendDetail = state.friendSongTitle?.takeIf { it.isNotBlank() }
+            ?: if (state.friendConnected) rightSummary else stringResource(Res.string.split_earbud_waiting)
+        if (state.hostLeft) {
+            stringResource(Res.string.split_earbud_subtitle_active, leftSummary, friendDetail)
+        } else {
+            stringResource(Res.string.split_earbud_subtitle_active, friendDetail, rightSummary)
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ROW_SHAPE)
+            .background(Color.White.copy(alpha = if (active) 0.12f else 0.05f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                haptics.play(Haptic.Select)
+                onClick()
+            }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = if (active) 0.18f else 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Earbuds,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = if (active) 1f else 0.7f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(Res.string.split_earbud_title),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                color = Color.White.copy(alpha = if (active) 1f else 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.55f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (active) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.35f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

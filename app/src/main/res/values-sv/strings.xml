@@ -1339,6 +1339,8 @@
     <string name="full_screen_detail_cover_subtitle">Låter album- och spellistomslag gå ut till sidans kanter i stället för ett inramat konvolut</string>
     <string name="show_total_duration">Visa total längd</string>
     <string name="show_total_duration_subtitle">Visar låtens hela längd i stället för återstående tid</string>
+    <string name="large_widget_controls">Stora widgetkontroller</string>
+    <string name="large_widget_controls_subtitle">Större titel, artist och knappar på omslagswidgeten på hemskärmen</string>
     <plurals name="queue_removed_count">
         <item quantity="one">Tog bort %1$d låt</item>
         <item quantity="other">Tog bort %1$d låtar</item>

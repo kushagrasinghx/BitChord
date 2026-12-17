@@ -50,6 +50,20 @@ internal data class MediaWidgetSnapshot(
 
     companion object {
 
+        /**
+         * Whether a playback service is alive in this process. Set by the
+         * service itself; lives only in memory on purpose.
+         *
+         * The saved `playing` flag outlives the process. When Android kills
+         * the app without calling `onDestroy` (an app update, a low-memory
+         * kill, a force stop), nothing gets the chance to write `false`, and
+         * every widget would keep drawing a pause glyph over silence until
+         * the next tap. A new process starts with this `false`, so the saved
+         * flag is only trusted while the service that wrote it is still here.
+         */
+        @Volatile
+        var serviceAlive: Boolean = false
+
         val EMPTY = MediaWidgetSnapshot(
             mediaId = null,
             title = "",
@@ -85,7 +99,8 @@ internal data class MediaWidgetSnapshot(
                     title = prefs.getString(KEY_TITLE, "").orEmpty(),
                     artist = prefs.getString(KEY_ARTIST, "").orEmpty(),
                     artworkUrl = prefs.getString(KEY_ARTWORK, null),
-                    isPlaying = prefs.getBoolean(KEY_PLAYING, false),
+                    // See [serviceAlive]: no live service means nothing is playing.
+                    isPlaying = serviceAlive && prefs.getBoolean(KEY_PLAYING, false),
                     hasPrevious = prefs.getBoolean(KEY_HAS_PREVIOUS, false),
                     hasNext = prefs.getBoolean(KEY_HAS_NEXT, false),
                     isLiked = prefs.getBoolean(KEY_LIKED, false),

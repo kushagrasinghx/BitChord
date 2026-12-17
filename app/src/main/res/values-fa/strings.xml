@@ -420,6 +420,8 @@
     <string name="full_screen_detail_cover_subtitle">جلد آلبوم‌ها و لیست‌های پخش را به‌جای قاب‌دار، تا لبه‌های صفحه می‌کشاند</string>
     <string name="show_total_duration">نمایش مدت‌زمان کل</string>
     <string name="show_total_duration_subtitle">مدت‌زمان کامل آهنگ را به‌جای زمان باقی‌مانده نمایش می‌دهد</string>
+    <string name="large_widget_controls">کنترل‌های بزرگ ویجت</string>
+    <string name="large_widget_controls_subtitle">عنوان، هنرمند و دکمه‌های بزرگ‌تر در ویجت کاور صفحه اصلی</string>
     <string name="animated_cover_art_subtitle">ویدیوی چرخشی برخی آثار را به‌جای تصویر ثابت پخش می‌کند</string>
     <string name="dont_repeat_songs_subtitle">پخش خودکار آهنگی را که در این نشست پخش یا پیشنهاد شده باشد، دوباره پیشنهاد نمی‌دهد</string>
     <string name="download_quality_subtitle">%1$s برای هر قطعه، فارغ از نوع اتصال</string>

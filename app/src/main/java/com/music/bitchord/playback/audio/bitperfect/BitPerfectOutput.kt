@@ -189,6 +189,24 @@ internal object BitPerfectOutput {
 
     @Volatile private var directReleasedAtMs = 0L
 
+    private val directSwitchGuard = DirectSwitchNoisyGuard()
+
+    /**
+     * Whether an `ACTION_AUDIO_BECOMING_NOISY` broadcast arriving now was
+     * caused by our own direct USB driver claiming or releasing the DAC:
+     * a direct switch is in flight or just completed, and the DAC is still
+     * physically attached. A real unplug fails the second check.
+     */
+    fun noisyFromDirectSwitch(context: Context): Boolean {
+        val directMode = AppSettings.bitPerfectMode.value == BitPerfectMode.USB_DIRECT
+        val attached = directMode &&
+            UsbDirectDevices.manager(context)?.let(UsbDirectDevices::audioDevice) != null
+        return directSwitchGuard.isSelfInducedNoisy(
+            directModeEnabled = directMode,
+            usbAudioDeviceAttached = attached,
+        )
+    }
+
     /**
      * Whether a track meant for normal output should wait: the direct driver
      * has just handed the DAC back, and Android's own USB audio driver has
@@ -289,16 +307,21 @@ internal object BitPerfectOutput {
                 val usb = UsbDirectDevices.manager(context) ?: throw BitPerfectTransportException("no_usb")
                 val device = UsbDirectDevices.audioDevice(usb) ?: throw BitPerfectTransportException("no_usb")
                 if (!usb.hasPermission(device)) throw BitPerfectTransportException("permission_denied")
-                UsbDirectTransport.open(
-                    manager = usb,
-                    device = device,
-                    rate = sampleRate,
-                    channels = channels,
-                    sourceBits = sourceBits,
-                    convert = convert,
-                    allowFixedVolume = AppSettings.usbAllowFixedVolume.value,
-                    rememberedDb = UsbDirectDevices.rememberedVolume(device),
-                )
+                directSwitchGuard.beginSwitch()
+                try {
+                    UsbDirectTransport.open(
+                        manager = usb,
+                        device = device,
+                        rate = sampleRate,
+                        channels = channels,
+                        sourceBits = sourceBits,
+                        convert = convert,
+                        allowFixedVolume = AppSettings.usbAllowFixedVolume.value,
+                        rememberedDb = UsbDirectDevices.rememberedVolume(device),
+                    )
+                } finally {
+                    directSwitchGuard.endSwitch()
+                }
             }
         }
         owner = requester
@@ -319,7 +342,10 @@ internal object BitPerfectOutput {
     @Synchronized
     fun release(requester: Any) {
         if (owner !== requester) return
-        if (active is UsbDirectTransport) directReleasedAtMs = android.os.SystemClock.elapsedRealtime()
+        if (active is UsbDirectTransport) {
+            directReleasedAtMs = android.os.SystemClock.elapsedRealtime()
+            directSwitchGuard.recordSwitch()
+        }
         owner = null
         active = null
         publishVolume(null)

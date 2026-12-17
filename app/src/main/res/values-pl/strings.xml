@@ -1505,6 +1505,8 @@
     <string name="progressive_blur">Stopniowe rozmycie</string>
     <string name="glass_performance">Lepsza wydajność szkła</string>
     <string name="remove_from_history">Usuń z historii</string>
+    <string name="podcast_mark_played">Oznacz jako odtworzone</string>
+    <string name="podcast_mark_unplayed">Oznacz jako nieodtworzone</string>
     <string name="remove_from_history_failed">Nie udało się usunąć z historii</string>
     <string name="addon_blocked_title">Nie można odtworzyć tego utworu</string>
     <string name="addon_blocked_quality">Jakość audio przez %1$s jest ustawiona na %2$s. Utwory z %3$s grają tylko w jakości Lossless — zmień to w Ustawienia → Jakość audio, aby odtworzyć ten utwór.</string>

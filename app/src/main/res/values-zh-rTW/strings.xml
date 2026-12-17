@@ -1442,6 +1442,8 @@
     <string name="progressive_blur">漸進模糊</string>
     <string name="glass_performance">提升玻璃效能</string>
     <string name="remove_from_history">從歷史記錄中移除</string>
+    <string name="podcast_mark_played">標示為已播放</string>
+    <string name="podcast_mark_unplayed">標示為未播放</string>
     <string name="remove_from_history_failed">無法從歷史記錄中移除</string>
     <string name="addon_blocked_title">無法播放這首歌</string>
     <string name="addon_blocked_quality">%1$s 下的音訊質量設為%2$s。來自 %3$s 的歌曲僅以無損播放——請在 設定 → 音訊質量 中變更後再播放。</string>

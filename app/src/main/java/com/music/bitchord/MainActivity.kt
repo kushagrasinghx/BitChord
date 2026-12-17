@@ -211,6 +211,7 @@ import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.ui.screens.SpotifyCanvasAuthScreen
 import com.music.bitchord.ui.screens.SpotifyLibraryScreen
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
+import com.music.bitchord.playback.EpisodeProgressStore
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.LinkRequest
 import com.music.bitchord.playback.MusicLink
@@ -4860,6 +4861,19 @@ private fun BitChordApp(
                 } else {
                     null
                 },
+                // Played or not, from this device's own record. Not for the episode
+                // playing now: its next save recomputes "played" from where it is.
+                onMarkPlayed = {
+                    songActions = null
+                    EpisodeProgressStore.markPlayed(song.videoId)
+                }.takeIf {
+                    song.isPodcast && EpisodeProgressStore.get(song.videoId)?.played != true &&
+                        player.song?.videoId != song.videoId
+                },
+                onMarkUnplayed = {
+                    songActions = null
+                    EpisodeProgressStore.clear(song.videoId)
+                }.takeIf { song.isPodcast && EpisodeProgressStore.get(song.videoId)?.played == true },
                 onRemoveFromHistory = song.feedbackToken?.takeIf { menuFromHistory }?.let { token ->
                     {
                         songActions = null

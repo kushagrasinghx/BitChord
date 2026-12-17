@@ -1422,6 +1422,8 @@
     <string name="progressive_blur">Kademeli bulanıklık</string>
     <string name="glass_performance">Cam için daha iyi performans</string>
     <string name="remove_from_history">Geçmişten kaldır</string>
+    <string name="podcast_mark_played">Oynatıldı olarak işaretle</string>
+    <string name="podcast_mark_unplayed">Oynatılmadı olarak işaretle</string>
     <string name="remove_from_history_failed">Geçmişten kaldırılamadı</string>
     <string name="addon_blocked_title">Bu şarkı çalınamıyor</string>
     <string name="addon_blocked_quality">%1$s üzerindeki ses kalitesi %2$s olarak ayarlı. %3$s şarkıları yalnızca Kayıpsız çalar; bunu çalmak için Ayarlar → Ses kalitesi bölümünden değiştirin.</string>

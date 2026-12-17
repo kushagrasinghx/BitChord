@@ -1200,6 +1200,8 @@
     <string name="cached_song_partial">ناقص</string>
     <string name="remove_from_cache">حذف از حافظهٔ نهان</string>
     <string name="remove_from_history">حذف از تاریخچه</string>
+    <string name="podcast_mark_played">علامت‌گذاری به‌عنوان پخش‌شده</string>
+    <string name="podcast_mark_unplayed">علامت‌گذاری به‌عنوان پخش‌نشده</string>
     <string name="remove_from_history_failed">حذف از تاریخچه ممکن نشد</string>
     <string name="cached_song_remove">حذف</string>
     <string name="removed_from_cache">از حافظهٔ نهان آهنگ حذف شد</string>

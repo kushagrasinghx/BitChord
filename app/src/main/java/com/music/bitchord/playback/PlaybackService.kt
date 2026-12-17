@@ -80,6 +80,9 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
+import com.music.bitchord.playback.podcast.SKIP_BACK_MS
+import com.music.bitchord.playback.podcast.SKIP_FORWARD_MS
+import com.music.bitchord.playback.podcast.skipTargetMs
 import com.music.bitchord.playback.audio.DspChain
 import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.playback.cast.CastPlayback
@@ -10060,6 +10063,7 @@ class PlaybackService : MediaLibraryService() {
         override fun seekBack() {
             if (refused()) return
             onAutoMixInterruptingIntent()
+            if (episodeSkip(-SKIP_BACK_MS)) return
             if (cast.active) {
                 cast.seekTo(cast.positionMs - seekBackIncrement)
                 return
@@ -10070,11 +10074,27 @@ class PlaybackService : MediaLibraryService() {
         override fun seekForward() {
             if (refused()) return
             onAutoMixInterruptingIntent()
+            if (episodeSkip(SKIP_FORWARD_MS)) return
             if (cast.active) {
                 cast.seekTo(cast.positionMs + seekForwardIncrement)
                 return
             }
             super.seekForward()
+        }
+
+        /**
+         * Talk skips further than music's 5 s / 15 s nudge, so an episode moves by
+         * [deltaMs] instead, held inside the episode by [skipTargetMs]. Music keeps
+         * Media3's increments, headset keys included. False when it isn't an episode.
+         */
+        private fun episodeSkip(deltaMs: Long): Boolean {
+            if (currentMediaItem?.toSong()?.isPodcast != true) return false
+            if (cast.active) {
+                cast.seekTo(skipTargetMs(cast.positionMs, cast.durationMs, deltaMs))
+            } else {
+                super.seekTo(skipTargetMs(currentPosition, duration, deltaMs))
+            }
+            return true
         }
 
         override fun seekToPrevious() {

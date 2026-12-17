@@ -1,0 +1,11 @@
+{
+  "skip": [
+    { "name": "back mid episode", "positionMs": 600000, "durationMs": 3600000, "deltaMs": -15000, "expected": 585000 },
+    { "name": "forward mid episode", "positionMs": 600000, "durationMs": 3600000, "deltaMs": 30000, "expected": 630000 },
+    { "name": "back near the start stops at 0", "positionMs": 9000, "durationMs": 3600000, "deltaMs": -15000, "expected": 0 },
+    { "name": "forward near the end stops a second short", "positionMs": 3590000, "durationMs": 3600000, "deltaMs": 30000, "expected": 3599000 },
+    { "name": "forward already in the last second stays put", "positionMs": 3599500, "durationMs": 3600000, "deltaMs": 30000, "expected": 3599500 },
+    { "name": "unknown duration only clamps at 0", "positionMs": 60000, "durationMs": 0, "deltaMs": 30000, "expected": 90000 },
+    { "name": "unknown duration back past 0", "positionMs": 5000, "durationMs": -1, "deltaMs": -15000, "expected": 0 }
+  ]
+}

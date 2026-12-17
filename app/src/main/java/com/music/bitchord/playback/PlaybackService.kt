@@ -2309,6 +2309,12 @@ class PlaybackService : MediaLibraryService() {
             android.content.IntentFilter(CAR_CONNECTION_UPDATED),
             androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
         )
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            becomingNoisyReceiver,
+            android.content.IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         refreshCarConnection()
         scope.launch {
             ListenTogether.state
@@ -2764,6 +2770,27 @@ class PlaybackService : MediaLibraryService() {
 
     private val carConnectionReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = refreshCarConnection()
+    }
+
+    /**
+     * Pauses local playback when an audio output disconnects, unless the
+     * broadcast was triggered by our own direct USB driver claiming or
+     * releasing the DAC. Replaces ExoPlayer's built-in becoming-noisy receiver,
+     * which pauses unconditionally before the two can be told apart.
+     */
+    private val becomingNoisyReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
+            if (BitPerfectOutput.noisyFromDirectSwitch(this@PlaybackService)) {
+                TrackLog.i("AUDIO_OUT", "ignoring becoming-noisy caused by direct USB DAC switch")
+                return
+            }
+            val live = player ?: return
+            if (live.playWhenReady) {
+                TrackLog.i("AUDIO_OUT", "pausing playback: audio becoming noisy")
+                live.pause()
+            }
+        }
     }
 
     private fun refreshCarConnection() {
@@ -4662,7 +4689,8 @@ class PlaybackService : MediaLibraryService() {
         .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
         .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
-        .setHandleAudioBecomingNoisy(ownsSession)
+        // Handled by [becomingNoisyReceiver] so direct USB DAC switches don't pause playback.
+        .setHandleAudioBecomingNoisy(false)
         // Keeps the CPU awake while this player is playing. Normal output gets
         // that from Android's audio server, but direct USB and AAudio exclusive
         // feed the DAC from this process, and without it a screen-off phone
@@ -4735,12 +4763,11 @@ class PlaybackService : MediaLibraryService() {
      * Two focus-handling players in one process fight each other: the standby
      * taking focus as it starts would have Media3 pause the player that lost it,
      * cutting the outgoing track dead instead of fading it. Focus follows the
-     * session, and so does "becoming noisy" — unplugging headphones should pause
-     * the song you are listening to, which is whichever one the session is on.
+     * session; "becoming noisy" is handled centrally by [becomingNoisyReceiver]
+     * against the active [player] so direct USB DAC switches are filtered out.
      */
     private fun setSessionOwner(target: ExoPlayer, owns: Boolean) {
         target.setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ owns)
-        target.setHandleAudioBecomingNoisy(owns)
     }
 
     /**
@@ -9339,6 +9366,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(carConnectionReceiver) }
+        runCatching { unregisterReceiver(becomingNoisyReceiver) }
         crossfade?.cancelAutoMixVisual()
         invalidateQueueUndo()
         queueUndoRestoreBatch = null

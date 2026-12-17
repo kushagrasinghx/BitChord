@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">Автомикс · эта песня: %1$s · следующая: %2$s</string>
     <string name="automix_not_supported_video">Automix не поддерживается для видео-треков</string>
     <string name="automix_stopped_in_party">Automix: остановлен в режиме «Слушать вместе»</string>
+    <string name="automix_stopped_karaoke">Automix: приостановлен, пока включено караоке</string>
+    <string name="automix_waiting_cool">Automix: ждёт, пока телефон остынет</string>
     <string name="autoplay">Автовоспроизведение</string>
     <string name="autoplay_empty_description">Похожая музыка будет продолжать играть</string>
     <string name="autoplay_off">Автовоспроизведение выключено</string>
@@ -120,6 +122,16 @@
     <string name="shuffle_on">Перемешивание включено</string>
     <string name="stereo">Стерео</string>
     <string name="translate_lyrics">Перевести текст</string>
+    <string name="karaoke_start">Петь вместе: приглушить вокал</string>
+    <string name="karaoke_stop">Перестать петь</string>
+    <string name="karaoke_preparing">Подготовка вокала</string>
+    <string name="karaoke_not_on_output">Караоке не может изменить звук на этом выходе</string>
+    <string name="karaoke_failed">Караоке не удалось прочитать эту песню</string>
+    <string name="karaoke_stem_vocals">Вокал</string>
+    <string name="karaoke_stem_drums">Ударные</string>
+    <string name="karaoke_stem_bass">Бас</string>
+    <string name="karaoke_stem_other">Инструменты</string>
+    <string name="karaoke_device_too_slow">Для караоке нужен производительный телефон. Этот недостаточно быстрый, чтобы караоке работало плавно.</string>
     <string name="translating_lyrics_to">Перевод на %1$s…</string>
     <string name="up_next">Далее</string>
     <string name="upgrading_quality">Улучшение качества</string>
@@ -171,6 +183,7 @@
     <string name="shelf_from_your_library">Из вашей медиатеки</string>
     <string name="shelf_hits_today">Хиты сегодняшнего дня</string>
     <string name="shelf_listen_again">Послушайте снова</string>
+    <string name="speed_dial">Быстрый набор</string>
     <string name="shelf_mixed_for_you">Миксы для вас</string>
     <string name="shelf_new_releases">Новинки</string>
     <string name="shelf_quick_picks">Быстрый выбор</string>
@@ -209,4 +222,5 @@
     <string name="queue_add_all_to_playlist">Добавить все в плейлист</string>
     <string name="mixes_yours">Ваши миксы</string>
     <string name="mixes_none">Миксов пока нет. Продолжайте слушать, и YouTube Music создаст их для вас.</string>
+    <string name="home_chip_empty">Здесь пока ничего нет.</string>
 </resources>

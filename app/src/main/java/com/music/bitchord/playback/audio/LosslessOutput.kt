@@ -29,6 +29,12 @@ object LosslessOutput {
         val bluetoothCodec: String? = null,
         /** A Bluetooth output is connected but its codec could not be read — usually a missing permission. */
         val bluetoothCodecUnknown: Boolean = false,
+        /**
+         * A codec that would pass, which the headphones offer but aren't using —
+         * LDAC on buds that asked for AAC themselves when they connected. Only
+         * the phone's Developer options can switch it; apps can't.
+         */
+        val betterBluetoothCodec: String? = null,
     )
 
     private val _state = MutableStateFlow(State(capable = true, via = Kind.WIRED))
@@ -73,7 +79,13 @@ object LosslessOutput {
         val named = telemetry?.takeIf { it.hasNamedCodec }
         @Suppress("DEPRECATION")
         val bluetoothActive = audioManager?.isBluetoothA2dpOn == true
-        val next = decide(outputs, named?.codecName, named?.sampleRateHz, bluetoothActive)
+        val next = decide(
+            outputs,
+            named?.codecName,
+            named?.sampleRateHz,
+            bluetoothActive,
+            named?.selectableCodecs.orEmpty(),
+        )
         if (next != _state.value) {
             TrackLog.d(TAG, "lossless output: $next (outputs=$outputs, codecRate=${named?.sampleRateHz})")
             _state.value = next
@@ -85,6 +97,7 @@ object LosslessOutput {
         bluetoothCodec: String?,
         bluetoothSampleRateHz: Int? = null,
         bluetoothActive: Boolean = false,
+        bluetoothSelectable: List<String> = emptyList(),
     ): State {
         return State(capable = true, via = Kind.WIRED, bluetoothCodec = bluetoothCodec)
     }

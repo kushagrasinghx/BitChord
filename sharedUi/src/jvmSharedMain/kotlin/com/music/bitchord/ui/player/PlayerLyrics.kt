@@ -189,6 +189,23 @@ private fun usesArabicScript(text: String): Boolean = text.any { ch ->
         code in 0xFE70..0xFEFF
 }
 
+/**
+ * Minimum line-height ratio for Vazirmatn Arabic-script lines.
+ *
+ * Vazirmatn's descenders (`yMin = -1142` on 2048 UPM, including final `ي` dots)
+ * reach below the `1.206x` Latin lineHeight band; keeping `lineHeight` at least
+ * `1.42x` keeps `TextLayoutResult.getLineBottom` below those dots so per-line
+ * `sweepTo` and `riseWith` clips do not slice them on wrapped rows.
+ */
+private const val ARABIC_LINE_HEIGHT_FACTOR = 1.42f
+
+/**
+ * Small downward allowance past [TextLayoutResult.getLineBottom] on wrapped
+ * rows so deep descender tips (such as final `ي` dots at `1.42x` lineHeight)
+ * are not shaved by per-row clip bands without adding line spacing.
+ */
+private val ROW_DESCENDER_HEADROOM = 2.dp
+
 /** Whether this text should align to the right end of its box. */
 private fun alignsRight(text: String, alignEnd: Boolean, laneLocked: Boolean): Boolean =
     if (laneLocked) alignEnd else isRtl(text)
@@ -1046,7 +1063,7 @@ private fun ContentDrawScope.glowGrown(
             val dx = growth.shift * em
             val dy = -growth.rise * peak * fall
             val rowTop = layout.getLineTop(visualLine) + inset
-            val bottom = layout.getLineBottom(visualLine) + inset
+            val bottom = rowClipBottom(layout, visualLine, inset)
             val overhang = (to - from) * (growth.scale - 1f) / 2f
             clipRect(
                 left = from - overhang + dx,
@@ -1110,7 +1127,7 @@ private fun ContentDrawScope.riseWith(
         // line do not add up to the same line. That doubled sliver along every
         // row is what read as the lines overlapping.
         val top = layout.getLineTop(visualLine) + inset
-        val bottom = layout.getLineBottom(visualLine) + inset
+        val bottom = rowClipBottom(layout, visualLine, inset)
         var at = lineStart
         var edge = layout.getLineLeft(visualLine) + inset
         for (index in line.words.indices) {
@@ -1263,6 +1280,14 @@ private fun TextLayoutResult.xOn(offset: Int, visualLine: Int, inset: Float): Fl
             .coerceIn(lineLeft, lineRight)
     }
 }
+
+/** Vertical clip bottom for [visualLine], allowing descender tips on wrapped rows. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.rowClipBottom(
+    layout: TextLayoutResult,
+    visualLine: Int,
+    inset: Float = 0f,
+): Float = layout.getLineBottom(visualLine) + inset +
+    if (visualLine < layout.lineCount - 1) ROW_DESCENDER_HEADROOM.toPx() else 0f
 
 /** One piece of a line, clipped to its own width and drawn at its own height. */
 private fun ContentDrawScope.sliceRisen(
@@ -1445,7 +1470,7 @@ private fun ContentDrawScope.sweepTo(
         if (clipLeft >= clipRight) continue
 
         val top = layout.getLineTop(visualLine)
-        val bottom = layout.getLineBottom(visualLine)
+        val bottom = rowClipBottom(layout, visualLine)
         clipRect(
             left = clipLeft,
             top = top,
@@ -2606,11 +2631,24 @@ private fun PanelVoice(
     rise: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    // Vazirmatn for Persian/Arabic-script lines; Latin lines keep the player's font.
+    // Vazirmatn for Persian/Arabic-script lines; Latin lines keep the player's font
+    // and expand tight Latin lineHeight so final descenders fit inside each band.
     val arabicScript = remember(line.text) { usesArabicScript(line.text) }
     val lyricStyle = if (arabicScript) {
         val vazirmatn = Font(Res.font.vazirmatn_regular)
-        remember(style, vazirmatn) { style.copy(fontFamily = FontFamily(vazirmatn)) }
+        remember(style, vazirmatn) {
+            val minLineHeight = style.fontSize * ARABIC_LINE_HEIGHT_FACTOR
+            val lineHeight = if (
+                style.fontSize.isSp &&
+                style.lineHeight.isSp &&
+                style.lineHeight.value < minLineHeight.value
+            ) {
+                minLineHeight
+            } else {
+                style.lineHeight
+            }
+            style.copy(fontFamily = FontFamily(vazirmatn), lineHeight = lineHeight)
+        }
     } else style
     if (line.isWordSynced && !browsing) {
         // Every word-synced line goes through the sweep, not just the playing

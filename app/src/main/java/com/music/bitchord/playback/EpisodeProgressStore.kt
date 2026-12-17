@@ -44,10 +44,26 @@ object EpisodeProgressStore {
     @Synchronized
     fun get(videoId: String): EpisodeProgress? = episodes[videoId]
 
-    /** The episode is at [positionMs]; save it, marking it played near the end. */
+    /**
+     * The episode is at [positionMs]; save it, marking it played near the end.
+     * [title], [show] and [artworkUrl] refresh its snapshot; null keeps the last.
+     */
     @Synchronized
-    fun record(videoId: String, positionMs: Long, durationMs: Long, now: Long = System.currentTimeMillis()) {
-        episodes[videoId] = episodes[videoId].advance(positionMs, durationMs, now)
+    fun record(
+        videoId: String,
+        positionMs: Long,
+        durationMs: Long,
+        now: Long = System.currentTimeMillis(),
+        title: String? = null,
+        show: String? = null,
+        artworkUrl: String? = null,
+    ) {
+        val next = episodes[videoId].advance(positionMs, durationMs, now)
+        episodes[videoId] = next.copy(
+            title = title ?: next.title,
+            show = show ?: next.show,
+            artworkUrl = artworkUrl ?: next.artworkUrl,
+        )
         if (episodes.size > MAX_EPISODES) {
             episodes.entries.sortedBy { it.value.updatedAt }.take(episodes.size - MAX_EPISODES)
                 .forEach { episodes.remove(it.key) }

@@ -49,6 +49,21 @@ class EpisodeProgressStoreTest {
     }
 
     @Test
+    fun `the snapshot is saved and survives a reload, and an entry from before it still loads`() {
+        prefs.edit().putString("episodes", """{"old":{"positionMs":60000,"durationMs":3600000,"played":false,"updatedAt":1}}""").apply()
+        EpisodeProgressStore.initForTesting(prefs)
+        assertNull(EpisodeProgressStore.get("old")!!.title)
+
+        EpisodeProgressStore.record("ep1", 60_000, 3_600_000, now = 2, title = "Ep", show = "Show", artworkUrl = "art")
+        EpisodeProgressStore.record("ep1", 70_000, 3_600_000, now = 3)
+        EpisodeProgressStore.initForTesting(prefs)
+
+        val p = EpisodeProgressStore.get("ep1")!!
+        assertEquals(Triple("Ep", "Show", "art"), Triple(p.title, p.show, p.artworkUrl))
+        assertEquals(70_000L, p.positionMs)
+    }
+
+    @Test
     fun `an unreadable store starts empty`() {
         prefs.edit().putString("episodes", "{not json").apply()
         EpisodeProgressStore.initForTesting(prefs)

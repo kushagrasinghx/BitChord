@@ -7457,7 +7457,10 @@ class PlaybackService : MediaLibraryService() {
     private fun saveEpisodeProgress(item: MediaItem?, positionMs: Long, durationMs: Long) {
         if (ListenTogether.state.value.inParty) return
         val song = item?.toSong()?.takeIf { it.isPodcast } ?: return
-        EpisodeProgressStore.record(song.videoId, positionMs, durationMs)
+        EpisodeProgressStore.record(
+            song.videoId, positionMs, durationMs,
+            title = song.title, show = song.artist, artworkUrl = song.thumbnailUrl,
+        )
     }
 
     /** Restore the bounded queue without preparing or resolving a stream. */

@@ -30,6 +30,10 @@
       "after": { "positionMs": 90000, "durationMs": 0, "played": false, "updatedAt": 1000 } },
     { "name": "position past the end is clamped", "before": null, "positionMs": 3700000, "durationMs": 3600000,
       "after": { "positionMs": 3600000, "durationMs": 3600000, "played": true, "updatedAt": 1000 } },
+    { "name": "a restart does not wipe a further-along point", "before": { "positionMs": 2400000, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "positionMs": 3000, "durationMs": 3600000,
+      "after": { "positionMs": 2400000, "durationMs": 3600000, "played": false, "updatedAt": 1000 } },
+    { "name": "going back past 15 s does move the point", "before": { "positionMs": 2400000, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "positionMs": 15000, "durationMs": 3600000,
+      "after": { "positionMs": 15000, "durationMs": 3600000, "played": false, "updatedAt": 1000 } },
     { "name": "negative position is clamped", "before": null, "positionMs": -5, "durationMs": 3600000,
       "after": { "positionMs": 0, "durationMs": 3600000, "played": false, "updatedAt": 1000 } }
   ]

@@ -178,6 +178,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         SearchHistory.init(this)
         LastPlayed.init(this)
         BoundedContextPersistence.init(this)
+        com.music.bitchord.playback.ShowSpeedStore.init(this)
         com.music.bitchord.playback.PartyPersonalQueueStash.init(this)
         // Which tracks the listener has reverted to YouTube's own upload. Read
         // by [Song.toMediaItem], so it has to be open before the restart

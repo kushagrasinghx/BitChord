@@ -80,6 +80,8 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
+import com.music.bitchord.playback.podcast.showKey
+import com.music.bitchord.playback.podcast.speedFor
 import com.music.bitchord.playback.audio.DspChain
 import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.playback.cast.CastPlayback
@@ -1390,6 +1392,8 @@ class PlaybackService : MediaLibraryService() {
             // The new track's subtitle and queue title now, not on the next lyric tick:
             // that ticker only runs while playing, so a change while paused kept the old ones.
             updateLyricSubtitle()
+            // Before the new item is heard: an episode at its show's speed, music at the music speed.
+            applyCurrentItemSpeed()
             // A quality swap replaces the playing item, which Media3
             // reports here as a playlist change — indistinguishable, from
             // this callback's point of view, from the queue moving on. It
@@ -2335,6 +2339,8 @@ class PlaybackService : MediaLibraryService() {
                     // The car's Radio and Revert come and go with the party.
                     refreshCustomLayouts()
                     mediaSession?.notifyChildrenChanged(MEDIA_MORE_ID, Int.MAX_VALUE, null)
+                    // A party plays everyone at one speed; leaving it gives the show's back.
+                    applyCurrentItemSpeed()
                     wasInParty = inParty
                 }
         }
@@ -2669,6 +2675,23 @@ class PlaybackService : MediaLibraryService() {
         } else {
             LikeState.overrides.value[song.videoId] == LikeStatus.LIKE
         }
+    }
+
+    /**
+     * Sets [AppSettings.playbackSpeed] for the item now current: a podcast episode
+     * plays at its show's saved speed, music at [AppSettings.musicSpeed]. Every
+     * player, the car and Discord read that one flow, so they all follow.
+     */
+    private fun applyCurrentItemSpeed() {
+        val song = player?.currentMediaItem?.toSong()
+        AppSettings.applyItemSpeed(
+            speedFor(
+                isPodcast = song?.isPodcast == true,
+                saved = ShowSpeedStore.get(showKey(song?.artist)),
+                musicSpeed = AppSettings.musicSpeed.value,
+                inParty = ListenTogether.state.value.inParty,
+            ),
+        )
     }
 
     /** Favorite and Shuffle: the only actions shown on the phone notification. */

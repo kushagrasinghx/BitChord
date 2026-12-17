@@ -2716,6 +2716,8 @@ private fun BitChordApp(
             },
             onNext = { controller?.seekToNextMediaItem() },
             onPrevious = { controller?.seekToPrevious() },
+            onSkipBack = { controller?.seekBack() },
+            onSkipForward = { controller?.seekForward() },
             previousRestarts = {
                 controller?.let {
                     it.currentPosition > it.maxSeekToPreviousPosition || !it.hasPreviousMediaItem()

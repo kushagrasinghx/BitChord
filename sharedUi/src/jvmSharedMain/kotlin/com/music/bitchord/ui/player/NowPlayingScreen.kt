@@ -891,6 +891,9 @@ fun NowPlayingScreen(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    /** Back 15 / forward 30, shown only while an episode plays; null where the host has none. */
+    onSkipBack: (() -> Unit)? = null,
+    onSkipForward: (() -> Unit)? = null,
     /** The live transport decision, including the receiver's position when casting. */
     previousRestarts: () -> Boolean,
     /** Read at dispatch so automatic advance cannot turn one swipe into two skips. */
@@ -2376,6 +2379,9 @@ fun NowPlayingScreen(
                             onPrevious = onPrevious,
                             onPlayPause = onPlayPause,
                             onNext = onNext,
+                            onSkipBack = onSkipBack.takeIf { song.isPodcast },
+                            onSkipForward = onSkipForward.takeIf { song.isPodcast },
+                            skipsEnabled = !controlsLocked,
                             compact = true,
                         )
                     },
@@ -2655,6 +2661,9 @@ fun NowPlayingScreen(
                                     onPrevious = onPrevious,
                                     onPlayPause = onPlayPause,
                                     onNext = onNext,
+                                    onSkipBack = onSkipBack.takeIf { song.isPodcast },
+                                    onSkipForward = onSkipForward.takeIf { song.isPodcast },
+                                    skipsEnabled = !controlsLocked,
                                     compact = compact,
                                     animationsActive = !panelOpen,
                                 )
@@ -4712,6 +4721,9 @@ fun NowPlayingScreen(
                             onPrevious = onPrevious,
                             onPlayPause = onPlayPause,
                             onNext = onNext,
+                            onSkipBack = onSkipBack.takeIf { song.isPodcast },
+                            onSkipForward = onSkipForward.takeIf { song.isPodcast },
+                            skipsEnabled = !controlsLocked,
                             animationsActive = !lyricPicker.picking &&
                                 (!lyricsOpen || lyricsControlsOpen) &&
                                 (!queueOpen || queueControlsOpen) &&

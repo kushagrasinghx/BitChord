@@ -197,6 +197,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.music.bitchord.playback.podcast.resumeAtMs
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -4848,6 +4849,7 @@ class PlaybackService : MediaLibraryService() {
         alreadyAudible: Boolean = false,
     ) {
         val exoPlayer = player ?: return
+        resumeEpisode(exoPlayer, mediaItem, alreadyAudible)
         syncEpisodeTicker(exoPlayer)
         // Another song: Karaoke goes off, and [syncKaraoke] below takes the cut out.
         if (AppSettings.karaokeEnabled.value && karaokeSongId != null && mediaItem?.mediaId != karaokeSongId) {
@@ -7434,6 +7436,18 @@ class PlaybackService : MediaLibraryService() {
         } else {
             null
         }
+    }
+
+    /**
+     * An episode starting from the top picks up where it was left. Anything that
+     * chose its own start (a timestamp, a restore, a crossfade handover) is past
+     * the first second or already audible, and a party owns the position.
+     */
+    private fun resumeEpisode(player: ExoPlayer, item: MediaItem?, alreadyAudible: Boolean) {
+        if (alreadyAudible || ListenTogether.state.value.inParty || player.currentPosition >= 1_000) return
+        val song = item?.toSong()?.takeIf { it.isPodcast } ?: return
+        val at = resumeAtMs(EpisodeProgressStore.get(song.videoId))
+        if (at > 0) player.seekTo(at)
     }
 
     private fun saveEpisodeProgress(player: ExoPlayer) =

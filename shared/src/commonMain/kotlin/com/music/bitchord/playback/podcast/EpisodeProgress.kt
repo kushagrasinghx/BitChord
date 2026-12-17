@@ -53,3 +53,26 @@ fun EpisodeProgress?.advance(positionMs: Long, durationMs: Long, now: Long): Epi
     }
     return EpisodeProgress(position, duration, played = nearEnd || replaying, updatedAt = now)
 }
+
+/** What an episode's row shows: nothing, a bar, or the played tick. */
+sealed interface EpisodeMark {
+    data object None : EpisodeMark
+
+    /** Started: a bar [fraction] full, with [leftMs] still to hear. */
+    data class Started(val fraction: Float, val leftMs: Long) : EpisodeMark
+
+    data object Played : EpisodeMark
+}
+
+/** The mark for [p]. A bar only where a tap resumes ([resumeAtMs]), so the two never disagree. */
+fun episodeMark(p: EpisodeProgress?): EpisodeMark = when {
+    p == null -> EpisodeMark.None
+    p.played -> EpisodeMark.Played
+    resumeAtMs(p) > 0 && p.durationMs > 0 ->
+        EpisodeMark.Started((p.positionMs.toFloat() / p.durationMs).coerceIn(0f, 1f), p.durationMs - p.positionMs)
+    else -> EpisodeMark.None
+}
+
+/** "Mark as played": played, keeping the position and duration already known. */
+fun EpisodeProgress?.markedPlayed(now: Long): EpisodeProgress =
+    this?.copy(played = true, updatedAt = now) ?: EpisodeProgress(0L, 0L, played = true, updatedAt = now)

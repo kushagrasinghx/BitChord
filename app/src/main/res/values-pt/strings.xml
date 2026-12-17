@@ -139,6 +139,8 @@
     <string name="widget_pause">Pausar</string>
     <string name="widget_next">Próxima</string>
     <string name="widget_previous">Anterior</string>
+    <string name="podcast_skip_back">Voltar 15 segundos</string>
+    <string name="podcast_skip_forward">Avançar 30 segundos</string>
     <string name="widget_artwork">Capa do álbum</string>
     <string name="widget_nothing_played">Nada foi tocado ainda</string>
     <string name="widget_open_bitchord">Abrir BitChord</string>

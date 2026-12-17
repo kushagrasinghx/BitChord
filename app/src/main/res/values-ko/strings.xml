@@ -178,6 +178,8 @@
     <string name="widget_pause">일시정지</string>
     <string name="widget_next">다음</string>
     <string name="widget_previous">이전</string>
+    <string name="podcast_skip_back">15초 뒤로</string>
+    <string name="podcast_skip_forward">30초 앞으로</string>
     <string name="widget_artwork">앨범 아트</string>
     <string name="widget_nothing_played">아직 재생 안 함</string>
     <string name="widget_open_bitchord">BitChord 열기</string>

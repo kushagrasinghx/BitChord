@@ -138,6 +138,8 @@
     <string name="waiting">กำลังรอ</string>
     <string name="widget_next">ถัดไป</string>
     <string name="widget_previous">ก่อนหน้า</string>
+    <string name="podcast_skip_back">ย้อนกลับ 15 วินาที</string>
+    <string name="podcast_skip_forward">ข้ามไป 30 วินาที</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

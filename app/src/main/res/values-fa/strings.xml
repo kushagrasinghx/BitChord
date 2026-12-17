@@ -189,6 +189,8 @@
     <string name="widget_pause">توقف</string>
     <string name="widget_next">بعدی</string>
     <string name="widget_previous">قبلی</string>
+    <string name="podcast_skip_back">۱۵ ثانیه عقب</string>
+    <string name="podcast_skip_forward">۳۰ ثانیه جلو</string>
     <string name="widget_artwork">تصویر آلبوم</string>
     <string name="widget_nothing_played">هنوز چیزی پخش نشده است</string>
     <string name="widget_open_bitchord">باز کردن بیت‌کورد</string>

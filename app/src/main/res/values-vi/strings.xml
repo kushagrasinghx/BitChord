@@ -146,6 +146,8 @@
     <string name="widget_pause">Tạm dừng</string>
     <string name="widget_next">Tiếp theo</string>
     <string name="widget_previous">Trước</string>
+    <string name="podcast_skip_back">Lùi 15 giây</string>
+    <string name="podcast_skip_forward">Tới 30 giây</string>
     <string name="widget_artwork">Ảnh bìa album</string>
     <string name="widget_nothing_played">Chưa phát bài nào</string>
     <string name="widget_open_bitchord">Mở BitChord</string>

@@ -137,6 +137,8 @@
     <string name="widget_pause">रोकें</string>
     <string name="widget_next">अगला</string>
     <string name="widget_previous">पिछला</string>
+    <string name="podcast_skip_back">15 सेकंड पीछे</string>
+    <string name="podcast_skip_forward">30 सेकंड आगे</string>
     <string name="widget_artwork">एल्बम आर्ट</string>
     <string name="widget_nothing_played">अभी तक कुछ नहीं चलाया गया</string>
     <string name="widget_open_bitchord">BitChord खोलें</string>

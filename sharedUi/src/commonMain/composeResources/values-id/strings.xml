@@ -138,6 +138,8 @@
     <string name="waiting">menunggu</string>
     <string name="widget_next">Berikutnya</string>
     <string name="widget_previous">Sebelumnya</string>
+    <string name="podcast_skip_back">Mundur 15 detik</string>
+    <string name="podcast_skip_forward">Maju 30 detik</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

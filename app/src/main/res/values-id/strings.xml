@@ -132,6 +132,8 @@
     <string name="widget_pause">Jeda</string>
     <string name="widget_next">Berikutnya</string>
     <string name="widget_previous">Sebelumnya</string>
+    <string name="podcast_skip_back">Mundur 15 detik</string>
+    <string name="podcast_skip_forward">Maju 30 detik</string>
     <string name="widget_artwork">Sampul album</string>
     <string name="widget_nothing_played">Belum ada yang diputar</string>
     <string name="widget_open_bitchord">Buka BitChord</string>

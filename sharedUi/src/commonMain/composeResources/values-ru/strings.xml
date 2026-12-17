@@ -138,6 +138,8 @@
     <string name="waiting">ожидание</string>
     <string name="widget_next">Далее</string>
     <string name="widget_previous">Назад</string>
+    <string name="podcast_skip_back">Назад на 15 секунд</string>
+    <string name="podcast_skip_forward">Вперёд на 30 секунд</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

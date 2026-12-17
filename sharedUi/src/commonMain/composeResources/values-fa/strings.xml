@@ -137,6 +137,8 @@
     <string name="waiting">در انتظار</string>
     <string name="widget_next">بعدی</string>
     <string name="widget_previous">قبلی</string>
+    <string name="podcast_skip_back">۱۵ ثانیه عقب</string>
+    <string name="podcast_skip_forward">۳۰ ثانیه جلو</string>
     <string name="wired_headphones">هدفون سیمی</string>
     <string name="usb_audio">صدای USB</string>
     <string name="hdmi_output">HDMI</string>

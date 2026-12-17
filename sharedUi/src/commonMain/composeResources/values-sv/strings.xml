@@ -156,6 +156,8 @@
     <string name="waiting">väntar</string>
     <string name="widget_next">Nästa</string>
     <string name="widget_previous">Föregående</string>
+    <string name="podcast_skip_back">15 sekunder bakåt</string>
+    <string name="podcast_skip_forward">30 sekunder framåt</string>
     <string name="wired_headphones">Trådbundna hörlurar</string>
     <string name="usb_audio">USB-ljud</string>
     <string name="hdmi_output">HDMI</string>

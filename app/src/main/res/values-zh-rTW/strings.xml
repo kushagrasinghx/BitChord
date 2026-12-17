@@ -132,6 +132,8 @@
     <string name="widget_pause">暫停</string>
     <string name="widget_next">下一首</string>
     <string name="widget_previous">上一首</string>
+    <string name="podcast_skip_back">倒退 15 秒</string>
+    <string name="podcast_skip_forward">快轉 30 秒</string>
     <string name="widget_artwork">專輯封面</string>
     <string name="widget_nothing_played">尚未播放任何內容</string>
     <string name="widget_open_bitchord">開啟 BitChord</string>

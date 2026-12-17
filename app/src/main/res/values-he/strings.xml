@@ -139,6 +139,8 @@
     <string name="widget_pause">השהיה</string>
     <string name="widget_next">הבא</string>
     <string name="widget_previous">הקודם</string>
+    <string name="podcast_skip_back">15 שניות אחורה</string>
+    <string name="podcast_skip_forward">30 שניות קדימה</string>
     <string name="widget_artwork">עטיפת אלבום</string>
     <string name="widget_nothing_played">עדיין לא הושמע דבר</string>
     <string name="widget_open_bitchord">פתיחת BitChord</string>

@@ -19,6 +19,7 @@ import android.util.Log
 import android.view.PixelCopy
 import android.view.Surface
 import android.view.TextureView
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.animation.core.animateFloatAsState
@@ -233,7 +234,6 @@ internal fun AndroidCanvasArtworkPlayer(
     // Aspect of the clip itself. Zero until the decoder reports it, which is
     // also the signal that there is nothing sensible to crop to yet.
     var clipAspect by remember(canvas) { mutableFloatStateOf(0f) }
-    var bounds by remember { mutableStateOf(IntSize.Zero) }
     var textureView by remember(canvas) { mutableStateOf<TextureView?>(null) }
     // A redraw on the same TextureView can still refer to the failed rendition.
     var lastMediaTimestamp by remember { mutableLongStateOf(0L) }
@@ -612,6 +612,16 @@ internal fun AndroidCanvasArtworkPlayer(
             }
             val progress = organicReveal?.progress?.invoke() ?: 1f
             val outgoingStill = organicReveal?.outgoingStill
+            val hideDuringTransition = nowPlaying && rendered && pausedForTransition &&
+                outgoingStill == null && visibility <= 0.001f
+            if (hideDuringTransition) {
+                // Hidden behind the captured still or faded out during a sheet
+                // transition: skip transforms, RenderEffect updates, and HWUI
+                // texture compositing while keeping the SurfaceTexture alive.
+                frame.setTextureOpacity(view, 0f, hideWhenZero = true)
+                return@AndroidView
+            }
+            val viewBounds = IntSize(view.width, view.height)
             // Only when something they are made of has changed. The fade above
             // re-runs this block on every frame of a collapse or of the player
             // closing into the mini player, and each pass built a fresh matrix,
@@ -621,8 +631,8 @@ internal fun AndroidCanvasArtworkPlayer(
                 view.applyContentTransform(clipAspect, contentMode, alignPortraitTop)
             }
             val masked = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val fadeChanged = applied.fadeDiffers(bottomFade, bounds, bottomFadeEndPx)
-                if (fadeChanged) frame.updateBottomFade(bottomFade, bounds, bottomFadeEndPx)
+                val fadeChanged = applied.fadeDiffers(bottomFade, viewBounds, bottomFadeEndPx)
+                if (fadeChanged) frame.updateBottomFade(bottomFade, viewBounds, bottomFadeEndPx)
                 val generation = organicReveal?.generation?.takeIf {
                     organicReveal.allowSpatialMask && nowPlaying && visibility > 0f &&
                         reducedMotion?.value != true && systemMotion?.scaleFactor != 0f
@@ -645,9 +655,13 @@ internal fun AndroidCanvasArtworkPlayer(
                 masked -> visibility
                 else -> visibility * progress
             }
-            if (nowPlaying) frame.setTextureOpacity(view, opacity) else view.alpha = opacity
+            if (nowPlaying) {
+                frame.setTextureOpacity(view, opacity, hideWhenZero = rendered && pausedForTransition)
+            } else {
+                view.alpha = opacity
+            }
         },
-        modifier = modifier.onSizeChanged { bounds = it },
+        modifier = modifier,
     )
 }
 
@@ -727,7 +741,7 @@ private suspend fun TextureView.copyStill(
     // No bigger than the view shows it: across its width when contained, and
     // covering it when cropped.
     val contained = contentMode == CanvasContentMode.FIT_PORTRAIT && clipAspect > 0f && clipAspect < 1f
-    val scale = minOf(
+    val viewScale = minOf(
         1f,
         if (contained) {
             width.toFloat() / videoWidth
@@ -735,6 +749,11 @@ private suspend fun TextureView.copyStill(
             maxOf(width.toFloat() / videoWidth, height.toFloat() / videoHeight)
         },
     )
+    // Cap the transition still's longest edge to avoid multi-megabyte GPU
+    // readbacks and main-thread bitmap allocations right as a dismiss swipe
+    // begins — the sleeve is already shrinking toward the mini-player cover.
+    val longest = maxOf(videoWidth, videoHeight).toFloat()
+    val scale = minOf(viewScale, STILL_CAPTURE_MAX_PX / longest)
     val bitmap = Bitmap.createBitmap(
         (videoWidth * scale).roundToInt().coerceAtLeast(1),
         (videoHeight * scale).roundToInt().coerceAtLeast(1),
@@ -761,7 +780,12 @@ private suspend fun TextureView.copyStill(
     if (result == PixelCopy.SUCCESS) return bitmap
     Log.w(TAG, "still copy failed ($result), reading the view instead")
     bitmap.recycle()
-    val fallback = captureAt(maxOf(width, height), clipAspect, contentMode, alignPortraitTop) ?: return null
+    val fallback = captureAt(
+        minOf(maxOf(width, height), STILL_FALLBACK_MAX_PX),
+        clipAspect,
+        contentMode,
+        alignPortraitTop,
+    ) ?: return null
     // getBitmap can return an unchanged, transparent bitmap on copy failure.
     if (fallback.getPixel(fallback.width / 2, fallback.height / 2) ushr 24 == 0) {
         fallback.recycle()
@@ -775,6 +799,12 @@ private suspend fun TextureView.copyStill(
  * the GPU is not an event. Every consumer reduces this to a handful of colours.
  */
 private const val FRAME_CAPTURE_PX = 128
+
+/** Longest edge for the transition still copied on swipe-down / panel collapse. */
+private const val STILL_CAPTURE_MAX_PX = 540
+
+/** Longest edge when PixelCopy fails and falls back to main-thread TextureView.getBitmap. */
+private const val STILL_FALLBACK_MAX_PX = 320
 
 /**
  * A TextureView stretches its content to its own bounds. Compensate with a
@@ -1015,11 +1045,22 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
         outgoingEffectApplied = false
     }
 
-    fun setTextureOpacity(view: TextureView, opacity: Float) {
+    private val layerPaint = Paint()
+
+    fun setTextureOpacity(view: TextureView, opacity: Float, hideWhenZero: Boolean = false) {
         val alpha = (opacity.coerceIn(0f, 1f) * 255).roundToInt()
+        val targetVisibility = if (hideWhenZero && alpha == 0) View.INVISIBLE else View.VISIBLE
+        if (view.visibility != targetVisibility) {
+            view.visibility = targetVisibility
+        }
         if (alpha == textureOpacity) return
         textureOpacity = alpha
-        view.setLayerPaint(if (alpha == 255) null else Paint().apply { this.alpha = alpha })
+        if (alpha == 255) {
+            view.setLayerPaint(null)
+        } else {
+            layerPaint.alpha = alpha
+            view.setLayerPaint(layerPaint)
+        }
     }
 
     /** Share of the height, from the bottom, over which the child dissolves. */

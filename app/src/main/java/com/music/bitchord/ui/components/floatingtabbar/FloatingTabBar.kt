@@ -851,8 +851,11 @@ private fun SharedTransitionScope.ExpandedTabs(
                 zIndexInOverlay = 1f
             )
     ) {
-        // The bar's glass is exported for the lens to refract.
-        CompositionLocalProvider(LocalGlassExport provides barGlass) {
+        // Export the bar's glass and record the tab row only while the glass
+        // selection lens is actively lifted (dragging or switching tabs), not
+        // on every frame of idle page scrolling.
+        val exportLensBackdrop = glassPill && !pill.isFlat
+        CompositionLocalProvider(LocalGlassExport provides barGlass.takeIf { exportLensBackdrop }) {
             Box(
                 modifier = Modifier
                     .shadow(
@@ -885,7 +888,7 @@ private fun SharedTransitionScope.ExpandedTabs(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onSizeChanged { rowSize = it }
-                        .layerBackdrop(tabRow)
+                        .then(if (exportLensBackdrop) Modifier.layerBackdrop(tabRow) else Modifier)
                         .pointerInput(Unit) {
                             var totalDrag = 0f
                             var dragStartIndex = currentSelectedTabIndex

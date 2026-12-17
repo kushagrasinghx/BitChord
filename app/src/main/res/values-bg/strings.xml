@@ -1402,4 +1402,116 @@
     <string name="connect_addon_already">%1$s вече е добавен тук</string>
     <string name="connect_addon_failed">%1$s не можа да бъде добавен</string>
     <string name="connect_footer">Работи в една и съща Wi-Fi или Ethernet мрежа, през точката за достъп на този телефон и чрез USB тетъринг. Сдвоеният компютър се свързва отново автоматично, дори след рестартиране или промяна на IP адреса.</string>
+    <plurals name="uploading_song_count">
+        <item quantity="one">Качване на %1$d песен</item>
+        <item quantity="other">Качване на %1$d песни</item>
+    </plurals>
+    <plurals name="song_count_plural">
+        <item quantity="one">%1$d песен</item>
+        <item quantity="other">%1$d песни</item>
+    </plurals>
+    <plurals name="track_count_plural">
+        <item quantity="one">%1$d запис</item>
+        <item quantity="other">%1$d записа</item>
+    </plurals>
+    <plurals name="artist_count">
+        <item quantity="one">%1$d изпълнител</item>
+        <item quantity="other">%1$d изпълнители</item>
+    </plurals>
+    <plurals name="album_count">
+        <item quantity="one">%1$d албум</item>
+        <item quantity="other">%1$d албума</item>
+    </plurals>
+    <plurals name="downloading_song_count">
+        <item quantity="one">Изтегляне на %1$d песен</item>
+        <item quantity="other">Изтегляне на %1$d песни</item>
+    </plurals>
+    <plurals name="downloads_failed_count">
+        <item quantity="one">Изтегляния · %1$d неуспешно</item>
+        <item quantity="other">Изтегляния · %1$d неуспешни</item>
+    </plurals>
+    <plurals name="download_waiting_count">
+        <item quantity="one">%1$d чака</item>
+        <item quantity="other">%1$d чакат</item>
+    </plurals>
+    <plurals name="download_done_count">
+        <item quantity="one">%1$d завършено</item>
+        <item quantity="other">%1$d завършени</item>
+    </plurals>
+    <plurals name="download_failed_count">
+        <item quantity="one">%1$d неуспешно</item>
+        <item quantity="other">%1$d неуспешни</item>
+    </plurals>
+    <plurals name="all_songs_downloaded">
+        <item quantity="one">Изтеглена е цялата песен (%1$d)</item>
+        <item quantity="other">Изтеглени са всички песни (%1$d)</item>
+    </plurals>
+    <plurals name="hour_count">
+        <item quantity="one">%1$d час</item>
+        <item quantity="other">%1$d часа</item>
+    </plurals>
+    <plurals name="songs_will_play_next">
+        <item quantity="one">Следва да се възпроизведе %1$d песен</item>
+        <item quantity="other">Следва да се възпроизведат %1$d песни</item>
+    </plurals>
+    <plurals name="songs_added_to_queue">
+        <item quantity="one">Добавена е %1$d песен към опашката</item>
+        <item quantity="other">Добавени са %1$d песни към опашката</item>
+    </plurals>
+    <plurals name="queue_removed_count">
+        <item quantity="one">Премахната е %1$d песен</item>
+        <item quantity="other">Премахнати са %1$d песни</item>
+    </plurals>
+    <plurals name="add_to_playlists_count">
+        <item quantity="one">Добави към %1$d плейлист</item>
+        <item quantity="other">Добави към %1$d плейлиста</item>
+    </plurals>
+    <plurals name="added_to_playlists_notice">
+        <item quantity="one">Добавено към %1$d плейлист</item>
+        <item quantity="other">Добавено към %1$d плейлиста</item>
+    </plurals>
+    <plurals name="log_copied_line_count">
+        <item quantity="one">Дневникът е копиран · %1$d ред</item>
+        <item quantity="other">Дневникът е копиран · %1$d реда</item>
+    </plurals>
+    <plurals name="replay_minutes_unit">
+        <item quantity="one">%1$s минута</item>
+        <item quantity="other">%1$s минути</item>
+    </plurals>
+    <plurals name="replay_artist_count">
+        <item quantity="one">%1$s изпълнител</item>
+        <item quantity="other">%1$s изпълнители</item>
+    </plurals>
+    <plurals name="replay_play_count">
+        <item quantity="one">%1$s възпроизвеждане</item>
+        <item quantity="other">%1$s възпроизвеждания</item>
+    </plurals>
+    <plurals name="replay_song_count">
+        <item quantity="one">%1$s песен</item>
+        <item quantity="other">%1$s песни</item>
+    </plurals>
+    <plurals name="listening_month_count">
+        <item quantity="one">%1$d месец слушане</item>
+        <item quantity="other">%1$d месеца слушане</item>
+    </plurals>
+    <plurals name="replay_year_minutes_word">
+        <item quantity="one">минута</item>
+        <item quantity="other">минути</item>
+    </plurals>
+    <plurals name="replay_year_played_times">
+        <item quantity="one">Възпроизведено %1$s път</item>
+        <item quantity="other">Възпроизведено %1$s пъти</item>
+    </plurals>
+    <plurals name="replay_year_songs_word">
+        <item quantity="one">песен</item>
+        <item quantity="other">песни</item>
+    </plurals>
+    <plurals name="replay_year_artists_word">
+        <item quantity="one">изпълнител</item>
+        <item quantity="other">изпълнители</item>
+    </plurals>
+    <plurals name="replay_year_albums_word">
+        <item quantity="one">албум</item>
+        <item quantity="other">албума</item>
+    </plurals>
 </resources>

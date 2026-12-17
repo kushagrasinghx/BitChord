@@ -286,4 +286,37 @@
     <string name="queue_close_selection">Затвори режима за избор</string>
     <string name="queue_add_to_playlist">Плейлист</string>
     <string name="queue_add_all_to_playlist">Добави всичко към плейлист</string>
+    <string-array name="lyrics_intro_lines">
+        <item>Ритъмът влиза</item>
+        <item>Песента започва</item>
+        <item>Загряваме</item>
+        <item>Създаваме настроение</item>
+        <item>Първо басът, после думите</item>
+        <item>Само почакайте</item>
+        <item>Усетете как се надига</item>
+        <item>Засега само ритъмът</item>
+        <item>Припевът идва</item>
+        <item>Оставете музиката да диша</item>
+        <item>Подгответе вокалите</item>
+        <item>Първите ноти звучат</item>
+    </string-array>
+    <string-array name="lyrics_loading_lines">
+        <item>Зареждане на текста</item>
+        <item>Търсене на думите</item>
+        <item>Извличане на куплетите</item>
+        <item>Текстът се зарежда</item>
+        <item>Проверка на текста на песента</item>
+        <item>Търсене в песнопойката</item>
+        <item>Синхронизиране на текста</item>
+        <item>Думите идват</item>
+        <item>Проверка на архивите</item>
+        <item>Търсене на точните думи</item>
+        <item>Текстът се подготвя</item>
+        <item>Почти намерихме думите</item>
+    </string-array>
+    <string name="widget_next">Следваща</string>
+    <string name="widget_previous">Предишна</string>
+    <string name="personalized_recommendations">Получавайте персонализирани препоръки</string>
+    <string name="saved_to_youtube_music">Запазено в YouTube Music</string>
+    <string name="speed_dial">Бърз достъп</string>
 </resources>

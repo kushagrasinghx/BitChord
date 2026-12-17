@@ -64,6 +64,10 @@ import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.karaoke_device_too_slow
 import com.music.bitchord.sharedui.resources.karaoke_failed
+import com.music.bitchord.sharedui.resources.karaoke_ready
+import com.music.bitchord.sharedui.resources.karaoke_loading
+import com.music.bitchord.sharedui.resources.karaoke_model
+import com.music.bitchord.sharedui.resources.karaoke_calibration
 import com.music.bitchord.sharedui.resources.karaoke_not_on_output
 import com.music.bitchord.sharedui.resources.karaoke_preparing
 import com.music.bitchord.sharedui.resources.karaoke_start
@@ -119,17 +123,13 @@ internal fun LyricsToggles(
 }
 
 /**
- * Karaoke's mic. Tapping it turns Karaoke on and off; while it is on, a column of four
- * discs (vocals, drums, bass, instruments) stands over it on the right, each with its own
- * slider to its left, and tapping a disc mutes that part or brings it back. Offered for
- * every song, timed lyrics or not: the split comes from the audio. What stops it cutting
- * (this output, a song it couldn't read, a phone too slow for it) is said over the column. [onTouch] hears every tap and slide, so the controls around it
- * don't time out while it is being set.
+ * The microphone toggles vocal attenuation. The disc mutes or restores the voice.
  */
 @Composable
 internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}) {
     val settings = PlayerSettings
     val on by settings.karaokeEnabled.collectAsStateWithLifecycle()
+    val progress by settings.karaokeProgress.collectAsStateWithLifecycle()
     val status by settings.karaokeStatus.collectAsStateWithLifecycle()
     val unsupported by settings.karaokeUnsupported.collectAsStateWithLifecycle()
     val chrome = LocalPlayerChrome.current
@@ -146,7 +146,7 @@ internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}) {
     val discAlpha by animateFloatAsState(if (on) 0.34f else 0.18f, label = "karaokeDisc")
     val tint = when {
         !enabled || unsupported -> chromeWhite(0.42f)
-        on && status != KaraokeStatus.Singing && !preparing -> chromeWhite(0.42f)
+        on && status != KaraokeStatus.Singing && status != KaraokeStatus.Ready && !preparing -> chromeWhite(0.42f)
         on -> Color.White.copy(alpha = if (chrome) CHROME_FULL_ALPHA else 1f)
         else -> chromeWhite(0.78f)
     }
@@ -160,7 +160,12 @@ internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}) {
         !on -> null
         status == KaraokeStatus.NotOnThisOutput -> stringResource(Res.string.karaoke_not_on_output)
         status == KaraokeStatus.Failed -> stringResource(Res.string.karaoke_failed)
-        preparing -> stringResource(Res.string.karaoke_preparing)
+        status == KaraokeStatus.Ready -> stringResource(Res.string.karaoke_ready)
+        preparing && progress in -6..-3 -> stringResource(Res.string.karaoke_calibration) +
+            when (progress) { -3 -> " CPU"; -4 -> " GPU"; -6 -> " GPU FP16"; else -> " NNAPI" }
+        preparing && progress == -2 -> stringResource(Res.string.karaoke_model)
+        preparing && progress <= 0 -> stringResource(Res.string.karaoke_loading)
+        preparing -> stringResource(Res.string.karaoke_preparing) + " $progress%"
         else -> null
     }
     Box(
@@ -203,7 +208,7 @@ internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}) {
     }
 }
 
-/** The four discs with their sliders, and any note, right-aligned over the mic. */
+/** Vocal level and availability, right-aligned over the mic. */
 @Composable
 private fun StemColumn(stems: Boolean, note: String?, onTouch: () -> Unit) {
     val settings = PlayerSettings
@@ -223,11 +228,9 @@ private fun StemColumn(stems: Boolean, note: String?, onTouch: () -> Unit) {
             )
         }
         if (stems) {
-            for (stem in KaraokeStem.entries) {
-                StemRow(stem, saved[stem]) {
-                    onTouch()
-                    settings.setKaraokeLevel(stem, it)
-                }
+            StemRow(KaraokeStem.Vocals, saved.vocals) {
+                onTouch()
+                settings.setKaraokeLevel(KaraokeStem.Vocals, it)
             }
         }
     }

@@ -20,17 +20,7 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * Automix's two ONNX models and Karaoke's stem separator, fetched once from a
- * GitHub release instead of riding in every APK.
- *
- * Automix's are 31 MB between them and Karaoke's 52 MB, and most installs never
- * turn either on, so shipping them would make every download and every update
- * far larger for features few use. Automix's are fetched the first time Automix
- * is switched on (or at launch, if it already is) into the same `filesDir` paths
- * the APK used to unpack them to — so anyone who had Automix running before keeps
- * their copies and downloads nothing. Karaoke's is fetched the first time Karaoke
- * is switched on, and only on a phone that may be able to run it
- * ([com.music.bitchord.playback.karaoke.KaraokeDevice]).
+ * MDX instrumental weights are fetched independently of Automix.
  *
  * Until its models are on disk a feature simply finds none: Automix falls back to
  * plain crossfades, exactly as it does for any other analysis failure, and
@@ -62,25 +52,19 @@ object AutomixModels {
         9_054_206,
         "a2be987b55a29bc149d3a6ae99b08175d81f85ee292a8ea21f96c3a473bc94cb",
     )
-    /**
-     * SCNet, as exported by demixr/scnet-executorch v0.1.2 (`scnet_cpu.onnx`), constant-folded
-     * and with its LSTM weights in int8: half its time was the LSTMs, and in int8 a segment
-     * runs ~30% faster on a phone with stems within ~25 dB of the float model's.
-     */
+    // Legacy weights: only used for storage accounting and manual deletion.
     val STEMS = Model(
         "stems_scnet_q8.onnx",
         26_844_182,
         "2b7ea1b451dc18a4c51d25ffbd4e4b3d4570bd9a1798425ba421f05b29abede5",
     )
+    val MDX = Model("UVR-MDX-NET-Inst_HQ_5.onnx", 59_074_342,
+        "811cb24095d865763752310848b7ec86aeede0626cb05749ab35350e46897000")
     private val AUTOMIX = listOf(BEAT, VOCALS)
-    private val KARAOKE = listOf(STEMS)
-    private val EVERY = AUTOMIX + KARAOKE
+    private val EVERY = AUTOMIX + STEMS + MDX
 
-    /** The models this phone has a use for: Karaoke's only once it is on in Settings, and only where it may run. */
-    private fun wanted(): List<Model> =
-        if (com.music.bitchord.data.settings.AppSettings.karaokeFeature.value &&
-            com.music.bitchord.playback.karaoke.KaraokeDevice.mayRun
-        ) EVERY else AUTOMIX
+    private fun wanted(): List<Model> = if (AppSettings.karaokeFeature.value &&
+        com.music.bitchord.playback.karaoke.KaraokeDevice.mayRun) AUTOMIX + MDX else AUTOMIX
 
     /** The wanted models together, for the settings line that says what is being fetched. */
     val totalBytes: Long get() = wanted().sumOf { it.bytes }
@@ -124,6 +108,11 @@ object AutomixModels {
         }
         if (wanted().all(::isPresent)) _state.value = State.Ready
         scope.launch {
+            AppSettings.karaokeFeature.collect {
+                synchronized(lock) { if (job?.isActive != true) settle() }
+            }
+        }
+        scope.launch {
             AppSettings.smartFadeEnabled.collect { on ->
                 // Switching Automix on is the user asking for it now, so a
                 // recent failure does not hold this attempt back.
@@ -142,7 +131,7 @@ object AutomixModels {
     fun path(model: Model): String {
         val file = fileFor(model) ?: throw FileNotFoundException("AutomixModels.install was never called")
         if (isPresent(model)) return file.absolutePath
-        request(if (model in KARAOKE) KARAOKE else AUTOMIX, force = false)
+        request(listOf(model), force = false)
         throw FileNotFoundException("${model.fileName} has not been downloaded yet")
     }
 
@@ -150,19 +139,7 @@ object AutomixModels {
     fun download() = request(wanted(), force = true)
 
     /** Karaoke switched on: its model now, whatever a recent failure says. */
-    fun downloadKaraoke() = request(KARAOKE, force = true)
-
-    /**
-     * Karaoke's model only, once this phone has turned out too slow for it: the space
-     * goes back and nothing fetches it again. Left alone while a download is running.
-     */
-    fun deleteKaraoke() {
-        synchronized(lock) {
-            if (job?.isActive == true) return
-            deleteFiles(KARAOKE)
-            settle()
-        }
-    }
+    fun downloadKaraoke() = request(listOf(MDX), force = true)
 
     /**
      * Settings' Delete: removes every model (and any half-finished download)
@@ -176,6 +153,7 @@ object AutomixModels {
             failedAt = 0L
             _state.value = State.Missing
         }
+        com.music.bitchord.playback.karaoke.KaraokeAcceleration.trim(deleteWeights = true)
         Log.i(TAG, "Automix and Karaoke models deleted")
         return true
     }
@@ -242,7 +220,8 @@ object AutomixModels {
     private fun fetch(model: Model, progress: (Long) -> Unit) {
         val target = fileFor(model) ?: return
         val part = File(target.parentFile, "${model.fileName}.part")
-        val url = RELEASE_URL + model.fileName
+        val url = if (model == MDX) "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/${model.fileName}"
+            else RELEASE_URL + model.fileName
         val request = Request.Builder().url(url).build()
         Log.i(TAG, "Fetching $url")
         Http.client.newCall(request).execute().use { response ->

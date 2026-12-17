@@ -126,11 +126,15 @@
     <string name="shuffle_on">پخش تصادفی روشن</string>
     <string name="stereo">استریو</string>
     <string name="translate_lyrics">ترجمهٔ متن آهنگ</string>
+    <string name="karaoke_ready">آماده · ▶ را بزنید</string>
+    <string name="karaoke_loading">در حال بارگذاری آهنگ…</string>
+    <string name="karaoke_calibration">آزمایش</string>
+    <string name="karaoke_model">در حال بارگیری Inst HQ 5…</string>
     <string name="karaoke_start">هم‌خوانی: کم کردن صدای خواننده</string>
     <string name="karaoke_stop">توقف هم‌خوانی</string>
-    <string name="karaoke_preparing">در حال آماده‌سازی صدای خواننده</string>
+    <string name="karaoke_preparing">در حال آماده‌سازی موسیقی بی‌کلام</string>
     <string name="karaoke_not_on_output">کارائوکه نمی‌تواند صدا را در این خروجی تغییر دهد</string>
-    <string name="karaoke_failed">کارائوکه نتوانست این آهنگ را پردازش کند</string>
+    <string name="karaoke_failed">آماده‌سازی انجام نشد. اتصال و فضای خالی را بررسی کنید.</string>
     <string name="translating_lyrics_to">در حال ترجمه به %1$s…</string>
     <string name="up_next">در ادامه</string>
     <string name="upgrading_quality">در حال ارتقای کیفیت</string>
@@ -315,6 +319,6 @@
     <string name="karaoke_stem_drums">درام</string>
     <string name="karaoke_stem_bass">باس</string>
     <string name="karaoke_stem_other">سازها</string>
-    <string name="karaoke_device_too_slow">کارائوکه به یک گوشی پرقدرت نیاز دارد. این گوشی برای اجرای روان آن به اندازهٔ کافی سریع نیست.</string>
+    <string name="karaoke_device_too_slow">کارائوکه به اندروید ۶۴ بیتی نیاز دارد.</string>
     <string name="speed_dial">شمارهٔ سریع</string>
 </resources>

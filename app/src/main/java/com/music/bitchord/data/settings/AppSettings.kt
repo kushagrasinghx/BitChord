@@ -490,10 +490,11 @@ object AppSettings {
     /** Karaoke offered at all (Settings, in beta): without it the lyrics view has no mic. */
     val karaokeFeature = MutableStateFlow(false)
 
-    /** Karaoke's four levels (vocals, drums, bass, other), 1 as recorded and 0 as much out as the stems find. */
+    /** Retain the existing stem preferences. MDX uses only the vocal level. */
     val karaokeMix = MutableStateFlow(com.music.bitchord.ui.player.KaraokeMix())
 
     /** What Karaoke is doing, for the button; written by the playback service. */
+    val karaokeProgress = MutableStateFlow(-1)
     val karaokeStatus = MutableStateFlow(com.music.bitchord.ui.player.KaraokeStatus.Off)
     val themeMode = MutableStateFlow(ThemeMode.DARK)
     val appFont = MutableStateFlow(AppFont.DEFAULT)
@@ -1258,7 +1259,7 @@ object AppSettings {
         equalizerPreset.value = EqualizerPreset.matching(equalizerBands.value)
         playbackSpeed.value = prefs.getFloat(KEY_SPEED, 1.0f)
         karaokeMix.value = com.music.bitchord.ui.player.KaraokeMix(
-            vocals = prefs.getFloat(KEY_KARAOKE_LEVEL, 0.2f).coerceIn(0f, 1f),
+            vocals = prefs.getFloat(KEY_KARAOKE_LEVEL, 0f).coerceIn(0f, 1f),
             drums = prefs.getFloat(KEY_KARAOKE_DRUMS, 1f).coerceIn(0f, 1f),
             bass = prefs.getFloat(KEY_KARAOKE_BASS, 1f).coerceIn(0f, 1f),
             other = prefs.getFloat(KEY_KARAOKE_OTHER, 1f).coerceIn(0f, 1f),

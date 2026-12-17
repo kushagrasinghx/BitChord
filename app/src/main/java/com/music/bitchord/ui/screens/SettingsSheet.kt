@@ -890,9 +890,7 @@ fun SettingsScreen(
                     }
                 }
             }
-            // Karaoke is opt-in while in beta: it works every song out on the phone as it
-            // plays, which only a fast one keeps up with, and it runs hot doing it. Turning
-            // it on says so first; turning it off needs no warning.
+            // Keep karaoke opt-in and explain model storage and preparation before enabling it.
             val karaokeTitle = stringResource(R.string.karaoke_setting)
             row(karaokeTitle, "karaoke", "sing", "stems", "vocals", "beta") {
                 val karaokeFeature by AppSettings.karaokeFeature.collectAsStateWithLifecycle()
@@ -911,6 +909,10 @@ fun SettingsScreen(
                     trailing = { IosSwitch(checked = karaokeFeature, onCheckedChange = setKaraoke) },
                     onClick = { setKaraoke(!karaokeFeature) },
                 )
+            }
+            val acceleratorTitle = stringResource(R.string.karaoke_accelerator)
+            row(acceleratorTitle, karaokeTitle, "GPU", "NNAPI", "CPU", "Vulkan", stringResource(R.string.karaoke_bench)) {
+                KaraokeAcceleratorRow { onOpenChoice(SettingsChoiceKind.KARAOKE_ACCELERATOR) }
             }
             // The weights Automix and Karaoke run live outside the APK (see
             // AutomixModels): switching either on fetches its own, and this row
@@ -3207,6 +3209,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUDIO_QUALITY_CELLULAR(R.string.on_mobile_data),
     DOWNLOAD_QUALITY(R.string.download_quality),
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
+    KARAOKE_ACCELERATOR(R.string.karaoke_accelerator),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
 }
@@ -3288,6 +3291,8 @@ fun SettingsChoicePage(
                     onChosen()
                 }
             }
+
+            SettingsChoiceKind.KARAOKE_ACCELERATOR -> KaraokeAcceleratorSettings()
 
             SettingsChoiceKind.AUTOMIX_PERFORMANCE -> {
                 val selected by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()

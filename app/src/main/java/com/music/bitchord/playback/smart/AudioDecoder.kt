@@ -142,6 +142,22 @@ object AudioDecoder {
         return StereoPcm(flatten(left), flatten(right), decoded.first) to decoded.second
     }
 
+    /** Stream a complete stereo rendition without retaining a song of float PCM in memory. */
+    fun streamKaraoke(
+        source: MediaDataSource,
+        abort: () -> Boolean,
+        consume: (FloatArray, FloatArray, Int, Long) -> Unit,
+    ): Double? {
+        val left = ArrayList<FloatArray>(1)
+        val right = ArrayList<FloatArray>(1)
+        var firstUs: Long? = null
+        return decodeRaw(source, 0.0, 86400.0, abort) { buffer, info, channels, rate ->
+            val start = firstUs ?: info.presentationTimeUs.also { firstUs = it }
+            toStereo(buffer, info, channels, left, right)
+            consume(left.removeAt(0), right.removeAt(0), rate, start)
+        }?.second
+    }
+
     /**
      * As [decodeRegion], but handing each decoded mono chunk to [onChunk] instead
      * of keeping it, so a caller that only reduces the audio never holds the

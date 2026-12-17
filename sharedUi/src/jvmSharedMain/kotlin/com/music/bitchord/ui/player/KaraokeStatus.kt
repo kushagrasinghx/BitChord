@@ -4,8 +4,9 @@ package com.music.bitchord.ui.player
 enum class KaraokeStatus {
     Off,
 
-    /** On, the vocal model or this part of the song's mask still on its way; the audio plays as it is. */
+    /** The model or the next segment of the backing track is being prepared. */
     Preparing,
+    Ready,
 
     /** On, and the vocal is turned down to the slider. */
     Singing,
